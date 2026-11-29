@@ -100,9 +100,10 @@ func TestDistinctWorkQueueWritersWaitOnlyAtCommit(t *testing.T) {
 }
 
 // recordsQueueRevision reads the actual installed recorder and requires all row
-// change events (1 | 4 | 8 | 16), deferred execution and an enabled trigger.
+// change events (1 | 4 | 8 | 16), deferred execution, an enabled trigger and no
+// column list: PostgreSQL keeps `UPDATE OF col` in tgattr, not tgtype.
 const recordsQueueRevision = `t.tgfoid='public.portal_record_work_queue_revision()'::regprocedure
- AND t.tgtype=29 AND t.tgdeferrable AND t.tginitdeferred AND t.tgenabled='O' AND t.tgqual IS NULL`
+ AND t.tgtype=29 AND t.tgdeferrable AND t.tginitdeferred AND t.tgenabled='O' AND t.tgqual IS NULL AND t.tgattr=''::int2vector`
 
 func TestWorkQueueRevisionCoversEligibilityWriters(t *testing.T) {
 	pool := fixtureDB(t)
@@ -190,8 +191,8 @@ func uncoveredWorkSources(ctx context.Context, t *testing.T, db queryRower) []st
 		seen[name] = true
 		var source *string
 		var covered bool
-		if err := db.QueryRow(ctx, `SELECT (SELECT string_agg(p.prosrc,' ') FROM pg_proc p WHERE p.proname=$1),
- EXISTS(SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relname=$1 AND `+recordsQueueRevision+`)`, name).Scan(&source, &covered); err != nil {
+		if err := db.QueryRow(ctx, `SELECT (SELECT string_agg(p.prosrc,' ') FROM pg_proc p WHERE p.proname=$1 AND p.pronamespace='public'::regnamespace),
+ EXISTS(SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relname=$1 AND c.relnamespace='public'::regnamespace AND `+recordsQueueRevision+`)`, name).Scan(&source, &covered); err != nil {
 			t.Fatal("read the installed lease guards", err)
 		}
 		if source == nil {
@@ -224,6 +225,17 @@ func TestWorkQueueRevisionCoversWhatTheLeaseGuardsRead(t *testing.T) {
 		change  string
 	}{
 		{"portal_workspace_settings", `DROP TRIGGER portal_work_queue_revision_changed ON portal_workspace_settings`},
+		{"portal_workspace_settings", `DROP TRIGGER portal_work_queue_revision_changed ON portal_workspace_settings;
+ CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed AFTER INSERT OR UPDATE OF display_name OR DELETE ON portal_workspace_settings
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision()`},
+		{"portal_workspace_settings", `DROP TRIGGER portal_work_queue_revision_changed ON portal_workspace_settings;
+ CREATE SCHEMA portal_fixture_other;
+ CREATE TABLE portal_fixture_other.portal_workspace_settings(id text);
+ CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed AFTER INSERT OR UPDATE OR DELETE ON portal_fixture_other.portal_workspace_settings
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision()`},
+		{"portal_workspace_settings", `DROP TRIGGER portal_work_queue_revision_changed ON portal_workspace_settings;
+ CREATE SCHEMA portal_fixture_other;
+ CREATE FUNCTION portal_fixture_other.portal_workspace_settings() RETURNS boolean LANGUAGE sql AS 'SELECT true'`},
 		{"portal_hosting_period_heads", `ALTER TABLE portal_hosting_period_heads DISABLE TRIGGER portal_work_queue_revision_changed`},
 		{"portal_work_targets", `ALTER TABLE portal_work_targets DISABLE TRIGGER portal_work_queue_revision_changed`},
 		{"portal_fixture_source", `CREATE TABLE portal_fixture_source(id text);

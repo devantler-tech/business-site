@@ -621,6 +621,11 @@ func TestWorkLeaseHistoryIsPurgedWithItsCustomer(t *testing.T) {
 	// Removing only the fix takes its own history and leaves the project's.
 	trial(t, m.owner, func(tx pgx.Tx) {
 		fixtureExec(t, tx, `DELETE FROM portal_maintenance_authorizations`)
+		var fixLeases, fixEvents int
+		if err := tx.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_work_leases WHERE authorization_id=$1),
+ (SELECT count(*) FROM portal_work_events WHERE authorization_id=$1)`, fix.fix).Scan(&fixLeases, &fixEvents); err != nil || fixLeases != 0 || fixEvents != 0 {
+			t.Errorf("removing the fix left %d of its leases and %d of its events: %v", fixLeases, fixEvents, err)
+		}
 		var leases, targets, events int
 		if err := tx.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_work_leases WHERE class='pace'),(SELECT count(*) FROM portal_work_targets),
  (SELECT count(*) FROM portal_work_events WHERE authorization_id IS NULL)`).Scan(&leases, &targets, &events); err != nil || leases != 1 || targets != 1 || events != 1 {
