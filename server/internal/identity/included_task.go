@@ -78,7 +78,7 @@ func (s *Foundation) readIncludedTasks(ctx context.Context, p Principal, project
 // binds a decision to the exact revision the operator reads on the page.
 func (s *Foundation) governingPeriod(ctx context.Context, p Principal, project string) (*hostingPeriod, string, error) {
 	coverage, err := s.readHostingCoverage(ctx, p, project)
-	if err != nil || coverage.State != "active" || coverage.StartsAt == nil || coverage.EndsAt == nil || coverage.Scope == nil {
+	if err != nil || coverage.State != "active" || coverage.StartsAt == nil || coverage.EndsAt == nil || coverage.Scope == nil || coverage.ProposalVersion == nil {
 		return nil, "", err
 	}
 	periods, _, err := s.readHostingPeriods(ctx, p, project)
@@ -86,11 +86,19 @@ func (s *Foundation) governingPeriod(ctx context.Context, p Principal, project s
 		return nil, "", err
 	}
 	for i := range periods {
-		if periods[i].State == "agreed" && periods[i].StartsAt.Equal(*coverage.StartsAt) && periods[i].EndsAt.Equal(*coverage.EndsAt) {
+		if governs(coverage, periods[i]) {
 			return &periods[i], *coverage.Scope, nil
 		}
 	}
 	return nil, "", nil
+}
+
+// governs matches a period with coverage read before it. A period's scope is its
+// accepted proposal's own, so the version also refuses a period that replaced
+// the covering one between the two reads.
+func governs(coverage *hostingCoverage, period hostingPeriod) bool {
+	return period.State == "agreed" && period.StartsAt.Equal(*coverage.StartsAt) && period.EndsAt.Equal(*coverage.EndsAt) &&
+		period.ProposalVersion == *coverage.ProposalVersion
 }
 
 func (b *browser) showIncludedTasks(w http.ResponseWriter, r *http.Request) {

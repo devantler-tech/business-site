@@ -159,8 +159,8 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
 			// A 1,200-character Unicode brief can expand under native form encoding.
-			// Keep the larger bound confined to the new intake endpoint.
-			if r.URL.Path == "/portal/requests" {
+			// Keep the larger bound confined to the two endpoints that take one.
+			if r.URL.Path == "/portal/requests" || (strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
 				limit = 20000
 			}
 			if strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposals") {

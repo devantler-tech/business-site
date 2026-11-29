@@ -136,6 +136,16 @@ func TestWorkApprovalIncludedTaskPage(t *testing.T) {
 		!strings.Contains(page, "Dækket") || !strings.Contains(page, "&lt;b&gt;line") || !strings.Contains(page, "Tilbagekald opgaven") {
 		t.Fatal("the Danish page does not list the recorded task")
 	}
+	// The longest task survives form encoding; no other form takes that much.
+	long := strings.Repeat("\U0001d11e", 1200)
+	form.Set("task", long)
+	form.Set("task_id", secret())
+	b.post(t, b.tasks, form, http.StatusSeeOther)
+	b.counts(t, 2, 0)
+	if status, _, _ := b.request(http.MethodPost, revocations, url.Values{"csrf_token": form["csrf_token"], "task_id": form["task_id"], "lang": {long}}, b.site.URL); status == http.StatusSeeOther {
+		t.Fatal("the revocation form takes an oversized body")
+	}
+	b.counts(t, 2, 0)
 	form.Set("task", "Changed")
 	b.post(t, b.tasks, form, http.StatusConflict)
 
@@ -159,8 +169,8 @@ func TestWorkApprovalIncludedTaskPage(t *testing.T) {
 	revoke.Set("task_id", form.Get("task_id"))
 	b.post(t, revocations, revoke, http.StatusSeeOther)
 	b.post(t, revocations, revoke, http.StatusSeeOther)
-	b.counts(t, 1, 1)
-	if page = b.load(t, "en"); strings.Contains(page, "Revoke the task") || !strings.Contains(page, "Revoked") {
+	b.counts(t, 2, 1)
+	if page = b.load(t, "en"); strings.Count(page, "Revoke the task") != 1 || !strings.Contains(page, "Revoked") {
 		t.Fatal("the page does not show the revocation")
 	}
 
@@ -186,6 +196,26 @@ func TestWorkApprovalIncludedTaskPage(t *testing.T) {
 		b.post(t, revocations, revoke, http.StatusNotFound)
 		if _, page, _ := b.request(http.MethodGet, b.detail+"?lang=en", nil, ""); strings.Contains(page, "included-tasks") {
 			t.Fatal("the request page links to a closed release")
+		}
+	}
+}
+
+// The scope shown must belong to the very period the form binds.
+func TestWorkApprovalIncludedTaskScopeBelongsToItsPeriod(t *testing.T) {
+	start, version := time.Now(), 1
+	end := start.Add(time.Hour)
+	coverage := &hostingCoverage{ProposalVersion: &version, StartsAt: &start, EndsAt: &end}
+	period := hostingPeriod{State: "agreed", ProposalVersion: 1, StartsAt: start, EndsAt: end}
+	if !governs(coverage, period) {
+		t.Fatal("the covering period was refused")
+	}
+	for name, change := range map[string]func(*hostingPeriod){
+		"state": func(p *hostingPeriod) { p.State = "disputed" }, "start": func(p *hostingPeriod) { p.StartsAt = end },
+		"end": func(p *hostingPeriod) { p.EndsAt = start }, "proposal": func(p *hostingPeriod) { p.ProposalVersion = 2 },
+	} {
+		other := period
+		if change(&other); governs(coverage, other) {
+			t.Fatalf("a period with another %s was shown under this scope", name)
 		}
 	}
 }
