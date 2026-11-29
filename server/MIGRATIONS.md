@@ -379,7 +379,8 @@ the same workspace, membership and entitlement locks. One function judges every
 decision: authority ends for good when the period's current revision changes,
 the service period ends, or the approving operator's or accepting client's
 membership changes. Inconsistent periods make it unavailable, and a closed
-workspace pauses it. Each period revision admits at most 100 decisions; that
+workspace pauses it (closing also ends the customer memberships, which ends it
+for good). Each period revision admits at most 100 decisions; that
 bound never affects a recorded decision or a revocation. The web login holds no
 privilege on the tables or functions, and startup refuses one. The retention
 purge removes a former workspace's decisions and keeps the operator history

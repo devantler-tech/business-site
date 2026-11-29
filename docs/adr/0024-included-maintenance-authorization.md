@@ -152,7 +152,8 @@ new explicit operator decision is required.
 A task reader distinguishes valid, paused, absent and unavailable authority.
 Absent covers a task that was never authorized and one whose authority ended for
 good. Unavailable covers inconsistent periods. A closed workspace, or a service
-period that has not begun, only pauses a task. The accepting membership is read
+period that has not begun, pauses a task. Closing a workspace from the portal also
+ends its customer memberships, so it normally ends the task for good. The accepting membership is read
 from the period revision's own acceptance, never supplied with the task.
 UI, API and MCP adapters call that reader and never copy or cache its policy.
 Every hosting writer locks the workspace, then memberships in deterministic

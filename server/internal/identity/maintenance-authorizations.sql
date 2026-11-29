@@ -8,7 +8,7 @@ CREATE TABLE public.portal_maintenance_authorizations (
   period_id public.portal_consent_key NOT NULL,
   revision integer NOT NULL,
   kind text NOT NULL CHECK (kind IN ('optimization','accessibility','bug-fix','upkeep')),
-  task text NOT NULL CHECK (btrim(task)<>'' AND char_length(task)<=1200),
+  task text NOT NULL CHECK (task ~ '[^[:space:]]' AND char_length(task)<=1200),
   operator_incarnation uuid NOT NULL REFERENCES public.portal_membership_transitions(incarnation),
   recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (request_id,client_id,authorization_id),
@@ -38,7 +38,8 @@ CREATE TRIGGER portal_maintenance_revocation_operator BEFORE INSERT ON public.po
 -- The one policy for a task bound to a period revision and its operator. The
 -- acceptor comes from the revision's own acceptance and is never supplied.
 -- Facts that end authority for good read as absent, so restoring earlier
--- values cannot revive it; a closed workspace only pauses it.
+-- values cannot revive it. Closure alone pauses it; the closing action also ends
+-- the acceptor's membership, which ends authority for good.
 CREATE FUNCTION public.portal_maintenance_authority(
   project text, workspace text, period text, bound_revision integer, approver uuid, judged_at timestamptz
 ) RETURNS text
@@ -100,16 +101,20 @@ REVOKE ALL ON FUNCTION public.portal_operator_maintenance_authorizations(text,te
 
 -- Every hosting writer takes the workspace, then memberships in identity order,
 -- then the entitlement. Each later statement reads a fresh snapshot after the
--- preceding wait, so callers judge authority only after this returns 'locked'.
+-- preceding wait, including the revision's acceptor, so callers judge authority
+-- only after this returns 'locked'.
 CREATE FUNCTION public.portal_lock_maintenance_decision(
-  project text, workspace text, actor_issuer text, actor_subject text, actor_incarnation uuid, acceptor uuid
+  project text, workspace text, actor_issuer text, actor_subject text, actor_incarnation uuid, period text, bound_revision integer
 ) RETURNS text
 LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
   IF current_setting('transaction_isolation')<>'read committed' THEN RETURN 'conflict'; END IF;
   IF workspace IS NULL THEN RETURN 'missing'; END IF;
   PERFORM pg_advisory_xact_lock(1869820525,hashtext(workspace));
-  PERFORM 1 FROM public.portal_memberships m WHERE m.incarnation IN (actor_incarnation,acceptor)
+  PERFORM 1 FROM public.portal_memberships m WHERE m.incarnation=actor_incarnation
+    OR m.incarnation=(SELECT a.client_incarnation FROM public.portal_hosting_period_revisions r
+      JOIN public.portal_proposal_acceptances a ON a.id=r.acceptance_id
+      WHERE (r.request_id,r.client_id,r.period_id,r.revision)=(project,workspace,period,bound_revision))
     ORDER BY m.issuer COLLATE "C",m.subject COLLATE "C",m.client_id COLLATE "C" FOR SHARE OF m;
   PERFORM 1 FROM public.portal_memberships m WHERE m.incarnation=actor_incarnation
     AND (m.issuer,m.subject,m.role)=(actor_issuer,actor_subject,'operator') AND NOT m.revoked;
@@ -118,7 +123,7 @@ BEGIN
   RETURN CASE WHEN FOUND THEN 'locked' ELSE 'conflict' END;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.portal_lock_maintenance_decision(text,text,text,text,uuid,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.portal_lock_maintenance_decision(text,text,text,text,uuid,text,integer) FROM PUBLIC;
 
 CREATE FUNCTION public.portal_authorize_maintenance(
   project text, actor_issuer text, actor_subject text, actor_incarnation uuid,
@@ -127,17 +132,14 @@ CREATE FUNCTION public.portal_authorize_maintenance(
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE
   workspace text := (SELECT q.client_id FROM public.portal_requests q WHERE q.id=project);
-  acceptor uuid := (SELECT a.client_incarnation FROM public.portal_hosting_period_revisions r
-    JOIN public.portal_proposal_acceptances a ON a.id=r.acceptance_id
-    WHERE (r.request_id,r.client_id,r.period_id,r.revision)=(project,workspace,period,bound_revision));
   outcome text;
   saved record;
 BEGIN
-  IF decision IS NULL OR task_kind IS NULL OR task_kind NOT IN ('optimization','accessibility','bug-fix','upkeep')
-    OR NOT coalesce(btrim(task_text)<>'' AND char_length(task_text)<=1200,false) THEN
+  IF NOT coalesce(decision ~ '^[A-Z2-7]{26}$',false) OR task_kind IS NULL OR task_kind NOT IN ('optimization','accessibility','bug-fix','upkeep')
+    OR NOT coalesce(task_text ~ '[^[:space:]]' AND char_length(task_text)<=1200,false) THEN
     RETURN 'conflict';
   END IF;
-  outcome := public.portal_lock_maintenance_decision(project,workspace,actor_issuer,actor_subject,actor_incarnation,acceptor);
+  outcome := public.portal_lock_maintenance_decision(project,workspace,actor_issuer,actor_subject,actor_incarnation,period,bound_revision);
   IF outcome<>'locked' THEN RETURN outcome; END IF;
   IF public.portal_maintenance_authority(project,workspace,period,bound_revision,actor_incarnation,clock_timestamp())<>'valid' THEN
     RETURN 'conflict';
@@ -172,7 +174,7 @@ CREATE FUNCTION public.portal_revoke_maintenance(
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE
   workspace text := (SELECT q.client_id FROM public.portal_requests q WHERE q.id=project);
-  outcome text := public.portal_lock_maintenance_decision(project,workspace,actor_issuer,actor_subject,actor_incarnation,NULL);
+  outcome text := public.portal_lock_maintenance_decision(project,workspace,actor_issuer,actor_subject,actor_incarnation,NULL,NULL);
   withdrawn_by uuid;
 BEGIN
   IF outcome<>'locked' THEN RETURN outcome; END IF;

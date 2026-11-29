@@ -70,6 +70,14 @@ func (m *maintenanceFixture) acceptor(t *testing.T) (incarnation string) {
 	return incarnation
 }
 
+// waitForWriter returns once another session waits for the workspace lock.
+func (m *maintenanceFixture) waitForWriter(ctx context.Context, t *testing.T) {
+	t.Helper()
+	waitForFixtureDatabaseLock(ctx, t, m.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks
+ WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+   AND classid=$1::oid AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, workspaceLock, m.workspace)
+}
+
 func (m *maintenanceFixture) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
 	if _, err := m.owner.Exec(t.Context(), sql, args...); err != nil {
@@ -96,6 +104,8 @@ func TestMaintenanceAuthorizationBindsOneExactRevision(t *testing.T) {
 		"unknown kind":       {task, m.period, 1, "feature", includedTask},
 		"missing kind":       {task, m.period, 1, nil, includedTask},
 		"blank task":         {task, m.period, 1, "bug-fix", "  "},
+		"whitespace task":    {task, m.period, 1, "bug-fix", "\n\t "},
+		"malformed identity": {"bad", m.period, 1, "bug-fix", includedTask},
 		"missing task":       {task, m.period, 1, "bug-fix", nil},
 		"oversized task":     {task, m.period, 1, "bug-fix", strings.Repeat("ø", 1201)},
 		"missing identity":   {nil, m.period, 1, "bug-fix", includedTask},
@@ -177,6 +187,10 @@ func TestMaintenanceAuthorizationBindsOneExactRevision(t *testing.T) {
  ON CONFLICT (workspace_id) DO UPDATE SET closed_at=EXCLUDED.closed_at`, m.workspace)
 	m.state(t, "paused", m.operator, third)
 	m.authorize(t, "conflict", m.operator, secret(), m.period, 3, "bug-fix", includedTask)
+	// Closing from the portal also deletes the customer memberships: the task
+	// then ends for good, and revoking still needs none of them.
+	m.exec(t, `DELETE FROM portal_memberships WHERE client_id=$1`, m.workspace)
+	m.state(t, "absent", m.operator, third)
 	m.revoke(t, "recorded", m.operator, third)
 	m.state(t, "absent", m.operator, third)
 }
@@ -255,9 +269,7 @@ func TestMaintenanceDecisionsRecheckAfterWaiting(t *testing.T) {
 			}
 			answered <- err
 		}()
-		waitForFixtureDatabaseLock(ctx, t, m.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks
- WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
-   AND classid=$1::oid AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, workspaceLock, m.workspace)
+		m.waitForWriter(ctx, t)
 		return answered
 	}
 	late := waiting(secret())
@@ -285,7 +297,7 @@ func TestMaintenanceStorageStaysOwnerOnlyAndPurges(t *testing.T) {
 	for _, statement := range []string{
 		`SELECT 1 FROM portal_maintenance_authorizations`, `SELECT 1 FROM portal_maintenance_revocations`,
 		`SELECT public.portal_authorize_maintenance('','','',NULL,'','',1,'','')`, `SELECT public.portal_revoke_maintenance('','','',NULL,'')`,
-		`SELECT public.portal_maintenance_authority('','','',1,NULL,now())`, `SELECT public.portal_lock_maintenance_decision('','','','',NULL,NULL)`,
+		`SELECT public.portal_maintenance_authority('','','',1,NULL,now())`, `SELECT public.portal_lock_maintenance_decision('','','','',NULL,'',1)`,
 		`SELECT 1 FROM public.portal_operator_maintenance_authorizations('','','','',NULL,1)`,
 	} {
 		var refused *pgconn.PgError
@@ -330,25 +342,56 @@ func TestMaintenanceStorageStaysOwnerOnlyAndPurges(t *testing.T) {
 	}
 }
 
-// Neither member may leave between the decision's checks and its commit.
+// Neither member may leave between the decision's checks and its commit, even
+// when the decision waited for the very revision that names the acceptor.
 func TestMaintenanceDecisionHoldsBothMembershipsThroughCommit(t *testing.T) {
-	m := newMaintenanceFixture(t)
-	held := beginFixtureTransaction(t.Context(), t, m.owner)
-	var result string
-	if err := held.QueryRow(t.Context(), authorizeMaintenance, proposalRequestID, m.f.issuer, m.operator, secret(), m.period, 1, "bug-fix", includedTask).Scan(&result); err != nil || result != "recorded" {
-		t.Fatalf("authorize returned %q: %v", result, err)
-	}
-	for _, member := range []string{m.operator, m.acceptor(t)} {
-		leaving := beginFixtureTransaction(t.Context(), t, m.owner)
-		if _, err := leaving.Exec(t.Context(), `SET LOCAL lock_timeout='50ms'`); err != nil {
+	for _, late := range []bool{false, true} {
+		m := newMaintenanceFixture(t)
+		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+		held := beginFixtureTransaction(ctx, t, m.owner)
+		period, correction := m.period, beginFixtureTransaction(ctx, t, m.pool)
+		if late {
+			period = secret()
+			m.want(t, "recorded", m.operator, m.period, 1, "agreed", m.start, m.start.Add(time.Microsecond))
+			if _, err := correction.Exec(ctx, `SELECT public.portal_record_hosting_period($1,$2,'proposal-operator',$3::uuid,$4,$5,$6,$7)`,
+				proposalRequestID, m.f.issuer, m.operator, period, m.acceptance, m.start.Add(time.Microsecond), m.end); err != nil {
+				t.Fatal(err)
+			}
+		}
+		answered := make(chan error, 1)
+		go func() {
+			var result string
+			err := held.QueryRow(ctx, authorizeMaintenance, proposalRequestID, m.f.issuer, m.operator, secret(), period, 1, "bug-fix", includedTask).Scan(&result)
+			if err == nil && result != "recorded" {
+				err = errors.New("authorize returned " + result)
+			}
+			answered <- err
+		}()
+		if late {
+			m.waitForWriter(ctx, t)
+		}
+		if err := correction.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
-		var waited *pgconn.PgError
-		if _, err := leaving.Exec(t.Context(), `UPDATE portal_memberships SET revoked=true WHERE incarnation=$1::uuid`, member); !errors.As(err, &waited) || waited.Code != "55P03" {
-			t.Fatalf("a membership changed under an uncommitted decision: %v", err)
-		}
-		if err := leaving.Rollback(t.Context()); err != nil {
+		if err := <-answered; err != nil {
 			t.Fatal(err)
 		}
+		for _, member := range []string{m.operator, m.acceptor(t)} {
+			leaving := beginFixtureTransaction(ctx, t, m.owner)
+			if _, err := leaving.Exec(ctx, `SET LOCAL lock_timeout='50ms'`); err != nil {
+				t.Fatal(err)
+			}
+			var waited *pgconn.PgError
+			if _, err := leaving.Exec(ctx, `UPDATE portal_memberships SET revoked=true WHERE incarnation=$1::uuid`, member); !errors.As(err, &waited) || waited.Code != "55P03" {
+				t.Fatalf("a membership changed under an uncommitted decision (late revision %t): %v", late, err)
+			}
+			if err := leaving.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := held.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		cancel()
 	}
 }

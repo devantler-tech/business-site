@@ -224,7 +224,7 @@ const managedTables = "portal_schema_version,portal_login_attempts,portal_invita
 var maintenanceFunctions = []string{
 	"public.portal_maintenance_authority(text,text,text,integer,uuid,timestamptz)",
 	"public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer)",
-	"public.portal_lock_maintenance_decision(text,text,text,text,uuid,uuid)",
+	"public.portal_lock_maintenance_decision(text,text,text,text,uuid,text,integer)",
 	"public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text)",
 	"public.portal_revoke_maintenance(text,text,text,uuid,text)",
 }
