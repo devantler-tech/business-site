@@ -114,6 +114,16 @@ func (q *queueFixture) target(t *testing.T, id, repository string) {
 // admitted is a caller whose own authority still holds.
 func admitted(context.Context, pgx.Tx) error { return nil }
 
+// actor is the name that the fixture's worker has on its leases.
+func (q *queueFixture) actor(t *testing.T) string {
+	t.Helper()
+	worker, err := workActor(q.worker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return worker
+}
+
 func (q *queueFixture) claim(t *testing.T) *workLease {
 	t.Helper()
 	lease, err := q.svc.claimWork(t.Context(), q.worker, secret(), admitted)
@@ -152,15 +162,25 @@ func (q *queueFixture) renew(t *testing.T, lease *workLease) *workLease {
 // refuses expects a renewal to be refused in exactly this way and to change nothing.
 func (q *queueFixture) refuses(t *testing.T, what string, want error, lease *workLease) {
 	t.Helper()
+	before := q.stored(t, lease.Fence)
 	next, err := q.svc.renewWork(t.Context(), q.worker, workRenewal{Fence: lease.Fence, Event: lease.Event, Key: secret(), Note: "Fictional note"}, admitted)
 	if next != nil || !errors.Is(err, want) {
 		t.Errorf("a renewal after %s: %+v, %v", what, next, err)
 	}
 	var untouched bool
 	if err := q.owner.QueryRow(t.Context(), `SELECT released_at IS NULL AND NOT EXISTS(SELECT 1 FROM portal_work_leases n WHERE n.fence>l.fence)
- AND NOT EXISTS(SELECT 1 FROM portal_work_events WHERE note='Fictional note') FROM portal_work_leases l WHERE fence=$1`, lease.Fence).Scan(&untouched); err != nil || !untouched {
+ AND NOT EXISTS(SELECT 1 FROM portal_work_events WHERE note='Fictional note') FROM portal_work_leases l WHERE fence=$1`, lease.Fence).Scan(&untouched); err != nil || !untouched || q.stored(t, lease.Fence) != before {
 		t.Errorf("a refused renewal after %s changed the store: %v", what, err)
 	}
+}
+
+// stored is a recorded window exactly as the store has it.
+func (q *queueFixture) stored(t *testing.T, fence int64) (row string) {
+	t.Helper()
+	if err := q.owner.QueryRow(t.Context(), `SELECT to_jsonb(l)::text FROM portal_work_leases l WHERE fence=$1`, fence).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	return row
 }
 
 func (q *queueFixture) release(t *testing.T, lease *workLease, outcome string) {
@@ -193,10 +213,15 @@ func (q *queueFixture) latest(t *testing.T, request string, task any) (seq int64
 // age moves recorded windows into the past, as though they had been taken earlier.
 func (q *queueFixture) age(t *testing.T, by time.Duration) {
 	t.Helper()
-	fixtureExec(t, q.owner, `ALTER TABLE portal_work_leases DISABLE TRIGGER portal_guard_work_lease_release`)
-	fixtureExec(t, q.owner, `UPDATE portal_work_leases SET acquired_at=acquired_at-make_interval(secs=>$1),expires_at=expires_at-make_interval(secs=>$1),
+	// In one transaction: a failed move must not leave the guard off.
+	tx := beginFixtureTransaction(t.Context(), t, q.owner)
+	fixtureExec(t, tx, `ALTER TABLE portal_work_leases DISABLE TRIGGER portal_guard_work_lease_release`)
+	fixtureExec(t, tx, `UPDATE portal_work_leases SET acquired_at=acquired_at-make_interval(secs=>$1),expires_at=expires_at-make_interval(secs=>$1),
  released_at=released_at-make_interval(secs=>$1)`, by.Seconds())
-	fixtureExec(t, q.owner, `ALTER TABLE portal_work_leases ENABLE TRIGGER portal_guard_work_lease_release`)
+	fixtureExec(t, tx, `ALTER TABLE portal_work_leases ENABLE TRIGGER portal_guard_work_lease_release`)
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // waiting returns once this many sessions of the web login wait for a lock.
@@ -224,6 +249,18 @@ func (q *queueFixture) pause(t *testing.T, query string, at int32) (blocked <-ch
 	resume = onceRelease(pause.release)
 	t.Cleanup(resume)
 	return pause.blocked, resume
+}
+
+// reached returns once the claim is at the chosen read. One that ended before it fails.
+func reached(t *testing.T, blocked <-chan struct{}, waiting <-chan claimResult) {
+	t.Helper()
+	select {
+	case <-blocked:
+	case got := <-waiting:
+		t.Fatalf("the claim ended before its pause: %+v, %v", got.lease, got.err)
+	case <-time.After(8 * time.Second):
+		t.Fatal("the claim did not reach its pause")
+	}
 }
 
 type claimResult struct {

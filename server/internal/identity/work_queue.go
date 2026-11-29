@@ -140,7 +140,12 @@ func (c workCall) attempt(ctx context.Context, run func(pgx.Tx) (*workLease, err
 		return c.workQueueReady(ctx) && (lease == nil || c.workClassReady(ctx, lease.Class))
 	}
 	check := func(ctx context.Context) error { return c.check(ctx, tx) }
-	if err := c.commitWorkChecked(ctx, c.principal, tx, ready, time.Time{}, check); err != nil {
+	// A window that ended during the last checks is neither recorded nor answered.
+	var deadline time.Time
+	if lease != nil {
+		deadline = lease.Expires
+	}
+	if err := c.commitWorkChecked(ctx, c.principal, tx, ready, deadline, check); err != nil {
 		return nil, err
 	}
 	return lease, nil
@@ -297,9 +302,14 @@ func instant(at *time.Time) time.Time {
 // readWorkQueue reads the one order at one instant. A closed class is left out before
 // anything is ordered, and an item that cannot be placed or judged fails the reading.
 func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, workReading, error) {
-	open := map[workClass]bool{workProject: s.workClassReady(ctx, workProject), workFix: s.workClassReady(ctx, workFix)}
+	served := []string{}
+	for _, class := range []workClass{workProject, workFix} {
+		if s.workClassReady(ctx, class) {
+			served = append(served, string(class))
+		}
+	}
 	rows, err := tx.Query(ctx, `SELECT class,request_id,client_id,COALESCE(authorization_id,''),state,sent_at,approved_at,resumed_at,turn_ended_at,
- observed_at,queue_revision,issued_fence FROM public.portal_work_candidates()`)
+ observed_at,queue_revision,issued_fence FROM public.portal_work_candidates($1)`, served)
 	if err != nil {
 		return nil, workReading{}, errTriageStorage
 	}
@@ -317,9 +327,6 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 	}
 	items := make([]workItem, 0, len(candidates))
 	for _, c := range candidates {
-		if !open[c.class] {
-			continue
-		}
 		if c.state != "valid" {
 			return nil, workReading{}, errWorkFacts
 		}

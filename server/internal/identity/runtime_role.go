@@ -126,7 +126,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_revoke_maintenance(text,text,text,uuid,text)'::regprocedure,
                  'public.portal_client_hosting_periods(text,text,text,uuid,integer)'::regprocedure,
                  'public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)'::regprocedure,
-                 'public.portal_work_candidates()'::regprocedure,
+                 'public.portal_work_candidates(text[])'::regprocedure,
                  'public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint)'::regprocedure,
                  'public.portal_renew_work(text,bigint,text,bigint,text,bigint)'::regprocedure,
                  'public.portal_release_work(text,bigint,text,bigint,text,text,text)'::regprocedure,

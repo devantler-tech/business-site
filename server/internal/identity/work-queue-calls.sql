@@ -68,8 +68,9 @@ REVOKE ALL ON FUNCTION public.portal_lock_work_slot(text,text,text,text) FROM PU
 -- The facts of every item that may be worked on, at one instant. They place an item
 -- and grant nothing. A fix whose periods are inconsistent is listed as unavailable,
 -- so that its reader fails instead of passing it over. Without a fence, a window is
--- still open, and no claim may follow from this reading. Readers refuse 201 rows.
-CREATE FUNCTION public.portal_work_candidates()
+-- still open, and no claim may follow from this reading. A class that the caller does
+-- not serve is not listed and takes no place. Readers refuse 201 rows.
+CREATE FUNCTION public.portal_work_candidates(served text[])
 RETURNS TABLE(class text, request_id text, client_id text, authorization_id text, state text, sent_at timestamptz, approved_at timestamptz,
   resumed_at timestamptz, turn_ended_at timestamptz, observed_at timestamptz, queue_revision bigint, issued_fence bigint)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
@@ -101,12 +102,12 @@ SELECT i.class,i.request_id,i.client_id,i.authorization_id,i.state,i.sent_at,i.a
     WHERE (l.request_id,l.client_id)=(i.request_id,i.client_id) AND l.authorization_id IS NOT DISTINCT FROM i.authorization_id),
   judged.at,judged.revision,judged.fence
 FROM judged CROSS JOIN items i
-WHERE i.state IS DISTINCT FROM 'absent' AND i.state IS DISTINCT FROM 'paused'
+WHERE i.class=ANY(served) AND i.state IS DISTINCT FROM 'absent' AND i.state IS DISTINCT FROM 'paused'
   AND public.portal_work_item_open(i.class,i.request_id,i.client_id,i.authorization_id) IS NOT FALSE
   AND public.portal_work_repository(i.request_id,i.client_id) IS NOT NULL
 LIMIT 201
 $$;
-REVOKE ALL ON FUNCTION public.portal_work_candidates() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.portal_work_candidates(text[]) FROM PUBLIC;
 
 -- Takes the slot for one item that the caller selected from the facts above, at that
 -- revision and that fence. Without an item it only answers for the key and the slot:
@@ -240,7 +241,10 @@ BEGIN
   END IF;
   IF at>=coalesce(held.released_at,held.expires_at) THEN RETURN 'lost'; END IF;
   IF public.portal_work_latest_event(held.request_id,held.client_id,held.authorization_id) IS DISTINCT FROM seen
-    OR EXISTS (SELECT 1 FROM public.portal_work_leases l WHERE (l.actor_key,l.submission_key)=(worker,release_key)) THEN RETURN 'changed'; END IF;
+    OR EXISTS (SELECT 1 FROM public.portal_work_leases l WHERE (l.actor_key,l.submission_key)=(worker,release_key))
+    -- One key is one release, also of another project.
+    OR EXISTS (SELECT 1 FROM public.portal_work_events e JOIN public.portal_work_leases l ON l.fence=e.fence
+      WHERE (l.actor_key,e.submission_key)=(worker,release_key)) THEN RETURN 'changed'; END IF;
   BEGIN
     UPDATE public.portal_work_leases l SET released_at=at WHERE l.fence=held.fence;
     INSERT INTO public.portal_work_events(request_id,client_id,authorization_id,fence,submission_key,kind,reason,note,reference)

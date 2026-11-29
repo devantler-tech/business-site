@@ -98,7 +98,7 @@ func TestWorkLeaseBriefBoundsItsNotes(t *testing.T) {
 	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,note,operator_issuer,operator_subject) VALUES($1,'other-workspace',repeat('C',26),'resumed','Elsewhere','i','s')`, otherFixtureRequest)
 	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,note,fence) VALUES($1,'other-workspace',repeat('D',26),'note','Elsewhere',$2)`, otherFixtureRequest, lease.Fence)
 	got, err := q.svc.currentWork(t.Context(), q.worker, admitted)
-	if err != nil || got.Instruction != "" || len(got.Notes) != 20 || got.Notes[0] != "note 3" || got.Notes[19] != "note 22" || got.Event != q.latest(t, proposalRequestID, nil) {
+	if err != nil || got == nil || got.Instruction != "" || len(got.Notes) != 20 || got.Notes[0] != "note 3" || got.Notes[19] != "note 22" || got.Event != q.latest(t, proposalRequestID, nil) {
 		t.Fatalf("the brief has the notes %v: %v", got, err)
 	}
 	// A draft of another scope is nothing to the agreement this window is for.
@@ -112,10 +112,7 @@ func TestWorkLeaseBriefBoundsItsNotes(t *testing.T) {
 // onlyBrief expects exactly one window, with this scope.
 func (q *queueFixture) onlyBrief(t *testing.T, scope string) {
 	t.Helper()
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	var scopes []string
 	if err := q.owner.QueryRow(t.Context(), `SELECT array_agg(scope) FROM public.portal_current_work($1)`, worker).Scan(&scopes); err != nil || !slices.Equal(scopes, []string{scope}) {
 		t.Errorf("the current windows have the scopes %v, not %q: %v", scopes, scope, err)
@@ -148,14 +145,14 @@ func TestWorkLeaseBriefHoldsItsOwnItem(t *testing.T) {
 	fixtureExec(t, q.owner, `INSERT INTO portal_hosting_period_revisions(request_id,client_id,period_id,revision,acceptance_id,proposal_version,content_hash,starts_at,ends_at,scope,operator_incarnation)
  SELECT request_id,client_id,period_id,2,acceptance_id,proposal_version,content_hash,starts_at,ends_at,'Another scope',operator_incarnation FROM portal_hosting_period_revisions`)
 	got, err := q.svc.currentWork(ctx, q.worker, admitted)
-	if err != nil || got.Instruction != "For this fix" || len(got.Notes) != 0 || got.Kind != "bug-fix" || got.Fix != includedTask || got.Event != q.latest(t, proposalRequestID, fix) {
+	if err != nil || got == nil || got.Instruction != "For this fix" || len(got.Notes) != 0 || got.Kind != "bug-fix" || got.Fix != includedTask || got.Event != q.latest(t, proposalRequestID, fix) {
 		t.Fatalf("the brief is %+v: %v", got, err)
 	}
 	q.onlyBrief(t, lease.Scope)
 	// What the worker writes is about the fix too, and not about its project.
 	note := workRenewal{Fence: got.Fence, Event: got.Event, Key: secret(), Note: "About this fix"}
 	next, err := q.svc.renewWork(ctx, q.worker, note, admitted)
-	if err != nil || !slices.Equal(next.Notes, []string{"About this fix"}) || next.Event != q.latest(t, proposalRequestID, fix) {
+	if err != nil || next == nil || !slices.Equal(next.Notes, []string{"About this fix"}) || next.Event != q.latest(t, proposalRequestID, fix) {
 		t.Errorf("the renewed brief is %+v: %v", next, err)
 	}
 }
@@ -186,6 +183,48 @@ func TestWorkLeaseWindowsAreCutByTheirAuthority(t *testing.T) {
 	}
 }
 
+// expireIn gives every approval its last moments and returns their end.
+func (q *queueFixture) expireIn(t *testing.T, left time.Duration) (at time.Time) {
+	t.Helper()
+	if err := q.owner.QueryRow(t.Context(), `WITH at AS MATERIALIZED(SELECT clock_timestamp()+make_interval(secs=>$1) AS value)
+ UPDATE portal_work_approvals SET decided_at=at.value-interval '168 hours',expires_at=at.value FROM at RETURNING expires_at`, left.Seconds()).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+// A window that ends while the caller's last check runs is neither recorded nor
+// answered, and a renewal then leaves the window before it as it was.
+func TestWorkLeaseWindowThatEndedIsNotRecorded(t *testing.T) {
+	q := newQueueFixture(t)
+	ctx := raceContext(t)
+	until := func(at time.Time, call int) workCheck {
+		return func(context.Context, pgx.Tx) error {
+			if call--; call == 0 {
+				time.Sleep(time.Until(at) + 50*time.Millisecond)
+			}
+			return nil
+		}
+	}
+	// The first transaction of a claim answers for the key and the slot alone.
+	if lease, err := q.svc.claimWork(ctx, q.worker, secret(), until(q.expireIn(t, time.Second), 2)); lease != nil || !errors.Is(err, ErrDenied) {
+		t.Errorf("a claim whose window ended: %+v, %v", lease, err)
+	}
+	var leases int
+	if err := q.owner.QueryRow(ctx, `SELECT count(*) FROM portal_work_leases`).Scan(&leases); err != nil || leases != 0 {
+		t.Errorf("a claim whose window ended left %d windows: %v", leases, err)
+	}
+	q.expireIn(t, time.Hour)
+	held := q.claims(t, proposalRequestID, "")
+	at, before := q.expireIn(t, time.Second), q.stored(t, held.Fence)
+	if next, err := q.svc.renewWork(ctx, q.worker, workRenewal{Fence: held.Fence, Event: held.Event, Key: secret(), Note: "n"}, until(at, 1)); next != nil || !errors.Is(err, ErrDenied) {
+		t.Errorf("a renewal whose window ended: %+v, %v", next, err)
+	}
+	if q.stored(t, held.Fence) != before || q.latest(t, proposalRequestID, nil) != held.Event {
+		t.Error("a renewal whose window ended changed the store")
+	}
+}
+
 // One key answers once. A lost answer is found again, also after a restart, and only
 // by the worker it was for.
 func TestWorkLeaseClaimRepeatsItsKey(t *testing.T) {
@@ -209,6 +248,8 @@ func TestWorkLeaseClaimRepeatsItsKey(t *testing.T) {
 	restarted := New(pool, q.f.broker, q.flags.NewClient())
 	got, err = restarted.currentWork(ctx, q.worker, admitted)
 	same("a restarted worker", got, err)
+	got, err = restarted.claimWork(ctx, q.worker, key, admitted)
+	same("the same claim after a restart", got, err)
 
 	other := fixtureWorker(q.browserFixture, "another-worker")
 	if got, err := q.svc.currentWork(ctx, other, admitted); got != nil || err != nil {
@@ -264,7 +305,7 @@ func TestWorkLeaseClaimRepeatsItsKey(t *testing.T) {
 	q.release(t, next, "paused")
 	// Nor is a later claim's key the renewal of the window before it.
 	key = secret()
-	if later, err := again(q.worker, key); err != nil || later.Fence != next.Fence+1 {
+	if later, err := again(q.worker, key); err != nil || later == nil || later.Fence != next.Fence+1 {
 		t.Fatalf("the later claim is %+v: %v", later, err)
 	}
 	for _, fence := range []int64{next.Fence, next.Fence + 1} {
@@ -272,18 +313,25 @@ func TestWorkLeaseClaimRepeatsItsKey(t *testing.T) {
 			t.Errorf("a claim's key in a renewal of %d: %v", fence, err)
 		}
 	}
-	if next, err = q.svc.currentWork(ctx, q.worker, admitted); err != nil {
-		t.Fatal(err)
+	if next, err = q.svc.currentWork(ctx, q.worker, admitted); err != nil || next == nil {
+		t.Fatalf("the window is not current: %v", err)
 	}
 	q.release(t, next, "paused")
 	// A window that ran out frees the slot, and its key stays lost.
-	second := q.claims(t, proposalRequestID, "")
+	key = secret()
+	second, err := again(q.worker, key)
+	if err != nil || second == nil {
+		t.Fatalf("the claim served %+v: %v", second, err)
+	}
 	q.age(t, 31*time.Minute)
 	if got, err := q.svc.currentWork(ctx, q.worker, admitted); got != nil || err != nil {
 		t.Errorf("an expired window is current: %+v, %v", got, err)
 	}
 	if third := q.claims(t, proposalRequestID, ""); third.Fence != second.Fence+1 {
 		t.Errorf("the expired window's successor has fence %d after %d", third.Fence, second.Fence)
+	}
+	if got, err := again(q.worker, key); got != nil || !errors.Is(err, workLost) {
+		t.Errorf("an expired window's key: %+v, %v", got, err)
 	}
 	for _, key := range []string{"", "short", strings.Repeat("a", 26)} {
 		if _, err := again(q.worker, key); !errors.Is(err, errOperatorInput) {
@@ -299,7 +347,7 @@ func TestWorkLeaseRenewalKeepsTheTurn(t *testing.T) {
 	renew := func(input workRenewal) (*workLease, error) { return q.svc.renewWork(ctx, q.worker, input, admitted) }
 	input := workRenewal{Fence: first.Fence, Event: first.Event, Key: secret(), Note: "Half way"}
 	next, err := renew(input)
-	if err != nil || next.Fence != first.Fence+1 || !next.TurnEnds.Equal(first.TurnEnds) || next.Repository != first.Repository ||
+	if err != nil || next == nil || next.Fence != first.Fence+1 || !next.TurnEnds.Equal(first.TurnEnds) || next.Repository != first.Repository ||
 		!next.Expires.After(first.Expires) || !slices.Equal(next.Notes, []string{"Half way"}) || next.Event != q.latest(t, proposalRequestID, nil) {
 		t.Fatalf("the renewed window is wrong: %+v, %v", next, err)
 	}
@@ -311,7 +359,7 @@ func TestWorkLeaseRenewalKeepsTheTurn(t *testing.T) {
 		t.Fatalf("the renewal did not continue the turn: %v", err)
 	}
 	// The same renewal answers again. Its key with any other input does not.
-	if got, err := renew(input); err != nil || got.Fence != next.Fence || !got.Expires.Equal(next.Expires) {
+	if got, err := renew(input); err != nil || got == nil || got.Fence != next.Fence || !got.Expires.Equal(next.Expires) {
 		t.Errorf("a repeated renewal: %+v, %v", got, err)
 	}
 	for what, change := range map[string]func(*workRenewal){
@@ -359,8 +407,8 @@ func TestWorkLeaseRenewalKeepsTheTurn(t *testing.T) {
 	// What the caller has not seen refuses it until it reads the item again.
 	q.refuses(t, "an event it has not seen", workChanged, next)
 	current, err := q.svc.currentWork(ctx, q.worker, admitted)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || current == nil {
+		t.Fatalf("the window is not current: %v", err)
 	}
 	last := q.renew(t, current)
 	if last.Fence != next.Fence+1 || !last.TurnEnds.Equal(first.TurnEnds) {
@@ -368,10 +416,10 @@ func TestWorkLeaseRenewalKeepsTheTurn(t *testing.T) {
 	}
 	// A quiet renewal writes no event, and its repeat answers the same.
 	quiet := workRenewal{Fence: last.Fence, Event: last.Event, Key: secret()}
-	if last, err = renew(quiet); err != nil || last.Event != quiet.Event {
-		t.Errorf("a quiet renewal: %+v, %v", last, err)
+	if last, err = renew(quiet); err != nil || last == nil || last.Event != quiet.Event {
+		t.Fatalf("a quiet renewal: %+v, %v", last, err)
 	}
-	if got, err := renew(quiet); err != nil || got.Fence != last.Fence {
+	if got, err := renew(quiet); err != nil || got == nil || got.Fence != last.Fence {
 		t.Errorf("a repeated quiet renewal: %+v, %v", got, err)
 	}
 
@@ -498,10 +546,7 @@ func TestWorkLeaseRenewalStopsWithTheFixesAuthority(t *testing.T) {
 	q, m, fix := newFixQueueFixture(t)
 	ctx := t.Context()
 	lease := q.claims(t, proposalRequestID, fix)
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	renew := func(tx pgx.Tx) (word string) {
 		if err := tx.QueryRow(ctx, `SELECT public.portal_renew_work($1,$2,$3,$4,NULL,revision) FROM portal_work_queue_revision`, worker, lease.Fence, secret(), lease.Event).Scan(&word); err != nil {
 			t.Fatal(err)
@@ -789,7 +834,7 @@ func TestWorkLeaseCallsNeedTheirGates(t *testing.T) {
 			t.Errorf("a refused %s: %v", what, err)
 		}
 	}
-	if got, err := q.svc.currentWork(ctx, q.worker, admitted); err != nil || got.Fence != held.Fence || got.Event != 0 {
+	if got, err := q.svc.currentWork(ctx, q.worker, admitted); err != nil || got == nil || got.Fence != held.Fence || got.Event != 0 {
 		t.Fatalf("a refused call changed the store: %+v, %v", got, err)
 	}
 	q.release(t, held, "paused")
@@ -845,7 +890,7 @@ func TestWorkLeaseCandidatesNameTheirFacts(t *testing.T) {
 	}
 	q.approve(t, otherFixtureRequest)
 	const facts = `SELECT class,client_id,COALESCE(authorization_id,''),state,sent_at,approved_at,resumed_at,turn_ended_at,observed_at,
- queue_revision=(SELECT revision FROM portal_work_queue_revision),issued_fence=(SELECT issued_fence FROM portal_work_lease_slot),issued_fence IS NULL FROM public.portal_work_candidates() WHERE request_id=$1`
+ queue_revision=(SELECT revision FROM portal_work_queue_revision),issued_fence=(SELECT issued_fence FROM portal_work_lease_slot),issued_fence IS NULL FROM public.portal_work_candidates(ARRAY['project','maintenance']) WHERE request_id=$1`
 	var c queuedWork
 	var observed time.Time
 	var revision bool
@@ -888,8 +933,8 @@ func TestWorkLeaseCandidatesNameTheirFacts(t *testing.T) {
 	}
 	// The newest of several counts, and no other kind of event.
 	q.decide(t, "recorded", proposalRequestID, fix, "resumed", nil, nil)
-	if err := read(q.owner, proposalRequestID); err != nil || !c.resumed.After(resumed) {
-		t.Errorf("the second resume reads %v: %v", c.resumed, err)
+	if err := read(q.owner, proposalRequestID); err != nil || c.resumed == nil || !c.resumed.After(resumed) {
+		t.Fatalf("the second resume reads %v: %v", c.resumed, err)
 	}
 	resumed = *c.resumed
 	lease = q.claims(t, proposalRequestID, fix)
@@ -955,7 +1000,7 @@ func TestWorkLeaseCandidatesNameTheirFacts(t *testing.T) {
 		}
 		trial(t, q.owner, func(tx pgx.Tx) {
 			fixtureExec(t, tx, change)
-			rows, err := tx.Query(ctx, `SELECT request_id FROM public.portal_work_candidates() ORDER BY 1`)
+			rows, err := tx.Query(ctx, `SELECT request_id FROM public.portal_work_candidates(ARRAY['project','maintenance']) ORDER BY 1`)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -966,12 +1011,18 @@ func TestWorkLeaseCandidatesNameTheirFacts(t *testing.T) {
 	}
 }
 
+// manyFixes copies the fixture's only fix.
+func manyFixes(t *testing.T, q *queueFixture, period string, count int) {
+	t.Helper()
+	fixtureExec(t, q.owner, `INSERT INTO portal_maintenance_authorizations(request_id,client_id,authorization_id,period_id,revision,kind,task,operator_incarnation)
+ SELECT request_id,client_id,upper(substr(translate(md5($1||n::text),'0189','AAAA'),1,26)),period_id,revision,kind,task,operator_incarnation
+ FROM portal_maintenance_authorizations CROSS JOIN generate_series(1,$2) n`, period, count)
+}
+
 // Two hundred items are a queue. One more would hide work, so nothing is served.
 func TestWorkLeaseCandidatesAreBounded(t *testing.T) {
 	q, m, fix := newFixQueueFixture(t)
-	fixtureExec(t, q.owner, `INSERT INTO portal_maintenance_authorizations(request_id,client_id,authorization_id,period_id,revision,kind,task,operator_incarnation)
- SELECT request_id,client_id,upper(substr(translate(md5($1||n::text),'0189','AAAA'),1,26)),period_id,revision,kind,task,operator_incarnation
- FROM portal_maintenance_authorizations CROSS JOIN generate_series(1,199) n`, m.period)
+	manyFixes(t, q, m.period, 199)
 	q.release(t, q.claims(t, proposalRequestID, fix), "paused")
 	m.authorize(t, "conflict", m.operator, secret(), m.period, 1, "upkeep", includedTask)
 	for _, extra := range []int{1, 2} {
@@ -981,9 +1032,57 @@ func TestWorkLeaseCandidatesAreBounded(t *testing.T) {
 			t.Fatalf("%d items beyond the bound: %+v, %v", extra, lease, err)
 		}
 		var listed int
-		if err := q.owner.QueryRow(t.Context(), `SELECT count(*) FROM public.portal_work_candidates()`).Scan(&listed); err != nil || listed != 201 {
+		if err := q.owner.QueryRow(t.Context(), `SELECT count(*) FROM public.portal_work_candidates(ARRAY['project','maintenance'])`).Scan(&listed); err != nil || listed != 201 {
 			t.Fatalf("the reading lists %d items: %v", listed, err)
 		}
+	}
+}
+
+// A class that is not served takes no place, however much of it there is.
+func TestWorkLeaseClosedClassesTakeNoPlace(t *testing.T) {
+	q, m, _ := newFixQueueFixture(t)
+	manyFixes(t, q, m.period, 201)
+	q.project(t, otherFixtureRequest, "other-workspace", otherSent)
+	q.admit(t, otherFixtureRequest)
+	if lease, err := q.svc.claimWork(t.Context(), q.worker, secret(), admitted); lease != nil || !errors.Is(err, errWorkFacts) {
+		t.Fatalf("a reading beyond its bound: %+v, %v", lease, err)
+	}
+	setEligibilityFlags(t, q.browserFixture, without(queueFlags(), "portal-included-tasks"))
+	q.release(t, q.claims(t, otherFixtureRequest, ""), "paused")
+}
+
+// One key is one release of its worker, also of another project.
+func TestWorkLeaseReleaseKeyIsUsedOnce(t *testing.T) {
+	q := newQueueFixture(t)
+	ctx := t.Context()
+	q.project(t, otherFixtureRequest, "other-workspace", otherSent)
+	q.admit(t, otherFixtureRequest)
+	key := secret()
+	release := func(p Principal, lease *workLease) error {
+		return q.svc.releaseWork(ctx, p, workRelease{Fence: lease.Fence, Event: lease.Event, Key: key, Outcome: "operator", Note: "n"}, admitted)
+	}
+	first := q.claims(t, otherFixtureRequest, "")
+	if err := release(q.worker, first); err != nil {
+		t.Fatal(err)
+	}
+	second := q.claims(t, proposalRequestID, "")
+	before := q.stored(t, second.Fence)
+	if err := release(q.worker, second); !errors.Is(err, workChanged) || q.stored(t, second.Fence) != before || q.latest(t, proposalRequestID, nil) != second.Event {
+		t.Errorf("a key of another project's release: %v", err)
+	}
+	if err := release(q.worker, first); err != nil {
+		t.Errorf("the repeated release: %v", err)
+	}
+	// Another worker's key is another key.
+	other := fixtureWorker(q.browserFixture, "another-worker")
+	name, err := workActor(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixtureExec(t, q.owner, `ALTER TABLE portal_work_leases DISABLE TRIGGER portal_guard_work_lease_release; UPDATE portal_work_leases SET actor_key='`+name+`' WHERE request_id='`+proposalRequestID+`';
+ ALTER TABLE portal_work_leases ENABLE TRIGGER portal_guard_work_lease_release`)
+	if err := release(other, second); err != nil {
+		t.Errorf("another worker's release under the same key: %v", err)
 	}
 }
 
@@ -1066,9 +1165,9 @@ func TestWorkLeaseUnreadableWorkFailsTheClaim(t *testing.T) {
 	if got, err := q.svc.currentWork(ctx, q.worker, admitted); got != nil || err != nil {
 		t.Errorf("a claim that could not be answered left %+v: %v", got, err)
 	}
-	fixtureExec(t, q.owner, `REVOKE EXECUTE ON FUNCTION public.portal_work_candidates() FROM portal_runtime`)
+	fixtureExec(t, q.owner, `REVOKE EXECUTE ON FUNCTION public.portal_work_candidates(text[]) FROM portal_runtime`)
 	fails("unreadable candidates", errTriageStorage)
-	fixtureExec(t, q.owner, `GRANT EXECUTE ON FUNCTION public.portal_work_candidates() TO portal_runtime`)
+	fixtureExec(t, q.owner, `GRANT EXECUTE ON FUNCTION public.portal_work_candidates(text[]) TO portal_runtime`)
 	for _, fault := range []string{
 		`DELETE FROM portal_work_queue_revision`, `DELETE FROM portal_work_lease_slot`,
 	} {
@@ -1090,9 +1189,9 @@ func TestWorkLeaseUnreadableWorkFailsTheClaim(t *testing.T) {
 	if err := q.owner.QueryRow(ctx, `SELECT approval_id FROM portal_work_current WHERE request_id=$1`, otherFixtureRequest).Scan(&approval); err != nil {
 		t.Fatal(err)
 	}
-	blocked, resume := q.pause(t, "portal_work_candidates()", 1)
+	blocked, resume := q.pause(t, "portal_work_candidates($1)", 1)
 	waiting := q.claimLater(ctx, q.worker, secret(), admitted)
-	<-blocked
+	reached(t, blocked, waiting)
 	dangling(otherFixtureRequest)
 	resume()
 	if got := <-waiting; got.lease != nil || !errors.Is(got.err, errTriageStorage) {
@@ -1273,11 +1372,14 @@ func TestWorkLeaseTimeIsCutAtMonths(t *testing.T) {
 	// An open window counts what it has used, and nothing in the months before it.
 	fixtureExec(t, tx, `DELETE FROM portal_work_leases`)
 	fixtureExec(t, tx, `INSERT INTO portal_work_leases(fence,turn,class,request_id,client_id,authorization_id,queue_revision,actor_key,submission_key,acquired_at,expires_at)
- VALUES(99,99,'maintenance',$1,$2,$3,0,repeat('a',64),$4,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '29 minutes')`, proposalRequestID, m.workspace, fix.fix, secret())
-	var micros int64
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(worked),0) FROM unnest(ARRAY[now()-interval '1 month',now()]) at,
- LATERAL public.portal_work_time(to_char(at AT TIME ZONE 'Europe/Copenhagen','YYYY-MM'))`).Scan(&micros); err != nil || micros < time.Minute.Microseconds() || micros > 2*time.Minute.Microseconds() {
-		t.Errorf("an open window of a minute worked %d microseconds: %v", micros, err)
+ VALUES(99,99,'maintenance',$1,$2,$3,0,repeat('a',64),$4,greatest(clock_timestamp()-interval '1 minute',date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen'),clock_timestamp()+interval '29 minutes')`, proposalRequestID, m.workspace, fix.fix, secret())
+	var earlier, micros, open int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT sum(worked) FROM public.portal_work_time(to_char(began-interval '1 month','YYYY-MM'))),0),
+ COALESCE((SELECT sum(worked) FROM public.portal_work_time(to_char(began,'YYYY-MM'))),0),
+ (extract(epoch FROM clock_timestamp()-acquired_at)*1000000)::bigint
+ FROM portal_work_leases,LATERAL (SELECT date_trunc('month',acquired_at AT TIME ZONE 'Europe/Copenhagen') AS began) month`).Scan(&earlier, &micros, &open); err != nil ||
+		earlier != 0 || micros <= 0 || micros > open || open-micros > time.Minute.Microseconds() {
+		t.Errorf("a window open for %d microseconds worked %d, and %d in the month before: %v", open, micros, earlier, err)
 	}
 	for _, month := range []any{nil, "", "2026", "2026-1", "2026-13", "2026-00", "2026-01-01", " 2026-01", "2026-01\n"} {
 		inner, err := tx.Begin(ctx)

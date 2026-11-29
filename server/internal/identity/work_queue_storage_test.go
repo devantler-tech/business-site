@@ -22,10 +22,7 @@ func TestWorkLeaseClaimRefusesForeignBindings(t *testing.T) {
 	ctx := t.Context()
 	q.project(t, otherFixtureRequest, "other-workspace", otherSent)
 	q.admit(t, otherFixtureRequest)
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	type binding struct {
 		worker, key, class, request, task, approval, generation any
 		revision, fence                                         any
@@ -63,8 +60,8 @@ func TestWorkLeaseClaimRefusesForeignBindings(t *testing.T) {
 			if err != nil {
 				return
 			}
-			var leases int
-			if err := inner.QueryRow(ctx, `SELECT count(*) FROM portal_work_leases`).Scan(&leases); err != nil || (leases == 1) != (want == "recorded") {
+			leases, expected := 0, map[bool]int{true: 1}[want == "recorded"]
+			if err := inner.QueryRow(ctx, `SELECT count(*) FROM portal_work_leases`).Scan(&leases); err != nil || leases != expected {
 				t.Errorf("%s left %d windows: %v", what, leases, err)
 			}
 		})
@@ -184,10 +181,7 @@ func TestWorkLeaseCallsRefuseAFrozenView(t *testing.T) {
 	q, _, fix := newFixQueueFixture(t)
 	ctx := t.Context()
 	lease := q.claims(t, proposalRequestID, fix)
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	for what, call := range map[string]struct {
 		sql  string
 		args []any
@@ -339,10 +333,32 @@ func TestWorkLeaseCallsPreserveEarlierLeases(t *testing.T) {
 			t.Errorf("%s is open to PUBLIC: %v", function, err)
 		}
 	}
-	// An earlier window can be released, and a claim does not continue its turn.
-	fixtureExec(t, db, `UPDATE portal_work_leases SET released_at=now() WHERE fence=$1`, fence)
+	// Its worker can release an earlier window, and the next claim begins its own turn.
+	var worker, word string
+	var acquired time.Time
+	if err := db.QueryRow(ctx, `SELECT actor_key,acquired_at FROM portal_work_leases WHERE fence=$1`, fence).Scan(&worker, &acquired); err != nil {
+		t.Fatal(err)
+	}
+	key := secret()
+	if err := db.QueryRow(ctx, `SELECT public.portal_release_work($1,$2,$3,0,'paused','Fictional result',NULL)`, worker, fence, key).Scan(&word); err != nil || word != "recorded" {
+		t.Fatalf("the release of an earlier window answered %q: %v", word, err)
+	}
+	var recorded bool
+	if err := db.QueryRow(ctx, `SELECT (SELECT released_at IS NOT NULL FROM portal_work_leases WHERE fence=$1)
+ AND EXISTS(SELECT 1 FROM portal_work_events WHERE fence=$1 AND submission_key=$2 AND kind='paused')`, fence, key).Scan(&recorded); err != nil || !recorded {
+		t.Errorf("the release of an earlier window is not recorded: %v", err)
+	}
+	fixtureExec(t, db, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject) SELECT id,client_id,$1,'i','s' FROM portal_requests`, fixtureRepository)
+	if err := db.QueryRow(ctx, `SELECT public.portal_claim_work($1,$2,'project',l.request_id,NULL,l.approval_id,l.approval_generation,r.revision,s.issued_fence)
+ FROM portal_work_leases l,portal_work_queue_revision r,portal_work_lease_slot s WHERE l.fence=$3`, worker, secret(), fence).Scan(&word); err != nil || word != "recorded" {
+		t.Fatalf("the claim after an earlier window answered %q: %v", word, err)
+	}
+	var own bool
+	if err := db.QueryRow(ctx, `SELECT turn=fence FROM portal_work_leases WHERE fence>$1`, fence).Scan(&own); err != nil || !own {
+		t.Errorf("the claim after an earlier window continues its turn: %v", err)
+	}
 	var worked int64
-	if err := db.QueryRow(ctx, `SELECT COALESCE(sum(worked),0) FROM public.portal_work_time($1)`, monthPeriod(time.Now().In(copenhagen))).Scan(&worked); err != nil || worked <= 0 {
+	if err := db.QueryRow(ctx, `SELECT COALESCE(sum(worked),0) FROM public.portal_work_time($1)`, monthPeriod(acquired.In(copenhagen))).Scan(&worked); err != nil || worked <= 0 {
 		t.Errorf("an earlier window worked %d: %v", worked, err)
 	}
 }
