@@ -382,7 +382,11 @@ membership changes. Inconsistent periods make it unavailable, and a closed
 workspace pauses it (closing also ends the customer memberships, which ends it
 for good). Each period revision admits at most 100 decisions; that
 bound never affects a recorded decision or a revocation. The web login holds no
-privilege on the tables or functions, and startup refuses one. The retention
+privilege on the tables or the two inner functions, and startup refuses one. It
+executes the list, record and revoke functions only for the included-task page,
+which stays closed until `portal-included-tasks` is explicitly enabled. Recording
+also requires the hosting periods capability; revoking does not. Enable the page
+only once every retention job runs a release that contains v56. The retention
 purge removes a former workspace's decisions and keeps the operator history
 that remaining decisions cite.
 

@@ -50,7 +50,7 @@ func templateFuncs(root, site string) template.FuncMap {
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -159,8 +159,8 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
 			// A 1,200-character Unicode brief can expand under native form encoding.
-			// Keep the larger bound confined to the new intake endpoint.
-			if r.URL.Path == "/portal/requests" {
+			// Keep the larger bound confined to the two endpoints that take one.
+			if r.URL.Path == "/portal/requests" || (strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
 				limit = 20000
 			}
 			if strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposals") {
@@ -354,6 +354,9 @@ func (b *browser) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /portal/operator/requests/{id}/hosting-period-revisions", b.submitHostingRevision)
 	mux.HandleFunc("POST /portal/operator/requests/{id}/proposals", b.submitProposal)
 	mux.HandleFunc("POST /portal/operator/requests/{id}/proposal-visibility", b.submitVisibility)
+	mux.HandleFunc("GET /portal/operator/requests/{id}/included-tasks", b.showIncludedTasks)
+	mux.HandleFunc("POST /portal/operator/requests/{id}/included-tasks", b.submitIncludedTask)
+	mux.HandleFunc("POST /portal/operator/requests/{id}/included-task-revocations", b.submitIncludedTaskRevocation)
 	mux.HandleFunc("GET /portal/operator/requests/{id}/work-review", b.showWorkReview)
 	mux.HandleFunc("POST /portal/operator/requests/{id}/work-approvals", b.approveWork)
 	mux.HandleFunc("POST /portal/operator/requests/{id}/work-revocations", b.revokeWork)
@@ -869,6 +872,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
 		path = "/portal/operator/requests"
+	}
+	if kind == "included-task-error" {
+		path = "/portal/operator/requests/" + r.PathValue("id") + "/included-tasks"
 	}
 	if kind == "hosting-period-error" {
 		path = "/portal/operator/requests/" + r.PathValue("id")

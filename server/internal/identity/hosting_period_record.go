@@ -29,17 +29,24 @@ func parseHostingBound(date, clock string) (time.Time, bool) {
 	return bound, err == nil && bound.Year() > 0
 }
 
+// singleFormFields admits only the named fields, each at most once.
+func singleFormFields(r *http.Request, allowed ...string) bool {
+	if r.ParseForm() != nil {
+		return false
+	}
+	for field, values := range r.PostForm {
+		if len(values) != 1 || !slices.Contains(allowed, field) {
+			return false
+		}
+	}
+	return true
+}
+
 // parseHostingForm admits only the shared period fields and the named extra
 // ones, each once, with ordered bounds and an explicit confirmation.
 func parseHostingForm(r *http.Request, extra ...string) (start, end time.Time, ok bool) {
-	if err := r.ParseForm(); err != nil {
+	if !singleFormFields(r, append([]string{"start_date", "start_time", "end_date", "end_time", "confirm", "csrf_token", "lang"}, extra...)...) {
 		return time.Time{}, time.Time{}, false
-	}
-	allowed := append([]string{"start_date", "start_time", "end_date", "end_time", "confirm", "csrf_token", "lang"}, extra...)
-	for field, values := range r.PostForm {
-		if len(values) != 1 || !slices.Contains(allowed, field) {
-			return time.Time{}, time.Time{}, false
-		}
 	}
 	start, startOK := parseHostingBound(r.PostForm.Get("start_date"), r.PostForm.Get("start_time"))
 	end, endOK := parseHostingBound(r.PostForm.Get("end_date"), r.PostForm.Get("end_time"))
@@ -62,34 +69,32 @@ func (b *browser) submitHostingPeriod(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// submitHostingForm admits one current operator session. The write receives a
+type hostingWrite func(context.Context, Principal, string, func(context.Context, pgx.Tx) bool) error
+
+// writeHostingForm admits one current operator session. The write receives a
 // check that rereads that session inside its own transaction before commit.
-func (b *browser) submitHostingForm(w http.ResponseWriter, r *http.Request, ready func(context.Context) bool,
-	write func(context.Context, Principal, string, func(context.Context, pgx.Tx) bool) error) {
-	if !ready(r.Context()) {
-		http.NotFound(w, r)
-		return
-	}
+func (b *browser) writeHostingForm(r *http.Request, ready func(context.Context) bool, write hostingWrite) error {
 	project := r.PathValue("id")
-	if !opaqueRequestID.MatchString(project) {
-		http.NotFound(w, r)
-		return
+	if !ready(r.Context()) || !opaqueRequestID.MatchString(project) {
+		return pgx.ErrNoRows
 	}
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()
 	p := b.principal(r.Context())
 	if !current || p.membershipIncarnation == "" || p.isClientPreview() {
-		b.triageError(w, r, ErrDenied)
-		return
+		return ErrDenied
 	}
 	client, role, err := b.foundation.membership(ctx, p)
 	if err != nil || role != "operator" {
-		b.triageError(w, r, ErrDenied)
-		return
+		return ErrDenied
 	}
-	err = write(ctx, p, project, func(ctx context.Context, tx pgx.Tx) bool {
+	return write(ctx, p, project, func(ctx context.Context, tx pgx.Tx) bool {
 		return b.durableSnapshotAllowed(ctx, snapshot, client, "operator", tx)
 	})
+}
+
+func (b *browser) submitHostingForm(w http.ResponseWriter, r *http.Request, ready func(context.Context) bool, write hostingWrite) {
+	err := b.writeHostingForm(r, ready, write)
 	switch {
 	case errors.Is(err, errHostingForm):
 		b.hostingPeriodError(w, r, http.StatusBadRequest)

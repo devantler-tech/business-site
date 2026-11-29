@@ -194,7 +194,7 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"maintenance revocation delete", "GRANT DELETE ON portal_maintenance_revocations TO portal_runtime; SET ROLE portal_runtime", false},
 		{"public maintenance authorize execute", "GRANT EXECUTE ON FUNCTION public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text) TO PUBLIC; SET ROLE portal_runtime", false},
 		{"public maintenance list execute", "GRANT EXECUTE ON FUNCTION public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer) TO PUBLIC; SET ROLE portal_runtime", false},
-		{"assumable maintenance revoke execute", "CREATE ROLE portal_fixture_maintenance NOLOGIN; GRANT EXECUTE ON FUNCTION public.portal_revoke_maintenance(text,text,text,uuid,text) TO portal_fixture_maintenance; GRANT portal_fixture_maintenance TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"assumable maintenance lock execute", "CREATE ROLE portal_fixture_maintenance NOLOGIN; GRANT EXECUTE ON FUNCTION public.portal_lock_maintenance_decision(text,text,text,text,uuid,text,integer) TO portal_fixture_maintenance; GRANT portal_fixture_maintenance TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
 	}
 	for _, history := range []struct{ table, column string }{
 		{"portal_requests", "brief"}, {"portal_proposals", "scope"},

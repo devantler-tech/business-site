@@ -33,7 +33,7 @@ func TestRootPortalPagesMatchTheirSharedHostPages(t *testing.T) {
 		`href="/da/privacy/"`, `href="`+fixtureSite+`/da/privacy/"`,
 		`="/portal/`, `="/`, `="/portal?`, `="/?`, `="/portal"`, `="/"`,
 	)
-	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html"} {
+	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html"} {
 		t.Run(name, func(t *testing.T) {
 			shared, err := renderedLinkPagesFor(name, pages(internalRoot, ""), &browser{})
 			if err != nil {

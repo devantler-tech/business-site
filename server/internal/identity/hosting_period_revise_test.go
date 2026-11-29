@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type hostingRevisionFixture struct {
@@ -358,12 +360,7 @@ func TestOperatorHostingWritesRecheckAuthorityAfterWaiting(t *testing.T) {
 			form.Set("end_date", end.Format(time.DateOnly))
 			form.Set("end_time", end.Format("15:04:05.999999"))
 
-			ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
-			defer cancel()
-			held := beginFixtureTransaction(ctx, t, b.pool)
-			if _, err := held.Exec(ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workspaceLock, b.workspace); err != nil {
-				t.Fatal(err)
-			}
+			ctx, held := b.holdWorkspace(t)
 			answered := make(chan int, 1)
 			go func() {
 				status, _, _ := b.request(http.MethodPost, detail+control.path, form, b.site.URL)
@@ -390,4 +387,16 @@ func TestOperatorHostingWritesRecheckAuthorityAfterWaiting(t *testing.T) {
 			}
 		})
 	}
+}
+
+// holdWorkspace takes the workspace lock that every hosting write waits for.
+func (b *hostingRevisionFixture) holdWorkspace(t *testing.T) (context.Context, pgx.Tx) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	t.Cleanup(cancel)
+	held := beginFixtureTransaction(ctx, t, b.pool)
+	if _, err := held.Exec(ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workspaceLock, b.workspace); err != nil {
+		t.Fatal(err)
+	}
+	return ctx, held
 }

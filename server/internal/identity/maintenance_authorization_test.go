@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// maintenanceFixture runs the owner-only functions as the migration owner: the
-// runtime holds no grant on them until the operator workflow brings its gate.
+// maintenanceFixture runs the functions as the migration owner, so these tests
+// also reach the ones the runtime may not execute.
 type maintenanceFixture struct {
 	*hostingRevisionFixture
 	owner      *pgxpool.Pool
@@ -296,9 +296,7 @@ func TestMaintenanceStorageStaysOwnerOnlyAndPurges(t *testing.T) {
 	m.revoke(t, "recorded", m.operator, task)
 	for _, statement := range []string{
 		`SELECT 1 FROM portal_maintenance_authorizations`, `SELECT 1 FROM portal_maintenance_revocations`,
-		`SELECT public.portal_authorize_maintenance('','','',NULL,'','',1,'','')`, `SELECT public.portal_revoke_maintenance('','','',NULL,'')`,
 		`SELECT public.portal_maintenance_authority('','','',1,NULL,now())`, `SELECT public.portal_lock_maintenance_decision('','','','',NULL,'',1)`,
-		`SELECT 1 FROM public.portal_operator_maintenance_authorizations('','','','',NULL,1)`,
 	} {
 		var refused *pgconn.PgError
 		if _, err := m.pool.Exec(t.Context(), statement); !errors.As(err, &refused) || refused.Code != "42501" {

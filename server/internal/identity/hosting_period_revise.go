@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -56,12 +55,8 @@ func parseHostingRevision(r *http.Request) (hostingRevisionInput, bool) {
 		return hostingRevisionInput{}, false
 	}
 	d := hostingRevisionInput{id: r.PostForm.Get("period_id"), state: r.PostForm.Get("state"), start: start, end: end}
-	revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 32)
-	if err != nil || revision < 1 || strconv.FormatInt(revision, 10) != r.PostForm.Get("revision") {
-		return hostingRevisionInput{}, false
-	}
-	d.revision = int(revision)
-	return d, opaqueRequestID.MatchString(d.id) && (d.state == "agreed" || d.state == "cancelled" || d.state == "disputed")
+	d.revision, ok = parseHostingRevisionNumber(r.PostForm.Get("revision"))
+	return d, ok && opaqueRequestID.MatchString(d.id) && (d.state == "agreed" || d.state == "cancelled" || d.state == "disputed")
 }
 
 // hostingRevisionReady keeps recording a cancellation or dispute available
