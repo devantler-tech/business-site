@@ -125,8 +125,9 @@ requires ownership of all managed relations, including these three.
 
 ## Release and verification
 
-The independent false-default `portal-work-approvals` decision has no environment
-activation mapping. Review retirement under
+The independent false-default `portal-work-approvals` decision has its own production
+setting, `PORTAL_WORK_APPROVALS_FLAG`, off unless set
+([README.md](README.md#explicit-production-identity-profile)). Review retirement under
 [#268](https://github.com/devantler-tech/business-site/issues/268) by
 20 November 2026. Approval reads/writes also require the existing identity,
 request, triage, proposal, sharing and acceptance gates.
