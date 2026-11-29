@@ -32,7 +32,7 @@ func queuedFix(id, task string, decided time.Time) workItem {
 	return workItem{Class: workFix, Request: id, Task: task, Client: "client-" + id, Open: true, Sent: decided}
 }
 
-// queuedFeature is an unserved feature whose month was paid when it was sent.
+// queuedFeature is an unserved feature whose pace was first paid when it was sent.
 func queuedFeature(id, pace string, sent, now time.Time, used time.Duration) workItem {
 	return workItem{Class: workFeature, Request: id, Client: "client-" + id, Open: true, Sent: sent,
 		Pace: workPace{Name: pace, NetMinor: paceNetMinor[pace], Paid: sent, Month: monthPeriod(now.In(copenhagen)), Used: used}}
@@ -82,12 +82,13 @@ func TestWorkEligibilityOrderWorkedExample(t *testing.T) {
 	expectOrder(t, "F1 clara S1 M1", clara7.Add(-time.Second), measuredHour, m1, clara, s1, f2, f1)
 	expectOrder(t, "clara F1 S1 M1", clara7, measuredHour, m1, clara, s1, f2, f1)
 
-	// On the 1st the allowances are new, and February is paid on the same day.
+	// On the 1st the allowances are new. Paying February restarts no wait, so the
+	// four that went seven days without a turn come by how long they waited.
 	february := copenhagenAt(t, "2027-02-01 00:00:00")
 	for _, feature := range []*workItem{&f1, &f2, &s1, &m1} {
-		feature.Pace.Paid, feature.Pace.Month, feature.Pace.Used = february, "2027-02", 0
+		feature.Pace.Month, feature.Pace.Used = "2027-02", 0
 	}
-	expectOrder(t, "clara F1 M1 S1", february, measuredHour, m1, clara, s1, f2, f1)
+	expectOrder(t, "clara M1 F1 S1", february, measuredHour, m1, clara, s1, f2, f1)
 }
 
 // Each start of the wait clock counts, and only the latest one.
