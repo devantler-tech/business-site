@@ -21,9 +21,10 @@ identifiers and payment evidence out of public issues and logs.
   single-use MobilePay, with monthly collection by card. Do not use historical
   issue text to replace [ADR 0030](../docs/adr/0030-numina-first-billing.md).
 - Publish the reviewed add-on terms and listing together only when their
-  coordinated release gates pass. [#621](https://github.com/devantler-tech/business-site/pull/621)
-  remains held until then. Confirm both languages and the one-request limit,
-  Priority/Express targets, away clause and per-add-on cancellation.
+  coordinated release gates pass
+  ([#891](https://github.com/devantler-tech/business-site/issues/891)). Confirm both
+  languages, the three paces and their prices, that no delivery time is promised, the
+  one-request limit and per-add-on cancellation.
 - Confirm the applicable customer/service category, pre-contract information,
   early-start wording, cancellation/withdrawal/refund rules and privacy/provider
   records with the accountable person. Existing decisions are not reopened by
@@ -97,7 +98,7 @@ delivery path; never copy them into test fixtures or acceptance notes.
    withdrawal email, invoice/checkout stop, subscription cancellation and manual
    refund handoff. Exercise early-start completion and proportional settlement
    in controlled source fixtures. End hosting and one monthly add-on online;
-   check the final billed month and removal of the add-on's priority tier.
+   check the final billed month and that a pace ends with its add-on.
 9. **Retention and rights.** In disposable historical fixtures, run the actual
    retention command as the separate migration role. Verify the three-year
    former-client boundary, active/pending/shared-history exclusions and removal

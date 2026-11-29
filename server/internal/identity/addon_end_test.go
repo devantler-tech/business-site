@@ -23,11 +23,11 @@ func addonEndForm(t *testing.T, b *browserFixture, addon string) (url.Values, st
 
 // TestAddonEndOnTheInvoicePath ends one monthly add-on where the client
 // ordered it: it is billed through this month, later months leave it out, and
-// ending Express drops the client's level once its last month has passed.
+// ending Fast Pace drops the client's pace once its last month has passed.
 func TestAddonEndOnTheInvoicePath(t *testing.T) {
 	b := billingFixture(t)
 	f := orderForm(t, b, "en")
-	f["addon"] = []string{"express:1:1000", "statistics:1:75"}
+	f["addon"] = []string{"pace-fast:1:3000", "statistics:1:75"}
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
 		t.Fatalf("order=%d", status)
 	}
@@ -59,30 +59,30 @@ func TestAddonEndOnTheInvoicePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := currentMonth(time.Now()).AddDate(0, 1, 0).Format("2006-01")
-	if this := periodMonthly(117400, addons, this); this != 117400 {
-		t.Fatalf("this month charges %d, want the full 1174 DKK", this)
+	if this := periodMonthly(317400, addons, this); this != 317400 {
+		t.Fatalf("this month charges %d, want the full 3174 DKK", this)
 	}
-	if later := periodMonthly(117400, addons, next); later != 109900 {
-		t.Fatalf("next month charges %d, want 1174 DKK less 75 DKK", later)
+	if later := periodMonthly(317400, addons, next); later != 309900 {
+		t.Fatalf("next month charges %d, want 3174 DKK less 75 DKK", later)
 	}
 	_, cfg := newFakeNumina(t)
-	items, err := b.svc.invoiceItems(t.Context(), cfg, billingCharge{Order: billingOrder{ID: order, Scope: "Fictional scope"}, Period: next, GrossMinor: 109900})
-	if err != nil || len(items) != 2 || items[1].Description != "Ekspres-ønsker (månedligt)" {
+	items, err := b.svc.invoiceItems(t.Context(), cfg, billingCharge{Order: billingOrder{ID: order, Scope: "Fictional scope"}, Period: next, GrossMinor: 309900})
+	if err != nil || len(items) != 2 || items[1].Description != "Fast Pace (månedligt)" {
 		t.Fatalf("next month's invoice still lists the ended add-on: %+v %v", items, err)
 	}
-	// Ending Express drops the level after its last month.
-	express, _ := addonEndForm(t, b, "express")
-	if status, _, _ := b.request("POST", path, express, b.site.URL); status != 303 {
-		t.Fatalf("Express end=%d", status)
+	// Ending Fast Pace drops the pace after its last month.
+	fast, _ := addonEndForm(t, b, "pace-fast")
+	if status, _, _ := b.request("POST", path, fast, b.site.URL); status != 303 {
+		t.Fatalf("Fast Pace end=%d", status)
 	}
-	if level, err := featureLevel(b.f.ctx, b.pool, "private-client-key", time.Now()); err != nil || level != "express" {
-		t.Fatalf("Express ended before its last month: %q %v", level, err)
+	if pace, err := clientPace(b.f.ctx, b.pool, "private-client-key", time.Now()); err != nil || pace != "fast" {
+		t.Fatalf("Fast Pace ended before its last month: %q %v", pace, err)
 	}
 	if _, err := migrationDB(t).Exec(b.f.ctx, `UPDATE portal_addon_ends SET last_month=last_month - interval '1 month'`); err != nil {
 		t.Fatal(err)
 	}
-	if level, err := featureLevel(b.f.ctx, b.pool, "private-client-key", time.Now()); err != nil || level != "standard" {
-		t.Fatalf("the level after Express ended: %q %v", level, err)
+	if pace, err := clientPace(b.f.ctx, b.pool, "private-client-key", time.Now()); err != nil || pace != "" {
+		t.Fatalf("the pace after Fast Pace ended: %q %v", pace, err)
 	}
 }
 
@@ -194,7 +194,7 @@ func TestAddonEndBeforeTheSubscription(t *testing.T) {
 // TestAddonEndUsesTheBilledMonth ends a card order's add-on after the UTC
 // month Stripe bills, which differs from Copenhagen's for an hour or two on
 // the 1st. The receipt offers that month, the end records it, and the
-// client's level counts the add-on through it.
+// client's pace counts the add-on through it.
 func TestAddonEndUsesTheBilledMonth(t *testing.T) {
 	late := time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC) // 00:30 on 1 December in Copenhagen
 	if card, invoice := addonLastMonth("card", late).Format("2006-01"), addonLastMonth("invoice", late).Format("2006-01"); card != "2026-11" || invoice != "2026-12" {
@@ -202,15 +202,15 @@ func TestAddonEndUsesTheBilledMonth(t *testing.T) {
 	}
 	b, _ := emailCardOrder(t)
 	db := migrationDB(t)
-	if _, err := db.Exec(b.f.ctx, `INSERT INTO portal_order_addons(order_id,addon_id,kind,quantity,unit_minor) SELECT id,'express','monthly',1,100000 FROM portal_orders`); err != nil {
+	if _, err := db.Exec(b.f.ctx, `INSERT INTO portal_order_addons(order_id,addon_id,kind,quantity,unit_minor) SELECT id,'pace-fast','monthly',1,300000 FROM portal_orders`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(b.f.ctx, `INSERT INTO portal_addon_ends(order_id,addon_id,last_month,client_issuer,client_subject) SELECT id,'express','2026-11-01',client_issuer,client_subject FROM portal_orders`); err != nil {
+	if _, err := db.Exec(b.f.ctx, `INSERT INTO portal_addon_ends(order_id,addon_id,last_month,client_issuer,client_subject) SELECT id,'pace-fast','2026-11-01',client_issuer,client_subject FROM portal_orders`); err != nil {
 		t.Fatal(err)
 	}
-	for now, want := range map[time.Time]string{late: "express", late.Add(time.Hour): "standard"} {
-		if level, err := featureLevel(b.f.ctx, b.pool, "private-client-key", now); err != nil || level != want {
-			t.Fatalf("level at %s=%q %v, want %s", now.Format(time.RFC3339), level, err, want)
+	for now, want := range map[time.Time]string{late: "fast", late.Add(time.Hour): ""} {
+		if pace, err := clientPace(b.f.ctx, b.pool, "private-client-key", now); err != nil || pace != want {
+			t.Fatalf("pace at %s=%q %v, want %q", now.Format(time.RFC3339), pace, err, want)
 		}
 	}
 }

@@ -259,7 +259,7 @@ type triagePageData struct {
 	Acceptances          []proposalAcceptance
 	BillingEnabled       bool
 	Order                *projectOrder
-	Feature              *featureState // the client's feature-request level and this request's closure
+	Feature              *featureState // the client's pace and this request's closure
 	Hosting              *hostingCoverage
 	HostingAgreements    []proposalAcceptance
 	HostingPeriodID      string
