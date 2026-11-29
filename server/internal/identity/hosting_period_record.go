@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,30 +29,44 @@ func parseHostingBound(date, clock string) (time.Time, bool) {
 	return bound, err == nil && bound.Year() > 0
 }
 
-func parseHostingPeriod(r *http.Request) (hostingPeriodInput, bool) {
+// parseHostingForm admits only the shared period fields and the named extra
+// ones, each once, with ordered bounds and an explicit confirmation.
+func parseHostingForm(r *http.Request, extra ...string) (start, end time.Time, ok bool) {
 	if err := r.ParseForm(); err != nil {
-		return hostingPeriodInput{}, false
+		return time.Time{}, time.Time{}, false
 	}
+	allowed := append([]string{"start_date", "start_time", "end_date", "end_time", "confirm", "csrf_token", "lang"}, extra...)
 	for field, values := range r.PostForm {
-		switch field {
-		case "period_id", "acceptance_id", "start_date", "start_time", "end_date", "end_time", "confirm", "csrf_token", "lang":
-			if len(values) != 1 {
-				return hostingPeriodInput{}, false
-			}
-		default:
-			return hostingPeriodInput{}, false
+		if len(values) != 1 || !slices.Contains(allowed, field) {
+			return time.Time{}, time.Time{}, false
 		}
 	}
-	d := hostingPeriodInput{id: r.PostForm.Get("period_id"), acceptance: r.PostForm.Get("acceptance_id")}
 	start, startOK := parseHostingBound(r.PostForm.Get("start_date"), r.PostForm.Get("start_time"))
 	end, endOK := parseHostingBound(r.PostForm.Get("end_date"), r.PostForm.Get("end_time"))
-	d.start, d.end = start, end
-	return d, opaqueRequestID.MatchString(d.id) && opaqueRequestID.MatchString(d.acceptance) &&
-		startOK && endOK && d.start.Before(d.end) && r.PostForm.Get("confirm") == "yes"
+	return start, end, startOK && endOK && start.Before(end) && r.PostForm.Get("confirm") == "yes"
+}
+
+func parseHostingPeriod(r *http.Request) (hostingPeriodInput, bool) {
+	start, end, ok := parseHostingForm(r, "period_id", "acceptance_id")
+	d := hostingPeriodInput{id: r.PostForm.Get("period_id"), acceptance: r.PostForm.Get("acceptance_id"), start: start, end: end}
+	return d, ok && opaqueRequestID.MatchString(d.id) && opaqueRequestID.MatchString(d.acceptance)
 }
 
 func (b *browser) submitHostingPeriod(w http.ResponseWriter, r *http.Request) {
-	if !b.foundation.hostingRecordingReady(r.Context()) {
+	b.submitHostingForm(w, r, b.foundation.hostingRecordingReady, func(ctx context.Context, p Principal, project string, check func(context.Context, pgx.Tx) bool) error {
+		input, valid := parseHostingPeriod(r)
+		if !valid {
+			return errHostingForm
+		}
+		return b.foundation.recordHostingPeriod(ctx, p, project, input, check)
+	})
+}
+
+// submitHostingForm admits one current operator session. The write receives a
+// check that rereads that session inside its own transaction before commit.
+func (b *browser) submitHostingForm(w http.ResponseWriter, r *http.Request, ready func(context.Context) bool,
+	write func(context.Context, Principal, string, func(context.Context, pgx.Tx) bool) error) {
+	if !ready(r.Context()) {
 		http.NotFound(w, r)
 		return
 	}
@@ -72,38 +87,43 @@ func (b *browser) submitHostingPeriod(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	input, valid := parseHostingPeriod(r)
-	if !valid {
-		b.hostingPeriodError(w, r, http.StatusBadRequest)
-		return
-	}
-	err = b.foundation.recordHostingPeriod(ctx, p, project, input, func(ctx context.Context, tx pgx.Tx) bool {
+	err = write(ctx, p, project, func(ctx context.Context, tx pgx.Tx) bool {
 		return b.durableSnapshotAllowed(ctx, snapshot, client, "operator", tx)
 	})
-	if errors.Is(err, errProposalConflict) {
+	switch {
+	case errors.Is(err, errHostingForm):
+		b.hostingPeriodError(w, r, http.StatusBadRequest)
+	case errors.Is(err, errProposalConflict):
 		b.hostingPeriodError(w, r, http.StatusConflict)
-		return
+	default:
+		b.proposalMutationResult(w, r, err, "")
 	}
-	b.proposalMutationResult(w, r, err, "")
 }
 
 func (s *Foundation) recordHostingPeriod(ctx context.Context, p Principal, project string, input hostingPeriodInput, check func(context.Context, pgx.Tx) bool) error {
+	return s.writeHostingPeriod(ctx, p, func(ctx context.Context, tx pgx.Tx) pgx.Row {
+		return tx.QueryRow(ctx, `SELECT public.portal_record_hosting_period($1,$2,$3,$4::uuid,$5,$6,$7,$8)`,
+			project, p.issuer, p.subject, p.membershipIncarnation, input.id, input.acceptance, input.start, input.end)
+	}, func(ctx context.Context, tx pgx.Tx) bool {
+		return s.hostingRecordingReady(ctx) && check(ctx, tx)
+	})
+}
+
+// writeHostingPeriod runs one owner-controlled hosting function and commits
+// only when it recorded and the caller's final check still holds.
+func (s *Foundation) writeHostingPeriod(ctx context.Context, p Principal, statement func(context.Context, pgx.Tx) pgx.Row, check func(context.Context, pgx.Tx) bool) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return errTriageStorage
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	var result string
-	err = tx.QueryRow(ctx, `SELECT public.portal_record_hosting_period($1,$2,$3,$4::uuid,$5,$6,$7,$8)`,
-		project, p.issuer, p.subject, p.membershipIncarnation, input.id, input.acceptance, input.start, input.end).Scan(&result)
-	if err != nil {
+	if err = statement(ctx, tx).Scan(&result); err != nil {
 		return errTriageStorage
 	}
 	switch result {
 	case "recorded":
-		return commitProposalWrite(ctx, p, tx, func(ctx context.Context) bool {
-			return s.hostingRecordingReady(ctx) && check(ctx, tx)
-		})
+		return commitProposalWrite(ctx, p, tx, func(ctx context.Context) bool { return check(ctx, tx) })
 	case "conflict":
 		return errProposalConflict
 	case "missing":

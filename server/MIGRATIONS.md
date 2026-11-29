@@ -363,6 +363,16 @@ while it checks for overlap and appends the period and its current revision.
 Its runtime grant is limited to execution. Recording requires both the hosting
 periods and proposal acceptance capabilities.
 
+v55 lets an operator correct one recorded hosting period. The correction
+function appends a revision with the same accepted terms and moves only that
+period's current revision, under the same workspace, membership and entitlement
+locks and overlap check. It refuses a stale revision number, an unchanged
+correction and a closed workspace. The period list returns only the current
+revisions of the exact project and workspace to the current operator, at most
+101 of them. Both runtime grants are limited to execution. Recording a
+cancellation or dispute requires the hosting periods capability; stating agreed
+coverage also requires proposal acceptance.
+
 The workspace early-deletion migration grants execution of two owner-controlled
 functions only. They report eligibility and delete ordinary records of one exact
 closed workspace without granting runtime table DELETE. The deletion function

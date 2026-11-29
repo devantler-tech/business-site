@@ -260,4 +260,6 @@ type triagePageData struct {
 	Hosting           *hostingCoverage
 	HostingAgreements []proposalAcceptance
 	HostingPeriodID   string
+	HostingPeriods    []hostingPeriod
+	MoreHosting       bool
 }
