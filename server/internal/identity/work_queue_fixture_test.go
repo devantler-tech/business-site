@@ -114,6 +114,16 @@ func (q *queueFixture) target(t *testing.T, id, repository string) {
 // admitted is a caller whose own authority still holds.
 func admitted(context.Context, pgx.Tx) error { return nil }
 
+// actor is the name that the fixture's worker has on its leases.
+func (q *queueFixture) actor(t *testing.T) string {
+	t.Helper()
+	worker, err := workActor(q.worker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return worker
+}
+
 func (q *queueFixture) claim(t *testing.T) *workLease {
 	t.Helper()
 	lease, err := q.svc.claimWork(t.Context(), q.worker, secret(), admitted)

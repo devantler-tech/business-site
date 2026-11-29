@@ -112,10 +112,7 @@ func TestWorkLeaseBriefBoundsItsNotes(t *testing.T) {
 // onlyBrief expects exactly one window, with this scope.
 func (q *queueFixture) onlyBrief(t *testing.T, scope string) {
 	t.Helper()
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	var scopes []string
 	if err := q.owner.QueryRow(t.Context(), `SELECT array_agg(scope) FROM public.portal_current_work($1)`, worker).Scan(&scopes); err != nil || !slices.Equal(scopes, []string{scope}) {
 		t.Errorf("the current windows have the scopes %v, not %q: %v", scopes, scope, err)
@@ -498,10 +495,7 @@ func TestWorkLeaseRenewalStopsWithTheFixesAuthority(t *testing.T) {
 	q, m, fix := newFixQueueFixture(t)
 	ctx := t.Context()
 	lease := q.claims(t, proposalRequestID, fix)
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	renew := func(tx pgx.Tx) (word string) {
 		if err := tx.QueryRow(ctx, `SELECT public.portal_renew_work($1,$2,$3,$4,NULL,revision) FROM portal_work_queue_revision`, worker, lease.Fence, secret(), lease.Event).Scan(&word); err != nil {
 			t.Fatal(err)

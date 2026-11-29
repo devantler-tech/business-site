@@ -22,10 +22,7 @@ func TestWorkLeaseClaimRefusesForeignBindings(t *testing.T) {
 	ctx := t.Context()
 	q.project(t, otherFixtureRequest, "other-workspace", otherSent)
 	q.admit(t, otherFixtureRequest)
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	type binding struct {
 		worker, key, class, request, task, approval, generation any
 		revision, fence                                         any
@@ -184,10 +181,7 @@ func TestWorkLeaseCallsRefuseAFrozenView(t *testing.T) {
 	q, _, fix := newFixQueueFixture(t)
 	ctx := t.Context()
 	lease := q.claims(t, proposalRequestID, fix)
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	for what, call := range map[string]struct {
 		sql  string
 		args []any

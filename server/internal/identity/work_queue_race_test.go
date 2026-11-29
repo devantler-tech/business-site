@@ -396,10 +396,7 @@ func TestWorkLeaseCallsTakeTheSlotBeforeTheLeaseAndTheRevision(t *testing.T) {
 func TestWorkLeaseCallsAreJudgedAfterTheirWait(t *testing.T) {
 	q := newQueueFixture(t)
 	ctx := raceContext(t)
-	worker, err := workActor(q.worker)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := q.actor(t)
 	for _, call := range []struct {
 		name, sql, want, change string
 	}{
