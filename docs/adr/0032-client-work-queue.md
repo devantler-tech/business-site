@@ -63,8 +63,9 @@ held or ready feature does not block the customer's next one. Then the ranks:
 
 Ties end on request ID by byte order, then task ID.
 
-- The wait starts at the latest of: the request was sent, the project's first approval, this pace
-  month was paid, a hold was lifted, or the item's last turn ended. Seven days are 168 elapsed hours.
+- The wait starts at the latest of: the request was sent, the project's first approval, the pace was
+  first paid without a break, a hold was lifted, or the item's last turn ended. Seven days are 168
+  elapsed hours.
 - Rank 5 is served only when the other ranks are empty. A started feature goes before new ones
   there, but not before customers who are within their allowance. Months follow Copenhagen time, and
   on the 1st the allowance is new.

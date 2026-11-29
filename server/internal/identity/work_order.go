@@ -51,7 +51,7 @@ type workItem struct {
 type workPace struct {
 	Name     string
 	NetMinor int64         // the monthly price without VAT
-	Paid     time.Time     // when the month that funds it was paid
+	Paid     time.Time     // when it was first paid without a break; a later month restarts no wait
 	Month    string        // the Copenhagen month Used covers, as YYYY-MM
 	Used     time.Duration // the customer's, over all their features and orders
 }
