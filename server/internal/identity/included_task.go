@@ -150,8 +150,9 @@ func (b *browser) showIncludedTasks(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(html.Bytes())
 }
 
-func (b *browser) includedTasksPage(ctx context.Context, r *http.Request, p Principal, project string, recording bool) (page includedTasksPageData, err error) {
-	page = includedTasksPageData{pageData: b.data(r, "included-tasks", "", nosurf.Token(r)),
+// includedTasksFrame builds presentation only, before any private read.
+func (b *browser) includedTasksFrame(r *http.Request, project string) includedTasksPageData {
+	page := includedTasksPageData{pageData: b.data(r, "included-tasks", "", nosurf.Token(r)),
 		Base: b.visible("/portal/operator/requests/" + project), Kinds: includedTaskKinds}
 	page.Path, page.TriageEnabled = page.Base+"/included-tasks", true
 	page.Title, page.Intro = "Included maintenance", "Record that one described task is covered by the agreed hosting period. Recording starts no work."
@@ -160,6 +161,11 @@ func (b *browser) includedTasksPage(ctx context.Context, r *http.Request, p Prin
 		page.Title, page.Intro, other = "Inkluderet vedligeholdelse", "Registrér, at én beskrevet opgave er dækket af den aftalte hostingperiode. Registreringen starter intet arbejde.", "en"
 	}
 	page.LanguageURL = page.Path + "?lang=" + other
+	return page
+}
+
+func (b *browser) includedTasksPage(ctx context.Context, r *http.Request, p Principal, project string, recording bool) (page includedTasksPageData, err error) {
+	page = b.includedTasksFrame(r, project)
 	rows, err := b.foundation.readTriage(ctx, p, project, triageCursor{})
 	if missingProjectRequest(project, rows, err) {
 		return page, pgx.ErrNoRows

@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "operator.html": 40} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 40} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -141,7 +141,7 @@ func TestPortalLinkRequestContexts(t *testing.T) {
 func TestPortalLinkRenderFailure(t *testing.T) {
 	original := browserPage
 	defer func() { browserPage = original }()
-	for _, name := range []string{"contact.html", "requests.html"} {
+	for _, name := range []string{"contact.html", "requests.html", "included-tasks.html"} {
 		t.Run(name, func(t *testing.T) {
 			data, err := browserFiles.ReadFile("web/" + name)
 			if err != nil {
@@ -452,6 +452,23 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					} else if view != "acceptance-conflict" {
 						page.View = "receipt"
 						page.Acceptances = []proposalAcceptance{{ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Proposal: proposal, Recorded: request.Submitted, Current: view == "accepted-current"}}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "included-tasks.html":
+			for _, full := range []bool{false, true} {
+				if err := add("/portal/operator/requests/"+request.ID+"/included-tasks", func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.includedTasksFrame(r, request.ID)
+					if full {
+						page.Period = &hostingPeriod{ID: request.ID, Revision: 1, StartsAt: request.Submitted, EndsAt: request.Submitted.Add(time.Hour)}
+						page.Scope, page.TaskID, page.More = "Fictional maintenance", request.ID, true
+						for _, state := range []string{"valid", "paused", "unavailable", "absent"} {
+							page.Tasks = append(page.Tasks, includedTaskRow{ID: request.ID, Kind: "bug-fix", Task: "Fictional task", State: state, Recorded: request.Submitted})
+						}
+						page.Tasks = append(page.Tasks, includedTaskRow{ID: request.ID, Kind: "upkeep", Task: "Fictional task", State: "absent", Recorded: request.Submitted, Revoked: &request.Submitted})
 					}
 					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {
