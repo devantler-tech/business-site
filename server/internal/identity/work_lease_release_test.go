@@ -27,8 +27,8 @@ func TestWorkLeaseStorageRefusesAReleaseOnCreation(t *testing.T) {
 	refusal, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	_, err := db.Exec(refusal, `INSERT INTO portal_work_leases
- (request_id,client_id,approval_id,approval_generation,queue_revision,actor_key,submission_key,expires_at,released_at)
- SELECT request_id,client_id,approval_id,generation,revision,encode(sha256(convert_to($1,'UTF8')),'hex'),
+ (class,request_id,client_id,approval_id,approval_generation,queue_revision,actor_key,submission_key,expires_at,released_at)
+ SELECT 'project',request_id,client_id,approval_id,generation,revision,encode(sha256(convert_to($1,'UTF8')),'hex'),
  $2,clock_timestamp()+interval '1 minute',clock_timestamp()+interval '5 seconds'
  FROM portal_work_current CROSS JOIN portal_work_queue_revision WHERE request_id=$3`, worker, key, proposalRequestID)
 	requireLeaseDatabaseError(t, err, "55000")
@@ -56,6 +56,16 @@ func TestWorkLeaseStorageKeepsReleaseAndIdentityImmutable(t *testing.T) {
 		"approval_generation=approval_generation+1",
 		"queue_revision=queue_revision+1",
 		"expires_at=expires_at+interval '1 minute'",
+		"acquired_at=acquired_at-interval '1 second'",
+		"request_id='another-request'",
+		"client_id='another-workspace'",
+		"approval_id=repeat('A',26)",
+		"class='pace'",
+		"turn=turn+1",
+		"authorization_id=repeat('A',26)",
+		"order_id='another-order'",
+		"addon_id='pace-fast'",
+		"charge_period='2027-01'",
 	} {
 		t.Run(assignment, func(t *testing.T) {
 			_, err := db.Exec(t.Context(), `UPDATE portal_work_leases SET `+assignment+` WHERE fence=$1`, fence)
@@ -143,7 +153,7 @@ func TestWorkLeaseStoragePreservesPreUpgradeRelease(t *testing.T) {
  WHERE fence=$1 RETURNING released_at`, fence).Scan(&priorRelease); err != nil {
 		t.Fatal("record release with the old schema", err)
 	}
-	next, err := insertFixtureWorkLease(ctx, db, "fictional-work-successor", secret(), 169*time.Hour)
+	next, err := insertFixtureEarlierWorkLease(ctx, db, 169*time.Hour)
 	if err != nil {
 		t.Fatal("record the historical successor extending past its approval", err)
 	}
@@ -164,6 +174,16 @@ func TestWorkLeaseStoragePreservesPreUpgradeRelease(t *testing.T) {
 	if err != nil || !recorded.Equal(priorRelease) || !successorUnchanged {
 		t.Fatalf("the upgrade changed the original release or its successor: %v", err)
 	}
+}
+
+// insertFixtureEarlierWorkLease records a lease under the schema before v58.
+func insertFixtureEarlierWorkLease(ctx context.Context, db queryRower, duration time.Duration) (fence int64, err error) {
+	err = db.QueryRow(ctx, `INSERT INTO portal_work_leases
+ (request_id,client_id,approval_id,approval_generation,queue_revision,actor_key,submission_key,expires_at)
+ SELECT request_id,client_id,approval_id,generation,revision,repeat('b',64),$1,clock_timestamp()+make_interval(secs=>$2)
+ FROM portal_work_current CROSS JOIN portal_work_queue_revision WHERE request_id=$3 RETURNING fence`,
+		secret(), duration.Seconds(), proposalRequestID).Scan(&fence)
+	return fence, err
 }
 
 func activeWorkLeaseForRelease(t *testing.T) (*pgxpool.Pool, int64) {

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -98,20 +99,66 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 		t.Fatal("historical fixture could not reconstruct the pre-reservation schema", err)
 	}
 	for _, guard := range []string{"visibility", "order", "confirmation"} {
-		name := "public.portal_guard_service_" + guard
-		_, remainder, found := strings.Cut(serviceContractsSchema, "CREATE FUNCTION "+name)
-		definition, _, terminated := strings.Cut(remainder, "\n$$;")
-		if !found || !terminated {
-			t.Fatalf("missing service contract guard %s", name)
-		}
-		if _, err := pool.Exec(t.Context(), "CREATE OR REPLACE FUNCTION "+name+definition+"\n$$;"); err != nil {
-			t.Fatalf("restore service contract guard %s: %v", name, err)
-		}
+		restoreFixtureFunction(t, pool, serviceContractsSchema, "public.portal_guard_service_"+guard)
+	}
+}
+
+// rewindWorkLeaseClassesFixture removes only the disposable v58 storage and gives
+// the lease guards their earlier definitions back.
+func rewindWorkLeaseClassesFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	// One transaction: a failed restore must not leave the rewound schema behind with
+	// the v58 release guard still installed.
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `DROP TABLE portal_work_events,portal_work_targets;
+ DROP FUNCTION portal_work_item_open(text,text,text,text);
+ DELETE FROM portal_work_leases WHERE class<>'project';
+ ALTER TABLE portal_work_leases DROP CONSTRAINT portal_work_lease_request,DROP COLUMN class,DROP COLUMN turn,
+  DROP COLUMN authorization_id,DROP COLUMN order_id,DROP COLUMN addon_id,DROP COLUMN charge_period,
+  ALTER COLUMN approval_id SET NOT NULL,ALTER COLUMN approval_generation SET NOT NULL;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_order_ends;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_workspace_settings;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_hosting_period_revisions;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_hosting_period_heads;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_maintenance_authorizations;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_maintenance_revocations;
+ DELETE FROM portal_schema_version WHERE version=58`); err != nil {
+		t.Fatal("historical fixture could not reconstruct the single-class lease schema", err)
+	}
+	restoreFixtureFunction(t, tx, workLeasesSchema, "public.portal_assign_work_lease_fence")
+	restoreFixtureFunction(t, tx, workLeaseSelectionSchema, "public.portal_validate_work_lease_selection")
+	restoreFixtureFunction(t, tx, workLeaseApprovalWindowSchema, "public.portal_validate_work_lease_window")
+	restoreFixtureFunction(t, tx, workLeaseReleaseSchema, "public.portal_guard_work_lease_release")
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type fixtureExecer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// restoreFixtureFunction replaces one function with its definition in an earlier
+// embedded migration.
+func restoreFixtureFunction(t *testing.T, db fixtureExecer, source, name string) {
+	t.Helper()
+	_, remainder, found := strings.Cut(source, "CREATE FUNCTION "+name)
+	definition, _, terminated := strings.Cut(remainder, "\n$$;")
+	if !found || !terminated {
+		t.Fatalf("missing function %s", name)
+	}
+	if _, err := db.Exec(t.Context(), "CREATE OR REPLACE FUNCTION "+name+definition+"\n$$;"); err != nil {
+		t.Fatalf("restore function %s: %v", name, err)
 	}
 }
 
 func rewindHostingPeriodsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	rewindWorkLeaseClassesFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+maintenanceCalls+","+strings.Join(maintenanceFunctions, ",")+`;
  DROP TABLE portal_maintenance_revocations,portal_maintenance_authorizations;
  DROP FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz),public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz),portal_operator_hosting_coverage(text,text,text,text,uuid);
