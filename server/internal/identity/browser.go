@@ -351,6 +351,7 @@ func (b *browser) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("GET /portal/operator/requests", b.triageList)
 	mux.HandleFunc("GET /portal/operator/requests/{id}", b.triageDetail)
 	mux.HandleFunc("POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)
+	mux.HandleFunc("POST /portal/operator/requests/{id}/hosting-period-revisions", b.submitHostingRevision)
 	mux.HandleFunc("POST /portal/operator/requests/{id}/proposals", b.submitProposal)
 	mux.HandleFunc("POST /portal/operator/requests/{id}/proposal-visibility", b.submitVisibility)
 	mux.HandleFunc("GET /portal/operator/requests/{id}/work-review", b.showWorkReview)

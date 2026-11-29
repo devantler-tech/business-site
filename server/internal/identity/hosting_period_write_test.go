@@ -13,6 +13,15 @@ import (
 	"fmt"
 )
 
+func hostingFormField(t *testing.T, page, name string) string {
+	t.Helper()
+	match := regexp.MustCompile(`name="` + name + `" value="([^"]+)"`).FindStringSubmatch(page)
+	if match == nil {
+		t.Fatalf("missing form field %s", name)
+	}
+	return html.UnescapeString(match[1])
+}
+
 func TestOperatorRecordsPeriodFromAcceptedHostingTerms(t *testing.T) {
 	b := acceptedServiceQuoteFixture(t, proposalServiceSoftware)
 	flags := []string{"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance", "portal-hosting-periods"}
@@ -27,14 +36,7 @@ func TestOperatorRecordsPeriodFromAcceptedHostingTerms(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(page, "Record hosting period") {
 		t.Fatalf("operator hosting form unavailable: %d", status)
 	}
-	field := func(name string) string {
-		t.Helper()
-		match := regexp.MustCompile(`name="` + name + `" value="([^"]+)"`).FindStringSubmatch(page)
-		if match == nil {
-			t.Fatalf("missing form field %s", name)
-		}
-		return html.UnescapeString(match[1])
-	}
+	field := func(name string) string { return hostingFormField(t, page, name) }
 	var acceptance string
 	if err := b.pool.QueryRow(t.Context(), "SELECT id FROM portal_proposal_acceptances WHERE request_id=$1", proposalRequestID).Scan(&acceptance); err != nil {
 		t.Fatal(err)

@@ -30,6 +30,32 @@
     <dd class="request-brief">{{.Scope}}</dd>
   </dl>
   {{end}}
+  {{range $.HostingPeriods}}
+  <details>
+    <summary>{{if eq $.Lang `da`}}Ret perioden{{else}}Correct the period{{end}} {{.StartsAt.UTC.Format `2006-01-02`}} – {{.EndsAt.UTC.Format `2006-01-02`}} · {{if eq .State `cancelled`}}{{if eq $.Lang `da`}}Opsagt{{else}}Cancelled{{end}}{{else if eq .State `disputed`}}{{if eq $.Lang `da`}}Bestridt{{else}}Disputed{{end}}{{else}}{{if eq $.Lang `da`}}Aftalt{{else}}Agreed{{end}}{{end}}</summary>
+    <form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/hosting-period-revisions">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="period_id" value="{{.ID}}">
+      <input type="hidden" name="revision" value="{{.Revision}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      <p>{{if eq $.Lang `da`}}Accepteret tilbud{{else}}Accepted proposal{{end}}: version {{.ProposalVersion}}</p>
+      <label>{{if eq $.Lang `da`}}Aftalens status{{else}}Agreement status{{end}}
+      <select name="state" required>
+        <option value="">{{if eq $.Lang `da`}}Vælg en status{{else}}Choose a status{{end}}</option>
+        {{if $.AcceptanceEnabled}}{{if eq .State `agreed`}}<option value="agreed" selected>{{if eq $.Lang `da`}}Aftalt{{else}}Agreed{{end}}</option>{{else}}<option value="agreed">{{if eq $.Lang `da`}}Aftalt{{else}}Agreed{{end}}</option>{{end}}{{end}}
+        {{if eq .State `cancelled`}}<option value="cancelled" selected>{{if eq $.Lang `da`}}Opsagt{{else}}Cancelled{{end}}</option>{{else}}<option value="cancelled">{{if eq $.Lang `da`}}Opsagt{{else}}Cancelled{{end}}</option>{{end}}
+        {{if eq .State `disputed`}}<option value="disputed" selected>{{if eq $.Lang `da`}}Bestridt{{else}}Disputed{{end}}</option>{{else}}<option value="disputed">{{if eq $.Lang `da`}}Bestridt{{else}}Disputed{{end}}</option>{{end}}
+      </select></label>
+      <label>{{if eq $.Lang `da`}}Aftalt startdato{{else}}Agreed start date{{end}} <input type="date" name="start_date" value="{{.StartsAt.UTC.Format `2006-01-02`}}" required></label>
+      <label>{{if eq $.Lang `da`}}Starttidspunkt (UTC){{else}}Start time (UTC){{end}} <input type="text" name="start_time" maxlength="15" value="{{.StartsAt.UTC.Format `15:04:05.999999`}}" required></label>
+      <label>{{if eq $.Lang `da`}}Aftalt slutdato{{else}}Agreed end date{{end}} <input type="date" name="end_date" value="{{.EndsAt.UTC.Format `2006-01-02`}}" required></label>
+      <label>{{if eq $.Lang `da`}}Sluttidspunkt (UTC){{else}}End time (UTC){{end}} <input type="text" name="end_time" maxlength="15" value="{{.EndsAt.UTC.Format `15:04:05.999999`}}" required></label>
+      <label><input type="checkbox" name="confirm" value="yes" required> {{if eq $.Lang `da`}}Rettelsen svarer til aftalen med kunden.{{else}}The correction matches the agreement with the customer.{{end}}</label>
+      <button type="submit">{{if eq $.Lang `da`}}Gem rettelse{{else}}Save correction{{end}}</button>
+    </form>
+  </details>
+  {{end}}
+  {{if $.MoreHosting}}<p>{{if eq $.Lang `da`}}Kun de 100 nyeste perioder vises.{{else}}Only the 100 latest periods are shown.{{end}}</p>{{end}}
   {{if $.HostingPeriodID}}
   <form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/hosting-periods">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">

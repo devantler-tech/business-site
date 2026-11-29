@@ -1073,7 +1073,11 @@
     "sluttidspunkt",
     "startdato",
     "starttidspunkt",
-    "tidspunkt"
+    "tidspunkt",
+    "mellemtiden",
+    "Aftalens",
+    "Rettelsen",
+    "perioder"
   ],
   "overrides": [
     {

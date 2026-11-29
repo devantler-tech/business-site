@@ -68,6 +68,11 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		b.triageError(w, r, err)
 		return
 	}
+	page.HostingPeriods, page.MoreHosting, err = b.foundation.readHostingPeriods(ctx, operator, project)
+	if err != nil {
+		b.triageError(w, r, err)
+		return
+	}
 	// showTriage evaluates display readiness before reading the private detail.
 	if page.AcceptanceEnabled {
 		for _, acceptance := range page.Acceptances {
@@ -84,7 +89,7 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		b.triageError(w, r, err)
 		return
 	}
-	if (page.HostingPeriodID != "" && !b.foundation.acceptanceReady(ctx)) ||
+	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
 		!b.foundation.hostingCoverageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {
 		b.triageError(w, r, ErrDenied)
 		return
