@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -49,7 +50,7 @@ type addonText struct {
 // addonOffer is a published standard add-on with a fixed VAT-inclusive price
 // in whole kroner: kind "one-time" or "monthly" (monthly ones need hosting),
 // for the listed offerings, up to Max units (default 1). Tier names a
-// feature-request priority tier; an order has at most one.
+// pace (paces); an order has at most one.
 type addonOffer struct {
 	ID        string               `json:"id"`
 	Kind      string               `json:"kind"`
@@ -127,7 +128,7 @@ func validAddons(c offeringCatalogue) bool {
 	seen := map[string]bool{}
 	for _, a := range c.Addons {
 		if !addonID.MatchString(a.ID) || seen[a.ID] || (a.Kind != "one-time" && a.Kind != "monthly") || a.Price < 1 || a.Price > 100000 ||
-			len(a.Offerings) == 0 || a.Max < 0 || a.Max > 10 || (a.Tier != "" && (a.Kind != "monthly" || (a.Tier != "priority" && a.Tier != "express"))) {
+			len(a.Offerings) == 0 || a.Max < 0 || a.Max > 10 || (a.Tier != "" && (a.Kind != "monthly" || !slices.Contains(paces, a.Tier))) {
 			return false
 		}
 		seen[a.ID] = true

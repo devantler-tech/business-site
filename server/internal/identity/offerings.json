@@ -112,36 +112,53 @@
   },
   "addons": [
     {
-      "id": "priority",
+      "id": "pace-slow",
       "kind": "monthly",
-      "price": 400,
+      "price": 500,
       "offerings": ["website", "app", "service"],
-      "tier": "priority",
+      "tier": "slow",
       "text": {
         "en": {
-          "title": "Priority feature requests",
-          "description": "The target is to pick up your feature requests about once a week instead of in the monthly round."
+          "title": "Slow Pace",
+          "description": "New features of any size, worked on one at a time. Medium and Fast Pace are served first. No delivery time is promised."
         },
         "da": {
-          "title": "Prioriterede ønsker",
-          "description": "Målet er at tage dine ønsker til nye funktioner op cirka en gang om ugen i stedet for i den månedlige runde."
+          "title": "Slow Pace",
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Medium Pace og Fast Pace kommer før. Der loves ingen leveringstid."
         }
       }
     },
     {
-      "id": "express",
+      "id": "pace-medium",
       "kind": "monthly",
-      "price": 1000,
+      "price": 1500,
       "offerings": ["website", "app", "service"],
-      "tier": "express",
+      "tier": "medium",
       "text": {
         "en": {
-          "title": "Express feature requests",
-          "description": "The target is to start work on your feature request within 1 business day, with replies within 1 business day."
+          "title": "Medium Pace",
+          "description": "New features of any size, worked on one at a time. Served before Slow Pace and after Fast Pace. No delivery time is promised."
         },
         "da": {
-          "title": "Ekspres-ønsker",
-          "description": "Målet er, at arbejdet på dit ønske begynder inden for 1 arbejdsdag, og at du får svar inden for 1 arbejdsdag."
+          "title": "Medium Pace",
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Kommer før Slow Pace og efter Fast Pace. Der loves ingen leveringstid."
+        }
+      }
+    },
+    {
+      "id": "pace-fast",
+      "kind": "monthly",
+      "price": 3000,
+      "offerings": ["website", "app", "service"],
+      "tier": "fast",
+      "text": {
+        "en": {
+          "title": "Fast Pace",
+          "description": "New features of any size, worked on one at a time. Served before Medium and Slow Pace. No delivery time is promised."
+        },
+        "da": {
+          "title": "Fast Pace",
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Kommer før Medium Pace og Slow Pace. Der loves ingen leveringstid."
         }
       }
     },

@@ -220,7 +220,7 @@ add-on, its kind, units and unit price at the time of the order. Grant SELECT/IN
 order's prices already include them.
 
 v26 adds `portal_request_closures`, the operator's record that a request is finished (BILLING.md,
-*Feature-request priority and fair use*). Grant SELECT/INSERT only.
+*Pace and fair use*). Grant SELECT/INSERT only.
 
 v27 adds `portal_addon_ends`, a client's end of one monthly add-on, and `portal_addon_removals`,
 Stripe's confirmation that a card subscription no longer charges it (BILLING.md, *Add-ons*). Grant
