@@ -358,8 +358,9 @@ func TestMaintenanceDecisionHoldsBothMembershipsThroughCommit(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		answered := make(chan error, 1)
+		answered, done := make(chan error, 1), make(chan struct{})
 		go func() {
+			defer close(done)
 			var result string
 			err := held.QueryRow(ctx, authorizeMaintenance, proposalRequestID, m.f.issuer, m.operator, secret(), period, 1, "bug-fix", includedTask).Scan(&result)
 			if err == nil && result != "recorded" {
@@ -367,6 +368,11 @@ func TestMaintenanceDecisionHoldsBothMembershipsThroughCommit(t *testing.T) {
 			}
 			answered <- err
 		}()
+		// A failure must not roll the transaction back under its running query.
+		t.Cleanup(func() {
+			cancel()
+			<-done
+		})
 		if late {
 			m.waitForWriter(ctx, t)
 		}
@@ -392,6 +398,5 @@ func TestMaintenanceDecisionHoldsBothMembershipsThroughCommit(t *testing.T) {
 		if err := held.Rollback(ctx); err != nil {
 			t.Fatal(err)
 		}
-		cancel()
 	}
 }

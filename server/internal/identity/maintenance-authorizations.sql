@@ -141,10 +141,6 @@ BEGIN
   END IF;
   outcome := public.portal_lock_maintenance_decision(project,workspace,actor_issuer,actor_subject,actor_incarnation,period,bound_revision);
   IF outcome<>'locked' THEN RETURN outcome; END IF;
-  IF public.portal_maintenance_authority(project,workspace,period,bound_revision,actor_incarnation,clock_timestamp())<>'valid' THEN
-    RETURN 'conflict';
-  END IF;
-
   SELECT d.*,EXISTS (SELECT 1 FROM public.portal_maintenance_revocations v
       WHERE (v.request_id,v.client_id,v.authorization_id)=(d.request_id,d.client_id,d.authorization_id)) AS withdrawn
     INTO saved FROM public.portal_maintenance_authorizations d
@@ -152,16 +148,19 @@ BEGIN
   IF FOUND THEN
     -- An exact repeat by the same operator changes nothing and revives nothing.
     RETURN CASE WHEN NOT saved.withdrawn AND (saved.period_id::text,saved.revision,saved.kind,saved.task,saved.operator_incarnation)
-      =(period,bound_revision,task_kind,task_text,actor_incarnation) THEN 'recorded' ELSE 'conflict' END;
+      =(period,bound_revision,task_kind,task_text,actor_incarnation)
+      AND public.portal_maintenance_authority(project,workspace,period,bound_revision,actor_incarnation,clock_timestamp())='valid' THEN 'recorded' ELSE 'conflict' END;
   END IF;
+  -- Coverage is judged inside the insert, at fresh database time.
   -- The bound admits new decisions only. Recorded tasks and revocation never read it.
   IF (SELECT count(*) FROM public.portal_maintenance_authorizations d
     WHERE (d.request_id,d.client_id,d.period_id,d.revision)=(project,workspace,period,bound_revision))>=100 THEN
     RETURN 'conflict';
   END IF;
   INSERT INTO public.portal_maintenance_authorizations(request_id,client_id,authorization_id,period_id,revision,kind,task,operator_incarnation)
-    VALUES(project,workspace,decision,period,bound_revision,task_kind,task_text,actor_incarnation);
-  RETURN 'recorded';
+    SELECT project,workspace,decision,period,bound_revision,task_kind,task_text,actor_incarnation
+    WHERE public.portal_maintenance_authority(project,workspace,period,bound_revision,actor_incarnation,clock_timestamp())='valid';
+  RETURN CASE WHEN FOUND THEN 'recorded' ELSE 'conflict' END;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text) FROM PUBLIC;
