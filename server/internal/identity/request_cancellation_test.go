@@ -256,7 +256,7 @@ func TestRequestCancellationRefusesTheOpenOrderForm(t *testing.T) {
 		if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", order, b.site.URL); status != http.StatusConflict {
 			t.Fatalf("the open order form answered %d", status)
 		}
-		if _, body, _ := b.request(http.MethodGet, "/portal/requests/"+proposalRequestID, nil, ""); !strings.Contains(body, "Request cancelled") || strings.Contains(body, "Order with obligation to pay") {
+		if _, body, _ := b.request(http.MethodGet, "/portal/requests/"+proposalRequestID, nil, ""); !strings.Contains(body, "Request cancelled") || strings.Contains(body, `id="portal-order"`) {
 			t.Fatal("the cancelled request offers an order")
 		}
 	}
@@ -610,11 +610,38 @@ func TestRequestCancellationHoldsTheMembership(t *testing.T) {
 	wantCancellations(t, 0)
 }
 
+// wantOnlyCancelled expects each list to hold every request once, and only this one
+// as cancelled.
+func wantOnlyCancelled(t *testing.T, b *browserFixture, p, operator Principal, id string) {
+	t.Helper()
+	own, err := b.svc.readRequests(t.Context(), p, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox, err := b.svc.readTriage(t.Context(), operator, "", triageCursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for list, rows := range map[string][]projectRequest{"customer's": own, "operator's": inbox} {
+		seen := map[string]bool{}
+		for _, d := range rows {
+			if seen[d.ID] || (d.Cancelled() != nil) != (d.ID == id) {
+				t.Errorf("the %s list is wrong about %q", list, d.Title)
+			}
+			seen[d.ID] = true
+		}
+		if len(seen) != 3 {
+			t.Errorf("the %s list holds %d requests", list, len(seen))
+		}
+	}
+}
+
 // What was read on one request's page agrees to nothing on another's, even where the
 // words are the same. A closed release doesn't even wait for a busy request.
 func TestRequestCancellationIsForOneRequest(t *testing.T) {
 	b := cancellationFixture(t)
 	p := enroll(t, b.svc, b.f, "two-requests", "private-client-key", "client")
+	operator := enroll(t, b.svc, b.f, "two-requests-operator", "operator-workspace", "operator")
 	keys := map[string]string{}
 	for _, title := range []string{"First", "Second"} {
 		saved, err := b.svc.persistRequest(t.Context(), p, projectRequest{Key: secret(), Product: "website", Title: title, Brief: "A brief"})
@@ -633,6 +660,7 @@ func TestRequestCancellationIsForOneRequest(t *testing.T) {
 				t.Fatal("the page of another request was accepted", err)
 			}
 			if id == other {
+				wantOnlyCancelled(t, b, p, operator, id)
 				fixtureExec(t, migrationDB(t), `DELETE FROM portal_request_closures`)
 			}
 		}

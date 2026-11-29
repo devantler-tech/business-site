@@ -168,8 +168,8 @@ func parseCancellationForm(r *http.Request) (key string, confirmed, valid bool) 
 			return "", false, false
 		}
 	}
-	key, confirm := r.PostForm.Get("notice"), r.PostForm.Get("confirm")
-	return key, confirm == "yes", len(key) == 64 && (confirm == "" || confirm == "yes")
+	key = r.PostForm.Get("notice")
+	return key, r.PostForm.Get("confirm") == "yes", len(key) == 64
 }
 
 // cancellation shows what cancelling means, and records it only from its own form.
