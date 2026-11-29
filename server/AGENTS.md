@@ -276,8 +276,8 @@ Restored membership requires a fresh operator decision, not invented client
 consent. Superseded, revoked or expired decisions never revive. Runtime permission
 is SELECT/INSERT plus UPDATE only on the pointer's selection and generation,
 never its request/client keys or immutable history. The independent false-default
-`portal-work-approvals` flag has no environment mapping; review retirement under
-business-site#268 by 20 November 2026. The operator review UI reuses this domain
+`portal-work-approvals` flag has its own production setting, off unless set; review
+retirement under business-site#268 by 20 November 2026. The operator review UI reuses this domain
 policy and keeps revocation available after old funding, consent, membership or
 expiry is invalid. Buffer the frame and bind exact original durable session bytes,
 database expiry and current operator workspace/role after the last SDK wait, under

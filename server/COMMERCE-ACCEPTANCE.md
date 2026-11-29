@@ -54,7 +54,8 @@ The maintained provider's typed values are:
 | Card/MobilePay order          | `PORTAL_CARD_BILLING_FLAG`; validated Stripe configuration, invoice tax rate and verified webhook      |
 
 These are preparation facts, not instructions to enable production. Preserve
-independent work approval and worker execution gates; #651 maps neither. Leave
+independent work approval and worker execution gates. The work settings (#889) are off
+unless set and are no part of this acceptance; worker execution has no setting. Leave
 unassessed capabilities off. Provider secrets remain in their existing private
 delivery path; never copy them into test fixtures or acceptance notes.
 

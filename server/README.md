@@ -142,8 +142,8 @@ selection; retries cannot renew, restore or resurrect authority. Native EN/DA
 operator forms show the exact agreement and selected invoice, complete credit
 revision history, current approval status and bounded terminal history. Approval
 and revocation require separate explicit submissions with stale-form comparisons;
-GET and HEAD never record a decision. The independent gate has no environment
-activation mapping. No worker or API/MCP endpoint is added, and client work is not
+GET and HEAD never record a decision. The independent gate has its own production
+setting, off unless set. No worker or API/MCP endpoint is added, and client work is not
 activated.
 
 Schemas v1 (identity), v2 (sessions), v3 (contacts), v4 (requests), v5 (triage index),
@@ -374,12 +374,22 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-proposal-acceptance`  | `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`  |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
 | `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
+| `portal-work-approvals`       | `PORTAL_WORK_APPROVALS_FLAG`       |
+| `portal-work-eligibility`     | `PORTAL_WORK_ELIGIBILITY_FLAG`     |
+| `portal-hosting-periods`      | `PORTAL_HOSTING_PERIODS_FLAG`      |
+| `portal-included-tasks`       | `PORTAL_INCLUDED_TASKS_FLAG`       |
+| `portal-work-queue`           | `PORTAL_WORK_QUEUE_FLAG`           |
+| `portal-pace-work`            | `PORTAL_PACE_WORK_FLAG`            |
+| `portal-pace-unattended`      | `PORTAL_PACE_UNATTENDED_FLAG`      |
 
 An absent or typed false setting keeps its capability off, even when another is on.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
-refuses mixing them with inherited values. Staging still maps identity only.
-Work approvals, worker execution and unrecognized flags have no production mapping.
+refuses mixing them with inherited values. Staging still maps identity only, and the
+preview only its own capabilities. Worker execution and unrecognized flags have no
+production mapping. `portal-work-queue`, `portal-pace-work` and `portal-pace-unattended`
+are reserved for the client-work queue
+([ADR 0032](../docs/adr/0032-client-work-queue.md)); nothing reads them yet.
 Current issuer/subject invitations and membership still authorize every private session;
 the profile grants no role, agreement, payment evidence or work authority.
 Before listening, the real command still verifies its restricted database login
