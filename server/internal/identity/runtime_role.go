@@ -30,9 +30,12 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
    SELECT 1 FROM pg_roles candidate
    WHERE (candidate.rolname=current_user OR pg_has_role(current_user,candidate.oid,'MEMBER'))
      AND (has_function_privilege(candidate.oid,'public.portal_guard_hosting_period_operator()','EXECUTE')
+       OR EXISTS (SELECT 1 FROM unnest($1::text[]) AS maintenance(signature)
+         WHERE has_function_privilege(candidate.oid,maintenance.signature,'EXECUTE'))
        OR EXISTS (
          SELECT 1 FROM (VALUES ('public.portal_hosting_entitlements'),('public.portal_hosting_period_revisions'),
-                               ('public.portal_hosting_period_heads')) AS hosting(table_name)
+                               ('public.portal_hosting_period_heads'),('public.portal_maintenance_authorizations'),
+                               ('public.portal_maintenance_revocations')) AS hosting(table_name)
          WHERE has_any_column_privilege(candidate.oid,hosting.table_name,'SELECT,INSERT,UPDATE,REFERENCES')
             OR has_table_privilege(candidate.oid,hosting.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))
  AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relowner=r.oid AND c.relnamespace='public'::regnamespace)
@@ -87,7 +90,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_proposal_reviews','UPDATE')
  AND NOT has_table_privilege(current_user,'portal_proposal_reviews','DELETE')
  AND NOT has_table_privilege(current_user,'portal_proposal_reviews','TRUNCATE')
- FROM pg_roles r WHERE r.rolname=current_user`).Scan(&allowed)
+ FROM pg_roles r WHERE r.rolname=current_user`, maintenanceFunctions).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}

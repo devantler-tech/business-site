@@ -78,9 +78,9 @@ never insertion order.
 
 Every period has a nonempty, finite half-open interval `[start,end)`. Current
 revisions of different periods under the same entitlement must never overlap,
-including cancelled or disputed periods. Every writer locks the stable entitlement
-before reading or changing period heads, checks the complete prospective set
-for overlap and commits the immutable revision and current-head change together.
+including cancelled or disputed periods. Every writer locks the stable entitlement,
+in the order *Validity and invalidation* gives, before reading or changing period
+heads, checks the complete prospective set for overlap and commits the immutable revision and current-head change together.
 The same rule covers corrections, renewals and concurrent writes; it is not a
 renewal-only check. A correction overlapping another current period is refused
 without changing either head. Neighboring periods are never shifted automatically.
@@ -150,10 +150,15 @@ earlier values, labels, totals or roles never revives an ended authorization; a
 new explicit operator decision is required.
 
 A task reader distinguishes valid, paused, absent and unavailable authority.
+Absent covers a task that was never authorized and one whose authority ended for
+good. Unavailable covers inconsistent periods. A closed workspace, or a service
+period that has not begun, pauses a task. Closing a workspace from the portal also
+ends its customer memberships, so it normally ends the task for good. The accepting membership is read
+from the period revision's own acceptance, never supplied with the task.
 UI, API and MCP adapters call that reader and never copy or cache its policy.
-Writers lock the entitlement first, then memberships in deterministic identity
-order, and keep both through commit, with the final SDK, membership, expiry and
-cancellation checks retained. The final protected SQL statement uses fresh
+Every hosting writer locks the workspace, then memberships in deterministic
+identity order, then the entitlement, and keeps all three through commit, with
+the final SDK, membership, expiry and cancellation checks retained. The final protected SQL statement uses fresh
 database wall-clock time after the last SDK wait. A timestamp fixed at transaction
 start cannot establish that coverage still exists after that wait.
 
