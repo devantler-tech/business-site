@@ -113,7 +113,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')
- AND (SELECT count(*)=11
+ AND (SELECT count(*)=18
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -125,7 +125,14 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text)'::regprocedure,
                  'public.portal_revoke_maintenance(text,text,text,uuid,text)'::regprocedure,
                  'public.portal_client_hosting_periods(text,text,text,uuid,integer)'::regprocedure,
-                 'public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)'::regprocedure)
+                 'public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)'::regprocedure,
+                 'public.portal_work_candidates()'::regprocedure,
+                 'public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint)'::regprocedure,
+                 'public.portal_renew_work(text,bigint,text,bigint,text,bigint)'::regprocedure,
+                 'public.portal_release_work(text,bigint,text,bigint,text,text,text)'::regprocedure,
+                 'public.portal_current_work(text)'::regprocedure,
+                 'public.portal_work_time(text)'::regprocedure,
+                 'public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)'::regprocedure)
     AND has_function_privilege(current_user,p.oid,'EXECUTE')
     AND p.proowner=w.relowner AND p.prokind='f' AND p.prosecdef
     AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']
@@ -223,7 +230,7 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
 // pointer columns. Assumable or delegated authority cannot bypass this boundary.
 // Nothing here reads work targets and events or adds a target yet. A later release
 // that grants those must not stop this one from starting. Adding an event stays
-// refused: every writer of one holds the lease slot, which the web login cannot.
+// refused: only the queue's calls add one, under the lease slot.
 func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
 	var allowed bool
 	err := pool.QueryRow(ctx, `SELECT

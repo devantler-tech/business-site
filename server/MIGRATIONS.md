@@ -465,3 +465,20 @@ only by calls that hold the slot, so the latest one is always the last committed
 web startup and the retention purge of a v57 release accept this store. After
 restoring a database, raise `portal_work_lease_slot.issued_fence` above every fence
 seen before the restore, so that no fence is ever issued twice.
+
+v59 adds the client-work queue's calls. The web login may run seven functions: one
+reads the facts of every item that may be worked on, four claim, renew, release and
+show the caller's own window, one sums worked time, and one records what the operator
+decides about an item. They run as the schema owner, startup refuses one that is
+missing, changed, shared or handed on, and the web login still reads and writes no
+lease and no event itself. Their five helpers stay owner-only. Every writing call
+takes its locks in one order: the evidence its rows refer to, the slot, its lease, and
+the queue revision last. `portal_work_events` may only ever be written by such a
+function, and it must lock the slot first and refuse a caller who has not seen the
+item's latest event; the web login must never receive INSERT on it. A claim is bound
+to the queue revision and the issued fence its selection was read at. A renewal copies
+its turn, item, authority and repository from the window it follows, for which
+v59 adds one empty column to the leases. Recording an operator's event checks that
+operator's own current membership. Nothing in the portal runs the calls yet, and they
+refuse while `portal-work-queue` is off. The web startup and the retention purge of a
+v57 or v58 release accept this store.

@@ -92,11 +92,15 @@ an explicit server-owned delivery kind bound to the approved agreement;
 
 The software queue revision tracks durable eligibility changes at commit.
 Request, agreement, approval, payment, membership, confirmation and closure
-writes advance it once per transaction. Software claim selection will sample
-it before scanning. After acquiring its evidence locks it will call
-`portal_lock_work_queue_revision` with the observed value in the same transaction.
-A changed or unavailable revision must abort the candidate selection.
-It also has to recheck the database time at the withdrawal and approval boundaries.
+writes advance it once per transaction. The client-work queue (`work_queue.go`,
+[ADR 0032](../docs/adr/0032-client-work-queue.md)) reads it with its candidates, walks
+the one order, and applies `inspectWorkEligibility` to each project inside a
+savepoint. A project that is known not to be eligible gives its locks back, and one
+that cannot be read ends the whole call. The claim holds the observed revision to
+commit, so a fact that moved meanwhile makes the selection again. PostgreSQL checks
+the approval's deadline once more when it records the window.
+The queue has no viewer. The operator who approved the project stands in for one, and
+a lost membership of theirs reads as an approval that is no longer valid.
 The operator inventory continues to report separate observations.
 
 Fictional disposable PostgreSQL and TLS/browser tests prove ordering, bounded

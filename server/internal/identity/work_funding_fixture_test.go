@@ -12,6 +12,11 @@ const fixtureFundingReference = "fixture-funding-reference"
 // within the withdrawal period. The migration owner writes the rows directly.
 func fundFixtureOrder(t *testing.T) string {
 	t.Helper()
+	return fundFixtureRequest(t, proposalRequestID)
+}
+
+func fundFixtureRequest(t *testing.T, request string) string {
+	t.Helper()
 	order := secret()
 	var gross int64
 	err := migrationDB(t).QueryRow(t.Context(), `WITH a AS (SELECT a.id,a.request_id,a.client_id,a.client_issuer,a.client_subject,p.one_time_minor,p.monthly_minor FROM portal_proposal_acceptances a
@@ -20,7 +25,7 @@ func fundFixtureOrder(t *testing.T) string {
  SELECT $2,request_id,client_id,id,client_issuer,client_subject,'invoice',one_time_minor,monthly_minor,(date_trunc('month',now())+interval '1 month')::date,clock_timestamp() FROM a RETURNING id,one_time_minor)
  INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at)
  SELECT id,'acceptance','portal-'||id||'-acceptance',one_time_minor,one_time_minor*100/125,one_time_minor-one_time_minor*100/125,'settled',$3,clock_timestamp() FROM o RETURNING gross_minor`,
-		proposalRequestID, order, fixtureFundingReference).Scan(&gross)
+		request, order, fixtureFundingReference).Scan(&gross)
 	if err != nil || gross <= 0 {
 		t.Fatal("fixture funding unavailable", err)
 	}

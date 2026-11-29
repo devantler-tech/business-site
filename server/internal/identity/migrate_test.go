@@ -102,10 +102,22 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
+// rewindWorkQueueCallsFixture removes only the disposable v59 calls and their column.
+func rewindWorkQueueCallsFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+workQueueCalls+`,public.portal_work_repository(text,text),public.portal_work_latest_event(text,text,text),
+  public.portal_work_turn_end(text,text,timestamptz),public.portal_work_window_end(text,text,text,text,text,timestamptz,timestamptz),public.portal_lock_work_slot(text,text,text,text);
+ ALTER TABLE portal_work_leases DROP COLUMN repository;
+ DELETE FROM portal_schema_version WHERE version=59`); err != nil {
+		t.Fatal("historical fixture could not remove the queue calls", err)
+	}
+}
+
 // rewindWorkLeaseClassesFixture removes only the disposable v58 storage and gives
 // the lease guards their earlier definitions back.
 func rewindWorkLeaseClassesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	rewindWorkQueueCallsFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_events,portal_work_targets;
  DROP FUNCTION portal_work_item_open(text,text,text,text);
  DELETE FROM portal_work_leases WHERE class<>'project';

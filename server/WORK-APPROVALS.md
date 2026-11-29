@@ -35,7 +35,8 @@ inside the request transaction:
 - Exact client acceptor and original operator identities, workspaces and
   database-owned membership incarnations. The current viewing operator is
   independently authorized; a different authorized operator may review a
-  decision without changing its original actor.
+  decision without changing its original actor. The client-work queue has no viewer:
+  the original operator stands in for one, and losing that membership ends the decision.
 
 The evidence normalizes timestamps to UTC before hashing. Historical
 unclassified proposals retain format 2. A typed software approval uses format 3

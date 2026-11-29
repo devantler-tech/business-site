@@ -114,7 +114,7 @@ func (s *Foundation) observeWorkEligibility(ctx context.Context, p Principal, it
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	observation, deadline, err := inspectWorkEligibility(ctx, tx, item.Request, client, viewer)
+	observation, deadline, err := inspectWorkEligibility(ctx, tx, item.Request, client, &viewer)
 	if err != nil {
 		return err
 	}
@@ -125,8 +125,9 @@ func (s *Foundation) observeWorkEligibility(ctx context.Context, p Principal, it
 
 // inspectWorkEligibility is the shared in-transaction start-policy reader. Its
 // caller owns the request lock, release checks and the returned exclusive
-// deadline. No adapter may turn this observation into an execution lease.
-func inspectWorkEligibility(ctx context.Context, tx pgx.Tx, id, client string, viewer workMember) (workEligibilityItem, time.Time, error) {
+// deadline. No adapter may turn this observation into an execution lease: only the
+// work queue does, without a viewer, under the queue revision it was made at.
+func inspectWorkEligibility(ctx context.Context, tx pgx.Tx, id, client string, viewer *workMember) (workEligibilityItem, time.Time, error) {
 	item := workEligibilityItem{Request: id}
 	pointer, err := readWorkPointer(ctx, tx, id, client)
 	if err != nil {

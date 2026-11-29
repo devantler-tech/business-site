@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -665,7 +664,7 @@ func TestWorkLeaseClassesPreserveEarlierLeases(t *testing.T) {
 	if _, err := insertFixtureEarlierWorkLease(ctx, db, time.Minute); err != nil {
 		t.Fatal("record a lease under the earlier schema", err)
 	}
-	const rows = `SELECT jsonb_agg(to_jsonb(l)-'class'-'turn'-'authorization_id'-'order_id'-'addon_id'-'charge_period' ORDER BY fence)::text FROM portal_work_leases l`
+	const rows = `SELECT jsonb_agg(to_jsonb(l)-'class'-'turn'-'authorization_id'-'order_id'-'addon_id'-'charge_period'-'repository' ORDER BY fence)::text FROM portal_work_leases l`
 	var before, after string
 	if err := db.QueryRow(ctx, rows).Scan(&before); err != nil || strings.Contains(before, "class") || strings.Count(before, `"fence"`) != 2 {
 		t.Fatalf("the rewound lease is not the earlier one: %s, %v", before, err)
@@ -696,6 +695,22 @@ func TestWorkLeaseClassesPreserveEarlierLeases(t *testing.T) {
 	}
 }
 
+// fixtureOwnerDB connects as the disposable cluster's owner, who may make roles.
+func fixtureOwnerDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PORTAL_TEST_MIGRATION_DATABASE_URL"))
+	if err != nil || cfg.ConnConfig.Database != "portal_identity_test" {
+		t.Fatal("refusing a non-fixture database")
+	}
+	cfg.ConnConfig.User = "portal_fixture_owner"
+	owner, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(owner.Close)
+	return owner
+}
+
 // Startup refuses every role that could change, remove or pass on the new rows or
 // run a lease function, directly, through PUBLIC or through an assumable role.
 func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
@@ -710,16 +725,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 		_, err := runtime.Exec(ctx, statement)
 		refused(t, "42501", statement, err)
 	}
-	cfg, err := pgxpool.ParseConfig(os.Getenv("PORTAL_TEST_MIGRATION_DATABASE_URL"))
-	if err != nil || cfg.ConnConfig.Database != "portal_identity_test" {
-		t.Fatal("refusing a non-fixture database")
-	}
-	cfg.ConnConfig.User = "portal_fixture_owner"
-	owner, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(owner.Close)
+	owner := fixtureOwnerDB(t)
 	check := func(what string, allowed bool, grants ...string) {
 		trial(t, owner, func(tx pgx.Tx) {
 			fixtureExec(t, tx, `CREATE ROLE portal_fixture_lease NOLOGIN`)
@@ -732,13 +738,13 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 		})
 	}
 	check("the ordinary grants", true)
-	// The list is complete: every trigger function of the lease, and what they share.
-	var installed []string
-	if err := owner.QueryRow(ctx, `SELECT array_agg(name ORDER BY name) FROM (SELECT DISTINCT 'public.'||p.oid::regprocedure AS name
- FROM pg_proc p LEFT JOIN pg_trigger t ON t.tgfoid=p.oid AND NOT t.tgisinternal
- WHERE p.proname='portal_work_item_open' OR t.tgrelid='public.portal_work_leases'::regclass) own`).Scan(&installed); err != nil ||
-		!slices.Equal(installed, slices.Sorted(slices.Values(workLeaseFunctions))) {
-		t.Fatalf("the owner-only list misses a lease function: %v, %v", installed, err)
+	// The list is complete: every function of the queue but its calls, and the two of
+	// the queue revision.
+	var unlisted []string
+	if err := owner.QueryRow(ctx, `SELECT COALESCE(array_agg(p.oid::regprocedure::text),'{}') FROM pg_proc p
+ WHERE p.pronamespace='public'::regnamespace AND p.proname ~ '_work_' AND p.proname !~ '_work_queue_revision$'
+ AND p.oid<>ALL(SELECT name::regprocedure::oid FROM unnest($1::text[]) name)`, append(workQueueCallNames(), workLeaseFunctions...)).Scan(&unlisted); err != nil || len(unlisted) != 0 {
+		t.Fatalf("the lists miss a function of the queue: %v, %v", unlisted, err)
 	}
 	for _, function := range workLeaseFunctions {
 		var confined bool
