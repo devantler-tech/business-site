@@ -69,7 +69,7 @@ func TestWorkLeaseSelectionBesideAnOpenWindowIsBusy(t *testing.T) {
 	// The second transaction begins after the slot was found free.
 	blocked, resume := q.pause(t, "begin", 2)
 	waiting := q.claimLater(ctx, q.worker, secret(), admitted)
-	<-blocked
+	reached(t, blocked, waiting)
 	if lease, err := other.claimWork(ctx, fixtureWorker(q.browserFixture, "another-worker"), secret(), admitted); err != nil || lease == nil {
 		t.Fatalf("the other worker got %+v: %v", lease, err)
 	}
@@ -165,9 +165,9 @@ func TestWorkLeaseOlderItemForcesANewSelection(t *testing.T) {
 	q.release(t, q.claims(t, otherFixtureRequest, ""), "paused")
 
 	fixtureExec(t, q.owner, `UPDATE portal_work_current SET approval_id=NULL,generation=generation+1 WHERE request_id=$1`, otherFixtureRequest)
-	blocked, resume := q.pause(t, "portal_work_candidates()", 1)
+	blocked, resume := q.pause(t, "portal_work_candidates($1)", 1)
 	waiting := q.claimLater(ctx, q.worker, secret(), admitted)
-	<-blocked
+	reached(t, blocked, waiting)
 	fixtureExec(t, q.owner, `UPDATE portal_work_current SET approval_id=(SELECT id FROM portal_work_approvals WHERE request_id=$1),generation=generation+1 WHERE request_id=$1`, otherFixtureRequest)
 	resume()
 	if got := <-waiting; got.err != nil || got.lease.Request != otherFixtureRequest {
@@ -218,7 +218,7 @@ func TestWorkLeaseSkippedProjectGivesItsLocksBack(t *testing.T) {
 
 	blocked, resume := q.pause(t, "pg_advisory_xact_lock(1869820518", 2)
 	waiting := q.claimLater(ctx, q.worker, secret(), admitted)
-	<-blocked
+	reached(t, blocked, waiting)
 	q.confirm(t, otherFixtureRequest)
 	resume()
 	if got := <-waiting; got.err != nil || got.lease.Request != otherFixtureRequest {
@@ -367,7 +367,11 @@ func TestWorkLeaseCallsTakeTheSlotBeforeTheLeaseAndTheRevision(t *testing.T) {
 		}},
 		{"event", func() error {
 			var word string
-			return q.pool.QueryRow(ctx, operatorEvent, proposalRequestID, nil, q.operator.issuer, q.operator.subject, q.operator.membershipIncarnation, q.latest(t, proposalRequestID, nil), secret(), "resumed", nil, nil).Scan(&word)
+			err := q.pool.QueryRow(ctx, operatorEvent, proposalRequestID, nil, q.operator.issuer, q.operator.subject, q.operator.membershipIncarnation, q.latest(t, proposalRequestID, nil), secret(), "resumed", nil, nil).Scan(&word)
+			if err == nil && word != "recorded" {
+				err = errors.New("the event answered " + word)
+			}
+			return err
 		}},
 		{"next claim", func() (err error) { held, err = q.svc.claimWork(ctx, q.worker, secret(), admitted); return err }},
 	} {
@@ -536,9 +540,9 @@ func TestWorkLeaseHoldAndClaimTakeTurns(t *testing.T) {
 
 	// The hold first: the claim that selected the item before it serves nothing.
 	holder := beginFixtureTransaction(ctx, t, q.pool)
-	blocked, resume := q.pause(t, "portal_work_candidates()", 1)
+	blocked, resume := q.pause(t, "portal_work_candidates($1)", 1)
 	waiting := q.claimLater(ctx, q.worker, secret(), admitted)
-	<-blocked
+	reached(t, blocked, waiting)
 	if word, err := hold(holder, q.latest(t, proposalRequestID, nil)); err != nil || word != "recorded" {
 		t.Fatalf("the hold answered %q: %v", word, err)
 	}
@@ -588,15 +592,20 @@ func TestWorkLeaseHoldAndClaimTakeTurns(t *testing.T) {
 		t.Fatalf("the hold is not in the brief: %+v, %v", current, err)
 	}
 	release.Event, release.Key = current.Event, secret()
-	checks = 0
+	held = nil
 	if err := q.svc.releaseWork(ctx, q.worker, release, func(context.Context, pgx.Tx) error {
 		held = later(current.Event)
 		return nil
 	}); err != nil {
-		t.Errorf("a release that saw the hold: %v", err)
+		t.Fatalf("a release that saw the hold: %v", err)
 	}
-	if word := <-held; word != "conflict" {
-		t.Errorf("a hold behind an unseen release answered %q", word)
+	select {
+	case word := <-held:
+		if word != "conflict" {
+			t.Errorf("a hold behind an unseen release answered %q", word)
+		}
+	case <-ctx.Done():
+		t.Error("the hold behind an unseen release did not answer")
 	}
 }
 
@@ -680,14 +689,14 @@ func TestWorkLeaseClaimEndsWithItsConnection(t *testing.T) {
 	for _, lost := range []struct {
 		after string
 		at    int32
-	}{{"begin", 2}, {"portal_work_candidates()", 1}, {"savepoint", 1}, {"pg_advisory_xact_lock(1869820518", 1}, {"portal_request_closures", 1}, {"portal_claim_work", 2}, {"portal_current_work", 1}} {
+	}{{"begin", 2}, {"portal_work_candidates($1)", 1}, {"savepoint", 1}, {"pg_advisory_xact_lock(1869820518", 1}, {"portal_request_closures", 1}, {"portal_claim_work", 2}, {"portal_current_work", 1}} {
 		ctx := raceContext(t)
 		blocked, resume := q.pause(t, lost.after, lost.at)
 		waiting := q.claimLater(ctx, q.worker, secret(), admitted)
-		<-blocked
-		tag, err := superuser.Exec(ctx, `SELECT pg_terminate_backend(pid,5000) FROM pg_stat_activity WHERE usename='portal_runtime' AND state='idle in transaction'`)
-		if err != nil || tag.RowsAffected() != 1 {
-			t.Fatalf("the connection after %s was not ended: %s, %v", lost.after, tag, err)
+		reached(t, blocked, waiting)
+		var ended bool
+		if err := superuser.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(pg_terminate_backend(pid,5000)) FROM pg_stat_activity WHERE usename='portal_runtime' AND state='idle in transaction'`).Scan(&ended); err != nil || !ended {
+			t.Fatalf("the connection after %s was not ended: %v", lost.after, err)
 		}
 		resume()
 		if got := <-waiting; got.lease != nil || !errors.Is(got.err, errTriageStorage) {

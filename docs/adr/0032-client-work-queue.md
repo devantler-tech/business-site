@@ -99,9 +99,9 @@ Ties end on request ID by byte order, then task ID.
 ### Stops
 
 One append-only event table holds notes, pauses, holds, ready, resumed and finished. Only functions
-of the database owner write it, and the web login never may. Each one locks the slot first and
-refuses a caller who has not seen the item's latest event, so every caller that writes an event names
-the last one it saw. A worker therefore cannot overwrite a hold or a finish that it has not read, and
+of the database owner write it, and the web login never may. Each one locks the evidence it refers
+to, then the slot, and then refuses a caller who has not seen the item's latest event, so every caller
+that writes an event names the last one it saw. A worker therefore cannot overwrite a hold or a finish that it has not read, and
 an operator cannot lift a hold that came after the page was read. A renewal names the last event too,
 so an operator's decision reaches the worker before its next effect.
 
@@ -123,13 +123,15 @@ does not renew by itself, because a hung worker must lose its slot.
   can be given the other's grants.
 - The brief holds the class, an opaque item ID, the language, the title and the customer's text
   marked as data; the accepted scope or the recorded task; the repository; the operator's
-  instruction; and the worker's own notes.
+  instruction; and the notes that earlier turns left on this item, whichever worker wrote them.
 - A worker can never list the queue, choose an item, a repository or its own window, see another
   customer, a contact, a price, a payment, an email or a membership, approve, quote, classify, resume
   or finish, write text a customer reads, or call another operator action.
 - The same key and input returns the same answer while that lease is active, and the same key with
-  other input is refused. A repeated release answers the same afterwards too. A call whose audit
-  record cannot be written has no effect.
+  other input is refused. A repeated release answers the same afterwards too. The last event that the
+  caller saw decides whether a call may act. It is not part of what a key is bound to, so a worker
+  that lost an answer, and has read the item again since, still finds it. A call whose audit record
+  cannot be written has no effect.
 
 ### Worker identity
 
