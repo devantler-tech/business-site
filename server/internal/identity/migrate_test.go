@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -106,7 +107,14 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 // the lease guards their earlier definitions back.
 func rewindWorkLeaseClassesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_events,portal_work_targets;
+	// One transaction: a failed restore must not leave the rewound schema behind with
+	// the v58 release guard still installed.
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `DROP TABLE portal_work_events,portal_work_targets;
  DROP FUNCTION portal_work_item_open(text,text,text,text);
  DELETE FROM portal_work_leases WHERE class<>'project';
  ALTER TABLE portal_work_leases DROP CONSTRAINT portal_work_lease_request,DROP COLUMN class,DROP COLUMN turn,
@@ -121,22 +129,29 @@ func rewindWorkLeaseClassesFixture(t *testing.T, pool *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version=58`); err != nil {
 		t.Fatal("historical fixture could not reconstruct the single-class lease schema", err)
 	}
-	restoreFixtureFunction(t, pool, workLeasesSchema, "public.portal_assign_work_lease_fence")
-	restoreFixtureFunction(t, pool, workLeaseSelectionSchema, "public.portal_validate_work_lease_selection")
-	restoreFixtureFunction(t, pool, workLeaseApprovalWindowSchema, "public.portal_validate_work_lease_window")
-	restoreFixtureFunction(t, pool, workLeaseReleaseSchema, "public.portal_guard_work_lease_release")
+	restoreFixtureFunction(t, tx, workLeasesSchema, "public.portal_assign_work_lease_fence")
+	restoreFixtureFunction(t, tx, workLeaseSelectionSchema, "public.portal_validate_work_lease_selection")
+	restoreFixtureFunction(t, tx, workLeaseApprovalWindowSchema, "public.portal_validate_work_lease_window")
+	restoreFixtureFunction(t, tx, workLeaseReleaseSchema, "public.portal_guard_work_lease_release")
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type fixtureExecer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
 // restoreFixtureFunction replaces one function with its definition in an earlier
 // embedded migration.
-func restoreFixtureFunction(t *testing.T, pool *pgxpool.Pool, source, name string) {
+func restoreFixtureFunction(t *testing.T, db fixtureExecer, source, name string) {
 	t.Helper()
 	_, remainder, found := strings.Cut(source, "CREATE FUNCTION "+name)
 	definition, _, terminated := strings.Cut(remainder, "\n$$;")
 	if !found || !terminated {
 		t.Fatalf("missing function %s", name)
 	}
-	if _, err := pool.Exec(t.Context(), "CREATE OR REPLACE FUNCTION "+name+definition+"\n$$;"); err != nil {
+	if _, err := db.Exec(t.Context(), "CREATE OR REPLACE FUNCTION "+name+definition+"\n$$;"); err != nil {
 		t.Fatalf("restore function %s: %v", name, err)
 	}
 }

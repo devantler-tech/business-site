@@ -16,11 +16,29 @@ func waitsForAnother(ctx context.Context, t *testing.T, tx pgx.Tx) {
 	waitForFixtureDatabaseLock(ctx, t, migrationDB(t), `SELECT EXISTS(SELECT 1 FROM pg_locks WHERE pid=$1 AND NOT granted)`, tx.Conn().PgConn().PID())
 }
 
+// inBackground runs one database call in a goroutine and returns its result. A
+// cleanup registered before the caller can fail cancels the call and waits for the
+// goroutine, even when the result was already read, so no fixture rollback shares a
+// transaction with a call still using it.
+func inBackground(ctx context.Context, t *testing.T, run func(context.Context) error) <-chan error {
+	t.Helper()
+	ctx, cancel := context.WithCancel(ctx)
+	result, done := make(chan error, 1), make(chan struct{})
+	go func() {
+		defer close(done)
+		result <- run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return result
+}
+
 // commitLater commits in the background, so a test can watch the commit wait.
 func commitLater(ctx context.Context, t *testing.T, tx pgx.Tx) <-chan error {
 	t.Helper()
-	finished := make(chan error, 1)
-	go func() { finished <- tx.Commit(ctx) }()
+	finished := inBackground(ctx, t, tx.Commit)
 	waitsForAnother(ctx, t, tx)
 	return finished
 }
@@ -124,11 +142,10 @@ func TestWorkLeaseReleaseTakesTheSlotFirst(t *testing.T) {
 	fixtureExec(t, ordered, slot)
 	fixtureExec(t, ordered, release, fence)
 	paused(ordered, fence)
-	claimed := make(chan error, 1)
-	go func() {
+	claimed := inBackground(ctx, t, func(ctx context.Context) error {
 		_, err := insertFixtureWorkLease(ctx, waiting, "fictional-work-successor", secret(), time.Minute)
-		claimed <- err
-	}()
+		return err
+	})
 	waitsForAnother(ctx, t, waiting)
 	if err := ordered.Commit(ctx); err != nil {
 		t.Fatal("the release did not commit under a waiting claim", err)
@@ -194,13 +211,11 @@ func TestWorkLeaseIsDatedAfterItWaited(t *testing.T) {
 	writer, claim := beginFixtureTransaction(ctx, t, db), beginFixtureTransaction(ctx, t, db)
 	fixtureExec(t, writer, `SET CONSTRAINTS ALL IMMEDIATE`)
 	fixtureExec(t, writer, `UPDATE portal_requests SET submitted_at=submitted_at`)
-	claimed := make(chan error, 1)
 	var fence int64
-	go func() {
-		var err error
+	claimed := inBackground(ctx, t, func(ctx context.Context) (err error) {
 		fence, err = project.insert(ctx, claim)
-		claimed <- err
-	}()
+		return err
+	})
 	waitsForAnother(ctx, t, claim)
 	var waited time.Time
 	if err := db.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&waited); err != nil {
