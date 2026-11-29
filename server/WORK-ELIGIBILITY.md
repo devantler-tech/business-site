@@ -65,9 +65,11 @@ refused, and a call that cannot be audited releases no observations.
 
 `portal-work-eligibility` is a default-false OpenFeature access and
 operations switch, separate from the existing identity, request, triage,
-proposal, sharing, acceptance and work-approval gates. It has no environment
-activation mapping. The long-lived switch can close this private inventory
-independently; its continued purpose will be reviewed with the worker API in
+proposal, sharing, acceptance and work-approval gates. Its production setting,
+`PORTAL_WORK_ELIGIBILITY_FLAG`, is off unless set
+([README.md](README.md#explicit-production-identity-profile)). The long-lived
+switch can close this private inventory independently; its continued purpose will
+be reviewed with the worker API in
 [#663](https://github.com/devantler-tech/business-site/issues/663).
 False, missing, wrong-type, error and stale provider states fail closed.
 

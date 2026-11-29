@@ -1,0 +1,217 @@
+# 0032: The client-work queue
+
+- Status: Accepted, 29 November 2026 (maintainer direction). The
+  [working defaults](#working-defaults) are not yet confirmed by the maintainer.
+- Scope: #20, #661, #663, #664, #889 and #890, under #814
+- Builds on: [0018](0018-durable-membership-incarnations.md),
+  [0024](0024-included-maintenance-authorization.md) and [0030](0030-numina-first-billing.md)
+- Replaces: the strict oldest-first order in #661
+
+## Context
+
+Customers buy three things: a project, hosting that includes maintenance, and a pace for ongoing
+features. Agents must pick up that work by themselves. There is one worker and few customers.
+
+The maintainer decided:
+
+- Slow, Medium and Fast Pace cost DKK 500, 1,500 and 3,000 a month, VAT included. A higher pace is
+  served first, and nobody is promised a deadline.
+- The automatic queue is part of the launch.
+- The prices stand on one condition: "we would have to monitor to ensure it stays profitable, and
+  cannot be abused".
+
+The portal already has the parts that keep two workers apart: one lease slot with a rising fence,
+lease windows that cannot overlap, and a queue revision that every eligibility change advances when
+it commits. It also has the authority for paid projects
+([`server/WORK-APPROVALS.md`](../../server/WORK-APPROVALS.md)) and for included fixes (ADR 0024).
+It has no order, no way to call a lease, no pace authority and no worker.
+
+## Decision
+
+### Three classes, each with one authority
+
+| Class | May be worked on when | Judged by | Ends by |
+|---|---|---|---|
+| Paid project | The current operator approval is valid: exact agreement, settled first charge, memberships, early start or the end of the 14 days, confirmation sent | `inspectWorkEligibility` | Closure, completion, revocation, a newer approval or 168 hours |
+| Included fix | The operator's task decision is valid under its hosting period | `portal_maintenance_authority` | Revocation, a replaced or ended period, a membership change or the operator's finish |
+| Pace feature | The customer's pace is paid and the project's order still bills monthly | one new SQL function, `portal_pace_funding`, with the existing withdrawal and confirmation readers | Closure or the operator's finish |
+
+- Every class also needs an open workspace, a repository the operator recorded for the project, and
+  an item that is not held, ready or finished.
+- The customer says whether a request is a feature of a project or something new. That label can
+  only spend the customer's own pace. It never makes a fix.
+- A feature needs no quote and no approval because of its size. If it would raise the hosting
+  price, it is held until the customer has ordered the new total. Other work continues meanwhile.
+- Hosting alone makes fixes eligible, never features.
+- An unreadable fact fails the whole selection. It is never skipped as if it were known to be false.
+
+### One order
+
+The worker never picks. It asks for work, and the server takes the first item of one ordered list.
+One pure Go function, `orderWork`, is the only place that orders work. Every page and the worker API
+read its result.
+
+First, each customer has at most one feature in the list: the started one, or else the oldest. A
+held or ready feature does not block the customer's next one. Then the ranks:
+
+1. **Included fixes**, oldest decision first. The operator admits each one.
+2. **Seven days without a turn:** any project, and any feature within its allowance. Longest wait
+   first.
+3. **Features within the month's allowance:** Fast, then Medium, then Slow, oldest first in each.
+4. **Paid projects**, oldest first.
+5. **Features past the allowance:** started before new, then Fast, Medium, Slow, oldest first.
+
+Ties end on request ID by byte order, then task ID.
+
+- The wait starts at the latest of: the request was sent, the project's first approval, the pace was
+  first paid without a break, a hold was lifted, or the item's last turn ended. Seven days are 168
+  elapsed hours.
+- Rank 5 is served only when the other ranks are empty. A started feature goes before new ones
+  there, but not before customers who are within their allowance. Months follow Copenhagen time, and
+  on the 1st the allowance is new.
+- A newly eligible item never interrupts a turn.
+- A customer with a pace may have ten open features. Every other hosting customer keeps one open
+  request, and features do not count against it.
+
+### Lease and turn
+
+- A lease is one 30-minute window for one item of one class. It stays immutable and is released once.
+- Renewing releases the window and takes the next one, with a new fence, in one transaction. Every
+  check of the class runs again.
+- A turn is at most four hours, counted from its first window. The item then competes again.
+- The worker renews just before every push, pull request or other effect. An active window is not
+  cut by a refund, a withdrawal, a revocation or a closure. The next renewal refuses instead.
+- Each writing call locks the slot first, then the lease, then the revision at commit. Nothing takes
+  an evidence lock after the slot. A lease has no foreign key to the charge that pays for it, because
+  that key lets a refund and a claim deadlock. The selection trigger reads the charge, and the
+  revision keeps that reading true until commit.
+- The lease tables stay closed to the web login. Only owner-controlled functions write them.
+
+### Stops
+
+One append-only event table holds notes, pauses, holds, ready, resumed and finished. Only the
+operator resumes or finishes. A hold names one reason: the customer's answer, the operator's
+decision, a possibly illegal request, a new infrastructure technology or a higher hosting price.
+
+`ready` is the worker's claim and asks for the operator's check. An agent's word alone never
+completes work.
+
+### Worker API and grants
+
+Four calls under the operator API, with the same dispatch, audit and contract checks: claim, current,
+renew and release. The MCP adapter has the same four tools and no state, queue or rule of its own. It
+does not renew by itself, because a hung worker must lose its slot.
+
+- The grants `work.claim`, `work.current`, `work.renew` and `work.release` are their own closed
+  catalogue, each listed explicitly. It has no default reads, and neither kind of machine identity
+  can be given the other's grants.
+- The brief holds the class, an opaque item ID, the language, the title and the customer's text
+  marked as data; the accepted scope or the recorded task; the repository; the operator's
+  instruction; and the worker's own notes.
+- A worker can never list the queue, choose an item, a repository or its own window, see another
+  customer, a contact, a price, a payment, an email or a membership, approve, quote, classify, resume
+  or finish, write text a customer reads, or call another operator action.
+- The same key and input returns the same answer while that lease is active. A call whose audit
+  record cannot be written has no effect.
+
+### Worker identity
+
+The worker signs a short-lived token for each call with a key pair made on its own machine. The
+portal holds only the public key and the exact grants, in its settings. Removing that setting
+ends the worker's access. A token that fails never falls back to another identity. The Dex machine
+identity stays as it is for administrative agents.
+
+### Customer labels
+
+Customers see fixed English and Danish labels, derived when the page is read: waiting for payment, in
+the queue, in progress, we need your answer, on hold, ready for you to look at, finished. There is no
+position, date, percentage, note or agent text. Nothing is published, so nothing needs sanitizing.
+
+### Profit and abuse
+
+- Worked time is the sum of lease windows, cut at month boundaries in Copenhagen time. A window that
+  was never released counts in full.
+- One constant, the net DKK an agent hour must earn, gives both the monthly allowance and the floor.
+  A pace's allowance is its net monthly price divided by that number. Zero means measured and not
+  enforced. Changing it is a normal reviewed change.
+- The allowance belongs to the customer, not the order, so ending and restarting a pace gives no
+  second one. `orderWork` is the only place that enforces it. A running turn is never cut.
+- The operator sees, per customer and month: the pace, its net price, agent hours, the allowance and
+  the DKK earned per hour. A customer past the allowance two months in a row is marked, and the
+  operator decides.
+- The other bounds: one feature at a time per customer, ten open features, the request's length
+  limit, the four-hour turn, and fixes only by the operator's decision.
+
+### Isolation of unread pace text
+
+The operator has read a project's text before approving it and has written a fix. Nobody has read a
+pace feature, so it is untrusted input to an agent. It may run unattended only in an isolated worker:
+
+- a fresh container per turn, holding one client repository's checkout and the adapter;
+- outbound traffic only to the model provider, GitHub, the portal and the package registries;
+- credentials that can only make model requests and open pull requests in that one repository, and a
+  branch rule that refuses the worker's own merge;
+- pull request checks that can read no secret;
+- no home directory, personal credentials, cluster access or local network.
+
+The worker is an untrusted author. Its branch is reviewed as text and runs only in CI.
+
+### Gates
+
+`portal-work-queue`, `portal-pace-work` and `portal-pace-unattended` are false by default and
+independent of each other and of the existing gates. Each has its own production setting. A setting
+grants no approval, funding or membership.
+
+## Working defaults
+
+These are not yet confirmed by the maintainer. Building continues on them, and changing one does not
+change the rest of this decision.
+
+- The worker signs in with a key pair.
+- Until the isolated container is proven, each pace feature waits for one click from the operator,
+  who has read it. The click is not a price or size approval.
+- A pace that was paid keeps working to the end of the 14th of the next month. A new pace waits for
+  its first paid month, and an ended pace gets no extra days.
+- An agent hour must earn 100 DKK net. It is measured first and enforced only after the terms say
+  so. Slow, Medium and Fast would then get 4, 12 and 24 hours a month.
+- The weekly approval of each paid project and the operator's decision on each fix are kept.
+
+## Alternatives
+
+- **Strictly oldest first (#661).** A higher pace would buy nothing.
+- **Pace before everything.** Projects and the slower paces could wait forever. Seven days bounds it.
+- **A list the worker chooses from.** It would show other customers' work and let the worker choose.
+- **Renewal as a longer lease.** Evidence would not be checked again, and the row would change.
+- **A Dex client for the worker.** It needs a shared secret outside the cluster and a grant that
+  covers the whole identity broker. Move to workload identity when the worker runs in the cluster.
+- **Published progress text.** Agent text would need review before a customer may read it.
+- **Separate allowance and floor settings.** One follows from the other.
+- **Unattended pace work without isolation.** Refused.
+
+## Consequences
+
+- One customer's work is done at a time, in turns. A large feature takes several turns.
+- A customer may wait up to a month after ordering a pace for its first paid month.
+- Work that loses its authority stops within 30 minutes, and in seconds before an effect.
+- A credit note made in Numina leaves no record in the portal. The operator holds or ends the work.
+- A project longer than a week needs a new approval each week.
+- After a database restore the issued fence must be raised above every fence seen before it.
+
+## Verification
+
+Use disposable restricted-role PostgreSQL and fictional customers. Cover:
+
+- each gate unset, false, wrong type and malformed stays off, and no setting opens another gate;
+- every rank and allowance boundary one second either side, input in any order giving one order, a
+  customer with ten features, and each rule shown to fail its test when it is removed;
+- two workers and one claim, a claim racing each change of evidence, and the lock rules shown to
+  deadlock without them;
+- renewal refused after each of refund, dispute, withdrawal, revocation, expiry, closure and loss of
+  membership;
+- every grant alone, wrong keys and lifetimes, and text in a brief that cannot change any field;
+- two customers who never see each other's work, notes or hold reasons;
+- from inside the container, each forbidden reach refused, and allowed again when its rule is
+  removed.
+
+Source tests activate nothing. Each class is switched on alone, after a rehearsal with two fictional
+customers on the deployed portal.

@@ -183,8 +183,9 @@ rules above.
 
 ### Release
 
-A distinct false-default release decision has no environment activation mapping;
-missing, false, wrong-type, failed and stale evaluations deny. Migrations are
+A distinct false-default release decision guards each record. Its production setting
+(#889) is off unless set; missing, false, wrong-type, failed and stale evaluations
+deny. Migrations are
 additive and owned by the separate migrator, runtime grants stay least-privilege
 and the runtime runs no DDL. Client isolation is enforced by the authority's own
 client-scoped queries, never assumed from database row-level security. Private

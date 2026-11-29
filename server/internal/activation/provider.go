@@ -28,6 +28,13 @@ var productionFlags = map[string]string{
 	"portal-proposal-acceptance":  "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
 	"portal-invoice-billing":      "PORTAL_INVOICE_BILLING_FLAG",
 	"portal-card-billing":         "PORTAL_CARD_BILLING_FLAG",
+	"portal-work-approvals":       "PORTAL_WORK_APPROVALS_FLAG",
+	"portal-work-eligibility":     "PORTAL_WORK_ELIGIBILITY_FLAG",
+	"portal-hosting-periods":      "PORTAL_HOSTING_PERIODS_FLAG",
+	"portal-included-tasks":       "PORTAL_INCLUDED_TASKS_FLAG",
+	"portal-work-queue":           "PORTAL_WORK_QUEUE_FLAG",
+	"portal-pace-work":            "PORTAL_PACE_WORK_FLAG",
+	"portal-pace-unattended":      "PORTAL_PACE_UNATTENDED_FLAG",
 }
 
 // Preview maps only the capabilities needed to exercise a fictional workspace.

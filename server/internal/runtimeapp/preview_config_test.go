@@ -180,6 +180,7 @@ func TestPreviewProviderKeepsRealBillingAndWorkGatesClosed(t *testing.T) {
 	for _, key := range []string{
 		"PORTAL_IDENTITY_FLAG", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
 		"PORTAL_INVOICE_BILLING_FLAG", "PORTAL_CARD_BILLING_FLAG", "PORTAL_CONTACT_VERIFICATION_FLAG",
+		"PORTAL_WORK_APPROVALS_FLAG", "PORTAL_WORK_QUEUE_FLAG", "PORTAL_PACE_WORK_FLAG", "PORTAL_PACE_UNATTENDED_FLAG",
 	} {
 		t.Setenv(key, enabledPreviewTestFlag)
 	}
@@ -201,7 +202,8 @@ func TestPreviewProviderKeepsRealBillingAndWorkGatesClosed(t *testing.T) {
 			t.Fatalf("preview capability %s was refused", key)
 		}
 	}
-	for _, key := range []string{"portal-invoice-billing", "portal-card-billing", "portal-contact-verification", "portal-work-approvals", "portal-support"} {
+	for _, key := range []string{"portal-invoice-billing", "portal-card-billing", "portal-contact-verification", "portal-support",
+		"portal-work-approvals", "portal-work-queue", "portal-pace-work", "portal-pace-unattended"} {
 		result := provider.BooleanEvaluation(context.Background(), key, true, openfeature.FlattenedContext{})
 		if result.Value {
 			t.Fatalf("preview capability %s should be explicitly closed", key)
