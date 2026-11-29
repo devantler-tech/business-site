@@ -32,24 +32,21 @@ BEGIN
     project IS NULL OR actor_incarnation IS NULL OR period IS NULL OR
     expected_revision IS NULL OR expected_revision<1 OR
     revised_state IS NULL OR revised_state NOT IN ('agreed','cancelled','disputed') OR
-    bound_start IS NULL OR bound_end IS NULL OR
-    NOT isfinite(bound_start) OR NOT isfinite(bound_end) OR bound_start>=bound_end THEN
+    NOT coalesce(isfinite(bound_start) AND isfinite(bound_end) AND bound_start<bound_end,false) THEN
     RETURN 'conflict';
   END IF;
 
-  SELECT q.client_id INTO workspace FROM public.portal_requests q WHERE q.id=project;
-  IF NOT FOUND THEN RETURN 'missing'; END IF;
+  workspace := (SELECT q.client_id FROM public.portal_requests q WHERE q.id=project);
+  IF workspace IS NULL THEN RETURN 'missing'; END IF;
 
   -- Same order as the recording function: workspace, membership, entitlement.
   -- Each later statement reads a fresh snapshot after the preceding wait.
   PERFORM pg_advisory_xact_lock(1869820525,hashtext(workspace));
-  IF NOT EXISTS (SELECT 1 FROM public.portal_requests q WHERE q.id=project AND q.client_id=workspace)
-    OR EXISTS (SELECT 1 FROM public.portal_workspace_settings w WHERE w.workspace_id=workspace AND w.closed_at IS NOT NULL) THEN
-    RETURN 'missing';
-  END IF;
+  IF EXISTS (SELECT 1 FROM public.portal_workspace_settings w WHERE w.workspace_id=workspace AND w.closed_at IS NOT NULL)
+    OR NOT EXISTS (SELECT 1 FROM public.portal_requests q WHERE q.client_id=workspace AND q.id=project) THEN RETURN 'missing'; END IF;
   PERFORM 1 FROM public.portal_memberships m
-    WHERE m.issuer=actor_issuer AND m.subject=actor_subject AND m.incarnation=actor_incarnation
-      AND m.role='operator' AND NOT m.revoked FOR SHARE OF m;
+    WHERE m.incarnation=actor_incarnation AND (m.issuer,m.subject,m.role)=(actor_issuer,actor_subject,'operator')
+      AND NOT m.revoked FOR SHARE OF m;
   IF NOT FOUND THEN RETURN 'denied'; END IF;
 
   PERFORM 1 FROM public.portal_hosting_entitlements e WHERE e.request_id=project AND e.client_id=workspace FOR UPDATE;

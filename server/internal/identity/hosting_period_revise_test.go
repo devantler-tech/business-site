@@ -2,10 +2,8 @@ package identity
 
 import (
 	"context"
-	"html"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -77,6 +75,11 @@ func TestHostingPeriodRevisionsReplaceOnlyTheirOwnHead(t *testing.T) {
 	b.want(t, "conflict", b.operator, period, 1, "disputed", end, start)
 	b.want(t, "conflict", b.operator, secret(), 1, "disputed", start, end)
 	b.want(t, "denied", "00000000-0000-0000-0000-000000000000", period, 1, "disputed", start, end)
+	var customer string
+	if err := b.pool.QueryRow(t.Context(), `SELECT client_incarnation::text FROM portal_proposal_acceptances WHERE id=$1`, b.acceptance).Scan(&customer); err != nil {
+		t.Fatal(err)
+	}
+	b.want(t, "denied", customer, period, 1, "disputed", start, end)
 	b.coverage(t, "active")
 
 	b.want(t, "recorded", b.operator, period, 1, "disputed", start, end)
@@ -198,14 +201,7 @@ func TestOperatorCorrectsHostingPeriodFromItsPage(t *testing.T) {
 			t.Fatalf("operator request page returned %d", status)
 		}
 	}
-	field := func(name string) string {
-		t.Helper()
-		match := regexp.MustCompile(`name="` + name + `" value="([^"]+)"`).FindStringSubmatch(page)
-		if match == nil {
-			t.Fatalf("missing form field %s", name)
-		}
-		return html.UnescapeString(match[1])
-	}
+	field := func(name string) string { return hostingFormField(t, page, name) }
 
 	// The signed-in customer is refused before any period changes.
 	form.Set("csrf_token", b.csrf("/portal/?lang=en"))
