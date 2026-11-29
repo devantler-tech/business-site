@@ -156,9 +156,15 @@ func TestPrivateClientHostingStaysWithItsWorkspace(t *testing.T) {
 			t.Fatalf("%s reads %d periods and %d tasks", name, periods, tasks)
 		}
 	}
-	b.exec(t, `UPDATE portal_memberships SET revoked=true WHERE incarnation=$1::uuid`, acceptor)
-	if periods, tasks := count(proposalRequestID, subject, acceptor); periods+tasks != 0 {
-		t.Fatal("an ended membership still reads the project")
+	// Ending a membership also renews its incarnation, so neither one reads on.
+	var ended string
+	if err := b.owner.QueryRow(t.Context(), `UPDATE portal_memberships SET revoked=true WHERE incarnation=$1::uuid RETURNING incarnation::text`, acceptor).Scan(&ended); err != nil || ended == acceptor {
+		t.Fatalf("end the membership: %v", err)
+	}
+	for _, incarnation := range []string{acceptor, ended} {
+		if periods, tasks := count(proposalRequestID, subject, incarnation); periods+tasks != 0 {
+			t.Fatal("an ended membership still reads the project")
+		}
 	}
 	for _, statement := range []string{`SELECT 1 FROM portal_hosting_period_revisions`, `SELECT 1 FROM portal_maintenance_authorizations`} {
 		var refused *pgconn.PgError
