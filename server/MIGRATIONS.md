@@ -482,3 +482,9 @@ v59 adds one empty column to the leases. Recording an operator's event checks th
 operator's own current membership. Nothing in the portal runs the calls yet, and they
 refuse while `portal-work-queue` is off. The web startup and the retention purge of a
 v57 or v58 release accept this store.
+
+v60 lets a customer close their own request before it is ordered. A closure then
+names the customer instead of the operator, and holds the exact text the customer
+agreed to; it names exactly one of the two. Existing closures are unchanged, and so
+are the web login's rights: it adds a closure and can neither change nor remove one.
+The web startup and the retention purge of a v57, v58 or v59 release accept this store.

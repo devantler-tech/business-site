@@ -152,7 +152,11 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 		if err = tx.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM portal_proposals WHERE request_id=$1 AND client_id=$2`, id, client).Scan(&latest); err != nil {
 			return errTriageStorage
 		}
-		if state.Event != d.ExpectedEvent || latest != d.ExpectedProposal || d.Proposal < 1 || d.Proposal > latest || state.Event >= 100 || (d.Action == "share" && state.Shared[d.Proposal]) || (d.Action == "withdraw" && state.Active != d.Proposal) {
+		cancelled, err := requestCancelled(ctx, tx, id, client)
+		if err != nil {
+			return err
+		}
+		if (cancelled && d.Action == "share") || state.Event != d.ExpectedEvent || latest != d.ExpectedProposal || d.Proposal < 1 || d.Proposal > latest || state.Event >= 100 || (d.Action == "share" && state.Shared[d.Proposal]) || (d.Action == "withdraw" && state.Active != d.Proposal) {
 			return errProposalConflict
 		}
 		proposal, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM portal_proposals p WHERE p.request_id=$1 AND p.client_id=$2 AND p.version=$3`, id, client, d.Proposal))

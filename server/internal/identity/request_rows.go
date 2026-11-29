@@ -12,7 +12,7 @@ func scanProjectRequests(rows pgx.Rows) ([]projectRequest, error) {
 	var result []projectRequest
 	for rows.Next() {
 		var d projectRequest
-		if err := rows.Scan(&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted); err != nil {
+		if err := rows.Scan(&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted, &d.Closed, &d.ByCustomer); err != nil {
 			return nil, err
 		}
 		result = append(result, d)

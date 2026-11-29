@@ -182,7 +182,11 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		if err = tx.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM portal_proposals WHERE request_id=$1 AND client_id=$2`, id, client).Scan(&version); err != nil {
 			return errTriageStorage
 		}
-		if version != d.Expected || version >= 50 {
+		cancelled, err := requestCancelled(ctx, tx, id, client)
+		if err != nil {
+			return err
+		}
+		if cancelled || version != d.Expected || version >= 50 {
 			return errProposalConflict
 		}
 		values := []any{id, client, version + 1, d.Expected, d.Key, p.issuer, p.subject, d.Scope, d.Deliverables, d.Currency, d.OneTimeMinor, d.MonthlyMinor, d.OneTimeTerms, d.MonthlyTerms}

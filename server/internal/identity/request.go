@@ -22,6 +22,16 @@ import (
 type projectRequest struct {
 	ID, Key, Product, Title, Brief string
 	Submitted                      time.Time
+	Closed                         *time.Time
+	ByCustomer                     bool // the customer closed it, so it is cancelled
+}
+
+// Cancelled is when the customer cancelled the request, if they did.
+func (d projectRequest) Cancelled() *time.Time {
+	if !d.ByCustomer {
+		return nil
+	}
+	return d.Closed
 }
 
 var opaqueRequestID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
@@ -142,7 +152,7 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,q.brief,q.submitted_at FROM portal_requests q JOIN portal_memberships m ON m.client_id=q.client_id WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,q.brief,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL FROM portal_requests q JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
 	if err != nil {
 		return nil, ErrDenied
 	}
@@ -195,6 +205,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
+	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
 	rows, err := b.foundation.readRequests(r.Context(), b.principal(r.Context()), id)
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
@@ -209,6 +220,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	if id != "" {
 		kind = "receipt"
 		receipt = rows[0]
+	}
+	// A cancelled request keeps its own text and its receipts. Nothing else applies.
+	if receipt.Cancelled() != nil {
+		sharing, billing = false, false
 	}
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
@@ -275,6 +290,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 	}
+	page.Cancellable = cancellable && receipt.Closed == nil && page.Order == nil
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
 	client, err := b.foundation.requestClient(ctx, b.principal(ctx))
@@ -354,6 +370,23 @@ type requestPageData struct {
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	ThisMonth         string        // YYYY-MM: an add-on of the order ended now ends after this month (addonLastMonth)
 	Hosting           *clientHosting
+	Cancellable       bool // nothing recorded here stands in the way of a cancellation
+	Cancellation      requestCancellation
+}
+
+// Current and CancelledRequests split the customer's list.
+func (p requestPageData) Current() []projectRequest { return p.requests(false) }
+
+func (p requestPageData) CancelledRequests() []projectRequest { return p.requests(true) }
+
+func (p requestPageData) requests(cancelled bool) []projectRequest {
+	var result []projectRequest
+	for _, d := range p.Requests {
+		if (d.Cancelled() != nil) == cancelled {
+			result = append(result, d)
+		}
+	}
+	return result
 }
 
 // ReceiptStage describes the recorded commercial step using this page's
@@ -361,6 +394,8 @@ type requestPageData struct {
 func (p requestPageData) ReceiptStage() string {
 	en, da := "Request received", "Forespørgsel modtaget"
 	switch {
+	case p.Request.Cancelled() != nil:
+		en, da = "Request cancelled", "Forespørgsel annulleret"
 	case p.Order != nil && p.Order.Withdrawn != nil:
 		en, da = "Order withdrawn", "Fortrydelse registreret"
 	case p.Order != nil:
@@ -421,6 +456,12 @@ func (b *browser) requestPage(r *http.Request, view string, d projectRequest, ro
 	if page.Lang == "da" {
 		page.Title = "Dine projektforespørgsler"
 		page.Intro = "Fortæl os, hvad du gerne vil bygge. Det er gratis at sende en forespørgsel og starter ikke betalt arbejde."
+	}
+	if view == "cancel" || view == "cancel-refused" {
+		page.Title, page.Intro = "Cancel this request?", "Read what it means before you confirm. Nothing is cancelled until then."
+		if page.Lang == "da" {
+			page.Title, page.Intro = "Annuller forespørgslen?", "Læs, hvad det betyder, før du bekræfter. Intet er annulleret før da."
+		}
 	}
 	return page
 }
