@@ -320,45 +320,78 @@ func TestHostingPeriodRevisionRepeatBindsItsOperator(t *testing.T) {
 	b.want(t, "recorded", restored, period, 2, "agreed", start, end)
 }
 
-// A session that ends while its correction waits for the workspace lock must
-// leave the period unchanged: only the check inside the write sees that end.
-func TestOperatorHostingRevisionRefusesSessionEndedWhileWaiting(t *testing.T) {
-	b := newHostingRevisionFixture(t)
-	setFixturePortalFlags(t, b.browserFixture, []string{"portal-identity", "portal-requests", "portal-triage", "portal-hosting-periods"}, []any{true, true, true, true})
-	start := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
-	end := start.Add(2 * time.Hour)
-	period := secret()
-	b.record(t, period, start, end)
-	b.signOut()
-	b.as("proposal-operator")
-	b.finish(b.start())
-	form := url.Values{"csrf_token": {b.csrf("/portal/operator/requests/" + proposalRequestID + "?lang=en")},
-		"period_id": {period}, "revision": {"1"}, "state": {"cancelled"}, "confirm": {"yes"}, "lang": {"en"},
-		"start_date": {start.Format(time.DateOnly)}, "start_time": {start.Format("15:04:05.999999")},
-		"end_date": {end.Format(time.DateOnly)}, "end_time": {end.Format("15:04:05.999999")}}
+// A session or release that ends while a hosting write waits for the workspace
+// lock must leave the periods unchanged: only the checks inside the write see it.
+func TestOperatorHostingWritesRecheckAuthorityAfterWaiting(t *testing.T) {
+	flags := []string{"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance", "portal-hosting-periods"}
+	for _, control := range []struct {
+		name, path, state string
+		session           bool
+		acceptance        bool
+		hosting           bool
+	}{
+		{"correction after the session ended", "/hosting-period-revisions", "cancelled", false, true, true},
+		{"cancellation after the hosting release closed", "/hosting-period-revisions", "cancelled", true, true, false},
+		{"agreed correction after acceptance closed", "/hosting-period-revisions", "agreed", true, false, true},
+		{"recording after the session ended", "/hosting-periods", "", false, true, true},
+		{"recording after the hosting release closed", "/hosting-periods", "", true, true, false},
+	} {
+		t.Run(control.name, func(t *testing.T) {
+			b := newHostingRevisionFixture(t)
+			setFixturePortalFlags(t, b.browserFixture, flags, []any{true, true, true, true, true, true, true})
+			start := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
+			end := start.Add(2 * time.Hour)
+			period := secret()
+			b.record(t, period, start, end)
+			b.signOut()
+			b.as("proposal-operator")
+			b.finish(b.start())
+			detail := "/portal/operator/requests/" + proposalRequestID
+			form := url.Values{"csrf_token": {b.csrf(detail + "?lang=en")}, "period_id": {period}, "confirm": {"yes"}, "lang": {"en"}}
+			if control.state == "" {
+				form.Set("period_id", secret())
+				form.Set("acceptance_id", b.acceptance)
+				start, end = end, end.Add(time.Hour)
+			} else {
+				form.Set("revision", "1")
+				form.Set("state", control.state)
+				end = end.Add(time.Minute)
+			}
+			form.Set("start_date", start.Format(time.DateOnly))
+			form.Set("start_time", start.Format("15:04:05.999999"))
+			form.Set("end_date", end.Format(time.DateOnly))
+			form.Set("end_time", end.Format("15:04:05.999999"))
 
-	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
-	defer cancel()
-	held := beginFixtureTransaction(ctx, t, b.pool)
-	if _, err := held.Exec(ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workspaceLock, b.workspace); err != nil {
-		t.Fatal(err)
-	}
-	answered := make(chan int, 1)
-	go func() {
-		status, _, _ := b.request(http.MethodPost, "/portal/operator/requests/"+proposalRequestID+"/hosting-period-revisions", form, b.site.URL)
-		answered <- status
-	}()
-	waitForFixtureDatabaseLock(ctx, t, b.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks
+			ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+			defer cancel()
+			held := beginFixtureTransaction(ctx, t, b.pool)
+			if _, err := held.Exec(ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workspaceLock, b.workspace); err != nil {
+				t.Fatal(err)
+			}
+			answered := make(chan int, 1)
+			go func() {
+				status, _, _ := b.request(http.MethodPost, detail+control.path, form, b.site.URL)
+				answered <- status
+			}()
+			waitForFixtureDatabaseLock(ctx, t, b.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks
  WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
    AND classid=$1::oid AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, workspaceLock, b.workspace)
-	if _, err := b.pool.Exec(ctx, `DELETE FROM portal_sessions`); err != nil {
-		t.Fatal(err)
+			if !control.session {
+				if _, err := b.pool.Exec(ctx, `DELETE FROM portal_sessions`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			setFixturePortalFlags(t, b.browserFixture, flags, []any{true, true, true, true, true, control.acceptance, control.hosting})
+			if err := held.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if status := <-answered; status != http.StatusForbidden {
+				t.Fatalf("the late write returned %d", status)
+			}
+			var revisions int
+			if err := migrationDB(t).QueryRow(ctx, `SELECT count(*) FROM portal_hosting_period_revisions`).Scan(&revisions); err != nil || revisions != 1 {
+				t.Fatalf("the late write left %d revisions: %v", revisions, err)
+			}
+		})
 	}
-	if err := held.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if status := <-answered; status != http.StatusForbidden {
-		t.Fatalf("a correction from an ended session returned %d", status)
-	}
-	b.coverage(t, "active")
 }
