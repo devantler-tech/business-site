@@ -372,7 +372,7 @@ func (s *Foundation) readClientOrder(ctx context.Context, p Principal, id string
 }
 
 // readOperatorOrder returns a request's order for a current operator, and the
-// client's feature-request level with whether this request is finished.
+// client's pace with whether this request is finished.
 func (s *Foundation) readOperatorOrder(ctx context.Context, p Principal, id string) (*projectOrder, *featureState, error) {
 	if !s.orderReady(ctx) || s.proposalOperator(ctx, p) != nil {
 		return nil, nil, ErrDenied

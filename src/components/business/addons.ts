@@ -9,23 +9,30 @@ export type AddOn = {
   price: number;
   offerings: readonly string[];
   max?: number;
-  tier?: 'priority' | 'express';
+  tier?: 'slow' | 'medium' | 'fast';
   text: { en: AddOnText; da: AddOnText };
 };
 
 export const standardAddons: readonly AddOn[] = [
   {
-    id: 'priority', kind: 'monthly', price: 400, offerings: ['website', 'app', 'service'], tier: 'priority',
+    id: 'pace-slow', kind: 'monthly', price: 500, offerings: ['website', 'app', 'service'], tier: 'slow',
     text: {
-      en: { title: 'Priority feature requests', description: 'The target is to pick up your feature requests about once a week instead of in the monthly round.' },
-      da: { title: 'Prioriterede ønsker', description: 'Målet er at tage dine ønsker til nye funktioner op cirka en gang om ugen i stedet for i den månedlige runde.' },
+      en: { title: 'Slow Pace', description: 'New features of any size, worked on one at a time. Medium and Fast Pace are served first. No delivery time is promised.' },
+      da: { title: 'Slow Pace', description: 'Nye funktioner af enhver størrelse, én ad gangen. Medium Pace og Fast Pace kommer før. Der loves ingen leveringstid.' },
     },
   },
   {
-    id: 'express', kind: 'monthly', price: 1000, offerings: ['website', 'app', 'service'], tier: 'express',
+    id: 'pace-medium', kind: 'monthly', price: 1500, offerings: ['website', 'app', 'service'], tier: 'medium',
     text: {
-      en: { title: 'Express feature requests', description: 'The target is to start work on your feature request within 1 business day, with replies within 1 business day.' },
-      da: { title: 'Ekspres-ønsker', description: 'Målet er, at arbejdet på dit ønske begynder inden for 1 arbejdsdag, og at du får svar inden for 1 arbejdsdag.' },
+      en: { title: 'Medium Pace', description: 'New features of any size, worked on one at a time. Served before Slow Pace and after Fast Pace. No delivery time is promised.' },
+      da: { title: 'Medium Pace', description: 'Nye funktioner af enhver størrelse, én ad gangen. Kommer før Slow Pace og efter Fast Pace. Der loves ingen leveringstid.' },
+    },
+  },
+  {
+    id: 'pace-fast', kind: 'monthly', price: 3000, offerings: ['website', 'app', 'service'], tier: 'fast',
+    text: {
+      en: { title: 'Fast Pace', description: 'New features of any size, worked on one at a time. Served before Medium and Slow Pace. No delivery time is promised.' },
+      da: { title: 'Fast Pace', description: 'Nye funktioner af enhver størrelse, én ad gangen. Kommer før Medium Pace og Slow Pace. Der loves ingen leveringstid.' },
     },
   },
   {
@@ -96,13 +103,13 @@ export const standardAddons: readonly AddOn[] = [
 export const addonsCopy = {
   en: {
     title: 'Add-ons',
-    intro: 'Standard extras at fixed prices, chosen when you order. Monthly add-ons need hosting, and the launch discount does not apply to add-ons. Priority and Express follow the fair-use rule in the terms. Anything else gets a fixed-price quote.',
+    intro: 'Standard extras at fixed prices, chosen when you order. Monthly add-ons need hosting, and the launch discount does not apply to add-ons. Choose at most one pace; it pays for new features and follows the fair-use rule in the terms. Anything else gets a fixed-price quote.',
     perMonth: 'a month',
     each: 'each',
   },
   da: {
     title: 'Tilvalg',
-    intro: 'Faste tilvalg til faste priser, som du vælger, når du bestiller. Månedlige tilvalg kræver hosting, og introduktionsrabatten gælder ikke tilvalg. Prioritet og Ekspres følger reglen om rimelig brug i betingelserne. Alt andet får et fastpristilbud.',
+    intro: 'Faste tilvalg til faste priser, som du vælger, når du bestiller. Månedlige tilvalg kræver hosting, og introduktionsrabatten gælder ikke tilvalg. Vælg højst ét pace; det betaler for nye funktioner og følger reglen om rimelig brug i betingelserne. Alt andet får et fastpristilbud.',
     perMonth: 'om måneden',
     each: 'pr. stk.',
   },
