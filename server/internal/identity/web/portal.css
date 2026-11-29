@@ -137,6 +137,17 @@
   gap: 1rem;
 }
 
+.client-hosting-tasks {
+  list-style: none;
+  padding: 0;
+}
+
+.client-hosting-tasks li {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
 .request-list time {
   flex-shrink: 0;
   color: var(--muted);
