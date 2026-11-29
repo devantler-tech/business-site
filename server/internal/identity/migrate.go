@@ -212,6 +212,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text)",
 	"EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid)",
 	"EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz)",
+	"EXECUTE ON FUNCTION " + maintenanceCalls,
 	"EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz)",
 }
 
@@ -219,14 +220,14 @@ var runtimeGrants = []string{
 // the migration role's earlier grants on all of them, so re-runs converge.
 const managedTables = "portal_schema_version,portal_login_attempts,portal_invitations,portal_memberships,portal_membership_transitions,portal_sessions,portal_contacts,portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_reviews,portal_proposal_acceptances,portal_invoices,portal_credit_transfers,portal_credit_revisions,portal_work_approvals,portal_work_revocations,portal_work_current,portal_orders,portal_order_charges,portal_numina_contacts,portal_card_checkouts,portal_stripe_events,portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals,portal_operator_audit,portal_workspaces,portal_preview_receipts,portal_workspace_settings,portal_service_fulfillments,portal_service_consumers,portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_work_queue_revision,portal_appointment_calendar_observations,portal_customer_account_closures,portal_work_lease_slot,portal_work_leases,portal_appointment_calendar_attempts,portal_appointment_calendar_removals,portal_hosting_entitlements,portal_hosting_period_revisions,portal_hosting_period_heads,portal_maintenance_authorizations,portal_maintenance_revocations,portal_workspace_invitation_notices,portal_workspace_invitation_deliveries,portal_customer_deletions"
 
-// maintenanceFunctions stay owner-only until the operator workflow that uses
-// them brings its own release gate and grants.
+// maintenanceCalls are the included-task functions the web role executes. Each
+// one checks the caller's operator membership itself.
+const maintenanceCalls = "public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer),public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text),public.portal_revoke_maintenance(text,text,text,uuid,text)"
+
+// maintenanceFunctions stay owner-only: the callable functions use them.
 var maintenanceFunctions = []string{
 	"public.portal_maintenance_authority(text,text,text,integer,uuid,timestamptz)",
-	"public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer)",
 	"public.portal_lock_maintenance_decision(text,text,text,text,uuid,text,integer)",
-	"public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text)",
-	"public.portal_revoke_maintenance(text,text,text,uuid,text)",
 }
 
 // errRuntimeRole hides which eligibility condition a named web role failed.
@@ -375,7 +376,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_guard_hosting_period_operator() FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + strings.Join(maintenanceFunctions, ",") + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + maintenanceCalls + "," + strings.Join(maintenanceFunctions, ",") + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_assign_work_lease_fence() FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_require_active_work_lease() FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_validate_work_lease_window() FROM " + grantee,

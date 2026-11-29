@@ -1077,7 +1077,14 @@
     "mellemtiden",
     "Aftalens",
     "Rettelsen",
-    "perioder"
+    "perioder",
+    "ORDINALITY",
+    "beskrevet",
+    "beskrivelsen",
+    "dækket",
+    "Optimering",
+    "Tilgængelighed",
+    "Fejlrettelse"
   ],
   "overrides": [
     {

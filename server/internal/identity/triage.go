@@ -134,6 +134,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
+	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	rows, err := b.foundation.readTriage(r.Context(), p, id, cursor)
 	if missingProjectRequest(id, rows, err) {
@@ -146,6 +147,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	page := b.triagePage(r, rows, id, q.Get("cursor"))
 	page.WorkReviewEnabled = workEnabled
+	page.IncludedTasksEnabled = includedEnabled
 	if proposalsEnabled {
 		proposals, err := b.foundation.readProposals(r.Context(), p, id)
 		if err != nil {
@@ -239,27 +241,28 @@ func triageURL(cursor, lang string) string {
 
 type triagePageData struct {
 	pageData
-	WorkReviewEnabled bool
-	Requests          []projectRequest
-	Detail            bool
-	Next, LanguageURL string
-	ProposalsEnabled  bool
-	Proposals         []projectProposal
-	Generated         projectProposal
-	GeneratedOK       bool
-	ExpectedVersion   int
-	ProposalKey       string
-	SharingEnabled    bool
-	SharingKey        string
-	Visibility        proposalVisibility
-	AcceptanceEnabled bool
-	Acceptances       []proposalAcceptance
-	BillingEnabled    bool
-	Order             *projectOrder
-	Feature           *featureState // the client's feature-request level and this request's closure
-	Hosting           *hostingCoverage
-	HostingAgreements []proposalAcceptance
-	HostingPeriodID   string
-	HostingPeriods    []hostingPeriod
-	MoreHosting       bool
+	WorkReviewEnabled    bool
+	IncludedTasksEnabled bool
+	Requests             []projectRequest
+	Detail               bool
+	Next, LanguageURL    string
+	ProposalsEnabled     bool
+	Proposals            []projectProposal
+	Generated            projectProposal
+	GeneratedOK          bool
+	ExpectedVersion      int
+	ProposalKey          string
+	SharingEnabled       bool
+	SharingKey           string
+	Visibility           proposalVisibility
+	AcceptanceEnabled    bool
+	Acceptances          []proposalAcceptance
+	BillingEnabled       bool
+	Order                *projectOrder
+	Feature              *featureState // the client's feature-request level and this request's closure
+	Hosting              *hostingCoverage
+	HostingAgreements    []proposalAcceptance
+	HostingPeriodID      string
+	HostingPeriods       []hostingPeriod
+	MoreHosting          bool
 }

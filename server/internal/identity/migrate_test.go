@@ -112,7 +112,7 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func rewindHostingPeriodsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+strings.Join(maintenanceFunctions, ",")+`;
+	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+maintenanceCalls+","+strings.Join(maintenanceFunctions, ",")+`;
  DROP TABLE portal_maintenance_revocations,portal_maintenance_authorizations;
  DROP FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz),public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz),portal_operator_hosting_coverage(text,text,text,text,uuid);
  DROP INDEX portal_one_operator_membership,portal_pending_invitation_subject;
