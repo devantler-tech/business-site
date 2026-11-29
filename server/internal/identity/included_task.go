@@ -271,11 +271,15 @@ func parseHostingRevisionNumber(raw string) (int, bool) {
 
 // KindLabel names a kind for the operator in the page's language.
 func (p includedTasksPageData) KindLabel(kind string) string {
+	return includedTaskKindLabel(kind, p.Lang)
+}
+
+func includedTaskKindLabel(kind, lang string) string {
 	labels := map[string][2]string{
 		"optimization": {"Optimization", "Optimering"}, "accessibility": {"Accessibility", "Tilgængelighed"},
 		"bug-fix": {"Bug fix", "Fejlrettelse"}, "upkeep": {"Routine upkeep", "Løbende vedligeholdelse"},
 	}
-	if p.Lang == "da" {
+	if lang == "da" {
 		return labels[kind][1]
 	}
 	return labels[kind][0]

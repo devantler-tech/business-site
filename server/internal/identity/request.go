@@ -183,6 +183,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	billing := acceptance && b.foundation.orderReady(r.Context())
 	invoiceOption := billing && b.foundation.invoiceBillingReady(r.Context())
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
+	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
+	included := hosting && b.foundation.includedTasksReady(r.Context())
 	rows, err := b.foundation.readRequests(r.Context(), b.principal(r.Context()), id)
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
@@ -257,6 +259,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 		}
 	}
+	if hosting {
+		if page.Hosting, err = b.foundation.readClientHosting(r.Context(), b.principal(r.Context()), id, included); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
@@ -325,6 +333,7 @@ type requestPageData struct {
 	OrderAddons       []orderAddon  // the chosen add-ons the order form carries
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	ThisMonth         string        // YYYY-MM: an add-on of the order ended now ends after this month (addonLastMonth)
+	Hosting           *clientHosting
 }
 
 // ReceiptStage describes the recorded commercial step using this page's
