@@ -174,12 +174,51 @@ func TestPrivateClientHostingStaysWithItsWorkspace(t *testing.T) {
 	}
 }
 
-// Access that ends after the page read the records never shows them.
-func TestPrivateClientHostingRechecksAfterReading(t *testing.T) {
-	b := newClientHostingFixture(t)
-	b.authorize(t, "recorded", b.operator, secret(), b.period, 1, "upkeep", includedTask)
-	if status, page := requestAfterReadRevocation(t, b.browserFixture, clientHostingRead, b.path, b.customer(t)); status != http.StatusForbidden || strings.Contains(page, includedTask) {
-		t.Fatalf("the late page returned %d", status)
+// Access or a session that ends after the page read its records shows none of
+// them, on the list, on a request and on its hosting.
+func TestPrivateClientRequestPagesRecheckAfterReading(t *testing.T) {
+	for _, page := range []struct{ name, read, path string }{
+		{"list", "FROM portal_requests q JOIN portal_memberships m", "/portal/requests"},
+		{"request", "FROM portal_requests q JOIN portal_memberships m", "/portal/requests/" + proposalRequestID},
+		{"hosting", clientHostingRead, "/portal/requests/" + proposalRequestID},
+	} {
+		for _, ended := range []string{"membership", "session", "hosting release", "task release"} {
+			if page.name != "hosting" && strings.HasSuffix(ended, "release") {
+				continue
+			}
+			t.Run(page.name+" after the "+ended+" ended", func(t *testing.T) {
+				b := newClientHostingFixture(t)
+				b.authorize(t, "recorded", b.operator, secret(), b.period, 1, "upkeep", includedTask)
+				var title string
+				if err := b.owner.QueryRow(t.Context(), `SELECT title FROM portal_requests WHERE id=$1`, proposalRequestID).Scan(&title); err != nil {
+					t.Fatal(err)
+				}
+				customer := b.customer(t)
+				pause := installCompletedRead(t, b.browserFixture, page.read)
+				resume := onceRelease(pause.release)
+				defer resume()
+				status, body := 0, ""
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					status, body, _ = b.request(http.MethodGet, page.path, nil, "")
+				}()
+				<-pause.blocked
+				switch ended {
+				case "membership":
+					revokeFixtureAccess(t.Context(), t, b.browserFixture, customer)
+				case "session":
+					b.exec(t, `DELETE FROM portal_sessions`)
+				default:
+					b.enable(t, ended == "task release", ended == "hosting release")
+				}
+				resume()
+				<-done
+				if status != http.StatusForbidden || strings.Contains(body, title) || strings.Contains(body, includedTask) {
+					t.Fatalf("the late page returned %d", status)
+				}
+			})
+		}
 	}
 }
 

@@ -48,8 +48,9 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
 - `server/` contains the default-off Go/PostgreSQL browser identity boundary. Read
   `server/AGENTS.md` before changing it. The platform runtime ships its handlers default-off;
   production sign-in is switched on, invite-only, by the platform's `business-site-runtime`
-  portal settings (#302, devantler-tech/platform#6389), while customer intake and payments
-  remain disabled. Customer identity uses dedicated customer Dex and self-hosted
+  portal settings (#302, devantler-tech/platform#6389). Requests and quotes are on there for the
+  maintainer's test customers (devantler-tech/platform#6836); payments remain disabled, and no
+  real customer is invited before the maintainer says so. Customer identity uses dedicated customer Dex and self-hosted
   ZITADEL; read `server/CUSTOMER-IDENTITY.md`. The explicit offline preparer has no
   deployment, user-provisioning or portal-activation authority. Customers sign in with a
   ZITADEL password plus MFA or, optionally, GitHub through ZITADEL; other social logins are deferred.

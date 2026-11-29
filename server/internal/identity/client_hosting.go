@@ -26,13 +26,13 @@ type clientHosting struct {
 
 // readClientHosting returns nil when nothing is recorded. The release checks may
 // wait, so they come before the reads, which check the membership themselves.
-// The last access check then follows without waiting on a release check.
+// The page that shows the result checks the original session again at the end.
 func (s *Foundation) readClientHosting(ctx context.Context, p Principal, project string, tasks bool) (*clientHosting, error) {
-	client, err := s.requestClient(ctx, p)
-	if err != nil || p.membershipIncarnation == "" || !s.hostingCoverageReady(ctx) || (tasks && !s.includedTasksReady(ctx)) {
+	if p.membershipIncarnation == "" || !s.hostingCoverageReady(ctx) || (tasks && !s.includedTasksReady(ctx)) {
 		return nil, ErrDenied
 	}
 	var hosting clientHosting
+	var err error
 	hosting.Periods, err = storedRows(ctx, s.pool, pgx.RowToStructByPos[clientHostingPeriod],
 		`SELECT state,scope,starts_at,ends_at FROM public.portal_client_hosting_periods($1,$2,$3,$4::uuid,$5)`,
 		project, p.issuer, p.subject, p.membershipIncarnation, clientHostingPeriods)
@@ -49,10 +49,6 @@ func (s *Foundation) readClientHosting(ctx context.Context, p Principal, project
 		if hosting.More = len(hosting.Tasks) > includedTasksListed; hosting.More {
 			hosting.Tasks = hosting.Tasks[:includedTasksListed]
 		}
-	}
-	current, role, err := s.membership(ctx, p)
-	if err != nil || role != "client" || current != client || !time.Now().Before(p.expires) {
-		return nil, ErrDenied
 	}
 	if len(hosting.Periods)+len(hosting.Tasks) == 0 {
 		return nil, nil
