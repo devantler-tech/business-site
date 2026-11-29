@@ -568,15 +568,13 @@ export PORTAL_TEST_DATABASE_URL='postgres://portal_runtime:fixture-only@localhos
 GOTOOLCHAIN=local go mod verify
 GOTOOLCHAIN=local go vet ./...
 bash ../scripts/check-portal-quality.sh
-# Tests build these commands. Compiling them first keeps that out of a test's deadline.
-GOTOOLCHAIN=local go build ./cmd/...
 GOTOOLCHAIN=local go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact)' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' | tee test-operator.jsonl
 node ../scripts/identity-cohorts.mjs
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
@@ -586,7 +584,7 @@ The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
 The ordinary suite runs in four complementary module-wide cohorts: core tests, work
 approval, review, eligibility, funding, lease and queue-revision tests, the private
-families and the operator and contact families, as the commands name them. All four
+families and the operator, contact and migration families, as the commands name them. All four
 retain every source file and helper. Separating the families keeps each cohort within
 the same fixed package deadline on a slow runner too.
 The current compiled inventory (including examples and fuzz seeds) must match the

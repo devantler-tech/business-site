@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
 const privateFamily = /^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
-const operatorFamily = /^Test(Operator|Contact)/;
+const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */
