@@ -444,3 +444,24 @@ compatible reviewed artifact and recover from a verified backup when required.
 Broker registration, real-provider isolation and privacy/legal checks remain
 separate release conditions; keep public Pages unchanged until replacement live
 publication and rollback are proved.
+
+v58 lets the one work lease serve three classes of client work: a paid project, an
+included fix or a pace feature. Every earlier lease becomes a project lease in its
+own turn, and nothing else about it changes. A new lease must name its class and
+carry only that class's columns. The database refuses it unless the item is open and
+the class's own authority holds at that moment: a project needs its selected approval
+as before, and a fix needs an unrevoked decision that the included-task function calls
+valid. A fix's window ends with its period. Pace leases are refused until a later
+migration gives them an authority. A release now requires the slot: one that skipped
+it is refused while a claim holds the slot, because the two could otherwise wait for
+each other forever. Two append-only tables record a project's repository and what
+happened to an item, and both leave with the project or the fix they describe. The
+queue revision now also follows ended orders, workspace settings, hosting periods,
+included tasks and both new tables. Nothing calls any of this yet, so v58 grants the
+web login no privilege. Startup refuses one that could run a lease function, change,
+remove or pass on a row of the new tables, or add an event. A later release may grant
+reading both tables and adding a target without stopping this one. Events are added
+only by calls that hold the slot, so the latest one is always the last committed. The
+web startup and the retention purge of a v57 release accept this store. After
+restoring a database, raise `portal_work_lease_slot.issued_fence` above every fence
+seen before the restore, so that no fence is ever issued twice.

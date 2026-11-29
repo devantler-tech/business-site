@@ -18,8 +18,8 @@ func insertFixtureWorkLease(ctx context.Context, db queryRower, actor, key strin
 func insertFixtureSelectedWorkLease(ctx context.Context, db queryRower, actor, key string, duration time.Duration, generation, revision *int64) (int64, error) {
 	var fence int64
 	err := db.QueryRow(ctx, `INSERT INTO portal_work_leases
- (request_id,client_id,approval_id,approval_generation,queue_revision,actor_key,submission_key,expires_at)
- SELECT request_id,client_id,approval_id,COALESCE($5,generation),COALESCE($6,revision),
+ (class,request_id,client_id,approval_id,approval_generation,queue_revision,actor_key,submission_key,expires_at)
+ SELECT 'project',request_id,client_id,approval_id,COALESCE($5,generation),COALESCE($6,revision),
  encode(sha256(convert_to($1,'UTF8')),'hex'),$2,clock_timestamp()+make_interval(secs=>$3)
  FROM portal_work_current CROSS JOIN portal_work_queue_revision
  WHERE request_id=$4
@@ -81,8 +81,8 @@ func TestWorkLeaseStorageBoundsTheWindowByTheApproval(t *testing.T) {
 	claim := func(offset string) (int64, error) {
 		var fence int64
 		err := db.QueryRow(ctx, `INSERT INTO portal_work_leases
- (request_id,client_id,approval_id,approval_generation,queue_revision,actor_key,submission_key,expires_at)
- SELECT c.request_id,c.client_id,c.approval_id,c.generation,revision,
+ (class,request_id,client_id,approval_id,approval_generation,queue_revision,actor_key,submission_key,expires_at)
+ SELECT 'project',c.request_id,c.client_id,c.approval_id,c.generation,revision,
  repeat('a',64),$1,a.expires_at+$2::interval
  FROM portal_work_current c JOIN portal_work_approvals a ON a.id=c.approval_id
  CROSS JOIN portal_work_queue_revision WHERE c.request_id=$3 RETURNING fence`,

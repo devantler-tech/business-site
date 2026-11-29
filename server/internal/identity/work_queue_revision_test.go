@@ -3,10 +3,12 @@ package identity
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -97,24 +99,26 @@ func TestDistinctWorkQueueWritersWaitOnlyAtCommit(t *testing.T) {
 	}
 }
 
+// recordsQueueRevision reads the actual installed recorder and requires all row
+// change events (1 | 4 | 8 | 16), deferred execution and an enabled trigger.
+const recordsQueueRevision = `t.tgfoid='public.portal_record_work_queue_revision()'::regprocedure
+ AND t.tgtype=29 AND t.tgdeferrable AND t.tginitdeferred AND t.tgenabled='O' AND t.tgqual IS NULL`
+
 func TestWorkQueueRevisionCoversEligibilityWriters(t *testing.T) {
 	pool := fixtureDB(t)
-	// Read the actual installed recorder and require all row change events,
-	// deferred execution, and the enabled trigger on every evidence relation.
-	const rowInsertUpdateDelete = 1 | 4 | 8 | 16
 	var installed []string
 	err := pool.QueryRow(t.Context(), `SELECT array_agg(c.relname::text ORDER BY c.relname::text COLLATE "C")
  FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
- WHERE c.relnamespace='public'::regnamespace
- AND t.tgfoid='public.portal_record_work_queue_revision()'::regprocedure
- AND t.tgtype=$1 AND t.tgdeferrable AND t.tginitdeferred AND t.tgenabled='O' AND t.tgqual IS NULL`,
-		rowInsertUpdateDelete).Scan(&installed)
+ WHERE c.relnamespace='public'::regnamespace AND `+recordsQueueRevision).Scan(&installed)
 	required := []string{
 		"portal_addon_ends", "portal_addon_removals", "portal_charge_reversals",
-		"portal_mail_deliveries", "portal_mail_outbox", "portal_membership_transitions", "portal_memberships",
-		"portal_order_addons", "portal_order_charges", "portal_order_completions", "portal_order_withdrawals",
+		"portal_hosting_period_heads", "portal_hosting_period_revisions",
+		"portal_mail_deliveries", "portal_mail_outbox", "portal_maintenance_authorizations", "portal_maintenance_revocations",
+		"portal_membership_transitions", "portal_memberships",
+		"portal_order_addons", "portal_order_charges", "portal_order_completions", "portal_order_ends", "portal_order_withdrawals",
 		"portal_orders", "portal_proposal_acceptances", "portal_proposal_visibility", "portal_proposals",
-		"portal_request_closures", "portal_requests", "portal_work_approvals", "portal_work_current", "portal_work_revocations",
+		"portal_request_closures", "portal_requests", "portal_work_approvals", "portal_work_current", "portal_work_events", "portal_work_revocations",
+		"portal_work_targets", "portal_workspace_settings",
 	}
 	if err != nil || !slices.Equal(required, installed) {
 		t.Fatalf("the software queue revision missed an eligibility writer: installed=%v error=%v", installed, err)
@@ -168,4 +172,67 @@ func fixtureQueueRevision(ctx context.Context, t *testing.T, source queryRower) 
 		t.Fatal("read the software queue revision", err)
 	}
 	return revision
+}
+
+// uncoveredWorkSources follows the installed lease guards through every function
+// they call and returns the tables they read whose changes advance no revision.
+func uncoveredWorkSources(ctx context.Context, t *testing.T, db queryRower) []string {
+	t.Helper()
+	var missing []string
+	seen := map[string]bool{"portal_work_lease_slot": true, "portal_work_leases": true, "portal_work_queue_revision": true}
+	named := regexp.MustCompile(`public\.(portal_\w+)`)
+	var follow func(string)
+	follow = func(name string) {
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		var source *string
+		var covered bool
+		if err := db.QueryRow(ctx, `SELECT (SELECT string_agg(p.prosrc,' ') FROM pg_proc p WHERE p.proname=$1),
+ EXISTS(SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relname=$1 AND `+recordsQueueRevision+`)`, name).Scan(&source, &covered); err != nil {
+			t.Fatal("read the installed lease guards", err)
+		}
+		if source == nil {
+			if !covered {
+				missing = append(missing, name)
+			}
+			return
+		}
+		for _, match := range named.FindAllStringSubmatch(*source, -1) {
+			follow(match[1])
+		}
+	}
+	for _, function := range workLeaseFunctions {
+		follow(named.FindStringSubmatch(function)[1])
+	}
+	slices.Sort(missing)
+	return missing
+}
+
+// A source a lease guard reads must advance the revision, whoever adds it.
+func TestWorkQueueRevisionCoversWhatTheLeaseGuardsRead(t *testing.T) {
+	_ = fixtureDB(t)
+	db := migrationDB(t)
+	ctx := t.Context()
+	if missing := uncoveredWorkSources(ctx, t, db); len(missing) != 0 {
+		t.Fatalf("the lease guards read tables that advance no revision: %v", missing)
+	}
+	for _, control := range []struct {
+		missing string
+		change  string
+	}{
+		{"portal_workspace_settings", `DROP TRIGGER portal_work_queue_revision_changed ON portal_workspace_settings`},
+		{"portal_hosting_period_heads", `ALTER TABLE portal_hosting_period_heads DISABLE TRIGGER portal_work_queue_revision_changed`},
+		{"portal_fixture_source", `CREATE TABLE portal_fixture_source(id text);
+ CREATE OR REPLACE FUNCTION public.portal_work_item_open(class text, project text, workspace text, task text) RETURNS boolean
+ LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS 'SELECT NOT EXISTS (SELECT 1 FROM public.portal_fixture_source)'`},
+	} {
+		trial(t, db, func(tx pgx.Tx) {
+			fixtureExec(t, tx, control.change)
+			if missing := uncoveredWorkSources(ctx, t, tx); !slices.Equal(missing, []string{control.missing}) {
+				t.Errorf("the coverage check reports %v, want %s", missing, control.missing)
+			}
+		})
+	}
 }

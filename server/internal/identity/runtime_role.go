@@ -221,6 +221,9 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
 
 // checkWorkApprovalRole distinguishes immutable evidence from the two mutable
 // pointer columns. Assumable or delegated authority cannot bypass this boundary.
+// Nothing here reads work targets and events or adds a target yet. A later release
+// that grants those must not stop this one from starting. Adding an event stays
+// refused: every writer of one holds the lease slot, which the web login cannot.
 func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
 	var allowed bool
 	err := pool.QueryRow(ctx, `SELECT
@@ -253,11 +256,14 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
    OR EXISTS (SELECT 1 FROM unnest(ARRAY['portal_work_lease_slot','portal_work_leases']) lease(table_name)
     WHERE has_any_column_privilege(role.oid,lease.table_name,'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_table_privilege(role.oid,lease.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
-   OR has_function_privilege(role.oid,'public.portal_assign_work_lease_fence()','EXECUTE')
-   OR has_function_privilege(role.oid,'public.portal_require_active_work_lease()','EXECUTE')
-   OR has_function_privilege(role.oid,'public.portal_validate_work_lease_window()','EXECUTE')
+   OR EXISTS (SELECT 1 FROM (VALUES ('portal_work_targets','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION'),
+                                    ('portal_work_events','INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')) work(table_name,refused)
+    WHERE has_any_column_privilege(role.oid,work.table_name,work.refused)
+       OR has_table_privilege(role.oid,work.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
+   OR EXISTS (SELECT 1 FROM unnest($1::text[]) AS lease(signature)
+    WHERE has_function_privilege(role.oid,lease.signature,'EXECUTE'))
    OR has_function_privilege(role.oid,'public.portal_lock_work_queue_revision(bigint)','EXECUTE WITH GRANT OPTION')
-   OR has_function_privilege(role.oid,'public.portal_record_work_queue_revision()','EXECUTE')))`).Scan(&allowed)
+   OR has_function_privilege(role.oid,'public.portal_record_work_queue_revision()','EXECUTE')))`, workLeaseFunctions).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}
