@@ -77,21 +77,37 @@ Ties end on request ID by byte order, then task ID.
 
 - A lease is one 30-minute window for one item of one class. It stays immutable and is released once.
 - Renewing releases the window and takes the next one, with a new fence, in one transaction. Every
-  check of the class runs again.
-- A turn is at most four hours, counted from its first window. The item then competes again.
+  check of the class runs again. The next window copies its item, authority, repository and turn from
+  the window it follows. The caller names none of them, and a project's newer approval or another
+  repository ends the turn instead.
+- A turn is at most four hours, counted from its first window, and no window reaches past it. The
+  item then competes again. Once a pace's allowance is enforced, its turn also ends with what is left
+  of it.
+- A claim names the queue revision and the last issued fence that its selection was read at. The
+  revision covers every fact about an item, and the fence covers a turn that came and went without
+  an event. Either one having moved makes the selection again, at most three times in one call.
 - The worker renews just before every push, pull request or other effect. An active window is not
   cut by a refund, a withdrawal, a revocation or a closure. The next renewal refuses instead.
-- Each writing call locks the slot first, then the lease, then the revision at commit. Nothing takes
-  an evidence lock after the slot. A lease has no foreign key to the charge that pays for it, because
+- Each writing call takes its locks in one order: the evidence (the request, the memberships, the
+  charge, and the rows a lease or an event refers to), the slot, the lease, and the revision last.
+  Nothing takes an evidence lock after the slot. A project that is passed over gives its evidence
+  locks back first. A lease has no foreign key to the charge that pays for it, because
   that key lets a refund and a claim deadlock. The selection trigger reads the charge, and the
   revision keeps that reading true until commit.
 - The lease tables stay closed to the web login. Only owner-controlled functions write them.
 
 ### Stops
 
-One append-only event table holds notes, pauses, holds, ready, resumed and finished. Only the
-operator resumes or finishes. A hold names one reason: the customer's answer, the operator's
-decision, a possibly illegal request, a new infrastructure technology or a higher hosting price.
+One append-only event table holds notes, pauses, holds, ready, resumed and finished. Only functions
+of the database owner write it, and the web login never may. Each one locks the evidence it refers
+to, then the slot, and then refuses a caller who has not seen the item's latest event, so every caller
+that writes an event names the last one it saw. A worker therefore cannot overwrite a hold or a finish that it has not read, and
+an operator cannot lift a hold that came after the page was read. A renewal names the last event too,
+so an operator's decision reaches the worker before its next effect.
+
+Only the operator resumes or finishes, and the function checks the operator's own current
+membership. A hold names one reason: the customer's answer, the operator's decision, a possibly
+illegal request, a new infrastructure technology or a higher hosting price.
 
 `ready` is the worker's claim and asks for the operator's check. An agent's word alone never
 completes work.
@@ -107,12 +123,15 @@ does not renew by itself, because a hung worker must lose its slot.
   can be given the other's grants.
 - The brief holds the class, an opaque item ID, the language, the title and the customer's text
   marked as data; the accepted scope or the recorded task; the repository; the operator's
-  instruction; and the worker's own notes.
+  instruction; and the notes that earlier turns left on this item, whichever worker wrote them.
 - A worker can never list the queue, choose an item, a repository or its own window, see another
   customer, a contact, a price, a payment, an email or a membership, approve, quote, classify, resume
   or finish, write text a customer reads, or call another operator action.
-- The same key and input returns the same answer while that lease is active. A call whose audit
-  record cannot be written has no effect.
+- The same key and input returns the same answer while that lease is active, and the same key with
+  other input is refused. A repeated release answers the same afterwards too. The last event that the
+  caller saw decides whether a call may act. It is not part of what a key is bound to, so a worker
+  that lost an answer, and has read the item again since, still finds it. A call whose audit record
+  cannot be written has no effect.
 
 ### Worker identity
 

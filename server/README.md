@@ -387,9 +387,12 @@ A supplied malformed, wrong-type or oversized setting refuses production startup
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the
 preview only its own capabilities. Worker execution and unrecognized flags have no
-production mapping. `portal-work-queue`, `portal-pace-work` and `portal-pace-unattended`
-are reserved for the client-work queue
-([ADR 0032](../docs/adr/0032-client-work-queue.md)); nothing reads them yet.
+production mapping. `portal-work-queue` admits the calls of the client-work queue
+([ADR 0032](../docs/adr/0032-client-work-queue.md)), which nothing makes yet. A project is
+served only while its own gates are open too, up to `portal-work-eligibility`, and an
+included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A gate
+that cannot be read is closed. `portal-pace-work` and `portal-pace-unattended` are
+reserved for the queue; nothing reads them yet.
 Current issuer/subject invitations and membership still authorize every private session;
 the profile grants no role, agreement, payment evidence or work authority.
 Before listening, the real command still verifies its restricted database login

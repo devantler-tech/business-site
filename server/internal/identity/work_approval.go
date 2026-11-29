@@ -307,7 +307,7 @@ func (s *Foundation) currentWorkApproval(ctx context.Context, p Principal, id st
 	if err != nil {
 		return workApprovalReceipt{}, false, err
 	}
-	d, valid, err := inspectWorkCurrent(ctx, tx, id, r.client, pointer, r.viewer)
+	d, valid, err := inspectWorkCurrent(ctx, tx, id, r.client, pointer, &r.viewer)
 	if err != nil {
 		return workApprovalReceipt{}, false, err
 	}
@@ -323,9 +323,14 @@ func (s *Foundation) currentWorkApproval(ctx context.Context, p Principal, id st
 
 // inspectWorkCurrent is the single selected-decision validity policy. Callers
 // own the request transaction, its final release gates and exclusive deadline.
-func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, pointer workPointer, viewer workMember) (workApprovalReceipt, bool, error) {
+// The work queue has no viewer. The approving operator then stands in for one, and a
+// refusal of theirs is a decision that is no longer valid.
+func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, pointer workPointer, viewer *workMember) (workApprovalReceipt, bool, error) {
 	if pointer.ID == "" {
-		if err := requireWorkViewer(ctx, tx, viewer); err != nil {
+		if viewer == nil {
+			return workApprovalReceipt{}, false, nil
+		}
+		if err := requireWorkViewer(ctx, tx, *viewer); err != nil {
 			return workApprovalReceipt{}, false, err
 		}
 		return workApprovalReceipt{}, false, nil
@@ -335,15 +340,24 @@ func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, point
 		return workApprovalReceipt{}, false, errTriageStorage
 	}
 	actor := workMember{Issuer: d.OperatorIssuer, Subject: d.OperatorSubject, Client: d.OperatorClient, Role: "operator", Incarnation: d.OperatorIncarnation}
+	seenBy := actor
+	if viewer != nil {
+		seenBy = *viewer
+	}
 	// A legacy approval bound to a retired invoice record has no current
 	// funding evidence: its format-1 hash never matches the current encoder.
-	_, _, hash, evidenceErr := collectWorkEvidence(ctx, tx, id, client, actor, viewer)
+	_, _, hash, evidenceErr := collectWorkEvidence(ctx, tx, id, client, actor, seenBy)
+	if viewer == nil && errors.Is(evidenceErr, ErrDenied) {
+		evidenceErr = errProposalConflict
+	}
 	if evidenceErr != nil && !errors.Is(evidenceErr, errProposalConflict) {
 		return workApprovalReceipt{}, false, evidenceErr
 	}
 	// A scope/funding conflict can precede collectWorkEvidence's membership step.
-	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
-		return workApprovalReceipt{}, false, err
+	if viewer != nil {
+		if err := requireWorkViewer(ctx, tx, *viewer); err != nil {
+			return workApprovalReceipt{}, false, err
+		}
 	}
 	var terminal bool
 	var at time.Time

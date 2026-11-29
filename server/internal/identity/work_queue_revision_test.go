@@ -175,8 +175,9 @@ func fixtureQueueRevision(ctx context.Context, t *testing.T, source queryRower) 
 	return revision
 }
 
-// uncoveredWorkSources follows the installed lease guards through every function
-// they call and returns the tables they read whose changes advance no revision.
+// uncoveredWorkSources follows the installed lease guards and the queue's calls through
+// every function they call and returns the tables they read whose changes advance no
+// revision.
 func uncoveredWorkSources(ctx context.Context, t *testing.T, db queryRower) []string {
 	t.Helper()
 	var missing []string
@@ -204,14 +205,14 @@ func uncoveredWorkSources(ctx context.Context, t *testing.T, db queryRower) []st
 			follow(match[1])
 		}
 	}
-	for _, function := range workLeaseFunctions {
+	for _, function := range append(workQueueCallNames(), workLeaseFunctions...) {
 		follow(named.FindStringSubmatch(function)[1])
 	}
 	slices.Sort(missing)
 	return missing
 }
 
-// A source a lease guard reads must advance the revision, whoever adds it.
+// A source a lease guard or a call reads must advance the revision, whoever adds it.
 func TestWorkQueueRevisionCoversWhatTheLeaseGuardsRead(t *testing.T) {
 	_ = fixtureDB(t)
 	db := migrationDB(t)
@@ -236,6 +237,7 @@ func TestWorkQueueRevisionCoversWhatTheLeaseGuardsRead(t *testing.T) {
  CREATE SCHEMA portal_fixture_other;
  CREATE FUNCTION portal_fixture_other.portal_workspace_settings() RETURNS boolean LANGUAGE sql AS 'SELECT true'`},
 		{"portal_hosting_period_heads", `ALTER TABLE portal_hosting_period_heads DISABLE TRIGGER portal_work_queue_revision_changed`},
+		{"portal_work_targets", `ALTER TABLE portal_work_targets DISABLE TRIGGER portal_work_queue_revision_changed`},
 		{"portal_fixture_source", `CREATE TABLE portal_fixture_source(id text);
  CREATE OR REPLACE FUNCTION public.portal_work_item_open(class text, project text, workspace text, task text) RETURNS boolean
  LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS 'SELECT NOT EXISTS (SELECT 1 FROM public.portal_fixture_source)'`},

@@ -188,6 +188,9 @@ var clientMaintenanceSchema string
 //go:embed work-lease-classes.sql
 var workLeaseClassesSchema string
 
+//go:embed work-queue-calls.sql
+var workQueueCallsSchema string
+
 // runtimeGrants is the web role's complete object privilege set after the
 // migrations above, as MIGRATIONS.md documents. A migration that adds
 // or changes runtime access updates this list in the same change; web startup's
@@ -219,6 +222,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid)",
 	"EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz)",
 	"EXECUTE ON FUNCTION " + maintenanceCalls,
+	"EXECUTE ON FUNCTION " + workQueueCalls,
 	"EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz)",
 }
 
@@ -236,8 +240,11 @@ var maintenanceFunctions = []string{
 	"public.portal_lock_maintenance_decision(text,text,text,text,uuid,text,integer)",
 }
 
-// workLeaseFunctions stay owner-only: the lease triggers run them, and so will
-// the calls that write a lease.
+// workQueueCalls are the client-work queue's functions that the web role executes. They
+// are the only writers of a lease or a work event.
+const workQueueCalls = "public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)"
+
+// workLeaseFunctions stay owner-only: the lease triggers and the queue's calls use them.
 var workLeaseFunctions = []string{
 	"public.portal_assign_work_lease_fence()",
 	"public.portal_require_active_work_lease()",
@@ -245,6 +252,11 @@ var workLeaseFunctions = []string{
 	"public.portal_validate_work_lease_window()",
 	"public.portal_guard_work_lease_release()",
 	"public.portal_work_item_open(text,text,text,text)",
+	"public.portal_work_repository(text,text)",
+	"public.portal_work_latest_event(text,text,text)",
+	"public.portal_work_turn_end(text,text,timestamptz)",
+	"public.portal_work_window_end(text,text,text,text,text,timestamptz,timestamptz)",
+	"public.portal_lock_work_slot(text,text,text,text)",
 }
 
 // errRuntimeRole hides which eligibility condition a named web role failed.
@@ -342,7 +354,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error 
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema}
+	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema, workQueueCallsSchema}
 }
 
 // migrationChecksum is the ledger's record of one migration's exact bytes.
@@ -394,7 +406,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_guard_hosting_period_operator() FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + maintenanceCalls + "," + strings.Join(maintenanceFunctions, ",") + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + strings.Join(workLeaseFunctions, ",") + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + strings.Join(workLeaseFunctions, ",") + " FROM " + grantee,
 		"GRANT USAGE ON SCHEMA public TO " + grantee,
 	}
 	for _, grant := range runtimeGrants {

@@ -344,7 +344,7 @@ func TestWorkEligibilityOrderRefusesUnreadableFacts(t *testing.T) {
 		{"an unknown pace", feature, func(i *workItem) { i.Pace.Name = "Fast" }},
 		{"a pace without a price", feature, func(i *workItem) { i.Pace.NetMinor = 0 }},
 		{"a pace with a negative price", feature, func(i *workItem) { i.Pace.NetMinor = -40000 }},
-		{"an unpaid month", feature, func(i *workItem) { i.Pace.Paid = time.Time{} }},
+		{"a pace that was never paid", feature, func(i *workItem) { i.Pace.Paid = time.Time{} }},
 		{"worked time without a month", feature, func(i *workItem) { i.Pace.Month = "" }},
 		{"negative worked time", feature, func(i *workItem) { i.Pace.Used = -time.Nanosecond }},
 	} {
