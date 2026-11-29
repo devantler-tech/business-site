@@ -675,6 +675,31 @@ func TestWorkLeaseCallsWorkOnOneConnection(t *testing.T) {
 	}
 }
 
+// A connection that is lost anywhere in a claim ends it as unavailable. It is never an
+// empty queue or a project that is passed over.
+func TestWorkLeaseClaimEndsWithItsConnection(t *testing.T) {
+	q := newQueueFixture(t)
+	superuser := fixtureOwnerDB(t)
+	for _, lost := range []struct {
+		after string
+		at    int32
+	}{{"begin", 2}, {"portal_work_candidates()", 1}, {"savepoint", 1}, {"pg_advisory_xact_lock(1869820518", 1}, {"portal_request_closures", 1}, {"portal_claim_work", 2}, {"portal_current_work", 1}} {
+		ctx := raceContext(t)
+		blocked, resume := q.pause(t, lost.after, lost.at)
+		waiting := q.claimLater(ctx, q.worker, secret(), admitted)
+		<-blocked
+		tag, err := superuser.Exec(ctx, `SELECT pg_terminate_backend(pid,5000) FROM pg_stat_activity WHERE usename='portal_runtime' AND state='idle in transaction'`)
+		if err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("the connection after %s was not ended: %s, %v", lost.after, tag, err)
+		}
+		resume()
+		if got := <-waiting; got.lease != nil || !errors.Is(got.err, errTriageStorage) {
+			t.Errorf("a claim whose connection ended after %s: %+v, %v", lost.after, got.lease, got.err)
+		}
+	}
+	q.claims(t, proposalRequestID, "")
+}
+
 // Closing a gate while a claim waits for evidence refuses it, and nothing is recorded.
 func TestWorkLeaseClaimRechecksItsGatesBeforeItCommits(t *testing.T) {
 	q := newQueueFixture(t)
