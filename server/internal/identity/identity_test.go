@@ -188,7 +188,7 @@ GRANT EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) TO port
 GRANT EXECUTE ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz) TO portal_runtime;
-GRANT EXECUTE ON FUNCTION public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer),public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text),public.portal_revoke_maintenance(text,text,text,uuid,text) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer),public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text),public.portal_revoke_maintenance(text,text,text,uuid,text),public.portal_client_hosting_periods(text,text,text,uuid,integer),public.portal_client_maintenance_authorizations(text,text,text,uuid,integer) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) TO portal_runtime;
 REVOKE ALL ON portal_preview_receipts FROM portal_runtime;
 DELETE FROM portal_preview_receipts;

@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -171,6 +172,15 @@ func (b *browser) requestReceipt(w http.ResponseWriter, r *http.Request) {
 }
 
 func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string) {
+	// Every release check and read below is bounded and answers the session it
+	// started with, so the original session is captured before the first wait.
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current {
+		b.render(w, r, 403, "error", "", "")
+		return
+	}
+	r = r.WithContext(ctx)
 	// Optional display evaluations may wait even when they return false/error.
 	// Perform them before private reads, whose own gates and final membership
 	// checkpoints still authorize every request independently.
@@ -183,6 +193,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	billing := acceptance && b.foundation.orderReady(r.Context())
 	invoiceOption := billing && b.foundation.invoiceBillingReady(r.Context())
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
+	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
+	included := hosting && b.foundation.includedTasksReady(r.Context())
 	rows, err := b.foundation.readRequests(r.Context(), b.principal(r.Context()), id)
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
@@ -257,9 +269,25 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 		}
 	}
+	if hosting {
+		if page.Hosting, err = b.foundation.readClientHosting(r.Context(), b.principal(r.Context()), id, included); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
+	// The complete page is buffered, so a customer who signed out or left while
+	// the last release check waited receives none of it.
+	client, err := b.foundation.requestClient(ctx, b.principal(ctx))
+	var html bytes.Buffer
+	if err != nil || b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) ||
+		!b.durableSnapshotAllowed(ctx, snapshot, client, "client", b.foundation.pool) {
+		b.render(w, r, 403, "error", "", "")
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
+	_, _ = w.Write(html.Bytes())
 }
 
 func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
@@ -325,6 +353,7 @@ type requestPageData struct {
 	OrderAddons       []orderAddon  // the chosen add-ons the order form carries
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	ThisMonth         string        // YYYY-MM: an add-on of the order ended now ends after this month (addonLastMonth)
+	Hosting           *clientHosting
 }
 
 // ReceiptStage describes the recorded commercial step using this page's

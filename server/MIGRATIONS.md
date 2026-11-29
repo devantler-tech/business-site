@@ -390,6 +390,14 @@ only once every retention job runs a release that contains v56. The retention
 purge removes a former workspace's decisions and keeps the operator history
 that remaining decisions cite.
 
+v57 lets a customer read their own project's current and coming hosting periods
+and included tasks. Both functions check that the caller is a current member of
+the project's workspace, and grant no access to the ledgers. A task's state comes
+from the same function that judges it for the operator. The request page shows
+the periods once `portal-hosting-periods` is enabled, and the tasks once
+`portal-included-tasks` is enabled too. Both runtime grants are limited to
+execution.
+
 The workspace early-deletion migration grants execution of two owner-controlled
 functions only. They report eligibility and delete ordinary records of one exact
 closed workspace without granting runtime table DELETE. The deletion function
