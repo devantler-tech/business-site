@@ -14,8 +14,8 @@ const workflow = load(readFileSync(".github/workflows/ci.yaml", "utf8"));
 const commands = [
   "node --test scripts/identity-cohorts.test.mjs",
   "go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl",
-  "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl",
-  "go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl",
+  "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service|Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl",
+  "go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service)' | tee test-work.jsonl",
   "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl",
   "node ../scripts/identity-cohorts.mjs core",
   "node ../scripts/identity-cohorts.mjs work private",
@@ -139,7 +139,7 @@ for (const [name, from, to] of [
   ["parallel packages", "-p=1", "-p=2"],
   ["cached tests", "-count=1", "-count=2"],
   ["larger deadline", "-timeout=90s", "-timeout=120s"],
-  ["wrong family selector", "^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)", "^TestWorkApproval"],
+  ["wrong family selector", "^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service)", "^TestWorkApproval"],
 ])
   test(`workflow refuses ${name}`, () => {
     const changed = structuredClone(workflow);
@@ -182,6 +182,7 @@ const workNames = [
   "TestWorkFundingUsesDatabaseTimeForWithdrawalDeadline",
   "TestWorkLeaseStorageReassignsAnExpiredWindow",
   "TestWorkQueueRevisionTracksCommittedChanges",
+  "TestServiceDecision",
 ];
 const names = ["TestBroker", "TestWorkspaceMembership", "ExampleBroker", "FuzzBroker", ...workNames, ...privateNames];
 const ordinary = names.filter((n) => !n.includes("/"));
@@ -207,7 +208,7 @@ function check(i = inventory, c = core, w = work, profiles = [coverage, coverage
   );
 }
 test("actual compiled inventory includes examples and fuzz seeds exactly once across complementary cohorts", () => {
-  assert.deepEqual(check(), { packages: 1, tests: 18, core: 4, work: 6, private: 8 });
+  assert.deepEqual(check(), { packages: 1, tests: 19, core: 4, work: 7, private: 8 });
 });
 test("all subtests stay within their selected parent and packages without test files remain explicit", () => {
   const empty = ["start", "skip"].map((Action) => ({ Action, Package: "example.test/no-tests" }));
@@ -220,7 +221,7 @@ test("all subtests stay within their selected parent and packages without test f
       undefined,
       [...privateFlows, ...empty],
     ),
-    { packages: 2, tests: 18, core: 4, work: 6, private: 8 },
+    { packages: 2, tests: 19, core: 4, work: 7, private: 8 },
   );
 });
 /** Verify a subset of families, each with one coverage profile, against the complete inventory. */
@@ -230,7 +231,7 @@ function checkSubset(selected, results, inventoryEvents = inventory) {
 test("each job verifies its own cohorts against the complete inventory", () => {
   assert.deepEqual(checkSubset(["core"], [core]), { packages: 1, tests: 4, core: 4, work: 0, private: 0 });
   assert.deepEqual(checkSubset(["work", "private"], [work, privateFlows]), {
-    packages: 1, tests: 14, core: 0, work: 6, private: 8,
+    packages: 1, tests: 15, core: 0, work: 7, private: 8,
   });
   assert.deepEqual(selectFamilies([]), ["core", "work", "private"]);
   assert.deepEqual(selectFamilies(["private", "work"]), ["work", "private"]);
@@ -394,7 +395,7 @@ test("actual CLI diagnostics identify refusals without echoing evidence or priva
   };
   assert.equal(run().status, 0, "all unrelated inputs must be valid first");
   assert.match(run("core").stdout, /: 4 tests in 1 packages; core=4;/);
-  assert.match(run("work", "private").stdout, /: 14 tests in 1 packages; work=6, private=8;/);
+  assert.match(run("work", "private").stdout, /: 15 tests in 1 packages; work=7, private=8;/);
   const unknown = run("FICTIONAL_PRIVATE_SENTINEL");
   assert.equal(unknown.status, 1);
   assert.equal(
