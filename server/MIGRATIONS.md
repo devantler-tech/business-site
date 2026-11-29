@@ -373,6 +373,18 @@ revisions of the exact project and workspace to the current operator, at most
 cancellation or dispute requires the hosting periods capability; stating agreed
 coverage also requires proposal acceptance.
 
+v56 stores an operator's decision that one described task is included in a
+hosting period's exact current revision, and its revocation. Its functions take
+the same workspace, membership and entitlement locks. One function judges every
+decision: authority ends for good when the period's current revision changes,
+the service period ends, or the approving operator's or accepting client's
+membership changes. Inconsistent periods make it unavailable, and a closed
+workspace pauses it. Each period revision admits at most 100 decisions; that
+bound never affects a recorded decision or a revocation. The web login holds no
+privilege on the tables or functions, and startup refuses one. The retention
+purge removes a former workspace's decisions and keeps the operator history
+that remaining decisions cite.
+
 The workspace early-deletion migration grants execution of two owner-controlled
 functions only. They report eligibility and delete ordinary records of one exact
 closed workspace without granting runtime table DELETE. The deletion function

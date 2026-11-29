@@ -190,6 +190,11 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"inherited hosting period head update", "CREATE ROLE portal_fixture_hosting_reader NOLOGIN; GRANT UPDATE(revision) ON portal_hosting_period_heads TO portal_fixture_hosting_reader; GRANT portal_fixture_hosting_reader TO portal_runtime WITH INHERIT TRUE; SET ROLE portal_runtime", false},
 		{"assumable hosting revision update", "CREATE ROLE portal_fixture_hosting_writer NOLOGIN; GRANT UPDATE(scope) ON portal_hosting_period_revisions TO portal_fixture_hosting_writer; GRANT portal_fixture_hosting_writer TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
 		{"assumable hosting operator guard execute", "CREATE ROLE portal_fixture_hosting_guard NOLOGIN; GRANT EXECUTE ON FUNCTION portal_guard_hosting_period_operator() TO portal_fixture_hosting_guard; GRANT portal_fixture_hosting_guard TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"public maintenance authorization read", "GRANT SELECT ON portal_maintenance_authorizations TO PUBLIC; SET ROLE portal_runtime", false},
+		{"maintenance revocation delete", "GRANT DELETE ON portal_maintenance_revocations TO portal_runtime; SET ROLE portal_runtime", false},
+		{"public maintenance authorize execute", "GRANT EXECUTE ON FUNCTION public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"public maintenance list execute", "GRANT EXECUTE ON FUNCTION public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"assumable maintenance revoke execute", "CREATE ROLE portal_fixture_maintenance NOLOGIN; GRANT EXECUTE ON FUNCTION public.portal_revoke_maintenance(text,text,text,uuid,text) TO portal_fixture_maintenance; GRANT portal_fixture_maintenance TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
 	}
 	for _, history := range []struct{ table, column string }{
 		{"portal_requests", "brief"}, {"portal_proposals", "scope"},

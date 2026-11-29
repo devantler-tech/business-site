@@ -398,7 +398,7 @@ func TestAcceptanceStorageDenialAndV9PreserveHistory(t *testing.T) {
 	}
 	assertAcceptanceCount(t, b, 0)
 	// Reset only this disposable ledger before the historical migration control.
-	if _, err := migrator.Exec(t.Context(), `TRUNCATE portal_hosting_period_heads,portal_hosting_period_revisions,portal_hosting_entitlements,
+	if _, err := migrator.Exec(t.Context(), `TRUNCATE portal_maintenance_revocations,portal_maintenance_authorizations,portal_hosting_period_heads,portal_hosting_period_revisions,portal_hosting_entitlements,
  portal_service_consumers,portal_service_fulfillments,
  portal_preview_receipts,
  portal_addon_removals,portal_addon_ends,portal_request_closures,portal_order_addons,portal_launch_places,

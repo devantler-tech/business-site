@@ -220,6 +220,8 @@ DELETE FROM portal_card_checkouts;
 DELETE FROM portal_order_charges;
 DELETE FROM portal_orders;
 DELETE FROM portal_numina_contacts;
+DELETE FROM portal_maintenance_revocations;
+DELETE FROM portal_maintenance_authorizations;
 DELETE FROM portal_hosting_period_heads;
 DELETE FROM portal_hosting_period_revisions;
 DELETE FROM portal_hosting_entitlements;
