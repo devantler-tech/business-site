@@ -30,15 +30,20 @@ func newRequest(t *testing.T, b *browserFixture, title string) (int, string) {
 	return status, body
 }
 
+// orderPace places the form's order with one pace.
+func orderPace(t *testing.T, b *browserFixture, f url.Values, pace string) {
+	t.Helper()
+	f["addon"] = []string{pace}
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
+		t.Fatalf("the order with %s returned %d", pace, status)
+	}
+}
+
 // paceClient is a hosting client whose order includes Fast Pace.
 func paceClient(t *testing.T) *browserFixture {
 	t.Helper()
 	b := billingFixture(t)
-	f := orderForm(t, b, "en")
-	f["addon"] = []string{"pace-fast:1:3000"}
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
-		t.Fatalf("order with Fast Pace=%d", status)
-	}
+	orderPace(t, b, orderForm(t, b, "en"), "pace-fast:1:3000")
 	return b
 }
 
@@ -92,13 +97,8 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 				t.Fatal("the order summary does not name the pace and its price")
 			}
 			f := orderForm(t, b, "en")
-			f["addon"] = []string{value}
-			path := "/portal/requests/" + proposalRequestID + "/orders"
-			for range 2 {
-				if status, _, _ := b.request("POST", path, f, b.site.URL); status != 303 {
-					t.Fatalf("order/retry=%d", status)
-				}
-			}
+			orderPace(t, b, f, value)
+			orderPace(t, b, f, value) // a retry keeps the order
 			var order string
 			var monthly int64
 			if err := b.pool.QueryRow(b.f.ctx, `SELECT id,monthly_minor FROM portal_orders`).Scan(&order, &monthly); err != nil || monthly != 9900+pace.price*100 {
@@ -133,10 +133,7 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 		t.Run("card "+pace.tier, func(t *testing.T) {
 			b, fake := cardOrderFixture(t, 600000, 30000)
 			f, _ := launchOrderForm(t, b, "en", "card")
-			f["addon"] = []string{value}
-			if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
-				t.Fatalf("card order=%d", status)
-			}
+			orderPace(t, b, f, value)
 			charged := false
 			for _, s := range fake.sessions() {
 				if s.Get("mode") == "payment" && s.Has("line_items[1][quantity]") {
@@ -157,11 +154,7 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 // hold several, and none when there is none.
 func TestInvoicePaceServedFirst(t *testing.T) {
 	b := billingFixture(t)
-	f := orderForm(t, b, "en")
-	f["addon"] = []string{"pace-slow:1:500"}
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
-		t.Fatalf("order=%d", status)
-	}
+	orderPace(t, b, orderForm(t, b, "en"), "pace-slow:1:500")
 	db := migrationDB(t)
 	for _, add := range []struct{ id, want string }{{"", "slow"}, {"pace-fast", "fast"}, {"pace-medium", "fast"}} {
 		if add.id != "" {
