@@ -568,12 +568,15 @@ export PORTAL_TEST_DATABASE_URL='postgres://portal_runtime:fixture-only@localhos
 GOTOOLCHAIN=local go mod verify
 GOTOOLCHAIN=local go vet ./...
 bash ../scripts/check-portal-quality.sh
+# Tests build these commands. Compiling them first keeps that out of a test's deadline.
+GOTOOLCHAIN=local go build ./cmd/...
 GOTOOLCHAIN=local go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service|Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact)' | tee test-operator.jsonl
 node ../scripts/identity-cohorts.mjs
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
@@ -581,22 +584,21 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs in three complementary module-wide cohorts: core tests,
-work approval, review, eligibility, funding, lease and queue-revision tests with the
-service tests, and
-the private/operator families named by the final command. All three retain every
-source file and helper. Separating the work and private/operator families keeps
-the core cohort within the same fixed package deadline.
+The ordinary suite runs in four complementary module-wide cohorts: core tests, work
+approval, review, eligibility, funding, lease and queue-revision tests, the private
+families and the operator and contact families, as the commands name them. All four
+retain every source file and helper. Separating the families keeps each cohort within
+the same fixed package deadline on a slow runner too.
 The current compiled inventory (including examples and fuzz seeds) must match the
-three successful executions exactly once;
+four successful executions exactly once;
 missing, duplicated, skipped, incomplete or failed results are refused. Each
 cohort retains its separate atomic coverage profile; none alone represents
 combined coverage. In CI `test-portal-identity` runs the core cohort and
-`test-portal-flows` runs the other two, each with its own database and job budget.
+`test-portal-flows` runs the other three, each with its own database and job budget.
 Each job lists the complete inventory and verifies only its own families
-(`identity-cohorts.mjs core` and `identity-cohorts.mjs work private`); together they
-cover every test exactly once. No cohort can be conditional or error-tolerant in CI.
-All three run package binaries one at a time with `-p=1`,
+(`identity-cohorts.mjs core` and `identity-cohorts.mjs work private operator`); together
+they cover every test exactly once. No cohort can be conditional or error-tolerant in CI.
+All four run package binaries one at a time with `-p=1`,
 so executable-building packages do not compete with identity's real expiry and
 database checks. This does not limit concurrency within a test or change race
 detection, combined test selection or the 90-second per-package/per-cohort deadline.
