@@ -51,6 +51,21 @@
   padding-left: 1rem;
 }
 
+.cancellation-notice {
+  margin-block: 1.25rem;
+  padding-inline-start: 2rem;
+  border-inline-start: 3px solid light-dark(#a62621, #ffb4aa);
+  line-height: 1.6;
+}
+
+.cancellation-notice li + li {
+  margin-block-start: 0.6rem;
+}
+
+.cancellation-confirm input {
+  margin-inline-end: 0.5rem;
+}
+
 .preview-mode {
   display: flex;
   flex-wrap: wrap;
@@ -807,21 +822,6 @@ main:has(> .client-home) {
 
 .operator-workspace-directory .operator-members {
   margin-block-start: 0.9rem;
-}
-
-.cancellation-notice {
-  margin-block: 1.25rem;
-  padding-inline-start: 2rem;
-  border-inline-start: 3px solid light-dark(#a62621, #ffb4aa);
-  line-height: 1.6;
-}
-
-.cancellation-notice li + li {
-  margin-block-start: 0.6rem;
-}
-
-.cancellation-confirm input {
-  margin-inline-end: 0.5rem;
 }
 
 .danger-link,

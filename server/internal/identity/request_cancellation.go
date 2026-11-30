@@ -174,14 +174,9 @@ func parseCancellationForm(r *http.Request) (key string, confirmed, valid bool) 
 
 // cancellation shows what cancelling means, and records it only from its own form.
 func (b *browser) cancellation(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "client")
+	ctx, cancel, p, check, ok := b.beginDecision(w, r, b.foundation.cancellationReady)
 	defer cancel()
 	if !ok {
-		b.triageError(w, r, ErrDenied)
-		return
-	}
-	if !b.foundation.cancellationReady(ctx) {
-		http.NotFound(w, r)
 		return
 	}
 	// Optional display evaluations may wait, so they come before every private read.
@@ -218,14 +213,7 @@ func (b *browser) cancellation(w http.ResponseWriter, r *http.Request) {
 
 // cancellationResult leads back to the request, which shows what is recorded.
 func (b *browser) cancellationResult(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, errProposalConflict):
+	b.decisionResult(w, r, err, func() {
 		b.renderRequests(w, r, http.StatusConflict, "cancel-refused", projectRequest{ID: r.PathValue("id")}, nil, "")
-	case errors.Is(err, pgx.ErrNoRows):
-		http.NotFound(w, r)
-	case err != nil:
-		b.triageError(w, r, err)
-	default:
-		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r), http.StatusSeeOther)
-	}
+	})
 }
