@@ -2,10 +2,8 @@ package identity
 
 import (
 	"errors"
-	"html"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -56,12 +54,7 @@ func TestPreviewKeepsItsStoreAndItsOperatorsAuthority(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("preview proposal review returned %d", status)
 	}
-	key := regexp.MustCompile(`name="context_key" value="([^"]+)"`).FindStringSubmatch(review)
-	csrf := csrfInput.FindStringSubmatch(review)
-	if len(key) != 2 || len(csrf) != 2 {
-		t.Fatal("preview agreement has no confirmation form")
-	}
-	accept := url.Values{"context_key": {key[1]}, "confirm": {"yes"}, "csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}}
+	accept := workNativeForm(t, review, "proposal-acceptance")
 	if status, _, _ := b.request(http.MethodPost, request+"/proposal-acceptance", accept, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("preview agreement confirmation returned %d", status)
 	}

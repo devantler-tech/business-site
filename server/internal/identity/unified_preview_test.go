@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -107,12 +106,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); status != http.StatusOK || !strings.Contains(review, price) {
 		t.Fatalf("fictional proposal lacks the price that a customer sees: %d", status)
 	}
-	key := regexp.MustCompile(`name="context_key" value="([^"]+)"`).FindStringSubmatch(review)
-	csrf := csrfInput.FindStringSubmatch(review)
-	if len(key) != 2 || len(csrf) != 2 {
-		t.Fatal("fictional proposal has no confirmation form")
-	}
-	confirm := url.Values{"context_key": {key[1]}, "confirm": {"yes"}, "csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}}
+	confirm := workNativeForm(t, review, "proposal-acceptance")
 	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", confirm, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional proposal did not confirm: %d", status)
 	}

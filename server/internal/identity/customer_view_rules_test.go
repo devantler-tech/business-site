@@ -71,7 +71,7 @@ var customerViewCode = map[string]string{
 func TestCustomerViewDiffersOnlyWhereItSaysWhy(t *testing.T) {
 	found := map[string]bool{}
 	function := regexp.MustCompile(`^func (?:\([^)]*\) )?([A-Za-z0-9_]+)`)
-	apart := regexp.MustCompile(`[cC]lientPreview|isCustomerView|[pP]review(Authority|Workspace|Subject|Session|Available|Owner|Client|Principal|ContactEmail|Operator)|checkPreviewWrite|operatorOnly|portal_preview_web|portal_preview'`)
+	apart := regexp.MustCompile(`(?i:clientPreview)|isCustomerView|[pP]review(Authority|Workspace|Subject|Session|Available|Owner|Client|Principal|ContactEmail|Operator)|checkPreviewWrite|operatorOnly|portal_preview_web|portal_preview'`)
 	for name, source := range packageSources(t) {
 		if strings.HasPrefix(name, "preview") {
 			continue

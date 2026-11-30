@@ -11,10 +11,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
 // onInProduction are the switches that are on for customers today.
@@ -23,17 +26,15 @@ var onInProduction = []string{"portal-identity", "portal-support", "portal-reque
 
 // TestOperatorCustomerViewIsTheCustomersPortal shows every customer page to a customer
 // and in the operator's customer view, with the same data, and compares them. The pages
-// and the switches come from the code, so a new one is compared without a change here.
+// and the switches come from the code, so a new one is compared without a change here. A
+// new action needs a step in the walk, which both must get through.
 func TestOperatorCustomerViewIsTheCustomersPortal(t *testing.T) {
 	withLaunch(t, 50)
 	v := newCustomerViews(t)
-	// With quotes to answer, with answered ones, and with everything that follows.
-	v.compareUnderEverySwitch()
 	v.begin()
-	v.compareUnderEverySwitch()
 	v.launchEnds()
 	v.finish()
-	v.compareUnderEverySwitch()
+	v.compareUnderEverySwitch(v.everyKind())
 	v.verifyContact()
 	for pattern := range v.todo {
 		t.Errorf("%s: the walk never got through it in both views", pattern)
@@ -52,6 +53,7 @@ type customerViews struct {
 	posts    []string
 	todo     map[string]bool // the customer's actions that were not completed yet
 	requests map[string]string
+	asked    *askedProvider
 	page     [2]string // the last page of each, as it was served
 }
 
@@ -170,13 +172,33 @@ func packageSources(t *testing.T) map[string]string {
 	return sources
 }
 
-func (v *customerViews) set(on []string) {
+// set switches these on, except for the ones that are switched off. A switch that is
+// neither isn't there at all. From here on it notes which ones are asked about.
+func (v *customerViews) set(on []string, off ...string) {
 	v.t.Helper()
-	values := make([]any, len(on))
-	for i := range on {
-		values[i] = true
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, name := range on {
+		flags[name] = memprovider.InMemoryFlag{Key: name, State: memprovider.Enabled, DefaultVariant: "set",
+			Variants: map[string]any{"set": !slices.Contains(off, name)}}
 	}
-	setFixturePortalFlags(v.t, v.b, on, values)
+	v.asked = &askedProvider{FeatureProvider: memprovider.NewInMemoryProvider(flags), names: map[string]bool{}}
+	if err := v.b.flags.SetProviderAndWait(v.t.Context(), v.asked); err != nil {
+		v.t.Fatal(err)
+	}
+}
+
+// askedProvider remembers the switches that the code asked about.
+type askedProvider struct {
+	openfeature.FeatureProvider
+	mu    sync.Mutex
+	names map[string]bool
+}
+
+func (p *askedProvider) BooleanEvaluation(ctx context.Context, flag string, fallback bool, evaluation openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
+	p.mu.Lock()
+	p.names[flag] = true
+	p.mu.Unlock()
+	return p.FeatureProvider.BooleanEvaluation(ctx, flag, fallback, evaluation)
 }
 
 var (
@@ -405,56 +427,123 @@ func (v *customerViews) verifyContact() {
 	delete(v.todo, "/contact/verify")
 }
 
-// compareUnderEverySwitch compares every page, and every action without its form, with
-// the switches as they are in production, with all on, and with each one changed alone.
-func (v *customerViews) compareUnderEverySwitch() {
+// everyKind gives both a request of every kind at once: one without a quote, and quotes
+// that are shared, accepted, ordered, withdrawn from and cancelled, the ordered one with
+// a hosting period and an included task.
+func (v *customerViews) everyKind() []string {
 	v.t.Helper()
-	without := func(flags []string, flag string) []string {
-		return slices.DeleteFunc(slices.Clone(flags), func(f string) bool { return f == flag })
-	}
-	sets := map[string][]string{"none": {}, "production": onInProduction, "all": v.flags}
-	for _, flag := range v.flags {
-		sets["all but "+flag] = without(v.flags, flag)
-		if slices.Contains(onInProduction, flag) {
-			sets["production without "+flag] = without(onInProduction, flag)
-		} else {
-			sets["production with "+flag] = append(slices.Clone(onInProduction), flag)
+	ids := []string{"AAAAAAAAAAAAAAAAAAAAAAAAAA", proposalRequestID, v.requests["website"], v.requests["app"], v.requests["service"]}
+	for client, pool := range map[string]*pgxpool.Pool{"fixture-customer": v.b.pool, previewWorkspace: v.demo} {
+		if err := pgx.BeginFunc(v.t.Context(), pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(v.t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+ VALUES($1,$2,$1,'website','Not quoted yet','Fictional request.')`, proposalRequestID, client); err != nil {
+				return err
+			}
+			return seedPreviewFixtures(v.t.Context(), tx, client)
+		}); err != nil {
+			v.t.Fatal(err)
 		}
+		v.host(pool, v.requests["website"], client)
 	}
+	rows, err := v.demo.Query(v.t.Context(), `SELECT id FROM portal_requests WHERE title LIKE 'Demo %' AND NOT id=ANY($1) ORDER BY product`, ids)
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	fresh, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(fresh) != len(previewFixtures) {
+		v.t.Fatalf("%d new quotes: %v", len(fresh), err)
+	}
+	v.open("/requests/" + v.requests["website"] + "?lang=en")
+	if !strings.Contains(v.page[0], "Fictional hosting") || !strings.Contains(v.page[0], "A fictional fix") {
+		v.t.Error("the customer is not shown their hosting")
+	}
+	v.open("/requests/" + fresh[0] + "?lang=en")
+	v.accept(fresh[0])
+	return append(ids, fresh[0], fresh[1])
+}
+
+// host gives an order what only the operator can record: a hosting period and a task.
+func (v *customerViews) host(pool *pgxpool.Pool, request, client string) {
+	v.t.Helper()
+	cfg := pool.Config()
+	cfg.ConnConfig.User = "portal_fixture_owner"
+	owner, err := pgxpool.NewWithConfig(v.t.Context(), cfg)
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	defer owner.Close()
+	if err := pgx.BeginFunc(v.t.Context(), owner, func(tx pgx.Tx) error {
+		// The records' own writers need an operator, which the view has none of.
+		_, err := tx.Exec(v.t.Context(), `SET LOCAL session_replication_role=replica`)
+		if err != nil {
+			return err
+		}
+		for _, record := range []string{
+			`INSERT INTO portal_hosting_period_revisions(request_id,client_id,period_id,revision,acceptance_id,proposal_version,content_hash,starts_at,ends_at,scope,operator_incarnation)
+ SELECT a.request_id,a.client_id,repeat('A',26),1,a.id,1,repeat('a',64),date_trunc('month',now()),date_trunc('month',now())+interval '2 months','Fictional hosting',gen_random_uuid()
+ FROM portal_proposal_acceptances a WHERE a.request_id=$1 AND a.client_id=$2`,
+			`INSERT INTO portal_hosting_period_heads(request_id,client_id,period_id,revision) VALUES($1,$2,repeat('A',26),1)`,
+			`INSERT INTO portal_maintenance_authorizations(request_id,client_id,authorization_id,period_id,revision,kind,task,operator_incarnation)
+ VALUES($1,$2,repeat('B',26),repeat('A',26),1,'bug-fix','A fictional fix',gen_random_uuid())`,
+		} {
+			if _, err := tx.Exec(v.t.Context(), record, request, client); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		v.t.Fatal(err)
+	}
+}
+
+// compareUnderEverySwitch compares every page, and every action without its form, with
+// no switch on, with those that are on in production, with all on, and with each one
+// off alone that the customer's pages and actions ask about.
+func (v *customerViews) compareUnderEverySwitch(ids []string) {
+	v.t.Helper()
 	v.set(v.flags)
 	tokens := [2]string{}
 	for i, jar := range []http.CookieJar{v.customer, v.operator} {
 		v.b.client.Jar = jar
 		tokens[i] = v.b.csrf("/contact")
 	}
-	ids := append([]string{"AAAAAAAAAAAAAAAAAAAAAAAAAA"}, v.requests["website"], v.requests["app"], v.requests["service"])
-	for name, flags := range sets {
-		v.set(flags)
-		before := v.t.Failed()
-		for _, lang := range []string{"en", "da"} {
-			for _, path := range append(slices.Clone(v.gets), "/nowhere") {
-				for _, id := range ids {
-					v.both(http.MethodGet, strings.ReplaceAll(path, "{id}", id)+"?lang="+lang, nil)
-					if !strings.Contains(path, "{id}") {
-						break
-					}
-				}
-			}
-			for _, path := range v.posts {
-				i := -1
-				v.both(http.MethodPost, strings.ReplaceAll(path, "{id}", ids[1]), func(string) url.Values {
-					i++
-					return url.Values{"csrf_token": {tokens[i]}, "lang": {lang}}
-				})
-			}
-			// A switch changed alone is compared in one language: the texts don't depend on it.
-			if name != "none" && name != "production" && name != "all" {
-				break
-			}
-		}
-		if v.t.Failed() && !before {
-			v.t.Fatalf("the views differ with switches: %s", name)
-		}
+	v.compare("all on", ids, tokens, "en", "da")
+	asked := v.asked.names
+	v.set(onInProduction)
+	v.compare("as in production", ids, tokens, "en", "da")
+	v.set(nil)
+	v.compare("none on", ids, tokens, "en")
+	if len(asked) < 10 || !asked["portal-request-cancellation"] {
+		v.t.Fatalf("the customer's pages asked about %d switches only", len(asked))
+	}
+	for flag := range asked {
+		v.set(v.flags, flag)
+		v.compare(flag+" off", ids, tokens, "en")
 	}
 	v.set(v.flags)
+}
+
+func (v *customerViews) compare(name string, ids []string, tokens [2]string, langs ...string) {
+	v.t.Helper()
+	before := v.t.Failed()
+	for _, lang := range langs {
+		for _, path := range append(slices.Clone(v.gets), "/nowhere") {
+			for _, id := range ids {
+				v.both(http.MethodGet, strings.ReplaceAll(path, "{id}", id)+"?lang="+lang, nil)
+				if !strings.Contains(path, "{id}") {
+					break
+				}
+			}
+		}
+		for _, path := range v.posts {
+			i := -1
+			v.both(http.MethodPost, strings.ReplaceAll(path, "{id}", v.requests["website"]), func(string) url.Values {
+				i++
+				return url.Values{"csrf_token": {tokens[i]}, "lang": {lang}}
+			})
+		}
+	}
+	if v.t.Failed() && !before {
+		v.t.Fatalf("the views differ with the switches: %s", name)
+	}
 }
