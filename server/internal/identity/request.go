@@ -24,6 +24,7 @@ type projectRequest struct {
 	Submitted                      time.Time
 	Closed                         *time.Time
 	ByCustomer                     bool // the customer closed it, so it is cancelled
+	Ordered                        bool
 }
 
 // Cancelled is when the customer cancelled the request, if they did.
@@ -152,7 +153,7 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,q.brief,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL FROM portal_requests q JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,q.brief,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)) FROM portal_requests q JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
 	if err != nil {
 		return nil, ErrDenied
 	}
@@ -290,7 +291,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 	}
-	page.Cancellable = cancellable && receipt.Closed == nil && page.Order == nil
+	page.Cancellable = cancellable && receipt.Closed == nil && !receipt.Ordered
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
 	client, err := b.foundation.requestClient(ctx, b.principal(ctx))

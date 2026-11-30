@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -167,6 +168,66 @@ func TestRequestCancellationNeedsTheBoxAndTheShownText(t *testing.T) {
 	}
 }
 
+// A newer draft is the operator's own until it is shared. The page speaks of the quote
+// that the customer has, and each decision to share or withdraw one asks them again.
+func TestRequestCancellationFollowsTheSharedQuote(t *testing.T) {
+	b, p, review := preparedConsentFixture(t, "cancellation-with-draft")
+	cancellationFlags(t, b, true, nil)
+	ctx := t.Context()
+	operator := enroll(t, b.svc, b.f, "cancellation-operator", "operator-workspace", "operator")
+	inspect := func(want string) string {
+		t.Helper()
+		c, err := b.svc.readCancellation(ctx, p, proposalRequestID, "en", nil)
+		if err != nil || !strings.Contains(c.Notice[0], want) {
+			t.Fatalf("the page says %q, not %q: %v", c.Notice, want, err)
+		}
+		return c.Key
+	}
+	decide := func(d visibilityDecision) {
+		t.Helper()
+		d.Key = secret()
+		if err := b.svc.persistVisibility(ctx, operator, proposalRequestID, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	draft := review.Proposal
+	shown := inspect("The quote (version 1)")
+	for version := 1; version <= 2; version++ {
+		draft.Key, draft.Expected = secret(), version
+		if err := b.svc.persistProposal(ctx, operator, proposalRequestID, draft); err != nil {
+			t.Fatal(err)
+		}
+		if key := inspect("The quote (version 1)"); key != shown {
+			t.Fatal("a draft that nobody shared asked the customer again")
+		}
+	}
+	decide(visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 3, Proposal: 1, Action: "withdraw"})
+	withdrawn := inspect("We will not assess it further")
+	decide(visibilityDecision{ExpectedEvent: 2, ExpectedProposal: 3, Proposal: 2, Action: "share"})
+	shared := inspect("The quote (version 2)")
+	decide(visibilityDecision{ExpectedEvent: 3, ExpectedProposal: 3, Proposal: 2, Action: "withdraw"})
+	// The words are those of the first withdrawal. What happened in between is not.
+	again := inspect("We will not assess it further")
+	for _, stale := range []string{shown, withdrawn, shared} {
+		if err := b.svc.cancelRequest(ctx, p, proposalRequestID, "en", stale, nil); stale == again || !errors.Is(err, errCancellationChanged) {
+			t.Fatal("an answer to an earlier page was taken", err)
+		}
+	}
+	decide(visibilityDecision{ExpectedEvent: 4, ExpectedProposal: 3, Proposal: 3, Action: "share"})
+	accepted, err := b.svc.prepareProposalReview(ctx, p, proposalRequestID)
+	if err == nil {
+		_, err = b.svc.acceptProposal(ctx, p, proposalRequestID, accepted.Key)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := inspect("Your acceptance of the quote (version 3) lapses")
+	if err := b.svc.cancelRequest(ctx, p, proposalRequestID, "en", key, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantCancellations(t, 1)
+}
+
 // A cancelled request can't be quoted, accepted or ordered, and it moves out of the
 // customer's list. The operator and the client-work queue both see it.
 func TestRequestCancellationEndsTheRequest(t *testing.T) {
@@ -222,7 +283,7 @@ func TestRequestCancellationEndsTheRequest(t *testing.T) {
 		t.Fatal("the quote can't be withdrawn", err)
 	}
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms)
- SELECT request_id,client_id,2,1,$1,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms FROM portal_proposals`, secret())
+ SELECT request_id,client_id,2,1,$1,operator_issuer,operator_subject,'Another scope of the operator',deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms FROM portal_proposals`, secret())
 	if err := b.svc.persistVisibility(ctx, operator, proposalRequestID, visibilityDecision{ExpectedEvent: 2, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}); !errors.Is(err, errProposalConflict) {
 		t.Fatal("a quote was shared for a cancelled request", err)
 	}
@@ -232,6 +293,10 @@ func TestRequestCancellationEndsTheRequest(t *testing.T) {
 		t.Fatal("the queue may still work on a cancelled request", err)
 	}
 	triageSignIn(t, b, "cancellation-inbox", "operator-workspace", "operator")
+	_, detail, _ := b.request(http.MethodGet, "/portal/operator/requests/"+proposalRequestID, nil, "")
+	if !strings.Contains(detail, "Another scope of the operator") || strings.Contains(detail, `name="action" value="share"`) || strings.Contains(detail, `name="scope"`) || strings.Contains(detail, "Save generated draft") {
+		t.Error("the operator may still quote or share, or can't read what was quoted")
+	}
 	for path, want := range map[string]map[string]string{
 		"/portal/operator/requests":                      {"en": "Cancelled by the customer", "da": "Annulleret af kunden"},
 		"/portal/operator/requests/" + proposalRequestID: {"en": "It can no longer be quoted or ordered.", "da": "Den kan ikke længere tilbydes eller bestilles."},
@@ -287,8 +352,12 @@ func TestRequestCancellationLeavesOrdersAndClosedRequestsAlone(t *testing.T) {
 		if status, _, _ := b.request(http.MethodGet, cancellationPath, nil, ""); status != http.StatusConflict {
 			t.Fatalf("the page of the %s request returned %d", taken, status)
 		}
-		if _, body, _ := b.request(http.MethodGet, "/portal/requests/"+proposalRequestID, nil, ""); strings.Contains(body, "/cancellation") {
-			t.Fatalf("the %s request offers a cancellation", taken)
+		// Whether the page shows billing decides nothing here.
+		for _, billing := range []any{true, false} {
+			cancellationFlags(t, b, true, billing)
+			if _, body, _ := b.request(http.MethodGet, "/portal/requests/"+proposalRequestID, nil, ""); strings.Contains(body, "/cancellation") {
+				t.Fatalf("the %s request offers a cancellation with billing %v", taken, billing)
+			}
 		}
 		wantCancellations(t, closures)
 	}
@@ -357,10 +426,10 @@ func TestRequestCancellationRechecksAccessAfterWaiting(t *testing.T) {
 				p.expires = time.Now().Add(400 * time.Millisecond)
 			}
 			var check workResponseCheck
-			signedOut := false
+			var signedOut atomic.Bool
 			if change == "session" {
 				check = func(context.Context, pgx.Tx, string) error {
-					if signedOut {
+					if signedOut.Load() {
 						return ErrDenied
 					}
 					return nil
@@ -386,7 +455,7 @@ func TestRequestCancellationRechecksAccessAfterWaiting(t *testing.T) {
 			case "expiry":
 				time.Sleep(time.Until(p.expires) + 10*time.Millisecond)
 			case "session":
-				signedOut = true
+				signedOut.Store(true)
 			}
 			if err := lock.Commit(ctx); err != nil {
 				t.Fatal(err)
@@ -400,10 +469,21 @@ func TestRequestCancellationRechecksAccessAfterWaiting(t *testing.T) {
 	}
 }
 
-// Whichever comes first stands, and the other one is refused: an acceptance, an
-// order, a new quote and a closure by the operator, each against a cancellation.
+// secondQuote saves a second version and returns the decision to share it.
+func secondQuote(t *testing.T, b *browserFixture, operator Principal) visibilityDecision {
+	t.Helper()
+	d := projectProposal{Key: secret(), Expected: 1, Scope: "A second scope", Deliverables: "Second deliverables", Currency: "DKK", OneTimeMinor: 100000, OneTimeTerms: "Once", MonthlyTerms: "None"}
+	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, d); err != nil {
+		t.Fatal(err)
+	}
+	return visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}
+}
+
+// Whichever comes first stands, and the other one is refused: an acceptance, an order,
+// a newly shared quote and a closure by the operator, each against a cancellation. A
+// draft is refused after one, and before it changes nothing.
 func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
-	for _, rival := range []string{"accept", "order", "quote", "close"} {
+	for _, rival := range []string{"accept", "order", "quote", "share", "close"} {
 		for _, first := range []bool{true, false} {
 			t.Run(rival+map[bool]string{true: "/cancelled-first", false: "/rival-first"}[first], func(t *testing.T) {
 				var b *browserFixture
@@ -443,6 +523,9 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 				case "quote":
 					d := projectProposal{Key: secret(), Expected: 1, Scope: "Another scope", Deliverables: "Other deliverables", Currency: "DKK", OneTimeMinor: 100000, MonthlyMinor: 0, OneTimeTerms: "Once", MonthlyTerms: "None"}
 					act = func() error { return b.svc.persistProposal(ctx, operator, proposalRequestID, d) }
+				case "share":
+					d := secondQuote(t, b, operator)
+					act = func() error { return b.svc.persistVisibility(ctx, operator, proposalRequestID, d) }
 				case "close":
 					act = func() error { return b.svc.closeRequest(ctx, operator, proposalRequestID) }
 				}
@@ -462,7 +545,7 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 				gotCancelled, gotRival := <-cancelled, <-rivalled
 				var byCustomer, other int
 				if err := owner.QueryRow(ctx, `SELECT (SELECT count(*) FROM portal_request_closures WHERE client_subject IS NOT NULL),
- (SELECT count(*) FROM portal_proposal_acceptances WHERE $1='accept')+(SELECT count(*) FROM portal_orders)+(SELECT count(*) FROM portal_proposals WHERE version=2)+(SELECT count(*) FROM portal_request_closures WHERE operator_subject IS NOT NULL)`, rival).Scan(&byCustomer, &other); err != nil {
+ (SELECT count(*) FROM portal_proposal_acceptances WHERE $1='accept')+(SELECT count(*) FROM portal_orders)+(SELECT count(*) FROM portal_proposals WHERE version=2 AND $1='quote')+(SELECT count(*) FROM portal_proposal_visibility WHERE event=2)+(SELECT count(*) FROM portal_request_closures WHERE operator_subject IS NOT NULL)`, rival).Scan(&byCustomer, &other); err != nil {
 					t.Fatal(err)
 				}
 				// The operator's closure of a cancelled request is a repeat: it changes nothing.
@@ -470,8 +553,12 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 				if first && (gotCancelled != nil || !refused || byCustomer != 1 || other != 0) {
 					t.Fatalf("cancelled first: %v and %v, %d cancellations and %d of the rival", gotCancelled, gotRival, byCustomer, other)
 				}
-				changed := errors.Is(gotCancelled, errCancellationChanged) || errors.Is(gotCancelled, errProposalConflict)
-				if !first && (gotRival != nil || !changed || byCustomer != 0 || other != 1) {
+				// A draft that nobody shared takes nothing from the customer's answer.
+				changed, kept := errors.Is(gotCancelled, errCancellationChanged) || errors.Is(gotCancelled, errProposalConflict), 0
+				if rival == "quote" {
+					changed, kept = gotCancelled == nil, 1
+				}
+				if !first && (gotRival != nil || !changed || byCustomer != kept || other != 1) {
 					t.Fatalf("%s first: %v and %v, %d cancellations and %d of the rival", rival, gotRival, gotCancelled, byCustomer, other)
 				}
 			})

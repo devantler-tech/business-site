@@ -88,7 +88,7 @@ Ties end on request ID by byte order, then task ID.
   an event. Either one having moved makes the selection again, at most three times in one call.
 - The worker renews just before every push, pull request or other effect. An active window is not
   cut by a refund, a withdrawal, a revocation or a closure. The next renewal refuses instead. A
-  customer's cancellation is a closure, so work in progress has no further effect after it.
+  customer's cancellation is a closure, so the next claim and the next renewal refuse it too.
 - Each writing call takes its locks in one order: the evidence (the request, the memberships, the
   charge, and the rows a lease or an event refers to), the slot, the lease, and the revision last.
   Nothing takes an evidence lock after the slot. A project that is passed over gives its evidence

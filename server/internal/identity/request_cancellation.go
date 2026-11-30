@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -73,35 +74,35 @@ func requestCancelled(ctx context.Context, tx pgx.Tx, id, client string) (bool, 
 
 // inspectCancellation says what cancelling would mean now. An order, or a closure by
 // the operator, ends this way out. The caller holds the request lock, under which a
-// quote, an acceptance, an order and a closure are all written.
+// quote, an acceptance, an order and a closure are all written. The key names the last
+// decision to share or withdraw a quote, so each of those asks the customer again.
 func inspectCancellation(ctx context.Context, tx pgx.Tx, id, client, lang string) (requestCancellation, error) {
 	var c requestCancellation
-	var ordered, accepted bool
+	var accepted bool
 	q := &c.Request
 	if err := tx.QueryRow(ctx, `SELECT q.id,q.product,q.title,q.brief,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
  FROM portal_requests q LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.id=$1 AND q.client_id=$2`, id, client).
-		Scan(&q.ID, &q.Product, &q.Title, &q.Brief, &q.Submitted, &q.Closed, &q.ByCustomer, &ordered); err != nil {
+		Scan(&q.ID, &q.Product, &q.Title, &q.Brief, &q.Submitted, &q.Closed, &q.ByCustomer, &q.Ordered); err != nil {
 		return requestCancellation{}, errTriageStorage
 	}
 	if q.Cancelled() != nil {
 		return c, nil
 	}
-	if ordered || q.Closed != nil {
+	if q.Ordered || q.Closed != nil {
 		return requestCancellation{}, errProposalConflict
 	}
-	review, err := currentProposalReview(ctx, tx, id, client)
-	if err != nil && !errors.Is(err, errProposalConflict) {
-		return requestCancellation{}, err
+	// The quote that the customer can see now. A newer draft of the operator's is not
+	// theirs to know of, and takes nothing away from the shared one until it is shared.
+	var quote, event int
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(max(v.event),0),COALESCE(max(v.proposal_version) FILTER (WHERE v.action='share'),0),
+ COALESCE(bool_or(v.action='share' AND EXISTS(SELECT 1 FROM portal_proposal_acceptances a
+  WHERE (a.request_id,a.client_id,a.proposal_version,a.visibility_event)=(v.request_id,v.client_id,v.proposal_version,v.event))),false)
+ FROM (SELECT * FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1) v`, id, client).Scan(&event, &quote, &accepted); err != nil {
+		return requestCancellation{}, errTriageStorage
 	}
-	if err == nil {
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3 AND visibility_event=$4)`,
-			id, client, review.Proposal.Version, review.Event).Scan(&accepted); err != nil {
-			return requestCancellation{}, errTriageStorage
-		}
-	}
-	c.Notice = cancellationNotice(lang, review.Proposal.Version, accepted)
-	c.Key = hex.EncodeToString(digest(id + "\n" + c.text()))
+	c.Notice = cancellationNotice(lang, quote, accepted)
+	c.Key = hex.EncodeToString(digest(fmt.Sprintf("%s\n%d\n%s", id, event, c.text())))
 	return c, nil
 }
 
@@ -206,9 +207,14 @@ func (b *browser) cancellation(w http.ResponseWriter, r *http.Request) {
 	}
 	page := b.requestPage(r, "cancel", c.Request, nil, problem)
 	page.ClientTasks, page.Cancellation = tasks, c
+	var html bytes.Buffer
+	if err := b.templates().ExecuteTemplate(&html, "requests.html", page); err != nil {
+		b.triageError(w, r, errTriageStorage)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
+	_, _ = w.Write(html.Bytes())
 }
 
 // cancellationResult leads back to the request, which shows what is recorded.

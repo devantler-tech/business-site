@@ -55,11 +55,9 @@
   margin-block: 1.25rem;
   padding-inline-start: 2rem;
   border-inline-start: 3px solid light-dark(#a62621, #ffb4aa);
+  display: grid;
+  gap: 0.6rem;
   line-height: 1.6;
-}
-
-.cancellation-notice li + li {
-  margin-block-start: 0.6rem;
 }
 
 .cancellation-confirm input {
