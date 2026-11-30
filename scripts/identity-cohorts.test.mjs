@@ -14,17 +14,18 @@ const workflow = load(readFileSync(".github/workflows/ci.yaml", "utf8"));
 const commands = [
   "node --test scripts/identity-cohorts.test.mjs",
   "go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl",
-  "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service|Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl",
-  "go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service)' | tee test-work.jsonl",
-  "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl",
+  "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl",
+  "go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl",
+  "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl",
   "node ../scripts/identity-cohorts.mjs core",
-  "node ../scripts/identity-cohorts.mjs work private",
+  "node ../scripts/identity-cohorts.mjs work private operator",
+  "go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' | tee test-operator.jsonl",
 ];
 // The observer's self-test needs npm; actual database evidence does not. Each
 // database job verifies its own cohorts against the complete compiled inventory.
 const jobNames = ["test-portal-quality", "test-portal-identity", "test-portal-flows"];
 const placements = [
-  [0, 0], [1, 1], [1, 2], [1, 5], [2, 1], [2, 3], [2, 4], [2, 6],
+  [0, 0], [1, 1], [1, 2], [1, 5], [2, 1], [2, 3], [2, 4], [2, 7], [2, 6],
 ].map(([job, command]) => ({ name: jobNames[job], command: commands[command] }));
 
 /** Require every actual cohort command once, unconditionally and in execution order. */
@@ -73,7 +74,7 @@ function checkWorkflow(w) {
   }
 }
 
-test("all three complete ordinary cohorts and their inventory/result checks are mandatory", () => checkWorkflow(workflow));
+test("all four complete ordinary cohorts and their inventory/result checks are mandatory", () => checkWorkflow(workflow));
 for (const [i, { name, command }] of placements.entries()) {
   const next = jobNames[(jobNames.indexOf(name) + 1) % jobNames.length];
   for (const [fault, mutate] of [
@@ -139,7 +140,7 @@ for (const [name, from, to] of [
   ["parallel packages", "-p=1", "-p=2"],
   ["cached tests", "-count=1", "-count=2"],
   ["larger deadline", "-timeout=90s", "-timeout=120s"],
-  ["wrong family selector", "^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service)", "^TestWorkApproval"],
+  ["wrong family selector", "^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)", "^TestWorkApproval"],
 ])
   test(`workflow refuses ${name}`, () => {
     const changed = structuredClone(workflow);
@@ -151,7 +152,8 @@ for (const [name, mutate] of [
   ["an error-tolerant second database job", (w) => { w.jobs["test-portal-flows"]["continue-on-error"] = true; }],
   ["an unprovisioned second database", (w) => { w.jobs["test-portal-flows"].steps = w.jobs["test-portal-flows"].steps.filter((s) => !s.run?.startsWith("psql")); }],
   ["a second database provisioned conditionally", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run?.startsWith("psql")).if = "false"; }],
-  ["a verifier that drops the private cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[6]).run = "node ../scripts/identity-cohorts.mjs work"; }],
+  ["a verifier that drops the private and operator cohorts", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[6]).run = "node ../scripts/identity-cohorts.mjs work"; }],
+  ["a verifier that drops the operator cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[6]).run = "node ../scripts/identity-cohorts.mjs work private"; }],
 ])
   test(`workflow refuses ${name}`, () => {
     const changed = structuredClone(workflow);
@@ -167,7 +169,7 @@ test("workflow refuses a pipeline without explicit bash pipefail", () => {
 const pkg = "example.test/identity";
 const privateNames = [
   "TestPrivateReader",
-  "TestOperatorInbox",
+  "TestServiceDecision",
   "TestProposalMutation",
   "TestSharingRead",
   "TestConsentReceipt",
@@ -175,6 +177,7 @@ const privateNames = [
   "TestInvoiceRead",
   "TestCreditRead",
 ];
+const operatorNames = ["TestOperatorInbox", "TestContactRead", "TestMigrationGrants", "TestActualMigration"];
 const workNames = [
   "TestWorkApproval",
   "TestWorkReview",
@@ -182,9 +185,8 @@ const workNames = [
   "TestWorkFundingUsesDatabaseTimeForWithdrawalDeadline",
   "TestWorkLeaseStorageReassignsAnExpiredWindow",
   "TestWorkQueueRevisionTracksCommittedChanges",
-  "TestServiceDecision",
 ];
-const names = ["TestBroker", "TestWorkspaceMembership", "ExampleBroker", "FuzzBroker", ...workNames, ...privateNames];
+const names = ["TestBroker", "TestWorkspaceMembership", "ExampleBroker", "FuzzBroker", ...workNames, ...privateNames, ...operatorNames];
 const ordinary = names.filter((n) => !n.includes("/"));
 const event = (Action, extra = {}) => ({ Action, Package: pkg, ...extra });
 const inventory = [event("start"), ...ordinary.map((n) => event("output", { Output: `${n}\n` })), event("pass")];
@@ -199,16 +201,17 @@ function execution(selected) {
 const core = execution(["TestBroker", "TestWorkspaceMembership", "ExampleBroker", "FuzzBroker"]);
 const work = execution(workNames);
 const privateFlows = execution(privateNames);
+const operatorFlows = execution(operatorNames);
 const coverage = "mode: atomic\nexample.test/identity/broker.go:1.1,2.2 1 1\n";
 /** Serialize independent inventory, execution and coverage fixtures for the real verifier. */
-function check(i = inventory, c = core, w = work, profiles = [coverage, coverage, coverage], p = privateFlows) {
+function check(i = inventory, c = core, w = work, profiles = [coverage, coverage, coverage, coverage], p = privateFlows, o = operatorFlows) {
   return checkCohorts(
-    [i, c, w, p].map((events) => events.map((e) => JSON.stringify(e)).join("\n") + "\n"),
+    [i, c, w, p, o].map((events) => events.map((e) => JSON.stringify(e)).join("\n") + "\n"),
     profiles,
   );
 }
 test("actual compiled inventory includes examples and fuzz seeds exactly once across complementary cohorts", () => {
-  assert.deepEqual(check(), { packages: 1, tests: 19, core: 4, work: 7, private: 8 });
+  assert.deepEqual(check(), { packages: 1, tests: 22, core: 4, work: 6, private: 8, operator: 4 });
 });
 test("all subtests stay within their selected parent and packages without test files remain explicit", () => {
   const empty = ["start", "skip"].map((Action) => ({ Action, Package: "example.test/no-tests" }));
@@ -220,8 +223,9 @@ test("all subtests stay within their selected parent and packages without test f
       [...work, ...empty],
       undefined,
       [...privateFlows, ...empty],
+      [...operatorFlows, ...empty],
     ),
-    { packages: 2, tests: 19, core: 4, work: 7, private: 8 },
+    { packages: 2, tests: 22, core: 4, work: 6, private: 8, operator: 4 },
   );
 });
 /** Verify a subset of families, each with one coverage profile, against the complete inventory. */
@@ -229,12 +233,12 @@ function checkSubset(selected, results, inventoryEvents = inventory) {
   return checkCohorts([inventoryEvents, ...results].map(jsonLines), results.map(() => coverage), selected);
 }
 test("each job verifies its own cohorts against the complete inventory", () => {
-  assert.deepEqual(checkSubset(["core"], [core]), { packages: 1, tests: 4, core: 4, work: 0, private: 0 });
-  assert.deepEqual(checkSubset(["work", "private"], [work, privateFlows]), {
-    packages: 1, tests: 15, core: 0, work: 7, private: 8,
+  assert.deepEqual(checkSubset(["core"], [core]), { packages: 1, tests: 4, core: 4, work: 0, private: 0, operator: 0 });
+  assert.deepEqual(checkSubset(["work", "private", "operator"], [work, privateFlows, operatorFlows]), {
+    packages: 1, tests: 18, core: 0, work: 6, private: 8, operator: 4,
   });
-  assert.deepEqual(selectFamilies([]), ["core", "work", "private"]);
-  assert.deepEqual(selectFamilies(["private", "work"]), ["work", "private"]);
+  assert.deepEqual(selectFamilies([]), ["core", "work", "private", "operator"]);
+  assert.deepEqual(selectFamilies(["operator", "private", "work"]), ["work", "private", "operator"]);
 });
 for (const [fault, change] of [
   ["no family", () => checkSubset([], [])],
@@ -255,6 +259,9 @@ for (const [fault, change] of [
   ["duplicate inventory", () => check([...inventory.slice(0, -1), inventory[1], event("pass")])],
   ["omitted cohort", () => check(inventory, core, [])],
   ["omitted private cohort", () => check(inventory, core, work, undefined, [])],
+  ["omitted operator cohort", () => check(inventory, core, work, undefined, undefined, [])],
+  ["operator test omitted", () => check(inventory, core, work, undefined, undefined, execution(operatorNames.slice(1)))],
+  ["operator test run with the private ones", () => check(inventory, core, work, undefined, execution([...privateNames, operatorNames[0]]))],
   [
     "private test duplicated in core",
     () => check(inventory, execution(["TestBroker", "ExampleBroker", "FuzzBroker", "TestPrivateReader"])),
@@ -318,10 +325,10 @@ for (const [fault, change] of [
       ),
   ],
   ["one coverage profile", () => check(inventory, core, work, [coverage])],
-  ["missing private coverage", () => check(inventory, core, work, [coverage, coverage])],
-  ["wrong coverage mode", () => check(inventory, core, work, [coverage.replace("atomic", "set"), coverage, coverage])],
-  ["empty coverage", () => check(inventory, core, work, ["mode: atomic\n", coverage, coverage])],
-  ["invalid private coverage", () => check(inventory, core, work, [coverage, coverage, "mode: atomic\n"])],
+  ["missing operator coverage", () => check(inventory, core, work, [coverage, coverage, coverage])],
+  ["wrong coverage mode", () => check(inventory, core, work, [coverage.replace("atomic", "set"), coverage, coverage, coverage])],
+  ["empty coverage", () => check(inventory, core, work, ["mode: atomic\n", coverage, coverage, coverage])],
+  ["invalid operator coverage", () => check(inventory, core, work, [coverage, coverage, coverage, "mode: atomic\n"])],
 ])
   test(`result validation refuses ${fault}`, () => assert.throws(change));
 /** Serialize one independent Go event stream, including its final line terminator. */
@@ -333,8 +340,8 @@ function jsonLines(events) {
 function assertMalformed(text) {
   assert.throws(() =>
     checkCohorts(
-      [jsonLines(inventory), text, jsonLines(work), jsonLines(privateFlows)],
-      [coverage, coverage, coverage],
+      [jsonLines(inventory), text, jsonLines(work), jsonLines(privateFlows), jsonLines(operatorFlows)],
+      [coverage, coverage, coverage, coverage],
     ),
   );
 }
@@ -377,9 +384,11 @@ test("actual CLI diagnostics identify refusals without echoing evidence or priva
     "test-core.jsonl": jsonLines(core),
     "test-work.jsonl": jsonLines(work),
     "test-private.jsonl": jsonLines(privateFlows),
+    "test-operator.jsonl": jsonLines(operatorFlows),
     "coverage-core.out": coverage,
     "coverage-work.out": coverage,
     "coverage-private.out": coverage,
+    "coverage-operator.out": coverage,
   }))
     fs.writeFileSync(join(dir, name), contents);
   /** Execute the real CLI in an owned private fixture directory. */
@@ -395,7 +404,7 @@ test("actual CLI diagnostics identify refusals without echoing evidence or priva
   };
   assert.equal(run().status, 0, "all unrelated inputs must be valid first");
   assert.match(run("core").stdout, /: 4 tests in 1 packages; core=4;/);
-  assert.match(run("work", "private").stdout, /: 15 tests in 1 packages; work=7, private=8;/);
+  assert.match(run("work", "private", "operator").stdout, /: 18 tests in 1 packages; work=6, private=8, operator=4;/);
   const unknown = run("FICTIONAL_PRIVATE_SENTINEL");
   assert.equal(unknown.status, 1);
   assert.equal(
