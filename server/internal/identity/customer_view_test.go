@@ -55,6 +55,9 @@ type customerViews struct {
 	requests map[string]string
 	asked    *askedProvider
 	page     [2]string // the last page of each, as it was served
+	target   [2]string // where that page led each
+	shared   map[string]bool
+	seen     [2]map[string]string
 }
 
 func newCustomerViews(t *testing.T) *customerViews {
@@ -71,7 +74,8 @@ func newCustomerViews(t *testing.T) *customerViews {
 	// Both are linked after the view, like in the portal's own start.
 	confirmationFixture(t, b)
 	b.atRoot()
-	v := &customerViews{t: t, b: b, demo: demo, flags: codeFlags(t), todo: map[string]bool{}, requests: map[string]string{}}
+	v := &customerViews{t: t, b: b, demo: demo, flags: codeFlags(t), todo: map[string]bool{}, requests: map[string]string{},
+		shared: map[string]bool{proposalRequestID: true}, seen: [2]map[string]string{{}, {}}}
 	v.set(v.flags)
 	table, err := (&browser{foundation: b.svc}).routes()
 	if err != nil {
@@ -124,6 +128,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 			t.Fatal(err)
 		}
 		v.requests[fixture.product] = id
+		v.shared[id] = true
 	}
 	begin, policy := appointmentHoldFixture(t)
 	for workspace, pool := range map[string]*pgxpool.Pool{"fixture-customer": b.pool, previewWorkspace: demo} {
@@ -211,18 +216,22 @@ var (
 	viewNames   = strings.NewReplacer("fixture-customer", "WORKSPACE", previewWorkspace, "WORKSPACE", "Demo workspace", "WORKSPACE", "Arbejdsområde til test", "WORKSPACE")
 )
 
-// same drops what differs between any two customers: tokens, identifiers, the moment
-// something was recorded and the workspace's name. The frame around the view goes too.
-func same(page string) string {
+// same drops what differs between any two customers: tokens, the moment something was
+// recorded and the workspace's name. The frame around the view goes too. An identifier
+// that one of the two was given becomes the number it was first seen as, so it must come
+// back in the same places. One that both have stays as it is.
+func (v *customerViews) same(viewer int, page string) string {
 	page = viewFrame.ReplaceAllString(page, "")
 	page = viewToken.ReplaceAllString(page, "${1}TOKEN")
 	page = viewOutside.ReplaceAllString(page, "${1}OUTSIDE")
-	seen := map[string]string{}
 	page = viewID.ReplaceAllStringFunc(page, func(id string) string {
-		if seen[id] == "" {
-			seen[id] = fmt.Sprintf("ID%d", len(seen)+1)
+		if v.shared[id] {
+			return id
 		}
-		return seen[id]
+		if v.seen[viewer][id] == "" {
+			v.seen[viewer][id] = fmt.Sprintf("ID%d", len(v.seen[viewer])+1)
+		}
+		return v.seen[viewer][id]
 	})
 	return viewNames.Replace(viewTime.ReplaceAllString(viewHash.ReplaceAllString(page, "HASH"), "TIME"))
 }
@@ -231,8 +240,14 @@ func same(page string) string {
 // given function reads from the page it was last served.
 func (v *customerViews) both(method, path string, form func(page string) url.Values) int {
 	v.t.Helper()
+	return v.each(method, [2]string{path, path}, form)
+}
+
+// each lets them go where each of them was led.
+func (v *customerViews) each(method string, paths [2]string, form func(page string) url.Values) int {
+	v.t.Helper()
+	path := paths[0]
 	var status [2]int
-	var target [2]string
 	for i, jar := range []http.CookieJar{v.customer, v.operator} {
 		v.b.client.Jar = jar
 		var fields url.Values
@@ -240,17 +255,17 @@ func (v *customerViews) both(method, path string, form func(page string) url.Val
 			fields = form(v.page[i])
 		}
 		var header http.Header
-		status[i], v.page[i], header = v.b.request(method, path, fields, v.b.site.URL)
-		target[i] = header.Get("Location")
+		status[i], v.page[i], header = v.b.request(method, paths[i], fields, v.b.site.URL)
+		v.target[i] = header.Get("Location")
 		if framed := strings.Contains(v.page[i], `class="preview-mode"`); framed != (i == 1) && strings.Contains(v.page[i], "<header>") {
 			v.t.Errorf("%s %s: the frame that tells the two apart is shown=%t", method, path, framed)
 		}
 	}
-	if status[0] != status[1] || same(target[0]) != same(target[1]) {
-		v.t.Errorf("%s %s answers a customer %d %s, and the customer view %d %s", method, path, status[0], target[0], status[1], target[1])
+	if status[0] != status[1] || v.same(0, v.target[0]) != v.same(1, v.target[1]) {
+		v.t.Errorf("%s %s answers a customer %d %s, and the customer view %d %s", method, path, status[0], v.target[0], status[1], v.target[1])
 		return 0
 	}
-	if want, got := same(v.page[0]), same(v.page[1]); want != got {
+	if want, got := v.same(0, v.page[0]), v.same(1, v.page[1]); want != got {
 		i := 0
 		for i < min(len(want), len(got)) && want[i] == got[i] {
 			i++
@@ -288,8 +303,10 @@ func (v *customerViews) submit(pattern, id string, change func(url.Values)) {
 		v.t.Fatalf("%s: %d", path, status)
 	}
 	delete(v.todo, pattern)
-	if status == http.StatusSeeOther && id != "" {
-		v.open("/requests/" + id + "?lang=en")
+	if status == http.StatusSeeOther {
+		if status := v.each(http.MethodGet, v.target, nil); status != http.StatusOK {
+			v.t.Fatalf("%s leads to %s: %d", path, v.target[0], status)
+		}
 	}
 }
 
@@ -456,6 +473,9 @@ func (v *customerViews) everyKind() []string {
 	v.open("/requests/" + v.requests["website"] + "?lang=en")
 	if !strings.Contains(v.page[0], "Fictional hosting") || !strings.Contains(v.page[0], "A fictional fix") {
 		v.t.Error("the customer is not shown their hosting")
+	}
+	for _, id := range fresh {
+		v.shared[id] = true
 	}
 	v.open("/requests/" + fresh[0] + "?lang=en")
 	v.accept(fresh[0])

@@ -227,7 +227,8 @@ func checkCustomerViewRelease(t *testing.T, b *browserFixture, demo *pgxpool.Poo
 	case <-time.After(5 * time.Second):
 		t.Fatal("the order did not reach its last switch")
 	}
-	setFlag(t, b.flags, false)
+	// Only the identity gate closes, so nothing else can refuse the order.
+	setFixturePortalFlags(t, b, names, []any{false, true, true, true, true, true, true})
 	release()
 	select {
 	case status := <-result:
