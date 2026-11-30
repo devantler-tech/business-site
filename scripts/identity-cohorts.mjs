@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const workFamily = /^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Service)/;
-const privateFamily = /^Test(Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
+const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
+const privateFamily = /^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
+const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */
@@ -49,7 +50,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "work", "private"];
+const families = ["core", "work", "private", "operator"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -59,6 +60,13 @@ export function selectFamilies(requested) {
     "requested families must be known and distinct",
   );
   return families.filter((family) => selected.includes(family));
+}
+
+/** The one family that runs a test. Everything without a family of its own is core. */
+function familyOf(test) {
+  if (workFamily.test(test)) return "work";
+  if (privateFamily.test(test)) return "private";
+  return operatorFamily.test(test) ? "operator" : "core";
 }
 
 /** Verify the selected real executions against the complete current compiled module inventory. */
@@ -75,14 +83,14 @@ export function checkCohorts(outputs, coverage, selected = families) {
   }
   const inventory = parse(outputs[0], true);
   const results = outputs.slice(1).map((output) => parse(output));
-  const counts = { core: 0, work: 0, private: 0 };
+  const counts = { core: 0, work: 0, private: 0, operator: 0 };
   for (const [index, result] of results.entries()) {
     const cohort = selected[index];
     assert.deepEqual([...result.keys()].sort(), [...inventory.keys()].sort(), "every module package must be examined");
     for (const [name, p] of inventory) {
       const actual = result.get(name);
       const expected = [...p.tests.keys()].filter((test) => {
-        const family = workFamily.test(test) ? "work" : privateFamily.test(test) ? "private" : "core";
+        const family = familyOf(test);
         return family === cohort;
       });
       assert.deepEqual(
@@ -102,7 +110,7 @@ export function checkCohorts(outputs, coverage, selected = families) {
   );
   return {
     packages: inventory.size,
-    tests: counts.core + counts.work + counts.private,
+    tests: counts.core + counts.work + counts.private + counts.operator,
     ...counts,
   };
 }
