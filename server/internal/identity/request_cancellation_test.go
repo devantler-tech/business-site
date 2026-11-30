@@ -16,6 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// bothWaiting is true once two calls wait for the same request.
+const bothWaiting = `SELECT count(*)=2 FROM pg_locks WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid=1869820518 AND objid=hashtext($1)::oid AND objsubid=2 AND NOT granted`
+
 const cancellationPath = "/portal/requests/" + proposalRequestID + "/cancellation"
 
 var cancellationKey = regexp.MustCompile(`name="notice" value="([0-9a-f]{64})"`)
@@ -168,6 +171,16 @@ func TestRequestCancellationNeedsTheBoxAndTheShownText(t *testing.T) {
 	}
 }
 
+// openClasses names the kinds of work that the queue may still do for the request.
+func openClasses(t *testing.T) (open string) {
+	t.Helper()
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT COALESCE(string_agg(class,',' ORDER BY class),'') FROM unnest(ARRAY['project','maintenance','pace']) class
+ WHERE public.portal_work_item_open(class,$1,'private-client-key',NULL)`, proposalRequestID).Scan(&open); err != nil {
+		t.Fatal(err)
+	}
+	return open
+}
+
 // A newer draft is the operator's own until it is shared. The page speaks of the quote
 // that the customer has, and each decision to share or withdraw one asks them again.
 func TestRequestCancellationFollowsTheSharedQuote(t *testing.T) {
@@ -288,9 +301,8 @@ func TestRequestCancellationEndsTheRequest(t *testing.T) {
 		t.Fatal("a quote was shared for a cancelled request", err)
 	}
 
-	var open bool
-	if err := migrationDB(t).QueryRow(ctx, `SELECT public.portal_work_item_open('project',$1,'private-client-key',NULL)`, proposalRequestID).Scan(&open); err != nil || open {
-		t.Fatal("the queue may still work on a cancelled request", err)
+	if open := openClasses(t); open != "" {
+		t.Fatalf("the queue may still work on a cancelled request: %s", open)
 	}
 	triageSignIn(t, b, "cancellation-inbox", "operator-workspace", "operator")
 	_, detail, _ := b.request(http.MethodGet, "/portal/operator/requests/"+proposalRequestID, nil, "")
@@ -344,6 +356,19 @@ func TestRequestCancellationLeavesOrdersAndClosedRequestsAlone(t *testing.T) {
 			operator := enroll(t, b.svc, b.f, "cancellation-operator", "operator-workspace", "operator")
 			if err := b.svc.closeRequest(t.Context(), operator, proposalRequestID); err != nil {
 				t.Fatal(err)
+			}
+		}
+		// The refusal is for the session that asked, like any other answer.
+		p := enroll(t, b.svc, b.f, "refused-"+taken, "private-client-key", "client")
+		signedOut := func(context.Context, pgx.Tx, string) error { return ErrDenied }
+		for _, asked := range []struct {
+			check workResponseCheck
+			want  error
+		}{{nil, errProposalConflict}, {signedOut, ErrDenied}} {
+			_, read := b.svc.readCancellation(t.Context(), p, proposalRequestID, "en", asked.check)
+			write := b.svc.cancelRequest(t.Context(), p, proposalRequestID, "en", form.Get("notice"), asked.check)
+			if !errors.Is(read, asked.want) || !errors.Is(write, asked.want) {
+				t.Errorf("the %s request answered %v and %v, not %v", taken, read, write, asked.want)
 			}
 		}
 		if body := b.cancel(t, form, http.StatusConflict); !strings.Contains(body, "can&#39;t be cancelled here") && !strings.Contains(body, "can't be cancelled here") {
@@ -538,7 +563,7 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 				go calls[0]()
 				waitForFixtureProposalWrite(ctx, t, owner, proposalRequestID)
 				go calls[1]()
-				waitForFixtureDatabaseLock(ctx, t, owner, `SELECT count(*)=2 FROM pg_locks WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid=1869820518 AND objid=hashtext($1)::oid AND objsubid=2 AND NOT granted`, proposalRequestID)
+				waitForFixtureDatabaseLock(ctx, t, owner, bothWaiting, proposalRequestID)
 				if err := lock.Commit(ctx); err != nil {
 					t.Fatal(err)
 				}
@@ -566,17 +591,59 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 	}
 }
 
+// A quote under review shows no form once its request is cancelled meanwhile.
+func TestRequestCancellationReachesTheOpenReview(t *testing.T) {
+	b := cancellationFixture(t)
+	form := acceptanceReviewForm(t, b)
+	pause := installCompletedRead(t, b, "INSERT INTO portal_proposal_reviews")
+	pause.blockAt = 1
+	resume := onceRelease(pause.release)
+	t.Cleanup(resume)
+	type answer struct {
+		status int
+		body   string
+	}
+	done := make(chan answer, 1)
+	go func() {
+		status, body, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-review", form, b.site.URL)
+		done <- answer{status, body}
+	}()
+	select {
+	case <-pause.blocked:
+	case got := <-done:
+		t.Fatalf("the review ended before its pause: %d", got.status)
+	case <-time.After(8 * time.Second):
+		t.Fatal("the review did not reach its pause")
+	}
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_request_closures(request_id,client_id,client_issuer,client_subject,agreed_notice) VALUES($1,'private-client-key','i','s','n')`, proposalRequestID)
+	resume()
+	if got := <-done; got.status != http.StatusConflict || strings.Contains(got.body, "Confirm this proposal") {
+		t.Errorf("the review of a cancelled request answered %d", got.status)
+	}
+}
+
 // Two cancellations of one request record one, with the first one's customer.
 func TestRequestCancellationIsRecordedOnce(t *testing.T) {
 	b := cancellationFixture(t)
-	results := make(chan error, 2)
+	ctx, stop := context.WithTimeout(t.Context(), 8*time.Second)
+	defer stop()
+	owner, results := migrationDB(t), make(chan error, 2)
+	var calls []func()
 	for _, subject := range []string{"cancels-first", "cancels-second"} {
 		p := enroll(t, b.svc, b.f, subject, "private-client-key", "client")
-		c, err := b.svc.readCancellation(t.Context(), p, proposalRequestID, "en", nil)
+		c, err := b.svc.readCancellation(ctx, p, proposalRequestID, "en", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		go func() { results <- b.svc.cancelRequest(t.Context(), p, proposalRequestID, "en", c.Key, nil) }()
+		calls = append(calls, func() { results <- b.svc.cancelRequest(ctx, p, proposalRequestID, "en", c.Key, nil) })
+	}
+	lock := blockFixtureProposalWrite(ctx, t, owner)
+	go calls[0]()
+	waitForFixtureProposalWrite(ctx, t, owner, proposalRequestID)
+	go calls[1]()
+	waitForFixtureDatabaseLock(ctx, t, owner, bothWaiting, proposalRequestID)
+	if err := lock.Commit(ctx); err != nil {
+		t.Fatal(err)
 	}
 	for range 2 {
 		if err := <-results; err != nil {
@@ -584,6 +651,10 @@ func TestRequestCancellationIsRecordedOnce(t *testing.T) {
 		}
 	}
 	wantCancellations(t, 1)
+	var subject string
+	if err := owner.QueryRow(ctx, `SELECT client_subject FROM portal_request_closures`).Scan(&subject); err != nil || subject != "cancels-first" {
+		t.Errorf("the record names %q: %v", subject, err)
+	}
 }
 
 // A cancelled request is no longer the one request in progress of a hosted customer.
@@ -771,6 +842,9 @@ func TestRequestCancellationLeavesTheOperatorsClosureAlone(t *testing.T) {
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) VALUES($1,'private-client-key','i','s')`, proposalRequestID)
 	if _, err := b.svc.acceptProposal(t.Context(), p, proposalRequestID, review.Key); err != nil {
 		t.Fatal("the shared quote was refused", err)
+	}
+	if open := openClasses(t); open != "maintenance" {
+		t.Errorf("the operator's closure leaves %q open", open)
 	}
 	if _, body, _ := b.request(http.MethodGet, "/portal/requests?lang=en", nil, ""); strings.Contains(body, "Cancelled requests") {
 		t.Fatal("the customer's list calls it cancelled")

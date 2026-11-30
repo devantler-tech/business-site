@@ -364,6 +364,10 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
+	if rows[0].Cancelled() != nil {
+		b.acceptanceError(w, r, 409)
+		return
+	}
 	page := b.requestPage(r, "review", rows[0], nil, "")
 	page.AcceptanceEnabled = true
 	page.Review, page.SharedProposal = &review, &review.Proposal

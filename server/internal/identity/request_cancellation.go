@@ -23,6 +23,7 @@ type requestCancellation struct {
 	Request projectRequest
 	Notice  []string
 	Key     string
+	Refused bool // it was ordered, or the operator closed it
 }
 
 func (c requestCancellation) text() string { return strings.Join(c.Notice, "\n") }
@@ -89,8 +90,8 @@ func inspectCancellation(ctx context.Context, tx pgx.Tx, id, client, lang string
 	if q.Cancelled() != nil {
 		return c, nil
 	}
-	if q.Ordered || q.Closed != nil {
-		return requestCancellation{}, errProposalConflict
+	if c.Refused = q.Ordered || q.Closed != nil; c.Refused {
+		return c, nil
 	}
 	// The quote that the customer can see now. A newer draft of the operator's is not
 	// theirs to know of, and takes nothing away from the shared one until it is shared.
@@ -129,7 +130,16 @@ func (s *Foundation) readCancellation(ctx context.Context, p Principal, id, lang
 		return requestCancellation{}, err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	return c, s.finishProposalResponse(ctx, p, tx, s.cancellationReady, time.Time{}, viewer.Client, check)
+	return c, s.finishCancellation(ctx, p, tx, c, viewer, check)
+}
+
+// finishCancellation answers only the session it was asked by, a refusal too.
+func (s *Foundation) finishCancellation(ctx context.Context, p Principal, tx pgx.Tx, c requestCancellation, viewer workMember, check workResponseCheck) error {
+	err := s.finishProposalResponse(ctx, p, tx, s.cancellationReady, time.Time{}, viewer.Client, check)
+	if err == nil && c.Refused {
+		err = errProposalConflict
+	}
+	return err
 }
 
 // cancelRequest records the cancellation once, with the text the customer agreed to.
@@ -141,7 +151,7 @@ func (s *Foundation) cancelRequest(ctx context.Context, p Principal, id, lang, k
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if c.Request.Cancelled() == nil {
+	if c.Request.Cancelled() == nil && !c.Refused {
 		if key != c.Key {
 			return errCancellationChanged
 		}
@@ -150,7 +160,7 @@ func (s *Foundation) cancelRequest(ctx context.Context, p Principal, id, lang, k
 			return errTriageStorage
 		}
 	}
-	return s.finishProposalResponse(ctx, p, tx, s.cancellationReady, time.Time{}, viewer.Client, check)
+	return s.finishCancellation(ctx, p, tx, c, viewer, check)
 }
 
 // parseCancellationForm admits exactly the fingerprint and the box. A missing box is

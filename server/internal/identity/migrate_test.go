@@ -106,6 +106,7 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 // rewindRequestCancellationsFixture removes only the disposable v60 columns.
 func rewindRequestCancellationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	restoreFixtureFunction(t, pool, workLeaseClassesSchema, "public.portal_work_item_open")
 	if _, err := pool.Exec(t.Context(), `DELETE FROM portal_request_closures WHERE operator_subject IS NULL;
  ALTER TABLE portal_request_closures DROP CONSTRAINT portal_request_closure_actor,DROP COLUMN client_issuer,DROP COLUMN client_subject,DROP COLUMN agreed_notice,
   ALTER COLUMN operator_issuer SET NOT NULL,ALTER COLUMN operator_subject SET NOT NULL;
