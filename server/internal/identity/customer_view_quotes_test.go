@@ -43,6 +43,12 @@ func TestOperatorCustomerViewQuotesWhatIsPublished(t *testing.T) {
 	}
 	seed(len(offerings.Offerings) + 1)
 	seed(len(offerings.Offerings) + 1)
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_request_closures(request_id,client_id,client_issuer,client_subject,agreed_notice)
+ SELECT id,client_id,$1,$2,'What cancelling means.' FROM portal_requests WHERE product='website'`, b.f.issuer, customerSubject); err != nil {
+		t.Fatal(err)
+	}
+	seed(len(offerings.Offerings) + 2)
+	seed(len(offerings.Offerings) + 2)
 }
 
 // TestOperatorSupportViewShowsACancellationAsTheClientSeesIt: to the client, a request

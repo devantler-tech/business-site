@@ -431,20 +431,26 @@ func (v *customerViews) compareUnderEverySwitch() {
 	for name, flags := range sets {
 		v.set(flags)
 		before := v.t.Failed()
-		for _, path := range append(slices.Clone(v.gets), "/nowhere") {
-			for _, id := range ids {
-				v.both(http.MethodGet, strings.ReplaceAll(path, "{id}", id), nil)
-				if !strings.Contains(path, "{id}") {
-					break
+		for _, lang := range []string{"en", "da"} {
+			for _, path := range append(slices.Clone(v.gets), "/nowhere") {
+				for _, id := range ids {
+					v.both(http.MethodGet, strings.ReplaceAll(path, "{id}", id)+"?lang="+lang, nil)
+					if !strings.Contains(path, "{id}") {
+						break
+					}
 				}
 			}
-		}
-		for _, path := range v.posts {
-			i := -1
-			v.both(http.MethodPost, strings.ReplaceAll(path, "{id}", ids[1]), func(string) url.Values {
-				i++
-				return url.Values{"csrf_token": {tokens[i]}, "lang": {"da"}}
-			})
+			for _, path := range v.posts {
+				i := -1
+				v.both(http.MethodPost, strings.ReplaceAll(path, "{id}", ids[1]), func(string) url.Values {
+					i++
+					return url.Values{"csrf_token": {tokens[i]}, "lang": {lang}}
+				})
+			}
+			// A switch changed alone is compared in one language: the texts don't depend on it.
+			if name != "none" && name != "production" && name != "all" {
+				break
+			}
 		}
 		if v.t.Failed() && !before {
 			v.t.Fatalf("the views differ with switches: %s", name)
