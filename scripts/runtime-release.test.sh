@@ -248,6 +248,10 @@ refused
 reset_fixture
 jq '.digest="sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"' "$scratch/artifact.json" >"$scratch/artifact-after.json"
 refused
+reset_fixture
+jq '.expired=true' "$scratch/artifact.json" >"$scratch/artifact-after.json"
+refused
+[[ -f "$scratch/downloaded" ]] || fail 'expiring artifact did not exercise the post-download readback'
 git -C "$scratch/source" checkout -q --detach "$disabled_source"
 source=$disabled_source
 build_original_ci_fixture
@@ -351,5 +355,25 @@ for context in TAG_SOURCE="$other" GITHUB_REF=refs/tags/v01.2.3; do
   reset_fixture
   published_event
   refused "${release_context[@]}" "$context"
+done
+# A draft or prerelease is refused from the event, the current release, and the post-download readback.
+for mutation in '.draft=true' '.prerelease=true'; do
+  reset_fixture
+  jq "$mutation" "$scratch/release.json" >"$scratch/changed"
+  mv "$scratch/changed" "$scratch/release.json"
+  published_event
+  refused "${release_context[@]}"
+  [[ ! -s "$scratch/calls" ]] || fail "unpublished release event made network requests: $mutation"
+  reset_fixture
+  published_event
+  jq "$mutation" "$scratch/release.json" >"$scratch/changed"
+  mv "$scratch/changed" "$scratch/release.json"
+  refused "${release_context[@]}"
+  [[ ! -f "$scratch/downloaded" ]] || fail "unpublished current release allowed download: $mutation"
+  reset_fixture
+  published_event
+  jq "$mutation" "$scratch/release.json" >"$scratch/release-after.json"
+  refused "${release_context[@]}"
+  [[ -f "$scratch/downloaded" ]] || fail "unpublished release did not exercise post-download readback: $mutation"
 done
 printf 'runtime release: PASS — source confirmation, publisher identity, and original CI archive admission\n'
