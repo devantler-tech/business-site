@@ -30,6 +30,9 @@ func (s *Foundation) LinkOrderTerms(en, da string) error {
 }
 
 func (s *Foundation) termsFor(lang string) (text, hash string) {
+	if s.isCustomerView() {
+		return s.previewAuthority.termsFor(lang)
+	}
 	terms := s.orderTerms.Load()
 	if terms == nil {
 		return "", ""

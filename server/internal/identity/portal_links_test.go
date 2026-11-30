@@ -597,7 +597,7 @@ func validateRenderedLinks(page linkPage) (string, int, error) {
 		}
 		target := base.ResolveReference(ref)
 		if target.Host == base.Host && (target.Path == "/portal" || strings.HasPrefix(target.Path, "/portal/")) {
-			if err := registeredLinkTarget(mux, method, target); err != nil {
+			if err := registeredLinkTarget(mux.ServeMux, method, target); err != nil {
 				return "", count, err
 			}
 		}
@@ -645,7 +645,7 @@ func validateRenderedLinks(page linkPage) (string, int, error) {
 				}
 				method = selected
 			}
-			if err := registeredLinkTarget(mux, method, target); err != nil {
+			if err := registeredLinkTarget(mux.ServeMux, method, target); err != nil {
 				return "", count, err
 			}
 			n.Attr[i].Key = "data-route-checked-" + attr.Key

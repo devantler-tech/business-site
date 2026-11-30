@@ -19,8 +19,6 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/open-feature/go-sdk/openfeature/isolated"
-	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
 // ErrConfig intentionally omits private dependency details from startup errors.
@@ -320,7 +318,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	stopPreview := func() {}
 	if c.previewDatabase != "" {
 		foundation.EnableClientPreviewSessions()
-		stopPreview = linkUnifiedPreview(ctx, startup, foundation, c)
+		stopPreview = linkUnifiedPreview(startup, foundation, c)
 	}
 	serving := false
 	defer func() {
@@ -348,7 +346,9 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	return handler, func() { stopMail(); stopBilling(); stopPreview(); pool.Close() }, nil
 }
 
-func linkUnifiedPreview(ctx, startup context.Context, foundation *identity.Foundation, c Config) func() {
+// linkUnifiedPreview connects the operator's customer view. It has no settings of its
+// own besides its store: what is on in the portal is on there.
+func linkUnifiedPreview(startup context.Context, foundation *identity.Foundation, c Config) func() {
 	closed := func() {}
 	cfg, err := c.unifiedPreviewStoreConfig()
 	if err != nil {
@@ -360,29 +360,13 @@ func linkUnifiedPreview(ctx, startup context.Context, foundation *identity.Found
 		slog.Warn("client preview storage is unavailable")
 		return closed
 	}
-	preview := isolated.NewAPI()
-	settings := make(map[string]memprovider.InMemoryFlag)
-	for _, key := range []string{
-		"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance",
-	} {
-		settings[key] = memprovider.InMemoryFlag{Key: key, State: memprovider.Enabled, DefaultVariant: "enabled", Variants: map[string]any{"enabled": true}}
-	}
-	shutdown := func() {
-		_ = preview.Shutdown(context.WithoutCancel(ctx))
-		pool.Close()
-	}
-	if err := preview.SetProviderAndWait(startup, memprovider.NewInMemoryProvider(settings)); err != nil {
-		shutdown()
-		slog.Warn("client preview capabilities are unavailable")
-		return closed
-	}
 	checkStore := func(check context.Context) error { return checkPortalStore(check, pool, true) }
-	if err := foundation.LinkClientPreview(pool, preview.NewClient(), checkStore); err != nil {
-		shutdown()
+	if err := foundation.LinkClientPreview(pool, checkStore); err != nil {
+		pool.Close()
 		slog.Warn("client preview could not be linked")
 		return closed
 	}
-	return shutdown
+	return pool.Close
 }
 
 // connectPortal opens the bounded runtime pool, then checks its restricted login

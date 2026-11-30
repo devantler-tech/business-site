@@ -7,13 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justinas/nosurf"
-	"github.com/open-feature/go-sdk/openfeature"
 )
 
 const (
@@ -32,6 +30,7 @@ type previewAuthority struct {
 	portal   *Foundation
 	operator Principal
 	session  durableResponseSnapshot
+	tx       pgx.Tx // the portal's own transaction, which holds the operator and the session
 }
 
 // EnableClientPreviewSessions is startup-only. It lets an existing preview
@@ -40,23 +39,24 @@ func (s *Foundation) EnableClientPreviewSessions() {
 	s.previewSessions = !s.operatorOnly && s.OperatorsLinked()
 }
 
-// LinkClientPreview connects the isolated preview at startup. Each process
-// must validate its database before it can serve the first preview request.
-func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, flags *openfeature.Client, checkStore func(context.Context) error) error {
+// LinkClientPreview connects the operator's customer view at startup: the customer's
+// portal with the same switches and pages, over a fictional store. Each process must
+// validate that store before it serves the first page of the view.
+func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, checkStore func(context.Context) error) error {
 	if s == nil || s.operatorOnly || s.clientPreview != nil || pool == nil || s.pool == nil ||
-		pool == s.pool || s.broker == nil || flags == nil || checkStore == nil || !s.OperatorsLinked() {
+		pool == s.pool || s.broker == nil || s.flags == nil || checkStore == nil || !s.OperatorsLinked() {
 		return ErrDenied
 	}
 	if pool.Config().ConnConfig.Database == s.pool.Config().ConnConfig.Database {
 		return ErrDenied
 	}
-	preview := New(pool, s.broker, flags)
+	preview := New(pool, s.broker, s.flags)
 	preview.operatorOnly = true
 	preview.previewAuthority = s
 	preview.operators = s.operators
 	preview.site = s.site
+	preview.endSession, preview.endSessionClient = s.endSession, s.endSessionClient
 	preview.previewStoreCheck = checkStore
-	preview.orderTerms.Store(s.orderTerms.Load())
 	s.clientPreview = preview
 	s.EnableClientPreviewSessions()
 	return nil
@@ -119,7 +119,7 @@ func (b *browser) lockUnifiedPreview(ctx context.Context) (context.Context, func
 		release()
 		return ctx, func() {}, ErrDenied
 	}
-	grant := &previewAuthority{portal: b.foundation, operator: operator, session: snapshot}
+	grant := &previewAuthority{portal: b.foundation, operator: operator, session: snapshot, tx: tx}
 	return context.WithValue(ctx, previewAuthorityKey{}, grant), release, nil
 }
 
@@ -153,7 +153,7 @@ func samePreviewSnapshot(a, b durableResponseSnapshot) bool {
 	return a.original == b.original && a.key == b.key && bytes.Equal(a.data, b.data)
 }
 
-func (b *browser) withUnifiedPreview(ordinary *http.ServeMux, secured http.Handler) (http.Handler, error) {
+func (b *browser) withCustomerView(ordinary *routeTable, secured http.Handler) (http.Handler, error) {
 	demoHandler := b.withCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b.finishPreviewTransition(w, r, "", errTriageStorage)
 	}))
@@ -168,12 +168,10 @@ func (b *browser) withUnifiedPreview(ordinary *http.ServeMux, secured http.Handl
 		b.finishPreviewTransition(w, r, "", ErrDenied)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, pattern := ordinary.Handler(r)
+		audience := ordinary.audience(r)
 		// Switching back and logout mutate only the real session. Neither
 		// needs the preview store or holds its preview request locks.
-		if !b.sessions.Exists(r.Context(), previewSessionKey) ||
-			pattern == "POST /portal/preview/leave" || pattern == "POST /portal/logout" ||
-			strings.HasPrefix(pattern, "GET /portal/assets/") {
+		if !b.sessions.Exists(r.Context(), previewSessionKey) || audience == sharedAudience {
 			if !b.foundation.browserRouteAvailable(r) {
 				http.NotFound(w, r)
 				return
@@ -181,11 +179,16 @@ func (b *browser) withUnifiedPreview(ordinary *http.ServeMux, secured http.Handl
 			secured.ServeHTTP(w, r)
 			return
 		}
-		if !unifiedPreviewRouteAllowed(pattern) {
+		switch audience {
+		case operatorAudience:
 			forbidden.ServeHTTP(w, r)
-			return
+		case entryAudience:
+			// A customer who is signed in already comes to the start page, too.
+			http.Redirect(w, r, "/portal/?lang="+language(r), http.StatusSeeOther)
+		default:
+			// A customer's route, or an address that is nobody's: the view answers both.
+			demoHandler.ServeHTTP(w, r)
 		}
-		demoHandler.ServeHTTP(w, r)
 	}), nil
 }
 
@@ -213,20 +216,6 @@ func (b *browser) unifiedPreviewHandler() (http.Handler, error) {
 		}
 		demoRoutes.ServeHTTP(w, r.WithContext(ctx))
 	})), nil
-}
-
-// The client templates share ordinary routes, so preview routing must refuse
-// real customer, operator and billing operations before their handlers run.
-func unifiedPreviewRouteAllowed(pattern string) bool {
-	switch pattern {
-	case "GET /portal/{$}", "GET /portal/contact", "POST /portal/contact",
-		"GET /portal/requests", "GET /portal/requests/new", "GET /portal/requests/{id}", "POST /portal/requests",
-		"POST /portal/requests/{id}/proposal-review", "POST /portal/requests/{id}/proposal-acceptance",
-		"POST /portal/requests/{id}/preview-orders":
-		return true
-	default:
-		return false
-	}
 }
 
 func (p Principal) isClientPreview() bool { return p.preview != (previewOperator{}) }
@@ -339,7 +328,7 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 		return "", err
 	}
 	if s.previewAuthority != nil {
-		if err = seedPreviewFixtures(ctx, tx); err != nil {
+		if err = seedPreviewFixtures(ctx, tx, previewWorkspace); err != nil {
 			return "", err
 		}
 	}
@@ -479,11 +468,15 @@ func (b *browser) leaveClientPreview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (b *browser) finishPreviewTransition(w http.ResponseWriter, r *http.Request, path string, err error) {
+	refused, unavailable := "error", "unavailable"
+	if b.principal(r.Context()).isClientPreview() {
+		refused, unavailable = "preview-refused", "preview-unavailable"
+	}
 	switch {
 	case errors.Is(err, ErrDenied):
-		b.render(w, r, http.StatusForbidden, "error", "", nosurf.Token(r))
+		b.render(w, r, http.StatusForbidden, refused, "", nosurf.Token(r))
 	case err != nil:
-		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", nosurf.Token(r))
+		b.render(w, r, http.StatusServiceUnavailable, unavailable, "", nosurf.Token(r))
 	default:
 		http.Redirect(w, r, path+"?lang="+language(r), http.StatusSeeOther)
 	}

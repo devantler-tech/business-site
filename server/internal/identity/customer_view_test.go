@@ -1,0 +1,569 @@
+package identity
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
+)
+
+// onInProduction are the switches that are on for customers today.
+var onInProduction = []string{"portal-identity", "portal-support", "portal-requests", "portal-triage", "portal-proposals",
+	"portal-proposal-sharing", "portal-proposal-acceptance", "portal-request-cancellation"}
+
+// TestOperatorCustomerViewIsTheCustomersPortal shows every customer page to a customer
+// and in the operator's customer view, with the same data, and compares them. The pages
+// and the switches come from the code, so a new one is compared without a change here. A
+// new action needs a step in the walk, which both must get through.
+func TestOperatorCustomerViewIsTheCustomersPortal(t *testing.T) {
+	withLaunch(t, 50)
+	v := newCustomerViews(t)
+	v.begin()
+	v.launchEnds()
+	v.finish()
+	v.compareUnderEverySwitch(v.everyKind())
+	v.verifyContact()
+	for pattern := range v.todo {
+		t.Errorf("%s: the walk never got through it in both views", pattern)
+	}
+}
+
+// customerViews holds a customer's browser and an operator's in the customer view.
+type customerViews struct {
+	t        *testing.T
+	b        *browserFixture
+	demo     *pgxpool.Pool
+	customer http.CookieJar
+	operator http.CookieJar
+	flags    []string
+	gets     []string
+	posts    []string
+	todo     map[string]bool // the customer's actions that were not completed yet
+	requests map[string]string
+	asked    *askedProvider
+	page     [2]string // the last page of each, as it was served
+	target   [2]string // where that page led each
+	shared   map[string]bool
+	seen     [2]map[string]string
+}
+
+func newCustomerViews(t *testing.T) *customerViews {
+	t.Helper()
+	b := newBrowserFixture(t)
+	demo, _ := unifiedPreviewFixture(t, b.pool)
+	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
+		t.Fatal(err)
+	}
+	cardBillingFixture(t, b)
+	if err := b.svc.LinkClientPreview(demo, func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	// Both are linked after the view, like in the portal's own start.
+	confirmationFixture(t, b)
+	b.atRoot()
+	v := &customerViews{t: t, b: b, demo: demo, flags: codeFlags(t), todo: map[string]bool{}, requests: map[string]string{},
+		shared: map[string]bool{proposalRequestID: true}, seen: [2]map[string]string{{}, {}}}
+	v.set(v.flags)
+	table, err := (&browser{foundation: b.svc}).routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pattern, audience := range table.audiences {
+		if audience != customerAudience {
+			continue
+		}
+		method, path, _ := strings.Cut(pattern, " ")
+		path = strings.TrimSuffix(rootPath(path), "{$}")
+		if method == http.MethodGet {
+			v.gets = append(v.gets, path)
+		} else {
+			v.posts = append(v.posts, path)
+			v.todo[path] = true
+		}
+	}
+	slices.Sort(v.gets)
+	slices.Sort(v.posts)
+	signIn := func(subject string) http.CookieJar {
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.client.Jar = jar
+		b.as(subject)
+		callback := b.startAt("/sign-in?lang=en")
+		if status, _, _ := b.request(http.MethodGet, callback, nil, ""); status != http.StatusSeeOther {
+			t.Fatalf("sign-in failed: %d", status)
+		}
+		return jar
+	}
+	b.invite(customerSubject, "fixture-customer", "client")
+	v.customer = signIn(customerSubject)
+	v.operator = signIn(sharedOperator)
+	start := url.Values{"csrf_token": {b.csrf("/operator")}, "lang": {"en"}}
+	if status, _, _ := b.request(http.MethodPost, "/preview", start, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the operator could not open the customer view: %d", status)
+	}
+	// The customer gets what the view's own fictional customer was given.
+	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error {
+		return seedPreviewFixtures(t.Context(), tx, "fixture-customer")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, fixture := range previewFixtures {
+		var id string
+		if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_requests WHERE product=$1`, fixture.product).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		v.requests[fixture.product] = id
+		v.shared[id] = true
+	}
+	begin, policy := appointmentHoldFixture(t)
+	for workspace, pool := range map[string]*pgxpool.Pool{"fixture-customer": b.pool, previewWorkspace: demo} {
+		seedAppointmentWorkspaces(t, pool, workspace)
+		addHistoryIntroduction(t, &browserFixture{pool: pool}, policy, workspace, begin, false)
+	}
+	return v
+}
+
+// codeFlags are the switches the code asks about.
+func codeFlags(t *testing.T) []string {
+	t.Helper()
+	asked := regexp.MustCompile(`BooleanValue\(ctx, "(portal-[a-z-]+)"`)
+	var flags []string
+	for name, source := range packageSources(t) {
+		found := asked.FindAllStringSubmatch(source, -1)
+		if len(found) != strings.Count(source, "BooleanValue(") {
+			t.Fatalf("%s asks about a switch in a way this test can't read", name)
+		}
+		for _, match := range found {
+			flags = append(flags, match[1])
+		}
+	}
+	slices.Sort(flags)
+	return slices.Compact(flags)
+}
+
+// packageSources are the package's own files without its tests.
+func packageSources(t *testing.T) map[string]string {
+	t.Helper()
+	names, err := filepath.Glob("*.go")
+	if err != nil || len(names) == 0 {
+		t.Fatal("no sources", err)
+	}
+	sources := map[string]string{}
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources[name] = string(data)
+	}
+	return sources
+}
+
+// set switches these on, except for the ones that are switched off. A switch that is
+// neither isn't there at all. From here on it notes which ones are asked about.
+func (v *customerViews) set(on []string, off ...string) {
+	v.t.Helper()
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, name := range on {
+		flags[name] = memprovider.InMemoryFlag{Key: name, State: memprovider.Enabled, DefaultVariant: "set",
+			Variants: map[string]any{"set": !slices.Contains(off, name)}}
+	}
+	v.asked = &askedProvider{FeatureProvider: memprovider.NewInMemoryProvider(flags), names: map[string]bool{}}
+	if err := v.b.flags.SetProviderAndWait(v.t.Context(), v.asked); err != nil {
+		v.t.Fatal(err)
+	}
+}
+
+// askedProvider remembers the switches that the code asked about.
+type askedProvider struct {
+	openfeature.FeatureProvider
+	mu    sync.Mutex
+	names map[string]bool
+}
+
+func (p *askedProvider) BooleanEvaluation(ctx context.Context, flag string, fallback bool, evaluation openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
+	p.mu.Lock()
+	p.names[flag] = true
+	p.mu.Unlock()
+	return p.FeatureProvider.BooleanEvaluation(ctx, flag, fallback, evaluation)
+}
+
+var (
+	viewFrame   = regexp.MustCompile(`(?s)\n<div class="preview-mode">.*?</div>\n`)
+	viewToken   = regexp.MustCompile(`(name="csrf_token" value=")[^"]+`)
+	viewOutside = regexp.MustCompile(`(class="checkout-link" href=")[^"]+`)
+	viewID      = regexp.MustCompile(`[A-Z2-7]{26}`)
+	viewHash    = regexp.MustCompile(`[0-9a-f]{64}`)
+	viewTime    = regexp.MustCompile(`\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z| \d{2}:\d{2})`)
+	viewNames   = strings.NewReplacer("fixture-customer", "WORKSPACE", previewWorkspace, "WORKSPACE", "Demo workspace", "WORKSPACE", "Arbejdsområde til test", "WORKSPACE")
+)
+
+// same drops what differs between any two customers: tokens, the moment something was
+// recorded and the workspace's name. The frame around the view goes too. An identifier
+// that one of the two was given becomes the number it was first seen as, so it must come
+// back in the same places. One that both have stays as it is.
+func (v *customerViews) same(viewer int, page string) string {
+	page = viewFrame.ReplaceAllString(page, "")
+	page = viewToken.ReplaceAllString(page, "${1}TOKEN")
+	page = viewOutside.ReplaceAllString(page, "${1}OUTSIDE")
+	page = viewID.ReplaceAllStringFunc(page, func(id string) string {
+		if v.shared[id] {
+			return id
+		}
+		if v.seen[viewer][id] == "" {
+			v.seen[viewer][id] = fmt.Sprintf("ID%d", len(v.seen[viewer])+1)
+		}
+		return v.seen[viewer][id]
+	})
+	return viewNames.Replace(viewTime.ReplaceAllString(viewHash.ReplaceAllString(page, "HASH"), "TIME"))
+}
+
+// both sends the request a customer makes as each of the two, with the form that the
+// given function reads from the page it was last served.
+func (v *customerViews) both(method, path string, form func(page string) url.Values) int {
+	v.t.Helper()
+	return v.each(method, [2]string{path, path}, form)
+}
+
+// each lets them go where each of them was led.
+func (v *customerViews) each(method string, paths [2]string, form func(page string) url.Values) int {
+	v.t.Helper()
+	path := paths[0]
+	var status [2]int
+	for i, jar := range []http.CookieJar{v.customer, v.operator} {
+		v.b.client.Jar = jar
+		var fields url.Values
+		if form != nil {
+			fields = form(v.page[i])
+		}
+		var header http.Header
+		status[i], v.page[i], header = v.b.request(method, paths[i], fields, v.b.site.URL)
+		v.target[i] = header.Get("Location")
+		if framed := strings.Contains(v.page[i], `class="preview-mode"`); framed != (i == 1) && strings.Contains(v.page[i], "<header>") {
+			v.t.Errorf("%s %s: the frame that tells the two apart is shown=%t", method, path, framed)
+		}
+	}
+	if status[0] != status[1] || v.same(0, v.target[0]) != v.same(1, v.target[1]) {
+		v.t.Errorf("%s %s answers a customer %d %s, and the customer view %d %s", method, path, status[0], v.target[0], status[1], v.target[1])
+		return 0
+	}
+	if want, got := v.same(0, v.page[0]), v.same(1, v.page[1]); want != got {
+		i := 0
+		for i < min(len(want), len(got)) && want[i] == got[i] {
+			i++
+		}
+		from := max(0, i-120)
+		v.t.Errorf("%s %s shows a customer\n…%s\nand in the customer view\n…%s", method, path, want[from:min(len(want), i+200)], got[from:min(len(got), i+200)])
+		return 0
+	}
+	return status[0]
+}
+
+func (v *customerViews) open(path string) {
+	v.t.Helper()
+	if status := v.both(http.MethodGet, path, nil); status != http.StatusOK {
+		v.t.Fatalf("GET %s: %d", path, status)
+	}
+}
+
+// submit sends the form that the last page has for pattern, and follows to the page it
+// leads to.
+func (v *customerViews) submit(pattern, id string, change func(url.Values)) {
+	v.t.Helper()
+	path := strings.ReplaceAll(pattern, "{id}", id)
+	if !slices.Contains(v.posts, pattern) {
+		v.t.Fatalf("%s is not a customer's action", pattern)
+	}
+	status := v.both(http.MethodPost, path, func(page string) url.Values {
+		form := workNativeForm(v.t, page, strings.TrimPrefix(path, "/")+`(?:\?[^"]*)?`)
+		if change != nil {
+			change(form)
+		}
+		return form
+	})
+	if status != http.StatusOK && status != http.StatusSeeOther {
+		v.t.Fatalf("%s: %d", path, status)
+	}
+	delete(v.todo, pattern)
+	if status == http.StatusSeeOther {
+		if status := v.each(http.MethodGet, v.target, nil); status != http.StatusOK {
+			v.t.Fatalf("%s leads to %s: %d", path, v.target[0], status)
+		}
+	}
+}
+
+// begin and finish do everything a customer can do, as a customer and in the view.
+func (v *customerViews) begin() {
+	v.t.Helper()
+	website, app := v.requests["website"], v.requests["app"]
+	v.open("/?lang=en")
+	v.open("/workspaces?lang=en")
+	// The form that names the workspace is the one difference in what is sent.
+	v.submit("/workspaces/open", "", nil)
+	v.open("/contact?lang=en")
+	v.submit("/contact", "", func(form url.Values) {
+		form.Set("name", "Fictional Client")
+		form.Set("email", "client@example.invalid")
+		form.Set("company", "")
+	})
+	v.open("/contact?lang=da")
+	v.open("/requests/new?lang=en")
+	v.submit("/requests", "", func(form url.Values) {
+		form.Set("product", "other")
+		form.Set("title", "Another request")
+		form.Set("brief", "What a customer writes.")
+	})
+	v.open("/requests?lang=da")
+
+	for _, id := range []string{website, app} {
+		v.open("/requests/" + id + "?lang=en")
+		v.accept(id)
+	}
+}
+
+// launchEnds takes every launch place in the portal. They are gone in the view, too.
+func (v *customerViews) launchEnds() {
+	v.t.Helper()
+	path := "/requests/" + v.requests["website"] + "?lang=en"
+	v.open(path)
+	offered := strings.Contains(v.page[0], "Launch discount")
+	fillLaunchPlaces(v.t, 1, 50)
+	v.open(path)
+	if !offered || strings.Contains(v.page[0], "Launch discount") {
+		v.t.Error("the launch offer did not end when its places were gone")
+	}
+	if _, err := migrationDB(v.t).Exec(v.t.Context(), `DELETE FROM portal_launch_places`); err != nil {
+		v.t.Fatal(err)
+	}
+}
+
+func (v *customerViews) finish() {
+	v.t.Helper()
+	website, app, service := v.requests["website"], v.requests["app"], v.requests["service"]
+
+	// A quote that is ordered by invoice, with hosting and an add-on that end again.
+	v.open("/requests/" + website + "?lang=en")
+	addon := regexp.MustCompile(`name="addon" value="([a-z-]+)"`).FindStringSubmatch(v.page[0])
+	if len(addon) != 2 {
+		v.t.Fatal("the quote offers no add-on")
+	}
+	v.open("/requests/" + website + "?lang=en&addon=" + addon[1])
+	v.submit("/requests/{id}/orders", website, func(form url.Values) { form.Set("collection", "invoice") })
+	v.open("/requests/" + website + "?lang=da")
+	v.open("/requests/" + website + "?lang=en")
+	v.submit("/requests/{id}/addon-end", website, nil)
+	v.submit("/requests/{id}/order-end", website, nil)
+
+	// One that is ordered by card and withdrawn from.
+	v.open("/requests/" + app + "?lang=en")
+	v.submit("/requests/{id}/orders", app, func(form url.Values) {
+		form.Set("collection", "card")
+		form.Del("early_start")
+	})
+	if !strings.Contains(v.page[1], `class="checkout-link" href="`+v.b.site.URL+rootPath(outsidePath)+`?lang=en"`) {
+		v.t.Error("the payment link in the customer view doesn't stay in the view")
+	}
+	v.submit("/requests/{id}/withdrawal", app, nil)
+	v.open("/requests/" + app + "?lang=da")
+
+	// One that is cancelled before it is ordered.
+	cancellation := "/requests/" + service + "/cancellation"
+	v.open(cancellation + "?lang=da")
+	v.open(cancellation + "?lang=en")
+	if status := v.both(http.MethodPost, cancellation, func(page string) url.Values {
+		form := workNativeForm(v.t, page, strings.TrimPrefix(cancellation, "/"))
+		form.Del("confirm")
+		return form
+	}); status != http.StatusBadRequest {
+		v.t.Fatalf("a cancellation without its box: %d", status)
+	}
+	v.submit("/requests/{id}/cancellation", service, nil)
+	v.open("/requests/" + service + "?lang=da")
+	v.open("/requests?lang=en")
+
+	v.open("/appointments?lang=da")
+	v.open("/appointments?lang=en")
+	v.submit("/appointments/cancel", "", nil)
+	v.open("/appointments?lang=en")
+
+	// Nothing that was done in the view reached the portal's own records.
+	var mixed, orders int
+	if err := v.b.pool.QueryRow(v.t.Context(), `SELECT (SELECT count(*) FROM portal_requests WHERE client_id=$1) +
+ (SELECT count(*) FROM portal_memberships WHERE client_id=$1) + (SELECT count(*) FROM portal_orders WHERE client_id=$1) +
+ (SELECT count(*) FROM portal_launch_places WHERE client_id=$1)`, previewWorkspace).Scan(&mixed); err != nil || mixed != 0 {
+		v.t.Errorf("the portal's own store has %d rows of the customer view: %v", mixed, err)
+	}
+	if err := v.demo.QueryRow(v.t.Context(), `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil || orders != 2 {
+		v.t.Errorf("the customer view holds %d orders: %v", orders, err)
+	}
+}
+
+func (v *customerViews) accept(id string) {
+	v.t.Helper()
+	v.submit("/requests/{id}/proposal-review", id, nil)
+	v.submit("/requests/{id}/proposal-acceptance", id, nil)
+}
+
+// verifyContact is the last step: a customer leaves the portal there, and the view
+// leads to its own page instead.
+func (v *customerViews) verifyContact() {
+	v.t.Helper()
+	v.set(v.flags)
+	v.open("/contact?lang=en")
+	for i, jar := range []http.CookieJar{v.customer, v.operator} {
+		v.b.client.Jar = jar
+		status, _, header := v.b.request(http.MethodPost, "/contact/verify", workNativeForm(v.t, v.page[i], "contact/verify"), v.b.site.URL)
+		outside := status == http.StatusSeeOther && header.Get("Location") == rootPath(outsidePath)+"?lang=en"
+		if outside != (i == 1) || status >= http.StatusBadRequest {
+			v.t.Errorf("confirming an address led a customer=%t to %d %s", i == 0, status, header.Get("Location"))
+			return
+		}
+	}
+	status, page, _ := v.b.request(http.MethodGet, rootPath(outsidePath)+"?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(page, "Here the customer leaves the portal") {
+		v.t.Errorf("the page that ends a step outside: %d", status)
+	}
+	delete(v.todo, "/contact/verify")
+}
+
+// everyKind gives both a request of every kind at once: one without a quote, and quotes
+// that are shared, accepted, ordered, withdrawn from and cancelled, the ordered one with
+// a hosting period and an included task.
+func (v *customerViews) everyKind() []string {
+	v.t.Helper()
+	ids := []string{"AAAAAAAAAAAAAAAAAAAAAAAAAA", proposalRequestID, v.requests["website"], v.requests["app"], v.requests["service"]}
+	for client, pool := range map[string]*pgxpool.Pool{"fixture-customer": v.b.pool, previewWorkspace: v.demo} {
+		if err := pgx.BeginFunc(v.t.Context(), pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(v.t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+ VALUES($1,$2,$1,'website','Not quoted yet','Fictional request.')`, proposalRequestID, client); err != nil {
+				return err
+			}
+			return seedPreviewFixtures(v.t.Context(), tx, client)
+		}); err != nil {
+			v.t.Fatal(err)
+		}
+		v.host(pool, v.requests["website"], client)
+	}
+	rows, err := v.demo.Query(v.t.Context(), `SELECT id FROM portal_requests WHERE title LIKE 'Demo %' AND NOT id=ANY($1) ORDER BY product`, ids)
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	fresh, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(fresh) != len(previewFixtures) {
+		v.t.Fatalf("%d new quotes: %v", len(fresh), err)
+	}
+	v.open("/requests/" + v.requests["website"] + "?lang=en")
+	if !strings.Contains(v.page[0], "Fictional hosting") || !strings.Contains(v.page[0], "A fictional fix") {
+		v.t.Error("the customer is not shown their hosting")
+	}
+	for _, id := range fresh {
+		v.shared[id] = true
+	}
+	v.open("/requests/" + fresh[0] + "?lang=en")
+	v.accept(fresh[0])
+	return append(ids, fresh[0], fresh[1])
+}
+
+// host gives an order what only the operator can record: a hosting period and a task.
+func (v *customerViews) host(pool *pgxpool.Pool, request, client string) {
+	v.t.Helper()
+	cfg := pool.Config()
+	cfg.ConnConfig.User = "portal_fixture_owner"
+	owner, err := pgxpool.NewWithConfig(v.t.Context(), cfg)
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	defer owner.Close()
+	if err := pgx.BeginFunc(v.t.Context(), owner, func(tx pgx.Tx) error {
+		// The records' own writers need an operator, which the view has none of.
+		_, err := tx.Exec(v.t.Context(), `SET LOCAL session_replication_role=replica`)
+		if err != nil {
+			return err
+		}
+		for _, record := range []string{
+			`INSERT INTO portal_hosting_period_revisions(request_id,client_id,period_id,revision,acceptance_id,proposal_version,content_hash,starts_at,ends_at,scope,operator_incarnation)
+ SELECT a.request_id,a.client_id,repeat('A',26),1,a.id,1,repeat('a',64),date_trunc('month',now()),date_trunc('month',now())+interval '2 months','Fictional hosting',gen_random_uuid()
+ FROM portal_proposal_acceptances a WHERE a.request_id=$1 AND a.client_id=$2`,
+			`INSERT INTO portal_hosting_period_heads(request_id,client_id,period_id,revision) VALUES($1,$2,repeat('A',26),1)`,
+			`INSERT INTO portal_maintenance_authorizations(request_id,client_id,authorization_id,period_id,revision,kind,task,operator_incarnation)
+ VALUES($1,$2,repeat('B',26),repeat('A',26),1,'bug-fix','A fictional fix',gen_random_uuid())`,
+		} {
+			if _, err := tx.Exec(v.t.Context(), record, request, client); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		v.t.Fatal(err)
+	}
+}
+
+// compareUnderEverySwitch compares every page, and every action without its form, with
+// no switch on, with those that are on in production, with all on, and with each one
+// off alone that the customer's pages and actions ask about.
+func (v *customerViews) compareUnderEverySwitch(ids []string) {
+	v.t.Helper()
+	v.set(v.flags)
+	tokens := [2]string{}
+	for i, jar := range []http.CookieJar{v.customer, v.operator} {
+		v.b.client.Jar = jar
+		tokens[i] = v.b.csrf("/contact")
+	}
+	v.compare("all on", ids, tokens, "en", "da")
+	asked := v.asked.names
+	v.set(onInProduction)
+	v.compare("as in production", ids, tokens, "en", "da")
+	v.set(nil)
+	v.compare("none on", ids, tokens, "en")
+	if len(asked) < 10 || !asked["portal-request-cancellation"] {
+		v.t.Fatalf("the customer's pages asked about %d switches only", len(asked))
+	}
+	for flag := range asked {
+		v.set(v.flags, flag)
+		v.compare(flag+" off", ids, tokens, "en")
+	}
+	v.set(v.flags)
+}
+
+func (v *customerViews) compare(name string, ids []string, tokens [2]string, langs ...string) {
+	v.t.Helper()
+	before := v.t.Failed()
+	for _, lang := range langs {
+		for _, path := range append(slices.Clone(v.gets), "/nowhere") {
+			for _, id := range ids {
+				v.both(http.MethodGet, strings.ReplaceAll(path, "{id}", id)+"?lang="+lang, nil)
+				if !strings.Contains(path, "{id}") {
+					break
+				}
+			}
+		}
+		for _, path := range v.posts {
+			i := -1
+			v.both(http.MethodPost, strings.ReplaceAll(path, "{id}", v.requests["website"]), func(string) url.Values {
+				i++
+				return url.Values{"csrf_token": {tokens[i]}, "lang": {lang}}
+			})
+		}
+	}
+	if v.t.Failed() && !before {
+		v.t.Fatalf("the views differ with the switches: %s", name)
+	}
+}

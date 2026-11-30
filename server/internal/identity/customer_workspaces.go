@@ -74,6 +74,10 @@ const customerWorkspaceChoicesSQL = `WITH visible AS (
 
 func (b *browser) customerWorkspaces(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	if b.foundation.isCustomerView() {
+		b.renderWorkspaces(w, r, []customerWorkspaceChoice{{ID: previewWorkspace, Name: previewWorkspaceName(language(r))}}, ctx.Err)
+		return
+	}
 	account, ok := b.loadCustomerAccount(ctx)
 	if !ok {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
@@ -89,6 +93,16 @@ func (b *browser) customerWorkspaces(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
+	b.renderWorkspaces(w, r, choices, func() error {
+		if !account.current(ctx, b.foundation.pool) {
+			return ErrDenied
+		}
+		return nil
+	})
+}
+
+// renderWorkspaces shows the choices while check still allows them.
+func (b *browser) renderWorkspaces(w http.ResponseWriter, r *http.Request, choices []customerWorkspaceChoice, check func() error) {
 	page := b.data(r, "workspace-picker", "", nosurf.Token(r))
 	page.Workspaces = choices
 	page.Title, page.Intro = "Your workspaces", ""
@@ -99,7 +113,7 @@ func (b *browser) customerWorkspaces(w http.ResponseWriter, r *http.Request) {
 		page.Kind = "no-workspaces"
 	}
 	var result bytes.Buffer
-	if err := b.templates().ExecuteTemplate(&result, "portal.html", page); err != nil || !account.current(ctx, b.foundation.pool) {
+	if err := b.templates().ExecuteTemplate(&result, "portal.html", page); err != nil || check() != nil {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
@@ -108,6 +122,10 @@ func (b *browser) customerWorkspaces(w http.ResponseWriter, r *http.Request) {
 
 func (b *browser) openCustomerWorkspace(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	if b.foundation.isCustomerView() {
+		b.openFictionalWorkspace(w, r)
+		return
+	}
 	account, ok := b.loadCustomerAccount(ctx)
 	if !ok || r.ParseForm() != nil || len(r.PostForm["workspace"]) != 1 || !validCustomerWorkspace(r.PostForm.Get("workspace")) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")

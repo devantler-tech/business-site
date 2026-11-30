@@ -1,22 +1,19 @@
 package identity
 
 import (
-	"encoding/base64"
 	"errors"
-	"html"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func TestPreviewCheckoutSimulatesThePurchaseWithoutCommercialWrites(t *testing.T) {
+func TestPreviewKeepsItsStoreAndItsOperatorsAuthority(t *testing.T) {
 	b := previewOperatorFixture(t)
-	creditFixtureFlags(t, b)
+	confirmationFixture(t, b)
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing"), []any{true, true, true, true, true, true, true})
 	operator := authenticateExistingMember(t, b, sharedOperator)
 	ctx := t.Context()
 	var hasAccess bool
@@ -57,28 +54,11 @@ func TestPreviewCheckoutSimulatesThePurchaseWithoutCommercialWrites(t *testing.T
 	if status != http.StatusOK {
 		t.Fatalf("preview proposal review returned %d", status)
 	}
-	for _, label := range []string{"2995", "99", "100%", "DKK 0"} {
-		if !strings.Contains(review, label) {
-			t.Errorf("preview agreement lacks %q", label)
-		}
-	}
-	key := regexp.MustCompile(`name="context_key" value="([^"]+)"`).FindStringSubmatch(review)
-	csrf := csrfInput.FindStringSubmatch(review)
-	if len(key) != 2 || len(csrf) != 2 {
-		t.Fatal("preview agreement has no confirmation form")
-	}
-	accept := url.Values{"context_key": {key[1]}, "confirm": {"yes"}, "csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}}
+	accept := workNativeForm(t, review, "proposal-acceptance")
 	if status, _, _ := b.request(http.MethodPost, request+"/proposal-acceptance", accept, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("preview agreement confirmation returned %d", status)
 	}
 
-	status, page, _ := b.request(http.MethodGet, request+"?lang=en", nil, "")
-	acceptance := regexp.MustCompile(`name="acceptance" value="([^"]+)"`).FindStringSubmatch(page)
-	if status != http.StatusOK || len(acceptance) != 2 || !strings.Contains(page, "Simulate purchase") {
-		t.Fatalf("preview purchase form is missing: status %d", status)
-	}
-	purchase := url.Values{"acceptance": {acceptance[1]}, "csrf_token": {b.csrf(request)}, "lang": {"en"}}
-	path := request + "/preview-orders"
 	incarnation, err := b.svc.startClientPreview(ctx, operator)
 	if err != nil {
 		t.Fatal(err)
@@ -104,60 +84,22 @@ func TestPreviewCheckoutSimulatesThePurchaseWithoutCommercialWrites(t *testing.T
 			t.Fatal("preview proposal transaction did not hold the owner's membership lock", err)
 		}
 	})
-	sessionKey := base64.RawURLEncoding.EncodeToString(digest(b.cookie().Value))
-	var data []byte
-	var deadline time.Time
-	if err := b.pool.QueryRow(ctx, `SELECT data,expiry FROM portal_sessions WHERE token=$1`, sessionKey).Scan(&data, &deadline); err != nil {
-		t.Fatal("could not load the disposable preview session", err)
+	// Without a store of its own, the preview stands on the portal's and orders nothing.
+	var acceptance string
+	if err := b.pool.QueryRow(ctx, `SELECT id FROM portal_proposal_acceptances`).Scan(&acceptance); err != nil {
+		t.Fatal(err)
 	}
-	session := durableResponseSnapshot{
-		original: contactAuthority{principal: preview, deadline: deadline},
-		key:      sessionKey,
-		data:     data,
+	_, terms := b.svc.termsFor("en")
+	if _, err := b.svc.placeOrder(ctx, preview, proposalRequestID, acceptance, "invoice", false, false, nil, mailContext{Lang: "en", TermsHash: terms}, appointmentOrderSelection{}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a preview on the portal's own store placed an order: %v", err)
 	}
-	expired := session
-	expired.original.deadline = time.Now().Add(-time.Second)
-	if err := b.svc.recordPreviewPurchase(ctx, expired, proposalRequestID, acceptance[1]); !errors.Is(err, ErrDenied) {
-		t.Fatalf("expired browser session completed checkout with a current broker token: %v", err)
-	}
-	if _, err := b.pool.Exec(ctx, `DELETE FROM portal_sessions WHERE token=$1`, sessionKey); err != nil {
-		t.Fatal("could not retire the disposable preview session", err)
-	}
-	if err := b.svc.recordPreviewPurchase(ctx, session, proposalRequestID, acceptance[1]); !errors.Is(err, ErrDenied) {
-		t.Fatalf("retired preview session was accepted at checkout: %v", err)
-	}
-	var recorded bool
-	if err := b.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_preview_receipts)`).Scan(&recorded); err != nil || recorded {
-		t.Fatalf("denied preview checkout left a receipt: %v", err)
-	}
-	if _, err := b.pool.Exec(ctx, `INSERT INTO portal_sessions(token,data,expiry) VALUES($1,$2,$3)`, sessionKey, data, deadline); err != nil {
-		t.Fatal("could not restore the fixture for the authorized checkout controls", err)
-	}
-	forged := url.Values{"acceptance": purchase["acceptance"], "csrf_token": purchase["csrf_token"], "due_minor": {"1"}}
-	if status, _, _ := b.request(http.MethodPost, path, forged, b.site.URL); status != http.StatusBadRequest {
-		t.Errorf("browser-supplied price was not refused: status %d", status)
-	}
-	first, second := concurrentPortalPosts(b, path, purchase, purchase)
-	if first != http.StatusSeeOther || second != http.StatusSeeOther {
-		t.Fatalf("simulated purchase and retry returned %d and %d", first, second)
-	}
-	status, page, _ = b.request(http.MethodGet, request+"?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(page, "Simulated purchase") || !strings.Contains(page, "DKK 0") {
-		t.Fatalf("simulated receipt is missing: status %d", status)
-	}
-	var receipts, commercial int
-	err = b.pool.QueryRow(ctx, `SELECT
- (SELECT count(*) FROM portal_preview_receipts WHERE acceptance_id=$1),
- (SELECT count(*) FROM portal_orders) + (SELECT count(*) FROM portal_order_charges) +
- (SELECT count(*) FROM portal_invoices) + (SELECT count(*) FROM portal_card_checkouts) +
- (SELECT count(*) FROM portal_mail_outbox) + (SELECT count(*) FROM portal_launch_places) +
- (SELECT count(*) FROM portal_work_approvals)`, acceptance[1]).Scan(&receipts, &commercial)
-	if err != nil || receipts != 1 || commercial != 0 {
-		t.Fatalf("simulation persisted %d receipts and produced %d commercial records: %v", receipts, commercial, err)
+	if _, err := b.pool.Exec(ctx, `INSERT INTO portal_preview_receipts(acceptance_id,request_id,client_id,one_time_minor,monthly_minor)
+ VALUES($1,$2,$3,299500,9900)`, acceptance, proposalRequestID, previewWorkspace); err != nil {
+		t.Fatal(err)
 	}
 	revokeFixtureAccess(ctx, t, b, sharedOperator)
-	if status, _, _ := b.request(http.MethodPost, path, purchase, b.site.URL); status != http.StatusForbidden {
-		t.Errorf("a revoked operator's preview could still complete checkout: status %d", status)
+	if status, _, _ := b.request(http.MethodGet, request, nil, ""); status != http.StatusForbidden {
+		t.Errorf("a revoked operator's preview could still read a request: status %d", status)
 	}
 
 	t.Run("service contract upgrade preserves the receipt", func(t *testing.T) {
@@ -191,19 +133,8 @@ func TestPreviewCheckoutSimulatesThePurchaseWithoutCommercialWrites(t *testing.T
  EXISTS (SELECT 1 FROM portal_schema_version WHERE version=33),
  EXISTS (SELECT 1 FROM portal_preview_receipts WHERE acceptance_id=$1 AND request_id=$2
   AND client_id='preview-demo' AND one_time_minor=299500 AND monthly_minor=9900)`,
-			acceptance[1], proposalRequestID).Scan(&upgraded, &retained); err != nil || !upgraded || !retained {
+			acceptance, proposalRequestID).Scan(&upgraded, &retained); err != nil || !upgraded || !retained {
 			t.Fatalf("service contract migration applied=%t, preview receipt retained=%t: %v", upgraded, retained, err)
 		}
 	})
-}
-
-func TestPreviewCheckoutIsAbsentFromTheOrdinaryPortal(t *testing.T) {
-	b := newBrowserFixture(t)
-	b.as(customerSubject)
-	b.finish(b.startInvited(customerSubject, "fixture-customer", "client"))
-	form := url.Values{"csrf_token": {b.csrf("/portal/")}, "acceptance": {secret()}}
-	path := "/portal/requests/" + proposalRequestID + "/preview-orders"
-	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusNotFound {
-		t.Fatalf("ordinary customer obtained a simulated checkout path: status %d", status)
-	}
 }

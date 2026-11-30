@@ -416,6 +416,28 @@ Source checks do not establish deployed acceptance: #305 retains runtime deliver
 [Issue #302](https://github.com/devantler-tech/business-site/issues/302) owns live
 identity acceptance and #21 owns later intake/payment activation.
 
+### The operator's customer view
+
+"Open client preview" shows the operator the customer's portal. It is the same portal:
+the same routes, pages, texts and release gates, over a fictional store with its own
+database and web role. Nothing in it is listed a second time.
+
+- **Routes** are registered with an audience (`routes.go`). The view serves every
+  customer route and no other.
+- **Switches** are the portal's. A capability is on or off in both at once.
+- **What leaves the portal** has a stand-in (`preview_outside.go`): an order is stored
+  in the fictional database and confirmed to nobody, a payment link leads to the view's
+  own page, and no worker, provider, mail or launch place is touched. The launch places
+  that are left are read from the portal.
+- **The frame** above the page is all that tells the view apart.
+
+`TestOperatorCustomerViewIsTheCustomersPortal` shows every customer page and action to a
+customer and in the view and compares them: with all switches on, as in production, with
+none, and with each one off alone. It takes the routes and the switches from the code.
+`TestCustomerViewDiffersOnlyWhereItSaysWhy` finds code that treats the view differently,
+and `TestOperatorCustomerViewHasWhatThePortalHas` a new link that the view lacks. A new
+customer action needs a step in the comparison's walk.
+
 ### Isolated client preview identity profile
 
 `PORTAL_IDENTITY_PROFILE=preview` binds the portal to `dev.devantler.tech`, a

@@ -62,6 +62,10 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   after SDK waits. The separate mandatory `contactintegration` suite exercises the
   retained HTTP journey and authority checkpoints without a Node worker. ADR 0017
   records the rejected private-frontend experiment; public Svelte remains selected.
+- The operator's customer view is the customer's portal over a fictional store, and never
+  differs from it (maintainer, 30 November 2026). Routes, pages and switches have one
+  definition; `server/README.md` says which tests refuse a difference. Never add a list,
+  page or text that the view has to be told about.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.
 - `deploy/` is the Kustomize package for the namespace-bound Platform WebApp contract;
   read `deploy/README.md` before changing it. Shared manifests live in `deploy/base/`, prod-only

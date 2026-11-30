@@ -167,7 +167,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	if err := mailTemplates.ExecuteTemplate(&body, kind+"-"+lang, data); err != nil {
 		return err
 	}
-	if kind == "order-confirmation" && (s.mail.Load() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > 20000) {
+	if kind == "order-confirmation" && (s.sender() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > 20000) {
 		return errOrderConfirmation
 	}
 	var format, acceptance, version, proposalHash, termsHash, bodyHash any
@@ -202,7 +202,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 // twice. It is a no-op without a sender, while another replica sends, or while
 // the portal's identity gate is closed: closing the portal stops delivery.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
-	m := s.mail.Load()
+	m := s.sender()
 	if m == nil {
 		return errors.New("mail is not configured")
 	}

@@ -1,0 +1,127 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/mail"
+	"github.com/devantler-tech/business-site/server/internal/stripe"
+	"github.com/justinas/nosurf"
+)
+
+// The operator's customer view is the customer's portal over a fictional store. It
+// offers what the portal offers, so it has what the portal has. What a customer would
+// meet outside the portal ends here: nothing is sent, charged or started.
+
+const outsidePath = "/portal/preview/outside"
+
+// isCustomerView reports whether s is the store behind the operator's customer view.
+func (s *Foundation) isCustomerView() bool { return s != nil && s.previewAuthority != nil }
+
+// sender is the portal's mail sender, or nil without one.
+func (s *Foundation) sender() *mailer {
+	if !s.isCustomerView() {
+		return s.mail.Load()
+	}
+	if s.previewAuthority.sender() == nil {
+		return nil
+	}
+	return &mailer{outsideMail{}}
+}
+
+// cardBilling is the portal's card path, or nil without one.
+func (s *Foundation) cardBilling() *CardBilling {
+	if !s.isCustomerView() {
+		return s.cards.Load()
+	}
+	if s.previewAuthority.cardBilling() == nil {
+		return nil
+	}
+	return &CardBilling{Stripe: outsideStripe{}, TaxRate: "txr_fictional", Now: time.Now}
+}
+
+// previewContactEmail stands in for the verified address of a customer's account.
+func (s *Foundation) previewContactEmail() string {
+	if !s.isCustomerView() || s.previewAuthority.customers == nil {
+		return ""
+	}
+	return "client@example.com"
+}
+
+func previewWorkspaceName(lang string) string {
+	if lang == "da" {
+		return "Arbejdsområde til test"
+	}
+	return "Demo workspace"
+}
+
+var errOutside = errors.New("the customer view reaches nothing outside the portal")
+
+// outsideMail lets an order be confirmed. No worker reads the fictional outbox.
+type outsideMail struct{}
+
+func (outsideMail) Send(context.Context, mail.Message) error { return errOutside }
+
+// outsideStripe answers the card path from inside the view. A Checkout leads to the
+// view's own page instead of to Stripe.
+type outsideStripe struct{}
+
+func (outsideStripe) CreateCheckout(_ context.Context, _ string, checkout stripe.Checkout) (stripe.Session, error) {
+	back, err := url.Parse(checkout.SuccessURL)
+	if err != nil {
+		return stripe.Session{}, errOutside
+	}
+	root, _, found := strings.Cut(back.Path, "/requests/")
+	if !found {
+		return stripe.Session{}, errOutside
+	}
+	back.Path = root + strings.TrimPrefix(outsidePath, internalRoot)
+	return stripe.Session{ID: "cs_fictional_" + secret(), URL: back.String(), ExpiresAt: time.Now().Add(24 * time.Hour).Unix()}, nil
+}
+
+func (outsideStripe) PaymentReferences(context.Context, string) ([]string, error) { return nil, nil }
+
+func (outsideStripe) CancelSubscriptionAt(_ context.Context, _ string, at time.Time) (time.Time, error) {
+	return at, nil
+}
+
+func (outsideStripe) CancelSubscriptionNow(context.Context, string) (time.Time, error) {
+	return time.Now(), nil
+}
+
+func (outsideStripe) GetInvoice(context.Context, string) (stripe.Invoice, error) {
+	return stripe.Invoice{}, errOutside
+}
+
+func (outsideStripe) GetTaxRate(context.Context, string) (stripe.TaxRate, error) {
+	return stripe.TaxRate{Active: true, Inclusive: true, Percentage: 25}, nil
+}
+
+func (outsideStripe) RemoveSubscriptionAddon(context.Context, string, string) error { return nil }
+
+// leadOutside ends a step that a customer takes outside the portal.
+func (b *browser) leadOutside(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, outsidePath+"?lang="+language(r), http.StatusSeeOther)
+}
+
+// outside says where a customer would be now. The page holds nothing of anyone's.
+func (b *browser) outside(w http.ResponseWriter, r *http.Request) {
+	b.render(w, r, http.StatusOK, "preview-outside", "", nosurf.Token(r))
+}
+
+// openFictionalWorkspace opens the view's one workspace, which is open already.
+func (b *browser) openFictionalWorkspace(w http.ResponseWriter, r *http.Request) {
+	if _, ok := b.contactClient(w, r); !ok {
+		return
+	}
+	if r.ParseForm() != nil || len(r.PostForm["workspace"]) != 1 || r.PostForm.Get("workspace") != previewWorkspace {
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	b.csrf.RegenerateToken(w, r)
+	http.Redirect(w, r, "/portal/?lang="+language(r), http.StatusSeeOther)
+}
