@@ -14,10 +14,25 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // bothWaiting is true once two calls wait for the same request.
 const bothWaiting = `SELECT count(*)=2 FROM pg_locks WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid=1869820518 AND objid=hashtext($1)::oid AND objsubid=2 AND NOT granted`
+
+// inOrder lets two calls wait for the same request, the first one first, and then lets
+// both go on.
+func inOrder(ctx context.Context, t *testing.T, owner *pgxpool.Pool, first, second func()) {
+	t.Helper()
+	lock := blockFixtureProposalWrite(ctx, t, owner)
+	go first()
+	waitForFixtureProposalWrite(ctx, t, owner, proposalRequestID)
+	go second()
+	waitForFixtureDatabaseLock(ctx, t, owner, bothWaiting, proposalRequestID)
+	if err := lock.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
 
 const cancellationPath = "/portal/requests/" + proposalRequestID + "/cancellation"
 
@@ -554,19 +569,12 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 				case "close":
 					act = func() error { return b.svc.closeRequest(ctx, operator, proposalRequestID) }
 				}
-				lock := blockFixtureProposalWrite(ctx, t, owner)
 				cancelled, rivalled := make(chan error, 1), make(chan error, 1)
 				calls := []func(){func() { cancelled <- b.svc.cancelRequest(ctx, p, proposalRequestID, "en", c.Key, nil) }, func() { rivalled <- act() }}
 				if !first {
 					calls[0], calls[1] = calls[1], calls[0]
 				}
-				go calls[0]()
-				waitForFixtureProposalWrite(ctx, t, owner, proposalRequestID)
-				go calls[1]()
-				waitForFixtureDatabaseLock(ctx, t, owner, bothWaiting, proposalRequestID)
-				if err := lock.Commit(ctx); err != nil {
-					t.Fatal(err)
-				}
+				inOrder(ctx, t, owner, calls[0], calls[1])
 				gotCancelled, gotRival := <-cancelled, <-rivalled
 				var byCustomer, other int
 				if err := owner.QueryRow(ctx, `SELECT (SELECT count(*) FROM portal_request_closures WHERE client_subject IS NOT NULL),
@@ -637,14 +645,7 @@ func TestRequestCancellationIsRecordedOnce(t *testing.T) {
 		}
 		calls = append(calls, func() { results <- b.svc.cancelRequest(ctx, p, proposalRequestID, "en", c.Key, nil) })
 	}
-	lock := blockFixtureProposalWrite(ctx, t, owner)
-	go calls[0]()
-	waitForFixtureProposalWrite(ctx, t, owner, proposalRequestID)
-	go calls[1]()
-	waitForFixtureDatabaseLock(ctx, t, owner, bothWaiting, proposalRequestID)
-	if err := lock.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
+	inOrder(ctx, t, owner, calls[0], calls[1])
 	for range 2 {
 		if err := <-results; err != nil {
 			t.Fatal("one of two cancellations was refused", err)

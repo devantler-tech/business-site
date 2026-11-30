@@ -255,6 +255,7 @@ var workLeaseFunctions = []string{
 	"public.portal_validate_work_lease_window()",
 	"public.portal_guard_work_lease_release()",
 	"public.portal_work_item_open(text,text,text,text)",
+	"public.portal_work_item_unfinished(text,text,text,text)",
 	"public.portal_work_repository(text,text)",
 	"public.portal_work_latest_event(text,text,text)",
 	"public.portal_work_turn_end(text,text,timestamptz)",
