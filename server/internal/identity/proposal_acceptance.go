@@ -108,9 +108,17 @@ func (s *Foundation) beginClientProposalWrite(ctx context.Context, p Principal, 
 	return tx, client, nil
 }
 
-// currentProposalReview returns no unshared contents or draft number on conflict.
+// currentProposalReview returns no unshared contents or draft number on conflict. A
+// cancelled request has no current quote, so it can be neither accepted nor ordered.
 func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (proposalReview, error) {
 	var review proposalReview
+	cancelled, err := requestCancelled(ctx, tx, id, client)
+	if err != nil {
+		return proposalReview{}, err
+	}
+	if cancelled {
+		return proposalReview{}, errProposalConflict
+	}
 	var latest, selected int
 	var action string
 	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT max(version) FROM portal_proposals WHERE request_id=$1 AND client_id=$2),0),COALESCE((SELECT event FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),0),COALESCE((SELECT proposal_version FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),0),COALESCE((SELECT action FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),'')`, id, client).Scan(&latest, &review.Event, &selected, &action); err != nil {
@@ -356,6 +364,10 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
+	if rows[0].Cancelled() != nil {
+		b.acceptanceError(w, r, 409)
+		return
+	}
 	page := b.requestPage(r, "review", rows[0], nil, "")
 	page.AcceptanceEnabled = true
 	page.Review, page.SharedProposal = &review, &review.Proposal
@@ -369,14 +381,9 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 
 // confirmProposal records an explicit server-bound decision, not a payment or order.
 func (b *browser) confirmProposal(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "client")
+	ctx, cancel, p, check, ok := b.beginDecision(w, r, b.foundation.acceptanceReady)
 	defer cancel()
 	if !ok {
-		b.triageError(w, r, ErrDenied)
-		return
-	}
-	if !b.foundation.acceptanceReady(ctx) {
-		http.NotFound(w, r)
 		return
 	}
 	key, valid := parseAcceptanceForm(r, true)
@@ -388,11 +395,28 @@ func (b *browser) confirmProposal(w http.ResponseWriter, r *http.Request) {
 	b.acceptanceResult(w, r, err)
 }
 
-// acceptanceResult keeps conflict, missing-record and storage failures distinct.
+// beginDecision admits a customer's own decision on a request, with the session it was
+// sent with. It has answered when it is refused.
+func (b *browser) beginDecision(w http.ResponseWriter, r *http.Request, ready func(context.Context) bool) (context.Context, context.CancelFunc, Principal, workResponseCheck, bool) {
+	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "client")
+	if !ok {
+		b.triageError(w, r, ErrDenied)
+	} else if ok = ready(ctx); !ok {
+		http.NotFound(w, r)
+	}
+	return ctx, cancel, p, check, ok
+}
+
+// acceptanceResult leads back to the request, which shows what is recorded.
 func (b *browser) acceptanceResult(w http.ResponseWriter, r *http.Request, err error) {
+	b.decisionResult(w, r, err, func() { b.acceptanceError(w, r, 409) })
+}
+
+// decisionResult keeps conflict, missing-record and storage failures distinct.
+func (b *browser) decisionResult(w http.ResponseWriter, r *http.Request, err error, conflict func()) {
 	switch {
 	case errors.Is(err, errProposalConflict):
-		b.acceptanceError(w, r, 409)
+		conflict()
 	case errors.Is(err, pgx.ErrNoRows):
 		http.NotFound(w, r)
 	case err != nil:

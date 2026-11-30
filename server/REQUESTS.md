@@ -111,3 +111,21 @@ bounded tied pagination, malformed cursors and actual denied database reads.
 All accounts/briefs are fictional.
 The `portalvisual` fixture additionally turns on all three gates for synthetic browser
 checks; it is never real broker, customer, payment or production ingress proof.
+
+## Cancelling a request
+
+With `portal-request-cancellation` on, the customer can cancel their own request until
+it is ordered, also after a quote was shared or accepted
+(`GET` and `POST /portal/requests/{id}/cancellation`, migration v60). The page first
+says what it means for that request. It is recorded only from an unticked box and a
+separate button, with the customer and the exact text they agreed to. The form carries
+the fingerprint of that text, so if a quote was shared, withdrawn or accepted meanwhile,
+nothing is recorded and the page is shown again. A repeat changes nothing.
+
+A cancellation is a closure in `portal_request_closures`, written under the same request
+lock as a quote, an acceptance, an order and the operator's own closure. Of two that race,
+the first one stands and the other one is refused. A cancelled request has no current
+quote, whatever the setting says later: it can't be quoted, accepted or ordered again. It
+leaves the customer's list and stays readable under cancelled requests, the operator sees
+who cancelled it, and it no longer counts as the one request in progress. Retention is
+unchanged. An ordered request is withdrawn from or ended instead ([BILLING.md](BILLING.md)).

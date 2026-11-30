@@ -51,6 +51,19 @@
   padding-left: 1rem;
 }
 
+.cancellation-notice {
+  margin-block: 1.25rem;
+  padding-inline-start: 2rem;
+  border-inline-start: 3px solid light-dark(#a62621, #ffb4aa);
+  display: grid;
+  gap: 0.6rem;
+  line-height: 1.6;
+}
+
+.cancellation-confirm input {
+  margin-inline-end: 0.5rem;
+}
+
 .preview-mode {
   display: flex;
   flex-wrap: wrap;
@@ -809,10 +822,12 @@ main:has(> .client-home) {
   margin-block-start: 0.9rem;
 }
 
+.danger-link,
 .operator-danger-link {
   color: light-dark(#a62621, #ffb4aa);
 }
 
+.danger-button,
 .operator-danger-button {
   border-color: light-dark(#a62621, #ffb4aa);
   background: light-dark(#a62621, #ffb4aa);

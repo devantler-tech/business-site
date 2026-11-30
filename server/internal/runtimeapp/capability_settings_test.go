@@ -15,7 +15,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 	settings["PORTAL_IDENTITY_PROFILE"] = "production"
 	settings["PORTAL_IDENTITY_FLAG"] = "{\"defaultVariant\":\"on\",\"variants\":[{\"name\":\"on\",\"value\":true}]}"
 	productionSettings := []string{
-		"PORTAL_CONTACT_VERIFICATION_FLAG", "PORTAL_REQUESTS_FLAG", "PORTAL_TRIAGE_FLAG", "PORTAL_SUPPORT_FLAG",
+		"PORTAL_CONTACT_VERIFICATION_FLAG", "PORTAL_REQUESTS_FLAG", "PORTAL_TRIAGE_FLAG", "PORTAL_SUPPORT_FLAG", "PORTAL_REQUEST_CANCELLATION_FLAG",
 		"PORTAL_PROPOSALS_FLAG", "PORTAL_PROPOSAL_SHARING_FLAG", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
 		"PORTAL_INVOICE_BILLING_FLAG", "PORTAL_CARD_BILLING_FLAG",
 		"PORTAL_WORK_APPROVALS_FLAG", "PORTAL_WORK_ELIGIBILITY_FLAG", "PORTAL_HOSTING_PERIODS_FLAG", "PORTAL_INCLUDED_TASKS_FLAG",
@@ -41,7 +41,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 		"portal-contact-verification", "portal-requests", "portal-triage", "portal-support", "portal-proposals",
 		"portal-proposal-sharing", "portal-proposal-acceptance", "portal-invoice-billing", "portal-card-billing",
 		"portal-work-approvals", "portal-work-eligibility", "portal-hosting-periods", "portal-included-tasks",
-		"portal-work-queue", "portal-pace-work", "portal-pace-unattended",
+		"portal-work-queue", "portal-pace-work", "portal-pace-unattended", "portal-request-cancellation",
 	} {
 		result := provider.BooleanEvaluation(t.Context(), capability, false, openfeature.FlattenedContext{})
 		if !result.Value || result.ResolutionDetail().ErrorCode != "" {

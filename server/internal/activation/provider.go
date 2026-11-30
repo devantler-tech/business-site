@@ -26,6 +26,7 @@ var productionFlags = map[string]string{
 	"portal-proposals":            "PORTAL_PROPOSALS_FLAG",
 	"portal-proposal-sharing":     "PORTAL_PROPOSAL_SHARING_FLAG",
 	"portal-proposal-acceptance":  "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
+	"portal-request-cancellation": "PORTAL_REQUEST_CANCELLATION_FLAG",
 	"portal-invoice-billing":      "PORTAL_INVOICE_BILLING_FLAG",
 	"portal-card-billing":         "PORTAL_CARD_BILLING_FLAG",
 	"portal-work-approvals":       "PORTAL_WORK_APPROVALS_FLAG",
