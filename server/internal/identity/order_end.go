@@ -208,7 +208,7 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 	// The renewal is on Stripe's clock, 00:00 UTC, an hour or two after
 	// Copenhagen's month begins. An end whose last month has just ended in
 	// Copenhagen still ends at that renewal, which then charges nothing.
-	cfg := s.cards.Load()
+	cfg := s.cardBilling()
 	at := last.AddDate(0, 1, 0)
 	var confirmed time.Time
 	if at.After(cfg.Now()) {

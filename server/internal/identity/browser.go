@@ -125,13 +125,13 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		w.Header().Del("Location")
 		b.render(w, r, 503, "unavailable", "", "")
 	}
-	mux, err := b.routes()
+	table, err := b.routes()
 	if err != nil {
 		return nil, err
 	}
-	routes := b.withCSRF(mux)
+	routes := b.withCSRF(table)
 	if s.previewSessions {
-		routes, err = b.withUnifiedPreview(mux, routes)
+		routes, err = b.withCustomerView(table, routes)
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +182,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				http.NotFound(w, r)
 				return
 			}
-			mux.ServeHTTP(w, r)
+			table.ServeHTTP(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -311,87 +311,90 @@ func (w rootRedirects) WriteHeader(status int) {
 
 func (w rootRedirects) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// routes is the single method-aware registration used by the secured Browser
-// and the rendered-link contract. Registration is not authentication evidence.
-func (b *browser) routes() (*http.ServeMux, error) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /portal/sign-in", b.signIn)
-	mux.HandleFunc("POST /portal/sign-in/retry", b.retrySignIn)
-	mux.HandleFunc("GET /portal/operator/sign-in", b.operatorSignIn)
-	mux.HandleFunc("GET /portal/signed-out", b.signedOut)
-	mux.HandleFunc("GET /portal/callback", b.callback)
-	mux.HandleFunc("GET /portal/{$}", b.home)
-	mux.HandleFunc("GET /portal/workspaces", b.customerWorkspaces)
-	mux.HandleFunc("POST /portal/workspaces/open", b.openCustomerWorkspace)
-	mux.HandleFunc("GET /portal/appointments", b.appointmentHistory)
-	mux.HandleFunc("POST "+introductionCancellationPath, b.cancelAppointmentIntroduction)
-	mux.HandleFunc("GET /portal/operator", b.operator)
-	mux.HandleFunc("GET /portal/operator/audit", b.operatorAuditPage)
-	mux.HandleFunc("GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
-	mux.HandleFunc("GET /portal/operator/customers", b.operatorCustomersPage)
-	mux.HandleFunc("GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
-	mux.HandleFunc("POST /portal/operator/customers/cleanup", b.operatorAPI(operatorRoute{
+// routes is the single method-aware registration used by the secured Browser, the
+// operator's customer view and the rendered-link contract. Registration is not
+// authentication evidence.
+func (b *browser) routes() (*routeTable, error) {
+	routes := newRouteTable(b.foundation.isCustomerView())
+	routes.handle(entryAudience, "GET /portal/sign-in", b.signIn)
+	routes.handle(entryAudience, "POST /portal/sign-in/retry", b.retrySignIn)
+	routes.handle(entryAudience, "GET /portal/operator/sign-in", b.operatorSignIn)
+	routes.handle(entryAudience, "GET /portal/signed-out", b.signedOut)
+	routes.handle(entryAudience, "GET /portal/callback", b.callback)
+	routes.handle(customerAudience, "GET /portal/{$}", b.home)
+	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
+	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
+	routes.handle(customerAudience, "GET /portal/appointments", b.appointmentHistory)
+	routes.handle(customerAudience, "POST "+introductionCancellationPath, b.cancelAppointmentIntroduction)
+	routes.handle(operatorAudience, "GET /portal/operator", b.operator)
+	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
+	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
+	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
+	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
+	routes.handle(operatorAudience, "POST /portal/operator/customers/cleanup", b.operatorAPI(operatorRoute{
 		method: "POST", action: "invitations.cleanup", run: (*browser).cleanupCustomerInvitations,
 	}))
-	mux.HandleFunc("POST /portal/operator/customers/purge", b.operatorAPI(operatorRoute{
+	routes.handle(operatorAudience, "POST /portal/operator/customers/purge", b.operatorAPI(operatorRoute{
 		method: "POST", action: "workspaces.purge", run: (*browser).purgeClosedWorkspace,
 	}))
-	mux.HandleFunc("POST /portal/operator/support", b.operatorSupportPage)
-	mux.HandleFunc("GET /portal/operator/invitations/new", b.operatorInvitationPage)
+	routes.handle(operatorAudience, "POST /portal/operator/support", b.operatorSupportPage)
+	routes.handle(operatorAudience, "GET /portal/operator/invitations/new", b.operatorInvitationPage)
 	if b.foundation.previewAvailable() {
-		mux.HandleFunc("POST /portal/preview", b.enterClientPreview)
-		mux.HandleFunc("POST /portal/requests/{id}/preview-orders", b.submitPreviewPurchase)
+		routes.handle(operatorAudience, "POST /portal/preview", b.enterClientPreview)
+	}
+	if b.foundation.isCustomerView() {
+		routes.handle(customerAudience, "GET "+outsidePath, b.outside)
 	}
 	if b.foundation.canLeaveClientPreview() {
-		mux.HandleFunc("POST /portal/preview/leave", b.leaveClientPreview)
+		routes.handle(sharedAudience, "POST /portal/preview/leave", b.leaveClientPreview)
 	}
 	for _, route := range operatorRoutes {
-		mux.HandleFunc(route.method+" "+operatorAPIRoot+route.path, b.operatorAPI(route))
+		routes.handle(operatorAudience, route.method+" "+operatorAPIRoot+route.path, b.operatorAPI(route))
 	}
-	mux.HandleFunc("GET /portal/operator/requests", b.triageList)
-	mux.HandleFunc("GET /portal/operator/requests/{id}", b.triageDetail)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/hosting-period-revisions", b.submitHostingRevision)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/proposals", b.submitProposal)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/proposal-visibility", b.submitVisibility)
-	mux.HandleFunc("GET /portal/operator/requests/{id}/included-tasks", b.showIncludedTasks)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/included-tasks", b.submitIncludedTask)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/included-task-revocations", b.submitIncludedTaskRevocation)
-	mux.HandleFunc("GET /portal/operator/requests/{id}/work-review", b.showWorkReview)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/work-approvals", b.approveWork)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/work-revocations", b.revokeWork)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/order-end", b.endOrder)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/order-completion", b.completeOrder)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/finished", b.finishRequest)
-	mux.HandleFunc("POST /portal/requests/{id}/addon-end", b.endAddon)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/withdrawal-settlement", b.settleWithdrawal)
-	mux.HandleFunc("GET /portal/contact", b.contact)
-	mux.HandleFunc("POST /portal/contact", b.updateContact)
-	mux.HandleFunc("POST /portal/contact/verify", b.beginContactVerification)
-	mux.HandleFunc("GET /portal/requests", b.requests)
-	mux.HandleFunc("GET /portal/requests/new", b.newRequest)
-	mux.HandleFunc("GET /portal/requests/{id}", b.requestReceipt)
-	mux.HandleFunc("GET /portal/requests/{id}/cancellation", b.cancellation)
-	mux.HandleFunc("POST /portal/requests/{id}/cancellation", b.cancellation)
-	mux.HandleFunc("POST /portal/requests/{id}/proposal-review", b.reviewProposal)
-	mux.HandleFunc("POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
-	mux.HandleFunc("POST /portal/requests/{id}/orders", b.submitOrder)
-	mux.HandleFunc("POST /portal/requests/{id}/order-end", b.clientOrderAction(b.foundation.clientEndMonthlyBilling))
-	mux.HandleFunc("POST /portal/requests/{id}/withdrawal", b.clientOrderAction(b.foundation.withdrawOrder))
-	mux.HandleFunc("POST /portal/requests", b.submitRequest)
-	mux.HandleFunc("POST /portal/logout", b.logout)
+	routes.handle(operatorAudience, "GET /portal/operator/requests", b.triageList)
+	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}", b.triageDetail)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-period-revisions", b.submitHostingRevision)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/proposals", b.submitProposal)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/proposal-visibility", b.submitVisibility)
+	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}/included-tasks", b.showIncludedTasks)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/included-tasks", b.submitIncludedTask)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/included-task-revocations", b.submitIncludedTaskRevocation)
+	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}/work-review", b.showWorkReview)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/work-approvals", b.approveWork)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/work-revocations", b.revokeWork)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-end", b.endOrder)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-completion", b.completeOrder)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/finished", b.finishRequest)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/addon-end", b.endAddon)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/withdrawal-settlement", b.settleWithdrawal)
+	routes.handle(customerAudience, "GET /portal/contact", b.contact)
+	routes.handle(customerAudience, "POST /portal/contact", b.updateContact)
+	routes.handle(customerAudience, "POST /portal/contact/verify", b.beginContactVerification)
+	routes.handle(customerAudience, "GET /portal/requests", b.requests)
+	routes.handle(customerAudience, "GET /portal/requests/new", b.newRequest)
+	routes.handle(customerAudience, "GET /portal/requests/{id}", b.requestReceipt)
+	routes.handle(customerAudience, "GET /portal/requests/{id}/cancellation", b.cancellation)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/cancellation", b.cancellation)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-review", b.reviewProposal)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/order-end", b.clientOrderAction(b.foundation.clientEndMonthlyBilling))
+	routes.handle(customerAudience, "POST /portal/requests/{id}/withdrawal", b.clientOrderAction(b.foundation.withdrawOrder))
+	routes.handle(customerAudience, "POST /portal/requests", b.submitRequest)
+	routes.handle(sharedAudience, "POST /portal/logout", b.logout)
 	for name, contentType := range presentationAssets {
 		data, err := browserFiles.ReadFile("web/" + name)
 		if err != nil {
 			return nil, ErrDenied
 		}
-		mux.HandleFunc("GET /portal/assets/"+name, func(w http.ResponseWriter, _ *http.Request) {
+		routes.handle(sharedAudience, "GET /portal/assets/"+name, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", contentType)
 			_, _ = w.Write(data)
 		})
 	}
-	return mux, nil
+	return routes, nil
 }
 
 // language selects presentation only; neither query nor form data grants access.
@@ -730,8 +733,10 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := b.data(r, "home", client, nosurf.Token(r))
-	page.WorkspacePicker = b.signedInCustomer(ctx) && !p.isClientPreview()
-	if !p.isClientPreview() {
+	page.WorkspacePicker = b.signedInCustomer(ctx)
+	if p.isClientPreview() {
+		page.WorkspacePicker, page.Client = b.foundation.isCustomerView(), previewWorkspaceName(page.Lang)
+	} else {
 		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
 		if err != nil {
 			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
@@ -859,9 +864,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	// Recovery links must not GET a POST-only route or replay an OIDC callback.
 	if kind == "error" || kind == "unavailable" || path == "/portal/logout" || path == "/portal/callback" {
 		path = "/portal/sign-in"
-		if d.ClientPreview {
-			path = "/portal/"
-		}
+	}
+	if kind == "preview-refused" || kind == "preview-unavailable" {
+		path = "/portal/"
 	}
 	if path == "/portal/contact/verify" {
 		path = "/portal/contact"
@@ -905,20 +910,6 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Dark = "Mørk"
 		d.Operator = "Operatør"
 		d.Boundary = "Bestilling og betaling er endnu ikke tilgængelig."
-	}
-	if d.ClientPreview && (kind == "unavailable" || kind == "error") {
-		d.Error = "This action is unavailable in client preview."
-		d.Unavailable = "Client preview is temporarily unavailable."
-		if d.Lang == "da" {
-			d.Error = "Denne handling er ikke tilgængelig i portalen til test."
-			d.Unavailable = "Portalen til test er ikke tilgængelig. Prøv igen senere."
-		}
-	}
-	if kind == "home" && d.ClientPreview {
-		d.Client = "Demo workspace"
-		if d.Lang == "da" {
-			d.Client = "Arbejdsområde til test"
-		}
 	}
 	if kind == "appointment-cancellation-error" {
 		d.Title, d.Intro = "Your appointments", ""

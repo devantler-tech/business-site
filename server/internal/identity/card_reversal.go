@@ -44,7 +44,7 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 	if intent == "" {
 		return nil, nil
 	}
-	refs, err := s.cards.Load().Stripe.PaymentReferences(ctx, intent)
+	refs, err := s.cardBilling().Stripe.PaymentReferences(ctx, intent)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (s *Foundation) ownsUnfundedPayment(ctx context.Context, refs []string) (bo
 		if ours || !strings.HasPrefix(ref, "in_") {
 			continue
 		}
-		invoice, err := s.cards.Load().Stripe.GetInvoice(ctx, ref)
+		invoice, err := s.cardBilling().Stripe.GetInvoice(ctx, ref)
 		if err != nil {
 			return false, err
 		}

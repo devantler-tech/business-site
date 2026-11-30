@@ -189,6 +189,12 @@ func cardOrderFixture(t *testing.T, oneTime, monthly int64) (*browserFixture, *f
 	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision) VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
 		t.Fatal(err)
 	}
+	return b, cardBillingFixture(t, b)
+}
+
+// cardBillingFixture enables the card path against a synthetic Stripe.
+func cardBillingFixture(t *testing.T, b *browserFixture) *fakeStripe {
+	t.Helper()
 	fake := &fakeStripe{keys: map[string]string{}, bodies: map[string]string{}, intents: map[string]string{}, invoices: map[string]map[string]any{},
 		taxRate: map[string]any{"id": "txr_moms25", "active": true, "inclusive": true, "percentage": 25.0}}
 	server := httptest.NewServer(fake)
@@ -200,7 +206,7 @@ func cardOrderFixture(t *testing.T, oneTime, monthly int64) (*browserFixture, *f
 	if err := b.svc.EnableCardBilling(CardBilling{Stripe: api, WebhookSecret: webhookSecret, TaxRate: "txr_moms25", Now: time.Now}); err != nil {
 		t.Fatal(err)
 	}
-	return b, fake
+	return fake
 }
 
 func cardFlags(t *testing.T, b *browserFixture, card any) {

@@ -1,0 +1,269 @@
+package identity
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// customerViewCode is every function outside the customer view's own files that treats
+// the view differently from a customer, and why. A new one needs a reason that doesn't
+// change what a customer would see; otherwise it is drift, and belongs in no list.
+var customerViewCode = map[string]string{
+	// Whose session it is, and that the operator behind it still has their authority.
+	"appointment_cancellation.go cancelAppointmentWithAuthority": "authority",
+	"browser.go Browser":                                  "authority",
+	"browser.go principal":                                "authority",
+	"browser.go sessionPrincipal":                         "authority",
+	"contact.go saveContact":                              "authority",
+	"contact.go updateContact":                            "authority",
+	"contact_response.go captureDurableResponse":          "authority",
+	"contact_response.go durableSnapshotAllowed":          "authority",
+	"contact_response.go unifiedPreviewResponseAllowed":   "authority",
+	"customer_workspaces.go loadCustomerAccount":          "authority",
+	"identity.go LinkPreviewOperator":                     "authority",
+	"identity.go canInvite":                               "authority",
+	"identity.go completeSignInProof":                     "authority",
+	"identity.go membershipState":                         "authority",
+	"identity.go ready":                                   "authority",
+	"proposal_acceptance.go beginClientProposalWrite":     "authority",
+	"proposal_response.go captureProposalDecisionSession": "authority",
+	"request.go persistRequest":                           "authority",
+	"runtime_role.go CheckPreviewReceiptRole":             "authority",
+	"service_start_request.go beginClientServiceRequest":  "authority",
+	"work_review_browser.go captureWorkResponse":          "authority",
+	"migrate.go grantRuntime":                             "authority",
+	// The fictional workspace is not a customer, so the operator's own pages leave it out.
+	"customer_workspaces.go customerWorkspaces":                "operator",
+	"hosting_period_record.go writeHostingForm":                "operator",
+	"identity.go invite":                                       "operator",
+	"included_task.go showIncludedTasks":                       "operator",
+	"operator_account_deletion.go LinkCustomerAccountDeletion": "operator",
+	"operator_account_deletion.go deleteCustomerAccount":       "operator",
+	"operator_customer_accounts.go customerAccountAccess":      "operator",
+	"operator_customer_accounts.go loadCustomerAccounts":       "operator",
+	"operator_invitation.go validCustomerWorkspace":            "operator",
+	"operator_presentation.go operatorData":                    "operator",
+	"operator_support.go supportReady":                         "operator",
+	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
+	// What would leave the portal ends in the view, and what belongs to the portal as a
+	// whole is read from there. The comparison of the pages covers each of them.
+	"appointment_paid.go confirmPaidAppointment": "stand-in",
+	"browser.go data":                                  "stand-in",
+	"browser.go home":                                  "stand-in",
+	"browser.go routes":                                "stand-in",
+	"contact.go suggestedContactEmail":                 "stand-in",
+	"contact_verification.go beginContactVerification": "stand-in",
+	"customer_workspaces.go openCustomerWorkspace":     "stand-in",
+	"launch.go openLaunchPlace":                        "stand-in",
+	"order.go placeOrder":                              "stand-in",
+	"order_terms.go termsFor":                          "stand-in",
+}
+
+// TestCustomerViewDiffersOnlyWhereItSaysWhy finds a new way to tell the view apart.
+func TestCustomerViewDiffersOnlyWhereItSaysWhy(t *testing.T) {
+	found := map[string]bool{}
+	function := regexp.MustCompile(`^func (?:\([^)]*\) )?([A-Za-z0-9_]+)`)
+	apart := regexp.MustCompile(`[cC]lientPreview|isCustomerView|[pP]review(Authority|Workspace|Subject|Session|Available|Owner|Client|Principal|ContactEmail|Operator)|checkPreviewWrite|operatorOnly|portal_preview_web|portal_preview'`)
+	for name, source := range packageSources(t) {
+		if strings.HasPrefix(name, "preview") {
+			continue
+		}
+		where := ""
+		for _, line := range strings.Split(source, "\n") {
+			if match := function.FindStringSubmatch(line); match != nil {
+				where = name + " " + match[1]
+			} else if line == "}" || strings.HasPrefix(line, "type ") {
+				where = ""
+			}
+			code, _, _ := strings.Cut(line, "//")
+			if where != "" && apart.MatchString(code) {
+				found[where] = true
+			}
+		}
+	}
+	for where := range found {
+		if customerViewCode[where] == "" {
+			t.Errorf("%s treats the operator's customer view differently from a customer. Let the view do what a customer's portal does", where)
+		}
+	}
+	for where := range customerViewCode {
+		if !found[where] {
+			t.Errorf("%s no longer treats the customer view differently: take it off the list", where)
+		}
+	}
+}
+
+// TestCustomerViewHasTheCustomersTemplates keeps the view out of the pages: only the
+// frame in the shared header knows about it.
+func TestCustomerViewHasTheCustomersTemplates(t *testing.T) {
+	frames := 0
+	err := fs.WalkDir(browserFiles, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".html") {
+			return err
+		}
+		data, err := fs.ReadFile(browserFiles, path)
+		if err != nil {
+			return err
+		}
+		for rest := string(data); ; {
+			_, after, some := strings.Cut(rest, "ClientPreview")
+			if !some {
+				return nil
+			}
+			if !strings.HasPrefix(after, "}}\n<div class=\"preview-mode\">") {
+				t.Errorf("%s: a page asks whether it is the customer view", path)
+			}
+			frames, rest = frames+1, after
+		}
+	})
+	if err != nil || frames != 1 {
+		t.Fatalf("%d frames around the customer view: %v", frames, err)
+	}
+}
+
+// TestOperatorCustomerViewHasWhatThePortalHas classifies everything the portal is linked
+// to. A new link must be one the view shares, or have a stand-in there, or be nothing
+// that a customer's page depends on.
+func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
+	const shared, standIn, own, notShown = "shared with the portal", "a stand-in", "the view's own", "nothing a customer is shown"
+	kinds := map[string]string{
+		"broker": shared, "flags": shared, "site": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
+		"cards": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn,
+		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
+		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
+	}
+	b := newBrowserFixture(t)
+	demo, _ := unifiedPreviewFixture(t, b.pool)
+	for _, err := range []error{b.svc.LinkOperators([]string{sharedOperator}), b.svc.LinkPublicSite(fixtureSite),
+		b.svc.LinkUpstreamLogout("https://accounts.example.invalid/end", "fixture"), b.svc.LinkClientPreview(demo, func(context.Context) error { return nil })} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	portal, view := reflect.ValueOf(b.svc).Elem(), reflect.ValueOf(b.svc.clientPreview).Elem()
+	for i := range portal.NumField() {
+		name := portal.Type().Field(i).Name
+		kind := kinds[name]
+		delete(kinds, name)
+		switch kind {
+		case "":
+			t.Errorf("%s: say whether the customer view shares it, stands in for it, or shows nothing of it", name)
+		case shared:
+			if portal.Field(i).IsZero() || fmt.Sprint(portal.Field(i)) != fmt.Sprint(view.Field(i)) {
+				t.Errorf("%s is not shared with the customer view", name)
+			}
+		case standIn, notShown:
+			if !view.Field(i).IsZero() {
+				t.Errorf("%s: the customer view holds the portal's own", name)
+			}
+		}
+	}
+	for name := range kinds {
+		t.Errorf("%s is classified but gone", name)
+	}
+	// The stand-ins are there when the portal has the link, whenever it was linked.
+	svc := b.svc.clientPreview
+	if svc.sender() != nil || svc.cardBilling() != nil || svc.previewContactEmail() != "" {
+		t.Error("the customer view offers what the portal doesn't have")
+	}
+	if text, _ := svc.termsFor("da"); text != "" {
+		t.Error("the customer view has terms that the portal doesn't have")
+	}
+	confirmationFixture(t, b)
+	b.svc.cards.Store(&CardBilling{})
+	b.svc.customers = &managementDirectory{}
+	if svc.sender() == nil || svc.cardBilling() == nil || svc.previewContactEmail() == "" {
+		t.Error("the customer view lacks what the portal has")
+	}
+	if text, _ := svc.termsFor("da"); text != fixtureTermsDA {
+		t.Error("the customer view has other terms than the portal")
+	}
+}
+
+// TestOperatorCustomerViewServesNothingElse: the view's routes are the customer's, even
+// for a request that got past the portal's own check, and it opens no real workspace.
+func TestOperatorCustomerViewServesNothingElse(t *testing.T) {
+	b := newBrowserFixture(t)
+	demo, _ := unifiedPreviewFixture(t, b.pool)
+	confirmationFixture(t, b)
+	creditFixtureFlags(t, b)
+	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.LinkClientPreview(demo, func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	portal, err := (&browser{foundation: b.svc}).routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := (&browser{foundation: b.svc.clientPreview}).routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := 0
+	for pattern, audience := range portal.audiences {
+		method, path, _ := strings.Cut(pattern, " ")
+		request := httptest.NewRequest(method, strings.NewReplacer("{$}", "", "{id}", proposalRequestID).Replace(path), nil)
+		if _, found := view.Handler(request); (found == pattern) != (audience == customerAudience) {
+			t.Errorf("%s: the customer view serves it=%t", pattern, found == pattern)
+		}
+		served++
+	}
+	if served < 40 {
+		t.Fatalf("only %d routes were looked at", served)
+	}
+	b.atRoot()
+	b.invite(customerSubject, "fixture-customer", "client")
+	b.as(sharedOperator)
+	callback := b.startAt("/sign-in?lang=en")
+	if status, _, _ := b.request(http.MethodGet, callback, nil, ""); status != http.StatusSeeOther {
+		t.Fatalf("sign-in failed: %d", status)
+	}
+	if status, _, _ := b.request(http.MethodGet, rootPath(outsidePath), nil, ""); status != http.StatusNotFound {
+		t.Errorf("a page of the view answers outside it: %d", status)
+	}
+	form := url.Values{"csrf_token": {b.csrf("/operator")}, "lang": {"en"}}
+	if status, _, _ := b.request(http.MethodPost, "/preview", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the customer view did not open: %d", status)
+	}
+	form.Set("csrf_token", b.csrf("/"))
+	for _, workspace := range []string{"fixture-customer", operatorWorkspace, ""} {
+		form.Set("workspace", workspace)
+		if status, _, _ := b.request(http.MethodPost, "/workspaces/open", form, b.site.URL); status != http.StatusForbidden {
+			t.Errorf("the customer view opened %q: %d", workspace, status)
+		}
+	}
+	for pattern, audience := range portal.audiences {
+		method, path, _ := strings.Cut(pattern, " ")
+		path = rootPath(strings.NewReplacer("{$}", "", "{id}", proposalRequestID).Replace(path))
+		want := http.StatusForbidden
+		switch audience {
+		case entryAudience:
+			want = http.StatusSeeOther
+		case operatorAudience:
+		default:
+			continue
+		}
+		status, _, header := b.request(method, path, url.Values{"csrf_token": form["csrf_token"], "lang": {"en"}}, b.site.URL)
+		if status != want || want == http.StatusSeeOther && header.Get("Location") != "/?lang=en" {
+			t.Errorf("%s answers %d %s in the customer view", pattern, status, header.Get("Location"))
+		}
+	}
+	// The membership behind the view ends with it.
+	if _, err := demo.Exec(t.Context(), `UPDATE portal_memberships SET revoked=true WHERE client_id=$1`, previewWorkspace); err != nil {
+		t.Fatal(err)
+	}
+	form.Set("workspace", previewWorkspace)
+	if status, _, _ := b.request(http.MethodPost, "/workspaces/open", form, b.site.URL); status == http.StatusSeeOther {
+		t.Error("a revoked fictional membership still opened the workspace")
+	}
+}

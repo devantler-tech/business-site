@@ -32,6 +32,7 @@ type supportRequest struct {
 	Product        string
 	Submitted      time.Time
 	ProposalShared bool
+	Cancelled      bool
 }
 
 type supportMember struct {
@@ -136,13 +137,16 @@ func (b *browser) bindSupportMember(ctx context.Context, authority *operatorAuth
 	return nil
 }
 
-// supportRequests exposes the client's visible request metadata. Free text,
-// draft proposals and billing records stay outside this query.
+// supportRequests exposes the client's visible request metadata, as the client sees it:
+// a request they cancelled has no quote. Free text, draft proposals and billing records
+// stay outside this query.
 func (b *browser) supportRequests(ctx context.Context, workspace string, sharing bool) ([]supportRequest, error) {
 	rows, err := b.foundation.pool.Query(ctx, `SELECT q.product,q.submitted_at,
- CASE WHEN $2 THEN COALESCE((SELECT v.action='share' FROM portal_proposal_visibility v
+ CASE WHEN $2 AND c.request_id IS NULL THEN COALESCE((SELECT v.action='share' FROM portal_proposal_visibility v
  WHERE v.client_id=q.client_id AND v.request_id=q.id ORDER BY v.event DESC LIMIT 1),false)
- ELSE false END FROM portal_requests q WHERE q.client_id=$1 ORDER BY q.submitted_at DESC,q.id LIMIT 20`, workspace, sharing)
+ ELSE false END,c.request_id IS NOT NULL FROM portal_requests q
+ LEFT JOIN portal_request_closures c ON c.request_id=q.id AND c.client_id=q.client_id AND c.client_subject IS NOT NULL
+ WHERE q.client_id=$1 ORDER BY q.submitted_at DESC,q.id LIMIT 20`, workspace, sharing)
 	if err != nil {
 		return nil, err
 	}

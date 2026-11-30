@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/cookiejar"
@@ -11,9 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/open-feature/go-sdk/openfeature/isolated"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
@@ -44,7 +44,7 @@ func checkOperatorWorkspaceActions(t *testing.T, b *browserFixture, previewAvail
 	}
 }
 
-func TestOperatorUnifiedPreviewKeepsPurchaseAndIdentityInSeparateStores(t *testing.T) {
+func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T) {
 	b := newBrowserFixture(t)
 	demo, previewMigrator := unifiedPreviewFixture(t, b.pool)
 	rewindHostingPeriodsFixture(t, previewMigrator)
@@ -52,22 +52,13 @@ func TestOperatorUnifiedPreviewKeepsPurchaseAndIdentityInSeparateStores(t *testi
 	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
 		t.Fatal(err)
 	}
-	demoAPI := isolated.NewAPI()
-	t.Cleanup(func() { _ = demoAPI.Shutdown(context.Background()) })
-	flags := map[string]memprovider.InMemoryFlag{}
-	for _, key := range []string{
-		"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance",
-	} {
-		flags[key] = memprovider.InMemoryFlag{Key: key, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
-	}
-	if err := demoAPI.SetProviderAndWait(ctx, memprovider.NewInMemoryProvider(flags)); err != nil {
-		t.Fatal(err)
-	}
+	confirmationFixture(t, b)
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing"), []any{true, true, true, true, true, true, true})
 	checkStore := func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }
-	if err := b.svc.LinkClientPreview(b.pool, demoAPI.NewClient(), checkStore); err == nil {
+	if err := b.svc.LinkClientPreview(b.pool, checkStore); err == nil {
 		t.Fatal("preview accepted the production session store")
 	}
-	if err := b.svc.LinkClientPreview(demo, demoAPI.NewClient(), checkStore); err != nil {
+	if err := b.svc.LinkClientPreview(demo, checkStore); err != nil {
 		t.Fatal(err)
 	}
 	b.atRoot()
@@ -112,8 +103,9 @@ func TestOperatorUnifiedPreviewKeepsPurchaseAndIdentityInSeparateStores(t *testi
 	path := "/requests/" + id
 	reviewForm := url.Values{"csrf_token": {b.csrf("/contact")}, "lang": {"en"}}
 	status, review, _ := b.request(http.MethodPost, path+"/proposal-review", reviewForm, b.site.URL)
-	if status != http.StatusOK || !strings.Contains(review, "100%") || !strings.Contains(review, "DKK 0") || !strings.Contains(review, "2995") {
-		t.Fatalf("fictional proposal lacks the regular price and zero total: %d", status)
+	quote, _ := generatedProposal("website", "Demo website", "en")
+	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); status != http.StatusOK || !strings.Contains(review, price) {
+		t.Fatalf("fictional proposal lacks the price that a customer sees: %d", status)
 	}
 	key := regexp.MustCompile(`name="context_key" value="([^"]+)"`).FindStringSubmatch(review)
 	csrf := csrfInput.FindStringSubmatch(review)
@@ -124,31 +116,40 @@ func TestOperatorUnifiedPreviewKeepsPurchaseAndIdentityInSeparateStores(t *testi
 	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", confirm, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional proposal did not confirm: %d", status)
 	}
-	status, page, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
-	acceptance := regexp.MustCompile(`name="acceptance" value="([^"]+)"`).FindStringSubmatch(page)
-	if status != http.StatusOK || len(acceptance) != 2 || !strings.Contains(page, "Simulate purchase") {
-		t.Fatalf("fictional purchase form unavailable: %d", status)
+	contact := workNativeForm(t, mustPage(t, b, "/contact"), "contact")
+	contact.Set("name", "Fictional Client")
+	contact.Set("email", "client@example.invalid")
+	if status, _, _ := b.request(http.MethodPost, "/contact", contact, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("fictional contact was not saved: %d", status)
 	}
-	purchase := url.Values{"acceptance": {acceptance[1]}, "csrf_token": {b.csrf(path)}, "lang": {"en"}}
-	if status, _, _ := b.request(http.MethodPost, path+"/orders", purchase, b.site.URL); status != http.StatusForbidden {
-		t.Fatalf("preview could reach a real order route: %d", status)
+	purchase := workNativeForm(t, mustPage(t, b, path+"?lang=en"), "orders")
+	checkCustomerViewRelease(t, b, demo, path+"/orders", purchase)
+	if first, second := concurrentPortalPosts(b, path+"/orders", purchase, purchase); first != http.StatusSeeOther || second != http.StatusSeeOther {
+		t.Fatalf("fictional order and retry returned %d and %d", first, second)
 	}
-	checkUnifiedPreviewRelease(t, b, demoAPI, flags, demo, path+"/preview-orders", purchase)
-	if first, second := concurrentPortalPosts(b, path+"/preview-orders", purchase, purchase); first != http.StatusSeeOther || second != http.StatusSeeOther {
-		t.Fatalf("fictional purchase and retry returned %d and %d", first, second)
-	}
-	var receipts, commercial, copiedAuthority int
+	var orders, outside, copiedAuthority int
 	if err := demo.QueryRow(ctx, `SELECT
- (SELECT count(*) FROM portal_preview_receipts),
- (SELECT count(*) FROM portal_orders) + (SELECT count(*) FROM portal_invoices) +
- (SELECT count(*) FROM portal_card_checkouts) + (SELECT count(*) FROM portal_mail_outbox) +
- (SELECT count(*) FROM portal_work_approvals) + (SELECT count(*) FROM portal_launch_places),
- (SELECT count(*) FROM portal_sessions) + (SELECT count(*) FROM portal_memberships WHERE role='operator')`).Scan(&receipts, &commercial, &copiedAuthority); err != nil || receipts != 1 || commercial != 0 || copiedAuthority != 0 {
-		t.Fatalf("fictional store has %d receipts, %d commercial rows and %d copied authority rows: %v", receipts, commercial, copiedAuthority, err)
+ (SELECT count(*) FROM portal_orders),
+ (SELECT count(*) FROM portal_invoices) + (SELECT count(*) FROM portal_order_charges) + (SELECT count(*) FROM portal_mail_deliveries) +
+ (SELECT count(*) FROM portal_card_checkouts) + (SELECT count(*) FROM portal_work_approvals),
+ (SELECT count(*) FROM portal_sessions) + (SELECT count(*) FROM portal_memberships WHERE role='operator')`).Scan(&orders, &outside, &copiedAuthority); err != nil || orders != 1 || outside != 0 || copiedAuthority != 0 {
+		t.Fatalf("fictional store has %d orders, %d rows of work outside and %d copied authority rows: %v", orders, outside, copiedAuthority, err)
+	}
+	// Mail for the order stays in the fictional outbox: the view can't send any.
+	if err := b.svc.clientPreview.SendQueuedMail(ctx); err == nil {
+		t.Fatal("the customer view sent mail")
+	}
+	// The next quote takes the place of the one that was ordered.
+	if err := pgx.BeginFunc(ctx, demo, func(tx pgx.Tx) error { return seedPreviewFixtures(ctx, tx, previewWorkspace) }); err != nil {
+		t.Fatal(err)
+	}
+	var quotes int
+	if err := demo.QueryRow(ctx, `SELECT count(*) FROM portal_requests WHERE product='website' AND client_id=$1`, previewWorkspace).Scan(&quotes); err != nil || quotes != 2 {
+		t.Fatalf("an ordered quote left %d to try: %v", quotes, err)
 	}
 	var previewRows int
 	if err := b.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM portal_requests WHERE client_id=$1) +
- (SELECT count(*) FROM portal_memberships WHERE client_id=$1)`, previewWorkspace).Scan(&previewRows); err != nil || previewRows != 0 {
+ (SELECT count(*) FROM portal_memberships WHERE client_id=$1) + (SELECT count(*) FROM portal_orders) + (SELECT count(*) FROM portal_mail_outbox)`, previewWorkspace).Scan(&previewRows); err != nil || previewRows != 0 {
 		t.Fatalf("ordinary store acquired fictional customer rows: %d, %v", previewRows, err)
 	}
 	degraded := New(b.pool, b.svc.broker, b.svc.flags)
@@ -164,7 +165,7 @@ func TestOperatorUnifiedPreviewKeepsPurchaseAndIdentityInSeparateStores(t *testi
 	healthy := b.handler
 	b.handler = degradedHandler
 	b.mu.Unlock()
-	status, page, _ = b.request(http.MethodGet, path+"?lang=en", nil, "")
+	status, page, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
 	backCSRF := csrfInput.FindStringSubmatch(page)
 	if status != http.StatusServiceUnavailable || len(backCSRF) != 2 || !strings.Contains(page, "Return to operator workspace") {
 		t.Fatalf("preview storage outage hid the return to operator action: %d", status)
@@ -194,13 +195,30 @@ func TestOperatorUnifiedPreviewKeepsPurchaseAndIdentityInSeparateStores(t *testi
 	}
 }
 
-func checkUnifiedPreviewRelease(t *testing.T, b *browserFixture, demoAPI *openfeature.EvaluationAPI, flags map[string]memprovider.InMemoryFlag, demo *pgxpool.Pool, path string, purchase url.Values) {
+// mustPage is a page that the current session can open.
+func mustPage(t *testing.T, b *browserFixture, path string) string {
 	t.Helper()
-	provider := &finalRequestProvider{
-		FeatureProvider: memprovider.NewInMemoryProvider(flags), key: "portal-proposal-acceptance",
-		blockAt: 2, blocked: make(chan struct{}), release: make(chan struct{}),
+	status, page, _ := b.request(http.MethodGet, path, nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("%s: %d", path, status)
 	}
-	if err := demoAPI.SetProviderAndWait(t.Context(), provider); err != nil {
+	return page
+}
+
+// checkCustomerViewRelease closes the portal's identity gate while an order in the view
+// waits for its last switch. The view has no switches of its own, so it ends there.
+func checkCustomerViewRelease(t *testing.T, b *browserFixture, demo *pgxpool.Pool, path string, purchase url.Values) {
+	t.Helper()
+	names := append(acceptanceFlagNames(), "portal-invoice-billing")
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, key := range names {
+		flags[key] = memprovider.InMemoryFlag{Key: key, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	}
+	provider := &finalRequestProvider{
+		FeatureProvider: memprovider.NewInMemoryProvider(flags), key: "portal-invoice-billing",
+		blockAt: 3, blocked: make(chan struct{}), release: make(chan struct{}),
+	}
+	if err := b.flags.SetProviderAndWait(t.Context(), provider); err != nil {
 		t.Fatal(err)
 	}
 	release := onceRelease(provider.release)
@@ -213,26 +231,23 @@ func checkUnifiedPreviewRelease(t *testing.T, b *browserFixture, demoAPI *openfe
 	select {
 	case <-provider.blocked:
 	case <-time.After(5 * time.Second):
-		t.Fatal("fictional purchase did not reach the final acceptance gate")
+		t.Fatal("the order did not reach its last switch")
 	}
 	setFlag(t, b.flags, false)
 	release()
 	select {
 	case status := <-result:
 		if status != http.StatusForbidden {
-			t.Errorf("purchase survived closure of the main portal identity gate: %d", status)
+			t.Errorf("an order survived closure of the portal's identity gate: %d", status)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("fictional purchase did not finish after the final gate was released")
+		t.Fatal("the order did not finish after its last switch was released")
 	}
-	var receipts int
-	if err := demo.QueryRow(t.Context(), "SELECT count(*) FROM portal_preview_receipts").Scan(&receipts); err != nil || receipts != 0 {
-		t.Errorf("the closed identity gate retained a fictional receipt: %d, %v", receipts, err)
+	var orders int
+	if err := demo.QueryRow(t.Context(), "SELECT count(*) FROM portal_orders").Scan(&orders); err != nil || orders != 0 {
+		t.Errorf("the closed identity gate retained %d orders: %v", orders, err)
 	}
-	setFlag(t, b.flags, true)
-	if err := demoAPI.SetProviderAndWait(t.Context(), memprovider.NewInMemoryProvider(flags)); err != nil {
-		t.Fatal(err)
-	}
+	setFixturePortalFlags(t, b, names, []any{true, true, true, true, true, true, true})
 }
 
 // The shared and product test runners already provide an exclusively owned

@@ -12,7 +12,7 @@ import (
 // original order confirmation has been accepted by the sender and the calendar
 // still has capacity. A recorded appointment keeps its slot after hold expiry.
 func (s *Foundation) confirmPaidAppointment(ctx context.Context, p Principal, request string, selection appointmentOrderSelection, holds appointmentHoldPolicy) (appointmentHold, error) {
-	if p.isClientPreview() || !s.paidAppointmentsReady(ctx) ||
+	if (p.isClientPreview() && !s.isCustomerView()) || !s.paidAppointmentsReady(ctx) ||
 		!opaqueRequestID.MatchString(selection.Reservation) || selection.Revision < 1 {
 		return appointmentHold{}, ErrDenied
 	}

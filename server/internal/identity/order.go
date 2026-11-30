@@ -125,7 +125,7 @@ func firstOfNextMonth(t time.Time) time.Time {
 // placeOrder binds the client's current acceptance to one collection path. An
 // identical retry returns the existing order; a different path conflicts.
 func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance, collection string, earlyStart, launch bool, addonValues []string, mc mailContext, selection appointmentOrderSelection) (projectOrder, error) {
-	if p.isClientPreview() || !s.collectionReady(ctx, collection) {
+	if (p.isClientPreview() && !s.isCustomerView()) || !s.collectionReady(ctx, collection) {
 		return projectOrder{}, ErrDenied
 	}
 	appointment := selection != (appointmentOrderSelection{})
@@ -175,7 +175,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, ErrDenied
 	}
 	terms, termsHash := s.termsFor(mc.Lang)
-	if terms == "" || s.mail.Load() == nil {
+	if terms == "" || s.sender() == nil {
 		return projectOrder{}, errOrderConfirmation
 	}
 	if mc.TermsHash != termsHash {

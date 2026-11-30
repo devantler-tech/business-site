@@ -179,7 +179,10 @@ func (b *browser) contact(w http.ResponseWriter, r *http.Request) {
 
 func (s *Foundation) suggestedContactEmail(ctx context.Context, p Principal) string {
 	id := customeridentity.DexUser(p.subject, customeridentity.ZitadelConnectorID)
-	if s.customers == nil || p.isClientPreview() || id == "" {
+	if p.isClientPreview() {
+		return s.previewContactEmail()
+	}
+	if s.customers == nil || id == "" {
 		return ""
 	}
 	lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
