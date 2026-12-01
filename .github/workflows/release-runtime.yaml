@@ -84,7 +84,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # lets the shared release workflow prove its identity to the GitHub token broker (ADR 0020)
-    uses: devantler-tech/.github/.github/workflows/create-release.yaml@b3dd57fbcc6e56d9d016fa65b240e7f1069da7dd
+    uses: devantler-tech/.github/.github/workflows/create-release.yaml@b01041dc9edca64991d6604e39f563e7a53c27c5
     with:
       disable-issue-side-effects: true
       warn-missing-breaking-bang: true
