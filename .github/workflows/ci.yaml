@@ -709,7 +709,7 @@ jobs:
       - test-combined-runtime
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@b3dd57fbcc6e56d9d016fa65b240e7f1069da7dd # v23.11.2
+        uses: devantler-tech/.github/actions/aggregate-job-checks@b01041dc9edca64991d6604e39f563e7a53c27c5 # v23.14.0
         with:
           job-results: >-
             ${{ needs.changes.result }}
@@ -748,7 +748,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@b3dd57fbcc6e56d9d016fa65b240e7f1069da7dd # v23.11.2
+        uses: devantler-tech/.github/actions/aggregate-job-checks@b01041dc9edca64991d6604e39f563e7a53c27c5 # v23.14.0
         with:
           check-workflow-startup: "true"
           job-results: >-
