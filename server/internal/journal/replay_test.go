@@ -20,12 +20,7 @@ func TestReplayAuthenticatesAllEntriesBeforeApplyingConfirmedRemoval(t *testing.
 				}
 			}
 			if test != "unregistered" && test != "empty" {
-				if err := j.RecordDeletionIntent(ctx, testIssuer, customer); err != nil {
-					t.Fatal(err)
-				}
-				if err := j.RecordDeletionConfirmation(ctx, testIssuer, customer); err != nil {
-					t.Fatal(err)
-				}
+				recordFixtureConfirmation(t, j, customer)
 			}
 			if test == "pending beside confirmation" || test == "conflicting target" {
 				other := customer
@@ -75,12 +70,7 @@ func TestReplayRefusesInventoryChangedDuringRestore(t *testing.T) {
 	if err := j.Register(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := j.RecordDeletionIntent(ctx, testIssuer, customer); err != nil {
-		t.Fatal(err)
-	}
-	if err := j.RecordDeletionConfirmation(ctx, testIssuer, customer); err != nil {
-		t.Fatal(err)
-	}
+	recordFixtureConfirmation(t, j, customer)
 	later := customer
 	later.UserID = "later-fixture-customer"
 	err := j.ReplayConfirmed(ctx, testIssuer, customer.Organization, func(context.Context, string, identity.CustomerDeletionTarget) error {
@@ -88,5 +78,15 @@ func TestReplayRefusesInventoryChangedDuringRestore(t *testing.T) {
 	})
 	if !errors.Is(err, ErrUnconfirmed) {
 		t.Fatalf("restore cleared while a new intent needed resolution: %v", err)
+	}
+}
+
+func recordFixtureConfirmation(t *testing.T, j *Journal, target identity.CustomerDeletionTarget) {
+	t.Helper()
+	if err := j.RecordDeletionIntent(t.Context(), testIssuer, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.RecordDeletionConfirmation(t.Context(), testIssuer, target); err != nil {
+		t.Fatal(err)
 	}
 }

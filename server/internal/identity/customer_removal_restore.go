@@ -51,8 +51,7 @@ func (s *Foundation) ReplayCustomerRemoval(ctx context.Context, issuer string, t
 	if !restoreHeld() {
 		return ErrDenied
 	}
-	if _, err := tx.Exec(ctx, `UPDATE portal_customer_deletions SET confirmed_at=clock_timestamp()
- WHERE issuer=$1 AND subject=$2 AND confirmed_at IS NULL`, issuer, subject); err != nil {
+	if err := recordCustomerRemovalConfirmation(ctx, tx, issuer, subject); err != nil {
 		return err
 	}
 	if !restoreHeld() {

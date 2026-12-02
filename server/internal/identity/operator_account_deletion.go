@@ -183,9 +183,14 @@ func (b *browser) confirmCustomerAccountDeletion(ctx context.Context, issuer, su
 	if err := b.foundation.customerDeletionJournal.RecordDeletionConfirmation(ctx, issuer, target); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE portal_customer_deletions SET confirmed_at=clock_timestamp()
- WHERE issuer=$1 AND subject=$2 AND confirmed_at IS NULL`, issuer, subject); err != nil {
+	if err := recordCustomerRemovalConfirmation(ctx, tx, issuer, subject); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func recordCustomerRemovalConfirmation(ctx context.Context, tx pgx.Tx, issuer, subject string) error {
+	_, err := tx.Exec(ctx, `UPDATE portal_customer_deletions SET confirmed_at=clock_timestamp()
+ WHERE issuer=$1 AND subject=$2 AND confirmed_at IS NULL`, issuer, subject)
+	return err
 }
