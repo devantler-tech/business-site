@@ -1,0 +1,83 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bookkeeper
+  namespace: business-site
+spec:
+  schedule: "15 6 * * *"
+  timeZone: Europe/Copenhagen
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: bookkeeper
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: bookkeeper
+              image: ghcr.io/devantler-tech/bookkeeper@sha256:90904b258bed9c66b56d5c32b78d1b85f10c2bc2690a0210cc77f305059c6711
+              args:
+                - collect-vouchers
+                - --mail-url=https://stalwart.platform.devantler.tech
+                - --mail-user=$(BOOKKEEPER_MAIL_USER)
+                - --mail-password-file=/run/secrets/bookkeeper/mail-password
+                - --numina-url=https://api.numina.app
+                - --numina-token-file=/run/secrets/bookkeeper/numina-api-key
+                - --folder=
+                - --limit=100
+                - --since=$(BOOKKEEPER_SINCE)
+              env:
+                - name: BOOKKEEPER_MAIL_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: bookkeeper
+                      key: mail-user
+                - name: BOOKKEEPER_SINCE
+                  valueFrom:
+                    secretKeyRef:
+                      name: bookkeeper
+                      key: since
+              securityContext:
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+              volumeMounts:
+                - name: credentials
+                  mountPath: /run/secrets/bookkeeper
+                  readOnly: true
+          volumes:
+            - name: credentials
+              secret:
+                secretName: bookkeeper
+                defaultMode: 0400
+                items:
+                  - key: mail-password
+                    path: mail-password
+                  - key: numina-api-key
+                    path: numina-api-key

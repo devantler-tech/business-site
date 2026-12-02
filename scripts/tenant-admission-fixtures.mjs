@@ -34,7 +34,7 @@ const workloads = [
   {
     kind: "CronJob",
     version: "batch/v1",
-    names: ["business-site-portal-retention"],
+    names: ["business-site-portal-retention", "bookkeeper"],
     policy: podSecurity,
     deny: (object) => refusePrivilegedContainer(object.spec?.jobTemplate?.spec?.template?.spec, object.kind),
   },
@@ -74,11 +74,11 @@ const directResources = [
   {
     kind: "CiliumNetworkPolicy",
     version: "cilium.io/v2",
-    names: [namespace],
+    names: [namespace, "bookkeeper"],
     policies: [{
       policy: "restrict-tenant-network-policies",
       deny: (object) => {
-        object.spec.ingress[0].fromEndpoints = [{ matchLabels: { "k8s:io.kubernetes.pod.namespace": "fictional-other-tenant" } }];
+        object.spec.ingress = [{ fromEndpoints: [{ matchLabels: { "k8s:io.kubernetes.pod.namespace": "fictional-other-tenant" } }] }];
       },
     }],
   },
