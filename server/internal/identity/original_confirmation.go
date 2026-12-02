@@ -31,8 +31,9 @@ type confirmationQuery interface {
 }
 
 // readOriginalConfirmation reads only inside a caller's already authorized,
-// request-locked transaction. It grants no authority and makes no service-start
-// decision. Only a recognized complete-agreement producer can supply proof;
+// transaction with either the request lock or a stable read snapshot. It grants
+// no authority and makes no service-start decision. Only a recognized
+// complete-agreement producer can supply proof;
 // a legacy link-only confirmation remains missing even after its sender accepts it.
 // Database failure returns no usable evidence and a sanitized error.
 func readOriginalConfirmation(ctx context.Context, heldQuery confirmationQuery, requestID, clientID, acceptanceID, orderID string) (originalConfirmation, error) {

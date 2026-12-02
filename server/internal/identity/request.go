@@ -287,7 +287,16 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	page.Cancellable = cancellable && receipt.Closed == nil && !receipt.Ordered
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
-	client, err := b.foundation.requestClient(ctx, b.principal(ctx))
+	p := b.principal(ctx)
+	client, err := b.foundation.requestClient(ctx, p)
+	if err == nil && receipt.Ordered {
+		agreement, agreementErr := b.foundation.readCustomerOrderAgreement(ctx, p, client, id)
+		if agreementErr != nil {
+			b.triageError(w, r, agreementErr)
+			return
+		}
+		page.OriginalAgreement = agreement != ""
+	}
 	var html bytes.Buffer
 	if err != nil || b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) ||
@@ -350,6 +359,7 @@ type requestPageData struct {
 	InvoiceOption     bool
 	CardOption        bool
 	Order             *projectOrder
+	OriginalAgreement bool
 	OrderAcceptance   string
 	OrderProposal     *projectProposal
 	OrderTerms        string
