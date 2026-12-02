@@ -10,7 +10,14 @@ func TestCustomerRestoreDatabaseRequiresHeldNamespaceAndVerifiedTLS(t *testing.T
 	const namespace = "portal-recovery-1234"
 	const host = "portal-restore-rw.portal-recovery-1234.svc.cluster.local"
 	root := url.QueryEscape("/run/restore/ca.crt")
-	valid := "postgres://portal_runtime:fixture-only@" + host + ":5432/portal?sslmode=verify-full&sslrootcert=" + root
+	fixture := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword("portal_runtime", "fixture-only"),
+		Host:     host + ":5432",
+		Path:     "/portal",
+		RawQuery: "sslmode=verify-full&sslrootcert=" + root,
+	}
+	valid := fixture.String()
 	for _, trial := range []struct{ name, dsn string }{
 		{"isolated", valid},
 		{"foreign namespace", strings.Replace(valid, namespace, "portal-recovery-9876", 1)},
