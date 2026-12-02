@@ -21,7 +21,8 @@ func (g *GrantGuard) VerifyRegistration(ctx context.Context, targetID, endpoint 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if !g.matchesNativeTarget(ctx, targetID, endpoint) || !g.hasNativeRequestCoverage(ctx, targetID) {
+	// Retake the target after inventory so a change during verification refuses.
+	if !g.matchesNativeTarget(ctx, targetID, endpoint) || !g.hasNativeRequestCoverage(ctx, targetID) || !g.matchesNativeTarget(ctx, targetID, endpoint) {
 		return ErrUnavailable
 	}
 	return nil

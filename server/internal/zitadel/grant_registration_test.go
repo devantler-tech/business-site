@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"testing"
 )
 
@@ -13,7 +14,7 @@ const guardFixtureEndpoint = "http://guard.example.test/check"
 
 func TestGuardRegistrationRequiresExactTargetAndCompleteRequestCoverage(t *testing.T) {
 	for _, variant := range []string{"exact", "wrong endpoint", "wrong key", "wrong target", "wrong payload", "continues on error",
-		"wrong target type", "target unavailable", "executions unavailable", "incomplete inventory", "missing route", "duplicate route",
+		"wrong target type", "target unavailable", "target changed during read", "executions unavailable", "incomplete inventory", "missing route", "duplicate route",
 		"response route", "service route", "unknown route", "multiple targets"} {
 		t.Run(variant, func(t *testing.T) {
 			reader := directoryFixture(t, guardRegistrationFixture(t, variant))
@@ -31,6 +32,7 @@ func TestGuardRegistrationRequiresExactTargetAndCompleteRequestCoverage(t *testi
 
 func guardRegistrationFixture(t *testing.T, variant string) http.HandlerFunc {
 	t.Helper()
+	var targetReads atomic.Int32
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v2/actions/targets/" + guardFixtureTarget:
@@ -38,7 +40,11 @@ func guardRegistrationFixture(t *testing.T, variant string) http.HandlerFunc {
 				w.WriteHeader(http.StatusBadGateway)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"target": guardTargetFixture(variant)})
+			targetVariant := variant
+			if targetReads.Add(1) > 1 && variant == "target changed during read" {
+				targetVariant = "continues on error"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"target": guardTargetFixture(targetVariant)})
 		case "POST /v2/actions/executions/search":
 			serveGuardExecutions(t, w, r, variant)
 		default:
