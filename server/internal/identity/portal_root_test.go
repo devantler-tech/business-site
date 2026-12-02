@@ -136,6 +136,13 @@ func TestStripeWebhookAtTheRoot(t *testing.T) {
 	}
 }
 
+func (b *browserFixture) linkPublicSite() {
+	b.t.Helper()
+	if err := b.svc.LinkPublicSite(fixtureSite); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
 // atRoot moves the fixture's portal to the root of its own host, behind the real
 // two-host router, and returns the portal handler itself.
 func (b *browserFixture) atRoot() http.Handler {
@@ -145,9 +152,7 @@ func (b *browserFixture) atRoot() http.Handler {
 		b.t.Fatal(err)
 	}
 	b.callbackPath = "/callback"
-	if err := b.svc.LinkPublicSite(fixtureSite); err != nil {
-		b.t.Fatal(err)
-	}
+	b.linkPublicSite()
 	h := portalHandler(b.t, b.svc, b.callbackURL())
 	b.mu.Lock()
 	b.handler = fixturePublic(b.t).HostHandler(h, webapp.Hosts{Public: "public.example.invalid", Portal: site.Hostname()})

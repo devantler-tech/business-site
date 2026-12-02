@@ -69,9 +69,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 	}
 	cardBillingFixture(t, b)
 	// Startup gives both views the same public origin before the preview is linked.
-	if err := b.svc.LinkPublicSite(fixtureSite); err != nil {
-		t.Fatal(err)
-	}
+	b.linkPublicSite()
 	if err := b.svc.LinkClientPreview(demo, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
