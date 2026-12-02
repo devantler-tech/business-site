@@ -68,13 +68,33 @@ func TestCustomerOrderAgreementKeepsFrozenTermsAvailableToTheBuyer(t *testing.T)
 	}
 }
 
+func TestCustomerOrderAgreementFollowsTheBuyerWhenAnotherMemberAccepted(t *testing.T) {
+	b := billingFixture(t)
+	b.signOut()
+	const buyer = "order-placing-member"
+	b.as(buyer)
+	b.finish(b.startInvited(buyer, "private-client-key", "client"))
+	placeConfirmationOrder(t, b, "en")
+
+	path := "/portal/requests/" + proposalRequestID + "/agreement"
+	if status, body, _ := b.request("GET", path, nil, ""); status != http.StatusOK || !strings.Contains(body, fixtureTermsEN) {
+		t.Errorf("the member who ordered could not download the agreement: %d", status)
+	}
+
+	b.signOut()
+	b.as("consent-client") // This member accepted the proposal in billingFixture.
+	b.finish(b.start())
+	if status, body, _ := b.request("GET", path, nil, ""); status != http.StatusNotFound || strings.Contains(body, fixtureTermsEN) {
+		t.Errorf("the member who only accepted the proposal received the private download: %d", status)
+	}
+}
+
 func TestCustomerOrderAgreementRefusesRevocationAfterTheBodyIsRead(t *testing.T) {
 	b := billingFixture(t)
 	placeConfirmationOrder(t, b, "en")
 	var buyer string
-	if err := b.pool.QueryRow(t.Context(), `SELECT a.client_subject
- FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id
- WHERE o.id=$1`, orderID(t, b)).Scan(&buyer); err != nil {
+	if err := b.pool.QueryRow(t.Context(), `SELECT client_subject FROM portal_orders WHERE id=$1`,
+		orderID(t, b)).Scan(&buyer); err != nil {
 		t.Fatal(err)
 	}
 	path := "/portal/requests/" + proposalRequestID + "/agreement"

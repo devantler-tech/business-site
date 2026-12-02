@@ -21,10 +21,8 @@ func (s *Foundation) readCustomerOrderAgreement(ctx context.Context, p Principal
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	var order, acceptance string
-	err = tx.QueryRow(ctx, `SELECT o.id, o.acceptance_id
- FROM portal_orders o JOIN portal_proposal_acceptances a
- ON (a.id,a.request_id,a.client_id)=(o.acceptance_id,o.request_id,o.client_id)
- WHERE o.request_id=$1 AND o.client_id=$2 AND a.client_issuer=$3 AND a.client_subject=$4`,
+	err = tx.QueryRow(ctx, `SELECT id, acceptance_id FROM portal_orders
+ WHERE request_id=$1 AND client_id=$2 AND client_issuer=$3 AND client_subject=$4`,
 		request, client, p.issuer, p.subject).Scan(&order, &acceptance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
