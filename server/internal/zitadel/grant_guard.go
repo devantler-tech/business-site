@@ -45,7 +45,7 @@ const (
 	authorizationBeta    = "/zitadel.authorization.v2beta.AuthorizationService/"
 	userService          = "/zitadel.user.v2.UserService/"
 	userServiceBeta      = "/zitadel.user.v2beta.UserService/"
-	schemaUserService    = "/zitadel.resources.user.v3alpha.UserService/"
+	schemaUserService    = "/zitadel.resources.user.v3alpha.ZITADELUsers/"
 )
 
 type grantInvocation struct {

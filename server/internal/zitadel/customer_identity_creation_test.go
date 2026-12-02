@@ -10,7 +10,7 @@ import (
 func TestGuardRequiresProviderIDsForNewCustomerAccounts(t *testing.T) {
 	const stable = "/zitadel.user.v2.UserService/"
 	const beta = "/zitadel.user.v2beta.UserService/"
-	const schema = "/zitadel.resources.user.v3alpha.UserService/CreateUser"
+	const schema = "/zitadel.resources.user.v3alpha.ZITADELUsers/CreateUser"
 	reader := directoryFixture(t, func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("account creation unexpectedly required a provider lookup")
 		w.WriteHeader(http.StatusBadGateway)
