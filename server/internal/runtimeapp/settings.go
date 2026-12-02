@@ -43,6 +43,9 @@ var projectedPortalSettings = []string{
 	"PORTAL_OPERATOR_SUBJECTS",
 	// The customer directory's token stays in its separate rotating projection.
 	"PORTAL_ZITADEL_URL", "PORTAL_ZITADEL_ORG_ID", "PORTAL_ZITADEL_TOKEN_PROJECTION_FILE",
+	// Permanent removal reads its own confined identity and journal projections.
+	"PORTAL_ACCOUNT_REMOVAL_GUARD_PROJECTION_FILE", "PORTAL_ACCOUNT_REMOVAL_WRITER_PROJECTION_FILE",
+	"PORTAL_ACCOUNT_REMOVAL_JOURNAL_PROJECTION_FILE",
 	// Public machine identities and exact grants; no client secret is read here.
 	"PORTAL_AGENT_AUDIENCE", "PORTAL_AGENT_SUBJECTS",
 }

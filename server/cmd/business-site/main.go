@@ -70,6 +70,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	runtimeRole := options.String("runtime-role", "", "existing web login that the migration grants its runtime privileges")
 	grantProjection := options.String("customer-grant-guard-projection", "", "run only the private identity grant guard using this confined projection")
 	grantVerification := options.String("verify-customer-grant-guard-projection", "", "verify native customer grant guard registration from this confined projection")
+	journalRegistration := options.String("register-customer-removal-journal-projection", "", "register the independent removal journal without serving requests")
 	identityPhase := registerIdentityPhaseOptions(options)
 	portalInvite := registerPortalInviteOptions(options)
 	if err := options.Parse(args); err != nil || options.NArg() != 0 {
@@ -94,6 +95,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 		}
 		_, err := fmt.Fprintln(output, "customer grant guard registration verified")
 		return err
+	}
+	if seen["register-customer-removal-journal-projection"] != 0 {
+		return registerCustomerRemovalJournal(ctx, seen, *journalRegistration, output)
 	}
 	if identityPhase.selected(seen) {
 		return identityPhase.run(ctx, options, seen, output)
