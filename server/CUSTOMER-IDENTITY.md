@@ -515,3 +515,19 @@ These short observations are not peak/load measurements, unique physical memory,
 container sizing, deployment capacity or a head-to-head comparison with Keycloak.
 Real database TLS, restricted production identities, delivery/recovery, deployed
 client/operator isolation and customer activation remain #302/#305 acceptance.
+
+## Customer account removal guard
+
+The packaged runtime accepts `--customer-grant-guard-projection` with an optional
+`--listen` option. This mode serves only the signed request callback at `/check`
+and the process health check at `/healthz`. The confined, separate JSON projection
+supplies `issuer`, `customerOrganization`, `instance`, `signingKey` and `readerToken`.
+The reader has instance-wide read access and no mutation grant. Use a private
+listener reachable from the identity provider and restart it to rotate the projection.
+
+Use synchronous request actions with interruption on error. The callback refuses
+assignments to human accounts owned by the customer organization. It allows unrelated
+human and machine accounts after verifying the exact recipient. Deployment must verify
+the complete request-action coverage, including blocked bulk import and closed public
+organization registration. The health check identifies a running guard. Account deletion
+also requires the separately verified provider operation and independent restore journal.
