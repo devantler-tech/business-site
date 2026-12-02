@@ -63,6 +63,46 @@ type grantRequest struct {
 	} `json:"admins"`
 }
 
+type grantRecipient uint8
+
+const (
+	directRecipient grantRecipient = iota + 1
+	authorizationRecipient
+	legacyAuthorizationRecipient
+	organizationCreator
+	organizationAdministrators
+	bulkImport
+)
+
+// Every entry requires its own synchronous native request execution.
+var guardedGrantMethods = map[string]grantRecipient{
+	managementService + "AddOrgMember":                           directRecipient,
+	managementService + "UpdateOrgMember":                        directRecipient,
+	managementService + "AddProjectMember":                       directRecipient,
+	managementService + "UpdateProjectMember":                    directRecipient,
+	managementService + "AddProjectGrantMember":                  directRecipient,
+	managementService + "UpdateProjectGrantMember":               directRecipient,
+	managementService + "AddUserGrant":                           directRecipient,
+	adminService + "AddIAMMember":                                directRecipient,
+	adminService + "UpdateIAMMember":                             directRecipient,
+	permissionService + "CreateAdministrator":                    directRecipient,
+	permissionService + "UpdateAdministrator":                    directRecipient,
+	permissionBeta + "CreateAdministrator":                       directRecipient,
+	permissionBeta + "UpdateAdministrator":                       directRecipient,
+	authorizationService + "CreateAuthorization":                 directRecipient,
+	authorizationBeta + "CreateAuthorization":                    directRecipient,
+	authorizationService + "UpdateAuthorization":                 authorizationRecipient,
+	authorizationService + "ActivateAuthorization":               authorizationRecipient,
+	authorizationBeta + "UpdateAuthorization":                    authorizationRecipient,
+	authorizationBeta + "ActivateAuthorization":                  authorizationRecipient,
+	managementService + "UpdateUserGrant":                        legacyAuthorizationRecipient,
+	managementService + "ReactivateUserGrant":                    legacyAuthorizationRecipient,
+	managementService + "AddOrg":                                 organizationCreator,
+	"/zitadel.org.v2.OrganizationService/AddOrganization":        organizationAdministrators,
+	"/zitadel.org.v2beta.OrganizationService/CreateOrganization": organizationAdministrators,
+	adminService + "ImportData":                                  bulkImport,
+}
+
 func (g *GrantGuard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -123,25 +163,18 @@ func (g *GrantGuard) authentic(now time.Time, payload []byte, headers []string) 
 
 func (g *GrantGuard) allow(ctx context.Context, call grantInvocation) bool {
 	req := call.Request
-	switch call.Method {
-	case managementService + "AddOrgMember", managementService + "UpdateOrgMember",
-		managementService + "AddProjectMember", managementService + "UpdateProjectMember",
-		managementService + "AddProjectGrantMember", managementService + "UpdateProjectGrantMember",
-		managementService + "AddUserGrant", adminService + "AddIAMMember", adminService + "UpdateIAMMember",
-		permissionService + "CreateAdministrator", permissionService + "UpdateAdministrator",
-		permissionBeta + "CreateAdministrator", permissionBeta + "UpdateAdministrator",
-		authorizationService + "CreateAuthorization", authorizationBeta + "CreateAuthorization":
+	switch guardedGrantMethods[call.Method] {
+	case directRecipient:
 		return g.outsideCustomerHumans(ctx, req.UserID)
-	case authorizationService + "UpdateAuthorization", authorizationService + "ActivateAuthorization",
-		authorizationBeta + "UpdateAuthorization", authorizationBeta + "ActivateAuthorization":
+	case authorizationRecipient:
 		return g.outsideCustomerHumans(ctx, g.authorizationRecipient(ctx, req.ID))
-	case managementService + "UpdateUserGrant", managementService + "ReactivateUserGrant":
+	case legacyAuthorizationRecipient:
 		recipient := g.authorizationRecipient(ctx, req.GrantID)
 		return recipient == req.UserID && g.outsideCustomerHumans(ctx, recipient)
-	case managementService + "AddOrg":
+	case organizationCreator:
 		// Legacy organization creation assigns ownership to the signed caller.
 		return g.outsideCustomerHumans(ctx, call.Actor)
-	case "/zitadel.org.v2.OrganizationService/AddOrganization", "/zitadel.org.v2beta.OrganizationService/CreateOrganization":
+	case organizationAdministrators:
 		return g.organizationAdminsAllowed(ctx, req)
 	default:
 		// Bulk imports cannot prove the identity of every recipient.

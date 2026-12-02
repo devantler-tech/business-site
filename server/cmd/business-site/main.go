@@ -69,6 +69,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	logoutClientID := options.String("portal-upstream-logout-client-id", "", "release default for the upstream logout client ID")
 	runtimeRole := options.String("runtime-role", "", "existing web login that the migration grants its runtime privileges")
 	grantProjection := options.String("customer-grant-guard-projection", "", "run only the private identity grant guard using this confined projection")
+	grantVerification := options.String("verify-customer-grant-guard-projection", "", "verify native customer grant guard registration from this confined projection")
 	identityPhase := registerIdentityPhaseOptions(options)
 	portalInvite := registerPortalInviteOptions(options)
 	if err := options.Parse(args); err != nil || options.NArg() != 0 {
@@ -83,6 +84,16 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	}
 	if seen["customer-grant-guard-projection"] != 0 {
 		return runCustomerGrantGuard(ctx, options, seen, *grantProjection, *listen, listenTCP)
+	}
+	if seen["verify-customer-grant-guard-projection"] != 0 {
+		if seen["verify-customer-grant-guard-projection"] != 1 || len(seen) != 1 || !validPackageIdentity() || ctx.Err() != nil {
+			return runtimeapp.ErrCustomerGrantGuard
+		}
+		if err := runtimeapp.VerifyCustomerGrantGuard(ctx, *grantVerification); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintln(output, "customer grant guard registration verified")
+		return err
 	}
 	if identityPhase.selected(seen) {
 		return identityPhase.run(ctx, options, seen, output)

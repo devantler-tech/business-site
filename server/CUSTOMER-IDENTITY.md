@@ -531,3 +531,10 @@ human and machine accounts after verifying the exact recipient. Deployment must 
 the complete request-action coverage, including blocked bulk import and closed public
 organization registration. The health check identifies a running guard. Account deletion
 also requires the separately verified provider operation and independent restore journal.
+
+Run the packaged `--verify-customer-grant-guard-projection` command after registering the
+guard. The projection includes a `registration` object with the expected `targetId` and
+`endpoint`. The command checks the signing key, synchronous stop-on-error behavior and the
+complete set of exact request executions through the read-only credential. It opens no
+listener and prints a receipt only after verification. The live callback and restore tests
+remain part of deployment acceptance.
