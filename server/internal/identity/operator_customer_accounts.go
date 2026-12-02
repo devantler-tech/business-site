@@ -16,6 +16,7 @@ import (
 )
 
 const customerAccountsPath = "/portal/operator/customer-accounts"
+const pendingDeletionsView = "pending-deletions"
 
 type customerAccountRow struct {
 	Subject, Name, Email, URL string
@@ -60,6 +61,14 @@ type customerAccountsPage struct {
 	ConfirmDeletion       bool
 	Page                  uint64
 	Remove                *customerAccountWorkspace
+	PendingURL            string
+	PendingDeletions      []pendingCustomerDeletion
+	ShowPendingDeletions  bool
+}
+
+type pendingCustomerDeletion struct {
+	Subject     string
+	RequestedAt time.Time
 }
 
 func customerAccountID(subject string) string {
@@ -118,6 +127,12 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 	}
 	subject, view := query.Get("account"), query.Get("view")
 	workspace := query.Get("workspace")
+	if view == pendingDeletionsView {
+		if subject != "" || workspace != "" || data.Query != "" || b.foundation.customerDeletion == nil {
+			return errOperatorInput
+		}
+		return b.loadPendingCustomerDeletions(ctx, data)
+	}
 	if view != "" && ((view != "remove" && view != "delete-account") || subject == "") {
 		return errOperatorInput
 	}
@@ -147,6 +162,9 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 		}
 		accounts = []customeridentity.Account{account}
 	} else {
+		if b.foundation.customerDeletion != nil {
+			data.PendingURL = base + url.Values{"lang": {data.Lang}, "view": {pendingDeletionsView}}.Encode()
+		}
 		accountsPage, more, err := b.foundation.customers.SearchAccounts(ctx, data.Query, (data.Page-1)*customeridentity.AccountPageSize)
 		if err != nil {
 			return err
@@ -224,6 +242,46 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 		other = "en"
 	}
 	target.Set("lang", other)
+	data.LanguageURL = base + target.Encode()
+	return nil
+}
+
+func (b *browser) loadPendingCustomerDeletions(ctx context.Context, data *customerAccountsPage) error {
+	const list = `SELECT subject,requested_at FROM portal_customer_deletions
+ WHERE issuer=$1 AND confirmed_at IS NULL ORDER BY requested_at,subject LIMIT $2 OFFSET $3`
+	const pageSize = customeridentity.AccountPageSize
+	rows, err := b.foundation.pool.Query(ctx, list, b.foundation.broker.issuer, pageSize+1, (data.Page-1)*pageSize)
+	if err != nil {
+		return err
+	}
+	pending, err := pgx.CollectRows(rows, pgx.RowToStructByPos[pendingCustomerDeletion])
+	if err != nil {
+		return err
+	}
+	for i := range pending {
+		pending[i].RequestedAt = pending[i].RequestedAt.In(copenhagen)
+	}
+	data.ShowPendingDeletions = true
+	base := b.visible(customerAccountsPath) + "?"
+	target := url.Values{"lang": {data.Lang}}
+	data.BackURL = base + target.Encode()
+	target.Set("view", pendingDeletionsView)
+	if data.Page > 1 {
+		target.Set("page", strconv.FormatUint(data.Page-1, 10))
+		data.Previous = base + target.Encode()
+	}
+	if len(pending) > pageSize {
+		target.Set("page", strconv.FormatUint(data.Page+1, 10))
+		data.Next = base + target.Encode()
+		pending = pending[:pageSize]
+	}
+	data.PendingDeletions = pending
+	other := "da"
+	if data.Lang == "da" {
+		other = "en"
+	}
+	target.Set("lang", other)
+	target.Set("page", strconv.FormatUint(data.Page, 10))
 	data.LanguageURL = base + target.Encode()
 	return nil
 }

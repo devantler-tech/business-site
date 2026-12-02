@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -64,13 +65,15 @@ func (b *browser) deleteCustomerAccount(ctx context.Context, r *http.Request) (a
 		return nil, err
 	}
 	id := customerAccountID(input.Subject)
-	if id == "" || input.Confirm != "DELETE" || !b.foundation.isCustomerSignIn(input.Subject) || input.Subject == previewSubject {
+	if id == "" || (input.Confirm != "DELETE" && input.Confirm != "RETRY") || !b.foundation.isCustomerSignIn(input.Subject) || input.Subject == previewSubject {
 		return nil, errOperatorInput
 	}
 	setOperatorTarget(ctx, input.Subject)
 	issuer := b.foundation.broker.issuer
-	if err := b.stageCustomerAccountDeletion(ctx, issuer, input.Subject, id); err != nil {
-		return nil, err
+	if input.Confirm == "DELETE" {
+		if err := b.stageCustomerAccountDeletion(ctx, issuer, input.Subject, id); err != nil {
+			return nil, err
+		}
 	}
 	if err := b.confirmCustomerAccountDeletion(ctx, issuer, input.Subject, id); err != nil {
 		return nil, err
@@ -142,16 +145,20 @@ func (b *browser) confirmCustomerAccountDeletion(ctx context.Context, issuer, su
 	}
 	// A retry takes the same lock and returns the recorded confirmation.
 	defer func() { _ = tx.Rollback(ctx) }()
-	var confirmed bool
+	var confirmed, operator bool
 	target := CustomerDeletionTarget{UserID: id}
 	var createdAt string
-	err = tx.QueryRow(ctx, `SELECT confirmed_at IS NOT NULL,provider_organization,provider_created_at
+	err = tx.QueryRow(ctx, `SELECT confirmed_at IS NOT NULL,provider_organization,provider_created_at,
+ EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='operator')
  FROM portal_customer_deletions WHERE issuer=$1 AND subject=$2`, issuer, subject).
-		Scan(&confirmed, &target.Organization, &createdAt)
+		Scan(&confirmed, &target.Organization, &createdAt, &operator)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errOperatorInput
+	}
 	if err != nil || confirmed {
 		return err
 	}
-	if !b.operatorMutationAllowed(ctx, tx) {
+	if operator || !b.operatorMutationAllowed(ctx, tx) {
 		return ErrDenied
 	}
 	target.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
