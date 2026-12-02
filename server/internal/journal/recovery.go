@@ -26,10 +26,13 @@ type recoveryPair struct {
 }
 
 // ReplayConfirmed applies the original confirmed removals to held restored
-// services. A partial, empty, conflicting or unresolved inventory holds replay.
-func (j *Journal) ReplayConfirmed(ctx context.Context, issuer, organization string,
+// services. A partial, empty, conflicting or unresolved inventory prevents
+// replay. The caller supplies a live check for the same restore hold. The
+// replay callback must also enforce that hold throughout each removal.
+func (j *Journal) ReplayConfirmed(ctx context.Context, issuer, organization string, restoreHeld func() bool,
 	replay func(context.Context, string, identity.CustomerDeletionTarget) error) error {
-	if j == nil || issuer == "" || !nativeID.MatchString(organization) || replay == nil {
+	if j == nil || issuer == "" || !nativeID.MatchString(organization) || replay == nil ||
+		restoreHeld == nil || ctx.Err() != nil || !restoreHeld() {
 		return ErrUnconfirmed
 	}
 	entries, err := j.RecoveryInventory(ctx)
@@ -44,12 +47,12 @@ func (j *Journal) ReplayConfirmed(ctx context.Context, issuer, organization stri
 		seen[entry.Target.UserID] = true
 	}
 	for _, entry := range entries {
-		if ctx.Err() != nil || replay(ctx, entry.Issuer, entry.Target) != nil {
+		if ctx.Err() != nil || !restoreHeld() || replay(ctx, entry.Issuer, entry.Target) != nil {
 			return ErrUnconfirmed
 		}
 	}
 	after, err := j.RecoveryInventory(ctx)
-	if err != nil || ctx.Err() != nil || !slices.Equal(entries, after) {
+	if err != nil || !slices.Equal(entries, after) || !restoreHeld() || ctx.Err() != nil {
 		return ErrUnconfirmed
 	}
 	return nil
