@@ -85,3 +85,19 @@ func TestCustomerGrantGuardCommandUsesItsOwnListener(t *testing.T) {
 		}
 	}
 }
+
+func TestCustomerGrantVerificationRefusesMixedCommandsBeforeStartup(t *testing.T) {
+	configuredPublicArtifact(t)
+	projection := filepath.Join(t.TempDir(), "guard.json")
+	for _, other := range [][]string{nil, {"--listen", "127.0.0.1:0"}, {"--migrate"}, {"--customer-grant-guard-projection", projection}} {
+		var output strings.Builder
+		args := append([]string{"--verify-customer-grant-guard-projection", projection}, other...)
+		err := runWithListen(t.Context(), args, &output, func(_, _ string) (net.Listener, error) {
+			t.Fatal("verification started a listener")
+			return nil, nil
+		})
+		if !errors.Is(err, runtimeapp.ErrCustomerGrantGuard) || output.Len() != 0 {
+			t.Fatalf("verification returned an unexpected result: %v", err)
+		}
+	}
+}
