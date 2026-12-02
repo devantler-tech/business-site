@@ -60,7 +60,10 @@ func fixtureDeletionTarget(id string) CustomerDeletionTarget {
 	}
 }
 
-func (*fixtureAccountDeletion) Account(_ context.Context, id string) (customeridentity.Account, error) {
+func (f *fixtureAccountDeletion) Account(_ context.Context, id string) (customeridentity.Account, error) {
+	if f.effects != 0 {
+		return customeridentity.Account{}, ErrDenied
+	}
 	return customeridentity.Account{ID: id, Profile: customeridentity.Profile{Name: "Fixture Customer", Email: "fixture@example.test"}}, nil
 }
 
@@ -181,13 +184,43 @@ func TestDeleteCustomerAccountRequiresVerifiedProviderRemoval(t *testing.T) {
  FROM portal_customer_deletions WHERE issuer=$1 AND subject=$2`, b.f.issuer, subject).Scan(&pendingConfirmation); err != nil || !pendingConfirmation {
 		t.Fatalf("missing independent confirmation was not recoverable: %v", err)
 	}
+	pendingView := customerAccountsPath + "?lang=en&view=pending-deletions"
+	if status, page, _ := b.request("GET", pendingView, nil, ""); status != http.StatusOK ||
+		!strings.Contains(page, "Pending account deletions") || !strings.Contains(page, "Retry deletion") ||
+		!strings.Contains(page, `name="subject" value="`+subject+`"`) || strings.Contains(page, `>`+subject+`<`) {
+		t.Fatalf("the unfinished deletion cannot be recovered from Customers: %d", status)
+	}
+	if status, page, _ := b.request("GET", customerAccountsPath+"?lang=da&view=pending-deletions", nil, ""); status != http.StatusOK ||
+		!strings.Contains(page, "Ventende kontosletninger") || !strings.Contains(page, "Prøv sletningen igen") {
+		t.Fatalf("the Danish retry view was incomplete: %d", status)
+	}
 	journal.confirmErr = nil
-	if status, result, _ := b.request("POST", path, form, b.site.URL); status != http.StatusOK ||
-		!strings.Contains(result, "\"deleted\":true") || provider.calls != 3 || provider.effects != 1 || journal.confirmed != original {
+	form.Set("confirm", "RETRY")
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_memberships(issuer,subject,client_id,role)
+ VALUES ($1,$2,'operator-control','operator')`, b.f.issuer, subject); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, _ := b.request("POST", path, form, b.site.URL); status == http.StatusOK || provider.calls != 2 {
+		t.Fatalf("retry reached a target with operator access: %d", status)
+	}
+	if _, err := b.pool.Exec(t.Context(), `DELETE FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='operator'`, b.f.issuer, subject); err != nil {
+		t.Fatal(err)
+	}
+	form.Set("csrf_token", b.csrf(pendingView))
+	if status, headers := managementNativeRequest(b, path+"?lang=en", form); status != http.StatusSeeOther ||
+		headers.Get("Location") != pendingView || provider.calls != 3 || provider.effects != 1 || journal.confirmed != original {
 		t.Fatalf("retry did not confirm deletion: status=%d attempts=%d", status, provider.calls)
 	}
-	if status, _, _ := b.request("POST", path, form, b.site.URL); status != http.StatusOK || provider.calls != 3 {
+	if status, result, _ := b.request("POST", path, form, b.site.URL); status != http.StatusOK ||
+		!strings.Contains(result, `"deleted":true`) || provider.calls != 3 {
 		t.Fatalf("completed deletion repeated the provider operation: %d", status)
+	}
+	if status, page, _ := b.request("GET", pendingView, nil, ""); status != http.StatusOK || strings.Contains(page, "Retry deletion") {
+		t.Fatalf("completed deletion remained in the retry view: %d", status)
+	}
+	form.Set("subject", customeridentity.DexSubject("never-requested", customeridentity.ZitadelConnectorID))
+	if status, _, _ := b.request("POST", path, form, b.site.URL); status != http.StatusBadRequest || provider.calls != 3 {
+		t.Fatalf("retry attempted a new deletion: %d", status)
 	}
 	b.signOut()
 	b.as(subject)
