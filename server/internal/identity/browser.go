@@ -923,16 +923,12 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 
 // LinkPublicSite names the public website's origin (https://host, no path), which
 // a portal at the root of its own host links back to. Browser refuses such a
-// portal without it, since "/" there is the portal itself. At startup, the link
-// also applies to the connected client preview regardless of link order.
+// portal without it, since "/" there is the portal itself.
 func (s *Foundation) LinkPublicSite(origin string) error {
 	u, err := url.Parse(origin)
 	if s == nil || err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawPath != "" || u.RawQuery != "" || u.Fragment != "" || u.String() != origin {
 		return ErrDenied
 	}
 	s.site = origin
-	if s.clientPreview != nil {
-		s.clientPreview.site = origin
-	}
 	return nil
 }

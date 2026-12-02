@@ -68,10 +68,14 @@ func newCustomerViews(t *testing.T) *customerViews {
 		t.Fatal(err)
 	}
 	cardBillingFixture(t, b)
+	// Startup gives both views the same public origin before the preview is linked.
+	if err := b.svc.LinkPublicSite(fixtureSite); err != nil {
+		t.Fatal(err)
+	}
 	if err := b.svc.LinkClientPreview(demo, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	// Both are linked after the view, like in the portal's own start.
+	// Serving attaches the confirmation worker after linking the preview.
 	confirmationFixture(t, b)
 	b.atRoot()
 	v := &customerViews{t: t, b: b, demo: demo, flags: codeFlags(t), todo: map[string]bool{}, requests: map[string]string{},
