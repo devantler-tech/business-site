@@ -43,8 +43,9 @@ func New(base, org string, token func() (string, error), client *http.Client) (*
 }
 
 type user struct {
-	ID      string `json:"userId"`
-	State   string `json:"state"`
+	ID      string    `json:"userId"`
+	State   string    `json:"state"`
+	Machine *struct{} `json:"machine"`
 	Details struct {
 		Owner string `json:"resourceOwner"`
 	} `json:"details"`
@@ -164,17 +165,25 @@ func (c *Client) findExisting(ctx context.Context, email string) (string, error)
 	return id, nil
 }
 
-func (c *Client) readHuman(ctx context.Context, id string) (user, error) {
+func (c *Client) readUser(ctx context.Context, id string) (user, error) {
 	if !identifier.MatchString(id) {
 		return user{}, ErrUnavailable
 	}
 	var existing struct {
 		User user `json:"user"`
 	}
-	if _, err := c.call(ctx, "GET", "/v2/users/"+id, nil, &existing, nil); err != nil || existing.User.ID != id || existing.User.Details.Owner != c.org || existing.User.Human == nil {
+	if _, err := c.call(ctx, http.MethodGet, "/v2/users/"+id, nil, &existing, nil); err != nil || existing.User.ID != id {
 		return user{}, ErrUnavailable
 	}
 	return existing.User, nil
+}
+
+func (c *Client) readHuman(ctx context.Context, id string) (user, error) {
+	existing, err := c.readUser(ctx, id)
+	if err != nil || existing.Details.Owner != c.org || existing.Human == nil {
+		return user{}, ErrUnavailable
+	}
+	return existing, nil
 }
 
 // VerifyUser confirms the exact customer account still exists in this organization.

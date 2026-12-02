@@ -68,6 +68,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	logoutURL := options.String("portal-upstream-logout-url", "", "release default for the upstream logout endpoint")
 	logoutClientID := options.String("portal-upstream-logout-client-id", "", "release default for the upstream logout client ID")
 	runtimeRole := options.String("runtime-role", "", "existing web login that the migration grants its runtime privileges")
+	grantProjection := options.String("customer-grant-guard-projection", "", "run only the private identity grant guard using this confined projection")
 	identityPhase := registerIdentityPhaseOptions(options)
 	portalInvite := registerPortalInviteOptions(options)
 	if err := options.Parse(args); err != nil || options.NArg() != 0 {
@@ -79,6 +80,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 			name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 			seen[name]++
 		}
+	}
+	if seen["customer-grant-guard-projection"] != 0 {
+		return runCustomerGrantGuard(ctx, options, seen, *grantProjection, *listen, listenTCP)
 	}
 	if identityPhase.selected(seen) {
 		return identityPhase.run(ctx, options, seen, output)
