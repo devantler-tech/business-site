@@ -422,7 +422,7 @@
         "required": ["subject", "confirm"],
         "properties": {
           "subject": { "type": "string", "minLength": 1, "maxLength": 512 },
-          "confirm": { "type": "string", "enum": ["DELETE"] },
+          "confirm": { "type": "string", "enum": ["DELETE", "RETRY"], "description": "DELETE starts the confirmed account removal. RETRY only completes a deletion already requested for the same subject." },
           "csrf_token": { "type": "string" }
         }
       },

@@ -1,6 +1,6 @@
 <!doctype html>
 {{define "operator-customer-accounts"}}
-  {{if .Account}}{{template "operator-customer-account" .}}{{else}}
+  {{if .ShowPendingDeletions}}{{template "pending-customer-deletions" .}}{{else if .Account}}{{template "operator-customer-account" .}}{{else}}
   <section class="operator-panel operator-workspace-directory">
     <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customer-accounts">
       <input type="hidden" name="lang" value="{{.Lang}}">
@@ -9,6 +9,7 @@
       <div class="operator-actions">
         <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
         {{if .Query}}<a href="{{root}}/operator/customer-accounts?lang={{.Lang}}">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
+        {{if .PendingURL}}<a href="{{.PendingURL}}">{{template "pending-deletions-label" .Lang}}</a>{{end}}
       </div>
     </form>
     {{if .Accounts}}
@@ -40,6 +41,37 @@
     {{end}}
   </section>
   {{end}}
+{{end}}
+
+{{define "pending-deletions-label"}}{{if eq . "da"}}Ventende kontosletninger{{else}}Pending account deletions{{end}}{{end}}
+
+{{define "pending-customer-deletions"}}
+  <div class="operator-actions"><a href="{{.BackURL}}">{{if eq .Lang "da"}}Tilbage til kunder{{else}}Back to customers{{end}}</a></div>
+  <section class="operator-panel" aria-labelledby="pending-customer-deletions">
+    <h2 id="pending-customer-deletions">{{template "pending-deletions-label" .Lang}}</h2>
+    {{if .PendingDeletions}}
+    <p>{{if eq .Lang "da"}}Kundernes adgang til portalen er allerede fjernet. Prøv igen for at færdiggøre sletningen og få den bekræftet.{{else}}Portal access has already been removed. Retry to finish deleting the sign-in and confirm the result.{{end}}</p>
+    <ul class="operator-workspace-index" role="list">
+      {{range .PendingDeletions}}
+      <li class="operator-access-row">
+        <div>{{if eq $.Lang "da"}}Anmodet{{else}}Requested{{end}} <time datetime="{{.RequestedAt.Format `2006-01-02T15:04:05Z07:00`}}">{{.RequestedAt.Format `2006-01-02 15:04:05`}}</time></div>
+        <form method="post" action="{{root}}/operator/api/customers/delete-account?lang={{$.Lang}}">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="subject" value="{{.Subject}}">
+          <input type="hidden" name="confirm" value="RETRY">
+          <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Prøv sletningen igen{{else}}Retry deletion{{end}}</button>
+        </form>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}<p>{{if eq .Lang "da"}}Ingen ventende kontosletninger på denne side.{{else}}No pending account deletions on this page.{{end}}</p>{{end}}
+    {{if or .Previous .Next}}
+    <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider med kontosletninger{{else}}Account deletion pages{{end}}">
+      {{if .Previous}}<a class="operator-secondary" href="{{.Previous}}">{{if eq .Lang "da"}}Forrige side{{else}}Previous page{{end}}</a>{{end}}
+      {{if .Next}}<a class="operator-secondary" href="{{.Next}}">{{if eq .Lang "da"}}Næste side{{else}}Next page{{end}}</a>{{end}}
+    </nav>
+    {{end}}
+  </section>
 {{end}}
 
 {{define "operator-customer-account"}}
