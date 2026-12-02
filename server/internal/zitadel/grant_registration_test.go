@@ -91,15 +91,15 @@ func serveGuardExecutions(t *testing.T, w http.ResponseWriter, r *http.Request, 
 			} `json:"targetFilter"`
 		} `json:"filters"`
 	}
-	if json.NewDecoder(r.Body).Decode(&q) != nil || q.Pagination.Limit != strconv.Itoa(len(guardedGrantMethods)+1) ||
+	if json.NewDecoder(r.Body).Decode(&q) != nil || q.Pagination.Limit != strconv.Itoa(len(guardedIdentityMethods)+1) ||
 		len(q.Filters) != 1 || q.Filters[0].Target.ID != guardFixtureTarget {
 		t.Error("the execution read did not bound and filter the exact target")
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	// Give every method its own exact request execution, including the bulk refusal.
-	executions := make([]map[string]any, 0, len(guardedGrantMethods))
-	for method := range guardedGrantMethods {
+	executions := make([]map[string]any, 0, len(guardedIdentityMethods))
+	for method := range guardedIdentityMethods {
 		executions = append(executions, guardExecutionFixture("request", "method", method, guardFixtureTarget))
 	}
 	total := len(executions)

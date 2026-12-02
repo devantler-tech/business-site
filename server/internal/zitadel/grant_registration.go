@@ -52,7 +52,7 @@ func (g *GrantGuard) matchesNativeTarget(ctx context.Context, targetID, endpoint
 }
 
 func (g *GrantGuard) hasNativeRequestCoverage(ctx context.Context, targetID string) bool {
-	want := len(guardedGrantMethods)
+	want := len(guardedIdentityMethods)
 	query := map[string]any{
 		"pagination": map[string]string{"limit": strconv.Itoa(want + 1)},
 		"filters":    []any{map[string]any{"targetFilter": map[string]string{"targetId": targetID}}},
@@ -79,7 +79,7 @@ func (g *GrantGuard) hasNativeRequestCoverage(ctx context.Context, targetID stri
 	seen := make(map[string]bool, want)
 	for _, execution := range response.Executions {
 		request := execution.Condition.Request
-		if _, ok := guardedGrantMethods[request.Method]; !ok || seen[request.Method] || request.Service != "" || request.All ||
+		if _, ok := guardedIdentityMethods[request.Method]; !ok || seen[request.Method] || request.Service != "" || request.All ||
 			len(execution.Targets) != 1 || execution.Targets[0] != targetID {
 			return false
 		}

@@ -527,7 +527,9 @@ listener reachable from the identity provider and restart it to rotate the proje
 
 Use synchronous request actions with interruption on error. The callback refuses
 assignments to human accounts owned by the customer organization. It allows unrelated
-human and machine accounts after verifying the exact recipient. Deployment must verify
+human and machine accounts after verifying the exact recipient. When creating an account
+in the customer organization, leave the ID unset so the provider assigns a fresh one.
+Deployment must verify
 the complete request-action coverage, including blocked bulk import and closed public
 organization registration. The health check identifies a running guard. Account deletion
 also requires the separately verified provider operation and independent restore journal.
