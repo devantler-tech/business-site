@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
 )
 
 func TestCustomerGrantGuardCommandUsesItsOwnListener(t *testing.T) {
@@ -24,6 +27,22 @@ func TestCustomerGrantGuardCommandUsesItsOwnListener(t *testing.T) {
 }`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	args := []string{"--customer-grant-guard-projection", projection, "--listen", "127.0.0.1:0"}
+	refusedListen := func(_, _ string) (net.Listener, error) {
+		t.Fatal("a refused command opened a listener")
+		return nil, nil
+	}
+	for _, other := range [][]string{{"--migrate"}, {"--check-public"}, {"--portal-invite"}, {"--identity-materialize"}, {"--customer-grant-guard-projection", projection}} {
+		if err := runWithListen(t.Context(), append(args[:len(args):len(args)], other...), io.Discard, refusedListen); err == nil || strings.Contains(err.Error(), projection) {
+			t.Fatalf("mixed command did not refuse privately: %v", err)
+		}
+	}
+	if os.Geteuid() == 0 || os.Getegid() == 0 {
+		if err := runWithListen(t.Context(), args, io.Discard, refusedListen); !errors.Is(err, runtimeapp.ErrCustomerGrantGuard) {
+			t.Fatalf("privileged process did not refuse before listening: %v", err)
+		}
+		return
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -31,16 +50,6 @@ func TestCustomerGrantGuardCommandUsesItsOwnListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	args := []string{"--customer-grant-guard-projection", projection, "--listen", listener.Addr().String()}
-	for _, other := range [][]string{{"--migrate"}, {"--check-public"}, {"--portal-invite"}, {"--identity-materialize"}, {"--customer-grant-guard-projection", projection}} {
-		failListen := func(_, _ string) (net.Listener, error) {
-			t.Fatal("mixed commands opened a listener")
-			return nil, nil
-		}
-		if err := runWithListen(t.Context(), append(args[:len(args):len(args)], other...), io.Discard, failListen); err == nil || strings.Contains(err.Error(), projection) {
-			t.Fatalf("mixed command did not refuse privately: %v", err)
-		}
-	}
 	result := make(chan error, 1)
 	go func() {
 		result <- runWithListen(ctx, args, io.Discard, func(_, _ string) (net.Listener, error) { return listener, nil })
