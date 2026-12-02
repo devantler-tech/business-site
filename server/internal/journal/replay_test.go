@@ -46,7 +46,7 @@ func TestReplayAuthenticatesAllEntriesBeforeApplyingConfirmedRemoval(t *testing.
 				issuer = "https://another.example.test"
 			}
 			applied := 0
-			err := j.ReplayConfirmed(ctx, issuer, organization, func(_ context.Context, issuer string, target identity.CustomerDeletionTarget) error {
+			err := j.ReplayConfirmed(ctx, issuer, organization, func() bool { return true }, func(_ context.Context, issuer string, target identity.CustomerDeletionTarget) error {
 				applied++
 				if issuer != testIssuer || target != customer {
 					t.Fatal("restoration changed the authenticated account")
@@ -73,11 +73,53 @@ func TestReplayRefusesInventoryChangedDuringRestore(t *testing.T) {
 	recordFixtureConfirmation(t, j, customer)
 	later := customer
 	later.UserID = "later-fixture-customer"
-	err := j.ReplayConfirmed(ctx, testIssuer, customer.Organization, func(context.Context, string, identity.CustomerDeletionTarget) error {
+	err := j.ReplayConfirmed(ctx, testIssuer, customer.Organization, func() bool { return true }, func(context.Context, string, identity.CustomerDeletionTarget) error {
 		return j.RecordDeletionIntent(ctx, testIssuer, later)
 	})
 	if !errors.Is(err, ErrUnconfirmed) {
 		t.Fatalf("restore cleared while a new intent needed resolution: %v", err)
+	}
+}
+
+func TestReplayRefusesWhenRestoreHoldIsLost(t *testing.T) {
+	for _, trial := range []struct {
+		name              string
+		dropAfterListings int
+		cancelAtCheck     bool
+		wantListings      int
+		wantEffects       int
+	}{
+		{name: "before replay"},
+		{name: "during initial journal verification", dropAfterListings: 1, wantListings: 2},
+		{name: "during final journal verification", dropAfterListings: 3, wantListings: 4, wantEffects: 1},
+		{name: "canceled during final hold check", dropAfterListings: 5, cancelAtCheck: true, wantListings: 4, wantEffects: 1},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			bucket := &bucketFixture{t: t, objects: map[string][]byte{}}
+			j := makeFixtureJournal(t, bucket)
+			if err := j.Register(ctx); err != nil {
+				t.Fatal(err)
+			}
+			recordFixtureConfirmation(t, j, customer)
+			applied := 0
+			held := func() bool {
+				bucket.mu.Lock()
+				defer bucket.mu.Unlock()
+				if trial.cancelAtCheck && bucket.listReads == 4 {
+					cancel()
+				}
+				return bucket.listReads < trial.dropAfterListings
+			}
+			err := j.ReplayConfirmed(ctx, testIssuer, customer.Organization, held, func(context.Context, string, identity.CustomerDeletionTarget) error {
+				applied++
+				return nil
+			})
+			if !errors.Is(err, ErrUnconfirmed) || applied != trial.wantEffects || bucket.listReads != trial.wantListings {
+				t.Fatalf("restore hold lost: replayed %d, listed %d times, error %v", applied, bucket.listReads, err)
+			}
+		})
 	}
 }
 

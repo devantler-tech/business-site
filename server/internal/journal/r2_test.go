@@ -37,6 +37,7 @@ type bucketFixture struct {
 	duplicate   int
 	missingCode string
 	created     int
+	listReads   int
 	discardPut  bool
 	repeatPage  bool
 	reversePage bool
@@ -56,6 +57,7 @@ func (b *bucketFixture) RoundTrip(req *http.Request) (*http.Response, error) {
 		return reply.Result(), nil
 	}
 	if listing {
+		b.listReads++
 		b.list(reply, req)
 		return reply.Result(), nil
 	}
