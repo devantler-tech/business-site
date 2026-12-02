@@ -71,6 +71,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	grantProjection := options.String("customer-grant-guard-projection", "", "run only the private identity grant guard using this confined projection")
 	grantVerification := options.String("verify-customer-grant-guard-projection", "", "verify native customer grant guard registration from this confined projection")
 	journalRegistration := options.String("register-customer-removal-journal-projection", "", "register the independent removal journal without serving requests")
+	replayRemovals := options.String("replay-customer-removals-projection", "", "reapply confirmed removals while the restored services are held offline")
 	identityPhase := registerIdentityPhaseOptions(options)
 	portalInvite := registerPortalInviteOptions(options)
 	if err := options.Parse(args); err != nil || options.NArg() != 0 {
@@ -98,6 +99,17 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	}
 	if seen["register-customer-removal-journal-projection"] != 0 {
 		return registerCustomerRemovalJournal(ctx, seen, *journalRegistration, output)
+	}
+	if seen["replay-customer-removals-projection"] != 0 {
+		if seen["replay-customer-removals-projection"] != 1 || len(seen) != 1 || !validPackageIdentity() || ctx.Err() != nil || !clearPostgresEnvironment() {
+			return runtimeapp.ErrConfig
+		}
+		receipt, err := runtimeapp.ReplayRestoredCustomerRemovals(ctx, *replayRemovals)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(output, "customer removal replay verified", receipt)
+		return err
 	}
 	if identityPhase.selected(seen) {
 		return identityPhase.run(ctx, options, seen, output)

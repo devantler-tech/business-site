@@ -26,7 +26,7 @@ func TestRestoredCustomerRemovalRunsWithoutReopeningTheIssuer(t *testing.T) {
 		t.Fatalf("held recovery needed a serving issuer: %v", err)
 	}
 	if err := replay(ctx, issuer, target); !errors.Is(err, ErrDenied) || provider.calls != 0 {
-		t.Fatalf("unheld recovery reached the provider: %v", err)
+		t.Fatalf("recovery reached the provider without an active hold: %v", err)
 	}
 	held = true
 	if err := replay(ctx, "https://foreign.example.invalid/dex", target); !errors.Is(err, ErrDenied) || provider.calls != 0 {

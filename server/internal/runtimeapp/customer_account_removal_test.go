@@ -1,6 +1,8 @@
 package runtimeapp
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -96,4 +98,17 @@ func TestCustomerAccountRemovalDoesNotLinkWithForeignGuardOrInvalidJournal(t *te
 			}
 		})
 	}
+	t.Run("protected restore binds the journal scope", func(t *testing.T) {
+		scope := sha256.Sum256([]byte("0123456789abcdef0123456789abcdef/journal-fixture/fixture"))
+		digest := hex.EncodeToString(scope[:])
+		file := projectedIdentityFixture(t, []byte(journal), 0400)
+		if _, err := readCustomerRemovalJournal(file, digest); err != nil {
+			t.Fatal("journal was refused for the independently supplied scope")
+		}
+		foreign := strings.Replace(journal, `"namespace":"fixture"`, `"namespace":"foreign"`, 1)
+		file = projectedIdentityFixture(t, []byte(foreign), 0400)
+		if _, err := readCustomerRemovalJournal(file, digest); !errors.Is(err, ErrConfig) {
+			t.Fatal("journal was accepted for a different scope")
+		}
+	})
 }

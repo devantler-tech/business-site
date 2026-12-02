@@ -567,3 +567,12 @@ to the original accounts. A missing, empty, changed or unresolved inventory
 holds recovery for investigation. The portal commits each account's access
 changes only after its provider confirms removal. Repeating the operation
 revalidates the same account and preserves any earlier confirmation date.
+
+The protected restore job calls `--replay-customer-removals-projection` with
+its run binding and separate projections for the restored portal database,
+the restored provider guard and writer, and the independent journal reader.
+Before replay and at every recovery checkpoint, the command verifies the
+same restored databases, private service routes, and network isolation.
+It requires the independent journal scope supplied by the recovery controller.
+It opens no listener and returns a receipt for that exact restore run and
+journal only after replay succeeds.

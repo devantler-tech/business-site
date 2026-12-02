@@ -3,6 +3,7 @@ package runtimeapp
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -52,7 +53,7 @@ func linkCustomerRemoval(foundation *identity.Foundation, directory customerDire
 	if err != nil {
 		return err
 	}
-	store, err := readCustomerRemovalJournal(c.journal)
+	store, err := readCustomerRemovalJournal(c.journal, "")
 	if err != nil || foundation.LinkCustomerAccountDeletion(remover, store) != nil {
 		return ErrConfig
 	}
@@ -84,7 +85,7 @@ func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemo
 	return remover, nil
 }
 
-func readCustomerRemovalJournal(filename string) (*journal.Journal, error) {
+func readCustomerRemovalJournal(filename, expectedScope string) (*journal.Journal, error) {
 	var inputs struct {
 		Account     string `json:"account"`
 		Bucket      string `json:"bucket"`
@@ -95,6 +96,10 @@ func readCustomerRemovalJournal(filename string) (*journal.Journal, error) {
 		EnvelopeKey string `json:"envelopeKey"`
 	}
 	if !readRemovalProjection(filename, &inputs) || !validRemovalCredential(inputs.Access) || !validRemovalCredential(inputs.Secret) {
+		return nil, ErrConfig
+	}
+	scope := sha256.Sum256([]byte(inputs.Account + "/" + inputs.Bucket + "/" + inputs.Namespace))
+	if expectedScope != "" && hex.EncodeToString(scope[:]) != expectedScope {
 		return nil, ErrConfig
 	}
 	var index, envelope [32]byte
@@ -114,7 +119,7 @@ func readCustomerRemovalJournal(filename string) (*journal.Journal, error) {
 // RegisterCustomerRemovalJournal writes and verifies the journal's registration.
 // Only the separate one-shot provisioning command calls it.
 func RegisterCustomerRemovalJournal(ctx context.Context, filename string) error {
-	store, err := readCustomerRemovalJournal(filename)
+	store, err := readCustomerRemovalJournal(filename, "")
 	if err != nil {
 		return err
 	}
