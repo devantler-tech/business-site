@@ -541,6 +541,25 @@ complete set of exact request executions through the read-only credential. It op
 listener and prints a receipt only after verification. The live callback and restore tests
 remain part of deployment acceptance.
 
+The production portal can link permanent removal when its customer directory and
+all three confined projections are configured. Leave all three settings absent
+until the provider guard, journal, and protected restore have passed verification.
+
+| Projected setting                                | JSON fields                                                                                                                    |
+|--------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| `PORTAL_ACCOUNT_REMOVAL_GUARD_PROJECTION_FILE`   | The verified guard configuration described above, with its independent read-only credential                                    |
+| `PORTAL_ACCOUNT_REMOVAL_WRITER_PROJECTION_FILE`  | `controlId` and `token` for the removal service account in the customer directory's organization                               |
+| `PORTAL_ACCOUNT_REMOVAL_JOURNAL_PROJECTION_FILE` | `account`, `bucket`, `namespace`, `accessKeyId`, `secretAccessKey`, and distinct 32-byte hex keys `indexKey` and `envelopeKey` |
+
+Use the packaged `--register-customer-removal-journal-projection` command as a
+separate provisioning job with its own storage credential. It initializes and
+verifies the registration in the explicitly configured EU R2 bucket. Keep the
+same account, bucket, namespace, and keys available to the protected restore
+process. Web startup opens no journal objects and creates no registration. An
+account removal must authenticate the existing registration and retain its intent
+record before calling the provider's removal operation. Restart the portal to
+rotate a projected removal credential.
+
 The protected restore procedure holds both restored services offline before replay
 and keeps them offline until recovery succeeds. Replay authenticates the
 registered journal and every removal record before applying confirmed entries

@@ -61,7 +61,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['caldav'],
   }, {
     filename: 'server/DEPENDENCIES.md',
-    words: ['ical', 'rrule', 'teambition'],
+    words: ['configsources', 'eventstream', 'ical', 'rrule', 'teambition'],
   }]);
 });
 
@@ -79,9 +79,16 @@ test('calendar protocol terms are accepted in the adapter and typos remain visib
 
 test('dependency names are accepted only in their inventory', () => {
   const inventory = join(root, 'server/DEPENDENCIES.md');
-  const names = check('github.com/emersion/go-ical github.com/teambition/rrule-go', inventory);
+  const names = check([
+    'github.com/emersion/go-ical', 'github.com/teambition/rrule-go',
+    'github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream',
+    'github.com/aws/aws-sdk-go-v2/internal/configsources',
+  ].join(' '), inventory);
   assert.equal(names.status, 0, names.output);
-  for (const [word, file] of [['teambition', scopedFile], ['teambitoin', inventory]]) {
+  for (const [word, file] of [
+    ['teambition', scopedFile], ['teambitoin', inventory],
+    ['eventstream configsources', scopedFile], ['eventstrem configsoures', inventory],
+  ]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);

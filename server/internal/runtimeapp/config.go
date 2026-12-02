@@ -36,8 +36,9 @@ type Config struct {
 	// endSession and endSessionClient are the optional upstream logout; both or neither.
 	endSession, endSessionClient string
 	// operators are the optional exact customer Dex operator subjects.
-	operators string
-	customers customerDirectoryConfig
+	operators       string
+	customers       customerDirectoryConfig
+	customerRemoval customerRemovalConfig
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
 	// publicSite is the public website a portal on its own host links back to.
@@ -193,6 +194,10 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	if err != nil || (count == 0 && customers != (customerDirectoryConfig{})) {
 		return Config{}, ErrConfig
 	}
+	removal, err := readCustomerRemovalConfig(getenv, customers, profile)
+	if err != nil {
+		return Config{}, ErrConfig
+	}
 	agentAudience, agentSubjects := getenv("PORTAL_AGENT_AUDIENCE"), getenv("PORTAL_AGENT_SUBJECTS")
 	if identity.ValidateAgents(c.issuer, c.client, agentAudience, agentSubjects) != nil {
 		return Config{}, ErrConfig
@@ -210,6 +215,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	c.endSession, c.endSessionClient = endSession, endSessionClient
 	c.operators = operators
 	c.customers = customers
+	c.customerRemoval = removal
 	c.agentAudience, c.agentSubjects = agentAudience, agentSubjects
 	issuer, err := url.Parse(c.issuer)
 	if err != nil || issuer.Scheme != "https" || issuer.Host == "" || issuer.User != nil || issuer.RawQuery != "" || issuer.Fragment != "" {
@@ -302,6 +308,10 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		}
 	}
 	if err := linkCustomerDirectory(foundation, c.customers); err != nil {
+		pool.Close()
+		return nil, closed, ErrConfig
+	}
+	if err := linkCustomerRemoval(foundation, c.customers, c.customerRemoval); err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
