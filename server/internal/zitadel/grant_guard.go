@@ -112,6 +112,7 @@ var guardedIdentityMethods = map[string]identityRule{
 	managementService + "UpdateUserGrant":                        legacyAuthorizationRecipient,
 	managementService + "ReactivateUserGrant":                    legacyAuthorizationRecipient,
 	managementService + "AddOrg":                                 organizationCreator,
+	managementService + "AddMachineUser":                         contextAccountCreation,
 	"/zitadel.org.v2.OrganizationService/AddOrganization":        organizationAdministrators,
 	"/zitadel.org.v2beta.OrganizationService/CreateOrganization": organizationAdministrators,
 	userService + "AddHumanUser":                                 contextAccountCreation,

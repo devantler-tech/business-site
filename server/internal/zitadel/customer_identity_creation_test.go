@@ -11,6 +11,7 @@ func TestGuardRequiresProviderIDsForNewCustomerAccounts(t *testing.T) {
 	const stable = "/zitadel.user.v2.UserService/"
 	const beta = "/zitadel.user.v2beta.UserService/"
 	const schema = "/zitadel.resources.user.v3alpha.ZITADELUsers/CreateUser"
+	const legacyMachine = "/zitadel.management.v1.ManagementService/AddMachineUser"
 	reader := directoryFixture(t, func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("account creation unexpectedly required a provider lookup")
 		w.WriteHeader(http.StatusBadGateway)
@@ -31,6 +32,10 @@ func TestGuardRequiresProviderIDsForNewCustomerAccounts(t *testing.T) {
 		{"generated user ID", stable + "CreateUser", "operators", `{"organizationId":"customers","human":{}}`, 204},
 		{"generated service account ID", stable + "CreateUser", "customers", `{"organizationId":"customers","machine":{}}`, 204},
 		{"explicit customer service account ID", stable + "CreateUser", "operators", `{"organizationId":"customers","userId":"chosen-account","machine":{}}`, 403},
+		{"generated legacy service account ID", legacyMachine, "customers", `{"userName":"fixture-service"}`, 204},
+		{"explicit legacy customer service account ID", legacyMachine, "customers", `{"userId":"chosen-account"}`, 403},
+		{"explicit unrelated legacy service account ID", legacyMachine, "operators", `{"userId":"fixture-service"}`, 204},
+		{"unbound legacy service organization", legacyMachine, "", `{"userId":"chosen-account"}`, 403},
 		{"explicit unrelated user ID", stable + "CreateUser", "operators", `{"organizationId":"operators","userId":"fixture-operator","human":{}}`, 204},
 		{"unbound current organization", stable + "CreateUser", "operators", `{"userId":"chosen-account","human":{}}`, 403},
 		{"generated schema user ID", schema, "customers", `{"organization":{"orgId":"customers"},"user":{"schemaId":"fixture"}}`, 204},
