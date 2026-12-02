@@ -86,6 +86,10 @@ delivery path; never copy them into test fixtures or acceptance notes.
    format-1 outbox record progresses from prepared to sender-accepted only
    after successful submission. A legacy link-only receipt, wrong agreement or
    changed body must remain unproven. Storage failure is a distinct refusal.
+   The buyer can download that same confirmation from the request in the
+   portal, including after ordering is turned off. Verify that another member
+   of the same workspace and a customer in another workspace cannot download
+   it. Revoking the buyer's access during the read must also withhold the file.
 6. **Invoice path.** Against Numina's sandbox, verify one contact/invoice,
    booking/retry behavior, exact currency/amount/period reconciliation and no
    funding for a mismatch. Numina's sandbox cannot send invoice mail; record that
