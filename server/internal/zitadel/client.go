@@ -47,7 +47,8 @@ type user struct {
 	State   string    `json:"state"`
 	Machine *struct{} `json:"machine"`
 	Details struct {
-		Owner string `json:"resourceOwner"`
+		Owner     string    `json:"resourceOwner"`
+		CreatedAt time.Time `json:"creationDate"`
 	} `json:"details"`
 	Human *struct {
 		Profile struct {
@@ -67,6 +68,10 @@ func (c *Client) call(ctx context.Context, method, path string, body, result any
 }
 
 func (c *Client) callBounded(ctx context.Context, method, path string, body, result any, allowed func() bool, maxBytes int64) (int, error) {
+	return c.exchange(ctx, method, path, body, result, allowed, maxBytes, nil)
+}
+
+func (c *Client) exchange(ctx context.Context, method, path string, body, result any, allowed func() bool, maxBytes int64, notFound any) (int, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return 0, ErrUnavailable
@@ -85,6 +90,9 @@ func (c *Client) callBounded(ctx context.Context, method, path string, body, res
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("x-zitadel-orgid", c.org)
 	req.Header.Set("Content-Type", "application/json")
+	if strings.HasPrefix(path, "/zitadel.") {
+		req.Header.Set("Connect-Protocol-Version", "1")
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return 0, ErrUnavailable
@@ -93,7 +101,9 @@ func (c *Client) callBounded(ctx context.Context, method, path string, body, res
 		// The response is read-only and bounded; close cannot change its admission.
 		_ = res.Body.Close()
 	}()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
+	if res.StatusCode == http.StatusNotFound && notFound != nil {
+		result = notFound
+	} else if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return res.StatusCode, ErrUnavailable
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
