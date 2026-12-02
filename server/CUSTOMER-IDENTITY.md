@@ -545,10 +545,10 @@ The production portal can link permanent removal when its customer directory and
 all three confined projections are configured. Leave all three settings absent
 until the provider guard, journal, and protected restore have passed verification.
 
-| Projected setting | JSON fields |
-|---|---|
-| `PORTAL_ACCOUNT_REMOVAL_GUARD_PROJECTION_FILE` | The verified guard configuration described above, with its independent read-only credential |
-| `PORTAL_ACCOUNT_REMOVAL_WRITER_PROJECTION_FILE` | `controlId` and `token` for the removal service account in the customer directory's organization |
+| Projected setting                                | JSON fields                                                                                                                    |
+|--------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| `PORTAL_ACCOUNT_REMOVAL_GUARD_PROJECTION_FILE`   | The verified guard configuration described above, with its independent read-only credential                                    |
+| `PORTAL_ACCOUNT_REMOVAL_WRITER_PROJECTION_FILE`  | `controlId` and `token` for the removal service account in the customer directory's organization                               |
 | `PORTAL_ACCOUNT_REMOVAL_JOURNAL_PROJECTION_FILE` | `account`, `bucket`, `namespace`, `accessKeyId`, `secretAccessKey`, and distinct 32-byte hex keys `indexKey` and `envelopeKey` |
 
 Use the packaged `--register-customer-removal-journal-projection` command as a
