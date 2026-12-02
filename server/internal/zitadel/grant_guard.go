@@ -43,11 +43,15 @@ const (
 	permissionBeta       = "/zitadel.internal_permission.v2beta.InternalPermissionService/"
 	authorizationService = "/zitadel.authorization.v2.AuthorizationService/"
 	authorizationBeta    = "/zitadel.authorization.v2beta.AuthorizationService/"
+	userService          = "/zitadel.user.v2.UserService/"
+	userServiceBeta      = "/zitadel.user.v2beta.UserService/"
+	schemaUserService    = "/zitadel.resources.user.v3alpha.UserService/"
 )
 
 type grantInvocation struct {
 	InstanceID string          `json:"instanceID"`
 	Actor      string          `json:"userID"`
+	OrgID      string          `json:"orgID"`
 	Method     string          `json:"fullMethod"`
 	Request    *grantRequest   `json:"request"`
 	Response   json.RawMessage `json:"response"`
@@ -61,21 +65,31 @@ type grantRequest struct {
 		UserID string    `json:"userId"`
 		Human  *struct{} `json:"human"`
 	} `json:"admins"`
+	OrganizationID string `json:"organizationId"`
+	Organization   struct {
+		ID string `json:"orgId"`
+	} `json:"organization"`
+	User *struct {
+		ID string `json:"userId"`
+	} `json:"user"`
 }
 
-type grantRecipient uint8
+type identityRule uint8
 
 const (
-	directRecipient grantRecipient = iota + 1
+	directRecipient identityRule = iota + 1
 	authorizationRecipient
 	legacyAuthorizationRecipient
 	organizationCreator
 	organizationAdministrators
+	contextAccountCreation
+	organizationAccountCreation
+	schemaAccountCreation
 	bulkImport
 )
 
 // Every entry requires its own synchronous native request execution.
-var guardedGrantMethods = map[string]grantRecipient{
+var guardedIdentityMethods = map[string]identityRule{
 	managementService + "AddOrgMember":                           directRecipient,
 	managementService + "UpdateOrgMember":                        directRecipient,
 	managementService + "AddProjectMember":                       directRecipient,
@@ -100,6 +114,10 @@ var guardedGrantMethods = map[string]grantRecipient{
 	managementService + "AddOrg":                                 organizationCreator,
 	"/zitadel.org.v2.OrganizationService/AddOrganization":        organizationAdministrators,
 	"/zitadel.org.v2beta.OrganizationService/CreateOrganization": organizationAdministrators,
+	userService + "AddHumanUser":                                 contextAccountCreation,
+	userServiceBeta + "AddHumanUser":                             contextAccountCreation,
+	userService + "CreateUser":                                   organizationAccountCreation,
+	schemaUserService + "CreateUser":                             schemaAccountCreation,
 	adminService + "ImportData":                                  bulkImport,
 }
 
@@ -163,7 +181,7 @@ func (g *GrantGuard) authentic(now time.Time, payload []byte, headers []string) 
 
 func (g *GrantGuard) allow(ctx context.Context, call grantInvocation) bool {
 	req := call.Request
-	switch guardedGrantMethods[call.Method] {
+	switch guardedIdentityMethods[call.Method] {
 	case directRecipient:
 		return g.outsideCustomerHumans(ctx, req.UserID)
 	case authorizationRecipient:
@@ -176,10 +194,25 @@ func (g *GrantGuard) allow(ctx context.Context, call grantInvocation) bool {
 		return g.outsideCustomerHumans(ctx, call.Actor)
 	case organizationAdministrators:
 		return g.organizationAdminsAllowed(ctx, req)
+	case contextAccountCreation:
+		return g.accountCreationAllowed(req.UserID, call.OrgID)
+	case organizationAccountCreation:
+		return g.accountCreationAllowed(req.UserID, req.OrganizationID)
+	case schemaAccountCreation:
+		org := req.Organization.ID
+		if org == "" {
+			org = call.OrgID
+		}
+		return req.User != nil && g.accountCreationAllowed(req.User.ID, org)
 	default:
 		// Bulk imports cannot prove the identity of every recipient.
 		return false
 	}
+}
+
+func (g *GrantGuard) accountCreationAllowed(id, org string) bool {
+	// An explicitly selected ID is allowed only for a known, unrelated organization.
+	return id == "" || (identifier.MatchString(org) && org != g.reader.org)
 }
 
 func (g *GrantGuard) organizationAdminsAllowed(ctx context.Context, req *grantRequest) bool {
