@@ -1,3 +1,8 @@
+// cspell:words afklarer afprøve behøver bygger Funen gjort hjælper hjemmesider hvem hvilket
+// cspell:words lettere linjer momsbehandling mulighed omtrentligt opgavens opnå også privatkunder
+// cspell:words projekter resultatet samarbejder SDaaS specifikation teknisk tekniske tilbyder
+// cspell:words tjeneste understøtte valg virksomheder vurdering vælge webapps ønskede
+
 // Confirmed public invitation only (#149), not server-side order authorization.
 // Outside-EU obligations and portal enforcement remain open under #147 and #146.
 export const customerScope = {
