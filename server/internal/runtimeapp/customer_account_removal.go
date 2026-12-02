@@ -3,6 +3,7 @@ package runtimeapp
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -48,18 +49,18 @@ func linkCustomerRemoval(foundation *identity.Foundation, directory customerDire
 	if c == (customerRemovalConfig{}) {
 		return nil
 	}
-	remover, err := readCustomerRemovalWriter(directory, c)
+	remover, err := readCustomerRemovalWriter(directory, c, nil)
 	if err != nil {
 		return err
 	}
-	store, err := readCustomerRemovalJournal(c.journal)
+	store, err := readCustomerRemovalJournal(c.journal, "")
 	if err != nil || foundation.LinkCustomerAccountDeletion(remover, store) != nil {
 		return ErrConfig
 	}
 	return nil
 }
 
-func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemovalConfig) (*zitadel.AccountRemover, error) {
+func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemovalConfig, client *http.Client) (*zitadel.AccountRemover, error) {
 	var inputs struct {
 		ControlID string `json:"controlId"`
 		Token     string `json:"token"`
@@ -67,13 +68,16 @@ func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemo
 	if !readRemovalProjection(c.writer, &inputs) || !validRemovalCredential(inputs.Token) {
 		return nil, ErrConfig
 	}
+	if client == nil {
+		client = customerProviderHTTPClient(nil)
+	}
 	writer, err := zitadel.New(directory.url, directory.org, func() (string, error) {
 		return inputs.Token, nil
-	}, &http.Client{Transport: &http.Transport{ForceAttemptHTTP2: true}})
+	}, client)
 	if err != nil {
 		return nil, ErrConfig
 	}
-	guard, registration, err := readCustomerGrantGuard(c.guard)
+	guard, registration, err := readCustomerGrantGuard(c.guard, client)
 	if err != nil {
 		return nil, ErrConfig
 	}
@@ -84,7 +88,7 @@ func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemo
 	return remover, nil
 }
 
-func readCustomerRemovalJournal(filename string) (*journal.Journal, error) {
+func readCustomerRemovalJournal(filename, expectedScope string) (*journal.Journal, error) {
 	var inputs struct {
 		Account     string `json:"account"`
 		Bucket      string `json:"bucket"`
@@ -95,6 +99,10 @@ func readCustomerRemovalJournal(filename string) (*journal.Journal, error) {
 		EnvelopeKey string `json:"envelopeKey"`
 	}
 	if !readRemovalProjection(filename, &inputs) || !validRemovalCredential(inputs.Access) || !validRemovalCredential(inputs.Secret) {
+		return nil, ErrConfig
+	}
+	scope := sha256.Sum256([]byte(inputs.Account + "/" + inputs.Bucket + "/" + inputs.Namespace))
+	if expectedScope != "" && hex.EncodeToString(scope[:]) != expectedScope {
 		return nil, ErrConfig
 	}
 	var index, envelope [32]byte
@@ -114,7 +122,7 @@ func readCustomerRemovalJournal(filename string) (*journal.Journal, error) {
 // RegisterCustomerRemovalJournal writes and verifies the journal's registration.
 // Only the separate one-shot provisioning command calls it.
 func RegisterCustomerRemovalJournal(ctx context.Context, filename string) error {
-	store, err := readCustomerRemovalJournal(filename)
+	store, err := readCustomerRemovalJournal(filename, "")
 	if err != nil {
 		return err
 	}

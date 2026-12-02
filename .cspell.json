@@ -1163,6 +1163,10 @@
       "words": ["caldav"]
     },
     {
+      "filename": "server/internal/runtimeapp/customer_restore_hold{,_test}.go",
+      "words": ["ciliumnetworkpolicies"]
+    },
+    {
       "filename": "server/DEPENDENCIES.md",
       "words": ["configsources", "eventstream", "ical", "rrule", "teambition"]
     }
