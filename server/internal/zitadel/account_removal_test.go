@@ -15,19 +15,21 @@ import (
 func TestAccountRemovalRequiresOriginalAccountAndSeparateAuthority(t *testing.T) {
 	const userID = "fixture-original-user"
 	const created = "2026-01-03T11:24:09.574219Z"
+	const replacementCreated = "2026-02-01T11:00:00Z"
 	createdAt, err := time.Parse(time.RFC3339Nano, created)
 	if err != nil {
 		t.Fatal(err)
 	}
 	target := customeridentity.DeletionTarget{UserID: userID, Organization: "customers", CreatedAt: createdAt}
 	for _, test := range []struct {
-		name        string
-		wantRemoval bool
-		wantSuccess bool
+		name                string
+		authorizedCreatedAt string
+		wantRemoval         bool
+		wantSuccess         bool
 	}{
-		{name: "exact account", wantRemoval: true, wantSuccess: true},
+		{name: "exact account", authorizedCreatedAt: created, wantRemoval: true, wantSuccess: true},
 		{name: "already absent", wantSuccess: true},
-		{name: "different creation date"},
+		{name: "different creation date", authorizedCreatedAt: replacementCreated},
 		{name: "unrelated organization"},
 		{name: "unexpected account state"},
 		{name: "inactive authorization"},
@@ -36,10 +38,10 @@ func TestAccountRemovalRequiresOriginalAccountAndSeparateAuthority(t *testing.T)
 		{name: "wrong callback"},
 		{name: "unavailable account"},
 		{name: "unrecognized absence"},
-		{name: "operator revoked"},
-		{name: "operator revoked before removal"},
-		{name: "lost removal response", wantRemoval: true},
-		{name: "still present", wantRemoval: true},
+		{name: "operator revoked", authorizedCreatedAt: created},
+		{name: "operator revoked before removal", authorizedCreatedAt: created},
+		{name: "lost removal response", authorizedCreatedAt: created, wantRemoval: true},
+		{name: "still present", authorizedCreatedAt: created, wantRemoval: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := "/v2/users/" + userID
@@ -77,7 +79,7 @@ func TestAccountRemovalRequiresOriginalAccountAndSeparateAuthority(t *testing.T)
 					}
 					date, organization, accountState := created, target.Organization, "USER_STATE_ACTIVE"
 					if test.name == "different creation date" {
-						date = "2026-02-01T11:00:00Z"
+						date = replacementCreated
 					}
 					if test.name == "unrelated organization" {
 						organization = "unrelated"
@@ -129,6 +131,18 @@ func TestAccountRemovalRequiresOriginalAccountAndSeparateAuthority(t *testing.T)
 			executor, err := NewAccountRemover(guard, remover, guardFixtureTarget, guardFixtureEndpoint)
 			if err != nil {
 				t.Fatal(err)
+			}
+			authorized, err := executor.AuthorizeDeletion(t.Context(), userID)
+			if test.authorizedCreatedAt == "" {
+				if !errors.Is(err, ErrUnavailable) || authorized != (customeridentity.DeletionTarget{}) {
+					t.Fatalf("authorization yielded a target for an ineligible account: %v", err)
+				}
+			} else if err != nil || authorized.UserID != userID || authorized.Organization != target.Organization ||
+				authorized.CreatedAt.Format(time.RFC3339Nano) != test.authorizedCreatedAt {
+				t.Fatalf("authorization failed to bind the original identity: %+v, %v", authorized, err)
+			}
+			if removals.Load() != 0 {
+				t.Fatal("reading the original identity performed a removal")
 			}
 			var authorityChecks atomic.Int32
 			allowed := func() bool {
