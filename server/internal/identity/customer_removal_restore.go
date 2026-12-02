@@ -3,11 +3,33 @@ package identity
 import (
 	"context"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// NewRestoredCustomerRemoval binds the restored database and its original issuer.
+// The replay job must keep sign-in closed, so it only needs the issuer as a
+// database key. The returned function cannot serve or discover sign-in.
+func NewRestoredCustomerRemoval(pool *pgxpool.Pool, issuer string, operators []string,
+	provider CustomerAccountDeletion, restoreHeld func() bool,
+) (func(context.Context, string, CustomerDeletionTarget) error, error) {
+	u, err := url.Parse(issuer)
+	if pool == nil || provider == nil || restoreHeld == nil || err != nil || u.Scheme != "https" ||
+		u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.String() != issuer {
+		return nil, ErrDenied
+	}
+	recovery := New(pool, &Broker{issuer: issuer}, nil)
+	if err := recovery.LinkOperators(operators); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, observedIssuer string, target CustomerDeletionTarget) error {
+		return recovery.ReplayCustomerRemoval(ctx, observedIssuer, target, provider, restoreHeld)
+	}, nil
+}
 
 // ReplayCustomerRemoval applies one authenticated confirmation while both
 // restored services are held offline. The caller verifies the journal first.
