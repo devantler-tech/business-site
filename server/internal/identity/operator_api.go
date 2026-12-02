@@ -253,6 +253,9 @@ func (b *browser) operatorFormReturn(r *http.Request, action string, result []by
 	query := url.Values{"lang": {language(r)}}
 	switch {
 	case action == "customers.accounts.delete":
+		if r.PostForm.Get("confirm") == "RETRY" {
+			query.Set("view", pendingDeletionsView)
+		}
 		return b.visible(customerAccountsPath) + "?" + query.Encode()
 	case r.URL.Query().Get("focus") == "customer" && action == "members.remove":
 		if subject := r.PostForm.Get("subject"); customerAccountID(subject) != "" {
