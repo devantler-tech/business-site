@@ -540,3 +540,11 @@ guard. The projection includes a `registration` object with the expected `target
 complete set of exact request executions through the read-only credential. It opens no
 listener and prints a receipt only after verification. The live callback and restore tests
 remain part of deployment acceptance.
+
+The protected restore procedure holds both restored services offline before replay
+and keeps them offline until recovery succeeds. Replay authenticates the
+registered journal and every removal record before applying confirmed entries
+to the original accounts. A missing, empty, changed or unresolved inventory
+holds recovery for investigation. The portal commits each account's access
+changes only after its provider confirms removal. Repeating the operation
+revalidates the same account and preserves any earlier confirmation date.
