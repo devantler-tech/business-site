@@ -77,10 +77,10 @@ and whether it was sent. Reminders (rykker) stay a Numina task.
 
 ## The card path (Stripe)
 
-The client can instead pay by card or MobilePay. Stripe issues and emails a full VAT invoice for
-each payment, and Numina's own Stripe integration books the sale, fee and payout from Stripe's
-payout. The portal makes no Numina invoice for a card order, so nothing is booked twice: the
-Stripe invoice is the sale's document, and Numina books the money once.
+The client can pay by card or MobilePay. Stripe issues and emails a full VAT invoice for each
+payment. The Stripe invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
+owns reconciliation of Stripe sales, fees and payouts in Numina. The portal creates Numina
+invoices only for orders on the invoice collection path.
 
 - **Checkout.** Placing a card order creates one Stripe Checkout Session per amount and shows
   each as a **Continue to payment** link on the receipt. The portal's CSP allows form posts only
@@ -173,7 +173,7 @@ refuses to start with an add-on it cannot sell.
   proposal includes hosting. The client ticks them and shows the price again: the summary
   before the order button then lists each add-on and the total. The order form carries the
   choice, and a retry with another choice is a conflict.
-- At most one feature-request priority tier (`tier`: priority or express) per order.
+- At most one pace (`tier`: slow, medium or fast) per order.
 - The order stores each add-on with its unit price at the time (`portal_order_addons`,
   migration v25), and its one-time and monthly prices include them. Invoices, card payments,
   funding and withdrawals therefore use the totals unchanged.
@@ -189,15 +189,17 @@ refuses to start with an add-on it cannot sell.
   `portal_addon` metadata), without proration. The end is recorded first, and Stripe's confirmation
   on its own (`portal_addon_removals`): if Stripe fails or its answer is lost, the operator's page
   offers to ask Stripe again until it confirms. An add-on ended while the monthly Checkout is still
-  open is removed when its subscription completes, before that event counts as processed. Ending Priority or Express drops the client's level after that month.
+  open is removed when its subscription completes, before that event counts as processed. Ending a pace drops the client's pace after that month.
 
-## Feature-request priority and fair use
+## Pace and fair use
 
-Hosted projects' feature requests are picked up in a monthly round (Standard). The monthly
-add-ons Priority and Express (`tier` in the catalogue) raise that level; the terms describe
-what each means.
+Hosting covers bug fixes, security updates and routine maintenance. New features of any size are
+paid for by a pace, a monthly add-on on the hosting order: Slow (DKK 500), Medium (1,500) or
+Fast (3,000), decided on 29 November 2026 (#814). A higher pace is served first, and no delivery
+time is promised. The public terms still describe the earlier offer; they change together with
+the sale of paces (#891).
 
-- **Level.** A client's level is the highest tier among the monthly add-ons of their orders
+- **Pace.** A client's pace is the first served among the monthly add-ons of their orders
   that still bill: no withdrawal and no end before this month. It is derived, not stored, so it
   follows orders, ends and withdrawals without a separate record. The operator's request page
   shows it.
@@ -417,8 +419,7 @@ For the invoice, the maintainer also sets up the Stripe account; none of this is
 - the default invoice template showing amounts without VAT, which subscription invoices use;
 - emailed receipts and invoices for successful payments.
 
-Before the card path goes live, the maintainer also asks Numina support to switch on Numina's
-Stripe integration.
+Verify Bookkeeper's Stripe-to-Numina reconciliation before opening the portal card path.
 
 ## Storage and privileges
 

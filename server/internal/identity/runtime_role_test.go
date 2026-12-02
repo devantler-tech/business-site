@@ -24,7 +24,7 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer migrator.Close()
-	if err := Migrate(ctx, migrator); err != nil {
+	if err := MigrateWithRuntimeRole(ctx, migrator, "portal_runtime"); err != nil {
 		t.Fatal(err)
 	}
 	ownerCfg := cfg.ConnConfig.Copy()
@@ -44,9 +44,24 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 	}
 	cases := []privilegeCase{
 		{"restricted", "SET ROLE portal_runtime", true},
+		{"editable provider organization", "GRANT UPDATE(provider_organization) ON portal_customer_deletions TO portal_runtime; SET ROLE portal_runtime", false},
+		{"editable provider creation time", "GRANT UPDATE(provider_created_at) ON portal_customer_deletions TO portal_runtime; SET ROLE portal_runtime", false},
+		{"assumable provider organization", "CREATE ROLE portal_fixture_delete_mutator NOLOGIN; GRANT UPDATE(provider_organization) ON portal_customer_deletions TO portal_fixture_delete_mutator; GRANT portal_fixture_delete_mutator TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"assumable provider creation time", "CREATE ROLE portal_fixture_delete_mutator NOLOGIN; GRANT UPDATE(provider_created_at) ON portal_customer_deletions TO portal_fixture_delete_mutator; GRANT portal_fixture_delete_mutator TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"missing revision lock", "REVOKE EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"public revision lock", "GRANT EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"delegated revision lock", "GRANT EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) TO portal_runtime WITH GRANT OPTION; SET ROLE portal_runtime", false},
+		{"revision lock search path", "ALTER FUNCTION public.portal_lock_work_queue_revision(bigint) SET search_path=public,pg_temp; SET ROLE portal_runtime", false},
 		{"missing workspace INSERT", "REVOKE INSERT ON portal_workspaces FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"editable workspace", "GRANT UPDATE ON portal_workspaces TO portal_runtime; SET ROLE portal_runtime", false},
 		{"deletable workspace", "GRANT DELETE ON portal_workspaces TO portal_runtime; SET ROLE portal_runtime", false},
+		{"missing early deletion", "REVOKE EXECUTE ON FUNCTION public.portal_purge_closed_workspace(text,timestamptz,text,text,text) FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"public early deletion", "GRANT EXECUTE ON FUNCTION public.portal_purge_closed_workspace(text,timestamptz,text,text,text) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"delegated early deletion", "GRANT EXECUTE ON FUNCTION public.portal_purge_closed_workspace(text,timestamptz,text,text,text) TO portal_runtime WITH GRANT OPTION; SET ROLE portal_runtime", false},
+		{"public hosting coverage", "GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"public hosting period recording", "GRANT EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"public hosting period list", "GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"public hosting period revision", "GRANT EXECUTE ON FUNCTION public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) TO PUBLIC; SET ROLE portal_runtime", false},
 		{"membership recorder disabled", "ALTER TABLE portal_memberships DISABLE TRIGGER portal_membership_transition; SET ROLE portal_runtime", false},
 		{"membership incarnation disabled", "ALTER TABLE portal_memberships DISABLE TRIGGER portal_membership_incarnation; SET ROLE portal_runtime", false},
 		{"membership recorder conditional", "DROP TRIGGER portal_membership_transition ON portal_memberships; CREATE TRIGGER portal_membership_transition AFTER INSERT OR UPDATE OR DELETE ON portal_memberships FOR EACH ROW WHEN (false) EXECUTE FUNCTION portal_record_membership_transition(); SET ROLE portal_runtime", false},
@@ -162,6 +177,24 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"assumable replication", "CREATE ROLE portal_fixture_replication NOLOGIN REPLICATION; GRANT portal_fixture_replication TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
 		{"indirect predefined privilege", "CREATE ROLE portal_fixture_privileged NOLOGIN; GRANT pg_execute_server_program TO portal_fixture_privileged; GRANT portal_fixture_privileged TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
 		{"fixture owner", "", false},
+		{"service fulfillment missing insert", "REVOKE INSERT ON portal_service_fulfillments FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"service consumer missing select", "REVOKE SELECT ON portal_service_consumers FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"mutable service fulfillment", "GRANT UPDATE ON portal_service_fulfillments TO portal_runtime; SET ROLE portal_runtime", false},
+		{"assumable service consumer deletion", "CREATE ROLE portal_fixture_service_mutator NOLOGIN; GRANT DELETE ON portal_service_consumers TO portal_fixture_service_mutator; GRANT portal_fixture_service_mutator TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"appointment revision missing read", "REVOKE SELECT ON portal_appointment_revisions FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"assumable appointment revision update", "CREATE ROLE portal_fixture_appointment_mutator NOLOGIN; GRANT UPDATE(starts_at) ON portal_appointment_revisions TO portal_fixture_appointment_mutator; GRANT portal_fixture_appointment_mutator TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"hosting entitlement column read", "GRANT SELECT(client_id) ON portal_hosting_entitlements TO portal_runtime; SET ROLE portal_runtime", false},
+		{"hosting revision insert", "GRANT INSERT ON portal_hosting_period_revisions TO portal_runtime; SET ROLE portal_runtime", false},
+		{"hosting period head delete", "GRANT DELETE ON portal_hosting_period_heads TO portal_runtime; SET ROLE portal_runtime", false},
+		{"public hosting entitlement read", "GRANT SELECT ON portal_hosting_entitlements TO PUBLIC; SET ROLE portal_runtime", false},
+		{"inherited hosting period head update", "CREATE ROLE portal_fixture_hosting_reader NOLOGIN; GRANT UPDATE(revision) ON portal_hosting_period_heads TO portal_fixture_hosting_reader; GRANT portal_fixture_hosting_reader TO portal_runtime WITH INHERIT TRUE; SET ROLE portal_runtime", false},
+		{"assumable hosting revision update", "CREATE ROLE portal_fixture_hosting_writer NOLOGIN; GRANT UPDATE(scope) ON portal_hosting_period_revisions TO portal_fixture_hosting_writer; GRANT portal_fixture_hosting_writer TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"assumable hosting operator guard execute", "CREATE ROLE portal_fixture_hosting_guard NOLOGIN; GRANT EXECUTE ON FUNCTION portal_guard_hosting_period_operator() TO portal_fixture_hosting_guard; GRANT portal_fixture_hosting_guard TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"public maintenance authorization read", "GRANT SELECT ON portal_maintenance_authorizations TO PUBLIC; SET ROLE portal_runtime", false},
+		{"maintenance revocation delete", "GRANT DELETE ON portal_maintenance_revocations TO portal_runtime; SET ROLE portal_runtime", false},
+		{"public maintenance authorize execute", "GRANT EXECUTE ON FUNCTION public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"public maintenance list execute", "GRANT EXECUTE ON FUNCTION public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"assumable maintenance lock execute", "CREATE ROLE portal_fixture_maintenance NOLOGIN; GRANT EXECUTE ON FUNCTION public.portal_lock_maintenance_decision(text,text,text,text,uuid,text,integer) TO portal_fixture_maintenance; GRANT portal_fixture_maintenance TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
 	}
 	for _, history := range []struct{ table, column string }{
 		{"portal_requests", "brief"}, {"portal_proposals", "scope"},

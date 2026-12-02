@@ -1,0 +1,54 @@
+<!doctype html>
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main"><div class="operator-workflow-navigation">{{template "operator-navigation" .}}</div><div class="intro"><h1>{{.Title}}</h1>
+<p>{{.Intro}}</p></div>
+<section aria-labelledby="included-record">
+  <h2 id="included-record">{{if eq .Lang `da`}}Registrér en opgave{{else}}Record a task{{end}}</h2>
+  {{with .Period}}
+  <dl class="request-receipt">
+    <dt>{{if eq $.Lang `da`}}Aktuel hostingperiode (UTC){{else}}Current hosting period (UTC){{end}}</dt>
+    <dd>{{.StartsAt.UTC.Format `2006-01-02 15:04`}} – {{.EndsAt.UTC.Format `2006-01-02 15:04`}}</dd>
+    <dt>{{if eq $.Lang `da`}}Aftalt vedligeholdelse{{else}}Agreed maintenance{{end}}</dt>
+    <dd class="request-brief">{{$.Scope}}</dd>
+  </dl>
+  <form class="request-form" method="post" action="{{$.Path}}">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="task_id" value="{{$.TaskID}}">
+    <input type="hidden" name="period_id" value="{{.ID}}">
+    <input type="hidden" name="revision" value="{{.Revision}}">
+    <label for="included-kind">{{if eq $.Lang `da`}}Type{{else}}Kind{{end}}</label>
+    <select id="included-kind" name="kind" required>
+      <option value="">{{if eq $.Lang `da`}}Vælg en type{{else}}Choose a kind{{end}}</option>
+      {{range $.Kinds}}<option value="{{.}}">{{$.KindLabel .}}</option>{{end}}
+    </select>
+    <label for="included-task">{{if eq $.Lang `da`}}Opgaven{{else}}The task{{end}}</label>
+    <p id="included-task-hint">{{if eq $.Lang `da`}}Kunden ser beskrivelsen på sin forespørgsel.{{else}}The customer sees this description on their request.{{end}}</p>
+    <textarea id="included-task" name="task" rows="4" maxlength="1200" required aria-describedby="included-task-hint"></textarea>
+    <label><input type="checkbox" name="confirm" value="yes" required> {{if eq $.Lang `da`}}Opgaven er dækket af den aftalte vedligeholdelse ovenfor.{{else}}The task is covered by the agreed maintenance above.{{end}}</label>
+    <button type="submit">{{if eq $.Lang `da`}}Registrér opgaven{{else}}Record the task{{end}}</button>
+  </form>
+  {{else}}<p>{{if eq .Lang `da`}}Der kan ikke registreres nye opgaver uden en aktiv hostingperiode. Registrerede opgaver kan stadig tilbagekaldes.{{else}}New tasks cannot be recorded without an active hosting period. Recorded tasks can still be revoked.{{end}}</p>{{end}}
+</section>
+<section aria-labelledby="included-list">
+  <h2 id="included-list">{{if eq .Lang `da`}}Registrerede opgaver{{else}}Recorded tasks{{end}}</h2>
+  {{range .Tasks}}
+  <article class="work-history-item" data-included-task="{{.ID}}" data-included-state="{{.State}}">
+    <h3>{{$.KindLabel .Kind}}</h3>
+    <p class="request-brief">{{.Task}}</p>
+    <p>{{if .Revoked}}{{if eq $.Lang `da`}}Tilbagekaldt{{else}}Revoked{{end}} <time datetime="{{.Revoked.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Revoked.UTC.Format `2006-01-02 15:04`}} UTC</time>{{else if eq .State `valid`}}{{if eq $.Lang `da`}}Dækket{{else}}Covered{{end}}{{else if eq .State `paused`}}{{if eq $.Lang `da`}}På pause{{else}}Paused{{end}}{{else if eq .State `absent`}}{{if eq $.Lang `da`}}Ophørt{{else}}Ended{{end}}{{else}}{{if eq $.Lang `da`}}Kan ikke bekræftes{{else}}Cannot be verified{{end}}{{end}}</p>
+    <p>{{if eq $.Lang `da`}}Registreret{{else}}Recorded{{end}} <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Recorded.UTC.Format `2006-01-02 15:04`}} UTC</time></p>
+    {{if not .Revoked}}
+    <form method="post" action="{{$.Base}}/included-task-revocations">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      <input type="hidden" name="task_id" value="{{.ID}}">
+      <button type="submit">{{if eq $.Lang `da`}}Tilbagekald opgaven{{else}}Revoke the task{{end}}</button>
+    </form>
+    {{end}}
+  </article>
+  {{else}}<p>{{if eq .Lang `da`}}Ingen opgaver er registreret.{{else}}No tasks are recorded.{{end}}</p>{{end}}
+  {{if .More}}<p>{{if eq .Lang `da`}}Kun 100 opgaver vises. Opgaver, der stadig kan være dækket, vises først.{{else}}Only 100 tasks are shown. Tasks that may still be covered come first.{{end}}</p>{{end}}
+</section>
+<a class="back" href="{{.Base}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgslen{{else}}Back to request{{end}}</a></main>{{template "portal-footer" .}}

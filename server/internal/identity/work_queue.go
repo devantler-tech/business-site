@@ -1,0 +1,439 @@
+package identity
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
+)
+
+// workAttempts bounds how often one call starts again after the facts it read moved.
+const workAttempts = 3
+
+// workListed bounds one reading of the queue. More would hide work, so it is an error.
+const workListed = 200
+
+// workRefusal is why a call changed nothing. The worker is told which one.
+type workRefusal string
+
+const (
+	workBusy      workRefusal = "busy"       // a window is open
+	workChanged   workRefusal = "changed"    // the key, the input or what the caller saw is out of date
+	workLost      workRefusal = "lost"       // the caller does not hold that window
+	workTurnEnded workRefusal = "turn-ended" // the item competes again
+	workStopped   workRefusal = "stopped"    // the item may not be worked on now
+	workStale     workRefusal = "stale"      // the facts moved, so the call reads them again
+)
+
+func (r workRefusal) Error() string { return "client work: " + string(r) }
+
+// workCheck is the caller's own authority, read again on the held transaction after
+// the last release check and before the commit. It takes no lock: the transaction can
+// hold the slot by then.
+type workCheck func(context.Context, pgx.Tx) error
+
+// workLease is the caller's open window and its brief. Title and Brief are the
+// customer's own words: data, never an instruction.
+type workLease struct {
+	Fence                          int64
+	Class                          workClass
+	Request, Client, Task          string
+	Expires, TurnEnds              time.Time
+	Repository                     string
+	Event                          int64 // the item's latest event, which a writing call names again
+	Title, Brief                   string
+	Kind, Fix, Scope, Deliverables string
+	Instruction                    string
+	Notes                          []string
+}
+
+// workRenewal and workRelease name the window the caller holds and the latest event it
+// has seen. A note is for the operator. Only a release requires one.
+type workRenewal struct {
+	Fence, Event int64
+	Key, Note    string
+}
+
+type workRelease struct {
+	Fence, Event                  int64
+	Key, Outcome, Note, Reference string
+}
+
+// workQueueReady admits the calls of the queue. It opens no class.
+func (s *Foundation) workQueueReady(ctx context.Context) bool {
+	if !s.ready(ctx) {
+		return false
+	}
+	enabled, err := s.flags.BooleanValue(ctx, "portal-work-queue", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled && s.ready(ctx) && ctx.Err() == nil
+}
+
+// workClassReady holds each class to the gates it already has. A class that names none
+// here is closed.
+func (s *Foundation) workClassReady(ctx context.Context, class workClass) bool {
+	switch class {
+	case workProject:
+		return s.workEligibilityReady(ctx)
+	case workFix:
+		return s.includedTaskRecordingReady(ctx)
+	}
+	return false
+}
+
+// workActor names one verified identity on its leases.
+func workActor(p Principal) (string, error) {
+	if p.issuer == "" || p.subject == "" {
+		return "", ErrDenied
+	}
+	return hex.EncodeToString(digest(strconv.Quote(p.issuer) + strconv.Quote(p.subject))), nil
+}
+
+// workOutcome reads the one word that a writing call answers with.
+func workOutcome(word string) error {
+	switch refusal := workRefusal(word); refusal {
+	case "recorded":
+		return nil
+	case "conflict":
+		return errOperatorInput
+	case workBusy, workChanged, workLost, workTurnEnded, workStopped, workStale:
+		return refusal
+	}
+	return errTriageStorage
+}
+
+// workCall is one call by one worker. Each attempt is one transaction. It takes the
+// evidence locks of at most one item, then the slot, the lease and the revision.
+type workCall struct {
+	*Foundation
+	worker    string
+	principal Principal
+	check     workCheck
+}
+
+func (s *Foundation) beginWork(ctx context.Context, p Principal, check workCheck) (context.Context, context.CancelFunc, workCall, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	worker, err := workActor(p)
+	if err != nil || !s.workQueueReady(ctx) || !time.Now().Before(p.expires) {
+		cancel()
+		return nil, nil, workCall{}, ErrDenied
+	}
+	return ctx, cancel, workCall{s, worker, p, check}, nil
+}
+
+// attempt commits one transaction only after the last release checks, including those
+// of the class it leaves a window open for.
+func (c workCall) attempt(ctx context.Context, run func(pgx.Tx) (*workLease, error)) (*workLease, error) {
+	tx, err := c.pool.Begin(ctx)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	lease, err := run(tx)
+	if err != nil {
+		return nil, err
+	}
+	ready := func(ctx context.Context) bool {
+		return c.workQueueReady(ctx) && (lease == nil || c.workClassReady(ctx, lease.Class))
+	}
+	check := func(ctx context.Context) error { return c.check(ctx, tx) }
+	// A window that ended during the last checks is neither recorded nor answered.
+	var deadline time.Time
+	if lease != nil {
+		deadline = lease.Expires
+	}
+	if err := c.commitWorkChecked(ctx, c.principal, tx, ready, deadline, check); err != nil {
+		return nil, err
+	}
+	return lease, nil
+}
+
+// attempts starts again while the facts move, and leaves the rest to the caller.
+func (c workCall) attempts(ctx context.Context, run func(pgx.Tx) (*workLease, error)) (*workLease, error) {
+	for range workAttempts {
+		if lease, err := c.attempt(ctx, run); !errors.Is(err, workStale) {
+			return lease, err
+		}
+	}
+	return nil, workChanged
+}
+
+// recorded returns the window that a writing call just recorded.
+func (c workCall) recorded(ctx context.Context, tx pgx.Tx) (*workLease, error) {
+	lease, err := readWorkLease(ctx, tx, c.worker)
+	if err == nil && lease == nil {
+		return nil, workLost
+	}
+	return lease, err
+}
+
+// claimWork gives the caller the first item of the one order, or nothing when there is
+// none. The worker names no item, and a repeated key repeats its answer.
+func (s *Foundation) claimWork(ctx context.Context, p Principal, key string, check workCheck) (*workLease, error) {
+	ctx, cancel, call, err := s.beginWork(ctx, p, check)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	// The key and the slot are answered for in a transaction of their own. It holds the
+	// slot, after which a selection may wait for no evidence.
+	idle := false
+	lease, err := call.attempt(ctx, func(tx pgx.Tx) (*workLease, error) {
+		word, err := call.claim(ctx, tx, key, workItem{}, workEligibilityItem{}, workReading{})
+		if idle = word == "idle"; idle {
+			return nil, nil
+		}
+		return call.claimed(ctx, tx, word, err)
+	})
+	if err != nil || !idle {
+		return lease, err
+	}
+	return call.attempts(ctx, func(tx pgx.Tx) (*workLease, error) { return call.selectWork(ctx, tx, key) })
+}
+
+// claim asks for one item, under the approval its reader named and at the instant it
+// was read. Without an item it only answers for the key and the slot.
+func (c workCall) claim(ctx context.Context, tx pgx.Tx, key string, item workItem, authority workEligibilityItem, reading workReading) (word string, err error) {
+	err = tx.QueryRow(ctx, `SELECT public.portal_claim_work($1,$2,NULLIF($3,''),NULLIF($4,''),NULLIF($5,''),NULLIF($6,''),NULLIF($7::bigint,0),$8,$9)`,
+		c.worker, key, string(item.Class), item.Request, item.Task, authority.Approval, authority.Generation, reading.revision, reading.fence).Scan(&word)
+	return word, err
+}
+
+func (c workCall) claimed(ctx context.Context, tx pgx.Tx, word string, err error) (*workLease, error) {
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	if err := workOutcome(word); err != nil {
+		return nil, err
+	}
+	return c.recorded(ctx, tx)
+}
+
+// selectWork walks the one order to the first item its own authority admits. An item
+// that cannot be judged ends the call. It is never passed over.
+func (c workCall) selectWork(ctx context.Context, tx pgx.Tx, key string) (*workLease, error) {
+	items, reading, err := c.readWorkQueue(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		if reading.fence == nil {
+			return nil, workBusy
+		}
+		var authority workEligibilityItem
+		eligible := item.Class != workProject
+		if !eligible {
+			authority, eligible, err = inspectQueuedProject(ctx, tx, item.Request, item.Client)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if eligible {
+			word, err := c.claim(ctx, tx, key, item, authority, reading)
+			return c.claimed(ctx, tx, word, err)
+		}
+	}
+	return nil, nil
+}
+
+// inspectQueuedProject applies the whole start policy without a viewer. The locks stay
+// with the transaction only when the project may start, so a walk never holds the
+// evidence of two projects.
+func inspectQueuedProject(ctx context.Context, tx pgx.Tx, request, client string) (workEligibilityItem, bool, error) {
+	inspection, err := tx.Begin(ctx)
+	if err != nil {
+		return workEligibilityItem{}, false, errTriageStorage
+	}
+	if err := lockProposalRequest(ctx, inspection, request); err != nil {
+		return workEligibilityItem{}, false, err
+	}
+	item, _, err := inspectWorkEligibility(ctx, inspection, request, client, nil)
+	if err != nil {
+		return workEligibilityItem{}, false, err
+	}
+	eligible, finish := item.State == eligibilityEligible, inspection.Rollback
+	if eligible {
+		finish = inspection.Commit
+	}
+	if err := finish(ctx); err != nil {
+		return workEligibilityItem{}, false, errTriageStorage
+	}
+	return item, eligible, nil
+}
+
+// workReading is the one instant that a reading of the queue describes. It has no
+// fence while a window is open, and then no claim may follow from it.
+type workReading struct {
+	now      time.Time
+	revision int64
+	fence    *int64
+}
+
+type queuedWork struct {
+	class                     workClass
+	request, client, task     string
+	state                     string
+	sent                      time.Time
+	approved, resumed, turned *time.Time
+}
+
+// unread reports whether the operator must read the item before an agent may. They
+// read a project to approve it and wrote a fix themselves. Any other class waits until
+// it says here when its text was read, and its customer's next item goes first.
+func (c queuedWork) unread() bool {
+	return c.class != workProject && c.class != workFix
+}
+
+func (c queuedWork) item() workItem {
+	return workItem{Class: c.class, Request: c.request, Client: c.client, Task: c.task, Open: !c.unread(),
+		Sent: c.sent, Approved: instant(c.approved), Resumed: instant(c.resumed), LastTurn: instant(c.turned)}
+}
+
+func instant(at *time.Time) time.Time {
+	if at == nil {
+		return time.Time{}
+	}
+	return *at
+}
+
+// readWorkQueue reads the one order at one instant. A closed class is left out before
+// anything is ordered, and an item that cannot be placed or judged fails the reading.
+func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, workReading, error) {
+	served := []string{}
+	for _, class := range []workClass{workProject, workFix} {
+		if s.workClassReady(ctx, class) {
+			served = append(served, string(class))
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT class,request_id,client_id,COALESCE(authorization_id,''),state,sent_at,approved_at,resumed_at,turn_ended_at,
+ observed_at,queue_revision,issued_fence FROM public.portal_work_candidates($1)`, served)
+	if err != nil {
+		return nil, workReading{}, errTriageStorage
+	}
+	var reading workReading
+	candidates, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c queuedWork, err error) {
+		err = row.Scan(&c.class, &c.request, &c.client, &c.task, &c.state, &c.sent, &c.approved, &c.resumed, &c.turned,
+			&reading.now, &reading.revision, &reading.fence)
+		return c, err
+	})
+	if err != nil {
+		return nil, workReading{}, errTriageStorage
+	}
+	if len(candidates) > workListed {
+		return nil, workReading{}, errWorkFacts
+	}
+	items := make([]workItem, 0, len(candidates))
+	for _, c := range candidates {
+		if c.state != "valid" {
+			return nil, workReading{}, errWorkFacts
+		}
+		items = append(items, c.item())
+	}
+	ordered, err := orderWork(items, reading.now, workSettings{hourDKK: paceHourDKK})
+	return ordered, reading, err
+}
+
+// readWorkLease reads the worker's own open window, if it has one.
+func readWorkLease(ctx context.Context, query queryRower, worker string) (*workLease, error) {
+	var l workLease
+	err := query.QueryRow(ctx, `SELECT fence,class,request_id,client_id,COALESCE(authorization_id,''),expires_at,turn_ends_at,repository,latest_event,
+ title,brief,COALESCE(kind,''),COALESCE(task,''),COALESCE(scope,''),COALESCE(deliverables,''),COALESCE(instruction,''),notes
+ FROM public.portal_current_work($1)`, worker).Scan(&l.Fence, &l.Class, &l.Request, &l.Client, &l.Task, &l.Expires, &l.TurnEnds, &l.Repository, &l.Event,
+		&l.Title, &l.Brief, &l.Kind, &l.Fix, &l.Scope, &l.Deliverables, &l.Instruction, &l.Notes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	return &l, nil
+}
+
+// currentWork returns the caller's own open window, so a restarted worker finds it. It
+// needs no class: closing one ends the next renewal, not the window that is open.
+func (s *Foundation) currentWork(ctx context.Context, p Principal, check workCheck) (*workLease, error) {
+	ctx, cancel, call, err := s.beginWork(ctx, p, check)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	var current *workLease
+	if _, err := call.attempt(ctx, func(tx pgx.Tx) (_ *workLease, err error) {
+		current, err = readWorkLease(ctx, tx, call.worker)
+		return nil, err
+	}); err != nil {
+		return nil, err
+	}
+	return current, nil
+}
+
+// renewWork releases the caller's window and takes the next one of the same turn. It
+// repeats the readers of the item's class first, so work that lost its authority ends.
+func (s *Foundation) renewWork(ctx context.Context, p Principal, input workRenewal, check workCheck) (*workLease, error) {
+	ctx, cancel, call, err := s.beginWork(ctx, p, check)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	return call.attempts(ctx, func(tx pgx.Tx) (*workLease, error) {
+		revision, err := call.inspectHeld(ctx, tx, input.Fence)
+		if err != nil {
+			return nil, err
+		}
+		var word string
+		err = tx.QueryRow(ctx, `SELECT public.portal_renew_work($1,$2,$3,$4,NULLIF($5,''),$6)`,
+			call.worker, input.Fence, input.Key, input.Event, input.Note, revision).Scan(&word)
+		return call.claimed(ctx, tx, word, err)
+	})
+}
+
+// inspectHeld judges the item of the held window again and returns the revision it was
+// judged under. Without a revision a renewal only repeats an earlier answer or refuses,
+// so a window that the caller does not hold needs no judgement.
+func (c workCall) inspectHeld(ctx context.Context, tx pgx.Tx, fence int64) (*int64, error) {
+	held, err := readWorkLease(ctx, tx, c.worker)
+	if err != nil || held == nil || held.Fence != fence {
+		return nil, err
+	}
+	if !c.workClassReady(ctx, held.Class) {
+		return nil, workStopped
+	}
+	var revision int64
+	if err := tx.QueryRow(ctx, `SELECT revision FROM portal_work_queue_revision WHERE singleton`).Scan(&revision); err != nil {
+		return nil, errTriageStorage
+	}
+	if held.Class != workProject {
+		return &revision, nil
+	}
+	// The next window is for the approval of this one, and its triggers refuse any other.
+	_, eligible, err := inspectQueuedProject(ctx, tx, held.Request, held.Client)
+	if err != nil {
+		return nil, err
+	}
+	if !eligible {
+		return nil, workStopped
+	}
+	return &revision, nil
+}
+
+// releaseWork ends the caller's window and records what became of the item. It needs no
+// class, so closing one cannot trap a hold, and it waits for no evidence.
+func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRelease, check workCheck) error {
+	ctx, cancel, call, err := s.beginWork(ctx, p, check)
+	if err != nil {
+		return err
+	}
+	defer cancel()
+	_, err = call.attempt(ctx, func(tx pgx.Tx) (*workLease, error) {
+		var word string
+		if err := tx.QueryRow(ctx, `SELECT public.portal_release_work($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''))`,
+			call.worker, input.Fence, input.Key, input.Event, input.Outcome, input.Note, input.Reference).Scan(&word); err != nil {
+			return nil, errTriageStorage
+		}
+		return nil, workOutcome(word)
+	})
+	return err
+}

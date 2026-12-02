@@ -24,18 +24,21 @@ const billsMonthly = `o.client_id=$1 AND o.monthly_minor>0
  AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)`
 
 // featureState is how the operator's page shows a client's feature requests:
-// the client's priority level and whether this request is finished.
+// the client's pace and whether this request is finished.
 type featureState struct {
-	Level   string // standard, priority or express
+	Pace    string // slow, medium or fast, and empty without one
 	Hosting bool
 	Closed  *time.Time
 }
 
-// featureLevel is the client's feature-request priority at now: the highest
-// tier among the monthly add-ons of their orders that still bill, else
-// standard. An ended add-on counts through its last billed month, a UTC month
-// for a card order (addonLastMonth).
-func featureLevel(ctx context.Context, q interface {
+// paces are the tiers of the Pace add-ons, from the first served to the last.
+var paces = []string{"fast", "medium", "slow"}
+
+// clientPace is the client's pace at now: the first served among the monthly
+// add-ons of their orders that still bill, or empty without one. An ended
+// add-on counts through its last billed month, a UTC month for a card order
+// (addonLastMonth).
+func clientPace(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, client string, now time.Time) (string, error) {
 	rows, err := q.Query(ctx, `SELECT a.addon_id FROM portal_order_addons a JOIN portal_orders o ON o.id=a.order_id WHERE a.kind='monthly'
@@ -48,13 +51,18 @@ func featureLevel(ctx context.Context, q interface {
 	if err != nil {
 		return "", errTriageStorage
 	}
-	level := "standard"
+	held := map[string]bool{}
 	for _, id := range ids {
-		if a, ok := findAddon(id); ok && (a.Tier == "express" || a.Tier == "priority" && level == "standard") {
-			level = a.Tier
+		if a, ok := findAddon(id); ok {
+			held[a.Tier] = true
 		}
 	}
-	return level, nil
+	for _, pace := range paces {
+		if held[pace] {
+			return pace, nil
+		}
+	}
+	return "", nil
 }
 
 // requestBusy reports, under the client's fair-use lock, whether a new
@@ -81,7 +89,7 @@ func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, erro
 func readFeature(ctx context.Context, tx pgx.Tx, client, id string) (*featureState, error) {
 	f := &featureState{}
 	var err error
-	if f.Level, err = featureLevel(ctx, tx, client, time.Now()); err != nil {
+	if f.Pace, err = clientPace(ctx, tx, client, time.Now()); err != nil {
 		return nil, err
 	}
 	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`),(SELECT closed_at FROM portal_request_closures WHERE request_id=$2)`, client, id).Scan(&f.Hosting, &f.Closed); err != nil {

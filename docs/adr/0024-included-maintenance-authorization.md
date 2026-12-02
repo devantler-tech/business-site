@@ -4,14 +4,16 @@ Status: accepted, 2026-10-25, for #259 under #20.
 
 ## Context
 
-Hosted client agreements include optimization, accessibility improvements, bug
-fixes and routine upkeep in the agreed monthly price. New features and larger
-iterations need a new agreement. The paid-scope approval in
+Under #814, the owner quotes initial development. Fixed hosting independently
+covers bug fixes, security updates, routine upkeep and any other maintenance
+agreed for the hosted project. Customers can also subscribe to Slow, Medium or
+Fast Pace for ongoing features of any size. Pace determines relative development
+capacity. It carries no fixed delivery schedule or separate per-feature pricing
+or approval based on size. The paid-scope approval in
 [`server/WORK-APPROVALS.md`](../../server/WORK-APPROVALS.md) binds one accepted
 proposal version, one fully credited external invoice and a 168-hour decision.
-A proposal's monthly price and terms are recorded facts, not a service
-entitlement, so neither existing record can say that a particular project is
-covered today.
+Current hosting coverage requires service-period evidence in addition to the
+accepted proposal and its monthly terms.
 
 ## Decision
 
@@ -41,6 +43,24 @@ Keep three separate records under the Go/PostgreSQL authority:
    active work. Neither record above starts an agent, publishes work, or changes
    portfolio review, merge, spend or repository-access controls.
 
+### Agreement evidence
+
+A hosting period binds to the maintained project, its workspace, and the exact
+accepted terms that cover that period. For signed-in portal acceptance, reuse the
+[software proposal and acceptance binding](../../server/internal/identity/service-contracts.sql).
+The authority reads the workspace, project request, proposal version, accepted
+content hash and accepting membership from the stored evidence. The operator
+records the agreed bounds and scope. Legacy acceptances without recorded
+provenance remain historical evidence. A period without enough evidence stays
+unavailable until the client accepts the relevant terms.
+
+A higher hosting price requires the customer's explicit acceptance of the new
+total, difference, effective date and applicable terms before the higher charge
+or the work that raises hosting costs. A previously accepted proposal can support
+a renewal only when its terms cover that renewal. Each period's current revision
+points to the corresponding evidence. A Pace enrolment or change has its own
+agreement and cannot amend hosting.
+
 ### Entitlement states
 
 Choose the per-service-period model from #352. A renewal creates a **new period**;
@@ -58,9 +78,9 @@ never insertion order.
 
 Every period has a nonempty, finite half-open interval `[start,end)`. Current
 revisions of different periods under the same entitlement must never overlap,
-including cancelled or disputed periods. Every writer locks the stable entitlement
-before reading or changing period heads, checks the complete prospective set
-for overlap and commits the immutable revision and current-head change together.
+including cancelled or disputed periods. Every writer locks the stable entitlement,
+in the order *Validity and invalidation* gives, before reading or changing period
+heads, checks the complete prospective set for overlap and commits the immutable revision and current-head change together.
 The same rule covers corrections, renewals and concurrent writes; it is not a
 renewal-only check. A correction overlapping another current period is refused
 without changing either head. Neighboring periods are never shifted automatically.
@@ -69,10 +89,10 @@ Any future multi-period amendment must satisfy this same invariant atomically.
 The **governing revision** is the current revision of the period containing fresh
 database time. The uniqueness of the entitlement and current period heads, plus
 non-overlap, prove that there is at most one. Historical revisions do not enter
-this query. A separate existence query over current heads determines whether a
-later period remains; neither query loads authorization history or selects the
-newest revision across unrelated periods. This avoids a history-read bound or an
-early renewal changing the coverage in force.
+this query. If no revision governs, use the next agreed period. Neither query
+loads authorization history or selects the newest revision across unrelated
+periods. This avoids a history-read bound or an early renewal changing the
+coverage in force.
 
 For example, recording February's renewal while January is active does not
 replace January's head. Shortening January's current revision to 15 January
@@ -86,15 +106,14 @@ the first rule in this order that matches:
 
 | Order | State | Matches when | New included-task authorization |
 |---|---|---|---|
-| 1 | unavailable | facts are missing, unreadable, overflowed or inconsistent | paused |
+| 1 | unavailable | facts are missing, unreadable, overflowed or inconsistent, or no revision governs and all later revisions are cancelled or disputed | paused |
 | 2 | cancelled | the governing revision records a cancellation | paused |
 | 3 | disputed | the governing revision records a dispute | paused |
 | 4 | active | a governing revision exists | permitted while that revision's authorization history is below its bound |
-| 5 | future | no revision governs and a current period revision starts later, including before the first period or in a gap | paused |
+| 5 | future | no revision governs and an agreed current period revision starts later, including before the first period or in a gap | paused |
 | 6 | ended | no revision governs and no current period revision starts later | paused |
 
-Rules 4 to 6 between them cover every readable entitlement, so no reading is
-left unclassified.
+These rules cover every readable entitlement.
 
 Paused stops automated eligibility only. It never terminates a contract, adds a
 payment or grace period, denies a contractual remedy or creates a refund rule;
@@ -107,7 +126,9 @@ the agreement says so.
 - **Included:** optimization, accessibility improvements, bug fixes and routine
   upkeep of the maintained project, within the entitlement's agreed scope. No new
   feature purchase, invoice or credited funds are required.
-- **Not included:** new features and larger iterations keep the paid-scope path.
+- **Pace features:** eligible ongoing features use the active Pace agreement and
+  the shared work queue. A separate customer decision still applies when work
+  would raise the hosting price or deviate from the customer's explicit wishes.
 - **Ambiguous:** the operator classifies the task explicitly.
 
 A client's label, a browser field, an agent assertion, an invoice total or a
@@ -129,10 +150,15 @@ earlier values, labels, totals or roles never revives an ended authorization; a
 new explicit operator decision is required.
 
 A task reader distinguishes valid, paused, absent and unavailable authority.
+Absent covers a task that was never authorized and one whose authority ended for
+good. Unavailable covers inconsistent periods. A closed workspace, or a service
+period that has not begun, pauses a task. Closing a workspace from the portal also
+ends its customer memberships, so it normally ends the task for good. The accepting membership is read
+from the period revision's own acceptance, never supplied with the task.
 UI, API and MCP adapters call that reader and never copy or cache its policy.
-Writers lock the entitlement first, then memberships in deterministic identity
-order, and keep both through commit, with the final SDK, membership, expiry and
-cancellation checks retained. The final protected SQL statement uses fresh
+Every hosting writer locks the workspace, then memberships in deterministic
+identity order, then the entitlement, and keeps all three through commit, with
+the final SDK, membership, expiry and cancellation checks retained. The final protected SQL statement uses fresh
 database wall-clock time after the last SDK wait. A timestamp fixed at transaction
 start cannot establish that coverage still exists after that wait.
 
@@ -157,8 +183,9 @@ rules above.
 
 ### Release
 
-A distinct false-default release decision has no environment activation mapping;
-missing, false, wrong-type, failed and stale evaluations deny. Migrations are
+A distinct false-default release decision guards each record. Its production setting
+(#889) is off unless set; missing, false, wrong-type, failed and stale evaluations
+deny. Migrations are
 additive and owned by the separate migrator, runtime grants stay least-privilege
 and the runtime runs no DDL. Client isolation is enforced by the authority's own
 client-scoped queries, never assumed from database row-level security. Private
@@ -179,7 +206,10 @@ pages use the retained Go frame and native forms ([ADR 0017](0017-retain-go-priv
 ## Verification
 
 Use disposable restricted-role PostgreSQL and fictional data. Cover a covered
-fix authorized without a new invoice; exact start/end boundaries at microsecond
+fix authorized without a new invoice, a hosting-only workspace, refusal of
+foreign or mismatched acceptance evidence, and a proposed higher hosting rate
+with and without acceptance of the revised terms. Exercise exact start/end
+boundaries at microsecond
 precision; a gap between two periods; an early renewal preserving the current
 head and its valid tasks; shortened and later-start corrections that never
 re-expose superseded coverage; a superseded future revision ignored by the

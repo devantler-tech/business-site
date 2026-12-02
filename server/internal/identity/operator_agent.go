@@ -131,6 +131,15 @@ type operatorAuthority struct {
 	kind, action, client, target string
 	current                      func(context.Context, privateResponseQuery) bool
 	mutating                     bool
+	support                      *supportMember
+}
+
+func humanOperatorAuthority(ctx context.Context) *operatorAuthority {
+	authority, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority)
+	if authority != nil && authority.kind == "operator" {
+		return authority
+	}
+	return nil
 }
 
 // operatorMutationAllowed re-evaluates the SDK before checking the exact original
@@ -145,13 +154,17 @@ func (b *browser) operatorMutationAllowed(ctx context.Context, query privateResp
 // single audit row. Request fields can never set the actor, kind or action grant.
 func setOperatorTarget(ctx context.Context, target string) {
 	if bound, ok := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority); ok {
-		// Provider subjects can exceed the audit column's 200-character bound.
-		// Preserve an exact fingerprint rather than truncate or fail after effects.
-		if len(target) > 200 {
-			target = "sha256:" + hex.EncodeToString(digest(target))
-		}
-		bound.target = target
+		bound.target = operatorAuditTarget(target)
 	}
+}
+
+// Provider subjects can exceed the audit column's 200-character bound.
+// Keep the same exact fingerprint for recording and later lookups.
+func operatorAuditTarget(target string) string {
+	if len(target) > 200 {
+		return "sha256:" + hex.EncodeToString(digest(target))
+	}
+	return target
 }
 
 // agentAuthorization refuses ambiguous headers and any browser-session input.

@@ -129,6 +129,10 @@ func (b *browser) beginContactVerification(w http.ResponseWriter, r *http.Reques
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
+	if b.foundation.isCustomerView() {
+		b.leadOutside(w, r)
+		return
+	}
 	p := b.principal(r.Context())
 	a, err := b.foundation.beginContactAttempt(r.Context(), p, revision)
 	if err != nil {

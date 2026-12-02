@@ -108,7 +108,7 @@ func (s *Foundation) readWorkReviewChecked(ctx context.Context, p Principal, id 
 	switch {
 	case !review && page.CanReview:
 		var valid bool
-		page.Current, valid, err = inspectWorkCurrent(ctx, tx, id, client, page.Pointer, viewer)
+		page.Current, valid, err = inspectWorkCurrent(ctx, tx, id, client, page.Pointer, &viewer)
 		if err != nil {
 			return workReviewData{}, err
 		}

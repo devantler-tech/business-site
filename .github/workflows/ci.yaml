@@ -258,7 +258,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup the exact receipt-reader toolchain
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
@@ -293,7 +293,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
@@ -311,19 +311,37 @@ jobs:
         run: node --test scripts/portal-quality-provisioning.test.mjs
       - name: Verify actual Go-template HTML quality and retained attribute failures
         working-directory: .
-        run: npx --yes --package=htmlhint@1.9.2 -- node --test scripts/portal-template-quality.test.mjs
+        run: npx --yes --package="htmlhint@$(node -p 'require("./package.json").devDependencies.htmlhint')" -- node --test scripts/portal-template-quality.test.mjs
       - name: Verify compatible embedded Go analysis and genuine finding rejection
         working-directory: .
         run: node --test scripts/portal-go-analyzer-quality.test.mjs
       - name: Verify rendered portal targets and ordinary document passthrough
         working-directory: .
         run: bash scripts/portal-links-preprocess.test.sh
+      - name: Install the pinned Lychee checker
+        working-directory: .
+        run: |
+          archive="$(mktemp)"
+          trap 'rm -f -- "$archive"' EXIT
+          curl --disable --proto '=https' --fail --silent --show-error --location --retry 2 --max-time 60 \
+            --output "$archive" https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' '1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a' "$archive" | sha256sum --check --status
+          install_dir="$RUNNER_TEMP/portal-link-checker"
+          mkdir -p "$install_dir"
+          tar -xzf "$archive" -C "$install_dir" --strip-components=1 lychee-x86_64-unknown-linux-gnu/lychee
+          test -x "$install_dir/lychee"
+          printf '%s\n' "$install_dir" >> "$GITHUB_PATH"
+      - name: Verify public GitHub records with read-only credentials
+        working-directory: .
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/check-portal-links.sh --github-records
       - name: Verify exact fictional credential examples and adjacent leak rejection
         working-directory: .
-        run: npx --yes --package=secretlint@14.0.1 -- node --test scripts/portal-credential-quality.test.mjs
+        run: npx --yes --package="secretlint@$(node -p 'require("./package.json").devDependencies.secretlint')" -- node --test scripts/portal-credential-quality.test.mjs
       - name: Verify portal copy and API vocabulary with retained typo failures
         working-directory: .
-        run: npx --yes --package=cspell@10.5.1 -- node --test scripts/portal-spelling-quality.test.mjs
+        run: npx --yes --package="cspell@$(node -p 'require("./package.json").devDependencies.cspell')" -- node --test scripts/portal-spelling-quality.test.mjs
       - name: Verify package documentation with all selected Go files
         working-directory: .
         env:
@@ -368,7 +386,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
@@ -379,6 +397,9 @@ jobs:
       - name: Test actual served request-character controls
         working-directory: .
         run: node --test scripts/portal-request-limits.test.mjs
+      - name: Test the served workspace creation dialog
+        working-directory: .
+        run: node --test scripts/operator-directory.test.mjs
       - name: Provision isolated test database roles
         env:
           PGPASSWORD: fixture-only
@@ -398,21 +419,142 @@ jobs:
         run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test broker and durable access boundary
         shell: bash
-        run: go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review)|Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl
-      - name: Test work approval and review boundary
-        shell: bash
-        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review)' | tee test-work.jsonl
-      - name: Test private and operator flows
-        shell: bash
-        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
-      - name: Verify every ordinary test ran exactly once
-        run: node ../scripts/identity-cohorts.mjs
+        run: go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl
+      - name: Verify every core test ran exactly once
+        run: node ../scripts/identity-cohorts.mjs core
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
+  # The work, private and operator cohorts need their own database and job budget.
+  test-portal-flows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: server
+    env:
+      LC_ALL: C
+      GOTOOLCHAIN: local
+      PORTAL_TEST_DATABASE_URL: postgres://portal_runtime:fixture-only@localhost:5432/portal_identity_test?sslmode=disable
+      PORTAL_TEST_MIGRATION_DATABASE_URL: postgres://portal_migrator:fixture-only@localhost:5432/portal_identity_test?sslmode=disable
+    services:
+      postgres:
+        image: postgres:17.11-bookworm@sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826
+        env:
+          POSTGRES_USER: portal_fixture_owner
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U portal_fixture_owner"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Setup Node.js for cohort verification
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Provision isolated test database roles
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql
+      - name: List the complete compiled ordinary test inventory
+        run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+      - name: Test work approval and review boundary
+        shell: bash
+        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
+      - name: Test private and service flows
+        shell: bash
+        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
+      - name: Test operator, contact and migration flows
+        shell: bash
+        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' | tee test-operator.jsonl
+      - name: Verify every work, private and operator test ran exactly once
+        run: node ../scripts/identity-cohorts.mjs work private operator
+
+  test-tenant-admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      LC_ALL: C
+      GOTOOLCHAIN: local
+    steps:
+      - name: Checkout Business Site
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout the Platform admission checker and policies
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: devantler-tech/platform
+          ref: 25dc8d22079e07b337d108df20b1d1c7f90aad00 # Platform #6712
+          path: .tenant-policy-source
+          persist-credentials: false
+      - name: Setup Go for the Platform WebApp compiler
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .tenant-policy-source/scripts/tests/webapp-compiler/go.mod
+          cache-dependency-path: .tenant-policy-source/scripts/tests/webapp-compiler/go.sum
+      - name: Compile the generated production WebApp children
+        id: generated-workloads
+        shell: bash
+        env:
+          KRO_API_BASE: HEAD
+        run: |
+          work="$(mktemp -d "$RUNNER_TEMP/tenant-admission.XXXXXXXX")"
+          kubectl kustomize deploy > "$work/production.yaml"
+          yq -o=json -I=0 '.' "$work/production.yaml" | jq -cse '
+            [.[] | select(.kind == "WebApp")]
+            | if length == 1 then .[0] else error("expected exactly one production WebApp") end
+          ' > "$work/application.json"
+          bash .tenant-policy-source/scripts/tests/test-webapp-compiler.sh \
+            --render-admission-children "$work/application.json" "$work/children.json"
+          printf 'directory=%s\n' "$work" >> "$GITHUB_OUTPUT"
+      - name: Setup Go for the Platform admission checker
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .tenant-policy-source/scripts/tests/tenant-webapp-admission/go.mod
+          cache-dependency-path: .tenant-policy-source/scripts/tests/tenant-webapp-admission/go.sum
+      - name: Setup Node.js for fixture generation
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install fixture dependencies
+        run: npm ci --ignore-scripts --no-audit
+      - name: Exercise production package admission with Kyverno
+        id: tenant-admission
+        shell: bash
+        env:
+          ADMISSION_DIRECTORY: ${{ steps.generated-workloads.outputs.directory }}
+        run: |
+          infrastructure="$GITHUB_WORKSPACE/.tenant-policy-source/k8s/bases/infrastructure"
+          policies="$infrastructure/cluster-policies/best-practices"
+          tenant_graph="$infrastructure/resource-graph-definitions/tenant/resource-graph-definition.yaml"
+          node scripts/tenant-admission-fixtures.mjs "$tenant_graph" "$ADMISSION_DIRECTORY/children.json" < "$ADMISSION_DIRECTORY/production.yaml" |
+            go -C .tenant-policy-source/scripts/tests/tenant-webapp-admission run -mod=readonly . \
+              "$policies/restrict-tenant-webapps.yaml" "$policies/validate-pod-security.yaml" \
+              "$policies/restrict-tenant-route-hostnames.yaml" "$policies/restrict-webapp-child-ownership.yaml" \
+              "$policies/restrict-tenant-secret-stores.yaml" "$policies/restrict-tenant-network-policies.yaml"
+
   # Separate setup/build budget; identity and quality must finish successfully first.
   test-combined-runtime:
-    needs: [test-portal-quality, test-portal-identity]
+    needs: [test-portal-quality, test-portal-identity, test-portal-flows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -427,7 +569,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
@@ -561,11 +703,13 @@ jobs:
       - drift-check-active-projects
       - test-repository-contracts
       - test-portal-identity
+      - test-portal-flows
       - test-portal-quality
+      - test-tenant-admission
       - test-combined-runtime
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@722d9bd7bd8636a0da9c7a9e63f2e7259e46ede2 # v21.12.8
+        uses: devantler-tech/.github/actions/aggregate-job-checks@b01041dc9edca64991d6604e39f563e7a53c27c5 # v23.14.0
         with:
           job-results: >-
             ${{ needs.changes.result }}
@@ -576,7 +720,9 @@ jobs:
             ${{ needs.drift-check-active-projects.result }}
             ${{ needs.test-repository-contracts.result }}
             ${{ needs.test-portal-identity.result }}
+            ${{ needs.test-portal-flows.result }}
             ${{ needs.test-portal-quality.result }}
+            ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
 
   status:
@@ -594,13 +740,15 @@ jobs:
       - drift-check-active-projects
       - test-repository-contracts
       - test-portal-identity
+      - test-portal-flows
       - test-portal-quality
+      - test-tenant-admission
       - test-combined-runtime
       - validation
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@722d9bd7bd8636a0da9c7a9e63f2e7259e46ede2 # v21.12.8
+        uses: devantler-tech/.github/actions/aggregate-job-checks@b01041dc9edca64991d6604e39f563e7a53c27c5 # v23.14.0
         with:
           check-workflow-startup: "true"
           job-results: >-
@@ -612,7 +760,9 @@ jobs:
             ${{ needs.drift-check-active-projects.result }}
             ${{ needs.test-repository-contracts.result }}
             ${{ needs.test-portal-identity.result }}
+            ${{ needs.test-portal-flows.result }}
             ${{ needs.test-portal-quality.result }}
+            ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
             ${{ needs.validation.result }}
             ${{ needs.publish-container.result }}
@@ -667,7 +817,7 @@ jobs:
           run-id: ${{ github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Setup Go for the image projection checks
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
@@ -682,7 +832,7 @@ jobs:
           docker load --input runtime-dist/container/production-image.tar.gz
           node scripts/container-smoke.test.mjs business-site:production-test runtime-production-dist
       - name: Setup Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

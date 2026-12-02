@@ -57,15 +57,21 @@ The policy's enabled field alone grants neither of those authorities.
 
 ## Sequential delivery and evidence gates
 
-| Child                                                              | Boundary                                              | Required evidence                                                                                                                                                                         |
-|--------------------------------------------------------------------|-------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [#656](https://github.com/devantler-tech/business-site/issues/656) | Internal policy and availability                      | Focused real policy tests, default-off/incomplete-state refusals and DST/buffer/capacity controls                                                                                         |
-| [#657](https://github.com/devantler-tech/business-site/issues/657) | Durable reservations and introductory entitlement     | Real PostgreSQL overlap races, expiry/retry/restart, stable client IDs, one free entitlement, final conflict checks and current paid-service authority; booking migration v32 is reserved |
-| [#658](https://github.com/devantler-tech/business-site/issues/658) | Private CalDAV adapter and owned-event reconciliation | Actual library contract tests, recurring/all-day intervals, conditional writes, ambiguous failures and owned-only cancellation/rescheduling; later private iCloud acceptance              |
-| [#659](https://github.com/devantler-tech/business-site/issues/659) | Native EN/DA customer/operator journeys               | Session/CSRF/current-membership isolation, honest states, mobile/keyboard/appearance, two synthetic clients, deployment and recovery                                                      |
+| Child                                                              | Boundary                                              | Required evidence                                                                                                                                                            |
+|--------------------------------------------------------------------|-------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [#656](https://github.com/devantler-tech/business-site/issues/656) | Internal policy and availability                      | Focused real policy tests, default-off/incomplete-state refusals and DST/buffer/capacity controls                                                                            |
+| [#657](https://github.com/devantler-tech/business-site/issues/657) | Durable reservations and introductory entitlement     | Real PostgreSQL overlap races, expiry/retry/restart, stable client IDs, one free entitlement, final conflict checks and current paid-service authority                       |
+| [#658](https://github.com/devantler-tech/business-site/issues/658) | Private CalDAV adapter and owned-event reconciliation | Actual library contract tests, recurring/all-day intervals, conditional writes, ambiguous failures and owned-only cancellation/rescheduling; later private iCloud acceptance |
+| [#659](https://github.com/devantler-tech/business-site/issues/659) | Native EN/DA customer/operator journeys               | Session/CSRF/current-membership isolation, honest states, mobile/keyboard/appearance, two synthetic clients, deployment and recovery                                         |
 
 The selected direction builds the small portal-specific policy and state machine in the existing
 Go/PostgreSQL application, reusing calendar protocol libraries through the narrow interface.
+A client-bound reservation ID and its append-only revisions are stored by migration v34,
+after the shared service contract. The private hold writer serializes changes to the
+single booking calendar. It re-reads the latest revision after obtaining the lock and
+uses database time to exclude expired holds. Dual attempts for the same time can retain
+one provisional hold. The booking service must also apply provider availability,
+buffers, weekly capacity and current authority before confirming an appointment.
 A second booking application would introduce another identity, business-state and presentation
 boundary. No new service, subscription or paid enrollment is selected. The maintained MIT
 [go-webdav CalDAV package](https://pkg.go.dev/github.com/emersion/go-webdav/caldav) is the adapter
@@ -73,14 +79,77 @@ candidate; its documentation includes bounded recurrence expansion and condition
 That API inventory is not proof that iCloud supplies every required behavior. The adapter child
 must verify the actual protocol behavior before a compatibility claim or dependency addition.
 
+Owned-event observation uses a dedicated collection selected from the configured calendars.
+It reads one resource using a server-generated key and checks the event's identity, stored
+interval, revision and strong ETag. Creation submits one conditional write only after observing
+absence. A conditional write is confirmed by reading back the exact event and its version.
+A verified mismatch in the resource or its version signals a conflict that requires
+operator resolution. A provider failure, invalid validator or unchanged prior revision
+after a write leaves the outcome unconfirmed. These results carry no provider content.
+Synthetic tests exercise the paths while private provider setup remains separate.
+When a destination binding is supplied, the first booking confirmation records
+one calendar creation intent in the same database transaction. The record keeps
+an independent event key, the confirmed slot revision and a binding captured
+from the normalized HTTPS host, selected collection and configured credential
+account. Recording an intent makes no provider request.
+A reconciler submits the saved event identity for a confirmed introduction or
+fixed-quote consultation. It checks the exact reservation again before
+recording a match or conflict. For a consultation it also verifies settled
+funding before and after the provider call. A cancellation, withdrawal or
+funding reversal stops new creation attempts and leaves the identity available
+for event cleanup. An interrupted readback can use the original identity again.
+An explicitly cancelled introduction with a successful creation observation
+can be reconciled using that saved event version. If the creation attempt was
+unconfirmed, the worker reads its original resource before cleanup. A matching
+event supplies the version for conditional removal. A conflict is recorded
+without removal. Absence after an unconfirmed write or an unavailable provider
+leaves cleanup pending.
+Workers hold a per-reservation lock from the first check through the provider
+call and observation commit. A second worker checks for a saved result before
+contacting the provider. The database transaction ends before the provider call
+starts. A lost connection can leave a write unresolved. Cleanup still needs to
+account for that possibility before treating provider absence as final.
+Retries carry that same binding across restarts and later revisions. Moving the
+calendar or changing accounts requires operator resolution. Rotating the same
+account's password preserves the binding, and each request still uses the
+current credential. The binding and provider validator stay in private records.
+[CalDAV object resources](https://www.rfc-editor.org/rfc/rfc4791#section-5.3)
+[HTTP entity tags](https://www.rfc-editor.org/rfc/rfc9110.html#name-etag)
+[Pinned CalDAV client](https://pkg.go.dev/github.com/emersion/go-webdav@v0.8.0/caldav)
+
 The human privately selects calendars and authorizes the connection/credential setup.
 [Apple's supported third-party access and revocation guidance](https://support.apple.com/en-us/121539)
 describes authorization and the app-specific-password alternative. An agent must not inspect live
 events or request credentials in chat. Real connection, revocation and calendar effects are held
 acceptance gates. No calendar credential is created or rotated by this implementation.
 
-Paid confirmation must consume the shared exact-quote acceptance, current verified full funding
-and durable confirmation sender-acceptance evidence. Prepared mail, sender acceptance and actual
-inbox receipt remain distinct. This work neither implements another sender/funding policy nor
-advances the software FIFO queue. Unknown business settings, private calendar authorization,
-real payment evidence and deployed user-path proof remain gates on the parent and public activation.
+The internal paid appointment order binds the original client, accepted fixed quote and exact held
+revision. Its English or Danish agreement email includes the requested interval and the quoted
+appointment terms. Confirmation requires the current acceptance, full settled funding, sender
+acceptance of that agreement and a fresh calendar check. A committed appointment still counts
+toward capacity after the provisional hold expires. A refund or dispute blocks another confirmation
+attempt. The paid appointment flag defaults off. The customer journey, provider reconciliation and
+recovery for an expired hold with a payment remain part of the activation work.
+
+## Customer appointment history
+
+The read-only appointment history shows confirmed and cancelled introductory
+calls and recorded fixed-quote consultations for the signed-in customer's
+workspace. Consultations appear only after the exact held slot is committed
+as the appointment order's durable fulfillment. The history displays Copenhagen
+time and lists upcoming appointments before past or cancelled ones. The portal
+rechecks the original session before releasing the page. The independently default-off
+`portal-appointment-history` switch has no environment activation mapping.
+The separate `portal-appointment-cancellation` switch enables the client form
+for an active free introduction until its recorded cancellation deadline.
+The form confirms the exact reservation revision and returns to appointment
+history. The portal keeps the original meeting and records the cancellation
+once. Paid consultation changes still need operator handling.
+
+## Calendar conflicts in the operator workspace
+
+The calendar conflicts page shows recorded conflicts with the scheduled time,
+appointment type and workspace display name. A current human operator session
+and a successful audit record are required. The
+`portal-calendar-conflicts` switch defaults off and has no environment
+activation mapping.

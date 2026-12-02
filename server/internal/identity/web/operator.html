@@ -9,13 +9,31 @@
         <h1>{{.Title}}</h1>
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
-      {{if or (eq .Kind "operator") (eq .Kind "operator-customers")}}
-      <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{template "operator-invite-label" .}}</a>
+      {{$workspaceIndex := and (eq .Kind "operator-customers") (not .View)}}
+      {{if or $workspaceIndex .PreviewAvailable}}
+      <div class="operator-actions">
+        {{if $workspaceIndex}}
+        <form method="get" action="{{root}}/operator/customers">
+          <input type="hidden" name="lang" value="{{.Lang}}">
+          <input type="hidden" name="view" value="new">
+          <button type="submit" data-workspace-create>{{template "operator-new-workspace-label" .}}</button>
+        </form>
+        {{end}}
+        {{if .PreviewAvailable}}
+        <form method="post" action="{{root}}/preview?lang={{.Lang}}">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Se som kunde{{else}}Open client preview{{end}}</button>
+        </form>
+        {{end}}
+      </div>
       {{end}}
     </div>
     {{if eq .Kind "operator-customers"}}{{template "operator-directory" .}}
+    {{else if eq .Kind "operator-customer-accounts"}}{{template "operator-customer-accounts" .}}
     {{else if eq .Kind "operator-invite"}}{{template "operator-invite-form" .}}
     {{else if eq .Kind "operator-audit"}}{{template "operator-activity" .}}
+    {{else if eq .Kind "operator-calendar-conflicts"}}{{template "operator-calendar-conflicts" .}}
+    {{else if eq .Kind "operator-support"}}{{template "operator-support" .}}
     {{else}}{{template "operator-overview" .}}{{end}}
   </div>
 </main>
@@ -25,9 +43,11 @@
 <nav class="operator-navigation" aria-label="{{if eq .Lang `da`}}Operatørportal{{else}}Operator workspace{{end}}">
   <ul>
     <li><a href="{{root}}/operator?lang={{.Lang}}" aria-current="{{if eq .Kind `operator`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Oversigt{{else}}Overview{{end}}</a></li>
-    <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}page{{else if eq .Kind `operator-invite`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
+    <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if or (eq .Kind `operator-invite`) (eq .Kind `operator-support`)}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</a></li>
+    <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
     {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
-    <li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
+    {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
+    {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
   </ul>
   {{if .CSRF}}
   <form method="post" action="{{root}}/logout?lang={{.Lang}}">
@@ -38,16 +58,41 @@
 </nav>
 {{end}}
 
-{{define "operator-invite-label"}}{{if eq .Lang "da"}}Inviter en kunde{{else}}Invite a customer{{end}}{{end}}
+{{define "operator-new-workspace-label"}}{{if eq .Lang "da"}}Nyt arbejdsområde{{else}}New workspace{{end}}{{end}}
 {{define "operator-requests-label"}}{{if eq .Lang "da"}}Projektforespørgsler{{else}}Project requests{{end}}{{end}}
+
+{{define "operator-calendar-conflicts"}}
+<section class="operator-panel" aria-label="{{.Title}}">
+  {{if .CalendarReviewItems}}
+  <ul class="request-list" role="list">
+    {{range .CalendarReviewItems}}<li>
+      <div><strong>{{.Workspace}}</strong>
+        <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>
+      </div>
+      <div>
+        <span class="appointment-times">{{.Service}}</span>
+        <span class="operator-status">
+          {{if .AwaitingConfirmation}}
+            {{if eq $.Lang "da"}}Afventer kalenderbekræftelse{{else}}Awaiting calendar confirmation{{end}}
+          {{else}}
+            {{if eq $.Lang "da"}}Kalenderkonflikt{{else}}Calendar conflict{{end}}
+          {{end}}
+        </span>
+      </div>
+    </li>{{end}}
+  </ul>
+  {{if .CalendarReviewLimited}}<p>{{if eq .Lang "da"}}Viser de 20 nyeste poster.{{else}}Showing the 20 most recent items.{{end}}</p>{{end}}
+  {{else}}<p>{{if eq .Lang "da"}}Ingen kalenderposter kræver gennemgang.{{else}}No calendar items need review.{{end}}</p>{{end}}
+</section>
+{{end}}
 
 {{define "operator-overview"}}
 <div class="operator-summary">
   <p>{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>
 </div>
-<ul class="operator-destinations">
+<ul class="workspace-actions">
   <li>
-    <a href="{{root}}/operator/customers?lang={{.Lang}}"><strong>{{if eq .Lang "da"}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</strong>
+    <a href="{{root}}/operator/customers?lang={{.Lang}}"><strong>{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</strong>
       <span>{{if eq .Lang "da"}}Se afventende invitationer og administrer adgang.{{else}}View pending invitations and manage access.{{end}}</span></a>
   </li>
   {{if .TriageEnabled}}
@@ -63,113 +108,97 @@
 </ul>
 {{end}}
 
-{{define "operator-invite-form"}}
-<div class="operator-invitation">
-  <div class="operator-panel">
-    <form class="operator-form" method="post" action="{{root}}/operator/api/invitations?lang={{.Lang}}">
-      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <div><label for="invite-name">{{if eq .Lang "da"}}Fornavn og efternavn{{else}}First and last name{{end}}</label>
-        <input id="invite-name" name="name" autocomplete="name" maxlength="200" required></div>
-      <div><label for="invite-email">{{if eq .Lang "da"}}E-mail{{else}}Email{{end}}</label>
-        <input id="invite-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
-      <div><label for="invite-workspace">{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}}</label>
-        <input id="invite-workspace" name="workspace" maxlength="100" aria-describedby="invite-workspace-help" required>
-        <p id="invite-workspace-help">{{if eq .Lang "da"}}Brug samme arbejdsområde til kunder, der skal samarbejde.{{else}}Use the same workspace for customers who should collaborate.{{end}}</p></div>
-      <div class="operator-actions"><button type="submit">Send invitation</button>
-        <a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a></div>
-    </form>
-  </div>
-  <aside class="operator-panel">
-    <h2>{{if eq .Lang "da"}}Sådan modtager kunden invitationen{{else}}How the customer signs in{{end}}</h2>
-    <p>{{if eq .Lang "da"}}En ny kunde får en e-mail til at oprette sin konto. En eksisterende kunde bruger sin nuværende konto. Invitationen gælder i syv dage og accepteres ved første login.{{else}}A new customer receives an email to set up their account. An existing customer uses their current account. The invitation lasts seven days and is accepted on first sign-in.{{end}}</p>
-  </aside>
-</div>
+{{define "operator-support"}}
+<section class="operator-panel" aria-labelledby="support-workspace">
+  <h2 id="support-workspace">{{.Client}}</h2>
+  <p>{{if eq .Lang "da"}}Du ser kundens portalstatus. Adgangen bliver logget under sag{{else}}You’re viewing the client’s portal status. This access is logged under case{{end}} <strong>{{.Case}}</strong>.</p>
+  <dl>
+    <dt>{{if eq .Lang "da"}}Portaladgang{{else}}Portal access{{end}}</dt>
+    <dd>{{if eq .Lang "da"}}Aktiv{{else}}Active{{end}}</dd>
+    <dt>{{if eq .Lang "da"}}Kontaktoplysninger{{else}}Contact details{{end}}</dt>
+    <dd>{{if .ContactSaved}}{{if eq .Lang "da"}}Gemt{{else}}Saved{{end}}{{else}}{{if eq .Lang "da"}}Mangler{{else}}Missing{{end}}{{end}}</dd>
+    <dt>{{template "operator-requests-label" .}}</dt>
+    <dd>{{if .RequestsEnabled}}{{if eq .Lang "da"}}Aktive{{else}}Available{{end}}{{else}}{{if eq .Lang "da"}}Ikke tilgængelige{{else}}Unavailable{{end}}{{end}}</dd>
+  </dl>
+  {{if .RequestsEnabled}}
+  <h3>{{if eq .Lang "da"}}Seneste forespørgsler{{else}}Recent requests{{end}}</h3>
+  <ul class="operator-events" role="list">
+    {{range .Requests}}
+    <li>
+      <strong>{{if eq .Product "website"}}{{if eq $.Lang "da"}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product "app"}}{{if eq $.Lang "da"}}Webapp{{else}}Web app{{end}}{{else if eq .Product "service"}}{{if eq $.Lang "da"}}Service eller integration{{else}}Service or integration{{end}}{{else}}{{if eq $.Lang "da"}}Andre opgaver{{else}}Other requests{{end}}{{end}}</strong>
+      {{if .Cancelled}}<span class="operator-status">{{if eq $.Lang "da"}}Annulleret af kunden{{else}}Cancelled by the client{{end}}</span>{{end}}
+      {{if and $.SharingOpen .ProposalShared}}<span class="operator-status">{{if eq $.Lang "da"}}Tilbud delt{{else}}Proposal shared{{end}}</span>{{end}}
+      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format "2006-01-02 15:04"}} UTC</time>
+    </li>
+    {{else}}<li>{{if eq $.Lang "da"}}Ingen forespørgsler endnu.{{else}}No requests yet.{{end}}</li>{{end}}
+  </ul>
+  {{end}}
+  <div class="operator-actions"><a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til kunder{{else}}Back to customers{{end}}</a></div>
+</section>
 {{end}}
 
-{{define "operator-directory"}}
-<div class="operator-directory">
-  <section class="operator-panel" aria-labelledby="operator-workspaces">
-    <h2 id="operator-workspaces">{{if eq .Lang "da"}}Arbejdsområder og medlemmer{{else}}Workspaces and members{{end}}</h2>
-    {{range .Workspaces}}
-    <details class="operator-workspace">
-      <summary>{{.ID}}</summary>
-      {{$workspace := .ID}}
-      {{range .Members}}
-      <div class="operator-member">
-        <span class="operator-status">{{if eq .Role "operator"}}{{$.Operator}}{{else if .Revoked}}{{if eq $.Lang "da"}}Deaktiveret{{else}}Deactivated{{end}}{{else}}{{if eq $.Lang "da"}}Aktiv{{else}}Active{{end}}{{end}}</span>
-        <code>{{.Subject}}</code>
-        {{if eq .Role "client"}}
-        <details class="operator-member-actions">
-          <summary>{{if eq $.Lang "da"}}Administrer adgang{{else}}Manage access{{end}}</summary>
-          <div class="operator-actions">
-            {{if .Revoked}}
-            <p>{{if eq $.Lang "da"}}Hvis identitetstjenesten ikke svarer, kan du prøve igen.{{else}}If the identity service does not respond, retry deactivation.{{end}}</p>
-            <form method="post" action="{{root}}/operator/api/members/deactivate?lang={{$.Lang}}">
-              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-              <input type="hidden" name="workspace" value="{{$workspace}}">
-              <input type="hidden" name="subject" value="{{.Subject}}">
-              <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Prøv deaktivering igen{{else}}Retry deactivation{{end}}</button>
-            </form>
-            {{else}}<p>{{if eq $.Lang "da"}}Deaktivering stopper portaladgang med det samme.{{else}}Deactivation stops portal access immediately.{{end}}</p>{{end}}
-            <form method="post" action="{{root}}/operator/api/members/{{if .Revoked}}reactivate{{else}}deactivate{{end}}?lang={{$.Lang}}">
-              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-              <input type="hidden" name="workspace" value="{{$workspace}}">
-              <input type="hidden" name="subject" value="{{.Subject}}">
-              <button type="submit" class="operator-secondary">{{if .Revoked}}{{if eq $.Lang "da"}}Genaktiver medlem{{else}}Reactivate member{{end}}{{else}}{{if eq $.Lang "da"}}Deaktiver medlem{{else}}Deactivate member{{end}}{{end}}</button>
-            </form>
-          </div>
-        </details>
-        {{end}}
-      </div>
-      {{else}}<p>{{if eq $.Lang "da"}}Ingen medlemmer endnu.{{else}}No members yet.{{end}}</p>{{end}}
-    </details>
-    {{else}}<p>{{if eq .Lang "da"}}Opret et arbejdsområde.{{else}}Create a workspace to get started.{{end}}</p>{{end}}
-  </section>
-  <div class="operator-side">
-    <section class="operator-panel" aria-labelledby="operator-pending">
-      <h2 id="operator-pending">{{if eq .Lang "da"}}Afventende invitationer{{else}}Pending invitations{{end}}</h2>
-      {{range .Invitations}}
-      <div class="operator-pending">
-        <strong>{{.Workspace}}</strong>
-        <code>{{.Subject}}</code>
-        <p>{{if eq $.Lang "da"}}Udløber{{else}}Expires{{end}} <time datetime="{{.Expires.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Expires.UTC.Format "2006-01-02 15:04"}} UTC</time></p>
-        <details class="operator-member-actions">
-          <summary>{{if eq $.Lang "da"}}Administrer invitation{{else}}Manage invitation{{end}}</summary>
-          <form method="post" action="{{root}}/operator/api/invitations/revoke?lang={{$.Lang}}">
-            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-            <input type="hidden" name="subject" value="{{.Subject}}">
-            <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Tilbagekald invitation{{else}}Revoke invitation{{end}}</button>
-          </form>
-        </details>
-      </div>
-      {{else}}<p>{{if eq .Lang "da"}}Ingen afventende invitationer.{{else}}No pending invitations.{{end}}</p>{{end}}
-    </section>
-    <section class="operator-panel" aria-labelledby="operator-create">
-      <h2 id="operator-create">{{if eq .Lang "da"}}Opret et arbejdsområde{{else}}Create a workspace{{end}}</h2>
-      <form class="operator-form" method="post" action="{{root}}/operator/api/workspaces?lang={{.Lang}}">
-        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-        <div><label for="workspace-name">{{if eq .Lang "da"}}Arbejdsområdets navn{{else}}Workspace name{{end}}</label>
-          <input id="workspace-name" name="workspace" required maxlength="100" aria-describedby="workspace-help">
-          <p id="workspace-help">{{if eq .Lang "da"}}Brug et kort navn uden personoplysninger.{{else}}Use a short name without personal details.{{end}}</p></div>
-        <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Opret arbejdsområde{{else}}Create workspace{{end}}</button>
-      </form>
-    </section>
-  </div>
+{{define "operator-person"}}
+<div class="operator-person">
+  <strong>{{.Name}}</strong>
+  {{if .Email}}<span>{{.Email}}</span>{{end}}
 </div>
 {{end}}
 
 {{define "operator-activity"}}
-<div class="operator-panel">
+<form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <div class="operator-audit-query">
+    <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
+    <input id="audit-query" name="q" type="search" value="{{.Search.Query}}" maxlength="120" aria-describedby="audit-query-help">
+    <small id="audit-query-help">{{if eq .Lang "da"}}Søg efter en handling, et mål eller en aktør.{{else}}Search by action, target or actor ID.{{end}}</small>
+  </div>
+  <div>
+    <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktørtype{{else}}Actor type{{end}}</label>
+    <select id="audit-actor" name="actor">
+      <option value="">{{if eq .Lang "da"}}Alle aktører{{else}}All actors{{end}}</option>
+      {{range .ActorChoices}}{{template "audit-choice" .}}{{end}}
+    </select>
+  </div>
+  <div>
+    <label class="operator-audit-label" for="audit-outcome">{{if eq .Lang "da"}}Resultat{{else}}Outcome{{end}}</label>
+    <select id="audit-outcome" name="outcome">
+      <option value="">{{if eq .Lang "da"}}Alle resultater{{else}}All outcomes{{end}}</option>
+      {{range .OutcomeChoices}}{{template "audit-choice" .}}{{end}}
+    </select>
+  </div>
+  <div>
+    <label class="operator-audit-label" for="audit-from">{{if eq .Lang "da"}}Fra (UTC){{else}}From (UTC){{end}}</label>
+    <input id="audit-from" name="from" type="date" value="{{.Search.From}}">
+  </div>
+  <div>
+    <label class="operator-audit-label" for="audit-to">{{if eq .Lang "da"}}Til og med (UTC){{else}}Through (UTC){{end}}</label>
+    <input id="audit-to" name="to" type="date" value="{{.Search.To}}">
+  </div>
+  <div class="operator-actions operator-audit-query">
+    <button type="submit">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
+    <a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
+  </div>
+</form>
+<section class="operator-panel" aria-labelledby="audit-events">
+  <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
   {{if .Audit}}
   <ol class="operator-events">
     {{range .Audit}}
     <li>
       <div><strong>{{.Action}}</strong><span class="operator-status">{{if eq $.Lang "da"}}{{if eq .Outcome "allowed"}}Tilladt{{else if eq .Outcome "refused"}}Afvist{{else}}Fejl{{end}}{{else}}{{if eq .Outcome "allowed"}}Allowed{{else if eq .Outcome "refused"}}Refused{{else}}Failed{{end}}{{end}}</span></div>
       <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</time>
-      <p>{{.Kind}} <code>{{.Subject}}</code>{{if .Target}} · <code>{{.Target}}</code>{{end}}</p>
+      <p>{{if eq .Subject $.Viewer}}{{if eq $.Lang "da"}}Dig{{else}}You{{end}}{{else}}{{if eq .Kind "agent"}}Agent{{else if eq .Kind "operator"}}{{if eq $.Lang "da"}}Operatør{{else}}Operator{{end}}{{else}}{{if eq $.Lang "da"}}Anden aktør{{else}}Other actor{{end}}{{end}} <code>{{.Subject}}</code>{{end}}{{if .Target}} <span class="operator-audit-target">{{if eq $.Lang "da"}}Mål{{else}}Target{{end}} <strong>{{.Target}}</strong></span>{{end}}</p>
     </li>
     {{end}}
   </ol>
-  {{else}}<p>{{if eq .Lang "da"}}Ingen handlinger registreret endnu.{{else}}No actions recorded yet.{{end}}</p>{{end}}
-</div>
+  {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
+  {{if or .Newer .Older}}
+  <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
+    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
+    {{if .Older}}<a class="operator-secondary" href="{{.Older}}">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
+  </nav>
+  {{end}}
+</section>
 {{end}}
+
+{{define "audit-choice"}}{{if .Selected}}<option value="{{.Value}}" selected>{{.Label}}</option>{{else}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}

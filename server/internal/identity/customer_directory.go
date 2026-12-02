@@ -1,11 +1,19 @@
 package identity
 
-import "context"
+import (
+	"context"
+
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+)
 
 // CustomerDirectory is limited to the configured Customers organization. It
-// delegates account setup and mail to the provider and never deletes users.
+// delegates account setup to the provider and never deletes users.
 type CustomerDirectory interface {
-	EnsureUser(context.Context, string, string, func() bool) (string, error)
+	Profiles(context.Context, []string) (map[string]customeridentity.Profile, error)
+	SearchAccounts(context.Context, string, uint64) ([]customeridentity.Account, bool, error)
+	Account(context.Context, string) (customeridentity.Account, error)
+	EnsureUser(ctx context.Context, name, email string, allowed func() bool) (id string, created bool, err error)
+	VerifyUser(context.Context, string) error
 	DeactivateUser(context.Context, string, func() bool) error
 	ReactivateUser(context.Context, string, func() bool) error
 }

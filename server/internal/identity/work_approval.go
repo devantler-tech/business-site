@@ -58,33 +58,18 @@ func (s *Foundation) beginWorkRequest(ctx context.Context, p Principal, id strin
 	if !ready(ctx) || s.triageOperator(ctx, p) != nil {
 		return nil, "", workMember{}, ErrDenied
 	}
-	if !opaqueRequestID.MatchString(id) {
-		return nil, "", workMember{}, pgx.ErrNoRows
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, "", workMember{}, errTriageStorage
-	}
-	handedOff := false
-	defer func() {
-		if !handedOff {
-			rollbackProposalWrite(ctx, tx)
-		}
-	}()
-	if err := lockProposalRequest(ctx, tx, id); err != nil {
-		return nil, "", workMember{}, err
-	}
-	viewer := workMember{Issuer: p.issuer, Subject: p.subject, Role: "operator", Incarnation: p.membershipIncarnation}
-	var client string
-	err = tx.QueryRow(ctx, `SELECT r.client_id,m.client_id FROM portal_requests r JOIN portal_memberships m ON m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4) WHERE r.id=$1`, id, p.issuer, p.subject, p.membershipIncarnation).Scan(&client, &viewer.Client)
-	if err != nil {
+	return s.beginLockedProposalRequest(ctx, id, func(tx pgx.Tx) (string, workMember, error) {
+		viewer := workMember{Issuer: p.issuer, Subject: p.subject, Role: "operator", Incarnation: p.membershipIncarnation}
+		var client string
+		err := tx.QueryRow(ctx, `SELECT r.client_id,m.client_id FROM portal_requests r JOIN portal_memberships m ON m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4) WHERE r.id=$1`, id, p.issuer, p.subject, p.membershipIncarnation).Scan(&client, &viewer.Client)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, "", workMember{}, ErrDenied
+			return "", workMember{}, ErrDenied
 		}
-		return nil, "", workMember{}, errTriageStorage
-	}
-	handedOff = true
-	return tx, client, viewer, nil
+		if err != nil {
+			return "", workMember{}, errTriageStorage
+		}
+		return client, viewer, nil
+	})
 }
 
 func readWorkPointer(ctx context.Context, tx pgx.Tx, id, client string) (workPointer, error) {
@@ -222,6 +207,14 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 	if err != nil {
 		return workApprovalReceipt{}, creditWriteError(err)
 	}
+	if evidence.Proposal.ContentFormat == 2 {
+		if err := bindServiceFulfillment(ctx, tx, serviceFulfillment{
+			request: evidence.Request, client: evidence.Client, order: evidence.Order.ID, acceptance: evidence.Acceptance,
+			quoteHash: evidence.Hash, quoteVersion: evidence.Proposal.Version, kind: proposalServiceSoftware, consumer: evidence.Order.ID,
+		}); err != nil {
+			return workApprovalReceipt{}, err
+		}
+	}
 	if pointer.ID != "" {
 		if err := appendWorkRevocation(ctx, tx, id, client, p, workRevocationInput{Key: secret(), Approval: pointer.ID, Expected: pointer.Generation}, "superseded"); err != nil {
 			return workApprovalReceipt{}, err
@@ -314,7 +307,7 @@ func (s *Foundation) currentWorkApproval(ctx context.Context, p Principal, id st
 	if err != nil {
 		return workApprovalReceipt{}, false, err
 	}
-	d, valid, err := inspectWorkCurrent(ctx, tx, id, r.client, pointer, r.viewer)
+	d, valid, err := inspectWorkCurrent(ctx, tx, id, r.client, pointer, &r.viewer)
 	if err != nil {
 		return workApprovalReceipt{}, false, err
 	}
@@ -330,9 +323,14 @@ func (s *Foundation) currentWorkApproval(ctx context.Context, p Principal, id st
 
 // inspectWorkCurrent is the single selected-decision validity policy. Callers
 // own the request transaction, its final release gates and exclusive deadline.
-func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, pointer workPointer, viewer workMember) (workApprovalReceipt, bool, error) {
+// The work queue has no viewer. The approving operator then stands in for one, and a
+// refusal of theirs is a decision that is no longer valid.
+func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, pointer workPointer, viewer *workMember) (workApprovalReceipt, bool, error) {
 	if pointer.ID == "" {
-		if err := requireWorkViewer(ctx, tx, viewer); err != nil {
+		if viewer == nil {
+			return workApprovalReceipt{}, false, nil
+		}
+		if err := requireWorkViewer(ctx, tx, *viewer); err != nil {
 			return workApprovalReceipt{}, false, err
 		}
 		return workApprovalReceipt{}, false, nil
@@ -342,15 +340,24 @@ func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, point
 		return workApprovalReceipt{}, false, errTriageStorage
 	}
 	actor := workMember{Issuer: d.OperatorIssuer, Subject: d.OperatorSubject, Client: d.OperatorClient, Role: "operator", Incarnation: d.OperatorIncarnation}
+	seenBy := actor
+	if viewer != nil {
+		seenBy = *viewer
+	}
 	// A legacy approval bound to a retired invoice record has no current
-	// funding evidence: its format-1 hash never matches format 2.
-	_, _, hash, evidenceErr := collectWorkEvidence(ctx, tx, id, client, actor, viewer)
+	// funding evidence: its format-1 hash never matches the current encoder.
+	_, _, hash, evidenceErr := collectWorkEvidence(ctx, tx, id, client, actor, seenBy)
+	if viewer == nil && errors.Is(evidenceErr, ErrDenied) {
+		evidenceErr = errProposalConflict
+	}
 	if evidenceErr != nil && !errors.Is(evidenceErr, errProposalConflict) {
 		return workApprovalReceipt{}, false, evidenceErr
 	}
 	// A scope/funding conflict can precede collectWorkEvidence's membership step.
-	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
-		return workApprovalReceipt{}, false, err
+	if viewer != nil {
+		if err := requireWorkViewer(ctx, tx, *viewer); err != nil {
+			return workApprovalReceipt{}, false, err
+		}
 	}
 	var terminal bool
 	var at time.Time

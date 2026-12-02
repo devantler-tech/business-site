@@ -21,13 +21,15 @@ test("the portal notice describes account access and contact details in both lan
   const cases = [
     { locale: "en", title: "The customer portal", invitation: /by invitation/,
       profile: /save a contact profile/, purpose: /secure your access/,
-      portalRetention: /your portal records, including saved contact details, .*for 3 years after your last portal access ends.*The portal then deletes these records/,
+      portalRetention: /workspace records, including saved contact details, .*for 3 years after access to it ends.*The portal then deletes the workspace records/,
       identityRetention: /When your sign-in account is disabled, its record remains in the sign-in service/,
+      backupRetention: /Cloudflare stores backups of the portal and sign-in databases for 30 days/,
       transactions: /project requests|accept proposals|orders|payments|invoices|Stripe|Numina/ },
     { locale: "da", title: "Kundeportalen", invitation: /efter invitation/,
       profile: /gemmer en kontaktprofil/, purpose: /beskytte din adgang/,
-      portalRetention: /oplysninger i portalen, herunder gemte kontaktoplysninger, .*i 3 år efter, at din sidste adgang til portalen er ophørt.*Derefter sletter portalen disse oplysninger/,
+      portalRetention: /oplysninger i arbejdsområdet, herunder gemte kontaktoplysninger, .*i 3 år efter, at adgangen til det ophører.*Derefter sletter portalen oplysningerne i arbejdsområdet/,
       identityRetention: /En deaktiveret loginkonto forbliver registreret i logintjenesten/,
+      backupRetention: /Cloudflare opbevarer sikkerhedskopier af portalens og logintjenesternes databaser i 30 dage/,
       transactions: /projektforespørgsler|acceptere tilbud|ordrer|betalinger|faktura|Stripe|Numina/ },
   ] as const;
   for (const item of cases) {
@@ -40,6 +42,7 @@ test("the portal notice describes account access and contact details in both lan
     assert.match(text, item.purpose);
     assert.match(text, item.portalRetention);
     assert.match(text, item.identityRetention);
+    assert.match(text, item.backupRetention);
     assert.match(text, /Amazon SES/);
     assert.doesNotMatch(text, item.transactions);
     assert.match(flat(notice), /Numina/);
@@ -49,6 +52,19 @@ test("the portal notice describes account access and contact details in both lan
 
 test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
+});
+
+test("the portal support notice states the purpose, basis, retention and right to object in both languages", () => {
+  const cases = [
+    { locale: "en", title: "Portal support", text: [/record your request/, /read-only/, /legitimate interest/, /90 days/, /can object/] },
+    { locale: "da", title: "Support i kundeportalen", text: [/dokumenterer jeg din henvendelse/, /læseadgang/, /berettigede interesse/, /90 dage/, /gøre indsigelse/] },
+  ] as const;
+  for (const { locale, title, text } of cases) {
+    assert.ok(!legalPage("privacy", locale, false).sections.some(section => section.title === title));
+    const support = legalPage("privacy", locale, true).sections.find(section => section.title === title);
+    assert.ok(support);
+    for (const phrase of text) assert.match(support.blocks.join("\n"), phrase);
+  }
 });
 
 test("the terms describe the portal agreement and follow-up in both languages", () => {

@@ -240,6 +240,13 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	if index >= count/2 {
 		lang = "da"
 	}
+	if name == "portal.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "no-access" {
+		normalized, err := checkSignInRetryForm(markup, lang)
+		if err != nil {
+			return err
+		}
+		markup = normalized
+	}
 	if !task && name == "portal.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
 		if state == "home" || state == "home-links" {
@@ -261,6 +268,19 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		view := maintenanceContactViews[index%len(maintenanceContactViews)]
 		return checkMaintenanceState(markup, maintenancePage(lang, view), task)
 	}
+	if name == "triage.html" {
+		markup, err = checkTriageProposalServiceFields(markup, lang, maintenanceDraftKey(name, index))
+		if err != nil {
+			return err
+		}
+	}
+	if name == "requests.html" {
+		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		markup, err = checkRequestReceiptStageHeading(markup, lang, state)
+		if err != nil {
+			return err
+		}
+	}
 	got, err := maintenanceMainDigest(markup, maintenanceDraftKey(name, index))
 	if err != nil {
 		return err
@@ -270,6 +290,60 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return errors.New("maintained page state differs from frozen reference")
 	}
 	return nil
+}
+
+// Validate the new action before comparing the remainder of the old page.
+func checkSignInRetryForm(markup, lang string) (string, error) {
+	label := "Sign in with another account"
+	if lang == "da" {
+		label = "Log ind med en anden konto"
+	}
+	form := `
+<form method="post" action="/portal/sign-in/retry?lang=` + lang + `">
+  <input type="hidden" name="csrf_token" value="fictional-csrf">
+  <button class="button" type="submit">` + label + `</button>
+</form>
+`
+	if strings.Count(markup, form) != 1 {
+		return "", errors.New("sign-in retry form differs from its native contract")
+	}
+	return strings.Replace(markup, form, "", 1), nil
+}
+
+// Verify the exact localized heading before restoring its original reference
+// text. The complete frozen body still pins its placement and every other node.
+func checkRequestReceiptStageHeading(markup, lang, state string) (string, error) {
+	var en, da string
+	switch state {
+	case "website-shared", "app-shared", "service-shared", "review":
+		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
+	case "accepted-current":
+		en, da = "Proposal accepted", "Tilbud accepteret"
+	default:
+		return markup, nil
+	}
+	want, original := en, "Request received"
+	if lang == "da" {
+		want, original = da, "Forespørgsel modtaget"
+	}
+	heading := "<h2>" + want + "</h2>"
+	if strings.Count(markup, heading) != 1 {
+		return "", errors.New("request receipt stage heading differs from its independent reference")
+	}
+	markup = strings.Replace(markup, heading, "<h2>"+original+"</h2>", 1)
+	if state == "accepted-current" {
+		return markup, nil
+	}
+	const proposal = `<h2 id="shared-proposal">`
+	details, originalDetails := "Proposal details", "Proposal shared for review"
+	if lang == "da" {
+		details, originalDetails = "Tilbud", "Tilbud delt til gennemgang"
+	}
+	heading = proposal + details + "</h2>"
+	if strings.Count(markup, heading) != 1 {
+		return "", errors.New("request proposal details heading differs from its independent reference")
+	}
+	return strings.Replace(markup, heading, proposal+originalDetails+"</h2>", 1), nil
 }
 
 // maintenanceBodyReferences returns the frozen body oracle, except for the
@@ -584,6 +658,19 @@ var maintenanceTaskContactReferences = []string{
 	"2f0010fbcb3bd59b16d2814cc2eacf0b367ed7db1b78043feedd05458f0fa58f",
 	"6edc76e88121dd3b5f71bd615dd1c82b0cd37c4d79bc6bbe67076287cd4b651d",
 	"2d3aeddf0f3b61ec643a7c4e69fd7aa441c7b4b4b7f1e7bae767bbcf651fc777",
+}
+
+func matchesMaintenanceFragment(node *html.Node, reference string) (bool, error) {
+	want, err := maintenanceMainDigest("<main>"+reference+"</main>", false)
+	if err != nil {
+		return false, err
+	}
+	var actual strings.Builder
+	if err := html.Render(&actual, node); err != nil {
+		return false, err
+	}
+	got, err := maintenanceMainDigest("<main>"+actual.String()+"</main>", false)
+	return err == nil && got == want, nil
 }
 
 // maintenanceMainDigest fingerprints the complete parsed main tree, including

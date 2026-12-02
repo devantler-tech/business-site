@@ -65,16 +65,18 @@ refused, and a call that cannot be audited releases no observations.
 
 `portal-work-eligibility` is a default-false OpenFeature access and
 operations switch, separate from the existing identity, request, triage,
-proposal, sharing, acceptance and work-approval gates. It has no environment
-activation mapping. The long-lived switch can close this private inventory
-independently; its continued purpose will be reviewed with the worker API in
+proposal, sharing, acceptance and work-approval gates. Its production setting,
+`PORTAL_WORK_ELIGIBILITY_FLAG`, is off unless set
+([README.md](README.md#explicit-production-identity-profile)). The long-lived
+switch can close this private inventory independently; its continued purpose will
+be reviewed with the worker API in
 [#663](https://github.com/devantler-tech/business-site/issues/663).
 False, missing, wrong-type, error and stale provider states fail closed.
 
 This reader depends on the certified confirmation producer and schema in
 [#667](https://github.com/devantler-tech/business-site/issues/667) and the shared
 operator API in [#665](https://github.com/devantler-tech/business-site/pull/665).
-It adds no migration of its own. Included-maintenance authorization remains
+Included-maintenance authorization remains
 [#259](https://github.com/devantler-tech/business-site/issues/259); covered work
 must not acquire an additional feature invoice through this policy.
 Future appointments require the shared locked payment and confirmation facts,
@@ -87,6 +89,19 @@ claims.
 A later software queue needs
 an explicit server-owned delivery kind bound to the approved agreement;
 `other` and free-text briefs cannot establish that classification.
+
+The software queue revision tracks durable eligibility changes at commit.
+Request, agreement, approval, payment, membership, confirmation and closure
+writes advance it once per transaction. The client-work queue (`work_queue.go`,
+[ADR 0032](../docs/adr/0032-client-work-queue.md)) reads it with its candidates, walks
+the one order, and applies `inspectWorkEligibility` to each project inside a
+savepoint. A project that is known not to be eligible gives its locks back, and one
+that cannot be read ends the whole call. The claim holds the observed revision to
+commit, so a fact that moved meanwhile makes the selection again. PostgreSQL checks
+the approval's deadline once more when it records the window.
+The queue has no viewer. The operator who approved the project stands in for one, and
+a lost membership of theirs reads as an approval that is no longer valid.
+The operator inventory continues to report separate observations.
 
 Fictional disposable PostgreSQL and TLS/browser tests prove ordering, bounded
 continuations, failure behavior, SDK and deadline checks, private response

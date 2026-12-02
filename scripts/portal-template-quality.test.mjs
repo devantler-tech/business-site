@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { load } from 'js-yaml';
+import manifest from '../package.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const configPath = join(root, '.htmlhintrc');
@@ -16,13 +17,15 @@ const workflow = load(readFileSync(join(root, '.github/workflows/ci.yaml'), 'utf
 function mandatoryQualityChecks(candidate) {
   const job = candidate.jobs['test-portal-quality'];
   assert.equal(job.if, undefined);
+  assert.deepEqual(job.permissions, { contents: 'read' });
   assert.ok(job['continue-on-error'] == null || job['continue-on-error'] === false);
   for (const command of [
-    'npx --yes --package=htmlhint@1.9.2 -- node --test scripts/portal-template-quality.test.mjs',
-    'npx --yes --package=cspell@10.5.1 -- node --test scripts/portal-spelling-quality.test.mjs',
+    `npx --yes --package="htmlhint@$(node -p 'require("./package.json").devDependencies.htmlhint')" -- node --test scripts/portal-template-quality.test.mjs`,
+    `npx --yes --package="cspell@$(node -p 'require("./package.json").devDependencies.cspell')" -- node --test scripts/portal-spelling-quality.test.mjs`,
     'node --test scripts/portal-go-analyzer-quality.test.mjs',
     'bash scripts/portal-links-preprocess.test.sh',
-    'npx --yes --package=secretlint@14.0.1 -- node --test scripts/portal-credential-quality.test.mjs',
+    'bash scripts/check-portal-links.sh --github-records',
+    `npx --yes --package="secretlint@$(node -p 'require("./package.json").devDependencies.secretlint')" -- node --test scripts/portal-credential-quality.test.mjs`,
     'go install github.com/mgechev/revive@v1.16.0\nPORTAL_REVIVE="$GOBIN/revive" bash scripts/portal-package-quality.test.sh\n',
   ]) {
     const steps = job.steps.filter(step => step.run === command);
@@ -31,10 +34,12 @@ function mandatoryQualityChecks(candidate) {
     assert.equal(steps[0].if, undefined);
     assert.ok(steps[0]['continue-on-error'] == null || steps[0]['continue-on-error'] === false);
   }
+  const githubRecords = job.steps.find(step => step.run === 'bash scripts/check-portal-links.sh --github-records');
+  assert.deepEqual(githubRecords.env, { GITHUB_TOKEN: '${{ github.token }}' });
 }
 
 test('the actual source CI unconditionally executes every quality observer', () => mandatoryQualityChecks(workflow));
-for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-quality.test.mjs', 'portal-package-quality.test.sh', 'portal-go-analyzer-quality.test.mjs', 'portal-credential-quality.test.mjs', 'portal-links-preprocess.test.sh']) {
+for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-quality.test.mjs', 'portal-package-quality.test.sh', 'portal-go-analyzer-quality.test.mjs', 'portal-credential-quality.test.mjs', 'portal-links-preprocess.test.sh', 'check-portal-links.sh']) {
   for (const mutation of ['missing', 'conditional', 'ignored failure']) {
     test(`${observer} cannot be ${mutation}`, () => {
       const candidate = structuredClone(workflow);
@@ -59,6 +64,7 @@ test('package grouping retains selected-file analysis and every HTML rule', () =
     SPELL_CSPELL_CONFIG_FILE: '.cspell.json',
     SPELL_CSPELL_RULES_PATH: '/github/workspace',
     REPOSITORY_SECRETLINT_RULES_PATH: '/github/workspace',
+    SPELL_LYCHEE_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/check-portal-links.sh'],
     SPELL_LYCHEE_ARGUMENTS: [
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',
@@ -68,6 +74,15 @@ test('package grouping retains selected-file analysis and every HTML rule', () =
       '--remap',
       '^https://github\\.com/bufbuild/buf/blob/v1\\.72\\.0/private/bufpkg/bufmodule/digest\\.go$ ' +
         'https://raw.githubusercontent.com/bufbuild/buf/v1.72.0/private/bufpkg/bufmodule/digest.go',
+      '--remap',
+      '^https://github\\.com/devantler-tech/(business-site|monorepo)/issues/([1-9][0-9]*)$ ' +
+        'https://api.github.com/repos/devantler-tech/$1/issues/$2',
+      '--remap',
+      '^https://github\\.com/devantler-tech/(business-site|monorepo)/pull/([1-9][0-9]*)$ ' +
+        'https://api.github.com/repos/devantler-tech/$1/pulls/$2',
+      '--remap',
+      '^https://github\\.com/justinas/nosurf/security/advisories/(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$ ' +
+        'https://api.github.com/repos/justinas/nosurf/security-advisories/$1',
       '--exclude', '^https://www\\.retsinformation\\.dk/',
     ],
   });
@@ -98,6 +113,97 @@ test('package grouping retains selected-file analysis and every HTML rule', () =
   });
 });
 
+test('plain GitHub references keep the same record in the API checker', () => {
+  const args = mega.SPELL_LYCHEE_ARGUMENTS;
+  const remaps = args.flatMap((flag, index) => {
+    if (flag !== '--remap') return [];
+    const [pattern, target] = args[index + 1].split(' ');
+    return [{ pattern: new RegExp(pattern), target }];
+  });
+  for (const [url, expected] of [
+    ['https://github.com/devantler-tech/business-site/issues/659', 'https://api.github.com/repos/devantler-tech/business-site/issues/659'],
+    ['https://github.com/devantler-tech/monorepo/issues/3981', 'https://api.github.com/repos/devantler-tech/monorepo/issues/3981'],
+    ['https://github.com/devantler-tech/business-site/pull/621', 'https://api.github.com/repos/devantler-tech/business-site/pulls/621'],
+    ['https://github.com/justinas/nosurf/security/advisories/GHSA-w9hf-35q4-vcjw',
+      'https://api.github.com/repos/justinas/nosurf/security-advisories/GHSA-w9hf-35q4-vcjw'],
+    ['https://github.com/devantler-tech/business-site/issues/659#issuecomment-1'],
+    ['https://github.com/devantler-tech/business-site/pull/621?diff=split'],
+    ['https://github.com/example/business-site/issues/659'],
+    ['https://github.com/devantler-tech/business-site/issues/0'],
+  ]) {
+    const remap = remaps.find(({ pattern }) => pattern.test(url));
+    assert.equal(remap ? url.replace(remap.pattern, remap.target) : url, expected ?? url);
+  }
+});
+
+test('GitHub records are authenticated once and ordinary links still use Lychee', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'portal-link-check-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const trace = join(directory, 'trace');
+  const record = 'https://api.github.com/repos/devantler-tech/business-site/issues/659';
+  const credential = 'fixture-read-token';
+  writeFileSync(join(directory, 'lychee'), `#!/bin/bash
+set -euo pipefail
+case " $* " in
+  *" --dump "*)
+    test -z "\${GITHUB_TOKEN:-}"
+    printf 'discover\\n' >> "$LINK_TEST_TRACE"
+    printf '%s\\n' "$LINK_TEST_RECORD"
+    if [[ -n "$LINK_TEST_DISCOVERY_WARNING" ]]; then printf '%s\\n' "$LINK_TEST_DISCOVERY_WARNING" >&2; fi
+    ;;
+  *" --exclude "*) printf 'check\\n' >> "$LINK_TEST_TRACE"; exit "$LINK_TEST_ORDINARY_STATUS" ;;
+  *) printf 'anonymous\\n' >> "$LINK_TEST_TRACE" ;;
+esac
+`, { mode: 0o700 });
+  writeFileSync(join(directory, 'curl'), `#!/bin/bash
+set -euo pipefail
+test "$1 $2 $3" = "--disable --config -"
+test -z "\${GITHUB_TOKEN:-}"
+test "\${@: -1}" = "${record}"
+case "$*" in
+  *" --proto =https "*) ;;
+  *) exit 70 ;;
+esac
+case "$*" in
+  *${credential}*|*" --location "*) exit 71 ;;
+esac
+IFS= read -r config
+test "$config" = 'header = "Authorization: Bearer ${credential}"'
+printf 'github\\n' >> "$LINK_TEST_TRACE"
+printf '%s' "$LINK_TEST_HTTP_STATUS"
+`, { mode: 0o700 });
+
+  const run = (overrides = {}, mode = ['--github-records']) => {
+    writeFileSync(trace, '');
+    const result = spawnSync('bash', [join(root, 'scripts/check-portal-links.sh'), ...mode, 'fixture.md'], {
+      cwd: root, encoding: 'utf8', timeout: 15000,
+      env: {
+        ...process.env,
+        PATH: `${directory}:${process.env.PATH}`,
+        GITHUB_TOKEN: credential,
+        LINK_TEST_TRACE: trace,
+        LINK_TEST_RECORD: `${record}\nfile:///fixture/related.md\nhttps://example.invalid/issue/659\n${record}`,
+        LINK_TEST_DISCOVERY_WARNING: '',
+        LINK_TEST_HTTP_STATUS: '200',
+        LINK_TEST_ORDINARY_STATUS: '0',
+        ...overrides,
+      },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null);
+    assert.ok(!(result.stdout + result.stderr).includes(credential));
+    return { status: result.status, trace: readFileSync(trace, 'utf8').trim().split('\n').filter(Boolean) };
+  };
+  assert.deepEqual(run(), { status: 0, trace: ['discover', 'github'] });
+  assert.deepEqual(run({ LINK_TEST_DISCOVERY_WARNING: 'preprocess: skipped fixture input' }), { status: 1, trace: ['discover'] });
+  assert.deepEqual(run({ LINK_TEST_HTTP_STATUS: '404' }), { status: 1, trace: ['discover', 'github'] });
+  assert.deepEqual(run({ LINK_TEST_RECORD: 'https://example.invalid/issue/659' }), { status: 0, trace: ['discover'] });
+  assert.deepEqual(run({ GITHUB_TOKEN: '' }), { status: 1, trace: [] });
+  assert.deepEqual(run({ GITHUB_TOKEN: 'HIDDEN_BY_MEGALINTER' }), { status: 1, trace: [] });
+  assert.deepEqual(run({ GITHUB_TOKEN: 'HIDDEN_BY_MEGALINTER' }, []), { status: 0, trace: ['check'] });
+  assert.deepEqual(run({ LINK_TEST_ORDINARY_STATUS: '1' }, []), { status: 1, trace: ['check'] });
+});
+
 function lint(files) {
   const result = spawnSync('htmlhint', ['--config', configPath, ...files], {
     cwd: root, encoding: 'utf8', timeout: 30000,
@@ -107,15 +213,15 @@ function lint(files) {
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
-test('the pinned checker analyzes all six actual Go HTML templates', () => {
+test('the pinned checker analyzes all eight actual Go HTML templates', () => {
   const version = spawnSync('htmlhint', ['--version'], { encoding: 'utf8', timeout: 30000 });
   assert.ifError(version.error);
   assert.equal(version.status, 0);
-  assert.equal(version.stdout.trim(), '1.9.2');
-  const result = lint(['portal', 'operator', 'contact', 'requests', 'triage', 'work-review'].map(name =>
+  assert.equal(version.stdout.trim(), manifest.devDependencies.htmlhint);
+  const result = lint(['portal', 'operator', 'operator-workspaces', 'operator-customers', 'contact', 'requests', 'triage', 'work-review'].map(name =>
     join(root, 'server/internal/identity/web', `${name}.html`)));
   assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /Scanned 6 files/);
+  assert.match(result.output, /Scanned 8 files/);
 });
 
 for (const [name, content] of [

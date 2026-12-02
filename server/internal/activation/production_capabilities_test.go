@@ -2,7 +2,9 @@ package activation
 
 import (
 	"context"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,12 +15,21 @@ import (
 var capabilityCases = []struct{ key, setting string }{
 	{"portal-contact-verification", "PORTAL_CONTACT_VERIFICATION_FLAG"},
 	{"portal-requests", "PORTAL_REQUESTS_FLAG"},
+	{"portal-request-cancellation", "PORTAL_REQUEST_CANCELLATION_FLAG"},
 	{"portal-triage", "PORTAL_TRIAGE_FLAG"},
 	{"portal-proposals", "PORTAL_PROPOSALS_FLAG"},
 	{"portal-proposal-sharing", "PORTAL_PROPOSAL_SHARING_FLAG"},
 	{"portal-proposal-acceptance", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG"},
 	{"portal-invoice-billing", "PORTAL_INVOICE_BILLING_FLAG"},
 	{"portal-card-billing", "PORTAL_CARD_BILLING_FLAG"},
+	{"portal-support", "PORTAL_SUPPORT_FLAG"},
+	{"portal-work-approvals", "PORTAL_WORK_APPROVALS_FLAG"},
+	{"portal-work-eligibility", "PORTAL_WORK_ELIGIBILITY_FLAG"},
+	{"portal-hosting-periods", "PORTAL_HOSTING_PERIODS_FLAG"},
+	{"portal-included-tasks", "PORTAL_INCLUDED_TASKS_FLAG"},
+	{"portal-work-queue", "PORTAL_WORK_QUEUE_FLAG"},
+	{"portal-pace-work", "PORTAL_PACE_WORK_FLAG"},
+	{"portal-pace-unattended", "PORTAL_PACE_UNATTENDED_FLAG"},
 }
 
 const off = "{\"defaultVariant\":\"off\",\"variants\":[{\"name\":\"off\",\"value\":false}]}"
@@ -30,6 +41,17 @@ func clearCapabilitySettings(t *testing.T) {
 		if err := os.Unsetenv(capability.setting); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A capability added without its own controls below must fail here.
+func TestProductionCapabilitiesAreAllControlled(t *testing.T) {
+	controlled := map[string]string{"portal-identity": "PORTAL_IDENTITY_FLAG"}
+	for _, capability := range capabilityCases {
+		controlled[capability.key] = capability.setting
+	}
+	if !maps.Equal(controlled, productionFlags) {
+		t.Fatal("the controls below do not cover exactly the production settings")
 	}
 }
 
@@ -91,7 +113,7 @@ func TestProductionCapabilitiesRejectMalformedStartup(t *testing.T) {
 }
 
 // Production settings cannot escape the bounded identity-only staging lease.
-func TestCapabilitySettingsDoNotEnableStagingOrWorkApproval(t *testing.T) {
+func TestCapabilitySettingsDoNotEnableStagingOrUnmappedAuthority(t *testing.T) {
 	clearCapabilitySettings(t)
 	for _, capability := range capabilityCases {
 		t.Setenv(capability.setting, on)
@@ -104,10 +126,32 @@ func TestCapabilitySettingsDoNotEnableStagingOrWorkApproval(t *testing.T) {
 		}
 	}
 	client, _ = productionClient(context.Background(), t)
-	t.Setenv("PORTAL_WORK_APPROVALS_FLAG", on)
-	for _, key := range []string{"portal-work-approvals", "portal-worker-execution", "portal-unknown", "PORTAL_REQUESTS_FLAG"} {
+	for _, key := range []string{"portal-worker-execution", "portal-unknown", "PORTAL_REQUESTS_FLAG"} {
 		if value, err := client.BooleanValue(context.Background(), key, true, openfeature.NewEvaluationContext("", nil)); value || err != nil {
-			t.Fatal("production configuration enabled work approval, execution or an unrecognized capability")
+			t.Fatal("production configuration enabled execution or an unrecognized capability")
+		}
+	}
+}
+
+// The preview profile opens its six fictional-workspace capabilities and no other.
+func TestCapabilitySettingsDoNotBroadenPreview(t *testing.T) {
+	clearCapabilitySettings(t)
+	for _, capability := range capabilityCases {
+		t.Setenv(capability.setting, on)
+	}
+	t.Setenv("PORTAL_IDENTITY_PROFILE", "preview")
+	t.Setenv("PORTAL_IDENTITY_LEASE_UNTIL", "")
+	t.Setenv("PORTAL_IDENTITY_FLAG", on)
+	p, err := NewPreview(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.(*provider).Shutdown)
+	mapped := []string{"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance"}
+	for key := range productionFlags {
+		result := p.BooleanEvaluation(t.Context(), key, true, openfeature.FlattenedContext{})
+		if result.ResolutionDetail().ErrorCode != "" || result.Value != slices.Contains(mapped, key) {
+			t.Fatalf("%s did not keep its preview state: value=%t", key, result.Value)
 		}
 	}
 }

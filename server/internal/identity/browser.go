@@ -50,7 +50,7 @@ func templateFuncs(root, site string) template.FuncMap {
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -59,6 +59,7 @@ const internalRoot = "/portal"
 type browser struct {
 	foundation *Foundation
 	sessions   *scs.SessionManager
+	csrf       *nosurf.CSRFHandler
 	oauth      oauth2.Config
 	origin     string
 	// atRoot serves the portal at the root of its own host: visitors see "/sign-in"
@@ -124,49 +125,24 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		w.Header().Del("Location")
 		b.render(w, r, 503, "unavailable", "", "")
 	}
-	mux, err := b.routes()
+	table, err := b.routes()
 	if err != nil {
 		return nil, err
 	}
-	csrf := nosurf.New(mux)
-	csrf.SetBaseCookie(http.Cookie{Name: "__Host-portal_csrf", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 1800})
-	csrf.SetFailureHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.render(w, r, 403, "error", "", "") }))
-	secured := sm.LoadAndSave(csrf)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if atRoot {
-			r, w = b.internal(r), rootRedirects{w}
+	routes := b.withCSRF(table)
+	if s.previewSessions {
+		routes, err = b.withCustomerView(table, routes)
+		if err != nil {
+			return nil, err
 		}
-		w.Header().Set("Cache-Control", "no-store")
-		// no-referrer forces native form POST Origin to "null". strict-origin
-		// preserves same-origin CSRF checks without sharing callback paths/tokens.
-		w.Header().Set("Referrer-Policy", "strict-origin")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", csp)
+	}
+	secured := sm.LoadAndSave(routes)
+	gated := func(w http.ResponseWriter, r *http.Request, next http.Handler) {
 		if !s.ready(r.Context()) {
 			http.NotFound(w, r)
 			return
 		}
-		if (r.URL.Path == "/portal/requests" || strings.HasPrefix(r.URL.Path, "/portal/requests/")) && !s.requestsReady(r.Context()) {
-			http.NotFound(w, r)
-			return
-		}
-		if r.URL.Path == "/portal/contact/verify" && !s.contactVerificationReady(r.Context()) {
-			http.NotFound(w, r)
-			return
-		}
-		if (r.URL.Path == "/portal/operator/requests" || strings.HasPrefix(r.URL.Path, "/portal/operator/requests/")) && !s.triageReady(r.Context()) {
-			http.NotFound(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposals") && !s.proposalsReady(r.Context()) {
-			http.NotFound(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposal-visibility") && !s.sharingReady(r.Context()) {
-			http.NotFound(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && (strings.HasSuffix(r.URL.Path, "/work-review") || strings.HasSuffix(r.URL.Path, "/work-approvals") || strings.HasSuffix(r.URL.Path, "/work-revocations")) && !s.workApprovalGate(r.Context()) {
+		if !s.previewSessions && !s.browserRouteAvailable(r) {
 			http.NotFound(w, r)
 			return
 		}
@@ -183,12 +159,14 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
 			// A 1,200-character Unicode brief can expand under native form encoding.
-			// Keep the larger bound confined to the new intake endpoint.
-			if r.URL.Path == "/portal/requests" {
+			// Keep the larger bound confined to the two endpoints that take one.
+			if r.URL.Path == "/portal/requests" || (strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
 				limit = 20000
 			}
 			if strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposals") {
-				limit = 60000
+				// The six quote fields allow 7,600 runes that can use up to
+				// 12 URL-encoded bytes each, plus the form's other fields.
+				limit = 96 * 1024
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if origin := r.Header.Get("Origin"); origin != "" && origin != b.origin {
@@ -200,11 +178,69 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		// this API namespace bypasses session/CSRF middleware; operatorCall still
 		// verifies the machine proof and exact action before running anything.
 		if strings.HasPrefix(r.URL.Path, operatorAPIRoot+"/") && len(r.Header.Values("Authorization")) > 0 {
-			mux.ServeHTTP(w, r)
+			if !s.browserRouteAvailable(r) {
+				http.NotFound(w, r)
+				return
+			}
+			table.ServeHTTP(w, r)
 			return
 		}
-		secured.ServeHTTP(w, r)
+		next.ServeHTTP(w, r)
+	}
+	// Decision requests load their session before the shared feature checks.
+	// Pass them through the same preview router without loading it a second time.
+	decisions := sm.LoadAndSave(b.captureProposalDecisionSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gated(w, r, routes)
+	})))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atRoot {
+			r, w = b.internal(r), rootRedirects{w}
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		// no-referrer forces native form POST Origin to "null". strict-origin
+		// preserves same-origin CSRF checks without sharing callback paths/tokens.
+		w.Header().Set("Referrer-Policy", "strict-origin")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", csp)
+		if proposalDecisionRequest(r) {
+			decisions.ServeHTTP(w, r)
+			return
+		}
+		gated(w, r, secured)
 	}), nil
+}
+
+func (b *browser) withCSRF(handler http.Handler) http.Handler {
+	csrf := nosurf.New(handler)
+	csrf.SetBaseCookie(http.Cookie{Name: "__Host-portal_csrf", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 1800})
+	csrf.SetFailureHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.render(w, r, 403, "error", "", "") }))
+	b.csrf = csrf
+	return csrf
+}
+
+func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
+	path, ctx := r.URL.Path, r.Context()
+	switch {
+	case path == introductionCancellationPath:
+		return s.appointmentCancellationReady(ctx)
+	case path == "/portal/requests" || strings.HasPrefix(path, "/portal/requests/"):
+		return s.requestsReady(ctx)
+	case path == "/portal/contact/verify":
+		return s.contactVerificationReady(ctx)
+	case path == "/portal/operator/requests" || strings.HasPrefix(path, "/portal/operator/requests/"):
+		if !s.triageReady(ctx) {
+			return false
+		}
+		switch {
+		case strings.HasSuffix(path, "/proposals"):
+			return s.proposalsReady(ctx)
+		case strings.HasSuffix(path, "/proposal-visibility"):
+			return s.sharingReady(ctx)
+		case strings.HasSuffix(path, "/work-review"), strings.HasSuffix(path, "/work-approvals"), strings.HasSuffix(path, "/work-revocations"):
+			return s.workApprovalGate(ctx)
+		}
+	}
+	return true
 }
 
 const oidcScope = "openid"
@@ -275,59 +311,90 @@ func (w rootRedirects) WriteHeader(status int) {
 
 func (w rootRedirects) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// routes is the single method-aware registration used by the secured Browser
-// and the rendered-link contract. Registration is not authentication evidence.
-func (b *browser) routes() (*http.ServeMux, error) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /portal/sign-in", b.signIn)
-	mux.HandleFunc("GET /portal/operator/sign-in", b.operatorSignIn)
-	mux.HandleFunc("GET /portal/signed-out", b.signedOut)
-	mux.HandleFunc("GET /portal/callback", b.callback)
-	mux.HandleFunc("GET /portal/{$}", b.home)
-	mux.HandleFunc("GET /portal/operator", b.operator)
-	mux.HandleFunc("GET /portal/operator/audit", b.operatorAuditPage)
-	mux.HandleFunc("GET /portal/operator/customers", b.operatorCustomersPage)
-	mux.HandleFunc("GET /portal/operator/invitations/new", b.operatorInvitationPage)
-	for _, route := range operatorRoutes {
-		mux.HandleFunc(route.method+" "+operatorAPIRoot+route.path, b.operatorAPI(route))
+// routes is the single method-aware registration used by the secured Browser, the
+// operator's customer view and the rendered-link contract. Registration is not
+// authentication evidence.
+func (b *browser) routes() (*routeTable, error) {
+	routes := newRouteTable(b.foundation.isCustomerView())
+	routes.handle(entryAudience, "GET /portal/sign-in", b.signIn)
+	routes.handle(entryAudience, "POST /portal/sign-in/retry", b.retrySignIn)
+	routes.handle(entryAudience, "GET /portal/operator/sign-in", b.operatorSignIn)
+	routes.handle(entryAudience, "GET /portal/signed-out", b.signedOut)
+	routes.handle(entryAudience, "GET /portal/callback", b.callback)
+	routes.handle(customerAudience, "GET /portal/{$}", b.home)
+	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
+	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
+	routes.handle(customerAudience, "GET /portal/appointments", b.appointmentHistory)
+	routes.handle(customerAudience, "POST "+introductionCancellationPath, b.cancelAppointmentIntroduction)
+	routes.handle(operatorAudience, "GET /portal/operator", b.operator)
+	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
+	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
+	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
+	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
+	routes.handle(operatorAudience, "POST /portal/operator/customers/cleanup", b.operatorAPI(operatorRoute{
+		method: "POST", action: "invitations.cleanup", run: (*browser).cleanupCustomerInvitations,
+	}))
+	routes.handle(operatorAudience, "POST /portal/operator/customers/purge", b.operatorAPI(operatorRoute{
+		method: "POST", action: "workspaces.purge", run: (*browser).purgeClosedWorkspace,
+	}))
+	routes.handle(operatorAudience, "POST /portal/operator/support", b.operatorSupportPage)
+	routes.handle(operatorAudience, "GET /portal/operator/invitations/new", b.operatorInvitationPage)
+	if b.foundation.previewAvailable() {
+		routes.handle(operatorAudience, "POST /portal/preview", b.enterClientPreview)
 	}
-	mux.HandleFunc("GET /portal/operator/requests", b.triageList)
-	mux.HandleFunc("GET /portal/operator/requests/{id}", b.triageDetail)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/proposals", b.submitProposal)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/proposal-visibility", b.submitVisibility)
-	mux.HandleFunc("GET /portal/operator/requests/{id}/work-review", b.showWorkReview)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/work-approvals", b.approveWork)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/work-revocations", b.revokeWork)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/order-end", b.endOrder)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/order-completion", b.completeOrder)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/finished", b.finishRequest)
-	mux.HandleFunc("POST /portal/requests/{id}/addon-end", b.endAddon)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
-	mux.HandleFunc("POST /portal/operator/requests/{id}/withdrawal-settlement", b.settleWithdrawal)
-	mux.HandleFunc("GET /portal/contact", b.contact)
-	mux.HandleFunc("POST /portal/contact", b.updateContact)
-	mux.HandleFunc("POST /portal/contact/verify", b.beginContactVerification)
-	mux.HandleFunc("GET /portal/requests", b.requests)
-	mux.HandleFunc("GET /portal/requests/new", b.newRequest)
-	mux.HandleFunc("GET /portal/requests/{id}", b.requestReceipt)
-	mux.HandleFunc("POST /portal/requests/{id}/proposal-review", b.reviewProposal)
-	mux.HandleFunc("POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
-	mux.HandleFunc("POST /portal/requests/{id}/orders", b.submitOrder)
-	mux.HandleFunc("POST /portal/requests/{id}/order-end", b.clientOrderAction(b.foundation.clientEndMonthlyBilling))
-	mux.HandleFunc("POST /portal/requests/{id}/withdrawal", b.clientOrderAction(b.foundation.withdrawOrder))
-	mux.HandleFunc("POST /portal/requests", b.submitRequest)
-	mux.HandleFunc("POST /portal/logout", b.logout)
+	if b.foundation.isCustomerView() {
+		routes.handle(customerAudience, "GET "+outsidePath, b.outside)
+	}
+	if b.foundation.canLeaveClientPreview() {
+		routes.handle(sharedAudience, "POST /portal/preview/leave", b.leaveClientPreview)
+	}
+	for _, route := range operatorRoutes {
+		routes.handle(operatorAudience, route.method+" "+operatorAPIRoot+route.path, b.operatorAPI(route))
+	}
+	routes.handle(operatorAudience, "GET /portal/operator/requests", b.triageList)
+	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}", b.triageDetail)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-period-revisions", b.submitHostingRevision)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/proposals", b.submitProposal)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/proposal-visibility", b.submitVisibility)
+	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}/included-tasks", b.showIncludedTasks)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/included-tasks", b.submitIncludedTask)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/included-task-revocations", b.submitIncludedTaskRevocation)
+	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}/work-review", b.showWorkReview)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/work-approvals", b.approveWork)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/work-revocations", b.revokeWork)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-end", b.endOrder)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-completion", b.completeOrder)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/finished", b.finishRequest)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/addon-end", b.endAddon)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/withdrawal-settlement", b.settleWithdrawal)
+	routes.handle(customerAudience, "GET /portal/contact", b.contact)
+	routes.handle(customerAudience, "POST /portal/contact", b.updateContact)
+	routes.handle(customerAudience, "POST /portal/contact/verify", b.beginContactVerification)
+	routes.handle(customerAudience, "GET /portal/requests", b.requests)
+	routes.handle(customerAudience, "GET /portal/requests/new", b.newRequest)
+	routes.handle(customerAudience, "GET /portal/requests/{id}", b.requestReceipt)
+	routes.handle(customerAudience, "GET /portal/requests/{id}/cancellation", b.cancellation)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/cancellation", b.cancellation)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-review", b.reviewProposal)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/order-end", b.clientOrderAction(b.foundation.clientEndMonthlyBilling))
+	routes.handle(customerAudience, "POST /portal/requests/{id}/withdrawal", b.clientOrderAction(b.foundation.withdrawOrder))
+	routes.handle(customerAudience, "POST /portal/requests", b.submitRequest)
+	routes.handle(sharedAudience, "POST /portal/logout", b.logout)
 	for name, contentType := range presentationAssets {
 		data, err := browserFiles.ReadFile("web/" + name)
 		if err != nil {
 			return nil, ErrDenied
 		}
-		mux.HandleFunc("GET /portal/assets/"+name, func(w http.ResponseWriter, _ *http.Request) {
+		routes.handle(sharedAudience, "GET /portal/assets/"+name, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", contentType)
 			_, _ = w.Write(data)
 		})
 	}
-	return mux, nil
+	return routes, nil
 }
 
 // language selects presentation only; neither query nor form data grants access.
@@ -398,12 +465,8 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
-	if err = b.sessions.RenewToken(r.Context()); err != nil {
-		b.render(w, r, 503, "unavailable", "", "")
-		return
-	}
 	// Starting a new sign-in intentionally removes any old authenticated identity.
-	if err = b.sessions.Clear(r.Context()); err != nil {
+	if err = b.renewEmptySession(r.Context()); err != nil {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
@@ -427,6 +490,13 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 	http.Redirect(w, r, address, http.StatusSeeOther)
 }
 
+func (b *browser) renewEmptySession(ctx context.Context) error {
+	if err := b.sessions.RenewToken(ctx); err != nil {
+		return err
+	}
+	return b.sessions.Clear(ctx)
+}
+
 // refuse ends a sign-in that authenticated but has no membership. It shows no
 // error page and keeps no identity: the portal and upstream sessions end and the
 // browser returns to a fresh login. The reason is never revealed, so every
@@ -439,11 +509,7 @@ func (b *browser) refuse(w http.ResponseWriter, r *http.Request) {
 	}
 	refused++
 	lang := b.sessions.GetString(ctx, "lang")
-	if err := b.sessions.RenewToken(ctx); err != nil {
-		b.render(w, r, 503, "unavailable", "", "")
-		return
-	}
-	if err := b.sessions.Clear(ctx); err != nil {
+	if err := b.renewEmptySession(ctx); err != nil {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
@@ -478,6 +544,24 @@ func (b *browser) signedOut(w http.ResponseWriter, r *http.Request) {
 	b.signIn(w, r)
 }
 
+// retrySignIn lets the browser explicitly restart after the automatic loop
+// stops. An active session has no refusal marker and follows normal sign-in.
+func (b *browser) retrySignIn(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	lang := language(r)
+	if refused, _ := b.refusals(ctx); refused < refusalLimit {
+		b.brokerHandoff(w, r, b.visible("/portal/sign-in")+"?lang="+lang)
+		return
+	}
+	if err := b.renewEmptySession(ctx); err != nil {
+		b.render(w, r, 503, "unavailable", "", "")
+		return
+	}
+	b.sessions.Put(ctx, "lang", lang)
+	b.sessions.SetDeadline(ctx, time.Now().Add(refusalWindow))
+	b.signOutHandoff(w, r, b.origin+b.visible("/portal/signed-out"))
+}
+
 // withLanguage returns a copy of r presenting lang, without granting anything.
 func withLanguage(r *http.Request, lang string) *http.Request {
 	urlCopy := *r.URL
@@ -489,7 +573,8 @@ func withLanguage(r *http.Request, lang string) *http.Request {
 	return r
 }
 
-// brokerHandoff starts native navigation for an internally constructed broker URL.
+// brokerHandoff starts native navigation to the configured broker or the
+// portal's own sign-in route.
 // Both ordinary sign-in and purpose-bound contact proof retain the same strict CSP.
 func (b *browser) brokerHandoff(w http.ResponseWriter, r *http.Request, address string) {
 	// Finish the form POST in a fresh portal document. Chromium applies the
@@ -498,9 +583,7 @@ func (b *browser) brokerHandoff(w http.ResponseWriter, r *http.Request, address 
 	// Ordinary navigation keeps this boundary confined to the configured broker.
 	d := b.data(r, "broker-handoff", "", "")
 	d.BrokerURL = address
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_ = b.templates().ExecuteTemplate(w, "portal.html", d)
+	b.renderPortalPage(w, http.StatusOK, d)
 }
 
 // callback consumes the attempt before exchange, verifies broker proof and
@@ -549,7 +632,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	if contactFlow {
 		p, err = b.foundation.confirmContact(ctx, b.principal(r.Context()), binding, raw, nonce)
 	} else {
-		p, err = b.foundation.completeProof(ctx, nonce, raw)
+		p, err = b.foundation.completeSignInProof(ctx, nonce, raw, true)
 	}
 	if err != nil {
 		switch {
@@ -563,11 +646,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := b.sessions.GetString(r.Context(), "lang")
-	if err = b.sessions.RenewToken(r.Context()); err != nil {
-		b.render(w, r, 503, "unavailable", "", "")
-		return
-	}
-	if err = b.sessions.Clear(r.Context()); err != nil {
+	if err = b.renewEmptySession(r.Context()); err != nil {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
@@ -575,6 +654,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	b.sessions.Put(r.Context(), "subject", p.subject)
 	b.sessions.Put(r.Context(), "expires", p.expires.Unix())
 	b.sessions.Put(r.Context(), "membership_incarnation", p.membershipIncarnation)
+	b.sessions.Put(r.Context(), "customer_signed_in", b.foundation.isCustomerSignIn(p.subject))
 	b.sessions.Put(r.Context(), "lang", lang)
 	deadline := time.Now().Add(30 * time.Minute)
 	if p.expires.Before(deadline) {
@@ -596,19 +676,53 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 
 // principal reconstructs identity only from the server-owned durable session.
 func (b *browser) principal(ctx context.Context) Principal {
-	incarnation := b.sessions.GetString(ctx, "membership_incarnation")
+	return b.sessionPrincipal(
+		b.sessions.GetString(ctx, "issuer"), b.sessions.GetString(ctx, "subject"),
+		b.sessions.GetString(ctx, "membership_incarnation"), b.sessions.GetInt64(ctx, "expires"),
+		b.sessions.GetString(ctx, previewSessionKey),
+	)
+}
+
+// This session marker records a verified customer login only. Workspace and
+// operator handlers still require a current membership-bound principal.
+func (b *browser) signedInCustomer(ctx context.Context) bool {
+	return b.sessions.GetBool(ctx, "customer_signed_in") &&
+		b.sessions.GetString(ctx, "issuer") == b.foundation.broker.issuer &&
+		time.Now().Before(time.Unix(b.sessions.GetInt64(ctx, "expires"), 0)) &&
+		b.foundation.isCustomerSignIn(b.sessions.GetString(ctx, "subject"))
+}
+
+func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry int64, previewIncarnation string) Principal {
 	if incarnation == "" {
 		// Legacy authenticated payloads must sign in again; pre-authentication
 		// sessions remain anonymous and can complete their ordinary sign-in flow.
 		return Principal{}
 	}
-	return Principal{issuer: b.sessions.GetString(ctx, "issuer"), subject: b.sessions.GetString(ctx, "subject"), audience: b.foundation.broker.clientID, expires: time.Unix(b.sessions.GetInt64(ctx, "expires"), 0), membershipIncarnation: incarnation}
+	p := Principal{issuer: issuer, subject: subject, audience: b.foundation.broker.clientID, expires: time.Unix(expiry, 0), membershipIncarnation: incarnation}
+	if previewIncarnation != "" {
+		if !b.foundation.canLeaveClientPreview() {
+			return Principal{}
+		}
+		p.preview = previewOperator{subject: subject, incarnation: incarnation}
+		p.subject, p.membershipIncarnation = previewSubject, previewIncarnation
+	}
+	return p
 }
 
 // home rechecks current membership before rendering the client's workspace.
 func (b *browser) home(w http.ResponseWriter, r *http.Request) {
-	client, role, err := b.foundation.membership(r.Context(), b.principal(r.Context()))
+	ctx := r.Context()
+	p := b.principal(ctx)
+	client, role, err := b.foundation.membership(ctx, p)
 	if err != nil {
+		if b.signedInCustomer(ctx) {
+			if errors.Is(err, ErrDenied) {
+				b.customerWorkspaces(w, r)
+			} else {
+				b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+			}
+			return
+		}
 		// Opening the portal without a membership goes straight to the login;
 		// signIn shows the unavailable page instead if the lookup itself failed.
 		b.signIn(w, r)
@@ -618,7 +732,24 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 		b.renderOperator(w, r, client)
 		return
 	}
-	b.render(w, r, 200, "home", client, nosurf.Token(r))
+	page := b.data(r, "home", client, nosurf.Token(r))
+	page.WorkspacePicker = b.signedInCustomer(ctx)
+	if p.isClientPreview() {
+		page.WorkspacePicker, page.Client = b.foundation.isCustomerView(), previewWorkspaceName(page.Lang)
+	} else {
+		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
+		if err != nil {
+			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+			return
+		}
+	}
+	// A name read or a display flag evaluation may complete after revocation.
+	current, currentRole, err := b.foundation.membership(ctx, p)
+	if err != nil || current != client || currentRole != role {
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	b.renderPortalPage(w, http.StatusOK, page)
 }
 
 // operator requires the current database role, never token groups or form fields.
@@ -653,33 +784,79 @@ func (b *browser) logout(w http.ResponseWriter, r *http.Request) {
 	if site == "" {
 		site = b.origin
 	}
+	b.signOutHandoff(w, r, site+"/")
+}
+
+func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target string) {
 	d := b.data(r, "sign-out-handoff", "", "")
-	d.BrokerURL = b.endSessionAddress(site + "/")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_ = b.templates().ExecuteTemplate(w, "portal.html", d)
+	d.BrokerURL = b.endSessionAddress(target)
+	b.renderPortalPage(w, http.StatusOK, d)
 }
 
 type pageData struct {
-	BrokerURL                                                                                                                                  string
-	LanguageURL                                                                                                                                string
-	Lang, Kind, Client, CSRF, Title, Intro, Action, SignedIn, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
-	RequestsEnabled                                                                                                                            bool
-	TriageEnabled                                                                                                                              bool
-	Audit                                                                                                                                      []auditEntry
+	BrokerURL                                                                                                                        string
+	LanguageURL                                                                                                                      string
+	IdentityHost                                                                                                                     string
+	InviteWorkspace                                                                                                                  string
+	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
+	RequestsEnabled                                                                                                                  bool
+	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
+	Appointments                                                                                                                     []appointmentHistoryItem
+	CalendarConflictsEnabled                                                                                                         bool
+	TriageEnabled                                                                                                                    bool
+	ClientPreview, PreviewAvailable                                                                                                  bool
+	WorkspacePicker                                                                                                                  bool
+	Workspaces                                                                                                                       []customerWorkspaceChoice
+	ClientTasks                                                                                                                      clientTaskNavigation
+	Audit                                                                                                                            []auditEntry
+}
+
+type clientTaskNavigation struct {
+	Area, Current          string
+	Requests, Appointments bool
+}
+
+// clientTasks describes destinations on an authorized customer page. Every
+// destination still performs its own capability and membership checks.
+func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNavigation {
+	return clientTaskNavigation{
+		Area:         area,
+		Current:      "page",
+		Requests:     area == "requests" || b.foundation.requestsReady(ctx),
+		Appointments: area == "appointments" || b.foundation.appointmentHistoryReady(ctx),
+	}
 }
 
 // render escapes all page data and exposes no broker tokens or raw store errors.
 func (b *browser) render(w http.ResponseWriter, r *http.Request, status int, kind, client, token string) {
-	d := b.data(r, kind, client, token)
+	b.renderPortalPage(w, status, b.data(r, kind, client, token))
+}
+
+func (b *browser) renderPortalPage(w http.ResponseWriter, status int, page pageData) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = b.templates().ExecuteTemplate(w, "portal.html", d)
+	_ = b.templates().ExecuteTemplate(w, "portal.html", page)
 }
 
 // data shares the same localized, escaped layout with the private contact form.
 func (b *browser) data(r *http.Request, kind, client, token string) pageData {
-	d := pageData{Lang: language(r), Kind: kind, Client: client, CSRF: token, Title: "Your client portal", Intro: "A private space for your work with Devantler Tech.", Action: "Sign in", SignedIn: "You are signed in", Logout: "Sign out", Error: "Sign-in could not be completed. The portal is invitation-only: try again with the account from your invitation, or contact Devantler Tech.", Unavailable: "The portal is unavailable. Please try again later.", Back: "Back to the website", Theme: "Appearance", System: "System", Light: "Light", Dark: "Dark", Operator: "Operator", Boundary: "Ordering and payments are not available yet."}
+	d := pageData{Lang: language(r), Kind: kind, Client: client, CSRF: token, Title: "Your client portal", Intro: "A private space for your work with Devantler Tech.", Action: "Sign in", Logout: "Sign out", Error: "Sign-in could not be completed. The portal is invitation-only: try again with the account from your invitation, or contact Devantler Tech.", Unavailable: "The portal is unavailable. Please try again later.", Back: "Back to the website", Theme: "Appearance", System: "System", Light: "Light", Dark: "Dark", Operator: "Operator", Boundary: "Ordering and payments are not available yet."}
+	if kind == "no-access" {
+		if d.CSRF == "" {
+			d.CSRF = nosurf.Token(r)
+		}
+		if b.foundation != nil {
+			if endpoint, err := url.Parse(b.foundation.endSession); err == nil {
+				d.IdentityHost = endpoint.Hostname()
+			}
+		}
+	}
+	if b.foundation.canLeaveClientPreview() && b.principal(r.Context()).isClientPreview() {
+		if d.CSRF == "" {
+			d.CSRF = nosurf.Token(r)
+		}
+		d.ClientPreview = d.CSRF != ""
+	}
 	other, path := "da", r.URL.Path
 	if d.Lang == "da" {
 		other = "en"
@@ -688,23 +865,41 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "error" || kind == "unavailable" || path == "/portal/logout" || path == "/portal/callback" {
 		path = "/portal/sign-in"
 	}
+	if kind == "preview-refused" || kind == "preview-unavailable" {
+		path = "/portal/"
+	}
 	if path == "/portal/contact/verify" {
 		path = "/portal/contact"
+	}
+	if path == "/portal/sign-in/retry" {
+		path = "/portal/sign-in"
+	}
+	if kind == "appointment-cancellation-error" {
+		path = "/portal/appointments"
 	}
 	if kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
 		path = "/portal/operator/requests"
 	}
-	if kind == "operator-action-error" {
+	if kind == "included-task-error" {
+		path = "/portal/operator/requests/" + r.PathValue("id") + "/included-tasks"
+	}
+	if kind == "hosting-period-error" {
+		path = "/portal/operator/requests/" + r.PathValue("id")
+	}
+	if kind == "operator-action-error" || kind == "operator-workspace-billing-error" || kind == "operator-workspace-purge-error" || kind == "operator-support" {
 		path = "/portal/operator/customers"
+	}
+	if kind == "operator-invitation-error" {
+		path = "/portal/operator/invitations/new"
 	}
 	d.LanguageURL = b.visible(path) + "?lang=" + other
 	d.RequestsEnabled = kind == "home" && b.foundation.requestsReady(r.Context())
+	d.AppointmentsEnabled = kind == "home" && b.foundation.appointmentHistoryReady(r.Context())
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())
 	if d.Lang == "da" {
 		d.Title = "Din kundeportal"
 		d.Intro = "Et privat sted for dit samarbejde med Devantler Tech."
 		d.Action = "Log ind"
-		d.SignedIn = "Du er logget ind"
 		d.Logout = "Log ud"
 		d.Error = "Login kunne ikke gennemføres. Portalen kræver en invitation: prøv igen med kontoen fra din invitation, eller kontakt Devantler Tech."
 		d.Unavailable = "Portalen er ikke tilgængelig. Prøv igen senere."
@@ -715,6 +910,12 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Dark = "Mørk"
 		d.Operator = "Operatør"
 		d.Boundary = "Bestilling og betaling er endnu ikke tilgængelig."
+	}
+	if kind == "appointment-cancellation-error" {
+		d.Title, d.Intro = "Your appointments", ""
+		if d.Lang == "da" {
+			d.Title = "Dine aftaler"
+		}
 	}
 	return d
 }

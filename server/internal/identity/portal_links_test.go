@@ -11,13 +11,16 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
+	"unicode"
 
 	"golang.org/x/net/html"
 
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 )
 
@@ -50,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "operator.html": 12} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 40} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -93,6 +96,8 @@ func TestPortalLinkRejections(t *testing.T) {
 		"unknown language":              `<a href="/portal/?lang=de">Home</a>`,
 		"unknown query":                 `<a href="/portal/?next=elsewhere">Home</a>`,
 		"misplaced cursor":              `<a href="/portal/contact?cursor=invalid">Contact</a>`,
+		"misplaced workspace":           `<a href="/portal/contact?workspace=sample">Contact</a>`,
+		"invalid invitation workspace":  `<a href="/portal/operator/invitations/new?workspace=%0A">Invite</a>`,
 		"missing fragment":              `<a href="#absent">Skip</a>`,
 		"encoded route":                 `<a href="/portal%2f/logout">Out</a>`,
 		"empty target":                  `<a href="">Nothing</a>`,
@@ -136,7 +141,7 @@ func TestPortalLinkRequestContexts(t *testing.T) {
 func TestPortalLinkRenderFailure(t *testing.T) {
 	original := browserPage
 	defer func() { browserPage = original }()
-	for _, name := range []string{"contact.html", "requests.html"} {
+	for _, name := range []string{"contact.html", "requests.html", "included-tasks.html"} {
 		t.Run(name, func(t *testing.T) {
 			data, err := browserFiles.ReadFile("web/" + name)
 			if err != nil {
@@ -201,7 +206,11 @@ func preprocessLinkInput(source string) ([]byte, error) {
 	if err != nil || !bytes.Equal(data, embedded) {
 		return nil, errors.New("input differs from the compiled source")
 	}
-	pages, err := renderedLinkPages(name)
+	renderedName := name
+	if name == "operator-workspaces.html" || name == "operator-customers.html" {
+		renderedName = "operator.html"
+	}
+	pages, err := renderedLinkPages(renderedName)
 	if err != nil {
 		return nil, err
 	}
@@ -246,6 +255,37 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 		}
 		switch name {
 		case "operator.html":
+			for _, view := range []string{"list", "active", "former", "remove"} {
+				err := add(customerAccountsPath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					d := b.operatorData(r, "operator-customer-accounts", "fictional-operator")
+					d.CSRF = "fictional-csrf"
+					index := b.visible(customerAccountsPath) + "?lang=" + lang
+					workspace := customerAccountWorkspace{ID: "fictional-workspace", Name: "Fictional workspace"}
+					account := customerAccountRow{Subject: customeridentity.DexSubject("fictional-customer", customeridentity.ZitadelConnectorID), Name: "Ada Example", Email: "ada@example.test",
+						Workspaces: []customerAccountWorkspace{workspace}, Status: "active"}
+					account.URL = index + "&account=" + account.Subject
+					account.Workspaces[0].RemoveURL = account.URL + "&view=remove&workspace=" + workspace.ID
+					page := customerAccountsPage{pageData: d, Query: "Ada", BackURL: index,
+						Previous: index + "&page=1", Next: index + "&page=3"}
+					if view == "list" {
+						page.Accounts = []customerAccountRow{account}
+					} else {
+						page.Account = &account
+						page.Title = account.Name
+						if view == "remove" {
+							page.Remove = &workspace
+						}
+						if view == "former" {
+							account.Status = view
+							account.Workspaces = nil
+						}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				})
+				if err != nil {
+					return nil, err
+				}
+			}
 			for _, view := range []struct {
 				path, kind     string
 				triage, events bool
@@ -256,18 +296,31 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				{"/operator/invitations/new", "operator-invite", true, false},
 				{"/operator/audit", "operator-audit", true, false},
 				{"/operator/audit", "operator-audit", true, true},
+				{"/operator/support", "operator-support", true, false},
 			} {
 				err := add("/portal"+view.path, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.operatorData(r, view.kind, "fictional-operator")
 					d.CSRF, d.TriageEnabled = "fictional-csrf", view.triage
 					if view.kind == "operator-customers" {
 						return templates.ExecuteTemplate(w, name, managementPage{
-							pageData: d,
-							Workspaces: []workspaceView{{ID: "fictional-workspace", Members: []workspaceMember{
+							pageData: d, SupportAvailable: true,
+							Workspaces: []workspaceView{{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true, Members: []workspaceMember{
 								{Subject: strings.Repeat("FictionalMember", 9), Role: "client"},
 								{Subject: "fictional-disabled", Role: "client", Revoked: true},
 							}}},
 							Invitations: []pendingInvitation{{Subject: "fictional-invitation", Workspace: "fictional-workspace", Expires: request.Submitted}},
+						})
+					}
+					if view.kind == "operator-support" {
+						d.RequestsEnabled = true
+						return templates.ExecuteTemplate(w, name, supportPage{
+							pageData: d, Case: "CASE-1234", ContactSaved: true, SharingOpen: true,
+							Requests: []supportRequest{{Product: "website", Submitted: request.Submitted, ProposalShared: true}},
+						})
+					}
+					if view.kind == "operator-invite" {
+						return templates.ExecuteTemplate(w, name, managementPage{
+							pageData: d, Workspaces: []workspaceView{{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true}},
 						})
 					}
 					if view.events {
@@ -276,7 +329,36 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 							{At: request.Submitted.Add(-time.Minute), Kind: "agent", Subject: "fictional-agent", Action: "workspaces.list", Outcome: "refused"},
 						}
 					}
+					if view.kind == "operator-audit" {
+						page := auditSearchPage{pageData: d}
+						if view.events {
+							event := auditSearchEvent{auditEntry: d.Audit[0], ID: "f0000000-0000-4000-8000-000000000001"}
+							page.Older = page.Search.pageLink(b.visible("/portal/operator/audit"), lang, "before", event)
+							page.Newer = page.Search.pageLink(b.visible("/portal/operator/audit"), lang, "after", event)
+						}
+						return templates.ExecuteTemplate(w, name, page)
+					}
 					return templates.ExecuteTemplate(w, name, d)
+				})
+				if err != nil {
+					return nil, err
+				}
+			}
+			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support"} {
+				err := add(customerWorkspacePath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					d := b.operatorData(r, "operator-customers", "fictional-operator")
+					d.CSRF = "fictional-csrf"
+					member := workspaceMember{Subject: "fictional-member", Role: "client", Person: customeridentity.Profile{Name: "Ada Example", Email: "ada@example.test"}}
+					detail := workspaceView{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true, Members: []workspaceMember{member}}
+					closed := closedCustomerWorkspace{ID: detail.ID, Name: detail.Name, PurgeState: "eligible", At: request.Submitted, RetentionStart: request.Submitted}
+					d.Title, d.Intro = detail.Name, ""
+					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true,
+						Invitations: []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
+						Closed:      []closedCustomerWorkspace{closed},
+						Purge:       &closed,
+						Stale:       []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
+					}
+					return templates.ExecuteTemplate(w, name, cleanupPage{managementPage: data, CleanupCount: 1, CleanupFingerprint: "fictional-preview"})
 				})
 				if err != nil {
 					return nil, err
@@ -370,6 +452,23 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					} else if view != "acceptance-conflict" {
 						page.View = "receipt"
 						page.Acceptances = []proposalAcceptance{{ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Proposal: proposal, Recorded: request.Submitted, Current: view == "accepted-current"}}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "included-tasks.html":
+			for _, full := range []bool{false, true} {
+				if err := add("/portal/operator/requests/"+request.ID+"/included-tasks", func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.includedTasksFrame(r, request.ID)
+					if full {
+						page.Period = &hostingPeriod{ID: request.ID, Revision: 1, StartsAt: request.Submitted, EndsAt: request.Submitted.Add(time.Hour)}
+						page.Scope, page.TaskID, page.More = "Fictional maintenance", request.ID, true
+						for _, state := range []string{"valid", "paused", "unavailable", "absent"} {
+							page.Tasks = append(page.Tasks, includedTaskRow{ID: request.ID, Kind: "bug-fix", Task: "Fictional task", State: state, Recorded: request.Submitted})
+						}
+						page.Tasks = append(page.Tasks, includedTaskRow{ID: request.ID, Kind: "upkeep", Task: "Fictional task", State: "absent", Recorded: request.Submitted, Revoked: &request.Submitted})
 					}
 					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {
@@ -498,7 +597,7 @@ func validateRenderedLinks(page linkPage) (string, int, error) {
 		}
 		target := base.ResolveReference(ref)
 		if target.Host == base.Host && (target.Path == "/portal" || strings.HasPrefix(target.Path, "/portal/")) {
-			if err := registeredLinkTarget(mux, method, target); err != nil {
+			if err := registeredLinkTarget(mux.ServeMux, method, target); err != nil {
 				return "", count, err
 			}
 		}
@@ -546,7 +645,7 @@ func validateRenderedLinks(page linkPage) (string, int, error) {
 				}
 				method = selected
 			}
-			if err := registeredLinkTarget(mux, method, target); err != nil {
+			if err := registeredLinkTarget(mux.ServeMux, method, target); err != nil {
 				return "", count, err
 			}
 			n.Attr[i].Key = "data-route-checked-" + attr.Key
@@ -646,6 +745,68 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) er
 		case "review":
 			if values[0] != "funding" || pattern != "GET /portal/operator/requests/{id}/work-review" {
 				return errors.New("invalid target funding review")
+			}
+		case "workspace":
+			if pattern == "GET "+customerAccountsPath && query.Get("view") == "remove" &&
+				customerAccountID(query.Get("account")) != "" && validCustomerWorkspace(values[0]) {
+				continue
+			}
+			switch pattern {
+			case "GET /portal/operator/invitations/new", "GET /portal/operator/customers":
+				if validCustomerWorkspace(values[0]) || pattern == "GET /portal/operator/customers" && values[0] == operatorWorkspace {
+					continue
+				}
+			}
+			return errors.New("invalid target workspace")
+		case "view":
+			if pattern == "GET "+customerAccountsPath && values[0] == "remove" && customerAccountID(query.Get("account")) != "" {
+				continue
+			}
+			switch values[0] {
+			case "closed", "cleanup", "cleanup-confirm", "purge-confirm", "close", "remove", "new", "support":
+				if pattern == "GET /portal/operator/customers" {
+					continue
+				}
+			}
+			return errors.New("invalid workspace view")
+		case "member":
+			if pattern != "GET /portal/operator/customers" || query.Get("view") != "remove" ||
+				values[0] == "" || len(values[0]) > 512 || strings.ContainsFunc(values[0], unicode.IsControl) {
+				return errors.New("invalid workspace member")
+			}
+		case "focus":
+			if values[0] == "customer" && pattern == "POST /portal/operator/api/members/remove" {
+				continue
+			}
+			if values[0] != "workspace" || !slices.Contains([]string{
+				"POST /portal/operator/api/invitations", "POST /portal/operator/api/invitations/revoke",
+				"POST /portal/operator/api/workspaces/rename", "POST /portal/operator/api/workspaces/delete",
+				"POST /portal/operator/api/members/deactivate", "POST /portal/operator/api/members/reactivate",
+				"POST /portal/operator/api/members/remove",
+			}, pattern) {
+				return errors.New("invalid workspace action return")
+			}
+		case "account":
+			if pattern != "GET "+customerAccountsPath || customerAccountID(values[0]) == "" {
+				return errors.New("invalid target customer account")
+			}
+		case "page", "q":
+			if pattern == "GET "+customerAccountsPath {
+				if _, _, err := readCustomerSearch(query); err != nil {
+					return errors.New("invalid customer search query")
+				}
+				continue
+			}
+			if values := query["page"]; len(values) != 0 {
+				return errors.New("invalid target customer page")
+			}
+			fallthrough
+		case "actor", "outcome", "from", "to", "before", "after":
+			if pattern != "GET /portal/operator/audit" {
+				return errors.New("invalid audit search target")
+			}
+			if _, err := readAuditSearch(target.RawQuery); err != nil {
+				return errors.New("invalid audit search query")
 			}
 		default:
 			return errors.New("unexpected target query")

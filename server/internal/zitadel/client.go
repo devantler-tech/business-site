@@ -43,14 +43,20 @@ func New(base, org string, token func() (string, error), client *http.Client) (*
 }
 
 type user struct {
-	ID      string `json:"userId"`
-	State   string `json:"state"`
+	ID      string    `json:"userId"`
+	State   string    `json:"state"`
+	Machine *struct{} `json:"machine"`
 	Details struct {
-		Owner string `json:"resourceOwner"`
+		Owner     string    `json:"resourceOwner"`
+		CreatedAt time.Time `json:"creationDate"`
 	} `json:"details"`
 	Human *struct {
+		Profile struct {
+			DisplayName string `json:"displayName"`
+		} `json:"profile"`
 		Email struct {
-			Address string `json:"email"`
+			Address  string `json:"email"`
+			Verified bool   `json:"isVerified"`
 		} `json:"email"`
 	} `json:"human"`
 }
@@ -58,6 +64,14 @@ type user struct {
 // call never follows redirects or returns a provider's diagnostic body. The
 // projected credential is read for each call so rotation needs no process restart.
 func (c *Client) call(ctx context.Context, method, path string, body, result any, allowed func() bool) (int, error) {
+	return c.callBounded(ctx, method, path, body, result, allowed, 64<<10)
+}
+
+func (c *Client) callBounded(ctx context.Context, method, path string, body, result any, allowed func() bool, maxBytes int64) (int, error) {
+	return c.exchange(ctx, method, path, body, result, allowed, maxBytes, nil)
+}
+
+func (c *Client) exchange(ctx context.Context, method, path string, body, result any, allowed func() bool, maxBytes int64, notFound any) (int, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return 0, ErrUnavailable
@@ -76,6 +90,9 @@ func (c *Client) call(ctx context.Context, method, path string, body, result any
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("x-zitadel-orgid", c.org)
 	req.Header.Set("Content-Type", "application/json")
+	if strings.HasPrefix(path, "/zitadel.") {
+		req.Header.Set("Connect-Protocol-Version", "1")
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return 0, ErrUnavailable
@@ -84,11 +101,13 @@ func (c *Client) call(ctx context.Context, method, path string, body, result any
 		// The response is read-only and bounded; close cannot change its admission.
 		_ = res.Body.Close()
 	}()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
+	if res.StatusCode == http.StatusNotFound && notFound != nil {
+		result = notFound
+	} else if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return res.StatusCode, ErrUnavailable
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 65537))
-	if err != nil || len(data) > 65536 || json.Unmarshal(data, result) != nil {
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+	if err != nil || int64(len(data)) > maxBytes || json.Unmarshal(data, result) != nil {
 		return res.StatusCode, ErrUnavailable
 	}
 	return res.StatusCode, nil
@@ -118,16 +137,17 @@ func (c *Client) find(ctx context.Context, email string) (string, error) {
 	return u.ID, nil
 }
 
-// EnsureUser creates or reuses one human in the configured organization.
-func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed func() bool) (string, error) {
+// EnsureUser creates or reuses one human in the configured organization. A
+// newly created account gets ZITADEL's native setup email.
+func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed func() bool) (string, bool, error) {
 	address, err := mail.ParseAddress(email)
 	parts := strings.Fields(name)
 	if allowed == nil || err != nil || address.Address != email || address.Name != "" || len(email) > 254 || len(parts) < 2 || len(name) > 200 || strings.ContainsAny(name, "\r\n\x00") {
-		return "", ErrUnavailable
+		return "", false, ErrUnavailable
 	}
 	id, err := c.find(ctx, email)
 	if err != nil || id != "" {
-		return id, err
+		return id, false, err
 	}
 	body := map[string]any{"userName": email, "profile": map[string]string{"firstName": parts[0], "lastName": strings.Join(parts[1:], " "), "displayName": name}, "email": map[string]any{"email": email, "isEmailVerified": false}}
 	var created struct {
@@ -138,12 +158,13 @@ func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed fun
 	}
 	status, err := c.call(ctx, "POST", "/management/v1/users/human", body, &created, allowed)
 	if status == http.StatusConflict {
-		return c.findExisting(ctx, email)
+		id, err = c.findExisting(ctx, email)
+		return id, false, err
 	}
 	if err != nil || !identifier.MatchString(created.ID) || created.Details.Owner != c.org {
-		return "", ErrUnavailable
+		return "", false, ErrUnavailable
 	}
-	return created.ID, nil
+	return created.ID, true, nil
 }
 
 func (c *Client) findExisting(ctx context.Context, email string) (string, error) {
@@ -154,17 +175,42 @@ func (c *Client) findExisting(ctx context.Context, email string) (string, error)
 	return id, nil
 }
 
-func (c *Client) state(ctx context.Context, id, action string, allowed func() bool) error {
-	if allowed == nil || !identifier.MatchString(id) {
-		return ErrUnavailable
+func (c *Client) readUser(ctx context.Context, id string) (user, error) {
+	if !identifier.MatchString(id) {
+		return user{}, ErrUnavailable
 	}
 	var existing struct {
 		User user `json:"user"`
 	}
-	if _, err := c.call(ctx, "GET", "/v2/users/"+id, nil, &existing, nil); err != nil || existing.User.ID != id || existing.User.Details.Owner != c.org || existing.User.Human == nil {
+	if _, err := c.call(ctx, http.MethodGet, "/v2/users/"+id, nil, &existing, nil); err != nil || existing.User.ID != id {
+		return user{}, ErrUnavailable
+	}
+	return existing.User, nil
+}
+
+func (c *Client) readHuman(ctx context.Context, id string) (user, error) {
+	existing, err := c.readUser(ctx, id)
+	if err != nil || existing.Details.Owner != c.org || existing.Human == nil {
+		return user{}, ErrUnavailable
+	}
+	return existing, nil
+}
+
+// VerifyUser confirms the exact customer account still exists in this organization.
+func (c *Client) VerifyUser(ctx context.Context, id string) error {
+	_, err := c.readHuman(ctx, id)
+	return err
+}
+
+func (c *Client) state(ctx context.Context, id, action string, allowed func() bool) error {
+	if allowed == nil {
 		return ErrUnavailable
 	}
-	state := existing.User.State
+	existing, err := c.readHuman(ctx, id)
+	if err != nil {
+		return err
+	}
+	state := existing.State
 	if state != "USER_STATE_ACTIVE" && state != "USER_STATE_INACTIVE" {
 		return ErrUnavailable
 	}
@@ -172,7 +218,7 @@ func (c *Client) state(ctx context.Context, id, action string, allowed func() bo
 		return nil
 	}
 	var changed map[string]json.RawMessage
-	_, err := c.call(ctx, "POST", "/management/v1/users/"+id+"/_"+action, struct{}{}, &changed, allowed)
+	_, err = c.call(ctx, "POST", "/management/v1/users/"+id+"/_"+action, struct{}{}, &changed, allowed)
 	return err
 }
 

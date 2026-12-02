@@ -88,7 +88,7 @@ func (s *Foundation) scheduleAddonRemovals(ctx context.Context, order string) er
 		return errTriageStorage
 	}
 	for _, p := range pending {
-		if s.cards.Load().Stripe.RemoveSubscriptionAddon(ctx, p.Subscription, p.Addon) != nil {
+		if s.cardBilling().Stripe.RemoveSubscriptionAddon(ctx, p.Subscription, p.Addon) != nil {
 			log.Print("portal: card add-on removal not confirmed")
 			continue
 		}

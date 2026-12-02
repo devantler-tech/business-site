@@ -104,8 +104,98 @@ var workspacesSchema string
 //go:embed original-confirmation.sql
 var originalConfirmationSchema string
 
-// runtimeGrants is the web role's complete table privilege set after the
-// migrations above (v1–v30), as MIGRATIONS.md documents. A migration that adds
+//go:embed preview-receipts.sql
+var previewReceiptsSchema string
+
+//go:embed workspace-management.sql
+var workspaceManagementSchema string
+
+//go:embed service-contracts.sql
+var serviceContractsSchema string
+
+//go:embed appointment-reservations.sql
+var appointmentReservationsSchema string
+
+//go:embed appointment-calendar-intents.sql
+var appointmentCalendarIntentsSchema string
+
+//go:embed work-queue-revision.sql
+var workQueueRevisionSchema string
+
+//go:embed appointment-calendar-observations.sql
+var appointmentCalendarObservationsSchema string
+
+//go:embed customer-account-closures.sql
+var customerAccountClosuresSchema string
+
+//go:embed work-queue-revision-lock.sql
+var workQueueRevisionLockSchema string
+
+//go:embed work-leases.sql
+var workLeasesSchema string
+
+//go:embed member-account-closures.sql
+var memberAccountClosuresSchema string
+
+//go:embed work-lease-selection.sql
+var workLeaseSelectionSchema string
+
+//go:embed appointment-calendar-attempts.sql
+var appointmentCalendarAttemptsSchema string
+
+//go:embed appointment-calendar-removals.sql
+var appointmentCalendarRemovalsSchema string
+
+//go:embed work-lease-release.sql
+var workLeaseReleaseSchema string
+
+//go:embed work-lease-open.sql
+var workLeaseOpenSchema string
+
+//go:embed work-lease-approval-window.sql
+var workLeaseApprovalWindowSchema string
+
+//go:embed hosting-periods.sql
+var hostingPeriodsSchema string
+
+//go:embed workspace-early-deletion.sql
+var workspaceEarlyDeletionSchema string
+
+//go:embed workspace-invitation-mail.sql
+var workspaceInvitationMailSchema string
+
+//go:embed hosting-coverage.sql
+var hostingCoverageSchema string
+
+//go:embed customer-workspace-membership.sql
+var customerWorkspaceMembershipSchema string
+
+//go:embed hosting-period-record.sql
+var hostingPeriodRecordSchema string
+
+//go:embed hosting-period-revise.sql
+var hostingPeriodReviseSchema string
+
+//go:embed maintenance-authorizations.sql
+var maintenanceAuthorizationsSchema string
+
+//go:embed customer-account-deletion.sql
+var customerAccountDeletionSchema string
+
+//go:embed client-maintenance.sql
+var clientMaintenanceSchema string
+
+//go:embed work-lease-classes.sql
+var workLeaseClassesSchema string
+
+//go:embed work-queue-calls.sql
+var workQueueCallsSchema string
+
+//go:embed request-cancellations.sql
+var requestCancellationsSchema string
+
+// runtimeGrants is the web role's complete object privilege set after the
+// migrations above, as MIGRATIONS.md documents. A migration that adds
 // or changes runtime access updates this list in the same change; web startup's
 // CheckRuntimeRole independently refuses an incomplete or broader web role.
 var runtimeGrants = []string{
@@ -120,14 +210,58 @@ var runtimeGrants = []string{
 	"SELECT,INSERT,UPDATE ON portal_card_checkouts",
 	"SELECT,INSERT ON portal_stripe_events",
 	"SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals",
-	"SELECT,INSERT ON portal_operator_audit",
+	"SELECT,INSERT ON portal_operator_audit,portal_customer_deletions",
+	"UPDATE(confirmed_at) ON portal_customer_deletions",
+	"SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries",
+	"UPDATE(last_attempt_at) ON portal_workspace_invitation_notices",
 	"SELECT,INSERT ON portal_workspaces",
-	"SELECT ON portal_schema_version",
+	"SELECT,INSERT ON portal_workspace_settings",
+	"UPDATE(display_name,closed_at) ON portal_workspace_settings",
+	"SELECT,INSERT ON portal_service_fulfillments,portal_service_consumers",
+	"SELECT,INSERT ON portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_appointment_calendar_observations,portal_customer_account_closures,portal_appointment_calendar_attempts,portal_appointment_calendar_removals",
+	"SELECT ON portal_schema_version,portal_work_queue_revision",
+	"EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint)",
+	"EXECUTE ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text)",
+	"EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid)",
+	"EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz)",
+	"EXECUTE ON FUNCTION " + maintenanceCalls,
+	"EXECUTE ON FUNCTION " + workQueueCalls,
+	"EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz)",
 }
 
 // managedTables are every relation the migrations own. Granting first revokes
 // the migration role's earlier grants on all of them, so re-runs converge.
-const managedTables = "portal_schema_version,portal_login_attempts,portal_invitations,portal_memberships,portal_membership_transitions,portal_sessions,portal_contacts,portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_reviews,portal_proposal_acceptances,portal_invoices,portal_credit_transfers,portal_credit_revisions,portal_work_approvals,portal_work_revocations,portal_work_current,portal_orders,portal_order_charges,portal_numina_contacts,portal_card_checkouts,portal_stripe_events,portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals,portal_operator_audit,portal_workspaces"
+const managedTables = "portal_schema_version,portal_login_attempts,portal_invitations,portal_memberships,portal_membership_transitions,portal_sessions,portal_contacts,portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_reviews,portal_proposal_acceptances,portal_invoices,portal_credit_transfers,portal_credit_revisions,portal_work_approvals,portal_work_revocations,portal_work_current,portal_orders,portal_order_charges,portal_numina_contacts,portal_card_checkouts,portal_stripe_events,portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals,portal_operator_audit,portal_workspaces,portal_preview_receipts,portal_workspace_settings,portal_service_fulfillments,portal_service_consumers,portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_work_queue_revision,portal_appointment_calendar_observations,portal_customer_account_closures,portal_work_lease_slot,portal_work_leases,portal_work_targets,portal_work_events,portal_appointment_calendar_attempts,portal_appointment_calendar_removals,portal_hosting_entitlements,portal_hosting_period_revisions,portal_hosting_period_heads,portal_maintenance_authorizations,portal_maintenance_revocations,portal_workspace_invitation_notices,portal_workspace_invitation_deliveries,portal_customer_deletions"
+
+// maintenanceCalls are the included-task and customer hosting functions the web
+// role executes. Each one checks the caller's own membership itself.
+const maintenanceCalls = "public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer),public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text),public.portal_revoke_maintenance(text,text,text,uuid,text),public.portal_client_hosting_periods(text,text,text,uuid,integer),public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)"
+
+// maintenanceFunctions stay owner-only: the callable functions use them.
+var maintenanceFunctions = []string{
+	"public.portal_maintenance_authority(text,text,text,integer,uuid,timestamptz)",
+	"public.portal_lock_maintenance_decision(text,text,text,text,uuid,text,integer)",
+}
+
+// workQueueCalls are the client-work queue's functions that the web role executes. They
+// are the only writers of a lease or a work event.
+const workQueueCalls = "public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)"
+
+// workLeaseFunctions stay owner-only: the lease triggers and the queue's calls use them.
+var workLeaseFunctions = []string{
+	"public.portal_assign_work_lease_fence()",
+	"public.portal_require_active_work_lease()",
+	"public.portal_validate_work_lease_selection()",
+	"public.portal_validate_work_lease_window()",
+	"public.portal_guard_work_lease_release()",
+	"public.portal_work_item_open(text,text,text,text)",
+	"public.portal_work_item_unfinished(text,text,text,text)",
+	"public.portal_work_repository(text,text)",
+	"public.portal_work_latest_event(text,text,text)",
+	"public.portal_work_turn_end(text,text,timestamptz)",
+	"public.portal_work_window_end(text,text,text,text,text,timestamptz,timestamptz)",
+	"public.portal_lock_work_slot(text,text,text,text)",
+}
 
 // errRuntimeRole hides which eligibility condition a named web role failed.
 var errRuntimeRole = errors.New("runtime role is not eligible")
@@ -224,7 +358,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error 
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema}
+	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema, workQueueCallsSchema, requestCancellationsSchema}
 }
 
 // migrationChecksum is the ledger's record of one migration's exact bytes.
@@ -267,9 +401,27 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		return errRuntimeRole
 	}
 	grantee := pgx.Identifier{role}.Sanitize()
-	statements := []string{"REVOKE ALL ON " + managedTables + " FROM " + grantee, "GRANT USAGE ON SCHEMA public TO " + grantee}
+	statements := []string{
+		"REVOKE ALL ON " + managedTables + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION public.portal_lock_work_queue_revision(bigint) FROM " + grantee,
+		"REVOKE ALL ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text) FROM " + grantee,
+		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid) FROM " + grantee,
+		"REVOKE ALL ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz) FROM " + grantee,
+		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) FROM " + grantee,
+		"REVOKE ALL ON FUNCTION public.portal_guard_hosting_period_operator() FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + maintenanceCalls + "," + strings.Join(maintenanceFunctions, ",") + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + strings.Join(workLeaseFunctions, ",") + " FROM " + grantee,
+		"GRANT USAGE ON SCHEMA public TO " + grantee,
+	}
 	for _, grant := range runtimeGrants {
 		statements = append(statements, "GRANT "+grant+" TO "+grantee)
+	}
+	if role == "portal_preview_web" {
+		var previewDatabase bool
+		if err = tx.QueryRow(ctx, "SELECT current_database()='portal_preview'").Scan(&previewDatabase); err != nil || !previewDatabase {
+			return errRuntimeRole
+		}
+		statements = append(statements, "GRANT SELECT,INSERT ON portal_preview_receipts TO "+grantee)
 	}
 	for _, statement := range statements {
 		if _, err = tx.Exec(ctx, statement); err != nil {

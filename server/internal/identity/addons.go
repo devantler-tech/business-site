@@ -97,7 +97,7 @@ func availableAddons(product string, hosting bool) []addonOffer {
 
 // parseAddons reads the order form's "id:units:price" values, in catalogue
 // order. It refuses an unknown, unavailable or repeated add-on, units outside
-// the add-on's limit, a second priority tier and a price the catalogue no
+// the add-on's limit, a second pace and a price the catalogue no
 // longer has, so an order never costs more than the client was shown.
 func parseAddons(values []string, product string, hosting bool) ([]orderAddon, bool) {
 	chosen, shown := map[string]int{}, map[string]int64{}

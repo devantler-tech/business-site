@@ -48,8 +48,9 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
 - `server/` contains the default-off Go/PostgreSQL browser identity boundary. Read
   `server/AGENTS.md` before changing it. The platform runtime ships its handlers default-off;
   production sign-in is switched on, invite-only, by the platform's `business-site-runtime`
-  portal settings (#302, devantler-tech/platform#6389), while customer intake and payments
-  remain disabled. Customer identity uses dedicated customer Dex and self-hosted
+  portal settings (#302, devantler-tech/platform#6389). Requests and quotes are on there for the
+  maintainer's test customers (devantler-tech/platform#6836); payments remain disabled, and no
+  real customer is invited before the maintainer says so. Customer identity uses dedicated customer Dex and self-hosted
   ZITADEL; read `server/CUSTOMER-IDENTITY.md`. The explicit offline preparer has no
   deployment, user-provisioning or portal-activation authority. Customers sign in with a
   ZITADEL password plus MFA or, optionally, GitHub through ZITADEL; other social logins are deferred.
@@ -61,6 +62,10 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   after SDK waits. The separate mandatory `contactintegration` suite exercises the
   retained HTTP journey and authority checkpoints without a Node worker. ADR 0017
   records the rejected private-frontend experiment; public Svelte remains selected.
+- The operator's customer view is the customer's portal over a fictional store, and never
+  differs from it (maintainer, 30 November 2026). Routes, pages and switches have one
+  definition; `server/README.md` says which tests refuse a difference. Never add a list,
+  page or text that the view has to be told about.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.
 - `deploy/` is the Kustomize package for the namespace-bound Platform WebApp contract;
   read `deploy/README.md` before changing it. Shared manifests live in `deploy/base/`, prod-only
@@ -72,9 +77,9 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   explicit `RUNTIME_PUBLICATION_ENABLED` repository variable. Original main-CI
   archive admission, the accepted original-image verifier and independent paired
   publication readback are mandatory. Keep private dependencies and migration inputs absent;
-  portal settings and their private inputs come only from the platform's projected
-  `business-site-runtime` Secret, and the schema migration Job reads only the platform's
-  `business-site-portal-db-migration` Secret.
+  the platform's projected `business-site-runtime` Secret supplies private portal inputs.
+  The production deployment package supplies the public upstream logout defaults.
+  The schema migration Job reads only the platform's `business-site-portal-db-migration` Secret.
 - The platform serves devantler.tech from that signed runtime; GitHub Pages is retired
   (devantler-tech/platform#6177). `scripts/publishing-contract.test.sh` refuses any workflow that
   builds or deploys a Pages site. Both former Pages publishers remain only at historical

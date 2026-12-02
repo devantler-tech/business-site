@@ -208,7 +208,7 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 	// The renewal is on Stripe's clock, 00:00 UTC, an hour or two after
 	// Copenhagen's month begins. An end whose last month has just ended in
 	// Copenhagen still ends at that renewal, which then charges nothing.
-	cfg := s.cards.Load()
+	cfg := s.cardBilling()
 	at := last.AddDate(0, 1, 0)
 	var confirmed time.Time
 	if at.After(cfg.Now()) {
@@ -238,6 +238,12 @@ func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	}
 	if err != nil {
 		return errTriageStorage
+	}
+	if e.CancelAt != nil {
+		// Stripe's billing clock is UTC. Keep the displayed date independent
+		// of the application host's timezone.
+		utc := e.CancelAt.UTC()
+		e.CancelAt = &utc
 	}
 	o.End = &e
 	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_card_checkouts WHERE order_id=$1 AND purpose='monthly' AND subscription_id IS NOT NULL)`, o.ID).Scan(&o.Subscribed); err != nil {

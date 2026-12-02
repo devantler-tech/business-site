@@ -25,8 +25,7 @@ type mailer struct{ Mailer }
 // mailLock makes one replica send each pass; others skip the tick.
 const mailLock = 1869820521
 
-// EnableMail supplies the site's mail sender. The portal queues email only
-// for orders and withdrawals, which their false-default gates control.
+// EnableMail supplies the site's transactional mail sender.
 func (s *Foundation) EnableMail(m Mailer) error {
 	if m == nil {
 		return errors.New("mail is not configured")
@@ -52,7 +51,8 @@ type orderMail struct {
 	Launch                                                               *launchPlace
 	Portal, Terms                                                        string
 	Acceptance, ProposalHash, TermsText, TermsHash                       string
-	ProposalVersion                                                      int
+	ProposalVersion, ProducerFormat                                      int
+	AppointmentStart, AppointmentEnd, AppointmentTerms                   string
 }
 
 var mailTemplates = template.Must(template.New("mail").Parse(`
@@ -64,7 +64,12 @@ Accept: {{.Acceptance}}
 Tilbudsversion: {{.ProposalVersion}}
 Tilbuddets SHA256: {{.ProposalHash}}
 Betingelsernes SHA256: {{.TermsHash}}
-
+{{if eq .ProducerFormat 2}}Ydelse: Softwareudvikling
+{{else if eq .ProducerFormat 3}}Ydelse: Rådgivning
+Ønsket start: {{.AppointmentStart}}
+Ønsket slut: {{.AppointmentEnd}}
+Vilkår for aftalen: {{.AppointmentTerms}}
+{{end}}
 Omfang:
 {{.Scope}}
 
@@ -94,7 +99,12 @@ Acceptance: {{.Acceptance}}
 Proposal version: {{.ProposalVersion}}
 Proposal SHA256: {{.ProposalHash}}
 Agreement terms SHA256: {{.TermsHash}}
-
+{{if eq .ProducerFormat 2}}Service: Software development
+{{else if eq .ProducerFormat 3}}Service: Consultancy
+Requested start: {{.AppointmentStart}}
+Requested end: {{.AppointmentEnd}}
+Appointment terms: {{.AppointmentTerms}}
+{{end}}
 Scope:
 {{.Scope}}
 
@@ -157,17 +167,20 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	if err := mailTemplates.ExecuteTemplate(&body, kind+"-"+lang, data); err != nil {
 		return err
 	}
-	if kind == "order-confirmation" && (s.mail.Load() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > 20000) {
+	if kind == "order-confirmation" && (s.sender() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > 20000) {
 		return errOrderConfirmation
 	}
 	var format, acceptance, version, proposalHash, termsHash, bodyHash any
 	if kind == "order-confirmation" {
 		termsDigest := sha256.Sum256([]byte(data.TermsText))
-		if data.TermsHash != hex.EncodeToString(termsDigest[:]) {
+		if data.ProducerFormat < 1 || data.ProducerFormat > 3 || data.TermsHash != hex.EncodeToString(termsDigest[:]) {
+			return errOrderConfirmation
+		}
+		if data.ProducerFormat == 3 && (data.AppointmentStart == "" || data.AppointmentEnd == "" || data.AppointmentTerms == "") {
 			return errOrderConfirmation
 		}
 		digest := sha256.Sum256([]byte(body.String()))
-		format, acceptance, version = 1, data.Acceptance, data.ProposalVersion
+		format, acceptance, version = data.ProducerFormat, data.Acceptance, data.ProposalVersion
 		proposalHash, termsHash, bodyHash = data.ProposalHash, data.TermsHash, hex.EncodeToString(digest[:])
 	}
 	// A withdrawal can outlive the editable contact profile. Prefer the current
@@ -189,7 +202,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 // twice. It is a no-op without a sender, while another replica sends, or while
 // the portal's identity gate is closed: closing the portal stops delivery.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
-	m := s.mail.Load()
+	m := s.sender()
 	if m == nil {
 		return errors.New("mail is not configured")
 	}
@@ -197,27 +210,31 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 		return nil
 	}
 	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
-		rows, err := conn.Query(ctx, `SELECT o.id,o.recipient,o.subject,o.body FROM portal_mail_outbox o WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id) ORDER BY o.queued_at,o.id LIMIT 20`)
-		if err != nil {
-			return errTriageStorage
-		}
-		queued, err := pgx.CollectRows(rows, pgx.RowToStructByPos[mail.Message])
-		if err != nil {
-			return errTriageStorage
-		}
-		for _, msg := range queued {
-			if !s.ready(ctx) {
-				return nil
-			}
-			if err = m.Send(ctx, msg); err != nil {
-				return err
-			}
-			if _, err = conn.Exec(ctx, `INSERT INTO portal_mail_deliveries(outbox_id) VALUES($1) ON CONFLICT DO NOTHING`, msg.ID); err != nil {
-				return errTriageStorage
-			}
-		}
-		return nil
+		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m))
 	})
+}
+
+func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
+	rows, err := conn.Query(ctx, `SELECT o.id,o.recipient,o.subject,o.body FROM portal_mail_outbox o WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id) ORDER BY o.queued_at,o.id LIMIT 20`)
+	if err != nil {
+		return errTriageStorage
+	}
+	queued, err := pgx.CollectRows(rows, pgx.RowToStructByPos[mail.Message])
+	if err != nil {
+		return errTriageStorage
+	}
+	for _, msg := range queued {
+		if !s.ready(ctx) {
+			return nil
+		}
+		if err = m.Send(ctx, msg); err != nil {
+			return err
+		}
+		if _, err = conn.Exec(ctx, `INSERT INTO portal_mail_deliveries(outbox_id) VALUES($1) ON CONFLICT DO NOTHING`, msg.ID); err != nil {
+			return errTriageStorage
+		}
+	}
+	return nil
 }
 
 // RunMail sends queued email at once and then on every tick until ctx ends.

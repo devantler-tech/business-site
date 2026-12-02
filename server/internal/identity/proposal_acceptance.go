@@ -40,6 +40,12 @@ func (s *Foundation) acceptanceReady(ctx context.Context) bool {
 // proposalContentHash binds the typed, normalized stored content, not browser
 // assertions or ambiguous delimiter concatenation. It is not a legal signature.
 func proposalContentHash(d projectProposal) (string, error) {
+	if d.ContentFormat == 2 {
+		return serviceProposalContentHash(d)
+	}
+	if d.ContentFormat < 0 || d.ContentFormat > 1 || d.Service != (proposalServiceTerms{}) {
+		return "", errProposalConflict
+	}
 	content := struct {
 		Scope, Deliverables, Currency, OneTimeTerms, MonthlyTerms string
 		OneTimeMinor, MonthlyMinor                                int64
@@ -88,6 +94,9 @@ func (s *Foundation) beginClientProposalWrite(ctx context.Context, p Principal, 
 	if client != bound || ctx.Err() != nil || !time.Now().Before(p.expires) {
 		return nil, "", ErrDenied
 	}
+	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
+		return nil, "", err
+	}
 	var owned string
 	if err = tx.QueryRow(ctx, `SELECT id FROM portal_requests WHERE id=$1 AND client_id=$2`, id, client).Scan(&owned); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -99,9 +108,17 @@ func (s *Foundation) beginClientProposalWrite(ctx context.Context, p Principal, 
 	return tx, client, nil
 }
 
-// currentProposalReview returns no unshared contents or draft number on conflict.
+// currentProposalReview returns no unshared contents or draft number on conflict. A
+// cancelled request has no current quote, so it can be neither accepted nor ordered.
 func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (proposalReview, error) {
 	var review proposalReview
+	cancelled, err := requestCancelled(ctx, tx, id, client)
+	if err != nil {
+		return proposalReview{}, err
+	}
+	if cancelled {
+		return proposalReview{}, errProposalConflict
+	}
 	var latest, selected int
 	var action string
 	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT max(version) FROM portal_proposals WHERE request_id=$1 AND client_id=$2),0),COALESCE((SELECT event FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),0),COALESCE((SELECT proposal_version FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),0),COALESCE((SELECT action FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),'')`, id, client).Scan(&latest, &review.Event, &selected, &action); err != nil {
@@ -110,21 +127,34 @@ func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (p
 	if latest == 0 || latest != selected || action != "share" {
 		return proposalReview{}, errProposalConflict
 	}
-	d := &review.Proposal
-	if err := tx.QueryRow(ctx, `SELECT version,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,prepared_at FROM portal_proposals WHERE request_id=$1 AND client_id=$2 AND version=$3`, id, client, selected).Scan(&d.Version, &d.Scope, &d.Deliverables, &d.Currency, &d.OneTimeMinor, &d.MonthlyMinor, &d.OneTimeTerms, &d.MonthlyTerms, &d.Prepared); err != nil {
+	d, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM portal_proposals p WHERE p.request_id=$1 AND p.client_id=$2 AND p.version=$3`, id, client, selected))
+	if err != nil {
 		return proposalReview{}, errTriageStorage
 	}
-	hash, err := proposalContentHash(*d)
+	d.Key, d.Expected = "", 0
+	hash, err := proposalContentHash(d)
 	if err != nil {
 		return proposalReview{}, err
 	}
-	review.Hash = hash
+	if d.ContentFormat == 2 && hash != d.ContentSHA256 {
+		return proposalReview{}, errProposalConflict
+	}
+	review.Proposal, review.Hash = d, hash
 	return review, nil
 }
 
 func (s *Foundation) commitClientProposal(ctx context.Context, p Principal, tx pgx.Tx, deadline time.Time) error {
+	return s.commitClientProposalGuarded(ctx, p, tx, deadline, nil)
+}
+
+func (s *Foundation) commitClientProposalGuarded(ctx context.Context, p Principal, tx pgx.Tx, deadline time.Time, guard func() error) error {
 	if !s.acceptanceReady(ctx) || ctx.Err() != nil || !time.Now().Before(p.expires) || (!deadline.IsZero() && !time.Now().Before(deadline)) {
 		return ErrDenied
+	}
+	if guard != nil {
+		if err := guard(); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return errTriageStorage
@@ -178,10 +208,14 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 // acceptProposal records one exact decision. Original actor-bound retries return
 // history after current access checks, never authorize a replacement proposal.
 func (s *Foundation) acceptProposal(ctx context.Context, p Principal, id, key string) (proposalAcceptance, error) {
+	return s.acceptProposalChecked(ctx, p, id, key, nil)
+}
+
+func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id, key string, check workResponseCheck) (proposalAcceptance, error) {
 	if !opaqueRequestID.MatchString(key) {
 		return proposalAcceptance{}, errProposalConflict
 	}
-	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
+	tx, client, viewer, err := s.beginClientServiceRequest(ctx, p, id, s.acceptanceReady)
 	if err != nil {
 		return proposalAcceptance{}, err
 	}
@@ -190,10 +224,13 @@ func (s *Foundation) acceptProposal(ctx context.Context, p Principal, id, key st
 	var issuer, subject string
 	err = tx.QueryRow(ctx, `SELECT id,proposal_version,recorded_at,client_issuer,client_subject FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND context_key=$3`, id, client, key).Scan(&receipt.ID, &receipt.Proposal.Version, &receipt.Recorded, &issuer, &subject)
 	if err == nil {
+		if err := requireWorkViewer(ctx, tx, viewer); err != nil {
+			return proposalAcceptance{}, err
+		}
 		if issuer != p.issuer || subject != p.subject {
 			return proposalAcceptance{}, errProposalConflict
 		}
-		if err = s.commitClientProposal(ctx, p, tx, time.Time{}); err != nil {
+		if err = s.finishProposalResponse(ctx, p, tx, s.acceptanceReady, time.Time{}, viewer.Client, check); err != nil {
 			return proposalAcceptance{}, err
 		}
 		return receipt, nil
@@ -216,14 +253,21 @@ func (s *Foundation) acceptProposal(ctx context.Context, p Principal, id, key st
 	if !time.Now().Before(saved.Expires) || saved.Hash != review.Hash || saved.Event != review.Event || saved.Proposal.Version != review.Proposal.Version {
 		return proposalAcceptance{}, errProposalConflict
 	}
-	err = tx.QueryRow(ctx, `INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(request_id,client_id,proposal_version) DO NOTHING RETURNING id,recorded_at`, secret(), id, client, p.issuer, p.subject, key, review.Proposal.Version, review.Event, review.Hash).Scan(&receipt.ID, &receipt.Recorded)
+	if err := lockProposalAcceptanceMembers(ctx, tx, id, client, review, viewer); err != nil {
+		return proposalAcceptance{}, err
+	}
+	var originalIncarnation any
+	if review.Proposal.ContentFormat == 2 {
+		originalIncarnation = viewer.Incarnation
+	}
+	err = tx.QueryRow(ctx, `INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash,client_incarnation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(request_id,client_id,proposal_version) DO NOTHING RETURNING id,recorded_at`, secret(), id, client, p.issuer, p.subject, key, review.Proposal.Version, review.Event, review.Hash, originalIncarnation).Scan(&receipt.ID, &receipt.Recorded)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return proposalAcceptance{}, errProposalConflict
 	}
 	if err != nil {
 		return proposalAcceptance{}, errTriageStorage
 	}
-	if err = s.commitClientProposal(ctx, p, tx, saved.Expires); err != nil {
+	if err = s.finishProposalResponse(ctx, p, tx, s.acceptanceReady, saved.Expires, viewer.Client, check); err != nil {
 		return proposalAcceptance{}, err
 	}
 	receipt.Proposal, receipt.Current = review.Proposal, true
@@ -255,7 +299,7 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 	if stateErr != nil && !errors.Is(stateErr, errProposalConflict) {
 		return nil, false, stateErr
 	}
-	rows, err := tx.Query(ctx, `SELECT a.id,a.proposal_version,a.visibility_event,a.recorded_at,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms FROM portal_proposal_acceptances a JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version WHERE a.request_id=$1 AND a.client_id=$2 ORDER BY a.proposal_version DESC LIMIT 50`, id, client)
+	rows, err := tx.Query(ctx, `SELECT a.id,a.proposal_version,a.visibility_event,a.recorded_at,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,`+proposalServiceColumns+` FROM portal_proposal_acceptances a JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version WHERE a.request_id=$1 AND a.client_id=$2 ORDER BY a.proposal_version DESC LIMIT 50`, id, client)
 	if err != nil {
 		return nil, false, errTriageStorage
 	}
@@ -264,7 +308,8 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 	for rows.Next() {
 		var d proposalAcceptance
 		q := &d.Proposal
-		if err = rows.Scan(&d.ID, &q.Version, &d.Event, &d.Recorded, &q.Scope, &q.Deliverables, &q.Currency, &q.OneTimeMinor, &q.MonthlyMinor, &q.OneTimeTerms, &q.MonthlyTerms); err != nil {
+		if err = rows.Scan(&d.ID, &q.Version, &d.Event, &d.Recorded, &q.Scope, &q.Deliverables, &q.Currency, &q.OneTimeMinor, &q.MonthlyMinor, &q.OneTimeTerms, &q.MonthlyTerms,
+			&q.ContentFormat, &q.Service.Kind, &q.Service.DurationMinutes, &q.Service.AppointmentTermsEN, &q.Service.AppointmentTermsDA, &q.Service.AppointmentTermsSHA256, &q.ContentSHA256); err != nil {
 			rows.Close()
 			return nil, false, errTriageStorage
 		}
@@ -319,6 +364,10 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
+	if rows[0].Cancelled() != nil {
+		b.acceptanceError(w, r, 409)
+		return
+	}
 	page := b.requestPage(r, "review", rows[0], nil, "")
 	page.AcceptanceEnabled = true
 	page.Review, page.SharedProposal = &review, &review.Proposal
@@ -329,8 +378,9 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 
 // confirmProposal records an explicit server-bound decision, not a payment or order.
 func (b *browser) confirmProposal(w http.ResponseWriter, r *http.Request) {
-	if !b.foundation.acceptanceReady(r.Context()) {
-		http.NotFound(w, r)
+	ctx, cancel, p, check, ok := b.beginDecision(w, r, b.foundation.acceptanceReady)
+	defer cancel()
+	if !ok {
 		return
 	}
 	key, valid := parseAcceptanceForm(r, true)
@@ -338,15 +388,32 @@ func (b *browser) confirmProposal(w http.ResponseWriter, r *http.Request) {
 		b.acceptanceError(w, r, 400)
 		return
 	}
-	_, err := b.foundation.acceptProposal(r.Context(), b.principal(r.Context()), r.PathValue("id"), key)
+	_, err := b.foundation.acceptProposalChecked(ctx, p, r.PathValue("id"), key, check)
 	b.acceptanceResult(w, r, err)
 }
 
-// acceptanceResult keeps conflict, missing-record and storage failures distinct.
+// beginDecision admits a customer's own decision on a request, with the session it was
+// sent with. It has answered when it is refused.
+func (b *browser) beginDecision(w http.ResponseWriter, r *http.Request, ready func(context.Context) bool) (context.Context, context.CancelFunc, Principal, workResponseCheck, bool) {
+	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "client")
+	if !ok {
+		b.triageError(w, r, ErrDenied)
+	} else if ok = ready(ctx); !ok {
+		http.NotFound(w, r)
+	}
+	return ctx, cancel, p, check, ok
+}
+
+// acceptanceResult leads back to the request, which shows what is recorded.
 func (b *browser) acceptanceResult(w http.ResponseWriter, r *http.Request, err error) {
+	b.decisionResult(w, r, err, func() { b.acceptanceError(w, r, 409) })
+}
+
+// decisionResult keeps conflict, missing-record and storage failures distinct.
+func (b *browser) decisionResult(w http.ResponseWriter, r *http.Request, err error, conflict func()) {
 	switch {
 	case errors.Is(err, errProposalConflict):
-		b.acceptanceError(w, r, 409)
+		conflict()
 	case errors.Is(err, pgx.ErrNoRows):
 		http.NotFound(w, r)
 	case err != nil:

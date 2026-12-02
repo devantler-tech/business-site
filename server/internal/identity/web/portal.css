@@ -51,6 +51,34 @@
   padding-left: 1rem;
 }
 
+.cancellation-notice {
+  margin-block: 1.25rem;
+  padding-inline-start: 2rem;
+  border-inline-start: 3px solid light-dark(#a62621, #ffb4aa);
+  display: grid;
+  gap: 0.6rem;
+  line-height: 1.6;
+}
+
+.cancellation-confirm input {
+  margin-inline-end: 0.5rem;
+}
+
+.preview-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.7rem 1rem;
+  border-block-end: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+.preview-mode form {
+  margin: 0;
+}
+
 .field-limit {
   font-weight: 400;
   font-size: 0.85rem;
@@ -96,7 +124,8 @@
 }
 
 .acceptance-receipt summary,
-.invoice-record summary {
+.invoice-record summary,
+.appointment-cancellation summary {
   cursor: pointer;
   min-height: 44px;
   line-height: 1.7;
@@ -121,9 +150,24 @@
   gap: 1rem;
 }
 
+.client-hosting-tasks {
+  list-style: none;
+  padding: 0;
+}
+
+.client-hosting-tasks li {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
 .request-list time {
   flex-shrink: 0;
   color: var(--muted);
+}
+
+.appointment-times {
+  display: block;
 }
 
 @media (width <= 540px) {
@@ -357,11 +401,14 @@ footer .trustpilot-link {
   top: 1rem;
 }
 
-.operator-page {
+.operator-page,
+.client-home {
   --operator-surface: light-dark(#fff, #17251d);
   --operator-subtle: light-dark(#eff6f1, #1c3024);
   --operator-rule: light-dark(#d9e6db, #365241);
+}
 
+.operator-page {
   display: grid;
   grid-template-columns: minmax(9rem, 11rem) minmax(0, 1fr);
   align-items: start;
@@ -379,7 +426,7 @@ footer .trustpilot-link {
 }
 
 .operator-navigation ul,
-.operator-destinations,
+.workspace-actions,
 .operator-events {
   list-style: none;
   padding: 0;
@@ -402,11 +449,25 @@ footer .trustpilot-link {
   border-block-start: 1px solid var(--operator-rule, var(--line));
 }
 
-.operator-secondary {
+.operator-secondary,
+.portal-account-actions button {
   padding: 0.55rem 0.8rem;
   border: 1px solid var(--line);
   background: var(--operator-surface, var(--bg));
   color: var(--ink);
+}
+
+a.operator-secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 0.45rem;
+  text-decoration: none;
+}
+
+a.operator-secondary:hover {
+  border-color: var(--accent);
+  text-decoration: underline;
 }
 
 .operator-content {
@@ -451,14 +512,14 @@ footer .trustpilot-link {
   color: var(--ink);
 }
 
-.operator-destinations {
+.workspace-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 0.9rem;
 }
 
 .operator-panel,
-.operator-destinations a {
+.workspace-actions a {
   border: 1px solid var(--operator-rule);
   border-radius: 0.65rem;
   background: var(--operator-surface);
@@ -466,7 +527,7 @@ footer .trustpilot-link {
   margin: 0;
 }
 
-.operator-destinations a {
+.workspace-actions a {
   display: grid;
   align-content: start;
   gap: 0.45rem;
@@ -476,25 +537,101 @@ footer .trustpilot-link {
   text-decoration: none;
 }
 
-.operator-destinations strong {
+.workspace-actions strong {
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
 
-.operator-destinations span,
+.workspace-actions span,
 .operator-events time {
   color: var(--muted);
 }
 
-.operator-directory,
-.operator-invitation {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 1rem;
+main:has(> .client-home) {
+  max-width: 64rem;
+  margin-block: clamp(1.5rem, 5vw, 3.5rem) 3rem;
 }
 
-.operator-side,
+.client-task-navigation {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  width: 100%;
+  max-width: 48rem;
+  margin: 1rem auto 0;
+  padding-inline: clamp(1.25rem, 4vw, 2rem);
+}
+
+.client-task-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0.6rem;
+  border-radius: 0.4rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.client-task-link:hover,
+.client-task-link[aria-current]:not([aria-current="false"]) {
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.client-task-link[aria-current]:not([aria-current="false"]) {
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.client-task-navigation + main {
+  margin-block-start: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+.client-home h1,
+.client-task-navigation + main h1 {
+  margin-block-end: 0.45rem;
+  font-size: clamp(1.9rem, 4vw, 3rem);
+  overflow-wrap: anywhere;
+}
+
+.client-workspace {
+  margin: 0 0 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.client-workspace strong {
+  margin-inline-start: 0.25rem;
+  color: var(--ink);
+}
+
+:where(.client-home) .workspace-actions li {
+  max-width: 23rem;
+}
+
+:where(.client-home) .workspace-actions a {
+  min-height: 5.5rem;
+}
+
+.portal-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 1.5rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.portal-account-actions .back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+}
+
 .operator-form {
   display: grid;
   gap: 1rem;
@@ -513,33 +650,216 @@ footer .trustpilot-link {
   font-size: 1.2rem;
 }
 
-.operator-workspace summary,
-.operator-member-actions summary {
-  min-height: 44px;
-  padding-block: 0.65rem;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.operator-workspace > p,
-.operator-member,
-.operator-pending,
 .operator-events li {
   padding-block: 0.75rem;
+  overflow-wrap: anywhere;
 }
 
-.operator-workspace,
-.operator-member,
-.operator-pending,
 .operator-events li + li {
   border-block-start: 1px solid var(--operator-rule);
 }
 
-.operator-member > code,
-.operator-pending > code {
-  display: block;
-  margin-block-start: 0.25rem;
+.operator-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.operator-panel-heading,
+.operator-detail-bar,
+.operator-directory-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.operator-panel-heading h2 {
+  margin: 0;
+}
+
+.operator-workspace-directory,
+.operator-workspace-form,
+.operator-detail-bar {
+  margin-block-end: 1rem;
+}
+
+.operator-workspace-form {
+  max-width: 45rem;
+}
+
+.operator-workspace-dialog {
+  width: min(calc(100% - 2rem), 28rem);
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  color: var(--ink);
+}
+
+.operator-workspace-dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.operator-workspace-form form {
+  margin-block-start: 1rem;
+}
+
+.operator-workspace-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+  margin-block: 1.1rem;
+}
+
+.operator-workspace-search > label[for] {
+  grid-column: 1 / -1;
   color: var(--muted);
+}
+
+.operator-workspace-search > input[type="search"],
+.operator-workspace-form select {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 44px;
+}
+
+.operator-workspace-form select {
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  padding-inline: 0.65rem;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.operator-workspace-form small,
+.operator-help,
+.operator-access-row time {
+  color: var(--muted);
+}
+
+.operator-directory-links {
+  justify-content: flex-start;
+  margin-block-start: 0.9rem;
+  padding-block-start: 0.65rem;
+  border-block-start: 1px solid var(--operator-rule);
+}
+
+.operator-directory-links a,
+.operator-detail-bar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.operator-workspace-index {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.operator-workspace-row,
+.operator-access-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.9rem 0.65rem;
+  border-block-start: 1px solid var(--operator-rule);
+  overflow-wrap: anywhere;
+}
+
+.operator-workspace-dates {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.operator-workspace-dates > div {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.operator-workspace-dates dd {
+  margin: 0;
+}
+
+.operator-workspace-row {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.operator-workspace-row:hover,
+.operator-workspace-row:focus-visible {
+  background: var(--operator-subtle);
+}
+
+.operator-workspace-row:hover strong,
+.operator-workspace-row:focus-visible strong {
+  text-decoration: underline;
+}
+
+.operator-workspace-counts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.operator-workspace-chevron {
+  color: var(--accent);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.operator-workspace-directory .operator-members {
+  margin-block-start: 0.9rem;
+}
+
+.danger-link,
+.operator-danger-link {
+  color: light-dark(#a62621, #ffb4aa);
+}
+
+.danger-button,
+.operator-danger-button {
+  border-color: light-dark(#a62621, #ffb4aa);
+  background: light-dark(#a62621, #ffb4aa);
+  color: light-dark(#fff, #35110d);
+}
+
+.operator-person {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.operator-person > span {
+  color: var(--muted);
+}
+
+.customer-account-details {
+  display: grid;
+  gap: 0.8rem 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  margin-block: 1.25rem;
+}
+
+.customer-account-details dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.customer-account-details dd {
+  margin: 0.2rem 0 0;
+  overflow-wrap: anywhere;
 }
 
 .operator-status {
@@ -576,13 +896,62 @@ footer .trustpilot-link {
   box-shadow: inset 3px 0 var(--accent);
 }
 
-.operator-destinations a:hover {
+.workspace-actions a:hover {
   border-color: var(--accent);
 }
 
 .operator-events time {
   display: block;
   margin-block-start: 0.45rem;
+}
+
+.operator-audit-search {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.85rem 1rem;
+  margin-block-end: 1rem;
+}
+
+.operator-audit-query {
+  grid-column: 1 / -1;
+}
+
+.operator-audit-label,
+.operator-audit-query small {
+  display: block;
+  margin-block-end: 0.25rem;
+}
+
+.operator-audit-query small {
+  margin-block: 0.25rem 0;
+  color: var(--muted);
+}
+
+.operator-audit-search :is(input:not([type="hidden"]), select) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 44px;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.operator-audit-target {
+  display: inline-block;
+  margin-inline-start: 0.75rem;
+}
+
+.operator-audit-pages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-block-start: 0.85rem;
+  border-block-start: 1px solid var(--operator-rule);
 }
 
 .operator-workflow-navigation {
@@ -610,13 +979,6 @@ footer .trustpilot-link {
   box-shadow: inset 0 -2px var(--accent);
 }
 
-@media (width <= 56rem) {
-  .operator-directory,
-  .operator-invitation {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (width <= 44rem) {
   .operator-page {
     grid-template-columns: minmax(0, 1fr);
@@ -637,6 +999,25 @@ footer .trustpilot-link {
 
   .operator-navigation [aria-current]:not([aria-current="false"]) {
     box-shadow: inset 0 -2px var(--accent);
+  }
+}
+
+@media (width <= 38rem) {
+  .operator-workspace-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .operator-workspace-chevron {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .operator-access-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .operator-access-row > :last-child:nth-child(3) {
+    grid-column: 1 / -1;
   }
 }
 

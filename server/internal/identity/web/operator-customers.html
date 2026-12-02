@@ -1,0 +1,149 @@
+<!doctype html>
+{{define "operator-customer-accounts"}}
+  {{if .ShowPendingDeletions}}{{template "pending-customer-deletions" .}}{{else if .Account}}{{template "operator-customer-account" .}}{{else}}
+  <section class="operator-panel operator-workspace-directory">
+    <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customer-accounts">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <label for="customer-search">{{if eq .Lang "da"}}Søg efter kunder{{else}}Find a customer{{end}}</label>
+      <input id="customer-search" name="q" type="search" value="{{.Query}}" maxlength="100" placeholder="{{if eq .Lang `da`}}Navn eller e-mail{{else}}Name or email{{end}}">
+      <div class="operator-actions">
+        <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
+        {{if .Query}}<a href="{{root}}/operator/customer-accounts?lang={{.Lang}}">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
+        {{if .PendingURL}}<a href="{{.PendingURL}}">{{template "pending-deletions-label" .Lang}}</a>{{end}}
+      </div>
+    </form>
+    {{if .Accounts}}
+    <ul class="operator-workspace-index" role="list">
+      {{range .Accounts}}
+      <li>
+        <a class="operator-workspace-row" href="{{.URL}}">
+          {{template "operator-person" .}}
+          <span class="operator-workspace-counts">
+            <span class="operator-status">{{.StatusLabel $.Lang}}</span>
+            {{if eq (len .Workspaces) 1}}<span>{{(index .Workspaces 0).Name}}</span>
+            {{else if .Workspaces}}<span>{{len .Workspaces}} {{if eq $.Lang "da"}}arbejdsområder{{else}}workspaces{{end}}</span>{{end}}
+          </span>
+          <span class="operator-workspace-chevron" aria-hidden="true">›</span>
+        </a>
+      </li>
+      {{end}}
+    </ul>
+    {{else if .Query}}
+    <p>{{if eq .Lang "da"}}Ingen kunder matcher søgningen.{{else}}No customers match your search.{{end}}</p>
+    {{else}}
+    <p>{{if eq .Lang "da"}}Ingen kunder på denne side.{{else}}No customers on this page.{{end}}</p>
+    {{end}}
+    {{if or .Previous .Next}}
+    <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider med kunder{{else}}Customer pages{{end}}">
+      {{if .Previous}}<a class="operator-secondary" href="{{.Previous}}">{{if eq .Lang "da"}}Forrige side{{else}}Previous page{{end}}</a>{{end}}
+      {{if .Next}}<a class="operator-secondary" href="{{.Next}}">{{if eq .Lang "da"}}Næste side{{else}}Next page{{end}}</a>{{end}}
+    </nav>
+    {{end}}
+  </section>
+  {{end}}
+{{end}}
+
+{{define "pending-deletions-label"}}{{if eq . "da"}}Ventende kontosletninger{{else}}Pending account deletions{{end}}{{end}}
+
+{{define "pending-customer-deletions"}}
+  <div class="operator-actions"><a href="{{.BackURL}}">{{if eq .Lang "da"}}Tilbage til kunder{{else}}Back to customers{{end}}</a></div>
+  <section class="operator-panel" aria-labelledby="pending-customer-deletions">
+    <h2 id="pending-customer-deletions">{{template "pending-deletions-label" .Lang}}</h2>
+    {{if .PendingDeletions}}
+    <p>{{if eq .Lang "da"}}Kundernes adgang til portalen er allerede fjernet. Prøv igen for at færdiggøre sletningen og få den bekræftet.{{else}}Portal access has already been removed. Retry to finish deleting the sign-in and confirm the result.{{end}}</p>
+    <ul class="operator-workspace-index" role="list">
+      {{range .PendingDeletions}}
+      <li class="operator-access-row">
+        <div>{{if eq $.Lang "da"}}Anmodet{{else}}Requested{{end}} <time datetime="{{.RequestedAt.Format `2006-01-02T15:04:05Z07:00`}}">{{.RequestedAt.Format `2006-01-02 15:04:05`}}</time></div>
+        <form method="post" action="{{root}}/operator/api/customers/delete-account?lang={{$.Lang}}">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="subject" value="{{.Subject}}">
+          <input type="hidden" name="confirm" value="RETRY">
+          <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Prøv sletningen igen{{else}}Retry deletion{{end}}</button>
+        </form>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}<p>{{if eq .Lang "da"}}Ingen ventende kontosletninger på denne side.{{else}}No pending account deletions on this page.{{end}}</p>{{end}}
+    {{if or .Previous .Next}}
+    <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider med kontosletninger{{else}}Account deletion pages{{end}}">
+      {{if .Previous}}<a class="operator-secondary" href="{{.Previous}}">{{if eq .Lang "da"}}Forrige side{{else}}Previous page{{end}}</a>{{end}}
+      {{if .Next}}<a class="operator-secondary" href="{{.Next}}">{{if eq .Lang "da"}}Næste side{{else}}Next page{{end}}</a>{{end}}
+    </nav>
+    {{end}}
+  </section>
+{{end}}
+
+{{define "operator-customer-account"}}
+  <div class="operator-actions">
+    <a href="{{.BackURL}}">{{if or .Remove .ConfirmDeletion}}{{if eq .Lang "da"}}Tilbage til kunden{{else}}Back to customer{{end}}{{else}}{{if eq .Lang "da"}}Tilbage til kunder{{else}}Back to customers{{end}}{{end}}</a>
+  </div>
+  <section class="operator-panel" aria-labelledby="customer-access">
+    <h2 id="customer-access">{{if .ConfirmDeletion}}{{template "customer-delete-label" .Lang}}{{else if .Remove}}{{template "customer-remove-label" .Lang}}{{else}}{{if eq .Lang "da"}}Konto og adgang{{else}}Account and access{{end}}{{end}}</h2>
+    {{if .ConfirmDeletion}}
+    {{template "customer-delete-confirmation" .}}
+    {{else if .Remove}}
+    <p>{{if eq .Lang "da"}}Kunden mister straks adgangen til{{else}}The customer will immediately lose access to{{end}} <strong>{{.Remove.Name}}</strong>. {{template "customer-remove-explanation" .Lang}}</p>
+    <form class="operator-actions" method="post" action="{{root}}/operator/api/members/remove?lang={{.Lang}}&amp;focus=customer">
+      {{template "customer-account-fields" .}}
+      <button type="submit" class="operator-danger-button">{{template "customer-remove-label" .Lang}}</button>
+      <a href="{{.BackURL}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
+    </form>
+    {{else}}
+    <dl class="customer-account-details">
+      {{if .Account.Email}}
+      <div><dt>{{if eq .Lang "da"}}Login-e-mail{{else}}Sign-in email{{end}}</dt><dd>{{.Account.Email}}</dd></div>
+      {{end}}
+      <div><dt>Status</dt><dd><span class="operator-status">{{.Account.StatusLabel .Lang}}</span></dd></div>
+      {{if .Account.Deadline}}
+      <div><dt>{{if eq .Lang "da"}}Frist for opbevaring af konto{{else}}Account retention deadline{{end}}</dt><dd><time datetime="{{.Account.RetentionDate}}">{{.Account.RetentionDate}}</time></dd></div>
+      {{end}}
+    </dl>
+    {{if .Account.Workspaces}}
+    <h3>{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</h3>
+    <ul class="operator-workspace-index" role="list">
+      {{range .Account.Workspaces}}
+      <li class="operator-access-row">
+        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.ID}}">{{.Name}}</a>
+        {{if .Invited}}<span class="operator-status">{{if eq $.Lang "da"}}Inviteret{{else}}Invited{{end}}</span>
+        {{else if .Revoked}}<span class="operator-status">{{if eq $.Lang "da"}}Ingen adgang{{else}}No access{{end}}</span>
+        {{else}}<span class="operator-status">{{if eq $.Lang "da"}}Medlem{{else}}Member{{end}}</span>{{end}}
+        {{if .RemoveURL}}<a href="{{.RemoveURL}}" class="operator-danger-link">{{template "customer-remove-label" $.Lang}}</a>{{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{end}}
+    <div class="operator-actions">
+      <a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang "da"}}Inviter til et arbejdsområde{{else}}Invite to a workspace{{end}}</a>
+      {{if .DeleteURL}}<a href="{{.DeleteURL}}" class="operator-danger-link">{{template "customer-delete-label" .Lang}}</a>{{end}}
+    </div>
+    {{end}}
+  </section>
+{{end}}
+
+{{define "customer-delete-label"}}{{if eq . "da"}}Slet kundens konto{{else}}Delete customer account{{end}}{{end}}
+
+{{define "customer-delete-confirmation"}}
+  <p>{{if eq .Lang "da"}}Kundens login slettes permanent. Kunden mister adgang til alle arbejdsområder, og alle åbne invitationer fjernes. Fakturaer og andre oplysninger, der skal gemmes, bevares.{{else}}This permanently deletes the customer’s sign-in, removes access to all workspaces, and cancels pending invitations. Invoices and other records that must be kept are retained.{{end}}</p>
+  <form method="post" action="{{root}}/operator/api/customers/delete-account?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="subject" value="{{.Account.Subject}}">
+    <div class="operator-field">
+      <label for="confirm-account-deletion">{{if eq .Lang "da"}}Skriv DELETE for at bekræfte{{else}}Type DELETE to confirm{{end}}</label>
+      <input id="confirm-account-deletion" name="confirm" type="text" autocomplete="off" required maxlength="6">
+    </div>
+    <div class="operator-actions">
+      <button type="submit" class="operator-danger-button">{{template "customer-delete-label" .Lang}}</button>
+      <a href="{{.BackURL}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
+    </div>
+  </form>
+{{end}}
+
+{{define "customer-remove-label"}}{{if eq . "da"}}Fjern fra arbejdsområdet{{else}}Remove from workspace{{end}}{{end}}
+{{define "customer-remove-explanation"}}{{if eq . "da"}}Kunden beholder sin konto og skal have en ny invitation for at få adgang igen.{{else}}They keep their sign-in account and need a new invitation to return.{{end}}{{end}}
+
+{{define "customer-account-fields"}}
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="subject" value="{{.Account.Subject}}">
+  <input type="hidden" name="workspace" value="{{.Remove.ID}}">
+{{end}}

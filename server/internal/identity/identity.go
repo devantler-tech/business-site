@@ -43,6 +43,7 @@ type Principal struct {
 	// Browser sessions retain the exact server-owned membership that admitted
 	// sign-in. Unbound broker/domain proofs have not become browser sessions.
 	membershipIncarnation string
+	preview               previewOperator
 }
 
 // NewBroker discovers the configured HTTPS issuer through maintained OIDC code.
@@ -123,11 +124,20 @@ type Foundation struct {
 	// endSession and endSessionClient name the upstream identity provider's
 	// RP-initiated logout, which the broker cannot do itself. Both are public.
 	endSession, endSessionClient string
-	// operators are the customer Dex subjects, all issued through the platform
-	// connector, that hold the operator role. Nothing else can sign in that way.
+	// operators lists the customer Dex subjects eligible for the operator role.
 	operators map[string]bool
+	// operatorOnly refuses external customer identities in the private preview.
+	operatorOnly bool
+	// The primary portal owns the browser session. A linked preview serves
+	// fictional records from its own store on the same HTTP surface.
+	clientPreview, previewAuthority *Foundation
+	previewSessions                 bool
+	previewStoreCheck               func(context.Context) error
+	previewStoreVerified            atomic.Bool
 	// customers is the optional organization-scoped provider for operator actions.
-	customers CustomerDirectory
+	customers               CustomerDirectory
+	customerDeletion        CustomerAccountDeletion
+	customerDeletionJournal CustomerAccountDeletionJournal
 	// agents is immutable policy and a distinct verifier, installed at startup.
 	agents *agentAccess
 }
@@ -136,12 +146,24 @@ type Foundation struct {
 // broker's client there, so sign-out and a refused sign-in also end the upstream
 // session. Without it, the portal only ends its own session.
 func (s *Foundation) LinkUpstreamLogout(endpoint, client string) error {
+	if s == nil {
+		return ErrDenied
+	}
+	if err := ValidateUpstreamLogout(endpoint, client); err != nil {
+		return err
+	}
+	s.endSession, s.endSessionClient = endpoint, client
+	return nil
+}
+
+// ValidateUpstreamLogout verifies the destination and broker client of an
+// upstream logout.
+func ValidateUpstreamLogout(endpoint, client string) error {
 	u, err := url.Parse(endpoint)
-	if s == nil || err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.String() != endpoint ||
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.String() != endpoint ||
 		client == "" || len(client) > 256 || strings.ContainsAny(client, " \t\r\n") {
 		return ErrDenied
 	}
-	s.endSession, s.endSessionClient = endpoint, client
 	return nil
 }
 
@@ -167,6 +189,19 @@ func (s *Foundation) LinkOperators(subjects []string) error {
 		operators[subject] = true
 	}
 	s.operators = operators
+	return nil
+}
+
+// LinkPreviewOperator admits one shared sign-in subject and disables customer
+// invitations. Like LinkOperators, it must run before serving any requests.
+func (s *Foundation) LinkPreviewOperator(subject string) error {
+	if customeridentity.DexConnector(subject) != customeridentity.ZitadelConnectorID {
+		return ErrDenied
+	}
+	if err := s.LinkOperators([]string{subject}); err != nil {
+		return err
+	}
+	s.operatorOnly = true
 	return nil
 }
 
@@ -196,7 +231,7 @@ func platformIdentity(subject string) bool {
 // out of customer invitations. The customer Dex cannot invite an operator.
 func (s *Foundation) canInvite(subject, role string) bool {
 	connector := customeridentity.DexConnector(subject)
-	return !s.operators[subject] && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
+	return !s.operatorOnly && !s.operators[subject] && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
 }
 
 // enrollOperator gives a listed operator its operator membership on first sign-in.
@@ -217,7 +252,10 @@ func (s *Foundation) enrollOperator(ctx context.Context, p Principal) error {
 	if err = lockIdentity(ctx, tx, p.issuer, p.subject); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES($1,$2,$3,'operator') ON CONFLICT(issuer,subject) DO NOTHING`, p.issuer, p.subject, operatorWorkspace); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
+ SELECT $1,$2,$3,'operator' WHERE NOT EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2)
+ AND NOT `+customerDeletionExists+`
+ ON CONFLICT DO NOTHING`, p.issuer, p.subject, operatorWorkspace); err != nil {
 		return fmt.Errorf("create operator: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -237,7 +275,12 @@ func (s *Foundation) ready(ctx context.Context) bool {
 		return false
 	}
 	enabled, err := s.flags.BooleanValue(ctx, "portal-identity", false, openfeature.NewEvaluationContext("", nil))
-	return err == nil && enabled && s.flags.State() == openfeature.ReadyState
+	if err != nil || !enabled {
+		return false
+	}
+	// Fictional capabilities depend on the current ordinary portal identity
+	// gate, including at the final checkpoints that call ready.
+	return (s.previewAuthority == nil || s.previewAuthority.ready(ctx)) && s.flags.State() == openfeature.ReadyState
 }
 
 // Attempt secrets are for the trusted browser handler, never logs, public
@@ -281,19 +324,31 @@ func (s *Foundation) Begin(ctx context.Context) (Attempt, error) {
 // row key is a random digest that is never shown.
 // Operators are never invited: they come from the server configuration.
 func (s *Foundation) Invite(ctx context.Context, i Invitation) error {
-	return s.invite(ctx, i, nil)
+	return s.invite(ctx, i, false, func(ctx context.Context) (pgx.Tx, error) {
+		return s.pool.Begin(ctx)
+	}, nil)
 }
 
+// One identity has at most one pending invitation per workspace. Operators
+// cannot share an identity with customer memberships or pending invitations.
+const invitationIdentityAvailable = `NOT EXISTS (
+ SELECT 1 FROM portal_invitations WHERE issuer=$1 AND subject=$2 AND NOT revoked AND expires_at>now()
+ AND (client_id=$3 OR role='operator' OR $4='operator'))
+ AND NOT EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2
+ AND (client_id=$3 OR role='operator' OR $4='operator'))
+ AND NOT ` + customerDeletionExists
+
 // invite retains the control-plane rules and permits the operator API to bind
-// its final commit to the original caller after any provider or SDK wait.
-func (s *Foundation) invite(ctx context.Context, i Invitation, allowed func(pgx.Tx) bool) error {
+// its final commit to the original caller on its already locked connection.
+func (s *Foundation) invite(ctx context.Context, i Invitation, existingWorkspace bool, begin func(context.Context) (pgx.Tx, error), checkpoint func(pgx.Tx, []byte) error) error {
+	if i.ClientID == previewWorkspace || i.Subject == previewSubject {
+		return ErrDenied
+	}
 	if !s.ready(ctx) || i.Issuer != s.broker.issuer || strings.TrimSpace(i.Subject) == "" || !s.canInvite(i.Subject, i.Role) || strings.TrimSpace(i.ClientID) == "" || (i.Role != "client" && i.Role != "operator") || !time.Now().Before(i.Expires) || i.Expires.After(time.Now().Add(7*24*time.Hour)) {
 		return ErrDenied
 	}
-	// One identity has at most one pending invitation and none once it has any
-	// membership, current or revoked, so sign-in never has to choose between them.
 	// The identity's lock serializes concurrent invitations and first sign-ins.
-	tx, err := s.pool.Begin(ctx)
+	tx, err := begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin invitation: %w", err)
 	}
@@ -304,18 +359,38 @@ func (s *Foundation) invite(ctx context.Context, i Invitation, allowed func(pgx.
 	if err = lockIdentity(ctx, tx, i.Issuer, i.Subject); err != nil {
 		return err
 	}
+	if err = lockWorkspace(ctx, tx, i.ClientID); err != nil {
+		return err
+	}
+	open, err := workspaceOpen(ctx, tx, i.ClientID)
+	if err != nil {
+		return err
+	}
+	if !open {
+		return ErrDenied
+	}
+	if existingWorkspace {
+		found, err := workspaceAcceptsInvitations(ctx, tx, i.Issuer, i.ClientID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return errOperatorInput
+		}
+	}
+	token := digest(secret())
 	result, err := tx.Exec(ctx, `INSERT INTO portal_invitations(token_digest,issuer,subject,client_id,role,expires_at)
- SELECT $1,$2,$3,$4,$5,$6
- WHERE NOT EXISTS (SELECT 1 FROM portal_invitations WHERE issuer=$2 AND subject=$3 AND NOT revoked AND expires_at>now())
- AND NOT EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$2 AND subject=$3)`, digest(secret()), i.Issuer, i.Subject, i.ClientID, i.Role, i.Expires)
+ SELECT $5,$1,$2,$3,$4,$6 WHERE `+invitationIdentityAvailable, i.Issuer, i.Subject, i.ClientID, i.Role, token, i.Expires)
 	if err != nil {
 		return fmt.Errorf("persist invitation: %w", err)
 	}
 	if result.RowsAffected() != 1 {
 		return ErrDenied
 	}
-	if allowed != nil && !allowed(tx) {
-		return ErrDenied
+	if checkpoint != nil {
+		if err := checkpoint(tx, token); err != nil {
+			return err
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit invitation: %w", err)
@@ -365,6 +440,10 @@ func (s *Foundation) consumeAttempt(ctx context.Context, state, browser string) 
 }
 
 func (s *Foundation) completeProof(ctx context.Context, nonce, raw string) (Principal, error) {
+	return s.completeSignInProof(ctx, nonce, raw, false)
+}
+
+func (s *Foundation) completeSignInProof(ctx context.Context, nonce, raw string, allowCustomerWithoutWorkspace bool) (Principal, error) {
 	if !s.ready(ctx) {
 		return Principal{}, ErrDenied
 	}
@@ -372,9 +451,9 @@ func (s *Foundation) completeProof(ctx context.Context, nonce, raw string) (Prin
 	if err != nil {
 		return Principal{}, ErrDenied
 	}
-	// Listed operators enroll directly. Legacy platform identities are admitted
-	// only through this branch, which never falls back to an invitation.
-	if s.operators[p.subject] || platformIdentity(p.subject) {
+	// Listed operators enroll directly. Private preview and legacy platform
+	// sign-ins use this branch exclusively, with no invitation fallback.
+	if s.operatorOnly || s.operators[p.subject] || platformIdentity(p.subject) {
 		if err = s.enrollOperator(ctx, p); err != nil {
 			return Principal{}, err
 		}
@@ -384,15 +463,26 @@ func (s *Foundation) completeProof(ctx context.Context, nonce, raw string) (Prin
 		return p, nil
 	}
 	// A current member signs straight in. An identity without membership accepts
-	// its own pending invitation, which was bound to this exact issuer/subject
-	// when it was created; anyone else has nothing to accept and is refused.
+	// its own pending invitation, bound to the exact issuer and subject.
 	if _, _, p.membershipIncarnation, err = s.membershipState(ctx, p); errors.Is(err, ErrDenied) {
-		if err = s.redeem(ctx, p); err != nil && !errors.Is(err, ErrDenied) {
+		if err = s.redeem(ctx, p, "", nil); err != nil && !errors.Is(err, ErrDenied) {
 			return Principal{}, err
 		}
 		// Current membership decides, including one a concurrent first sign-in of
 		// the same identity has just created; a revoked membership still refuses.
 		_, _, p.membershipIncarnation, err = s.membershipState(ctx, p)
+	}
+	if errors.Is(err, ErrDenied) && allowCustomerWithoutWorkspace && s.isCustomerSignIn(p.subject) && ctx.Err() == nil && time.Now().Before(p.expires) {
+		var accountUnavailable bool
+		if err := s.pool.QueryRow(ctx, `SELECT `+customerDeletionExists+` OR EXISTS (
+ SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='operator')`, p.issuer, p.subject).Scan(&accountUnavailable); err != nil {
+			return Principal{}, fmt.Errorf("check customer account eligibility: %w", err)
+		}
+		// A verified customer account carries no workspace authority until a
+		// current membership incarnation is bound to the session.
+		if !accountUnavailable && s.ready(ctx) && ctx.Err() == nil && time.Now().Before(p.expires) {
+			return p, nil
+		}
 	}
 	if err != nil {
 		return Principal{}, err
@@ -400,11 +490,17 @@ func (s *Foundation) completeProof(ctx context.Context, nonce, raw string) (Prin
 	return p, nil
 }
 
-// redeem consumes the one pending invitation bound to this exact identity and
-// creates its membership in the same transaction. None, or more than one (which
-// Invite prevents), is refused rather than chosen between; a refusal rolls back.
-// Concurrent first sign-ins serialize on the deleted rows, so only one redeems.
-func (s *Foundation) redeem(ctx context.Context, p Principal) error {
+func (s *Foundation) isCustomerSignIn(subject string) bool {
+	return s.canInvite(subject, "client") && customeridentity.DexUser(subject, customeridentity.ZitadelConnectorID) != ""
+}
+
+// redeem accepts the invitation for the selected workspace, or the sole
+// invitation at first sign-in. Invitation consumption and membership creation
+// stay in one transaction. A workspace selection also pins its original session.
+func (s *Foundation) redeem(ctx context.Context, p Principal, selected string, session *durableResponseSnapshot) error {
+	if !time.Now().Before(p.expires) {
+		return ErrDenied
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin invitation: %w", err)
@@ -417,7 +513,26 @@ func (s *Foundation) redeem(ctx context.Context, p Principal) error {
 	if err = lockIdentity(ctx, tx, p.issuer, p.subject); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `DELETE FROM portal_invitations WHERE issuer=$1 AND subject=$2 AND NOT revoked AND expires_at>now() RETURNING client_id,role`, p.issuer, p.subject)
+	var workspace string
+	var invitations int
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(min(client_id),''),count(*) FROM portal_invitations
+ WHERE issuer=$1 AND subject=$2 AND NOT revoked AND expires_at>now() AND ($3='' OR client_id=$3)`, p.issuer, p.subject, selected).Scan(&workspace, &invitations); err != nil {
+		return fmt.Errorf("read pending invitation: %w", err)
+	}
+	if invitations != 1 {
+		return ErrDenied
+	}
+	if err = lockWorkspace(ctx, tx, workspace); err != nil {
+		return err
+	}
+	open, err := workspaceOpen(ctx, tx, workspace)
+	if err != nil {
+		return err
+	}
+	if !open {
+		return ErrDenied
+	}
+	rows, err := tx.Query(ctx, `DELETE FROM portal_invitations WHERE issuer=$1 AND subject=$2 AND NOT revoked AND expires_at>now() AND client_id=$3 RETURNING client_id,role`, p.issuer, p.subject, workspace)
 	if err != nil {
 		return fmt.Errorf("consume invitation: %w", err)
 	}
@@ -434,16 +549,30 @@ func (s *Foundation) redeem(ctx context.Context, p Principal) error {
 	if err = rows.Err(); err != nil {
 		return fmt.Errorf("consume invitation: %w", err)
 	}
-	if pending != 1 || !s.canInvite(p.subject, role) {
+	if pending != 1 || !s.canInvite(p.subject, role) || (selected != "" && role != "client") {
 		return ErrDenied
 	}
-	// An existing identity cannot gain a new client or revive revoked membership.
-	// No email matching, implicit account linking or entitlement transfer occurs.
-	result, err := tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES($1,$2,$3,$4) ON CONFLICT(issuer,subject) DO NOTHING`, p.issuer, p.subject, client, role)
+	result, err := tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
+ SELECT $1,$2,$3,$4 WHERE NOT EXISTS (
+ SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND (role='operator' OR $4='operator'))
+ ON CONFLICT DO NOTHING`, p.issuer, p.subject, client, role)
 	if err != nil {
 		return fmt.Errorf("create membership: %w", err)
 	}
 	if result.RowsAffected() != 1 {
+		return ErrDenied
+	}
+	deadline := p.expires
+	if session != nil {
+		sessionDeadline := lockBrowserSession(ctx, tx, *session)
+		if sessionDeadline.IsZero() {
+			return ErrDenied
+		}
+		if sessionDeadline.Before(deadline) {
+			deadline = sessionDeadline
+		}
+	}
+	if !s.ready(ctx) || ctx.Err() != nil || !time.Now().Before(deadline) {
 		return ErrDenied
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -483,14 +612,18 @@ func (s *Foundation) membershipState(ctx context.Context, p Principal) (string, 
 	if !s.ready(ctx) || p.subject == "" || p.issuer != s.broker.issuer || p.audience != s.broker.clientID || !time.Now().Before(p.expires) {
 		return "", "", "", ErrDenied
 	}
+	if p.isClientPreview() {
+		return s.previewClient(ctx, p)
+	}
 	// Legacy platform identities can only be operators.
 	connector := customeridentity.DexConnector(p.subject)
 	listed := s.operators[p.subject]
-	if connector == customeridentity.PlatformConnectorID && !listed {
+	if (s.operatorOnly || connector == customeridentity.PlatformConnectorID) && !listed {
 		return "", "", "", ErrDenied
 	}
 	var own, role, incarnation string
-	err := s.pool.QueryRow(ctx, `SELECT client_id,role,incarnation::text FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND NOT revoked AND ($3='' OR incarnation::text=$3)`, p.issuer, p.subject, p.membershipIncarnation).Scan(&own, &role, &incarnation)
+	err := s.pool.QueryRow(ctx, `SELECT client_id,role,incarnation::text FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND NOT revoked AND ($3='' OR incarnation::text=$3)
+ ORDER BY client_id LIMIT 1`, p.issuer, p.subject, p.membershipIncarnation).Scan(&own, &role, &incarnation)
 	// SQL completion is not authority to release expired or cancelled reads.
 	if ctx.Err() != nil || !time.Now().Before(p.expires) {
 		return "", "", "", ErrDenied

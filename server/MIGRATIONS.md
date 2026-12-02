@@ -220,7 +220,7 @@ add-on, its kind, units and unit price at the time of the order. Grant SELECT/IN
 order's prices already include them.
 
 v26 adds `portal_request_closures`, the operator's record that a request is finished (BILLING.md,
-*Feature-request priority and fair use*). Grant SELECT/INSERT only.
+*Pace and fair use*). Grant SELECT/INSERT only.
 
 v27 adds `portal_addon_ends`, a client's end of one monthly add-on, and `portal_addon_removals`,
 Stripe's confirmation that a card subscription no longer charges it (BILLING.md, *Add-ons*). Grant
@@ -232,7 +232,7 @@ deletes rows older than the retention period.
 
 v29 adds `portal_workspaces`, including workspaces with no members yet, and records the
 workspace IDs already used by invitations and memberships. Grant SELECT/INSERT only;
-the runtime cannot rename or delete a workspace. The existing former-customer retention
+workspace identifiers are immutable. The existing former-customer retention
 purge removes its workspace identifier together with its expired records.
 
 v30 adds nullable producer evidence to the existing immutable mail outbox. New
@@ -242,6 +242,184 @@ partial metadata, a mismatched order/acceptance or a changed body. Existing rows
 retain NULL metadata; no legacy email or sender receipt is upgraded into proof.
 Runtime grants stay SELECT/INSERT only on the outbox and sender receipt tables.
 This grants no service execution authority and does not prove inbox receipt.
+
+v31 adds immutable simulated purchase receipts for the fictional client workspace.
+The named preview database and runtime login receive SELECT/INSERT. The normal
+runtime has no receipt privileges. The migration changes no billing or work records.
+
+v32 adds workspace names and closure records beside immutable workspace IDs. Grant
+SELECT/INSERT and UPDATE only on the display name and closure timestamp. Operator
+deletion removes portal access and revokes pending invitations in one transaction.
+The retained ID prevents reusing the workspace while its historical records remain.
+The retention purge removes eligible closed workspaces and their settings together.
+
+v33 records typed proposal terms and the original membership incarnations at
+sharing and acceptance. Existing proposals remain in their original format.
+The service fulfillment and consumer tables grant the runtime SELECT and INSERT.
+Appointment sharing and prepayment remain held pending the booking workflow.
+
+v34 adds client-bound appointment reservation IDs and append-only slot revisions.
+Each revision records its interval and hold expiry. The runtime can read and
+append both records. A paid appointment order references the selected revision.
+The original confirmation uses producer format 3 for this order type. The
+retention job deletes the order and its fulfillment before deleting the former
+client's reservation and revisions. The booking service checks availability,
+current funding and sender acceptance before recording the appointment consumer.
+
+v35 records the initial calendar creation intent for a confirmed appointment
+when a destination binding is supplied. The runtime can read and insert intents.
+The record keeps an independent event key and points to the confirmed revision,
+which also removes the intent during retention. Existing bookings are unchanged.
+
+v36 records a shared software queue revision. Changes to requests, agreement,
+approval, payment, membership, mail confirmation and closure evidence advance
+it when their transaction commits. The web role can read the revision. The
+migration-owned triggers are its only writer in normal operation.
+
+v37 stores the first verified calendar result for a confirmed free introduction.
+It records either the matching event's validator or a conflict for operator
+review. The runtime can read and append observations. The original reservation
+and intent also govern observation retention.
+
+v38 records a 30-day removal deadline for customer sign-in accounts when an
+operator permanently closes their workspace. It references the recorded
+end of membership and follows its retention. The runtime can read and append
+records. Provider removal is a separate operation.
+
+v39 gives the web role a single function to hold its observed software queue
+revision until transaction end. A changed revision returns false. The function
+has no write path and its EXECUTE grant cannot be delegated. The web role keeps
+SELECT-only table access and cannot call the migration-owned revision recorder.
+
+v40 adds the single software-work lease slot and its claim records. PostgreSQL
+assigns the next fence and acquisition time under the slot lock. An exclusive
+lease window rejects overlaps, including during a concurrent insert. The claim
+binds its request, approval, observed revisions and the actor's submission key.
+Removing a former customer's approval removes its lease records and keeps the
+global fence. The migration owner alone can access the lease storage. The
+future work service must authorize selection, renewal, release and downstream
+effects before it discloses a committed fence. Restore verification must prove
+that a fence observed before recovery cannot authorize work afterward.
+
+v41 records an account-removal deadline when an operator permanently removes
+an individual customer or closes their workspace. The record must cite the
+client deletion event from the same transaction, with its database timestamp.
+The deadline is 30 days after that event. Temporary suspension remains a
+membership update and is reversible.
+
+v42 checks a new software lease against the selected approval generation and
+the held queue revision. The database assigns the acquisition time after
+locking the slot and revision. A missing, revoked or expired approval refuses
+the insert without consuming a fence. The worker must still select the oldest
+eligible request, validate all evidence and authenticate every operation.
+
+v43 records the first calendar creation attempt before contacting the provider.
+An unconfirmed attempt survives a restart and allows only a read of the
+reserved event on retry. Provider absence during that read leaves the attempt
+unresolved. The attempt follows retention of the immutable calendar intent.
+
+v44 records the calendar result of cancelling an introductory meeting. It
+references both the cancellation and the original creation observation. One
+verified absence or conflict is retained per reservation. Retention of either
+source removes the result with it.
+
+v45 preserves the original software lease and allows one release only while
+its window is open. PostgreSQL timestamps that release after acquiring the
+row lock. An unchanged repeat preserves the original release. Existing lease
+records and the retention deletion path are unchanged. The migration adds no
+runtime grant or worker authority.
+
+v46 requires new software leases to start without a release timestamp. Invalid
+inserts stop before acquiring the slot lock or allocating a fence. Existing
+lease history stays intact. A release is still a separate, database-timed
+transition.
+
+v47 limits the end of a new software lease to the expiry of its exact
+approval. The lease and approval intervals both exclude their end, so an
+equal expiry is valid. A rejected insert consumes neither a fence nor its
+submission key. Historical lease records are preserved.
+
+v48 stores hosting entitlements, period revisions and their current pointers.
+Each revision references the accepted software proposal for the same workspace
+and request, including the confirmed version and content hash. The database
+locks and checks the current operator membership before insertion. Period
+bounds are finite and exclude the end. Web startup refuses any privileges on
+these tables or their operator guard, including grants through another role.
+The existing retention purge removes a former workspace's hosting records
+before deleting its agreements and preserves operator history referenced by
+remaining hosting periods. The portal's authorization and period locking are
+required before a workflow begins writing real hosting periods.
+
+The operator hosting coverage query can execute under the web login. It
+returns only the effective period or next scheduled period for the exact
+project and workspace. The query validates the current operator membership
+and refuses inconsistent period heads. The web login still has no access to
+the hosting tables, and the display requires the explicitly enabled hosting
+periods capability.
+
+The hosting-period recording function checks the exact typed acceptance and
+copies its maintenance terms. It holds the workspace and entitlement locks
+while it checks for overlap and appends the period and its current revision.
+Its runtime grant is limited to execution. Recording requires both the hosting
+periods and proposal acceptance capabilities.
+
+v55 lets an operator correct one recorded hosting period. The correction
+function appends a revision with the same accepted terms and moves only that
+period's current revision, under the same workspace, membership and entitlement
+locks and overlap check. It refuses a stale revision number, an unchanged
+correction and a closed workspace. The period list returns only the current
+revisions of the exact project and workspace to the current operator, at most
+101 of them. Both runtime grants are limited to execution. Recording a
+cancellation or dispute requires the hosting periods capability; stating agreed
+coverage also requires proposal acceptance.
+
+v56 stores an operator's decision that one described task is included in a
+hosting period's exact current revision, and its revocation. Its functions take
+the same workspace, membership and entitlement locks. One function judges every
+decision: authority ends for good when the period's current revision changes,
+the service period ends, or the approving operator's or accepting client's
+membership changes. Inconsistent periods make it unavailable, and a closed
+workspace pauses it (closing also ends the customer memberships, which ends it
+for good). Each period revision admits at most 100 decisions; that
+bound never affects a recorded decision or a revocation. The web login holds no
+privilege on the tables or the two inner functions, and startup refuses one. It
+executes the list, record and revoke functions only for the included-task page,
+which stays closed until `portal-included-tasks` is explicitly enabled. Recording
+also requires the hosting periods capability; revoking does not. Enable the page
+only once every retention job runs a release that contains v56. The retention
+purge removes a former workspace's decisions and keeps the operator history
+that remaining decisions cite.
+
+v57 lets a customer read their own project's current and coming hosting periods
+and included tasks. Both functions check that the caller is a current member of
+the project's workspace, and grant no access to the ledgers. A task's state comes
+from the same function that judges it for the operator. The request page shows
+the periods once `portal-hosting-periods` is enabled, and the tasks once
+`portal-included-tasks` is enabled too. Both runtime grants are limited to
+execution.
+
+The workspace early-deletion migration grants execution of two owner-controlled
+functions only. They report eligibility and delete ordinary records of one exact
+closed workspace without granting runtime table DELETE. The deletion function
+rechecks the closure timestamp, current operator membership and protected records,
+leaves the identity closure history intact, and records the outcome in its transaction.
+Both functions pin their search path. Runtime startup verifies ownership and refuses
+public execution or delegated grants.
+
+Workspace invitation emails have one queued notice and one delivery receipt
+per pending invitation. The runtime can read and append both rows and update
+only the timestamp of the last delivery attempt. Acceptance and invitation
+cleanup remove both rows through their foreign keys. The scheduled retention
+job clears recipients of revoked and expired invitations.
+
+Customer account deletion records the issuer, subject, provider organization and
+exact account creation time before ending workspace access. Pending and completed
+identities cannot receive invitations or open a workspace session. The runtime
+may add an intent and update only its confirmation time. The operator action
+requires a separately guarded provider capability and an independent journal
+for the intent and the verified provider outcome. Recovery can replay confirmed
+removals. An intent without confirmation must be resolved before the affected
+restored account can sign in.
 
 Grant SELECT only on `portal_membership_transitions`. Membership DML invokes
 migration-owned triggers; never grant direct event writes, delegated event
@@ -266,3 +444,48 @@ compatible reviewed artifact and recover from a verified backup when required.
 Broker registration, real-provider isolation and privacy/legal checks remain
 separate release conditions; keep public Pages unchanged until replacement live
 publication and rollback are proved.
+
+v58 lets the one work lease serve three classes of client work: a paid project, an
+included fix or a pace feature. Every earlier lease becomes a project lease in its
+own turn, and nothing else about it changes. A new lease must name its class and
+carry only that class's columns. The database refuses it unless the item is open and
+the class's own authority holds at that moment: a project needs its selected approval
+as before, and a fix needs an unrevoked decision that the included-task function calls
+valid. A fix's window ends with its period. Pace leases are refused until a later
+migration gives them an authority. A release now requires the slot: one that skipped
+it is refused while a claim holds the slot, because the two could otherwise wait for
+each other forever. Two append-only tables record a project's repository and what
+happened to an item, and both leave with the project or the fix they describe. The
+queue revision now also follows ended orders, workspace settings, hosting periods,
+included tasks and both new tables. Nothing calls any of this yet, so v58 grants the
+web login no privilege. Startup refuses one that could run a lease function, change,
+remove or pass on a row of the new tables, or add an event. A later release may grant
+reading both tables and adding a target without stopping this one. Events are added
+only by calls that hold the slot, so the latest one is always the last committed. The
+web startup and the retention purge of a v57 release accept this store. After
+restoring a database, raise `portal_work_lease_slot.issued_fence` above every fence
+seen before the restore, so that no fence is ever issued twice.
+
+v59 adds the client-work queue's calls. The web login may run seven functions: one
+reads the facts of every item that may be worked on, four claim, renew, release and
+show the caller's own window, one sums worked time, and one records what the operator
+decides about an item. They run as the schema owner, startup refuses one that is
+missing, changed, shared or handed on, and the web login still reads and writes no
+lease and no event itself. Their five helpers stay owner-only. Every writing call
+takes its locks in one order: the evidence its rows refer to, the slot, its lease, and
+the queue revision last. `portal_work_events` may only ever be written by such a
+function, and it must lock the slot first and refuse a caller who has not seen the
+item's latest event; the web login must never receive INSERT on it. A claim is bound
+to the queue revision and the issued fence its selection was read at. A renewal copies
+its turn, item, authority and repository from the window it follows, for which
+v59 adds one empty column to the leases. Recording an operator's event checks that
+operator's own current membership. Nothing in the portal runs the calls yet, and they
+refuse while `portal-work-queue` is off. The web startup and the retention purge of a
+v57 or v58 release accept this store.
+
+v60 lets a customer close their own request before it is ordered. A closure then
+names the customer instead of the operator, and holds the exact text the customer
+agreed to; it names exactly one of the two, and closes every kind of work on the
+request, where the operator's leaves its fixes open. Existing closures are unchanged, and so
+are the web login's rights: it adds a closure and can neither change nor remove one.
+The web startup and the retention purge of a v57, v58 or v59 release accept this store.

@@ -142,8 +142,8 @@ selection; retries cannot renew, restore or resurrect authority. Native EN/DA
 operator forms show the exact agreement and selected invoice, complete credit
 revision history, current approval status and bounded terminal history. Approval
 and revocation require separate explicit submissions with stale-form comparisons;
-GET and HEAD never record a decision. The independent gate has no environment
-activation mapping. No worker or API/MCP endpoint is added, and client work is not
+GET and HEAD never record a decision. The independent gate has its own production
+setting, off unless set. No worker or API/MCP endpoint is added, and client work is not
 activated.
 
 Schemas v1 (identity), v2 (sessions), v3 (contacts), v4 (requests), v5 (triage index),
@@ -281,7 +281,7 @@ The privacy notice keeps a former client's portal records for 3 years after thei
 portal membership ended (#614). The same executable's exclusive one-shot
 `--retention-purge --migration-database-file <file>` mode deletes them; a Kubernetes job
 passes `--migration-database-projection <file>` instead, as for the migration (MIGRATIONS.md).
-It runs as the migration role, because the web runtime can delete none of this history, and checks first
+It runs as the migration role, and checks first
 that the role owns the complete schema. A client is due when all their memberships were client
 memberships, none is still active, no invitation is pending, and the last membership change lies
 more than `identity.RetentionYears` (3) years back; a member's move to another client counts as a
@@ -297,6 +297,13 @@ prints only how many former clients lost records.
 Invoices and other accounting records live in Numina and Stripe for 5 years, and backups age
 out after 30 days. A daily CronJob in the package (`deploy/`) is to run it beside the portal
 migration Job, on the same image and migration credential, with `concurrencyPolicy: Forbid`.
+
+Closed workspaces shows the end of that retention period. A signed-in human operator
+can confirm early deletion for test cleanup or an approved customer request. The action
+removes workspace, contact, invitation, request and unaccepted proposal records once
+access has ended. Workspaces with protected financial, agreement, work or booking
+records remain subject to scheduled retention. Sign-in account closure history and the
+operator audit trail follow their own deadlines.
 
 ### Separate native identity preparation job
 
@@ -359,19 +366,34 @@ production setting below uses the same maintained-provider JSON as the identity 
 | OpenFeature capability        | Production setting                 |
 |-------------------------------|------------------------------------|
 | `portal-contact-verification` | `PORTAL_CONTACT_VERIFICATION_FLAG` |
+| `portal-support`              | `PORTAL_SUPPORT_FLAG`              |
 | `portal-requests`             | `PORTAL_REQUESTS_FLAG`             |
+| `portal-request-cancellation` | `PORTAL_REQUEST_CANCELLATION_FLAG` |
 | `portal-triage`               | `PORTAL_TRIAGE_FLAG`               |
 | `portal-proposals`            | `PORTAL_PROPOSALS_FLAG`            |
 | `portal-proposal-sharing`     | `PORTAL_PROPOSAL_SHARING_FLAG`     |
 | `portal-proposal-acceptance`  | `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`  |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
 | `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
+| `portal-work-approvals`       | `PORTAL_WORK_APPROVALS_FLAG`       |
+| `portal-work-eligibility`     | `PORTAL_WORK_ELIGIBILITY_FLAG`     |
+| `portal-hosting-periods`      | `PORTAL_HOSTING_PERIODS_FLAG`      |
+| `portal-included-tasks`       | `PORTAL_INCLUDED_TASKS_FLAG`       |
+| `portal-work-queue`           | `PORTAL_WORK_QUEUE_FLAG`           |
+| `portal-pace-work`            | `PORTAL_PACE_WORK_FLAG`            |
+| `portal-pace-unattended`      | `PORTAL_PACE_UNATTENDED_FLAG`      |
 
 An absent or typed false setting keeps its capability off, even when another is on.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
-refuses mixing them with inherited values. Staging still maps identity only.
-Work approvals, worker execution and unrecognized flags have no production mapping.
+refuses mixing them with inherited values. Staging still maps identity only, and the
+preview only its own capabilities. Worker execution and unrecognized flags have no
+production mapping. `portal-work-queue` admits the calls of the client-work queue
+([ADR 0032](../docs/adr/0032-client-work-queue.md)), which nothing makes yet. A project is
+served only while its own gates are open too, up to `portal-work-eligibility`, and an
+included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A gate
+that cannot be read is closed. `portal-pace-work` and `portal-pace-unattended` are
+reserved for the queue; nothing reads them yet.
 Current issuer/subject invitations and membership still authorize every private session;
 the profile grants no role, agreement, payment evidence or work authority.
 Before listening, the real command still verifies its restricted database login
@@ -393,6 +415,38 @@ acceptance fixtures, not deployed Dex/ZITADEL, mail/MFA or visual-browser proof.
 Source checks do not establish deployed acceptance: #305 retains runtime delivery,
 [Issue #302](https://github.com/devantler-tech/business-site/issues/302) owns live
 identity acceptance and #21 owns later intake/payment activation.
+
+### The operator's customer view
+
+"Open client preview" shows the operator the customer's portal. It is the same portal:
+the same routes, pages, texts and release gates, over a fictional store with its own
+database and web role. Nothing in it is listed a second time.
+
+- **Routes** are registered with an audience (`routes.go`). The view serves every
+  customer route and no other.
+- **Switches** are the portal's. A capability is on or off in both at once.
+- **What leaves the portal** has a stand-in (`preview_outside.go`): an order is stored
+  in the fictional database and confirmed to nobody, a payment link leads to the view's
+  own page, and no worker, provider, mail or launch place is touched. The launch places
+  that are left are read from the portal.
+- **The frame** above the page is all that tells the view apart.
+
+`TestOperatorCustomerViewIsTheCustomersPortal` shows every customer page and action to a
+customer and in the view and compares them: with all switches on, as in production, with
+none, and with each one off alone. It takes the routes and the switches from the code.
+`TestCustomerViewDiffersOnlyWhereItSaysWhy` finds code that treats the view differently,
+and `TestOperatorCustomerViewHasWhatThePortalHas` a new link that the view lacks. A new
+customer action needs a step in the comparison's walk.
+
+### Isolated client preview identity profile
+
+`PORTAL_IDENTITY_PROFILE=preview` binds the portal to `dev.devantler.tech`, a
+dedicated broker audience and one verified operator subject. It requires a
+projected sign-in credential and verified TLS to a PostgreSQL service in the
+preview namespace with its own database and web role. The profile supports
+identity and project flows. Real card and invoice collection, email, customer
+provisioning and work approvals stay closed. The simulated checkout is tracked
+in [#689](https://github.com/devantler-tech/business-site/issues/689).
 
 ### Production public-content template
 
@@ -540,9 +594,10 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review)|Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Operator|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-core.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' | tee test-operator.jsonl
 node ../scripts/identity-cohorts.mjs
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
@@ -550,17 +605,21 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs in three complementary module-wide cohorts: core tests,
-the `TestWorkApproval`/`TestWorkReview` work-decision family, and the private/operator
-families named by the final command. All three retain every source file and helper.
-The private/operator family is separated because the cumulative core runtime reached
-the fixed package deadline on main; each individual deadline remains unchanged.
+The ordinary suite runs in four complementary module-wide cohorts: core tests, work
+approval, review, eligibility, funding, lease and queue-revision tests, the private
+families and the operator, contact and migration families, as the commands name them. All four
+retain every source file and helper. Separating the families keeps each cohort within
+the same fixed package deadline on a slow runner too.
 The current compiled inventory (including examples and fuzz seeds) must match the
-three successful executions exactly once;
+four successful executions exactly once;
 missing, duplicated, skipped, incomplete or failed results are refused. Each
 cohort retains its separate atomic coverage profile; none alone represents
-combined coverage. No cohort can be conditional or error-tolerant in CI.
-All three run package binaries one at a time with `-p=1`,
+combined coverage. In CI `test-portal-identity` runs the core cohort and
+`test-portal-flows` runs the other three, each with its own database and job budget.
+Each job lists the complete inventory and verifies only its own families
+(`identity-cohorts.mjs core` and `identity-cohorts.mjs work private operator`); together
+they cover every test exactly once. No cohort can be conditional or error-tolerant in CI.
+All four run package binaries one at a time with `-p=1`,
 so executable-building packages do not compete with identity's real expiry and
 database checks. This does not limit concurrency within a test or change race
 detection, combined test selection or the 90-second per-package/per-cohort deadline.

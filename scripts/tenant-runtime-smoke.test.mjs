@@ -40,11 +40,14 @@ function get(port, route, host) {
   });
 }
 
-// The public receipt check reports the public snapshot only and refuses portal
-// settings, so it uses the package arguments without that one input.
-const settingsFlag = spec.args.indexOf("--portal-settings-projection");
-assert.ok(settingsFlag > 0);
-const publicArgs = spec.args.filter((_, index) => index !== settingsFlag && index !== settingsFlag + 1);
+// The public receipt check reports the public snapshot only. Keep the full
+// package arguments for serving, and omit each portal input pair for the receipt.
+const portalFlags = new Set([
+  "--portal-settings-projection",
+  "--portal-upstream-logout-url",
+  "--portal-upstream-logout-client-id",
+]);
+const publicArgs = spec.args.filter((argument, index) => !portalFlags.has(argument) && !portalFlags.has(spec.args[index - 1]));
 
 /** Mount one synthetic projection at the package's fixed input directory. */
 const atInputs = (fixture) => [fixture.mount[0], fixture.mount[1].replace(",target=/projection,", ",target=/run/webapp-inputs,")];
@@ -60,14 +63,13 @@ test("rendered package arguments fail closed without the required disclosure", (
   }
 });
 
-// The migration Job and the retention CronJob run this same image. With no Secret
-// mounted, each must fail on its missing connection, not on its arguments: the
-// image accepts exactly the arguments the package gives it.
-test("the image accepts the migration Job's and retention CronJob's arguments", () => {
+// A missing Secret exercises the argument parser before any database access.
+test("the image accepts both migration jobs and the retention job arguments", () => {
   const docs = yaml.loadAll(rendered);
-  const job = docs.find((d) => d?.kind === "Job").spec.template.spec.containers[0].args;
+  const migrations = docs.filter((d) => d?.kind === "Job")
+    .map((job) => [job.spec.template.spec.containers[0].args, "portal schema migration failed\n"]);
   const cron = docs.find((d) => d?.kind === "CronJob").spec.jobTemplate.spec.template.spec.containers[0].args;
-  for (const [args, failure] of [[job, "portal schema migration failed\n"], [cron, "portal retention purge failed\n"]]) {
+  for (const [args, failure] of [...migrations, [cron, "portal retention purge failed\n"]]) {
     const result = spawnSync("docker", ["run", "--rm", "--network=none", ...restrictions, image, ...args], { encoding: "utf8", timeout: 30000 });
     assert.ifError(result.error);
     assert.equal(result.status, 1);

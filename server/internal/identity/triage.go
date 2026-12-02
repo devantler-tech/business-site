@@ -85,7 +85,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if id != "" {
 		limit = 1
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,CASE WHEN $3='' THEN '' ELSE q.brief END,q.submitted_at FROM portal_requests q WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,CASE WHEN $3='' THEN '' ELSE q.brief END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)) FROM portal_requests q LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -134,6 +134,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
+	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
+	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	rows, err := b.foundation.readTriage(r.Context(), p, id, cursor)
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
@@ -145,6 +147,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	page := b.triagePage(r, rows, id, q.Get("cursor"))
 	page.WorkReviewEnabled = workEnabled
+	page.IncludedTasksEnabled = includedEnabled
 	if proposalsEnabled {
 		proposals, err := b.foundation.readProposals(r.Context(), p, id)
 		if err != nil {
@@ -182,10 +185,14 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			page.BillingEnabled = true
 		}
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
 	page.TriageEnabled = true
 	page.CSRF = nosurf.Token(r)
+	if hostingEnabled {
+		b.showHostingReview(w, r, id, page)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
 	_ = b.templates().ExecuteTemplate(w, "triage.html", page)
 }
 
@@ -234,22 +241,33 @@ func triageURL(cursor, lang string) string {
 
 type triagePageData struct {
 	pageData
-	WorkReviewEnabled bool
-	Requests          []projectRequest
-	Detail            bool
-	Next, LanguageURL string
-	ProposalsEnabled  bool
-	Proposals         []projectProposal
-	Generated         projectProposal
-	GeneratedOK       bool
-	ExpectedVersion   int
-	ProposalKey       string
-	SharingEnabled    bool
-	SharingKey        string
-	Visibility        proposalVisibility
-	AcceptanceEnabled bool
-	Acceptances       []proposalAcceptance
-	BillingEnabled    bool
-	Order             *projectOrder
-	Feature           *featureState // the client's feature-request level and this request's closure
+	WorkReviewEnabled    bool
+	IncludedTasksEnabled bool
+	Requests             []projectRequest
+	Detail               bool
+	Next, LanguageURL    string
+	ProposalsEnabled     bool
+	Proposals            []projectProposal
+	Generated            projectProposal
+	GeneratedOK          bool
+	ExpectedVersion      int
+	ProposalKey          string
+	SharingEnabled       bool
+	SharingKey           string
+	Visibility           proposalVisibility
+	AcceptanceEnabled    bool
+	Acceptances          []proposalAcceptance
+	BillingEnabled       bool
+	Order                *projectOrder
+	Feature              *featureState // the client's pace and this request's closure
+	Hosting              *hostingCoverage
+	HostingAgreements    []proposalAcceptance
+	HostingPeriodID      string
+	HostingPeriods       []hostingPeriod
+	MoreHosting          bool
+}
+
+// Cancelled reports that the customer cancelled the request this page is about.
+func (p triagePageData) Cancelled() bool {
+	return p.Detail && len(p.Requests) == 1 && p.Requests[0].Cancelled() != nil
 }

@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -59,19 +61,24 @@ func operatorRead[T any](run func(*browser, context.Context) (T, error)) func(*b
 
 type (
 	pendingInvitation struct {
-		Subject   string    `json:"subject"`
-		Workspace string    `json:"workspace"`
-		Role      string    `json:"role"`
-		Expires   time.Time `json:"expires"`
+		Subject   string                   `json:"subject"`
+		Workspace string                   `json:"workspace"`
+		Role      string                   `json:"role"`
+		Expires   time.Time                `json:"expires"`
+		Person    customeridentity.Profile `json:"-"`
+		Notice    string                   `json:"-"`
 	}
 	workspaceMember struct {
-		Subject string `json:"subject"`
-		Role    string `json:"role"`
-		Revoked bool   `json:"revoked"`
+		Subject string                   `json:"subject"`
+		Role    string                   `json:"role"`
+		Revoked bool                     `json:"revoked"`
+		Person  customeridentity.Profile `json:"-"`
 	}
 	workspaceView struct {
-		ID      string            `json:"id"`
-		Members []workspaceMember `json:"members"`
+		ID         string            `json:"id"`
+		Name       string            `json:"name"`
+		Members    []workspaceMember `json:"members"`
+		Manageable bool              `json:"-"`
 	}
 	auditEntry struct {
 		At      time.Time `json:"at"`
@@ -85,6 +92,12 @@ type (
 		Error string `json:"error"`
 	}
 )
+
+// An old invitation alone does not create a workspace once it can no longer be accepted.
+const activeWorkspaceInventory = `SELECT id FROM portal_workspaces
+ UNION SELECT client_id FROM portal_memberships WHERE issuer=$1
+ UNION SELECT client_id FROM portal_invitations
+ WHERE issuer=$1 AND NOT revoked AND expires_at>now()`
 
 // audit records one operator action. A call that cannot be recorded is not answered.
 func (s *Foundation) audit(ctx context.Context, p Principal, kind, action, target, outcome string) error {
@@ -152,8 +165,10 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 			switch {
 			case !b.operatorMutationAllowed(ctx, b.foundation.pool):
 				status, outcome = http.StatusServiceUnavailable, "failed"
-			case errors.Is(err, errOperatorInput):
+			case errors.Is(err, errOperatorInput), errors.Is(err, errInvitationAccess):
 				status, outcome = http.StatusBadRequest, "refused"
+			case errors.Is(err, errWorkspaceStillBills):
+				status, outcome = http.StatusConflict, "refused"
 			case err != nil:
 				status, outcome = http.StatusServiceUnavailable, "failed"
 			default:
@@ -192,9 +207,21 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		// A native form uses the same action and audit record as JSON callers.
 		// The fixed return path cannot be supplied by the caller.
 		if r.Method == "POST" && strings.Contains(r.Header.Get("Accept"), "text/html") {
-			if status == http.StatusOK {
-				http.Redirect(w, r, b.visible("/portal/operator/customers")+"?lang="+language(r), http.StatusSeeOther)
-			} else {
+			switch status {
+			case http.StatusOK:
+				http.Redirect(w, r, b.operatorFormReturn(r, route.action, result), http.StatusSeeOther)
+			case http.StatusConflict:
+				b.render(w, r, status, "operator-workspace-billing-error", "", "")
+			case http.StatusBadRequest:
+				switch route.action {
+				case "invitations.create":
+					b.render(w, r, status, "operator-invitation-error", "", "")
+				case "workspaces.purge":
+					b.render(w, r, status, "operator-workspace-purge-error", "", "")
+				default:
+					b.render(w, r, status, "operator-action-error", "", "")
+				}
+			default:
 				b.render(w, r, status, "operator-action-error", "", "")
 			}
 			return
@@ -208,6 +235,8 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 			problem = "operators only"
 		case http.StatusBadRequest:
 			problem = "invalid or conflicting action"
+		case http.StatusConflict:
+			problem = "end active billing before deleting this workspace"
 		default:
 			problem = "unavailable"
 		}
@@ -220,15 +249,47 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 	}
 }
 
+func (b *browser) operatorFormReturn(r *http.Request, action string, result []byte) string {
+	query := url.Values{"lang": {language(r)}}
+	switch {
+	case action == "customers.accounts.delete":
+		if r.PostForm.Get("confirm") == "RETRY" {
+			query.Set("view", pendingDeletionsView)
+		}
+		return b.visible(customerAccountsPath) + "?" + query.Encode()
+	case r.URL.Query().Get("focus") == "customer" && action == "members.remove":
+		if subject := r.PostForm.Get("subject"); customerAccountID(subject) != "" {
+			query.Set("account", subject)
+		}
+		return b.visible(customerAccountsPath) + "?" + query.Encode()
+	case action == "invitations.cleanup":
+		query.Set("view", "cleanup")
+	case action == "workspaces.purge" || action == "workspaces.delete" && r.URL.Query().Get("focus") == "workspace":
+		query.Set("view", "closed")
+	case action == "workspaces.create" && r.PostForm.Has("display_name"):
+		var workspace workspaceView
+		if json.Unmarshal(result, &workspace) == nil && validCustomerWorkspace(workspace.ID) {
+			query.Set("workspace", workspace.ID)
+		}
+	case r.URL.Query().Get("focus") == "workspace":
+		if workspace := r.PostForm.Get("workspace"); validCustomerWorkspace(workspace) {
+			query.Set("workspace", workspace)
+		}
+	}
+	return b.visible(customerWorkspacePath) + "?" + query.Encode()
+}
+
 // operatorAuditPage shows the newest audit entries on the operator page.
 func (b *browser) operatorAuditPage(w http.ResponseWriter, r *http.Request) {
 	status, result := b.operatorCall(r, "audit.view", func(ctx context.Context, client string) ([]byte, error) {
-		entries, err := b.auditLog(ctx)
+		search, err := readAuditSearch(r.URL.RawQuery)
 		if err != nil {
 			return nil, err
 		}
-		d := b.operatorData(r, "operator-audit", client)
-		d.Audit, _ = entries.([]auditEntry)
+		d := auditSearchPage{pageData: b.operatorData(r, "operator-audit", client), Search: search}
+		if err := b.populateAuditPage(ctx, &d); err != nil {
+			return nil, err
+		}
 		var buffer bytes.Buffer
 		err = b.templates().ExecuteTemplate(&buffer, "operator.html", d)
 		return buffer.Bytes(), err
@@ -240,6 +301,8 @@ func (b *browser) operatorAuditPage(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(result)
 	case http.StatusServiceUnavailable:
 		b.render(w, r, status, "unavailable", "", "")
+	case http.StatusBadRequest:
+		b.render(w, r, status, "operator-action-error", "", "")
 	default:
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 	}
@@ -247,13 +310,27 @@ func (b *browser) operatorAuditPage(w http.ResponseWriter, r *http.Request) {
 
 // pendingInvitations lists invitations that can still be accepted.
 func (b *browser) pendingInvitations(ctx context.Context) ([]pendingInvitation, error) {
-	rows, err := b.foundation.pool.Query(ctx, `SELECT subject,client_id,role,expires_at FROM portal_invitations WHERE NOT revoked AND expires_at>now() ORDER BY expires_at,client_id LIMIT $1`, operatorListLimit+1)
+	return b.pendingInvitationsFor(ctx, "")
+}
+
+const pendingInvitationsSQL = `SELECT i.subject,i.client_id,i.role,i.expires_at,
+ CASE WHEN n.invitation_digest IS NULL OR n.native_setup THEN ''
+      WHEN d.delivered_at IS NOT NULL THEN 'sent'
+      WHEN n.last_attempt_at IS NOT NULL THEN 'retrying' ELSE 'queued' END
+ FROM portal_invitations i
+ LEFT JOIN portal_workspace_invitation_notices n ON n.invitation_digest=i.token_digest
+ LEFT JOIN portal_workspace_invitation_deliveries d ON d.invitation_digest=i.token_digest
+ WHERE i.issuer=$1 AND NOT i.revoked AND i.expires_at>now() AND ($3='' OR i.client_id=$3)
+ ORDER BY i.expires_at,i.client_id LIMIT $2`
+
+func (b *browser) pendingInvitationsFor(ctx context.Context, workspace string) ([]pendingInvitation, error) {
+	rows, err := b.foundation.pool.Query(ctx, pendingInvitationsSQL, b.foundation.broker.issuer, operatorListLimit+1, workspace)
 	if err != nil {
 		return nil, fmt.Errorf("list invitations: %w", err)
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (pendingInvitation, error) {
 		var i pendingInvitation
-		return i, row.Scan(&i.Subject, &i.Workspace, &i.Role, &i.Expires)
+		return i, row.Scan(&i.Subject, &i.Workspace, &i.Role, &i.Expires, &i.Notice)
 	})
 	if len(list) > operatorListLimit {
 		return nil, errors.New("invitation inventory exceeds response limit")
@@ -263,30 +340,37 @@ func (b *browser) pendingInvitations(ctx context.Context) ([]pendingInvitation, 
 
 // workspaces lists every workspace with its members, revoked ones included.
 func (b *browser) workspaces(ctx context.Context) ([]workspaceView, error) {
-	rows, err := b.foundation.pool.Query(ctx, `WITH inventory AS (
- SELECT id FROM portal_workspaces
- UNION SELECT client_id FROM portal_memberships WHERE issuer=$1
- UNION SELECT client_id FROM portal_invitations WHERE issuer=$1)
- SELECT i.id,COALESCE(m.subject,''),COALESCE(m.role,''),COALESCE(m.revoked,false)
+	return b.workspacesIn(ctx, "")
+}
+
+func (b *browser) workspacesIn(ctx context.Context, workspace string) ([]workspaceView, error) {
+	rows, err := b.foundation.pool.Query(ctx, `WITH inventory AS (`+activeWorkspaceInventory+`)
+ SELECT i.id,COALESCE(w.display_name,i.id),COALESCE(m.subject,''),COALESCE(m.role,''),COALESCE(m.revoked,false)
  FROM inventory i LEFT JOIN portal_memberships m ON m.client_id=i.id AND m.issuer=$1
- ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1)
+ LEFT JOIN portal_workspace_settings w ON w.workspace_id=i.id
+ WHERE w.closed_at IS NULL AND ($3='' OR i.id=$3)
+ ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1, workspace)
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)
 	}
 	views := []workspaceView{}
-	var id string
+	var id, name string
 	var m workspaceMember
 	count := 0
-	_, err = pgx.ForEachRow(rows, []any{&id, &m.Subject, &m.Role, &m.Revoked}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &name, &m.Subject, &m.Role, &m.Revoked}, func() error {
 		count++
 		if count > operatorListLimit {
 			return errors.New("membership inventory exceeds response limit")
 		}
 		if len(views) == 0 || views[len(views)-1].ID != id {
-			views = append(views, workspaceView{ID: id, Members: []workspaceMember{}})
+			views = append(views, workspaceView{ID: id, Name: name, Members: []workspaceMember{}, Manageable: validCustomerWorkspace(id)})
 		}
 		if m.Subject != "" {
-			views[len(views)-1].Members = append(views[len(views)-1].Members, m)
+			view := &views[len(views)-1]
+			view.Members = append(view.Members, m)
+			if m.Role == "operator" {
+				view.Manageable = false
+			}
 		}
 		return nil
 	})

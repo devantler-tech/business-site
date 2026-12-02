@@ -16,6 +16,15 @@ import (
 // and other accounting records live in Numina and Stripe, not here.
 const RetentionYears = 3
 
+// Keep a workspace available for account management while it still bills.
+// Card subscriptions must have a confirmed end at the provider.
+const activeWorkspaceBilling = `o.monthly_minor>0 AND (
+  NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+    AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)
+  OR EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())
+    AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())))`
+
 // retentionDue lists the clients due for purging; with a nonempty $2, only that
 // client. Every membership event of theirs was a client membership, the last
 // one lies before the cutoff $1, no membership or invitation is still open, and
@@ -31,13 +40,14 @@ const retentionDue = `SELECT a.client_id FROM portal_membership_transitions a
  HAVING bool_and(a.role='client') AND max(greatest(a.recorded_at,n.recorded_at)) < $1
  AND NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.client_id=a.client_id AND NOT m.revoked)
  AND NOT EXISTS (SELECT 1 FROM portal_invitations i WHERE i.client_id=a.client_id AND NOT i.revoked AND i.expires_at>now())
- AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=a.client_id AND o.monthly_minor>0 AND (
-   NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
-     AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)
-   OR EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
-     AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())
-     AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now()))))
- ORDER BY a.client_id`
+ AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=a.client_id AND (` + activeWorkspaceBilling + `))
+ UNION SELECT w.workspace_id FROM portal_workspace_settings w WHERE w.closed_at<$1
+ AND ($2::text='' OR w.workspace_id=$2::text)
+ AND NOT EXISTS (SELECT 1 FROM portal_membership_transitions h WHERE h.client_id=w.workspace_id)
+ AND NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.client_id=w.workspace_id)
+ AND NOT EXISTS (SELECT 1 FROM portal_invitations i WHERE i.client_id=w.workspace_id AND NOT i.revoked AND i.expires_at>now())
+ AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=w.workspace_id AND (` + activeWorkspaceBilling + `))
+ ORDER BY client_id`
 
 // purgeRecords deletes one client's portal records in dependency order:
 // billing and email first, then work, proposals, requests, contacts and
@@ -62,14 +72,25 @@ var purgeRecords = []string{
 	`DELETE FROM portal_addon_removals WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_addon_ends WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_order_addons WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
+	`DELETE FROM portal_service_consumers WHERE fulfillment_id IN (SELECT id FROM portal_service_fulfillments WHERE client_id=$1)`,
+	`DELETE FROM portal_service_fulfillments WHERE client_id=$1`,
 	`DELETE FROM portal_orders WHERE client_id=$1`,
 	`DELETE FROM portal_numina_contacts WHERE client_id=$1`,
 	`DELETE FROM portal_credit_revisions WHERE client_id=$1`,
 	`DELETE FROM portal_credit_transfers WHERE client_id=$1`,
 	`DELETE FROM portal_invoices WHERE client_id=$1`,
+	`DELETE FROM portal_maintenance_revocations WHERE client_id=$1`,
+	`DELETE FROM portal_maintenance_authorizations WHERE client_id=$1`,
+	`DELETE FROM portal_hosting_period_heads WHERE client_id=$1`,
+	`DELETE FROM portal_hosting_period_revisions WHERE client_id=$1`,
+	`DELETE FROM portal_hosting_entitlements WHERE client_id=$1`,
 	`DELETE FROM portal_proposal_reviews WHERE client_id=$1`,
 	`DELETE FROM portal_proposal_acceptances WHERE client_id=$1`,
 	`DELETE FROM portal_proposal_visibility WHERE client_id=$1`,
+	`DELETE FROM portal_appointment_introduction_cancellations c USING portal_appointment_introductions i
+ WHERE i.reservation_id=c.reservation_id AND i.client_id=$1`,
+	`DELETE FROM portal_appointment_introductions WHERE client_id=$1`,
+	`DELETE FROM portal_appointment_reservations WHERE client_id=$1`,
 	`DELETE FROM portal_proposals WHERE client_id=$1`,
 	`DELETE FROM portal_request_closures WHERE client_id=$1`,
 	`DELETE FROM portal_requests WHERE client_id=$1`,
@@ -82,7 +103,8 @@ var purgeRecords = []string{
 // tables hang off portal_orders.
 var clientTables = []string{"portal_memberships", "portal_invitations", "portal_contacts", "portal_requests", "portal_proposals",
 	"portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_invoices", "portal_credit_transfers",
-	"portal_credit_revisions", "portal_numina_contacts", "portal_orders", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_launch_places", "portal_request_closures"}
+	"portal_credit_revisions", "portal_numina_contacts", "portal_orders", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_launch_places", "portal_request_closures", "portal_appointment_reservations",
+	"portal_hosting_entitlements"}
 
 // membershipLineages pairs every membership event with the first event of
 // its membership. An insert or baseline starts the chain, and each update or
@@ -99,14 +121,20 @@ const membershipLineages = `WITH RECURSIVE lineage(root,incarnation) AS (
 // cutoff $2, not counting the deletion of a membership already revoked, which
 // a purge makes and which ends nothing; no other client their events name still
 // has records, so no other client loses the evidence that makes it due and no
-// membership of another client loses its history; and no remaining work
-// approval cites any of their events.
+// membership of another client loses its history; and no remaining approval,
+// proposal share, proposal acceptance, hosting period revision or included-task
+// decision cites any of their events.
 var retentionHistory = membershipLineages + `
  SELECT l.root::text FROM lineage l JOIN portal_membership_transitions t ON t.incarnation=l.incarnation
  GROUP BY l.root
  HAVING bool_or(t.client_id=$1) AND max(t.recorded_at) FILTER (WHERE NOT (t.kind='delete' AND t.revoked)) < $2
  AND NOT bool_or(t.client_id<>$1 AND (` + clientHasRecords("t.client_id") + `))
- AND NOT bool_or(EXISTS (SELECT 1 FROM portal_work_approvals w WHERE t.incarnation IN (w.client_incarnation,w.operator_incarnation)))`
+ AND NOT bool_or(EXISTS (SELECT 1 FROM portal_work_approvals w WHERE t.incarnation IN (w.client_incarnation,w.operator_incarnation)))
+ AND NOT bool_or(EXISTS (SELECT 1 FROM portal_proposal_visibility v WHERE v.operator_incarnation=t.incarnation))
+ AND NOT bool_or(EXISTS (SELECT 1 FROM portal_proposal_acceptances a WHERE a.client_incarnation=t.incarnation))
+ AND NOT bool_or(EXISTS (SELECT 1 FROM portal_hosting_period_revisions p WHERE p.operator_incarnation=t.incarnation))
+ AND NOT bool_or(EXISTS (SELECT 1 FROM portal_maintenance_authorizations d WHERE d.operator_incarnation=t.incarnation))
+ AND NOT bool_or(EXISTS (SELECT 1 FROM portal_maintenance_revocations v WHERE v.operator_incarnation=t.incarnation))`
 
 // deleteHistory deletes the whole chains that start with the events $1.
 const deleteHistory = `WITH RECURSIVE chain(incarnation) AS (
@@ -132,8 +160,13 @@ func clientHasRecords(column string) string {
 // migration role: the web runtime can delete none of this history.
 func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int, error) {
 	cutoff := now.AddDate(-RetentionYears, 0, 0)
-	// The operator audit log keeps every call for the same period, then forgets it.
-	if _, err := pool.Exec(ctx, `DELETE FROM portal_operator_audit WHERE at<$1`, cutoff); err != nil {
+	// Support access is checked more frequently and has a shorter audit window.
+	if _, err := pool.Exec(ctx, `DELETE FROM portal_operator_audit WHERE at<$1 OR (at<$2 AND action LIKE 'support.%')`,
+		cutoff, now.AddDate(0, 0, -90)); err != nil {
+		return 0, errTriageStorage
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM portal_workspace_invitation_notices n USING portal_invitations i
+ WHERE n.invitation_digest=i.token_digest AND (i.revoked OR i.expires_at<=$1)`, now); err != nil {
 		return 0, errTriageStorage
 	}
 	rows, err := pool.Query(ctx, retentionDue, cutoff, "")
@@ -168,6 +201,9 @@ func purgeOne(ctx context.Context, pool *pgxpool.Pool, client string, cutoff tim
 		return false, errTriageStorage
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err = lockWorkspace(ctx, tx, client); err != nil {
+		return false, errors.Join(errTriageStorage, err)
+	}
 	if _, err = tx.Exec(ctx, `LOCK TABLE portal_invitations, portal_memberships IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		return false, errors.Join(errTriageStorage, err)
 	}

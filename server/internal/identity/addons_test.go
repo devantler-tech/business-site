@@ -23,11 +23,11 @@ func TestAddonChoicesAreValidated(t *testing.T) {
 		"no units":                          {"seo:0:1000"},
 		"a malformed value":                 {"seo:1"},
 		"a price the client was not shown":  {"seo:1:900"},
-		"two priority tiers":                {"priority:1:400", "express:1:1000"},
+		"two paces":                         {"pace-slow:1:500", "pace-fast:1:3000"},
 		"a monthly add-on without hosting":  {"statistics:1:75"},
-		"a priority tier without hosting":   {"express:1:1000"},
+		"a pace without hosting":            {"pace-fast:1:3000"},
 	} {
-		hosting := name != "a monthly add-on without hosting" && name != "a priority tier without hosting"
+		hosting := name != "a monthly add-on without hosting" && name != "a pace without hosting"
 		if _, ok := parseAddons(values, "app", hosting); ok {
 			t.Errorf("%s was accepted", name)
 		}
@@ -35,7 +35,7 @@ func TestAddonChoicesAreValidated(t *testing.T) {
 	if _, ok := parseAddons([]string{"news:1:2500", "migration:1:1500"}, "website", false); !ok {
 		t.Fatal("one-time website add-ons need no hosting")
 	}
-	for bad, replacement := range map[string]string{`"kind": "monthly"`: `"kind": "weekly"`, `"tier": "priority"`: `"tier": "gold"`} {
+	for bad, replacement := range map[string]string{`"kind": "monthly"`: `"kind": "weekly"`, `"tier": "slow"`: `"tier": "gold"`} {
 		raw := strings.Replace(string(offeringsJSON), bad, replacement, 1)
 		if raw == string(offeringsJSON) {
 			t.Fatalf("the mutation %s found nothing to change", bad)
@@ -177,12 +177,12 @@ func TestAddonsCardPaymentAndLaunchDiscount(t *testing.T) {
 // its reason and offers no order until the client corrects it.
 func TestAddonInvalidChoiceIsKept(t *testing.T) {
 	b := billingFixture(t)
-	query := url.Values{"lang": {"en"}, "addon": {"priority", "express", "seo"}}
+	query := url.Values{"lang": {"en"}, "addon": {"pace-slow", "pace-fast", "seo"}}
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, "")
 	if status != 200 || !strings.Contains(body, "That combination of add-ons is not possible.") || strings.Contains(body, ">Order with obligation to pay</button>") {
 		t.Fatal("an impossible add-on choice was not explained, or still offered an order")
 	}
-	for _, id := range []string{"priority", "express", "seo"} {
+	for _, id := range []string{"pace-slow", "pace-fast", "seo"} {
 		if !strings.Contains(body, `value="`+id+`" checked`) {
 			t.Errorf("the choice of %s was cleared", id)
 		}

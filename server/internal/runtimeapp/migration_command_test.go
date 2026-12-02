@@ -21,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+const migrationFixtureVersionCount = 60
+
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
 func migrationCommandFixture(t *testing.T) (string, *pgxpool.Pool, *url.URL) {
@@ -151,7 +153,7 @@ func TestActualExecutableMigration(t *testing.T) {
 		t.Fatal("actual command did not migrate the empty disposable database")
 	}
 	var count int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_schema_version").Scan(&count); err != nil || count != 30 {
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_schema_version").Scan(&count); err != nil || count != migrationFixtureVersionCount {
 		t.Fatal("actual command did not apply every embedded schema version")
 	}
 	if _, err := pool.Exec(t.Context(), "INSERT INTO portal_memberships VALUES('https://fixture.invalid','existing','client-existing','client',true)"); err != nil {
@@ -407,7 +409,7 @@ func TestMigrationBoundsTLSAndAmbientServiceFiles(t *testing.T) {
 					t.Fatal("explicit connection inherited ambient service-file access")
 				}
 				var versions int
-				if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_schema_version").Scan(&versions); err != nil || versions != 30 {
+				if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_schema_version").Scan(&versions); err != nil || versions != migrationFixtureVersionCount {
 					t.Fatal("explicit migration did not apply every embedded schema version")
 				}
 			} else {
@@ -530,7 +532,7 @@ func TestActualMigrationAcceptsConfinedProjection(t *testing.T) {
 		t.Fatal("actual job refused trusted confined projected inputs")
 	}
 	var versions int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_schema_version").Scan(&versions); err != nil || versions != 30 {
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_schema_version").Scan(&versions); err != nil || versions != migrationFixtureVersionCount {
 		t.Fatal("actual projected-input migration did not apply every version")
 	}
 }
@@ -564,7 +566,7 @@ func TestActualMigrationAcceptsKubeletProjection(t *testing.T) {
 		t.Fatal("actual job refused the kubelet-shaped projection")
 	}
 	var versions int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_schema_version").Scan(&versions); err != nil || versions != 30 {
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_schema_version").Scan(&versions); err != nil || versions != migrationFixtureVersionCount {
 		t.Fatal("projected migration did not apply every version")
 	}
 	if output, err := runMigrationCommand(t, binary, "--retention-purge", "--migration-database-file", connection); err == nil || output != "portal retention purge failed\n" {
@@ -580,7 +582,7 @@ func TestActualMigrationAcceptsKubeletProjection(t *testing.T) {
 func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 	// The executable is immutable; each control still owns a new database and process.
 	binary := buildMigrationCommand(t)
-	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events"} {
+	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events"} {
 		t.Run(relation, func(t *testing.T) {
 			file, pool, database := migrationCommandFixture(t)
 			if output, err := runMigrationCommand(t, binary, "--migrate", "--migration-database-file", file); err != nil || output != "portal schema migration completed\n" {
@@ -601,7 +603,7 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 				cleanupMigrationFixtureRole(t, admin, role)
 				connection = migrationFixtureRole(database, role)
 			case "missing invoices":
-				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_current,portal_work_revocations,portal_work_approvals,portal_credit_revisions,portal_credit_transfers,portal_invoices`); err != nil {
+				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals,portal_credit_revisions,portal_credit_transfers,portal_invoices`); err != nil {
 					t.Fatal("owned missing-table fixture failed", err)
 				}
 			case "missing credits":
@@ -609,11 +611,11 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 					t.Fatal("owned missing-credit-table fixture failed", err)
 				}
 			case "missing membership history":
-				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_current,portal_work_revocations,portal_work_approvals,portal_membership_transitions`); err != nil {
+				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_current,portal_work_revocations,portal_work_approvals,portal_membership_transitions CASCADE`); err != nil {
 					t.Fatal("owned missing-membership-history fixture failed", err)
 				}
 			case "missing work approvals":
-				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_current,portal_work_revocations,portal_work_approvals`); err != nil {
+				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals`); err != nil {
 					t.Fatal("owned missing-work-approval fixture failed", err)
 				}
 			case "missing orders":
@@ -649,7 +651,7 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 				t.Error("actual job reported success without owning the managed schema")
 			}
 			var preserved bool
-			if err := admin.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM portal_schema_version)=30 AND EXISTS(SELECT 1 FROM portal_memberships WHERE subject='retained' AND revoked)").Scan(&preserved); err != nil || !preserved {
+			if err := admin.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM portal_schema_version)=$1 AND EXISTS(SELECT 1 FROM portal_memberships WHERE subject='retained' AND revoked)", migrationFixtureVersionCount).Scan(&preserved); err != nil || !preserved {
 				t.Fatal("ownership refusal changed the ledger or retained record")
 			}
 		})
@@ -707,7 +709,10 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
 		}
 	}
 	// Broader earlier grants converge back to the documented set on the next job.
-	if _, err := pool.Exec(t.Context(), "GRANT UPDATE ON portal_requests TO portal_runtime; GRANT TRUNCATE ON portal_sessions TO portal_runtime"); err != nil {
+	if _, err := pool.Exec(t.Context(), `GRANT UPDATE ON portal_requests,portal_appointment_revisions,portal_work_queue_revision TO portal_runtime;
+ GRANT EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_validate_work_lease_window() TO portal_runtime;
+ GRANT TRUNCATE ON portal_sessions TO portal_runtime`); err != nil {
 		t.Fatal("broader grant fixture failed")
 	}
 	if identity.CheckRuntimeRole(t.Context(), runtime) == nil {
@@ -721,6 +726,11 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND NOT has_table_privilege('portal_runtime','portal_requests','UPDATE')
  AND has_table_privilege('portal_runtime','portal_schema_version','SELECT')
  AND NOT has_table_privilege('portal_runtime','portal_schema_version','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+ AND has_table_privilege('portal_runtime','portal_work_queue_revision','SELECT')
+ AND NOT has_table_privilege('portal_runtime','portal_work_queue_revision','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+ AND has_function_privilege('portal_runtime','public.portal_lock_work_queue_revision(bigint)','EXECUTE')
+ AND NOT has_function_privilege('portal_runtime','public.portal_lock_work_queue_revision(bigint)','EXECUTE WITH GRANT OPTION')
+ AND NOT has_function_privilege('portal_runtime','public.portal_validate_work_lease_window()','EXECUTE')
  AND has_table_privilege('portal_runtime','portal_order_charges','UPDATE')
  AND NOT has_table_privilege('portal_runtime','portal_orders','UPDATE')
  AND NOT has_table_privilege('portal_runtime','portal_numina_contacts','DELETE')
@@ -730,7 +740,18 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND NOT has_table_privilege('portal_runtime','portal_charge_reversals','UPDATE')
  AND has_table_privilege('portal_runtime','portal_operator_audit','INSERT')
  AND NOT has_table_privilege('portal_runtime','portal_operator_audit','DELETE')
- AND (SELECT count(*) FROM portal_schema_version)=30`).Scan(&exact); err != nil || !exact {
+ AND has_table_privilege('portal_runtime','portal_service_fulfillments','INSERT')
+ AND NOT has_table_privilege('portal_runtime','portal_service_fulfillments','UPDATE,DELETE')
+ AND has_table_privilege('portal_runtime','portal_service_consumers','INSERT')
+ AND NOT has_table_privilege('portal_runtime','portal_service_consumers','UPDATE,DELETE')
+ AND has_table_privilege('portal_runtime','portal_appointment_reservations','SELECT')
+ AND has_table_privilege('portal_runtime','portal_appointment_reservations','INSERT')
+ AND NOT has_table_privilege('portal_runtime','portal_appointment_reservations','UPDATE,DELETE')
+ AND has_table_privilege('portal_runtime','portal_appointment_revisions','SELECT')
+ AND has_table_privilege('portal_runtime','portal_appointment_revisions','INSERT')
+ AND NOT has_table_privilege('portal_runtime','portal_appointment_revisions','UPDATE,DELETE')
+ AND NOT has_any_column_privilege('portal_runtime','portal_preview_receipts','SELECT,INSERT')
+ AND (SELECT count(*) FROM portal_schema_version)=$1`, migrationFixtureVersionCount).Scan(&exact); err != nil || !exact {
 		t.Fatal("repeat migration retained privileges beyond the documented set")
 	}
 	if err := identity.CheckRuntimeRole(t.Context(), runtime); err != nil {

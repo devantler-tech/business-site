@@ -91,6 +91,11 @@ if [[ "${EXTRA_NESTED_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "
 if [[ "${EXTRA_DIRECTORY:-false}" == true ]]; then mkdir "$5/other"; fi
 if [[ "${MISSING_DEV:-false}" == true ]]; then rm "$5/dev/kustomization.yaml"; fi
 if [[ "${ALTER_DEV:-false}" == true ]]; then yq -i '.namespace="business-site"' "$5/dev/kustomization.yaml"; fi
+if [[ "${MISSING_PREVIEW_MIGRATION:-false}" == true ]]; then rm "$5/practice-job/job-preview-migration.yaml"; fi
+if [[ "${ALTER_PREVIEW_MIGRATION:-false}" == true ]]; then yq -i '.spec.template.spec.containers[0].args[4]="portal_web"' "$5/practice-job/job-preview-migration.yaml"; fi
+if [[ "${MISSING_PRACTICE:-false}" == true ]]; then rm "$5/practice/kustomization.yaml"; fi
+if [[ "${ALTER_PRACTICE:-false}" == true ]]; then yq -i 'del(.patches)' "$5/practice/kustomization.yaml"; fi
+if [[ "${EXTRA_PRACTICE_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/practice/extra.yaml"; fi
 if [[ "${MISSING_STORE:-false}" == true ]]; then rm "$5/prod/secret-store.yaml"; fi
 if [[ "${MISSING_DISCLOSURE:-false}" == true ]]; then rm "$5/prod/external-secret-disclosure.yaml"; fi
 if [[ "${ALTER_STORE:-false}" == true ]]; then yq -i '.spec.provider.vault.auth.kubernetes.role="foreign-tenant"' "$5/prod/secret-store.yaml"; fi
@@ -125,7 +130,7 @@ reset_fixture() {
 verify() {
   (cd "$scratch/source" && env PATH="$scratch/bin:$PATH" FIXTURE="$scratch" RUNNER_TEMP="$scratch/runner" \
     GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_SHA="$source" GITHUB_REF=refs/tags/v1.2.3 \
-    GITHUB_RUN_ID=999 GITHUB_RUN_ATTEMPT=1 SOURCE_SHA="$source" VERSION=1.2.3 IMAGE_DIGEST="$image" \
+    GITHUB_RUN_ID=999 GITHUB_RUN_ATTEMPT=1 PUBLISHER_RUN_ATTEMPT=1 SOURCE_SHA="$source" VERSION=1.2.3 IMAGE_DIGEST="$image" \
     MANIFESTS_DIGEST="$manifests" PUBLIC_DIGEST="$public" ORIGINAL_CI_RUN_ID=123 ORIGINAL_CI_RUN_ATTEMPT=2 \
     EXPECTED_WORKFLOW="$workflow" "$@" bash "$root/scripts/verify-runtime-publication.sh") >"$scratch/stdout" 2>"$scratch/stderr"
 }
@@ -150,11 +155,28 @@ jq -e --arg source "$source" --arg image "ghcr.io/devantler-tech/business-site@$
   .publicationRunId=="999" and .publicationRunAttempt=="1" and .ciRunId=="123" and .ciRunAttempt=="2"
 ' "$scratch/runner/runtime-publication.json" >/dev/null || fail 'verified receipt does not identify the pair'
 reset_fixture
+verify GITHUB_RUN_ATTEMPT=3 PUBLISH_ATTEMPT=3 || fail 'a verification-only retry must accept the original successful publisher attempt'
+jq -e '.publicationRunAttempt=="3" and .publisherRunAttempt=="1"' \
+  "$scratch/runner/runtime-publication.json" >/dev/null || fail 'retry receipt must bind both workflow attempts'
+for publisher_attempt in '' 0 01 2 4; do
+  reset_fixture
+  if verify GITHUB_RUN_ATTEMPT=3 PUBLISH_ATTEMPT=3 PUBLISHER_RUN_ATTEMPT="$publisher_attempt"; then
+    fail 'an invalid or mismatched publisher attempt was accepted'
+  fi
+  [[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'an invalid publisher attempt left a receipt'
+done
+reset_fixture
 if verify TAG_SOURCE=1123456789abcdef0123456789abcdef01234567; then fail 'a moved Git tag with otherwise valid signatures was accepted'; fi
 [[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'moved Git tag left a receipt'
 reset_fixture
 verify TAG_KIND=tag || fail 'a matching annotated release tag must verify'
-for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 ALTER_MANIFEST=true EXTRA_MEMBER=true EXTRA_NESTED_MEMBER=true EXTRA_DIRECTORY=true MISSING_DEV=true ALTER_DEV=true MISSING_STORE=true MISSING_DISCLOSURE=true ALTER_STORE=true ALTER_DISCLOSURE=true MISSING_STRIPE=true ALTER_NUMINA=true MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true ALTER_RETENTION=true VERSION=01.2.3 RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= WITHDRAW_AFTER_VERIFY=true MOVE_AFTER_VERIFY=true; do
+for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 ALTER_MANIFEST=true EXTRA_MEMBER=true \
+  EXTRA_NESTED_MEMBER=true EXTRA_DIRECTORY=true MISSING_DEV=true ALTER_DEV=true MISSING_PREVIEW_MIGRATION=true \
+  ALTER_PREVIEW_MIGRATION=true MISSING_PRACTICE=true ALTER_PRACTICE=true EXTRA_PRACTICE_MEMBER=true \
+  MISSING_STORE=true MISSING_DISCLOSURE=true ALTER_STORE=true ALTER_DISCLOSURE=true \
+  MISSING_STRIPE=true ALTER_NUMINA=true MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true \
+  ALTER_RETENTION=true VERSION=01.2.3 RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= \
+  WITHDRAW_AFTER_VERIFY=true MOVE_AFTER_VERIFY=true; do
   reset_fixture
   if verify "$context"; then fail 'failed signature/pull, stale attempt or substituted manifests were accepted'; fi
   [[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'refusal left a successful publication receipt'

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,10 +24,12 @@ import (
 // ErrConfig intentionally omits private dependency details from startup errors.
 var ErrConfig = errors.New("portal configuration is invalid")
 
-// Config holds the all-or-none private dependencies, never an activation setting.
+// Config holds the admitted private dependencies and their runtime boundary.
 type Config struct {
 	database, issuer, client, callback, secretFile string
 	secretProjected                                bool
+	preview                                        bool
+	previewDatabase, previewDatabaseCA             string
 	billing                                        billingConfig
 	cards                                          cardConfig
 	mail                                           mailConfig
@@ -42,6 +45,18 @@ type Config struct {
 	orderTerms [2]string
 }
 
+// WithUpstreamLogoutDefaults fills a complete portal's missing logout pair.
+// A complete platform projection supplies both values during the transition.
+func (c Config) WithUpstreamLogoutDefaults(endpoint, client string) (Config, error) {
+	if err := identity.ValidateUpstreamLogout(endpoint, client); err != nil {
+		return Config{}, ErrConfig
+	}
+	if c.issuer != "" && c.endSession == "" {
+		c.endSession, c.endSessionClient = endpoint, client
+	}
+	return c, nil
+}
+
 // billingConfig is the optional Numina invoice path (ADR 0030). Its own
 // false-default gate still decides whether anything is invoiced.
 type billingConfig struct {
@@ -49,10 +64,13 @@ type billingConfig struct {
 	salesAccount                int
 }
 
-// IdentityProvider keeps ordinary startup closed. An explicit production profile
-// is separate from bounded staging; both require complete private dependencies.
+// IdentityProvider keeps ordinary startup closed. An explicit profile requires
+// complete private dependencies admitted for that profile.
 func IdentityProvider(ctx context.Context, c Config) (openfeature.FeatureProvider, error) {
 	profile := os.Getenv("PORTAL_IDENTITY_PROFILE")
+	if c.preview != (profile == "preview") {
+		return nil, activation.ErrInvalid
+	}
 	if profile == "" && os.Getenv("PORTAL_IDENTITY_FLAG") == "" && os.Getenv("PORTAL_IDENTITY_LEASE_UNTIL") == "" {
 		return openfeature.NoopProvider{}, nil
 	}
@@ -64,6 +82,8 @@ func IdentityProvider(ctx context.Context, c Config) (openfeature.FeatureProvide
 		return activation.New(ctx)
 	case "production":
 		return activation.NewProduction(ctx)
+	case "preview":
+		return activation.NewPreview(ctx)
 	default:
 		return nil, activation.ErrInvalid
 	}
@@ -130,6 +150,13 @@ func ReadCompanyDisclosure(filename string) (string, error) {
 // set. It parses no activation flag; the real OpenFeature SDK remains the gate.
 func ReadConfig(getenv func(string) string) (Config, error) {
 	c := Config{database: getenv("PORTAL_DATABASE_URL"), issuer: getenv("PORTAL_OIDC_ISSUER"), client: getenv("PORTAL_OIDC_CLIENT_ID"), callback: getenv("PORTAL_CALLBACK_URL"), secretFile: getenv("PORTAL_CLIENT_SECRET_FILE")}
+	profile := getenv("PORTAL_IDENTITY_PROFILE")
+	c.preview = profile == "preview"
+	c.previewDatabase = getenv("PORTAL_CLIENT_PREVIEW_DATABASE_URL")
+	c.previewDatabaseCA = getenv("PORTAL_CLIENT_PREVIEW_DATABASE_CA")
+	if (c.previewDatabase == "") != (c.previewDatabaseCA == "") {
+		return Config{}, ErrConfig
+	}
 	if projected := getenv("PORTAL_CLIENT_SECRET_PROJECTION_FILE"); projected != "" {
 		if c.secretFile != "" {
 			return Config{}, ErrConfig
@@ -171,6 +198,9 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, ErrConfig
 	}
 	if count == 0 {
+		if c.preview || c.previewDatabase != "" {
+			return Config{}, ErrConfig
+		}
 		return c, nil
 	}
 	if count != 5 || !filepath.IsAbs(c.secretFile) {
@@ -191,6 +221,12 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	}
 	db, err := pgxpool.ParseConfig(c.database)
 	if err != nil || db.ConnConfig.TLSConfig == nil || db.ConnConfig.TLSConfig.InsecureSkipVerify || len(db.ConnConfig.Fallbacks) != 0 {
+		return Config{}, ErrConfig
+	}
+	if c.preview && !c.isolatedPreview(db.ConnConfig) {
+		return Config{}, ErrConfig
+	}
+	if c.previewDatabase != "" && (profile != "production" || !c.isolatedUnifiedPreview(db.ConnConfig)) {
 		return Config{}, ErrConfig
 	}
 	return c, nil
@@ -254,7 +290,12 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 			return nil, closed, ErrConfig
 		}
 	}
-	if c.operators != "" {
+	if c.preview {
+		if err := foundation.LinkPreviewOperator(c.operators); err != nil {
+			pool.Close()
+			return nil, closed, ErrConfig
+		}
+	} else if c.operators != "" {
 		if err := foundation.LinkOperators(strings.Split(c.operators, ",")); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
@@ -274,6 +315,17 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
+	stopPreview := func() {}
+	if c.previewDatabase != "" {
+		foundation.EnableClientPreviewSessions()
+		stopPreview = linkUnifiedPreview(startup, foundation, c)
+	}
+	serving := false
+	defer func() {
+		if !serving {
+			stopPreview()
+		}
+	}()
 	handler, err := foundation.Browser(c.callback, secret)
 	if err != nil {
 		pool.Close()
@@ -290,7 +342,31 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
-	return handler, func() { stopMail(); stopBilling(); pool.Close() }, nil
+	serving = true
+	return handler, func() { stopMail(); stopBilling(); stopPreview(); pool.Close() }, nil
+}
+
+// linkUnifiedPreview connects the operator's customer view. It has no settings of its
+// own besides its store: what is on in the portal is on there.
+func linkUnifiedPreview(startup context.Context, foundation *identity.Foundation, c Config) func() {
+	closed := func() {}
+	cfg, err := c.unifiedPreviewStoreConfig()
+	if err != nil {
+		slog.Warn("client preview storage configuration is unavailable")
+		return closed
+	}
+	pool, err := newPortalStore(startup, cfg)
+	if err != nil {
+		slog.Warn("client preview storage is unavailable")
+		return closed
+	}
+	checkStore := func(check context.Context) error { return checkPortalStore(check, pool, true) }
+	if err := foundation.LinkClientPreview(pool, checkStore); err != nil {
+		pool.Close()
+		slog.Warn("client preview could not be linked")
+		return closed
+	}
+	return pool.Close
 }
 
 // connectPortal opens the bounded runtime pool, then checks its restricted login
@@ -301,6 +377,31 @@ func connectPortal(startup context.Context, c Config) (*pgxpool.Pool, *identity.
 	if err != nil {
 		return nil, nil, ErrConfig
 	}
+	pool, err := connectPortalStore(startup, cfg, c.preview)
+	if err != nil {
+		return nil, nil, ErrConfig
+	}
+	broker, err := identity.NewBroker(startup, c.issuer, c.client)
+	if err != nil {
+		pool.Close()
+		return nil, nil, ErrConfig
+	}
+	return pool, broker, nil
+}
+
+func connectPortalStore(startup context.Context, cfg *pgxpool.Config, preview bool) (*pgxpool.Pool, error) {
+	pool, err := newPortalStore(startup, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPortalStore(startup, pool, preview); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return pool, nil
+}
+
+func newPortalStore(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	cfg.MaxConns = 4
 	cfg.MinConns = 0
 	cfg.MaxConnLifetime = time.Hour
@@ -310,29 +411,31 @@ func connectPortal(startup context.Context, c Config) (*pgxpool.Pool, *identity.
 	cfg.ConnConfig.RuntimeParams["search_path"] = "public"
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "5000"
 	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "1000"
-	pool, err := pgxpool.NewWithConfig(startup, cfg)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, nil, ErrConfig
+		return nil, ErrConfig
 	}
-	fail := func() (*pgxpool.Pool, *identity.Broker, error) { pool.Close(); return nil, nil, ErrConfig }
+	return pool, nil
+}
+
+func checkPortalStore(ctx context.Context, pool *pgxpool.Pool, preview bool) error {
 	// Assess the actual configured login, not a restricted role adopted by a
 	// broader credential. Both identities must agree before checking its grants.
 	var loginMatches bool
-	if err := pool.QueryRow(startup, "SELECT current_user::text = $1 AND session_user::text = $1", cfg.ConnConfig.User).Scan(&loginMatches); err != nil || !loginMatches {
-		return fail()
+	if err := pool.QueryRow(ctx, "SELECT current_user::text = $1 AND session_user::text = $1", pool.Config().ConnConfig.User).Scan(&loginMatches); err != nil || !loginMatches {
+		return ErrConfig
 	}
-	if err := identity.CheckRuntimeRole(startup, pool); err != nil {
-		return fail()
+	if err := identity.CheckRuntimeRole(ctx, pool); err != nil {
+		return ErrConfig
 	}
 	// Serve only once this release's migration job has migrated the store.
-	if err := identity.CheckSchemaCurrent(startup, pool); err != nil {
-		return fail()
+	if err := identity.CheckSchemaCurrent(ctx, pool); err != nil {
+		return ErrConfig
 	}
-	broker, err := identity.NewBroker(startup, c.issuer, c.client)
-	if err != nil {
-		return fail()
+	if err := identity.CheckPreviewReceiptRole(ctx, pool, preview); err != nil {
+		return ErrConfig
 	}
-	return pool, broker, nil
+	return nil
 }
 
 // FitsPortalHost reports whether the configured portal matches the runtime's host
@@ -345,6 +448,12 @@ func (c Config) FitsPortalHost(host string) bool {
 	}
 	callback, err := url.Parse(c.callback)
 	if err != nil {
+		return false
+	}
+	if c.preview {
+		return host == previewPortalHost && callback.Host == previewPortalHost && callback.Path == "/callback"
+	}
+	if isPreviewHost(host) || isPreviewHost(callback.Hostname()) {
 		return false
 	}
 	if host == "" {

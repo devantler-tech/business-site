@@ -73,7 +73,7 @@ func (s *Foundation) confirmVATRate(ctx context.Context, cfg *CardBilling) error
 // cardBillingReady is the false-default gate for card orders, their Checkout
 // links and the Stripe webhook. It has no environment mapping.
 func (s *Foundation) cardBillingReady(ctx context.Context) bool {
-	if s.cards.Load() == nil || !s.acceptanceReady(ctx) {
+	if s.cardBilling() == nil || !s.acceptanceReady(ctx) {
 		return false
 	}
 	enabled, err := s.flags.BooleanValue(ctx, "portal-card-billing", false, openfeature.NewEvaluationContext("", nil))
@@ -193,7 +193,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		return err
 	}
 	name := invoiceLine(scope)
-	cfg := s.cards.Load()
+	cfg := s.cardBilling()
 	for _, purpose := range cardPurposes(o.OneTimeMinor, o.MonthlyMinor) {
 		latest, attempt, err := s.latestCheckout(ctx, o.ID, purpose)
 		if err != nil {
@@ -244,7 +244,7 @@ func (b *browser) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid event", http.StatusBadRequest)
 		return
 	}
-	cards := s.cards.Load()
+	cards := s.cardBilling()
 	if stripe.VerifySignature(payload, r.Header.Get("Stripe-Signature"), cards.WebhookSecret, cards.Now()) != nil {
 		http.Error(w, "Invalid signature", http.StatusBadRequest)
 		return
@@ -472,7 +472,7 @@ func (s *Foundation) removeEndedAddons(ctx context.Context, tx pgx.Tx, subscript
 	}
 	for _, a := range addons {
 		if a.Monthly() && a.LastMonth != nil && a.Removed == nil {
-			cfg := s.cards.Load()
+			cfg := s.cardBilling()
 			if cfg == nil || cfg.Stripe.RemoveSubscriptionAddon(ctx, subscription, a.ID) != nil {
 				return errors.New("card billing: an ended add-on was not removed from the new subscription")
 			}

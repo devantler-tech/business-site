@@ -2,9 +2,11 @@ package identity
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -68,18 +70,218 @@ func rewindMembershipHistoryFixture(t *testing.T, pool *pgxpool.Pool) {
 
 // Rewinds touch only the disposable migrator's synthetic schema, never deployed
 // runtime grants or a production rollback. Remove new dependent tables before v13.
-// rewindOriginalConfirmationFixture removes only the disposable v30 producer
-// metadata. It never rewrites the frozen mail, sender receipt or older ledger.
+func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindHostingPeriodsFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_leases,portal_work_lease_slot;
+ DROP FUNCTION portal_assign_work_lease_fence(),portal_validate_work_lease_selection(),portal_guard_work_lease_release(),portal_require_active_work_lease(),portal_validate_work_lease_window();
+ DROP TABLE portal_customer_account_closures;
+ DROP FUNCTION portal_guard_customer_account_closure();
+ DROP FUNCTION portal_lock_work_queue_revision(bigint);
+ DROP FUNCTION portal_record_work_queue_revision() CASCADE;
+ DROP TABLE portal_work_queue_revision;
+ DROP TABLE portal_appointment_calendar_removals,portal_appointment_calendar_attempts,portal_appointment_calendar_observations,portal_appointment_calendar_intents;
+ DROP FUNCTION portal_guard_appointment_calendar_intent();
+ DROP TRIGGER portal_paid_appointment_consumer ON portal_service_consumers;
+ DROP FUNCTION portal_guard_paid_appointment_consumer();
+ ALTER TABLE portal_orders DROP COLUMN appointment_reservation_id,DROP COLUMN appointment_revision;
+ ALTER TABLE portal_mail_outbox
+  DROP CONSTRAINT portal_mail_outbox_producer_format_check,
+  DROP CONSTRAINT portal_mail_complete_producer,
+  ADD CONSTRAINT portal_mail_outbox_producer_format_check CHECK(producer_format IN (1,2)),
+  ADD CONSTRAINT portal_mail_complete_producer CHECK(
+    num_nonnulls(producer_format,acceptance_id,proposal_version,proposal_sha256,terms_sha256,body_sha256)=0 OR
+    (num_nonnulls(producer_format,acceptance_id,proposal_version,proposal_sha256,terms_sha256,body_sha256)=6
+      AND producer_format IN (1,2) AND kind='order-confirmation'));
+ DROP TABLE portal_appointment_introduction_cancellations,portal_appointment_introductions,portal_appointment_revisions,portal_appointment_reservations;
+ DROP FUNCTION portal_guard_appointment_introduction_cancellation(),portal_guard_appointment_introduction(),portal_guard_appointment_revision();
+ DELETE FROM portal_schema_version WHERE version IN (34,35,36,37,38,39,40,41,42,43,44,45,46,47)`); err != nil {
+		t.Fatal("historical fixture could not reconstruct the pre-reservation schema", err)
+	}
+	for _, guard := range []string{"visibility", "order", "confirmation"} {
+		restoreFixtureFunction(t, pool, serviceContractsSchema, "public.portal_guard_service_"+guard)
+	}
+}
+
+// rewindRequestCancellationsFixture removes only the disposable v60 columns.
+func rewindRequestCancellationsFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `DROP FUNCTION portal_work_item_open(text,text,text,text);
+ ALTER FUNCTION portal_work_item_unfinished(text,text,text,text) RENAME TO portal_work_item_open;
+ DELETE FROM portal_request_closures WHERE operator_subject IS NULL;
+ ALTER TABLE portal_request_closures DROP CONSTRAINT portal_request_closure_actor,DROP COLUMN client_issuer,DROP COLUMN client_subject,DROP COLUMN agreed_notice,
+  ALTER COLUMN operator_issuer SET NOT NULL,ALTER COLUMN operator_subject SET NOT NULL;
+ DELETE FROM portal_schema_version WHERE version=60`); err != nil {
+		t.Fatal("historical fixture could not remove the request cancellations", err)
+	}
+}
+
+// rewindWorkQueueCallsFixture removes only the disposable v59 calls and their column.
+func rewindWorkQueueCallsFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindRequestCancellationsFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+workQueueCalls+`,public.portal_work_repository(text,text),public.portal_work_latest_event(text,text,text),
+  public.portal_work_turn_end(text,text,timestamptz),public.portal_work_window_end(text,text,text,text,text,timestamptz,timestamptz),public.portal_lock_work_slot(text,text,text,text);
+ ALTER TABLE portal_work_leases DROP COLUMN repository;
+ DELETE FROM portal_schema_version WHERE version=59`); err != nil {
+		t.Fatal("historical fixture could not remove the queue calls", err)
+	}
+}
+
+// rewindWorkLeaseClassesFixture removes only the disposable v58 storage and gives
+// the lease guards their earlier definitions back.
+func rewindWorkLeaseClassesFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindWorkQueueCallsFixture(t, pool)
+	// One transaction: a failed restore must not leave the rewound schema behind with
+	// the v58 release guard still installed.
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `DROP TABLE portal_work_events,portal_work_targets;
+ DROP FUNCTION portal_work_item_open(text,text,text,text);
+ DELETE FROM portal_work_leases WHERE class<>'project';
+ ALTER TABLE portal_work_leases DROP CONSTRAINT portal_work_lease_request,DROP COLUMN class,DROP COLUMN turn,
+  DROP COLUMN authorization_id,DROP COLUMN order_id,DROP COLUMN addon_id,DROP COLUMN charge_period,
+  ALTER COLUMN approval_id SET NOT NULL,ALTER COLUMN approval_generation SET NOT NULL;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_order_ends;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_workspace_settings;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_hosting_period_revisions;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_hosting_period_heads;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_maintenance_authorizations;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_maintenance_revocations;
+ DELETE FROM portal_schema_version WHERE version=58`); err != nil {
+		t.Fatal("historical fixture could not reconstruct the single-class lease schema", err)
+	}
+	restoreFixtureFunction(t, tx, workLeasesSchema, "public.portal_assign_work_lease_fence")
+	restoreFixtureFunction(t, tx, workLeaseSelectionSchema, "public.portal_validate_work_lease_selection")
+	restoreFixtureFunction(t, tx, workLeaseApprovalWindowSchema, "public.portal_validate_work_lease_window")
+	restoreFixtureFunction(t, tx, workLeaseReleaseSchema, "public.portal_guard_work_lease_release")
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type fixtureExecer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// restoreFixtureFunction replaces one function with its definition in an earlier
+// embedded migration.
+func restoreFixtureFunction(t *testing.T, db fixtureExecer, source, name string) {
+	t.Helper()
+	_, remainder, found := strings.Cut(source, "CREATE FUNCTION "+name)
+	definition, _, terminated := strings.Cut(remainder, "\n$$;")
+	if !found || !terminated {
+		t.Fatalf("missing function %s", name)
+	}
+	if _, err := db.Exec(t.Context(), "CREATE OR REPLACE FUNCTION "+name+definition+"\n$$;"); err != nil {
+		t.Fatalf("restore function %s: %v", name, err)
+	}
+}
+
+func rewindHostingPeriodsFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindWorkLeaseClassesFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+maintenanceCalls+","+strings.Join(maintenanceFunctions, ",")+`;
+ DROP TABLE portal_maintenance_revocations,portal_maintenance_authorizations;
+ DROP FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz),public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz),portal_operator_hosting_coverage(text,text,text,text,uuid);
+ DROP INDEX portal_one_operator_membership,portal_pending_invitation_subject;
+ ALTER TABLE portal_memberships DROP CONSTRAINT portal_memberships_pkey,ADD PRIMARY KEY(issuer,subject);
+ DROP TABLE portal_workspace_invitation_deliveries,portal_workspace_invitation_notices,portal_customer_deletions;
+ DROP FUNCTION portal_purge_closed_workspace(text,timestamptz,text,text,text),portal_workspace_purge_state(text);
+ DROP TABLE portal_hosting_period_heads,portal_hosting_period_revisions,portal_hosting_entitlements;
+ DROP FUNCTION portal_guard_hosting_period_operator();
+ DELETE FROM portal_schema_version WHERE version IN (48,49,50,51,52,53,54,55,56,57)`); err != nil {
+		t.Fatal("historical fixture could not remove hosting period storage", err)
+	}
+}
+
+func TestAppointmentMigrationRefusesChangedServiceGuard(t *testing.T) {
+	fixtureDB(t)
+	migrator := migrationDB(t)
+	rewindAppointmentReservationsFixture(t, migrator)
+	ctx := t.Context()
+	var original string
+	if err := migrator.QueryRow(ctx, `SELECT pg_get_functiondef('public.portal_guard_service_order()'::regprocedure)`).Scan(&original); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := migrator.Exec(context.Background(), original); err != nil {
+			t.Error("restore the fixture guard", err)
+			return
+		}
+		if err := Migrate(context.Background(), migrator); err != nil {
+			t.Error("restore the fixture migration", err)
+		}
+	})
+	if _, err := migrator.Exec(ctx, `CREATE OR REPLACE FUNCTION public.portal_guard_service_order()
+ RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp
+ AS $$ BEGIN RAISE EXCEPTION 'fixture service guard drift'; END; $$`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, migrator); err == nil || !strings.Contains(err.Error(), "unexpected source service guard") {
+		t.Fatalf("appointment migration did not refuse unexpected guard source: %v", err)
+	}
+	var tablesPresent bool
+	var version int
+	if err := migrator.QueryRow(ctx, `SELECT to_regclass('public.portal_appointment_reservations') IS NOT NULL,
+ (SELECT max(version) FROM public.portal_schema_version)`).Scan(&tablesPresent, &version); err != nil ||
+		tablesPresent || version != 33 {
+		t.Fatalf("refused migration did not roll back: tables=%t version=%d err=%v", tablesPresent, version, err)
+	}
+}
+
+// rewindServiceContractsFixture removes v33 and later migrations while retaining
+// the published v32 state.
+func rewindServiceContractsFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindAppointmentReservationsFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `DROP TABLE portal_service_consumers,portal_service_fulfillments;
+ DROP TRIGGER portal_service_confirmation ON portal_mail_outbox;
+ DROP TRIGGER portal_service_order ON portal_orders;
+ DROP TRIGGER portal_service_acceptance ON portal_proposal_acceptances;
+ DROP TRIGGER portal_service_visibility ON portal_proposal_visibility;
+ DROP FUNCTION portal_guard_service_confirmation(),portal_guard_service_order(),
+   portal_guard_service_acceptance(),portal_guard_service_visibility();
+ ALTER TABLE portal_orders DROP CONSTRAINT portal_order_service_binding,DROP COLUMN service_content_format;
+ ALTER TABLE portal_proposal_acceptances DROP CONSTRAINT portal_acceptance_service_binding,DROP COLUMN client_incarnation;
+ ALTER TABLE portal_proposal_visibility DROP COLUMN operator_client,DROP COLUMN operator_incarnation,DROP COLUMN content_hash;
+ ALTER TABLE portal_proposals DROP COLUMN content_format,DROP COLUMN service_kind,DROP COLUMN duration_minutes,
+   DROP COLUMN appointment_terms_en,DROP COLUMN appointment_terms_da,DROP COLUMN appointment_terms_sha256,DROP COLUMN content_sha256;
+ DROP FUNCTION portal_service_quote_hash(text,text,text,text,text,bigint,bigint,text,integer,text,text,text),
+   portal_service_terms_hash(text,text),portal_service_json_text(text);
+ ALTER TABLE portal_mail_outbox
+   DROP CONSTRAINT portal_mail_outbox_producer_format_check,
+   DROP CONSTRAINT portal_mail_complete_producer,
+   ADD CONSTRAINT portal_mail_outbox_producer_format_check CHECK(producer_format=1),
+   ADD CONSTRAINT portal_mail_complete_producer CHECK(
+     num_nonnulls(producer_format,acceptance_id,proposal_version,proposal_sha256,terms_sha256,body_sha256)=0 OR
+     (num_nonnulls(producer_format,acceptance_id,proposal_version,proposal_sha256,terms_sha256,body_sha256)=6 AND
+       producer_format=1 AND kind='order-confirmation'));
+ DELETE FROM portal_schema_version WHERE version=33`); err != nil {
+		t.Fatal("historical fixture could not reconstruct the workspace schema", err)
+	}
+}
+
+// rewindOriginalConfirmationFixture removes later migrations and the v30 producer
+// metadata while preserving the frozen mail, sender receipt and older ledger.
 func rewindOriginalConfirmationFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_mail_outbox
+	rewindServiceContractsFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `DROP TABLE portal_workspace_settings;
+ DELETE FROM portal_schema_version WHERE version=32;
+ DROP TABLE portal_preview_receipts;
+ ALTER TABLE portal_mail_outbox
  DROP CONSTRAINT portal_mail_original_order, DROP CONSTRAINT portal_mail_original_acceptance,
  DROP CONSTRAINT portal_mail_complete_producer, DROP CONSTRAINT portal_mail_body_digest,
  DROP COLUMN producer_format, DROP COLUMN acceptance_id, DROP COLUMN proposal_version,
  DROP COLUMN proposal_sha256, DROP COLUMN terms_sha256, DROP COLUMN body_sha256;
  ALTER TABLE portal_orders DROP CONSTRAINT portal_order_confirmation_binding;
  ALTER TABLE portal_proposal_acceptances DROP CONSTRAINT portal_acceptance_confirmation_binding;
- DELETE FROM portal_schema_version WHERE version=30`); err != nil {
+ DELETE FROM portal_schema_version WHERE version IN (30,31)`); err != nil {
 		t.Fatal("historical fixture could not reconstruct pre-confirmation-proof schema", err)
 	}
 }

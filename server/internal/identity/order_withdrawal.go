@@ -179,7 +179,7 @@ func (s *Foundation) endWithdrawnSubscription(ctx context.Context, order string)
 	if err != nil {
 		return errTriageStorage
 	}
-	api, now := s.cards.Load().Stripe, time.Now()
+	api, now := s.cardBilling().Stripe, time.Now()
 	var confirmed time.Time
 	switch {
 	case scheduled != nil && (!scheduled.After(now) || !scheduled.After(from)):

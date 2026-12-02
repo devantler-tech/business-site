@@ -175,11 +175,28 @@ GRANT SELECT,INSERT ON portal_orders,portal_numina_contacts TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE ON portal_order_charges,portal_card_checkouts TO portal_runtime;
 GRANT SELECT,INSERT ON portal_stripe_events TO portal_runtime;
 GRANT SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals TO portal_runtime;
-GRANT SELECT,INSERT ON portal_operator_audit TO portal_runtime;
+GRANT SELECT,INSERT ON portal_operator_audit,portal_customer_deletions TO portal_runtime;
+GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO portal_runtime;
+GRANT SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries TO portal_runtime;
+GRANT UPDATE(last_attempt_at) ON portal_workspace_invitation_notices TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspaces TO portal_runtime;
-GRANT SELECT ON portal_schema_version TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE(display_name,closed_at) ON portal_workspace_settings TO portal_runtime;
+GRANT SELECT,INSERT ON portal_service_fulfillments,portal_service_consumers TO portal_runtime;
+GRANT SELECT,INSERT ON portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_appointment_calendar_observations,portal_customer_account_closures,portal_appointment_calendar_attempts,portal_appointment_calendar_removals TO portal_runtime;
+GRANT SELECT ON portal_schema_version,portal_work_queue_revision TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer),public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text),public.portal_revoke_maintenance(text,text,text,uuid,text),public.portal_client_hosting_periods(text,text,text,uuid,integer),public.portal_client_maintenance_authorizations(text,text,text,uuid,integer) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) TO portal_runtime;
+REVOKE ALL ON portal_preview_receipts FROM portal_runtime;
+DELETE FROM portal_preview_receipts;
 DELETE FROM portal_operator_audit;
-DELETE FROM portal_workspaces;
+DELETE FROM portal_customer_deletions;
+DELETE FROM portal_service_consumers;
+DELETE FROM portal_service_fulfillments;
 DELETE FROM portal_work_current;
 DELETE FROM portal_work_revocations;
 DELETE FROM portal_work_approvals;
@@ -205,9 +222,18 @@ DELETE FROM portal_card_checkouts;
 DELETE FROM portal_order_charges;
 DELETE FROM portal_orders;
 DELETE FROM portal_numina_contacts;
+DELETE FROM portal_maintenance_revocations;
+DELETE FROM portal_maintenance_authorizations;
+DELETE FROM portal_hosting_period_heads;
+DELETE FROM portal_hosting_period_revisions;
+DELETE FROM portal_hosting_entitlements;
 DELETE FROM portal_proposal_reviews;
 DELETE FROM portal_proposal_acceptances;
 DELETE FROM portal_proposal_visibility;
+DELETE FROM portal_appointment_introduction_cancellations;
+DELETE FROM portal_appointment_introductions;
+DELETE FROM portal_appointment_reservations;
+DELETE FROM portal_workspaces;
 DELETE FROM portal_proposals;
 DELETE FROM portal_requests;
 DELETE FROM portal_memberships;
@@ -422,10 +448,10 @@ func TestRejectedAttemptsAndInvitationBindings(t *testing.T) {
 				if err := svc.Revoke(f.ctx, f.issuer, sub); err != nil {
 					t.Fatal(err)
 				}
-				if err := svc.Invite(f.ctx, Invitation{f.issuer, sub, "client-a", "client", expires}); !errors.Is(err, ErrDenied) {
+				if err := svc.Invite(f.ctx, Invitation{f.issuer, sub, "client-b", "client", expires}); !errors.Is(err, ErrDenied) {
 					t.Fatalf("a revoked member was re-invited: %v", err)
 				}
-				leftoverInvitation(t, pool, f, sub, "client-a")
+				leftoverInvitation(t, pool, f, sub, "client-b")
 			} else if err := svc.Invite(f.ctx, Invitation{f.issuer, sub, "client-a", "client", expires}); err != nil {
 				t.Fatal(err)
 			}
@@ -482,18 +508,16 @@ func leftoverInvitation(t *testing.T, pool *pgxpool.Pool, f brokerFixture, subje
 	}
 }
 
-// Inviting an existing member is refused. A current member signs straight in,
-// even with a leftover pending invitation, and gains nothing from it: the
-// invitation stays unused and its client is not added.
-func TestExistingMemberIgnoresAnotherInvitation(t *testing.T) {
+// A current member can receive another invitation and keeps their current
+// workspace at sign-in. Another membership requires accepting that invitation.
+func TestExistingMemberKeepsWorkspaceUntilAcceptingAnotherInvitation(t *testing.T) {
 	f := fixtureBroker(t)
 	pool := fixtureDB(t)
 	svc := enabled(t, pool, f)
 	_ = enroll(t, svc, f, "member", "client-b", "client")
-	if err := svc.Invite(f.ctx, Invitation{f.issuer, "member", "client-a", "client", time.Now().Add(time.Hour)}); !errors.Is(err, ErrDenied) {
-		t.Fatalf("an existing member was invited again: %v", err)
+	if err := svc.Invite(f.ctx, Invitation{f.issuer, "member", "client-a", "client", time.Now().Add(time.Hour)}); err != nil {
+		t.Fatalf("an existing member could not be invited to another workspace: %v", err)
 	}
-	leftoverInvitation(t, pool, f, "member", "client-a")
 	a, err := svc.Begin(f.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -514,8 +538,8 @@ func TestExistingMemberIgnoresAnotherInvitation(t *testing.T) {
 	}
 }
 
-// One identity gets one pending invitation; sign-in never chooses between two.
-func TestOnePendingInvitationPerIdentity(t *testing.T) {
+// Keep one pending invitation per workspace and avoid choosing between them.
+func TestOnePendingInvitationPerWorkspace(t *testing.T) {
 	f := fixtureBroker(t)
 	pool := fixtureDB(t)
 	svc := enabled(t, pool, f)
@@ -523,8 +547,11 @@ func TestOnePendingInvitationPerIdentity(t *testing.T) {
 	if err := svc.Invite(f.ctx, Invitation{f.issuer, "twice", "client-a", "client", expires}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Invite(f.ctx, Invitation{f.issuer, "twice", "client-b", "client", expires}); !errors.Is(err, ErrDenied) {
-		t.Fatalf("a second pending invitation was created: %v", err)
+	if err := svc.Invite(f.ctx, Invitation{f.issuer, "twice", "client-b", "client", expires}); err != nil {
+		t.Fatalf("the second workspace was excluded: %v", err)
+	}
+	if err := svc.Invite(f.ctx, Invitation{f.issuer, "twice", "client-a", "client", expires}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a duplicate invitation was created: %v", err)
 	}
 	// Concurrent invitations of one identity serialize: exactly one is created.
 	var created atomic.Int32
@@ -544,7 +571,6 @@ func TestOnePendingInvitationPerIdentity(t *testing.T) {
 		t.Fatalf("concurrent invitations: created=%d stored=%d, want 1 and 1", created.Load(), concurrent)
 	}
 	// A second pending invitation that exists anyway is refused, not chosen.
-	leftoverInvitation(t, pool, f, "twice", "client-b")
 	if _, err := signIn(t, svc, f, "twice", nil); !errors.Is(err, ErrDenied) {
 		t.Fatalf("sign-in chose between two pending invitations: %v", err)
 	}
@@ -561,6 +587,32 @@ func TestOnePendingInvitationPerIdentity(t *testing.T) {
 	}
 	if err := svc.Invite(f.ctx, Invitation{f.issuer, "expired-once", "client-a", "client", expires}); err != nil {
 		t.Fatalf("an expired invitation blocked a new one: %v", err)
+	}
+}
+
+func TestCustomerMembershipAndOperatorInvitationAreExclusive(t *testing.T) {
+	f := fixtureBroker(t)
+	pool := fixtureDB(t)
+	svc := enabled(t, pool, f)
+	expires := time.Now().Add(time.Hour)
+	_ = enroll(t, svc, f, "member", "client-a", "client")
+	if err := svc.Invite(f.ctx, Invitation{f.issuer, "member", "operator-a", "operator", expires}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("customer membership allowed an operator invitation: %v", err)
+	}
+	if err := svc.Invite(f.ctx, Invitation{f.issuer, "pending", "operator-a", "operator", expires}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Invite(f.ctx, Invitation{f.issuer, "pending", "client-a", "client", expires}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("pending operator invitation allowed a customer invitation: %v", err)
+	}
+	// Refuse a role change at redemption too, even if an old row already exists.
+	if _, err := pool.Exec(f.ctx, `INSERT INTO portal_invitations(token_digest,issuer,subject,client_id,role,expires_at)
+ VALUES($1,$2,'member','operator-a','operator',$3)`, digest(secret()), f.issuer, expires); err != nil {
+		t.Fatal(err)
+	}
+	p := Principal{issuer: f.issuer, subject: "member", expires: expires}
+	if err := svc.redeem(f.ctx, p, "", nil); !errors.Is(err, ErrDenied) {
+		t.Fatalf("customer membership allowed operator redemption: %v", err)
 	}
 }
 

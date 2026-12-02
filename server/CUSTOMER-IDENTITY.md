@@ -313,7 +313,12 @@ The rows hold IDs, never request bodies or customer details, and the retention p
 them after the retention period. The operator page links to the newest 100 entries at
 `/operator/audit`. The API lists pending invitations, workspaces and members, reads the log
 and serves its OpenAPI file. `/operator/customers` provides native English/Danish forms
-for creating a workspace, revoking a pending invitation and changing a customer's access.
+for creating and renaming a workspace, revoking a pending invitation and changing a customer's access.
+An operator can remove one member's portal membership or close a full workspace.
+Closing a workspace removes all customer memberships and revokes pending invitations
+in one transaction. A workspace with active recurring billing stays available for
+account management. Renaming preserves the workspace ID and its records. The
+retention purge handles historical records. These actions require a human operator.
 The same authenticated API actions serve browser forms and JSON clients. Workspaces can
 be empty; member lists also include deactivated members. Operator memberships are managed
 only through server configuration and cannot be changed by these customer actions.
@@ -362,9 +367,10 @@ and carry no browser nonce. Browser sign-in separately refuses machine subjects.
 
 An empty grant list permits only `invitations.list`, `workspaces.list`,
 `workspaces.members.list`, `audit.list` and `openapi.read`. The closed write catalogue is
-`invitations.create`, `invitations.revoke`, `workspaces.create`, `members.deactivate` and
-`members.reactivate`. Each needs its own grant; `invitations.create` explicitly permits the
-customer-facing account-setup email. A grant does not create an unimplemented route.
+`invitations.create`, `invitations.revoke` and `workspaces.create`. Each needs its own grant.
+`invitations.create` permits the customer-facing account-setup email. Existing configurations can
+still contain the retired `members.deactivate` grant, which returns a validation error.
+`members.reactivate` supports recovery of previously revoked memberships during the transition.
 There is no wildcard, operator role, payment, refund or deletion grant. Unknown actions and
 money/deletion grants are refused at startup and at dispatch, even if policy is malformed.
 
@@ -399,6 +405,13 @@ scoped production service account still require their own live verification.
 
 Invitations need the web pod's portal settings with the production identity
 profile and an enabled flag (see [the settings file](../deploy/README.md#portal-settings-and-invitations)).
+
+Open the customer's workspace in the operator portal and send the invitation there.
+ZITADEL sends account setup to new users. For an existing user, the portal queues
+an email with the shared sign-in link as it saves the invitation. The workspace
+shows whether the email is pending, retrying or accepted by the mail service.
+
+For manual provisioning:
 
 1. In the ZITADEL console at `https://accounts.devantler.tech`, create the
    customer as a human user with their email address, unverified, and let
@@ -502,3 +515,28 @@ These short observations are not peak/load measurements, unique physical memory,
 container sizing, deployment capacity or a head-to-head comparison with Keycloak.
 Real database TLS, restricted production identities, delivery/recovery, deployed
 client/operator isolation and customer activation remain #302/#305 acceptance.
+
+## Customer account removal guard
+
+The packaged runtime accepts `--customer-grant-guard-projection` with an optional
+`--listen` option. This mode serves only the signed request callback at `/check`
+and the process health check at `/healthz`. The confined, separate JSON projection
+supplies `issuer`, `customerOrganization`, `instance`, `signingKey` and `readerToken`.
+The reader has instance-wide read access and no mutation grant. Use a private
+listener reachable from the identity provider and restart it to rotate the projection.
+
+Use synchronous request actions with interruption on error. The callback refuses
+assignments to human accounts owned by the customer organization. It allows unrelated
+human and machine accounts after verifying the exact recipient. When creating an account
+in the customer organization, leave the ID unset so the provider assigns a fresh one.
+Deployment must verify
+the complete request-action coverage, including blocked bulk import and closed public
+organization registration. The health check identifies a running guard. Account deletion
+also requires the separately verified provider operation and independent restore journal.
+
+Run the packaged `--verify-customer-grant-guard-projection` command after registering the
+guard. The projection includes a `registration` object with the expected `targetId` and
+`endpoint`. The command checks the signing key, synchronous stop-on-error behavior and the
+complete set of exact request executions through the read-only credential. It opens no
+listener and prints a receipt only after verification. The live callback and restore tests
+remain part of deployment acceptance.
