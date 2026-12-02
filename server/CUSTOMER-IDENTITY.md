@@ -571,6 +571,8 @@ revalidates the same account and preserves any earlier confirmation date.
 The protected restore job calls `--replay-customer-removals-projection` with
 its run binding and separate projections for the restored portal database,
 the restored provider guard and writer, and the independent journal reader.
+The `providerCAProjection` supplies the trust authority used only for the
+restored provider's private HTTPS endpoint.
 Before replay and at every recovery checkpoint, the command verifies the
 same restored databases, private service routes, and network isolation.
 It requires the independent journal scope supplied by the recovery controller.

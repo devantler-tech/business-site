@@ -49,7 +49,7 @@ func linkCustomerRemoval(foundation *identity.Foundation, directory customerDire
 	if c == (customerRemovalConfig{}) {
 		return nil
 	}
-	remover, err := readCustomerRemovalWriter(directory, c)
+	remover, err := readCustomerRemovalWriter(directory, c, nil)
 	if err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ func linkCustomerRemoval(foundation *identity.Foundation, directory customerDire
 	return nil
 }
 
-func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemovalConfig) (*zitadel.AccountRemover, error) {
+func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemovalConfig, client *http.Client) (*zitadel.AccountRemover, error) {
 	var inputs struct {
 		ControlID string `json:"controlId"`
 		Token     string `json:"token"`
@@ -68,13 +68,16 @@ func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemo
 	if !readRemovalProjection(c.writer, &inputs) || !validRemovalCredential(inputs.Token) {
 		return nil, ErrConfig
 	}
+	if client == nil {
+		client = customerProviderHTTPClient(nil)
+	}
 	writer, err := zitadel.New(directory.url, directory.org, func() (string, error) {
 		return inputs.Token, nil
-	}, &http.Client{Transport: &http.Transport{ForceAttemptHTTP2: true}})
+	}, client)
 	if err != nil {
 		return nil, ErrConfig
 	}
-	guard, registration, err := readCustomerGrantGuard(c.guard)
+	guard, registration, err := readCustomerGrantGuard(c.guard, client)
 	if err != nil {
 		return nil, ErrConfig
 	}

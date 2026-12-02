@@ -1,10 +1,44 @@
 package runtimeapp
 
 import (
+	"encoding/pem"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 )
+
+func TestCustomerRestoreProviderRequiresItsProjectedTLSAuthority(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	bad := projectedIdentityFixture(t, []byte("not a certificate"), 0400)
+	if _, err := projectedCustomerRestoreProvider(bad); !errors.Is(err, ErrConfig) {
+		t.Fatal("a missing restore trust authority did not stop setup")
+	}
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	bound := projectedIdentityFixture(t, cert, 0400)
+	client, err := projectedCustomerRestoreProvider(bound)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal("the private provider certificate was refused")
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("private provider answered %d", res.StatusCode)
+	}
+}
 
 func TestCustomerRestoreDatabaseRequiresHeldNamespaceAndVerifiedTLS(t *testing.T) {
 	const namespace = "portal-recovery-1234"

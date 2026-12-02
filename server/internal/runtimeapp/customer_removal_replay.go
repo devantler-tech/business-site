@@ -27,6 +27,7 @@ type customerRemovalReplayProjection struct {
 	Organization  string                 `json:"organization"`
 	Operators     []string               `json:"operators"`
 	DatabaseFile  string                 `json:"databaseProjection"`
+	ProviderCA    string                 `json:"providerCAProjection"`
 	GuardFile     string                 `json:"guardProjection"`
 	WriterFile    string                 `json:"writerProjection"`
 	JournalFile   string                 `json:"journalProjection"`
@@ -41,7 +42,7 @@ func ReplayRestoredCustomerRemovals(ctx context.Context, filename string) (strin
 		return "", ErrConfig
 	}
 	paths := map[string]bool{filename: true}
-	for _, path := range []string{input.DatabaseFile, input.GuardFile, input.WriterFile, input.JournalFile} {
+	for _, path := range []string{input.DatabaseFile, input.ProviderCA, input.GuardFile, input.WriterFile, input.JournalFile} {
 		if !filepath.IsAbs(path) || filepath.Clean(path) != path || paths[path] || strings.HasPrefix(path, restoreControlProjection+"/") {
 			return "", ErrConfig
 		}
@@ -54,6 +55,11 @@ func ReplayRestoredCustomerRemovals(ctx context.Context, filename string) (strin
 		return "", ErrConfig
 	}
 	held := func() bool { return hold.active(ctx) }
+	client, err := projectedCustomerRestoreProvider(input.ProviderCA)
+	if err != nil {
+		return "", err
+	}
+	defer client.CloseIdleConnections()
 	connection, err := migrationProjectedConnection(input.DatabaseFile)
 	ns := input.Hold.namespace()
 	if err != nil || !validCustomerRestoreDatabase(connection, ns) {
@@ -71,7 +77,7 @@ func ReplayRestoredCustomerRemovals(ctx context.Context, filename string) (strin
 	directory := customerDirectoryConfig{
 		url: "https://accounts-restore." + ns + ".svc.cluster.local", org: input.Organization,
 	}
-	provider, err := readCustomerRemovalWriter(directory, customerRemovalConfig{guard: input.GuardFile, writer: input.WriterFile})
+	provider, err := readCustomerRemovalWriter(directory, customerRemovalConfig{guard: input.GuardFile, writer: input.WriterFile}, client)
 	if err != nil {
 		return "", ErrConfig
 	}
@@ -90,6 +96,17 @@ func ReplayRestoredCustomerRemovals(ctx context.Context, filename string) (strin
 	}
 	digest := sha256.Sum256(append(proof, input.JournalSHA256...))
 	return hex.EncodeToString(digest[:]), nil
+}
+
+// Trust the restore authority only for the private provider. The journal and
+// Kubernetes readers keep their own transport trust.
+func projectedCustomerRestoreProvider(filename string) (*http.Client, error) {
+	ca, err := projectionBytes(filename)
+	roots := x509.NewCertPool()
+	if err != nil || !roots.AppendCertsFromPEM(ca) {
+		return nil, ErrConfig
+	}
+	return customerProviderHTTPClient(roots), nil
 }
 
 func validCustomerRestoreDatabase(connection, namespace string) bool {

@@ -3,6 +3,8 @@ package runtimeapp
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,7 +24,14 @@ type grantGuardRegistration struct {
 	Endpoint string `json:"endpoint"`
 }
 
-func readCustomerGrantGuard(filename string) (*zitadel.GrantGuard, grantGuardRegistration, error) {
+func customerProviderHTTPClient(roots *x509.CertPool) *http.Client {
+	return &http.Client{Transport: &http.Transport{
+		ForceAttemptHTTP2: true,
+		TLSClientConfig:   &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+	}}
+}
+
+func readCustomerGrantGuard(filename string, client *http.Client) (*zitadel.GrantGuard, grantGuardRegistration, error) {
 	if !filepath.IsAbs(filename) || os.Geteuid() <= 0 || os.Getegid() <= 0 {
 		return nil, grantGuardRegistration{}, ErrCustomerGrantGuard
 	}
@@ -44,9 +53,12 @@ func readCustomerGrantGuard(filename string) (*zitadel.GrantGuard, grantGuardReg
 		config.ReaderToken == "" || strings.ContainsAny(config.ReaderToken, " \t\r\n\x00") {
 		return nil, grantGuardRegistration{}, ErrCustomerGrantGuard
 	}
+	if client == nil {
+		client = customerProviderHTTPClient(nil)
+	}
 	reader, err := zitadel.New(config.Issuer, config.CustomerOrganization, func() (string, error) {
 		return config.ReaderToken, nil
-	}, &http.Client{Transport: &http.Transport{ForceAttemptHTTP2: true}})
+	}, client)
 	if err != nil {
 		return nil, grantGuardRegistration{}, ErrCustomerGrantGuard
 	}
@@ -59,7 +71,7 @@ func readCustomerGrantGuard(filename string) (*zitadel.GrantGuard, grantGuardReg
 
 // VerifyCustomerGrantGuard reads the configured provider state and serves no requests.
 func VerifyCustomerGrantGuard(ctx context.Context, filename string) error {
-	guard, registration, err := readCustomerGrantGuard(filename)
+	guard, registration, err := readCustomerGrantGuard(filename, nil)
 	if err != nil || guard.VerifyRegistration(ctx, registration.TargetID, registration.Endpoint) != nil {
 		return ErrCustomerGrantGuard
 	}
@@ -69,7 +81,7 @@ func VerifyCustomerGrantGuard(ctx context.Context, filename string) error {
 // CustomerGrantGuard loads only the dedicated guard projection and serves no
 // site, portal, database, or operator endpoints.
 func CustomerGrantGuard(filename string) (http.Handler, error) {
-	guard, _, err := readCustomerGrantGuard(filename)
+	guard, _, err := readCustomerGrantGuard(filename, nil)
 	if err != nil {
 		return nil, err
 	}
