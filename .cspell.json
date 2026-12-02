@@ -1164,7 +1164,7 @@
     },
     {
       "filename": "server/DEPENDENCIES.md",
-      "words": ["ical", "rrule", "teambition"]
+      "words": ["configsources", "eventstream", "ical", "rrule", "teambition"]
     }
   ]
 }
