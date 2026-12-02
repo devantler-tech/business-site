@@ -118,6 +118,9 @@ flux pull artifact "oci://$artifact@$manifests_digest" --output "$work/manifests
 readonly manifest_members=(
   kustomization.yaml
   base/kustomization.yaml base/webapp.yaml
+  bookkeeper/base/kustomization.yaml bookkeeper/base/cronjob.yaml bookkeeper/base/network-policy.yaml
+  bookkeeper/credentials/kustomization.yaml bookkeeper/credentials/credentials.yaml
+  bookkeeper/dev/kustomization.yaml bookkeeper/dev/credentials/kustomization.yaml
   prod/kustomization.yaml prod/http-route-public.yaml prod/http-route-portal.yaml
   prod/network-policy.yaml prod/disruption-budget.yaml prod/secret-store.yaml
   prod/external-secret-disclosure.yaml prod/external-secret-numina.yaml prod/external-secret-stripe.yaml
@@ -136,11 +139,12 @@ entries="$(find "$work/manifests" -mindepth 1 -print)" || fail 'manifest invento
 while IFS= read -r entry; do
   member=${entry#"$work/manifests/"}
   case "$member" in
-    base | prod | dev | practice | practice-job)
+    base | prod | dev | practice | practice-job | bookkeeper | bookkeeper/base | bookkeeper/credentials | \
+      bookkeeper/dev | bookkeeper/dev/credentials)
       [[ -d "$entry" && ! -L "$entry" ]] || fail 'manifest overlay directory'
       continue
       ;;
-    README.md) ;;
+    README.md | bookkeeper/README.md) ;;
     *) is_manifest_member "$member" || fail 'unexpected manifest member' ;;
   esac
   [[ -f "$entry" && ! -L "$entry" && "$(wc -c <"$entry")" -le 1048576 ]] || fail 'manifest member bounds'
@@ -156,9 +160,11 @@ for member in "${manifest_members[@]}"; do
   yq -o=json -I=0 '.' "$work/manifests/$member" | jq -S -s '.' >"$work/actual.json" || fail 'published manifest parse'
   cmp -s "$work/expected.json" "$work/actual.json" || fail 'published deployment differs from source'
 done
-if [[ -f "$work/manifests/README.md" ]]; then
-  cmp -s deploy/README.md "$work/manifests/README.md" || fail 'published documentation differs from source'
-fi
+for member in README.md bookkeeper/README.md; do
+  if [[ -f "$work/manifests/$member" ]]; then
+    cmp -s "deploy/$member" "$work/manifests/$member" || fail 'published documentation differs from source'
+  fi
+done
 check_current_runs
 jq -n --arg source "$SOURCE_SHA" --arg version "$VERSION" --arg image "$image@$IMAGE_DIGEST" --arg manifests "$artifact@$manifests_digest" \
   --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg publisher_attempt "$PUBLISHER_RUN_ATTEMPT" \

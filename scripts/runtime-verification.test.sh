@@ -106,6 +106,9 @@ if [[ "${MISSING_MIGRATION:-false}" == true ]]; then rm "$5/prod/job-portal-migr
 if [[ "${ALTER_MIGRATION:-false}" == true ]]; then yq -i '.spec.template.spec.containers[0].args[1]="--migration-database-file"' "$5/prod/job-portal-migration.yaml"; fi
 if [[ "${MISSING_RETENTION:-false}" == true ]]; then rm "$5/prod/cronjob-portal-retention.yaml"; fi
 if [[ "${ALTER_RETENTION:-false}" == true ]]; then yq -i '.spec.schedule="* * * * *"' "$5/prod/cronjob-portal-retention.yaml"; fi
+if [[ "${MISSING_BOOKKEEPER:-false}" == true ]]; then rm "$5/bookkeeper/base/cronjob.yaml"; fi
+if [[ "${ALTER_BOOKKEEPER:-false}" == true ]]; then yq -i '.spec.suspend=false' "$5/bookkeeper/base/cronjob.yaml"; fi
+if [[ "${EXTRA_BOOKKEEPER_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/bookkeeper/credentials/extra.yaml"; fi
 FIXTURE
 chmod +x "$scratch/bin/gh" "$scratch/bin/cosign" "$scratch/bin/flux"
 # Restore independent signed-subject fixtures and clear receipts/read counters between controls.
@@ -175,7 +178,8 @@ for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 AL
   ALTER_PREVIEW_MIGRATION=true MISSING_PRACTICE=true ALTER_PRACTICE=true EXTRA_PRACTICE_MEMBER=true \
   MISSING_STORE=true MISSING_DISCLOSURE=true ALTER_STORE=true ALTER_DISCLOSURE=true \
   MISSING_STRIPE=true ALTER_NUMINA=true MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true \
-  ALTER_RETENTION=true VERSION=01.2.3 RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= \
+  ALTER_RETENTION=true MISSING_BOOKKEEPER=true ALTER_BOOKKEEPER=true EXTRA_BOOKKEEPER_MEMBER=true \
+  VERSION=01.2.3 RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= \
   WITHDRAW_AFTER_VERIFY=true MOVE_AFTER_VERIFY=true; do
   reset_fixture
   if verify "$context"; then fail 'failed signature/pull, stale attempt or substituted manifests were accepted'; fi
