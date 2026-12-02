@@ -559,3 +559,11 @@ process. Web startup opens no journal objects and creates no registration. An
 account removal must authenticate the existing registration and retain its intent
 record before calling the provider's removal operation. Restart the portal to
 rotate a projected removal credential.
+
+The protected restore procedure holds both restored services offline before replay
+and keeps them offline until recovery succeeds. Replay authenticates the
+registered journal and every removal record before applying confirmed entries
+to the original accounts. A missing, empty, changed or unresolved inventory
+holds recovery for investigation. The portal commits each account's access
+changes only after its provider confirms removal. Repeating the operation
+revalidates the same account and preserves any earlier confirmation date.

@@ -406,11 +406,15 @@ func (b *browser) reactivateCustomerMember(ctx context.Context, r *http.Request)
 // customerIdentityTransaction serializes invitation and membership transitions
 // for the same broker identity, and releases a transaction whose lock fails.
 func (b *browser) customerIdentityTransaction(ctx context.Context, subject string) (pgx.Tx, error) {
-	tx, err := b.foundation.pool.Begin(ctx)
+	return b.foundation.beginCustomerIdentityTransaction(ctx, subject)
+}
+
+func (s *Foundation) beginCustomerIdentityTransaction(ctx context.Context, subject string) (pgx.Tx, error) {
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err = lockIdentity(ctx, tx, b.foundation.broker.issuer, subject); err != nil {
+	if err = lockIdentity(ctx, tx, s.broker.issuer, subject); err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, err
 	}
