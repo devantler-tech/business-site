@@ -1,3 +1,8 @@
+// cspell:words afklarer afprøve behøver bygger Funen gjort hjælper hjemmesider hvem hvilket
+// cspell:words lettere linjer momsbehandling mulighed omtrentligt opgavens opnå også privatkunder
+// cspell:words projekter resultatet samarbejder SDaaS specifikation teknisk tekniske tilbyder
+// cspell:words tjeneste understøtte valg virksomheder vurdering vælge webapps ønskede
+
 // Confirmed public invitation only (#149), not server-side order authorization.
 // Outside-EU obligations and portal enforcement remain open under #147 and #146.
 export const customerScope = {
@@ -16,9 +21,9 @@ export const customerScope = {
 // Permanent invitation after verified source-owned publication (#149).
 export const customerScopeCopy = {
   en: {
-    title: 'Websites & useful software | Devantler Tech',
-    description: 'Websites, web apps and services for private customers and businesses in Denmark and the EU. Agreed prices and step-by-step development from Devantler Tech.',
-    intro: 'Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services for private customers and businesses across Denmark and the EU—and I’m the person you’ll talk to about your project.',
+    title: 'Software development as a service | Devantler Tech',
+    description: 'Software development for private customers and businesses in Denmark and the EU. Websites, web apps and integrations with optional hosting.',
+    intro: 'I offer Software Development as a Service (SDaaS) from Funen, Denmark. I build websites, web apps and integrations for private customers and businesses across the EU, with optional hosting.',
     contactText: 'Send me a few lines about your project and what you’d like to make easier. A rough budget and timing help, but you don’t need to arrive with a technical specification.',
     footer: 'Websites and software for private customers and businesses in Denmark and the EU.',
     websiteDescription: 'Present what you do with a clear, professional website.',
@@ -26,9 +31,9 @@ export const customerScopeCopy = {
     principle: 'You get a chance to try the result and a practical handover. The technical choices serve what you need to get done.',
   },
   da: {
-    title: 'Hjemmesider og nyttig software | Devantler Tech',
-    description: 'Hjemmesider, webapps og services til privatkunder og virksomheder i Danmark og EU. Aftalte priser og udvikling i etaper hos Devantler Tech.',
-    intro: 'Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services til privatkunder og virksomheder i Danmark og resten af EU—og det er mig, du taler med om dit projekt.',
+    title: 'Softwareudvikling som en tjeneste | Devantler Tech',
+    description: 'Softwareudvikling til privatkunder og virksomheder i Danmark og EU. Hjemmesider, webapps og integrationer med mulighed for hosting.',
+    intro: 'Jeg tilbyder softwareudvikling som en tjeneste (SDaaS) fra Fyn. Jeg bygger hjemmesider, webapps og integrationer til privatkunder og virksomheder i Danmark og resten af EU. Du kan også vælge hosting.',
     contactText: 'Send mig et par linjer om dit projekt og det, du gerne vil gøre lettere. Et omtrentligt budget og en tidsplan hjælper, men du behøver ikke en teknisk specifikation.',
     footer: 'Hjemmesider og software til privatkunder og virksomheder i Danmark og EU.',
     websiteDescription: 'Præsenter det, du laver, med en klar og professionel hjemmeside.',
