@@ -8,16 +8,12 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
 )
 
-// CustomerDeletionTarget identifies a provider account, including its
-// creation time so an old intent cannot target a newly assigned identity.
-type CustomerDeletionTarget struct {
-	UserID       string
-	Organization string
-	CreatedAt    time.Time
-}
+// CustomerDeletionTarget identifies the original provider account.
+type CustomerDeletionTarget = customeridentity.DeletionTarget
 
 // CustomerAccountDeletionJournal preserves both stages across restoration of
 // the portal and sign-in databases. Each write is durable and idempotent for
