@@ -108,9 +108,7 @@ func (b *browser) stageCustomerAccountDeletion(ctx context.Context, issuer, subj
 	if err != nil {
 		return err
 	}
-	if target.UserID != id || target.Organization == "" || len(target.Organization) > 200 ||
-		strings.ContainsFunc(target.Organization, unicode.IsSpace) || strings.ContainsFunc(target.Organization, unicode.IsControl) ||
-		target.CreatedAt.IsZero() || target.CreatedAt.After(time.Now()) || !b.operatorMutationAllowed(ctx, tx) {
+	if !validCustomerDeletionTarget(target, id) || !b.operatorMutationAllowed(ctx, tx) {
 		return ErrDenied
 	}
 	if err := stageCustomerAccountAccessRemoval(ctx, tx, issuer, subject, target); err != nil {
@@ -122,11 +120,21 @@ func (b *browser) stageCustomerAccountDeletion(ctx context.Context, issuer, subj
 	return tx.Commit(ctx)
 }
 
+func validCustomerDeletionTarget(target CustomerDeletionTarget, id string) bool {
+	return id != "" && target.UserID == id && target.Organization != "" && len(target.Organization) <= 200 &&
+		!strings.ContainsFunc(target.Organization, unicode.IsSpace) && !strings.ContainsFunc(target.Organization, unicode.IsControl) &&
+		!target.CreatedAt.IsZero() && !target.CreatedAt.After(time.Now())
+}
+
 func stageCustomerAccountAccessRemoval(ctx context.Context, tx pgx.Tx, issuer, subject string, target CustomerDeletionTarget) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO portal_customer_deletions(issuer,subject,provider_organization,provider_created_at) VALUES ($1,$2,$3,$4)`,
 		issuer, subject, target.Organization, target.CreatedAt.UTC().Format(time.RFC3339Nano)); err != nil {
 		return err
 	}
+	return revokeCustomerAccountAccess(ctx, tx, issuer, subject)
+}
+
+func revokeCustomerAccountAccess(ctx context.Context, tx pgx.Tx, issuer, subject string) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='client'`, issuer, subject); err != nil {
 		return err
 	}
@@ -175,9 +183,14 @@ func (b *browser) confirmCustomerAccountDeletion(ctx context.Context, issuer, su
 	if err := b.foundation.customerDeletionJournal.RecordDeletionConfirmation(ctx, issuer, target); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE portal_customer_deletions SET confirmed_at=clock_timestamp()
- WHERE issuer=$1 AND subject=$2 AND confirmed_at IS NULL`, issuer, subject); err != nil {
+	if err := recordCustomerRemovalConfirmation(ctx, tx, issuer, subject); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func recordCustomerRemovalConfirmation(ctx context.Context, tx pgx.Tx, issuer, subject string) error {
+	_, err := tx.Exec(ctx, `UPDATE portal_customer_deletions SET confirmed_at=clock_timestamp()
+ WHERE issuer=$1 AND subject=$2 AND confirmed_at IS NULL`, issuer, subject)
+	return err
 }

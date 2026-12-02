@@ -25,6 +25,36 @@ type recoveryPair struct {
 	intent, confirmed bool
 }
 
+// ReplayConfirmed applies the original confirmed removals to held restored
+// services. A partial, empty, conflicting or unresolved inventory holds replay.
+func (j *Journal) ReplayConfirmed(ctx context.Context, issuer, organization string,
+	replay func(context.Context, string, identity.CustomerDeletionTarget) error) error {
+	if j == nil || issuer == "" || !nativeID.MatchString(organization) || replay == nil {
+		return ErrUnconfirmed
+	}
+	entries, err := j.RecoveryInventory(ctx)
+	if err != nil || len(entries) == 0 {
+		return ErrUnconfirmed
+	}
+	seen := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		if entry.State != Confirmed || entry.Issuer != issuer || entry.Target.Organization != organization || seen[entry.Target.UserID] {
+			return ErrUnconfirmed
+		}
+		seen[entry.Target.UserID] = true
+	}
+	for _, entry := range entries {
+		if ctx.Err() != nil || replay(ctx, entry.Issuer, entry.Target) != nil {
+			return ErrUnconfirmed
+		}
+	}
+	after, err := j.RecoveryInventory(ctx)
+	if err != nil || ctx.Err() != nil || !slices.Equal(entries, after) {
+		return ErrUnconfirmed
+	}
+	return nil
+}
+
 // RecoveryInventory reads every scoped page and authenticates each record.
 // The restore process holds account mutations and sign-in throughout recovery.
 func (j *Journal) RecoveryInventory(ctx context.Context) ([]RecoveryEntry, error) {
