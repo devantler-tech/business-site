@@ -13,9 +13,10 @@ function keys(value, allowed) {
 export function validateTenantPackage(input) {
   assert.ok(typeof input === "string" && Buffer.byteLength(input) <= 262144, "input size");
   const docs = yaml.loadAll(input);
-  assert.equal(docs.length, 12, "resource count");
-  const app = docs.find((d) => d?.kind === "WebApp");
-  const network = docs.find((d) => d?.kind === "CiliumNetworkPolicy");
+  assert.equal(docs.length, 14, "resource count");
+  const named = (kind, name) => docs.find((d) => d?.kind === kind && d?.metadata?.name === name);
+  const app = named("WebApp", "business-site");
+  const network = named("CiliumNetworkPolicy", "business-site");
   const budget = docs.find((d) => d?.kind === "PodDisruptionBudget");
   const store = docs.find((d) => d?.kind === "SecretStore");
   const secrets = docs.filter((d) => d?.kind === "ExternalSecret");
@@ -178,10 +179,10 @@ export function validateTenantPackage(input) {
     migrationJob("business-site-portal-migration", "business-site-portal-db-migration", "portal_web"),
     migrationJob("business-site-practice-migration", "business-site-practice-migration", "portal_preview_web"),
   ]);
-  // The one retention CronJob runs this release's image once a day with only
+  // The retention CronJob runs this release's image once a day with only
   // the purge and the migration Job's Secret, label and pod hardening.
   const [job] = jobs;
-  assert.deepEqual(docs.find((d) => d?.kind === "CronJob"), {
+  assert.deepEqual(named("CronJob", "business-site-portal-retention"), {
     apiVersion: "batch/v1",
     kind: "CronJob",
     metadata: { name: "business-site-portal-retention", namespace: "business-site" },
@@ -219,6 +220,78 @@ export function validateTenantPackage(input) {
       toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }],
       toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
     }],
+  });
+  // Bookkeeper is an independently released service. Its collector may be
+  // present in the package while the private inputs and schedule stay dormant.
+  assert.deepEqual(named("CronJob", "bookkeeper"), {
+    apiVersion: "batch/v1",
+    kind: "CronJob",
+    metadata: { name: "bookkeeper", namespace: "business-site" },
+    spec: {
+      schedule: "15 6 * * *",
+      timeZone: "Europe/Copenhagen",
+      suspend: true,
+      concurrencyPolicy: "Forbid",
+      startingDeadlineSeconds: 3600,
+      successfulJobsHistoryLimit: 3,
+      failedJobsHistoryLimit: 3,
+      jobTemplate: {
+        spec: {
+          backoffLimit: 0,
+          activeDeadlineSeconds: 1800,
+          template: {
+            metadata: { labels: { "app.kubernetes.io/name": "bookkeeper" } },
+            spec: {
+              restartPolicy: "Never",
+              automountServiceAccountToken: false,
+              enableServiceLinks: false,
+              securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: { type: "RuntimeDefault" } },
+              containers: [{
+                name: "bookkeeper",
+                securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
+                image: "ghcr.io/devantler-tech/bookkeeper@sha256:90904b258bed9c66b56d5c32b78d1b85f10c2bc2690a0210cc77f305059c6711",
+                args: [
+                  "collect-vouchers",
+                  "--mail-url=https://stalwart.platform.devantler.tech",
+                  "--mail-user=$(BOOKKEEPER_MAIL_USER)",
+                  "--mail-password-file=/run/secrets/bookkeeper/mail-password",
+                  "--numina-url=https://api.numina.app",
+                  "--numina-token-file=/run/secrets/bookkeeper/numina-api-key",
+                  "--folder=",
+                  "--limit=100",
+                  "--since=$(BOOKKEEPER_SINCE)",
+                ],
+                env: [["BOOKKEEPER_MAIL_USER", "mail-user"], ["BOOKKEEPER_SINCE", "since"]].map(([name, key]) => ({
+                  name, valueFrom: { secretKeyRef: { name: "bookkeeper", key } },
+                })),
+                resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "200m", memory: "128Mi" } },
+                volumeMounts: [{ name: "credentials", mountPath: "/run/secrets/bookkeeper", readOnly: true }],
+              }],
+              volumes: [{
+                name: "credentials",
+                secret: {
+                  secretName: "bookkeeper",
+                  defaultMode: 0o400,
+                  items: ["mail-password", "numina-api-key"].map((key) => ({ key, path: key })),
+                },
+              }],
+            },
+          },
+        },
+      },
+    },
+  });
+  assert.deepEqual(named("CiliumNetworkPolicy", "bookkeeper"), {
+    apiVersion: "cilium.io/v2",
+    kind: "CiliumNetworkPolicy",
+    metadata: { name: "bookkeeper", namespace: "business-site" },
+    spec: {
+      endpointSelector: { matchLabels: { "app.kubernetes.io/name": "bookkeeper" } },
+      egress: [{
+        toFQDNs: [{ matchName: "stalwart.platform.devantler.tech" }, { matchName: "api.numina.app" }],
+        toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
+      }],
+    },
   });
   return spec;
 }

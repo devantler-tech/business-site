@@ -68,7 +68,7 @@ test("the image accepts both migration jobs and the retention job arguments", ()
   const docs = yaml.loadAll(rendered);
   const migrations = docs.filter((d) => d?.kind === "Job")
     .map((job) => [job.spec.template.spec.containers[0].args, "portal schema migration failed\n"]);
-  const cron = docs.find((d) => d?.kind === "CronJob").spec.jobTemplate.spec.template.spec.containers[0].args;
+  const cron = docs.find((d) => d?.kind === "CronJob" && d.metadata.name === "business-site-portal-retention").spec.jobTemplate.spec.template.spec.containers[0].args;
   for (const [args, failure] of [...migrations, [cron, "portal retention purge failed\n"]]) {
     const result = spawnSync("docker", ["run", "--rm", "--network=none", ...restrictions, image, ...args], { encoding: "utf8", timeout: 30000 });
     assert.ifError(result.error);

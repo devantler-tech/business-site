@@ -65,7 +65,7 @@ test("generated workload inventory is complete and ownership controls are explic
   const result = admissionFixtures(source, tenantFixtureLabels, objects);
   assert.equal(result.status, 0, result.stderr);
   const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
-  assert.equal(fixtures.length, 78);
+  assert.equal(fixtures.length, 86);
   assert.equal(new Set(fixtures.map(({ label }) => label)).size, fixtures.length);
   const generated = fixtures.filter(({ label }) => label.startsWith("generated-"));
   assert.equal(generated.length, 26);
@@ -115,16 +115,16 @@ test("admission uses each rendered workload and an isolated refusal control", ()
   assert.equal(result.status, 0, result.stderr);
   const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line))
     .filter((fixture) => /^(WebApp|Job|CronJob)-/.test(fixture.label));
-  assert.equal(fixtures.length, 16);
-  assert.equal(new Set(fixtures.map((f) => f.label)).size, 16);
+  assert.equal(fixtures.length, 20);
+  assert.equal(new Set(fixtures.map((f) => f.label)).size, 20);
   const denyJob = (object) => { object.spec.template.spec.containers[0].securityContext.privileged = true; };
   for (const [kind, name, policy, deny] of [
     ["WebApp", "business-site", "restrict-tenant-webapps", (object) => { object.spec.name = "fictional-other-tenant"; }],
     ["Job", "business-site-portal-migration", "validate-pod-security", denyJob],
     ["Job", "business-site-practice-migration", "validate-pod-security", denyJob],
-    ["CronJob", "business-site-portal-retention", "validate-pod-security", (object) => {
+    ...["business-site-portal-retention", "bookkeeper"].map((name) => ["CronJob", name, "validate-pod-security", (object) => {
       object.spec.jobTemplate.spec.template.spec.containers[0].securityContext.privileged = true;
-    }],
+    }]),
   ]) {
     const object = documents.find((doc) => doc?.kind === kind && doc.metadata.name === name);
     const negative = structuredClone(object);
@@ -155,7 +155,7 @@ test("direct tenant resources carry their rendered objects and actual namespace 
   assert.equal(result.status, 0, result.stderr);
   const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line))
     .filter(({ label }) => !label.startsWith("generated-"));
-  assert.equal(fixtures.length, 52);
+  assert.equal(fixtures.length, 60);
   assert.equal(new Set(fixtures.map((fixture) => fixture.label)).size, fixtures.length);
   const namespace = { apiVersion: "v1", kind: "Namespace", metadata: {
     name: "business-site", labels: tenantFixtureLabels,
@@ -166,7 +166,7 @@ test("direct tenant resources carry their rendered objects and actual namespace 
     ["ExternalSecret", "restrict-tenant-secret-stores", 3, (object) => object.spec.secretStoreRef.kind],
     ["SecretStore", "restrict-tenant-secret-stores", 1, (object) =>
       object.spec.provider.vault.auth.kubernetes.serviceAccountRef.namespace],
-    ["CiliumNetworkPolicy", "restrict-tenant-network-policies", 1, (object) => object.spec.ingress],
+    ["CiliumNetworkPolicy", "restrict-tenant-network-policies", 2, (object) => object.spec.ingress],
   ]) {
     const targets = documents.filter((doc) => doc?.kind === kind);
     assert.equal(targets.length, count);
@@ -264,6 +264,41 @@ test("the hosted preview keeps its application and schema migration private", ()
   assert.deepEqual(practice, [job], "the practice overlay contains only the same migration Job");
 });
 
+test("Bookkeeper keeps environment-specific credentials outside the suspended packages", () => {
+  for (const [environment, namespace, schedule, workload, credentials] of [
+    ["prod", "business-site", "15 6 * * *", "deploy", "deploy/bookkeeper/credentials"],
+    ["dev", "business-site-dev", "30 6 * * *", "deploy/bookkeeper/dev", "deploy/bookkeeper/dev/credentials"],
+  ]) {
+    const resources = yaml.loadAll(render(path.join(root, workload)));
+    const cron = resources.find((d) => d.kind === "CronJob" && d.metadata.name === "bookkeeper");
+    assert.equal(cron.metadata.namespace, namespace);
+    assert.equal(cron.spec.schedule, schedule);
+    assert.equal(cron.spec.suspend, true);
+    assert.ok(!resources.some((d) => ["SecretStore", "Secret", "ExternalSecret"].includes(d.kind) &&
+      d.metadata.name === "bookkeeper"), "the suspended package does not require credentials");
+
+    const inputs = yaml.loadAll(render(path.join(root, credentials)));
+    assert.deepEqual(inputs.map((d) => d.kind).sort(), ["ExternalSecret", "SecretStore", "ServiceAccount"]);
+    assert.ok(inputs.every((d) => d.metadata.namespace === namespace));
+    const store = inputs.find((d) => d.kind === "SecretStore");
+    assert.deepEqual(store.spec.provider.vault.auth.kubernetes, {
+      mountPath: "kubernetes",
+      role: "bookkeeper-" + environment,
+      serviceAccountRef: { name: "bookkeeper-secret-reader" },
+    });
+    const sa = inputs.find((d) => d.kind === "ServiceAccount");
+    assert.equal(sa.metadata.name, "bookkeeper-secret-reader");
+    assert.equal(sa.automountServiceAccountToken, false);
+    const secret = inputs.find((d) => d.kind === "ExternalSecret");
+    assert.deepEqual(secret.spec.secretStoreRef, { name: "bookkeeper", kind: "SecretStore" });
+    assert.deepEqual(secret.spec.target, { name: "bookkeeper", creationPolicy: "Owner" });
+    assert.deepEqual(secret.spec.data, ["mail-user", "mail-password", "numina-api-key", "since"].map((key) => ({
+      secretKey: key,
+      remoteRef: { key: "apps/bookkeeper/" + environment, property: key },
+    })));
+  }
+});
+
 test("the signed tenant package migrates practice with its own isolated inputs", () => {
   const documents = yaml.loadAll(render());
   const app = documents.find((document) => document.kind === "WebApp");
@@ -288,7 +323,7 @@ test("the signed tenant package migrates practice with its own isolated inputs",
 });
 
 test("the rendered network policy allows only the two billing APIs on HTTPS", () => {
-  const network = yaml.loadAll(render()).find((d) => d?.kind === "CiliumNetworkPolicy");
+  const network = yaml.loadAll(render()).find((d) => d?.kind === "CiliumNetworkPolicy" && d.metadata.name === "business-site");
   // One named-destination rule keeps egress default deny for every other peer.
   assert.deepEqual(network.spec.egress, [{
     toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }],
@@ -518,6 +553,13 @@ for (const [name, mutate] of [
   ["a practice migration mounting the ordinary portal credentials", (d) => { d[11].spec.template.spec.volumes[0].secret.secretName = "business-site-portal-db-migration"; }],
   ["a practice migration with a service-account token", (d) => { d[11].spec.template.spec.automountServiceAccountToken = true; }],
   ["a retention container that does not itself refuse root", (d) => { delete d[10].spec.jobTemplate.spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
+  ["an enabled Bookkeeper schedule", (d) => { d[12].spec.suspend = false; }],
+  ["Bookkeeper using the shared web credentials", (d) => {
+    d[12].spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName = "business-site-runtime";
+  }],
+  ["Bookkeeper egress to a different mail host", (d) => {
+    d[13].spec.egress[0].toFQDNs[0].matchName = "fixture.example.invalid";
+  }],
   ["a missing retention CronJob", (d) => { d.splice(10, 1); }],
   ["a retention CronJob on another image", (d) => { d[10].spec.jobTemplate.spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
   ["a retention CronJob that migrates", (d) => { d[10].spec.jobTemplate.spec.template.spec.containers[0].args = structuredClone(d[9].spec.template.spec.containers[0].args); }],
@@ -534,8 +576,9 @@ for (const [name, mutate] of [
   test(`the actual rendered package rejects ${name}`, () => {
     const rendered = yaml.loadAll(render());
     // Each target is selected by kind, independent of Kustomize's sort order.
-    const docs = ["WebApp", "CiliumNetworkPolicy", "PodDisruptionBudget", "SecretStore"].map((kind) => rendered.find((d) => d.kind === kind));
     const named = (kind, name) => rendered.find((d) => d.kind === kind && d.metadata.name === name);
+    const docs = ["WebApp", "CiliumNetworkPolicy", "PodDisruptionBudget"].map((kind) => named(kind, "business-site"));
+    docs.push(named("SecretStore", "openbao"));
     // Index 4 is the disclosure synchronization, selected by name.
     docs.push(named("ExternalSecret", "business-site-disclosure"));
     // The two routes follow at indexes 5 (portal) and 6 (public), selected by name.
@@ -544,7 +587,8 @@ for (const [name, mutate] of [
     for (const name of ["business-site-numina", "business-site-stripe"]) docs.push(named("ExternalSecret", name));
     // The migration Jobs are at indexes 9 and 11 and the retention CronJob is at 10.
     docs.push(named("Job", "business-site-portal-migration"), named("CronJob", "business-site-portal-retention"),
-      named("Job", "business-site-practice-migration"));
+      named("Job", "business-site-practice-migration"), named("CronJob", "bookkeeper"),
+      named("CiliumNetworkPolicy", "bookkeeper"));
     assert.equal(check(docs.map((d) => yaml.dump(d)).join("---\n")).status, 0,
       "each refusal must start from a complete accepted package");
     mutate(docs);
@@ -565,7 +609,7 @@ test("every package pod passes the cluster's pod-security admission rule", () =>
     ...docs.filter((d) => d?.kind === "Job").map((d) => d.spec.template.spec),
     ...docs.filter((d) => d?.kind === "CronJob").map((d) => d.spec.jobTemplate.spec.template.spec),
   ];
-  assert.equal(pods.length, 3, "both migration Jobs and the retention CronJob");
+  assert.equal(pods.length, 4, "both migration Jobs and CronJobs");
   for (const pod of pods) {
     assert.ok(["RuntimeDefault", "Localhost"].includes(pod.securityContext?.seccompProfile?.type));
     for (const c of [...(pod.initContainers ?? []), ...pod.containers]) {
@@ -593,8 +637,10 @@ test("both migrations and retention run the image the publisher pins in the WebA
     const practice = yaml.loadAll(render(path.join(fixture, "practice")));
     assert.deepEqual(practice.map((resource) => resource.kind), ["Job"]);
     assert.equal(practice[0].spec.template.spec.containers[0].image, pinned);
-    const cron = rendered.find((d) => d?.kind === "CronJob");
-    assert.equal(cron.spec.jobTemplate.spec.template.spec.containers[0].image, pinned);
+    const cronJobs = new Map(rendered.filter((d) => d?.kind === "CronJob").map((d) =>
+      [d.metadata.name, d.spec.jobTemplate.spec.template.spec.containers[0].image]));
+    assert.equal(cronJobs.get("business-site-portal-retention"), pinned);
+    assert.match(cronJobs.get("bookkeeper"), /^ghcr\.io\/devantler-tech\/bookkeeper@sha256:[a-f0-9]{64}$/);
     const cronSource = yaml.load(readFileSync(path.join(root, "deploy/prod/cronjob-portal-retention.yaml"), "utf8"));
     assert.equal(cronSource.spec.jobTemplate.spec.template.spec.containers[0].image, undefined, "the source CronJob names no image of its own");
     const source = yaml.load(readFileSync(path.join(root, "deploy/prod/job-portal-migration.yaml"), "utf8"));
