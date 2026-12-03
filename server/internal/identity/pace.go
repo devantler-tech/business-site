@@ -53,6 +53,61 @@ func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string) 
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[paceProjectOption])
 }
 
+// paceTriagePayment checks the original operator session after the final flag
+// evaluation before allowing the request detail to show payment evidence.
+func (b *browser) paceTriagePayment(r *http.Request, request projectRequest) (string, error) {
+	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
+	defer cancel()
+	if !ok {
+		return "", ErrDenied
+	}
+	s, p := b.foundation, snapshot.original.principal
+	payment := ""
+	if s.paceWorkEnabled(ctx) {
+		confirmed, err := s.confirmedPacePayment(ctx, p, request)
+		if err != nil {
+			return "", err
+		}
+		payment = "unconfirmed"
+		if confirmed {
+			payment = "confirmed"
+		}
+	}
+	if !s.triageReady(ctx) {
+		return "", ErrDenied
+	}
+	operator, role, err := s.membership(ctx, p)
+	if err != nil && !errors.Is(err, ErrDenied) {
+		return "", errTriageStorage
+	}
+	if role != "operator" || !b.durableSnapshotAllowed(ctx, snapshot, operator, "operator", s.pool) {
+		return "", ErrDenied
+	}
+	return payment, nil
+}
+
+// confirmedPacePayment reads billing evidence for triage. The work queue
+// will apply its own admission checks to the same scoped funding function.
+func (s *Foundation) confirmedPacePayment(ctx context.Context, p Principal, request projectRequest) (bool, error) {
+	var confirmed bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+ SELECT 1 FROM public.portal_pace_funding(q.id,q.client_id,clock_timestamp()))
+ FROM portal_requests q WHERE q.id=$1 AND q.project_order_id=$2
+ AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$3 AND m.subject=$4
+ AND m.role='operator' AND NOT m.revoked AND ($5='' OR m.incarnation::text=$5))`,
+		request.ID, request.ProjectOrder, p.issuer, p.subject, p.membershipIncarnation).Scan(&confirmed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrDenied
+	}
+	if err != nil {
+		return false, errTriageStorage
+	}
+	if !s.paceWorkEnabled(ctx) {
+		return false, ErrDenied
+	}
+	return confirmed, nil
+}
+
 // billsMonthly is the condition that order o of client $1 still bills monthly: it has a
 // monthly price, no withdrawal, and no end before this month.
 const billsMonthly = `o.client_id=$1 AND o.monthly_minor>0

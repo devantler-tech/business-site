@@ -155,7 +155,8 @@ func TestPaceRequestReceiptAndTriageUseTheExistingProject(t *testing.T) {
 	triageSignIn(t, b, "pace-triage-operator", "operator-workspace", "operator")
 	operatorRequest := "/portal/operator" + strings.TrimPrefix(receipt.Path, "/portal")
 	status, body, _ := b.request(http.MethodGet, operatorRequest+"?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "Fictional proposal request") || strings.Contains(body, "Draft proposals") {
+	if status != http.StatusOK || !strings.Contains(body, "Fictional proposal request") ||
+		!strings.Contains(body, "Pace payment unconfirmed") || strings.Contains(body, "Draft proposals") {
 		t.Fatal("operator triage did not distinguish the feature from a new quote")
 	}
 	draft := proposalForm(t, b)

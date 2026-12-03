@@ -106,9 +106,10 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 // rewindPaceProjectRequestsFixture reconstructs the disposable v60 schema.
 func rewindPaceProjectRequestsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_requests DROP COLUMN project_order_id;
+	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+paceFundingFunction+`;
+ ALTER TABLE portal_requests DROP COLUMN project_order_id;
  ALTER TABLE portal_orders DROP CONSTRAINT portal_order_project_workspace;
- DELETE FROM portal_schema_version WHERE version=61`); err != nil {
+ DELETE FROM portal_schema_version WHERE version IN (61,62)`); err != nil {
 		t.Fatal("historical fixture could not remove the Pace project link", err)
 	}
 }
