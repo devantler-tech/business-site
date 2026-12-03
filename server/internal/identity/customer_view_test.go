@@ -315,7 +315,7 @@ func (v *customerViews) submit(pattern, id string, change func(url.Values)) {
 // begin and finish do everything a customer can do, as a customer and in the view.
 func (v *customerViews) begin() {
 	v.t.Helper()
-	website, app := v.requests["website"], v.requests["app"]
+	website, app, service := v.requests["website"], v.requests["app"], v.requests["service"]
 	v.open("/?lang=en")
 	v.open("/workspaces?lang=en")
 	// The form that names the workspace is the one difference in what is sent.
@@ -329,9 +329,12 @@ func (v *customerViews) begin() {
 	v.open("/contact?lang=da")
 	v.open("/requests/new?lang=en")
 	v.submit("/requests", "", func(form url.Values) {
-		form.Set("product", "other")
+		form.Set("product", "website")
 		form.Set("title", "Another request")
 		form.Set("brief", "What a customer writes.")
+		form.Set("request_hosting", "include")
+		form.Set("request_pace", "pace-slow")
+		form.Set("request_addon", "contact-form")
 	})
 	v.open("/requests?lang=da")
 
@@ -339,6 +342,9 @@ func (v *customerViews) begin() {
 		v.open("/requests/" + id + "?lang=en")
 		v.accept(id)
 	}
+	v.open("/requests/" + service + "?lang=en")
+	v.submit("/requests/{id}/proposal-review", service, nil)
+	v.submit("/requests/{id}/proposal-decline", service, nil)
 }
 
 // launchEnds takes every launch place in the portal. They are gone in the view, too.

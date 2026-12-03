@@ -18,6 +18,7 @@ type proposalReview struct {
 	Event     int
 	Expires   time.Time
 	Proposal  projectProposal
+	Declined  bool
 }
 
 type proposalAcceptance struct {
@@ -140,6 +141,10 @@ func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (p
 		return proposalReview{}, errProposalConflict
 	}
 	review.Proposal, review.Hash = d, hash
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_declines
+ WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`, id, client, selected).Scan(&review.Declined); err != nil {
+		return proposalReview{}, errTriageStorage
+	}
 	return review, nil
 }
 
@@ -190,7 +195,7 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`, id, client, review.Proposal.Version).Scan(&accepted); err != nil {
 		return proposalReview{}, errTriageStorage
 	}
-	if accepted {
+	if accepted || review.Declined {
 		return proposalReview{}, errProposalConflict
 	}
 	var saved proposalReview
@@ -262,7 +267,7 @@ func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id,
 	if err != nil {
 		return proposalAcceptance{}, err
 	}
-	if !time.Now().Before(saved.Expires) || saved.Hash != review.Hash || saved.Event != review.Event || saved.Proposal.Version != review.Proposal.Version {
+	if !time.Now().Before(saved.Expires) || saved.Hash != review.Hash || saved.Event != review.Event || saved.Proposal.Version != review.Proposal.Version || review.Declined {
 		return proposalAcceptance{}, errProposalConflict
 	}
 	ready, err := s.proposalDeliveryGate(ctx, review.Proposal, s.acceptanceReady)
@@ -341,7 +346,7 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 	if rows.Err() != nil {
 		return nil, false, errTriageStorage
 	}
-	return result, stateErr == nil && !acceptedCurrent, nil
+	return result, stateErr == nil && !acceptedCurrent && !current.Declined, nil
 }
 
 // parseAcceptanceForm admits only native confirmation fields, never scope or prices.
@@ -392,6 +397,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	page := b.requestPage(r, "review", rows[0], nil, "")
 	page.AcceptanceEnabled = true
+	page.CanDecline = true
 	page.Review, page.SharedProposal = &review, &review.Proposal
 	if invoiceOption || cardOption {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption

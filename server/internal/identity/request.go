@@ -29,6 +29,7 @@ type projectRequest struct {
 	ByCustomer                     bool // the customer closed it, so it is cancelled
 	Ordered                        bool
 	Preferences                    requestPreferences
+	DeclinedVersions               []int32
 }
 
 // Cancelled is when the customer cancelled the request, if they did.
@@ -420,6 +421,7 @@ type requestPageData struct {
 	Review            *proposalReview
 	Acceptances       []proposalAcceptance
 	CanAccept         bool
+	CanDecline        bool
 	AcceptanceEnabled bool
 	DeliveryMissing   bool
 	UpdateTermsHold   bool
@@ -518,6 +520,8 @@ func (p requestPageData) ReceiptStage() string {
 		en, da = "Order recorded", "Bestilling registreret"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
 		en, da = "Proposal accepted", "Tilbud accepteret"
+	case p.SharedProposal != nil && slices.Contains(p.Request.DeclinedVersions, int32(p.SharedProposal.Version)):
+		en, da = "Offer declined", "Tilbud afvist"
 	case p.SharedProposal != nil:
 		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
 	}
