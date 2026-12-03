@@ -131,13 +131,13 @@ var paces = []string{"fast", "medium", "slow"}
 // clientPace is the client's pace at now: the first served among the monthly
 // add-ons of their orders that still bill, or empty without one. An ended
 // add-on counts through its last billed month, a UTC month for a card order
-// (addonLastMonth).
+// (billingMonth).
 func clientPace(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, client string, now time.Time) (string, error) {
 	rows, err := q.Query(ctx, `SELECT a.addon_id FROM portal_order_addons a JOIN portal_orders o ON o.id=a.order_id WHERE a.kind='monthly'
  AND NOT EXISTS (SELECT 1 FROM portal_addon_ends x WHERE x.order_id=a.order_id AND x.addon_id=a.addon_id AND x.last_month<CASE WHEN o.collection='card' THEN $2::date ELSE $3::date END)
- AND `+billsMonthly, client, addonLastMonth("card", now), addonLastMonth("invoice", now))
+ AND `+billsMonthly, client, billingMonth("card", now), billingMonth("invoice", now))
 	if err != nil {
 		return "", errTriageStorage
 	}

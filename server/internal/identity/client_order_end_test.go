@@ -27,11 +27,11 @@ func receiptOrderForm(t *testing.T, b *browserFixture, lang string) (string, url
 
 // clientEndForm reads the client's own end form from the receipt, under a
 // button that names the action and the last month.
-func clientEndForm(t *testing.T, b *browserFixture, lang string) url.Values {
+func clientEndForm(t *testing.T, b *browserFixture, lang, lastMonth string) url.Values {
 	t.Helper()
 	body, f := receiptOrderForm(t, b, lang)
 	label := map[string]string{"da": "Opsig månedlig betaling", "en": "End monthly billing"}[lang]
-	if !strings.Contains(body, ">"+label+"</button>") || !strings.Contains(body, " "+currentMonth(time.Now()).Format("2006-01")+",") {
+	if !strings.Contains(body, ">"+label+"</button>") || !strings.Contains(body, " "+lastMonth+",") {
 		t.Fatal("receipt offers the client no end form")
 	}
 	return f
@@ -50,7 +50,7 @@ func clientEnd(t *testing.T, b *browserFixture) (source string, last time.Time, 
 // ordered (Consumer Contracts Act, section 28 a). No monthly invoice follows.
 func TestInvoiceBillingClientEndsMonthlyBilling(t *testing.T) {
 	b, fake, cfg := bookedDanishOrder(t)
-	f := clientEndForm(t, b, "da")
+	f := clientEndForm(t, b, "da", currentMonth(time.Now()).Format("2006-01"))
 	for name, bad := range map[string]url.Values{
 		"chosen month":   func() url.Values { g := url.Values{}; copyForm(g, f); g.Set("last_month", "2030-01"); return g }(),
 		"no order":       func() url.Values { g := url.Values{}; copyForm(g, f); g.Del("order"); return g }(),
@@ -90,7 +90,11 @@ func TestInvoiceBillingClientEndsMonthlyBilling(t *testing.T) {
 // the client's form, and a closed card gate offers and admits nothing.
 func TestPrivateCardClientEndsTheSubscription(t *testing.T) {
 	b, fake := subscribedCardOrder(t)
-	f := clientEndForm(t, b, "en")
+	now := time.Now().UTC()
+	cfg := *b.svc.cards.Load()
+	cfg.Now = func() time.Time { return now }
+	b.svc.cards.Store(&cfg)
+	f := clientEndForm(t, b, "en", now.Format("2006-01"))
 	cardFlags(t, b, false)
 	if _, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); strings.Contains(body, "End monthly billing") {
 		t.Fatal("a closed card gate offers the end form")
@@ -115,21 +119,21 @@ func TestPrivateCardClientEndsTheSubscription(t *testing.T) {
 	fake.mu.Lock()
 	fake.failCancel = true
 	fake.mu.Unlock()
-	if status, _, _ := b.request("POST", clientEndPath, clientEndForm(t, b, "en"), b.site.URL); status != 303 {
+	if status, _, _ := b.request("POST", clientEndPath, clientEndForm(t, b, "en", now.Format("2006-01")), b.site.URL); status != 303 {
 		t.Fatalf("client end refused: %d", status)
 	}
 	b.client = operatorSession
 	if _, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "Ask Stripe again") {
 		t.Fatal("an unconfirmed client end is not offered again to the operator")
 	}
-	if status, _, _ := b.request("POST", orderEndPath, endForm(g, currentMonth(time.Now())), b.site.URL); status != 303 {
+	if status, _, _ := b.request("POST", orderEndPath, endForm(g, now), b.site.URL); status != 303 {
 		t.Fatalf("asking Stripe again refused: %d", status)
 	}
 	b.client = clientSession
 	fake.mu.Lock()
 	cancels := append([]url.Values(nil), fake.cancels...)
 	fake.mu.Unlock()
-	renewal := currentMonth(time.Now()).AddDate(0, 1, 0)
+	renewal := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 	if len(cancels) != 2 || cancels[1].Get("subscription") != "sub_1" || cancels[1].Get("cancel_at") != strconv.FormatInt(renewal.Unix(), 10) || cancels[1].Get("proration_behavior") != "none" {
 		t.Fatalf("subscription end request differs: %v", cancels)
 	}
@@ -145,5 +149,72 @@ func TestPrivateCardClientEndsTheSubscription(t *testing.T) {
 func copyForm(dst, src url.Values) {
 	for k, v := range src {
 		dst[k] = append([]string(nil), v...)
+	}
+}
+
+func TestCardCancellationUsesTheSameCutoffForHostingAndAddOns(t *testing.T) {
+	now := time.Now().UTC()
+	cutoff := time.Date(now.Year(), now.Month()+2, 1, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name      string
+		now       time.Time
+		lastMonth time.Time
+	}{
+		{"before UTC renewal", cutoff.Add(-30 * time.Minute), cutoff.AddDate(0, -1, 0)},
+		{"after UTC renewal", cutoff.Add(30 * time.Minute), cutoff},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, fake := emailCardOrder(t)
+			if sendEvent(t, b, "evt_sub", "checkout.session.completed", map[string]any{
+				"id": "cs_test_2", "mode": "subscription", "payment_status": "no_payment_required",
+				"amount_total": 0, "currency": "dkk", "subscription": "sub_1",
+			}, webhookSecret) != 200 {
+				t.Fatal("subscription completion refused")
+			}
+			cfg := *b.svc.cards.Load()
+			cfg.Now = func() time.Time { return tc.now }
+			b.svc.cards.Store(&cfg)
+			fake.mu.Lock()
+			fake.items = map[string][]string{"sub_1": {"email"}}
+			fake.mu.Unlock()
+
+			month := tc.lastMonth.Format("2006-01")
+			for _, lang := range []string{"en", "da"} {
+				body, _ := receiptOrderForm(t, b, lang)
+				hosting, addon := "It ends after "+month+",", ">End this add-on after "+month+"</button>"
+				if lang == "da" {
+					hosting, addon = "Den slutter efter "+month+",", ">Opsig tilvalget efter "+month+"</button>"
+				}
+				if !strings.Contains(body, hosting) || !strings.Contains(body, addon) {
+					t.Errorf("%s receipt does not give hosting and its add-on the same last month %s", lang, month)
+				}
+			}
+
+			addon, _ := addonEndForm(t, b, "email")
+			if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/addon-end", addon, b.site.URL); status != 303 {
+				t.Fatalf("add-on end refused: %d", status)
+			}
+			_, hosting := receiptOrderForm(t, b, "en")
+			if status, _, _ := b.request("POST", clientEndPath, hosting, b.site.URL); status != 303 {
+				t.Fatalf("hosting end refused: %d", status)
+			}
+			if source, last, operator := clientEnd(t, b); source != "client" || !last.Equal(tc.lastMonth) || operator {
+				t.Errorf("hosting last billed month is %s, want %s", last.Format("2006-01"), month)
+			}
+			var addonLast time.Time
+			if err := b.pool.QueryRow(t.Context(), `SELECT last_month FROM portal_addon_ends WHERE addon_id='email'`).Scan(&addonLast); err != nil {
+				t.Fatal(err)
+			}
+			if !addonLast.Equal(tc.lastMonth) {
+				t.Errorf("add-on last billed month is %s, want %s", addonLast.Format("2006-01"), month)
+			}
+			fake.mu.Lock()
+			cancels := append([]url.Values(nil), fake.cancels...)
+			fake.mu.Unlock()
+			wantCancelAt := strconv.FormatInt(tc.lastMonth.AddDate(0, 1, 0).Unix(), 10)
+			if len(cancels) != 1 || cancels[0].Get("cancel_at") != wantCancelAt || cancels[0].Get("proration_behavior") != "none" {
+				t.Errorf("subscription end does not match the next renewal: %v", cancels)
+			}
+		})
 	}
 }
