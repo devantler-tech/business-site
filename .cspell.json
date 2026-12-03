@@ -1177,6 +1177,10 @@
     {
       "filename": "server/DEPENDENCIES.md",
       "words": ["configsources", "eventstream", "ical", "rrule", "teambition"]
+    },
+    {
+      "filename": "server/internal/identity/{checkout_service_area_test.go,web/requests.html}",
+      "words": ["Projekter", "tilbyder", "vurdering"]
     }
   ]
 }

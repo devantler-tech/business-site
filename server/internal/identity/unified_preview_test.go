@@ -106,6 +106,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); status != http.StatusOK || !strings.Contains(review, price) {
 		t.Fatalf("fictional proposal lacks the price that a customer sees: %d", status)
 	}
+	checkCheckoutServiceArea(t, b, path, path+`/proposal-review"`)
 	confirm := workNativeForm(t, review, "proposal-acceptance")
 	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", confirm, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional proposal did not confirm: %d", status)
@@ -118,6 +119,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	}
 	purchase := workNativeForm(t, mustPage(t, b, path+"?lang=en"), "orders")
 	checkCustomerViewRelease(t, b, demo, path+"/orders", purchase)
+	checkCheckoutServiceArea(t, b, path, `id="order-boundary"`)
 	if first, second := concurrentPortalPosts(b, path+"/orders", purchase, purchase); first != http.StatusSeeOther || second != http.StatusSeeOther {
 		t.Fatalf("fictional order and retry returned %d and %d", first, second)
 	}
