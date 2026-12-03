@@ -36,8 +36,8 @@ func (s *Foundation) readCustomerOrderAgreement(ctx context.Context, p Principal
 	}
 	var body string
 	if err := tx.QueryRow(ctx, `SELECT body FROM portal_mail_outbox
- WHERE id=$1 AND body_sha256=$2 AND char_length(body) BETWEEN 1 AND 20000`,
-		evidence.OutboxID, evidence.BodySHA256).Scan(&body); err != nil {
+ WHERE id=$1 AND body_sha256=$2 AND char_length(body) BETWEEN 1 AND $3`,
+		evidence.OutboxID, evidence.BodySHA256, orderConfirmationMaxRunes).Scan(&body); err != nil {
 		return "", errTriageStorage
 	}
 	return body, nil

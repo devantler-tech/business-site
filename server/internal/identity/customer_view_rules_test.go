@@ -174,7 +174,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	if svc.sender() != nil || svc.cardBilling() != nil || svc.previewContactEmail() != "" {
 		t.Error("the customer view offers what the portal doesn't have")
 	}
-	if text, _ := svc.termsFor("da"); text != "" {
+	if terms, _ := svc.termsFor("da"); terms != nil {
 		t.Error("the customer view has terms that the portal doesn't have")
 	}
 	confirmationFixture(t, b)
@@ -183,7 +183,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	if svc.sender() == nil || svc.cardBilling() == nil || svc.previewContactEmail() == "" {
 		t.Error("the customer view lacks what the portal has")
 	}
-	if text, _ := svc.termsFor("da"); text != fixtureTermsDA {
+	if terms, _ := svc.termsFor("da"); terms == nil || terms.Primary != fixtureTermsDA || terms.Danish != "" {
 		t.Error("the customer view has other terms than the portal")
 	}
 }

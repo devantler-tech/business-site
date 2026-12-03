@@ -394,7 +394,7 @@ type requestPageData struct {
 	OriginalAgreement bool
 	OrderAcceptance   string
 	OrderProposal     *projectProposal
-	OrderTerms        string
+	OrderTerms        *orderTermsCopy
 	OrderTermsHash    string
 	Checkouts         []orderCheckout
 	CheckoutRestart   bool

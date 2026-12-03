@@ -25,6 +25,9 @@ type mailer struct{ Mailer }
 // mailLock makes one replica send each pass; others skip the tick.
 const mailLock = 1869820521
 
+// Order confirmations may contain both complete language copies.
+const orderConfirmationMaxRunes = 32000
+
 // EnableMail supplies the site's transactional mail sender.
 func (s *Foundation) EnableMail(m Mailer) error {
 	if m == nil {
@@ -167,7 +170,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	if err := mailTemplates.ExecuteTemplate(&body, kind+"-"+lang, data); err != nil {
 		return err
 	}
-	if kind == "order-confirmation" && (s.sender() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > 20000) {
+	if kind == "order-confirmation" && (s.sender() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > orderConfirmationMaxRunes) {
 		return errOrderConfirmation
 	}
 	var format, acceptance, version, proposalHash, termsHash, bodyHash any

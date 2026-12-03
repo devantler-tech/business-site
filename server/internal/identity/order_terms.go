@@ -12,6 +12,20 @@ var errOrderConfirmation = errors.New("order confirmation is unavailable")
 
 type agreementTerms struct{ text [2]string }
 
+// orderTermsCopy is the approved set shown at checkout and frozen in the email.
+// English orders include Danish as well, since these services are marketed in Danish.
+type orderTermsCopy struct {
+	Primary string
+	Danish  string
+}
+
+func (t orderTermsCopy) body() string {
+	if t.Danish == "" {
+		return t.Primary
+	}
+	return t.Primary + "\n\nDanish terms and withdrawal form\n\n" + t.Danish
+}
+
 // LinkOrderTerms installs complete EN/DA terms from the admitted serving snapshot.
 // It neither enables ordering nor sends mail; absent terms keep new orders closed.
 func (s *Foundation) LinkOrderTerms(en, da string) error {
@@ -29,19 +43,18 @@ func (s *Foundation) LinkOrderTerms(en, da string) error {
 	return nil
 }
 
-func (s *Foundation) termsFor(lang string) (text, hash string) {
+func (s *Foundation) termsFor(lang string) (*orderTermsCopy, string) {
 	if s.isCustomerView() {
 		return s.previewAuthority.termsFor(lang)
 	}
 	terms := s.orderTerms.Load()
 	if terms == nil {
-		return "", ""
+		return nil, ""
 	}
-	i := 0
-	if lang == "da" {
-		i = 1
+	document := &orderTermsCopy{Primary: terms.text[1]}
+	if lang != "da" {
+		document.Primary, document.Danish = terms.text[0], terms.text[1]
 	}
-	text = terms.text[i]
-	sum := sha256.Sum256([]byte(text))
-	return text, hex.EncodeToString(sum[:])
+	sum := sha256.Sum256([]byte(document.body()))
+	return document, hex.EncodeToString(sum[:])
 }

@@ -495,3 +495,10 @@ requests have an empty project link. Both the order ID and workspace must match.
 The foreign key is checked at commit so the existing retention transaction
 can remove orders and requests in its normal order. The runtime keeps its
 existing grants on both tables.
+
+v62 keeps existing mail and its digests
+intact. It allows up to 32,000 characters for an order confirmation containing
+both language copies. Withdrawal receipts keep the 20,000-character limit.
+Both portal databases must migrate before the new runtime serves orders.
+After a larger confirmation is produced, recovery must use a release that
+can also download it.

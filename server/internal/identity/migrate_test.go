@@ -103,9 +103,20 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
+// rewindOrderConfirmationSizeFixture reconstructs the disposable v61 schema.
+func rewindOrderConfirmationSizeFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_mail_outbox DROP CONSTRAINT portal_mail_outbox_body_check,
+ ADD CONSTRAINT portal_mail_outbox_body_check CHECK(char_length(body) BETWEEN 1 AND 20000);
+ DELETE FROM portal_schema_version WHERE version=62`); err != nil {
+		t.Fatal("historical fixture could not restore the former confirmation size limit", err)
+	}
+}
+
 // rewindPaceProjectRequestsFixture reconstructs the disposable v60 schema.
 func rewindPaceProjectRequestsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	rewindOrderConfirmationSizeFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_requests DROP COLUMN project_order_id;
  ALTER TABLE portal_orders DROP CONSTRAINT portal_order_project_workspace;
  DELETE FROM portal_schema_version WHERE version=61`); err != nil {
