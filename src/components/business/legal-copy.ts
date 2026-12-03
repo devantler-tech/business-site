@@ -1,4 +1,5 @@
 import { launchDiscount, type Locale } from './business-copy.ts';
+import { paceHostingCopy, pacePriceSummary } from './addons.ts';
 import company from '../../data/company.json' with { type: 'json' };
 
 // Privacy notice and customer terms (#19). Plain statements of what the business
@@ -208,8 +209,8 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: 'Hosting and ending it', blocks: [
         ...(revisedOffer ? [
-          'Hosting is optional. Its monthly price covers hosting, monitoring, backups, bug fixes, security updates and routine maintenance.',
-          'Pace is a separate monthly add-on to hosting. You can ask for new features of any size for your existing project in the client portal. Your tier helps determine priority. Delivery timing depends on the work and available capacity.',
+          paceHostingCopy.en,
+          `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your tier helps determine priority. Delivery timing depends on the work and available capacity.`,
           'If a request raises the hosting price, I show you the new total monthly price. I start work on the change and charge the higher price only after you accept it.',
         ] : [
           'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
@@ -282,8 +283,8 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: 'Hosting og opsigelse', blocks: [
         ...(revisedOffer ? [
-          'Hosting er valgfri. Månedsprisen dækker hosting, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse.',
-          'Pace er et særskilt månedligt tilvalg til hosting. Du kan bede om nye funktioner i alle størrelser til dit eksisterende projekt i kundeportalen. Dit tempo har betydning for prioriteringen. Leveringstiden afhænger af arbejdet og den kapacitet, der er til rådighed.',
+          paceHostingCopy.da,
+          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Dit tempo har betydning for prioriteringen. Leveringstiden afhænger af arbejdet og den kapacitet, der er til rådighed.`,
           'Hvis et ønske øger hostingprisen, får du oplyst den nye samlede månedspris. Jeg går først i gang med ændringen og opkræver den nye pris, når du har accepteret den.',
         ] : [
           'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',

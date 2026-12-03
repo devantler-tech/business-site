@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createBusinessCopy, launchDiscount, vatInclusiveOffers } from '../src/components/business/business-copy.ts';
 import { standardAddons } from '../src/components/business/addons.ts';
+import { legalPage } from '../src/components/business/legal-copy.ts';
 
 // The portal generates proposals from server/internal/identity/offerings.json
 // (ADR 0030, #552). It must say exactly what the published site says, at the
@@ -44,6 +45,25 @@ test('generated proposals carry the published launch offer and the free first co
 
 test('the portal sells exactly the published add-ons at the published prices', () => {
   assert.deepEqual(catalogue.addons, JSON.parse(JSON.stringify(standardAddons)));
+});
+
+test('the revised homepage and terms show the same monthly Pace prices as the portal catalogue', () => {
+  const revised = createBusinessCopy(true, true);
+  for (const [locale, tiers, period] of [
+    ['en', ['Slow Pace at DKK 500', 'Medium Pace at DKK 1,500', 'Fast Pace at DKK 3,000'], 'per month, including VAT'],
+    ['da', ['Slow Pace til 500 kr.', 'Medium Pace til 1.500 kr.', 'Fast Pace til 3.000 kr.'], 'om måneden inkl. moms'],
+  ]) {
+    const active = legalPage('terms', locale, true, true).sections.flatMap(section => section.blocks).join('\n');
+    const inactive = legalPage('terms', locale, true, false).sections.flatMap(section => section.blocks).join('\n');
+    for (const clause of [...tiers, period]) {
+      assert.ok(revised[locale].hostingText.includes(clause), `${locale} revised homepage lacks ${clause}`);
+      assert.ok(active.includes(clause), `${locale} revised terms lack ${clause}`);
+    }
+    for (const tier of tiers) {
+      assert.ok(!inactive.includes(tier), `${locale} published terms expose a Pace price`);
+      assert.ok(!published[locale].hostingText.includes(tier), `${locale} published homepage exposes a Pace price`);
+    }
+  }
 });
 
 test('the add-on drift check notices a changed add-on price', () => {
