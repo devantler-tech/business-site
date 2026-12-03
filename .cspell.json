@@ -1163,6 +1163,14 @@
       "words": ["caldav"]
     },
     {
+      "filename": "server/internal/identity/{request.go,pace_request_test.go,web/triage.html}",
+      "words": ["Ændringsønske"]
+    },
+    {
+      "filename": "server/internal/identity/web/requests.html",
+      "words": ["modtage", "Opgavetype"]
+    },
+    {
       "filename": "server/internal/runtimeapp/customer_restore_hold{,_test}.go",
       "words": ["ciliumnetworkpolicies"]
     },

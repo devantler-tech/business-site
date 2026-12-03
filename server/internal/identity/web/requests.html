@@ -8,7 +8,18 @@
 {{if eq .View `new`}}
 <form class="contact-form request-form" method="post" action="{{root}}/requests">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="submission_key" value="{{.Request.Key}}"><input type="hidden" name="lang" value="{{.Lang}}">
-<label for="request-product">{{if eq .Lang `da`}}Hvad vil du bygge?{{else}}What would you like to build?{{end}}</label>
+{{if eq .FormError `project-unavailable`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Projektet kan ikke modtage nye ønsker. Vælg et andet projekt, eller send en forespørgsel om et nyt projekt.{{else}}This project cannot receive new feature requests. Choose another project or send a request for a new one.{{end}}</p>{{end}}
+{{with .ProjectOptions}}
+<label for="request-project">{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}}</label>
+<select id="request-project" name="project_order">
+  <option value="">{{if eq $.Lang `da`}}Et nyt projekt{{else}}A new project{{end}}</option>
+  {{range .}}
+    {{if eq .Order $.Request.ProjectOrder}}<option value="{{.Order}}" selected>{{.Title}}</option>
+    {{else}}<option value="{{.Order}}">{{.Title}}</option>{{end}}
+  {{end}}
+</select>
+{{end}}
+<label for="request-product">{{if .ProjectOptions}}{{if eq .Lang `da`}}Opgavetype{{else}}Type of work{{end}}{{else if eq .Lang `da`}}Hvad vil du bygge?{{else}}What would you like to build?{{end}}</label>
 <select id="request-product" name="product" required aria-describedby="request-assessment"><option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}</option></select>
 {{template "request-other-assessment" .}}
 <label for="request-title">{{if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit"><p id="title-limit" class="field-limit">{{if eq .Lang `da`}}En kort titel (højst 120 tegn).{{else}}A short title (up to 120 characters).{{end}}</p>
@@ -20,9 +31,12 @@
 <h2>{{.ReceiptStage}}</h2>
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
 {{end -}}
+{{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>{{end}}
 {{with .Request.Cancelled}}<p role="status">{{if eq $.Lang `da`}}Du annullerede forespørgslen den{{else}}You cancelled this request on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $.Lang `da`}}Du skylder ikke noget for den.{{else}}You owe nothing for it.{{end}}</p>
 {{else -}}
+{{if not .Request.ProjectOrder -}}
 <p>{{if eq .Lang `da`}}Gem dette link, eller find forespørgslen i dit arbejdsområde. En aftale om omfang og pris er nødvendig, før betalt arbejde kan begynde.{{else}}Keep this link, or find the request in your workspace. Scope and price must be agreed before paid work can begin.{{end}}</p>
+{{end -}}
 {{end -}}
 <dl class="request-receipt"><dt>{{if eq .Lang `da`}}Projekt{{else}}Project{{end}}</dt><dd>{{.Request.Title}}</dd><dt>{{if eq .Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Request.Product `website`}}{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Request.Product `app`}}{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Request.Product `other`}}{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if eq .Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Request.Brief}}</dd><dt>{{if eq .Lang `da`}}Modtaget (UTC){{else}}Received (UTC){{end}}</dt><dd><time datetime="{{.Request.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Request.Submitted.UTC.Format `2006-01-02 15:04`}}</time></dd></dl>
 {{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}{{if .SharedProposal}}<section aria-labelledby="shared-proposal"><h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>

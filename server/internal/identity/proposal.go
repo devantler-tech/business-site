@@ -161,6 +161,13 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
+	var feature bool
+	if err = tx.QueryRow(ctx, `SELECT project_order_id IS NOT NULL FROM portal_requests WHERE id=$1 AND client_id=$2`, id, client).Scan(&feature); err != nil {
+		return errTriageStorage
+	}
+	if feature {
+		return errProposalConflict
+	}
 	var keyOwner bool
 	err = tx.QueryRow(ctx, `SELECT operator_issuer=$4 AND operator_subject=$5 FROM portal_proposals WHERE request_id=$1 AND client_id=$2 AND submission_key=$3`, id, client, d.Key, p.issuer, p.subject).Scan(&keyOwner)
 	if err == nil && !keyOwner {

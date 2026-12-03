@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
 )
 
 // fairUseLock serializes one client's new requests, so two at once cannot both
@@ -16,6 +17,41 @@ const fairUseLock = 1869820523
 
 // errRequestInProgress refuses a hosting client's second request in progress.
 var errRequestInProgress = errors.New("a request is already in progress")
+
+var errPaceProjectUnavailable = errors.New("project is unavailable for new features")
+
+func (s *Foundation) paceWorkEnabled(ctx context.Context) bool {
+	enabled, err := s.flags.BooleanValue(ctx, "portal-pace-work", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled
+}
+
+// Order end and withdrawal take the same project request lock. Acquire it
+// before any membership lock, matching the existing proposal write order.
+func lockPaceProject(ctx context.Context, tx pgx.Tx, client, order string) error {
+	var project string
+	err := tx.QueryRow(ctx, `SELECT request_id FROM portal_orders WHERE client_id=$1 AND id=$2`, client, order).Scan(&project)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errPaceProjectUnavailable
+	}
+	if err != nil {
+		return errTriageStorage
+	}
+	return lockProposalRequest(ctx, tx, project)
+}
+
+type paceProjectOption struct {
+	Order, Title string
+}
+
+func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string) ([]paceProjectOption, error) {
+	rows, err := s.pool.Query(ctx, `SELECT o.id,q.title FROM portal_orders o
+ JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)
+ WHERE `+billsMonthly+` ORDER BY q.title,o.id`, client)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[paceProjectOption])
+}
 
 // billsMonthly is the condition that order o of client $1 still bills monthly: it has a
 // monthly price, no withdrawal, and no end before this month.
@@ -76,7 +112,7 @@ func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, erro
 	var busy bool
 	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`)
- AND EXISTS (SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.submission_key<>$2
+ AND EXISTS (SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.submission_key<>$2 AND q.project_order_id IS NULL
    AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.id))`, client, key).Scan(&busy)
 	if err != nil {
 		return false, errTriageStorage

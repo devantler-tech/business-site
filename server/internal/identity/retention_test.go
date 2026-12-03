@@ -39,9 +39,13 @@ func TestRetentionPurgesFormerClientsAfterThreeYears(t *testing.T) {
 	_, _ = seedEveryRelation(t)
 	migrator := migrationDB(t)
 	ctx := t.Context()
-	var client string
-	if err := migrator.QueryRow(ctx, `SELECT client_id FROM portal_orders`).Scan(&client); err != nil {
+	var client, order string
+	if err := migrator.QueryRow(ctx, `SELECT client_id,id FROM portal_orders`).Scan(&client, &order); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := migrator.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id)
+ VALUES($1,$2,$3,'website','Fictional feature','Update the fictional booking form',$4)`, secret(), client, secret(), order); err != nil {
+		t.Fatal("seed the feature linked to the former workspace", err)
 	}
 	if _, err := migrator.Exec(ctx, `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES($1,'fixture-former-contact')`, client); err != nil {
 		t.Fatal(err)
