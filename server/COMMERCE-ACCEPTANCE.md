@@ -23,8 +23,12 @@ identifiers and payment evidence out of public issues and logs.
 - Publish the reviewed add-on terms and listing together only when their
   coordinated release gates pass
   ([#891](https://github.com/devantler-tech/business-site/issues/891)). Confirm both
-  languages, the three paces and their prices, that no delivery time is promised, the
-  one-request limit and per-add-on cancellation.
+  languages, the three paces and their VAT-inclusive prices, the queue limit,
+  one active Pace feature per customer, and per-add-on cancellation. Verify the
+  proposal, order review and confirmation use the agreed offer. Check that the
+  confirmation and download for a previously accepted order retain the original
+  terms. Verify the delivery commitment for fixed-price projects and explain
+  that Pace priority affects when work starts.
 - Confirm the applicable customer/service category, pre-contract information,
   early-start wording, cancellation/withdrawal/refund rules and privacy/provider
   records with the accountable person. Existing decisions are not reopened by

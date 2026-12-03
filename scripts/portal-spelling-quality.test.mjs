@@ -63,8 +63,14 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{request.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
+    filename: 'server/internal/identity/offerings.json',
+    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'databehandling', 'fejlrettelser', 'hostet', 'omfanget', 'oplyser', 'større', 'størrelser', 'udgifter', 'udvikling'],
+  }, {
     filename: 'server/internal/identity/web/requests.html',
-    words: ['Betalingsmåder', 'derefter', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig'],
+    words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig'],
+  }, {
+    filename: 'server/internal/identity/{pace_request_test.go,web/requests.html}',
+    words: ['ændringsønsker'],
   }, {
     filename: 'server/internal/runtimeapp/customer_restore_hold{,_test}.go',
     words: ['ciliumnetworkpolicies'],
@@ -72,6 +78,17 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/DEPENDENCIES.md',
     words: ['configsources', 'eventstream', 'ical', 'rrule', 'teambition'],
   }]);
+});
+
+test('Danish offer terms stay scoped to the catalogue and its typos remain visible', () => {
+  const catalogue = join(root, 'server/internal/identity/offerings.json');
+  const terms = check('fejlrettelser og databehandling', catalogue);
+  assert.equal(terms.status, 0, terms.output);
+  for (const [word, file] of [['databehandling', scopedFile], ['databehandlng', catalogue]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
 });
 
 test('calendar protocol terms are accepted in the adapter and typos remain visible', () => {

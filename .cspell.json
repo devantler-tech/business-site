@@ -1167,8 +1167,16 @@
       "words": ["Ændringsønske"]
     },
     {
+      "filename": "server/internal/identity/offerings.json",
+      "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "databehandling", "fejlrettelser", "hostet", "omfanget", "oplyser", "større", "størrelser", "udgifter", "udvikling"]
+    },
+    {
       "filename": "server/internal/identity/web/requests.html",
-      "words": ["Betalingsmåder", "derefter", "hente", "midlertidigt", "modtage", "omfanget", "Opgavetype", "rette", "Tjek", "utilgængelig"]
+      "words": ["Betalingsmåder", "derefter", "færre", "hente", "midlertidigt", "modtage", "omfanget", "Opgavetype", "rette", "Tjek", "utilgængelig"]
+    },
+    {
+      "filename": "server/internal/identity/{pace_request_test.go,web/requests.html}",
+      "words": ["ændringsønsker"]
     },
     {
       "filename": "server/internal/runtimeapp/customer_restore_hold{,_test}.go",
