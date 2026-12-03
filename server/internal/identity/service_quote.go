@@ -103,7 +103,8 @@ func parseProposalService(form url.Values) (int, proposalServiceTerms, bool) {
 }
 
 func serviceProposalContentHash(d projectProposal) (string, error) {
-	if d.ContentFormat != 2 || !d.Service.valid() {
+	if d.ContentFormat != 2 || !d.Service.valid() || !d.Updates.valid() ||
+		(d.Updates.Kind != "" && (d.Service.Kind != proposalServiceSoftware || !d.StandaloneSoftware())) {
 		return "", errProposalConflict
 	}
 	// Draft metadata and recorded provenance are bound separately from these
@@ -124,6 +125,9 @@ func serviceProposalContentHash(d projectProposal) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	digest := hex.EncodeToString(sum[:])
+	if d.Updates.Kind != "" {
+		return d.Updates.bind(digest, d.Service.DeliveryDays), nil
+	}
 	if d.Service.DeliveryDays != 0 {
 		bound := sha256.Sum256([]byte("portal-delivery-days:" + strconv.Itoa(d.Service.DeliveryDays) + ":" + digest))
 		digest = hex.EncodeToString(bound[:])
@@ -136,6 +140,9 @@ func serviceProposalContentHash(d projectProposal) (string, error) {
 func prepareProposalContract(d projectProposal) (projectProposal, error) {
 	if d.ContentFormat == 0 {
 		d.ContentFormat = 1
+	}
+	if d.ContentFormat != 2 && d.Updates != (proposalUpdateTerms{}) {
+		return projectProposal{}, errProposalConflict
 	}
 	hash, err := proposalContentHash(d)
 	if err != nil {

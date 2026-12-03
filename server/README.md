@@ -374,6 +374,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-proposal-sharing`     | `PORTAL_PROPOSAL_SHARING_FLAG`     |
 | `portal-proposal-acceptance`  | `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`  |
 | `portal-delivery-window`      | `PORTAL_DELIVERY_WINDOW_FLAG`      |
+| `portal-update-terms`         | `PORTAL_UPDATE_TERMS_FLAG`         |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
 | `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
 | `portal-order-intake-paused`  | `PORTAL_ORDER_INTAKE_PAUSED_FLAG`  |
@@ -398,6 +399,11 @@ A true delivery-window setting requires a per-quote delivery window before
 sharing, accepting or ordering paid software. An existing order can still be downloaded
 or retried. Enable it as part of the checkout rollout after the delivery wording
 is approved and outstanding quotes have been reissued.
+
+The update-terms setting requires update coverage before sharing, accepting or
+ordering a paid standalone software quote. A customer acknowledges statutory-only
+coverage at checkout. Keep the setting off until the wording is approved and
+outstanding quotes have been reissued. Existing order confirmations remain readable.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the

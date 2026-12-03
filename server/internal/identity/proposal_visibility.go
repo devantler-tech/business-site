@@ -174,6 +174,10 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 					return ErrDenied
 				}
 			}
+			ready, err = s.proposalUpdateTermsGate(ctx, proposal, ready)
+			if err != nil {
+				return err
+			}
 		}
 		var operatorClient, operatorIncarnation, contentHash any
 		if d.Action == "share" && proposal.ContentFormat == 2 {
@@ -259,6 +263,10 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 	err := b.foundation.persistVisibilityChecked(ctx, p, r.PathValue("id"), d, check)
 	if errors.Is(err, errDeliveryWindowRequired) {
 		b.renderDeliveryDraftError(w, r, http.StatusConflict, "delivery-window-share")
+		return
+	}
+	if errors.Is(err, errUpdateTermsRequired) {
+		b.renderDeliveryDraftError(w, r, http.StatusConflict, "update-terms-share")
 		return
 	}
 	b.proposalMutationResult(w, r, err, "sharing-conflict")

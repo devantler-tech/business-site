@@ -182,6 +182,10 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 	if err != nil {
 		return proposalReview{}, err
 	}
+	ready, err = s.proposalUpdateTermsGate(ctx, review.Proposal, ready)
+	if err != nil {
+		return proposalReview{}, err
+	}
 	var accepted bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`, id, client, review.Proposal.Version).Scan(&accepted); err != nil {
 		return proposalReview{}, errTriageStorage
@@ -265,6 +269,10 @@ func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id,
 	if err != nil {
 		return proposalAcceptance{}, err
 	}
+	ready, err = s.proposalUpdateTermsGate(ctx, review.Proposal, ready)
+	if err != nil {
+		return proposalAcceptance{}, err
+	}
 	if err := lockProposalAcceptanceMembers(ctx, tx, id, client, review, viewer); err != nil {
 		return proposalAcceptance{}, err
 	}
@@ -320,8 +328,8 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 	for rows.Next() {
 		var d proposalAcceptance
 		q := &d.Proposal
-		if err = rows.Scan(&d.ID, &q.Version, &d.Event, &d.Recorded, &q.Scope, &q.Deliverables, &q.Currency, &q.OneTimeMinor, &q.MonthlyMinor, &q.OneTimeTerms, &q.MonthlyTerms,
-			&q.ContentFormat, &q.Service.Kind, &q.Service.DurationMinutes, &q.Service.AppointmentTermsEN, &q.Service.AppointmentTermsDA, &q.Service.AppointmentTermsSHA256, &q.ContentSHA256, &q.Service.DeliveryDays); err != nil {
+		targets := []any{&d.ID, &q.Version, &d.Event, &d.Recorded, &q.Scope, &q.Deliverables, &q.Currency, &q.OneTimeMinor, &q.MonthlyMinor, &q.OneTimeTerms, &q.MonthlyTerms}
+		if err = rows.Scan(append(targets, proposalServiceScanTargets(q)...)...); err != nil {
 			rows.Close()
 			return nil, false, errTriageStorage
 		}
@@ -426,6 +434,10 @@ func (b *browser) beginDecision(w http.ResponseWriter, r *http.Request, ready fu
 func (b *browser) acceptanceResult(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errDeliveryWindowRequired) {
 		b.renderDeliveryOrderError(w, r)
+		return
+	}
+	if errors.Is(err, errUpdateTermsRequired) {
+		b.renderUpdateTermsError(w, r, "update-terms-missing")
 		return
 	}
 	b.decisionResult(w, r, err, func() { b.acceptanceError(w, r, 409) })
