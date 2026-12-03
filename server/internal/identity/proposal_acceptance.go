@@ -309,7 +309,7 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 		var d proposalAcceptance
 		q := &d.Proposal
 		if err = rows.Scan(&d.ID, &q.Version, &d.Event, &d.Recorded, &q.Scope, &q.Deliverables, &q.Currency, &q.OneTimeMinor, &q.MonthlyMinor, &q.OneTimeTerms, &q.MonthlyTerms,
-			&q.ContentFormat, &q.Service.Kind, &q.Service.DurationMinutes, &q.Service.AppointmentTermsEN, &q.Service.AppointmentTermsDA, &q.Service.AppointmentTermsSHA256, &q.ContentSHA256); err != nil {
+			&q.ContentFormat, &q.Service.Kind, &q.Service.DurationMinutes, &q.Service.AppointmentTermsEN, &q.Service.AppointmentTermsDA, &q.Service.AppointmentTermsSHA256, &q.ContentSHA256, &q.Service.DeliveryDays); err != nil {
 			rows.Close()
 			return nil, false, errTriageStorage
 		}

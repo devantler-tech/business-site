@@ -52,6 +52,7 @@ type orderMail struct {
 	Portal, Terms                                                        string
 	Acceptance, ProposalHash, TermsText, TermsHash                       string
 	ProposalVersion, ProducerFormat                                      int
+	DeliveryWindow                                                       string
 	AppointmentStart, AppointmentEnd, AppointmentTerms                   string
 }
 
@@ -74,7 +75,9 @@ Omfang:
 {{.Scope}}
 
 Leverancer:
-{{.Deliverables}}
+{{.Deliverables}}{{with .DeliveryWindow}}
+
+Leveringsfrist: {{.}}{{end}}
 
 {{if .BaseOneTimeDKK}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
 {{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK forud den 1. i hver måned fra {{.MonthlyStart}}{{with .MonthlyTerms}} ({{.}}){{end}}
@@ -109,7 +112,9 @@ Scope:
 {{.Scope}}
 
 Deliverables:
-{{.Deliverables}}
+{{.Deliverables}}{{with .DeliveryWindow}}
+
+Delivery window: {{.}}{{end}}
 
 {{if .BaseOneTimeDKK}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
 {{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK in advance on the 1st of each month from {{.MonthlyStart}}{{with .MonthlyTerms}} ({{.}}){{end}}

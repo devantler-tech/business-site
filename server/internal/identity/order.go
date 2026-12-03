@@ -272,7 +272,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	// The order's confirmation on a durable medium (section 13), queued with it.
 	confirmationFormat := 1
-	var appointmentStart, appointmentEnd, appointmentTerms string
+	var delivery, appointmentStart, appointmentEnd, appointmentTerms string
 	if current.Proposal.ContentFormat == 2 {
 		source, err := readOrderConfirmationSource(ctx, tx, client, orderID, current.ID)
 		if err != nil {
@@ -283,6 +283,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return projectOrder{}, errProposalConflict
 		}
 		confirmationFormat = source.ProducerFormat
+		delivery = deliveryWindow(mc.Lang, source.Service.DeliveryDays, earlyStart)
 		if appointment {
 			appointmentStart = source.StartsAt.In(copenhagen).Format(time.RFC3339)
 			appointmentEnd = source.EndsAt.In(copenhagen).Format(time.RFC3339)
@@ -298,7 +299,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		OneTimeTerms: current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
 		OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place, MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,
-		AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
+		DeliveryWindow: delivery, AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
 		return projectOrder{}, err
 	}
 	saved, err := readOrderTx(ctx, tx, id, client)

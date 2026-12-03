@@ -495,3 +495,11 @@ requests have an empty project link. Both the order ID and workspace must match.
 The foreign key is checked at commit so the existing retention transaction
 can remove orders and requests in its normal order. The runtime keeps its
 existing grants on both tables.
+
+v62 adds an optional delivery window to a software quote. Quotes without a
+window keep their existing content hash. New quotes with a window bind its
+calendar-day count to that hash in both the web runtime and PostgreSQL. Existing
+orders and their original confirmation bodies are untouched. Migrate both the
+live and practice stores before serving the new release. Once a quote has a
+delivery window, use a release that understands its hash when recovering the
+portal so the customer can still accept it and read the original confirmation.
