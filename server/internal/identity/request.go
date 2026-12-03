@@ -535,11 +535,23 @@ func (p requestPageData) OrderOneTimeDKK() int64 {
 }
 
 func (p requestPageData) OrderMonthlyDKK() int64 {
+	return p.orderMonthlyMinor() / 100
+}
+
+func (p requestPageData) orderMonthlyMinor() int64 {
 	_, monthly := addonTotals(p.OrderAddons)
 	if p.OrderProposal != nil {
 		monthly += p.OrderProposal.MonthlyMinor
 	}
-	return monthly / 100
+	return monthly
+}
+
+// MonthlyBillingNotice is shown beside the monthly amounts in the checkout.
+func (p requestPageData) MonthlyBillingNotice() string {
+	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
+		return ""
+	}
+	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
 }
 
 func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, status int, draft projectRequest, problem string) {

@@ -102,6 +102,9 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/web/triage.html',
     words: ['dækning', 'hvilke', 'lovpligtige', 'omfatter', 'opdateringer', 'softwareopdateringer', 'yderligere'],
   }, {
+    filename: 'server/internal/identity/{checkout_guidance_test.go,order_end.go}',
+    words: ['enkelt', 'fortsætter', 'hvor', 'midnat', 'opsiger'],
+  }, {
     filename: 'server/internal/identity/proposal_update_terms.go',
     words: ['dækket', 'kalenderdag', 'kalenderdage', 'lovpligtige', 'omfatter', 'opdateringer', 'yderligere'],
   }, {
@@ -111,6 +114,17 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/{identity/portal_mail_test.go,webapp/order_terms.go,webapp/order_terms_test.go}',
     words: ['Telefon'],
   }]);
+});
+
+test('Danish monthly cancellation wording is scoped and spelling errors still fail', () => {
+  const notice = join(root, 'server/internal/identity/order_end.go');
+  const valid = check('opsiger ved midnat', notice);
+  assert.equal(valid.status, 0, valid.output);
+  for (const [word, file] of [['midnat', scopedFile], ['opsigerr', notice]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
 });
 
 test('the Danish agreement phone label is scoped and still spellchecked', () => {
