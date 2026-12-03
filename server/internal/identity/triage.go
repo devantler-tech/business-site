@@ -131,6 +131,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	// Complete them before private reads retain their own current-access checks.
 	proposalsEnabled := id != "" && b.foundation.proposalsReady(r.Context())
 	sharingEnabled := proposalsEnabled && b.foundation.sharingReady(r.Context())
+	deliveryWindowRequired := sharingEnabled && b.foundation.deliveryWindowRequired(r.Context())
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
@@ -149,6 +150,13 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	if id != "" && rows[0].ProjectOrder != "" {
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
+		if rows[0].Closed == nil {
+			page.PacePayment, err = b.paceTriagePayment(r, rows[0])
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 	}
 	page.WorkReviewEnabled = workEnabled
 	page.IncludedTasksEnabled = includedEnabled
@@ -159,10 +167,19 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			return
 		}
 		b.proposalPresentation(r, &page, proposals)
+		page.DeliveryRequired = deliveryWindowRequired
+		if version, ok := proposalNumber(q.Get("reissue"), 50); deliveryWindowRequired && ok {
+			for i := range proposals {
+				if proposals[i].Version == version && proposals[i].MissingDeliveryWindow() {
+					page.Reissue = &proposals[i]
+					break
+				}
+			}
+		}
 		if len(rows) == 1 {
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
-			page.Generated, page.GeneratedOK = generatedProposal(rows[0].Product, rows[0].Title, page.Lang)
+			page.Generated, page.GeneratedOK = generatedProposal(rows[0].Product, rows[0].Title, page.Lang, b.foundation.usesPaceOffer())
 		}
 		if sharingEnabled {
 			page.Visibility, err = b.foundation.readVisibility(r.Context(), p, id)
@@ -245,6 +262,7 @@ func triageURL(cursor, lang string) string {
 
 type triagePageData struct {
 	pageData
+	PacePayment          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
 	Requests             []projectRequest
@@ -252,6 +270,8 @@ type triagePageData struct {
 	Next, LanguageURL    string
 	ProposalsEnabled     bool
 	Proposals            []projectProposal
+	Reissue              *projectProposal
+	DeliveryRequired     bool
 	Generated            projectProposal
 	GeneratedOK          bool
 	ExpectedVersion      int

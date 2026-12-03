@@ -120,7 +120,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 	}
 	// The customer gets what the view's own fictional customer was given.
 	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error {
-		return seedPreviewFixtures(t.Context(), tx, "fixture-customer")
+		return seedPreviewFixtures(t.Context(), tx, "fixture-customer", false, false)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func (v *customerViews) everyKind() []string {
  VALUES($1,$2,$1,'website','Not quoted yet','Fictional request.')`, proposalRequestID, client); err != nil {
 				return err
 			}
-			return seedPreviewFixtures(v.t.Context(), tx, client)
+			return seedPreviewFixtures(v.t.Context(), tx, client, false, false)
 		}); err != nil {
 			v.t.Fatal(err)
 		}

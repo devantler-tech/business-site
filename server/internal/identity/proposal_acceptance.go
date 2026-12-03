@@ -155,6 +155,10 @@ func (s *Foundation) commitClientProposalGuarded(ctx context.Context, p Principa
 		if err := guard(); err != nil {
 			return err
 		}
+		now := time.Now()
+		if ctx.Err() != nil || !now.Before(p.expires) || (!deadline.IsZero() && !now.Before(deadline)) {
+			return ErrDenied
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return errTriageStorage
@@ -171,6 +175,10 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	review, err := currentProposalReview(ctx, tx, id, client)
+	if err != nil {
+		return proposalReview{}, err
+	}
+	ready, err := s.proposalDeliveryGate(ctx, review.Proposal, s.acceptanceReady)
 	if err != nil {
 		return proposalReview{}, err
 	}
@@ -199,7 +207,7 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 			return proposalReview{}, errTriageStorage
 		}
 	}
-	if err = s.commitClientProposal(ctx, p, tx, review.Expires); err != nil {
+	if err = s.finishProposalResponse(ctx, p, tx, ready, review.Expires, client, nil); err != nil {
 		return proposalReview{}, err
 	}
 	return review, nil
@@ -253,6 +261,10 @@ func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id,
 	if !time.Now().Before(saved.Expires) || saved.Hash != review.Hash || saved.Event != review.Event || saved.Proposal.Version != review.Proposal.Version {
 		return proposalAcceptance{}, errProposalConflict
 	}
+	ready, err := s.proposalDeliveryGate(ctx, review.Proposal, s.acceptanceReady)
+	if err != nil {
+		return proposalAcceptance{}, err
+	}
 	if err := lockProposalAcceptanceMembers(ctx, tx, id, client, review, viewer); err != nil {
 		return proposalAcceptance{}, err
 	}
@@ -267,7 +279,7 @@ func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id,
 	if err != nil {
 		return proposalAcceptance{}, errTriageStorage
 	}
-	if err = s.finishProposalResponse(ctx, p, tx, s.acceptanceReady, saved.Expires, viewer.Client, check); err != nil {
+	if err = s.finishProposalResponse(ctx, p, tx, ready, saved.Expires, viewer.Client, check); err != nil {
 		return proposalAcceptance{}, err
 	}
 	receipt.Proposal, receipt.Current = review.Proposal, true
@@ -309,7 +321,7 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 		var d proposalAcceptance
 		q := &d.Proposal
 		if err = rows.Scan(&d.ID, &q.Version, &d.Event, &d.Recorded, &q.Scope, &q.Deliverables, &q.Currency, &q.OneTimeMinor, &q.MonthlyMinor, &q.OneTimeTerms, &q.MonthlyTerms,
-			&q.ContentFormat, &q.Service.Kind, &q.Service.DurationMinutes, &q.Service.AppointmentTermsEN, &q.Service.AppointmentTermsDA, &q.Service.AppointmentTermsSHA256, &q.ContentSHA256); err != nil {
+			&q.ContentFormat, &q.Service.Kind, &q.Service.DurationMinutes, &q.Service.AppointmentTermsEN, &q.Service.AppointmentTermsDA, &q.Service.AppointmentTermsSHA256, &q.ContentSHA256, &q.Service.DeliveryDays); err != nil {
 			rows.Close()
 			return nil, false, errTriageStorage
 		}
@@ -355,6 +367,8 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	// Display SDK waits must precede the final current-membership SQL checkpoint.
 	// A new gate evaluation after that read could release a revoked client's data.
+	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
+	cardOption := b.foundation.cardBillingReady(r.Context())
 	if !b.foundation.acceptanceReady(r.Context()) {
 		b.triageError(w, r, ErrDenied)
 		return
@@ -371,6 +385,10 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page := b.requestPage(r, "review", rows[0], nil, "")
 	page.AcceptanceEnabled = true
 	page.Review, page.SharedProposal = &review, &review.Proposal
+	if invoiceOption || cardOption {
+		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
+		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
@@ -406,6 +424,10 @@ func (b *browser) beginDecision(w http.ResponseWriter, r *http.Request, ready fu
 
 // acceptanceResult leads back to the request, which shows what is recorded.
 func (b *browser) acceptanceResult(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errDeliveryWindowRequired) {
+		b.renderDeliveryOrderError(w, r)
+		return
+	}
 	b.decisionResult(w, r, err, func() { b.acceptanceError(w, r, 409) })
 }
 

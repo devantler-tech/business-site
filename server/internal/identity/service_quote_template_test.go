@@ -17,7 +17,7 @@ func TestServiceQuoteTemplateOperatorFormsRequireExplicitService(t *testing.T) {
 	for _, lang := range []string{"en", "da"} {
 		t.Run(lang, func(t *testing.T) {
 			page := serviceQuoteOperatorPage(lang)
-			page.Generated, page.GeneratedOK = generatedProposal("website", "Fictional project", lang)
+			page.Generated, page.GeneratedOK = generatedProposal("website", "Fictional project", lang, false)
 			doc, _ := serviceQuoteRender(t, "triage.html", page)
 			var forms []*html.Node
 			for _, form := range serviceQuoteElements(doc, "form") {

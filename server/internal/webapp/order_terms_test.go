@@ -26,7 +26,7 @@ func TestOrderTermsSnapshotIncludesFullTextAndPrivateDisclosure(t *testing.T) {
 		t.Fatal(err)
 	}
 	terms, err := served.OrderTerms()
-	if err != nil {
+	if err != nil || terms.PaceOffer {
 		t.Fatal("complete synthetic agreement refused")
 	}
 	for i, wants := range [][]string{
@@ -34,12 +34,12 @@ func TestOrderTermsSnapshotIncludesFullTextAndPrivateDisclosure(t *testing.T) {
 		{"Handelsbetingelser", "Standardfortrydelsesformular", "Gem hele denne aftale.", "Til: Devantler Tech, Example & Sample Road 1, 1234 Exampletown, ned@devantler.tech", "Jeg/vi ønsker at fortryde følgende tjenesteydelse:"},
 	} {
 		for _, want := range wants {
-			if !strings.Contains(terms[i], want) {
+			if !strings.Contains(terms.Text[i], want) {
 				t.Error("agreement omitted required synthetic content")
 			}
 		}
 		for _, forbidden := range []string{"Navigation must stay out", "__BUSINESS_ADDRESS", "[postal address", "[postadressen", "<main", "&amp;"} {
-			if strings.Contains(terms[i], forbidden) {
+			if strings.Contains(terms.Text[i], forbidden) {
 				t.Error("agreement leaked navigation, markup or unfinished disclosure")
 			}
 		}
@@ -49,6 +49,43 @@ func TestOrderTermsSnapshotIncludesFullTextAndPrivateDisclosure(t *testing.T) {
 	again, err := served.OrderTerms()
 	if err != nil || again != terms {
 		t.Fatal("agreement did not retain the immutable public snapshot")
+	}
+}
+
+func TestOrderTermsBindsTheOfferAcrossBothLanguages(t *testing.T) {
+	for _, tc := range []struct {
+		name, en, da string
+		valid        bool
+	}{
+		{"pace", `data-offer-profile="pace"`, `data-offer-profile="pace"`, true},
+		{"unmatched", `data-offer-profile="pace"`, "", false},
+		{"unknown", `data-offer-profile="future"`, `data-offer-profile="future"`, false},
+		{"empty", `data-offer-profile=""`, `data-offer-profile=""`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := orderTermsFixture()
+			for path, attrs := range map[string]string{"terms/index.html": tc.en, "da/terms/index.html": tc.da} {
+				source[path].Data = []byte(strings.Replace(string(source[path].Data), `<main data-legal-page="terms"`, `<main data-legal-page="terms" `+attrs, 1))
+			}
+			artifact, err := Load(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			served, err := artifact.WithCompanyDisclosure("Example Road 1\n1234 Exampletown")
+			if err != nil {
+				t.Fatal(err)
+			}
+			terms, err := served.OrderTerms()
+			if !tc.valid {
+				if err != ErrArtifact || terms != (TermsSnapshot{}) {
+					t.Fatal("unknown or inconsistent offer was eligible for use")
+				}
+				return
+			}
+			if err != nil || !terms.PaceOffer || terms.Text[0] == "" || terms.Text[1] == "" {
+				t.Fatal("bilingual Pace offer lost its profile or agreement text")
+			}
+		})
 	}
 }
 
@@ -85,7 +122,7 @@ func TestOrderTermsRefuseIncompleteOrAmbiguousSnapshot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, err := artifact.OrderTerms(); err != ErrArtifact || got != [2]string{} {
+			if got, err := artifact.OrderTerms(); err != ErrArtifact || got != (TermsSnapshot{}) {
 				t.Fatal("incomplete agreement was accepted or private partial content returned")
 			}
 		})

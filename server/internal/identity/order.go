@@ -14,6 +14,8 @@ import (
 // copenhagen dates billing periods and invoices in the business's own time zone.
 var copenhagen = mustLocation("Europe/Copenhagen")
 
+var errOrderIntakePaused = errors.New("new orders are paused")
+
 func mustLocation(name string) *time.Location {
 	location, err := time.LoadLocation(name)
 	if err != nil {
@@ -95,9 +97,17 @@ func (s *Foundation) invoiceBillingReady(ctx context.Context) bool {
 	return err == nil && enabled && s.ready(ctx)
 }
 
-// orderReady opens ordering and order display when either collection path is on.
+// orderReady opens the order functions when either collection path is on.
+// A new order also needs orderIntakeReady.
 func (s *Foundation) orderReady(ctx context.Context) bool {
 	return s.invoiceBillingReady(ctx) || s.cardBillingReady(ctx)
+}
+
+// orderIntakeReady checks the operational pause without changing the existing
+// collection gates. An omitted setting preserves their previous behavior.
+func (s *Foundation) orderIntakeReady(ctx context.Context) bool {
+	result, err := s.flags.BooleanValueDetails(ctx, "portal-order-intake-paused", false, openfeature.NewEvaluationContext("", nil))
+	return ctx.Err() == nil && !result.Value && (err == nil || result.ErrorCode == openfeature.FlagNotFoundCode)
 }
 
 // pathReady binds collectionReady to one path for a final checkpoint.
@@ -174,8 +184,15 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if isAppointmentQuote != appointment {
 		return projectOrder{}, ErrDenied
 	}
+	if !s.orderIntakeReady(ctx) {
+		return projectOrder{}, errOrderIntakePaused
+	}
+	ready, err = s.proposalDeliveryGate(ctx, current.Proposal, ready)
+	if err != nil {
+		return projectOrder{}, err
+	}
 	terms, termsHash := s.termsFor(mc.Lang)
-	if terms == "" || s.sender() == nil {
+	if terms == nil || s.sender() == nil {
 		return projectOrder{}, errOrderConfirmation
 	}
 	if mc.TermsHash != termsHash {
@@ -272,7 +289,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	// The order's confirmation on a durable medium (section 13), queued with it.
 	confirmationFormat := 1
-	var appointmentStart, appointmentEnd, appointmentTerms string
+	var delivery, appointmentStart, appointmentEnd, appointmentTerms string
 	if current.Proposal.ContentFormat == 2 {
 		source, err := readOrderConfirmationSource(ctx, tx, client, orderID, current.ID)
 		if err != nil {
@@ -283,6 +300,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return projectOrder{}, errProposalConflict
 		}
 		confirmationFormat = source.ProducerFormat
+		delivery = deliveryWindow(mc.Lang, source.Service.DeliveryDays, earlyStart)
 		if appointment {
 			appointmentStart = source.StartsAt.In(copenhagen).Format(time.RFC3339)
 			appointmentEnd = source.EndsAt.In(copenhagen).Format(time.RFC3339)
@@ -294,18 +312,18 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	when := projectOrder{Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
 	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
-		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms, TermsHash: termsHash,
+		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms.body(), TermsHash: termsHash,
 		OneTimeTerms: current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
 		OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place, MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,
-		AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
+		DeliveryWindow: delivery, AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
 		return projectOrder{}, err
 	}
 	saved, err := readOrderTx(ctx, tx, id, client)
 	if err != nil {
 		return projectOrder{}, errTriageStorage
 	}
-	return saved, s.commitOrderWithHold(ctx, p, tx, ready, heldUntil)
+	return saved, s.commitNewOrder(ctx, p, tx, ready, heldUntil)
 }
 
 // readOrderTx reads the request's order and its charges inside a scoped,
@@ -396,28 +414,44 @@ func (s *Foundation) readOperatorOrder(ctx context.Context, p Principal, id stri
 // gate, not only the acceptance gates, must still be open, along with the
 // principal's expiry and the request's cancellation.
 func (s *Foundation) commitOrder(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool) error {
-	return s.commitOrderWithHold(ctx, p, tx, ready, nil)
+	return s.commitOrderGuarded(ctx, p, tx, ready, nil)
 }
 
-// The first order and first confirmation both require a live hold after the
-// final provider evaluations. Replays of either committed write use no deadline.
-func (s *Foundation) commitOrderWithHold(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time) error {
-	if !ready(ctx) {
-		return ErrDenied
-	}
-	if heldUntil == nil {
-		return s.commitClientProposal(ctx, p, tx, time.Time{})
-	}
-	return s.commitClientProposalGuarded(ctx, p, tx, time.Time{}, func() error {
-		var active bool
-		if err := tx.QueryRow(ctx, `SELECT $1::timestamptz > clock_timestamp()`, *heldUntil).Scan(&active); err != nil {
-			return errTriageStorage
-		}
-		if !active {
-			return errProposalConflict
-		}
-		return nil
+// A new order and its confirmation need open intake and, for appointments,
+// a live hold. A retry of a committed order uses commitOrder.
+func (s *Foundation) commitNewOrder(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time) error {
+	return s.commitOrderGuarded(ctx, p, tx, ready, func() error {
+		return checkPaidOrderHold(ctx, tx, heldUntil)
 	})
+}
+
+func (s *Foundation) commitOrderGuarded(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, guard func() error) error {
+	return s.commitClientProposalGuarded(ctx, p, tx, time.Time{}, func() error {
+		if guard != nil && !s.orderIntakeReady(ctx) {
+			return errOrderIntakePaused
+		}
+		if !ready(ctx) {
+			return ErrDenied
+		}
+		if guard == nil {
+			return nil
+		}
+		return guard()
+	})
+}
+
+func checkPaidOrderHold(ctx context.Context, tx pgx.Tx, heldUntil *time.Time) error {
+	if heldUntil == nil {
+		return nil
+	}
+	var active bool
+	if err := tx.QueryRow(ctx, `SELECT $1::timestamptz > clock_timestamp()`, *heldUntil).Scan(&active); err != nil {
+		return errTriageStorage
+	}
+	if !active {
+		return errProposalConflict
+	}
+	return nil
 }
 
 // readOrderFor reads the order in an already scoped, request-locked transaction
@@ -483,6 +517,8 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 // clientOrderResult answers a client's order form and returns to the receipt.
 func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, errDeliveryWindowRequired):
+		b.renderDeliveryOrderError(w, r)
 	case errors.Is(err, errLaunchChanged):
 		// The receipt shows the order form again at the new price.
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&launch=ended", http.StatusSeeOther)

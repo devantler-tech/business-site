@@ -65,7 +65,7 @@ func parseProposal(r *http.Request) (projectProposal, bool) {
 			return projectProposal{}, false
 		}
 		switch name {
-		case "submission_key", "expected_version", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da":
+		case "submission_key", "expected_version", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days":
 		default:
 			return projectProposal{}, false
 		}
@@ -96,7 +96,7 @@ func parseProposal(r *http.Request) (projectProposal, bool) {
 	return d, vok && ook && mok && d.Currency == "DKK" && opaqueRequestID.MatchString(d.Key)
 }
 
-const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COALESCE(p.duration_minutes,0),COALESCE(p.appointment_terms_en,''),COALESCE(p.appointment_terms_da,''),COALESCE(p.appointment_terms_sha256,''),COALESCE(p.content_sha256,'')`
+const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COALESCE(p.duration_minutes,0),COALESCE(p.appointment_terms_en,''),COALESCE(p.appointment_terms_da,''),COALESCE(p.appointment_terms_sha256,''),COALESCE(p.content_sha256,''),COALESCE(p.delivery_days,0)`
 
 const proposalColumns = `p.version,p.expected_version,p.submission_key,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,p.prepared_at,` + proposalServiceColumns
 
@@ -108,7 +108,7 @@ func scanProposal(row pgx.Row) (projectProposal, error) {
 
 func proposalScanTargets(d *projectProposal) []any {
 	return []any{&d.Version, &d.Expected, &d.Key, &d.Scope, &d.Deliverables, &d.Currency, &d.OneTimeMinor, &d.MonthlyMinor, &d.OneTimeTerms, &d.MonthlyTerms, &d.Prepared,
-		&d.ContentFormat, &d.Service.Kind, &d.Service.DurationMinutes, &d.Service.AppointmentTermsEN, &d.Service.AppointmentTermsDA, &d.Service.AppointmentTermsSHA256, &d.ContentSHA256}
+		&d.ContentFormat, &d.Service.Kind, &d.Service.DurationMinutes, &d.Service.AppointmentTermsEN, &d.Service.AppointmentTermsDA, &d.Service.AppointmentTermsSHA256, &d.ContentSHA256, &d.Service.DeliveryDays}
 }
 
 // readProposals independently scopes history to the existing request/client and
@@ -199,7 +199,7 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		}
 		values := []any{id, client, version + 1, d.Expected, d.Key, p.issuer, p.subject, d.Scope, d.Deliverables, d.Currency, d.OneTimeMinor, d.MonthlyMinor, d.OneTimeTerms, d.MonthlyTerms}
 		values = append(values, proposalServiceValues(d)...)
-		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`, values...); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0))`, values...); err != nil {
 			return errTriageStorage
 		}
 	}
@@ -214,6 +214,12 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	d, valid := parseProposal(r)
 	if !valid {
+		if raw := r.PostForm.Get("delivery_days"); raw != "" {
+			if days, ok := proposalNumber(raw, maxProposalDeliveryDays); !ok || days == 0 {
+				b.renderDeliveryDraftError(w, r, http.StatusBadRequest, "delivery-window-invalid")
+				return
+			}
+		}
 		b.render(w, r, 400, "proposal-invalid", "", "")
 		return
 	}

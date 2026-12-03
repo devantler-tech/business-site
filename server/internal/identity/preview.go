@@ -328,7 +328,11 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 		return "", err
 	}
 	if s.previewAuthority != nil {
-		if err = seedPreviewFixtures(ctx, tx, previewWorkspace); err != nil {
+		withDelivery, flagErr := s.deliveryWindowSetting(ctx)
+		if flagErr != nil {
+			return "", ErrDenied
+		}
+		if err = seedPreviewFixtures(ctx, tx, previewWorkspace, s.previewAuthority.usesPaceOffer(), withDelivery); err != nil {
 			return "", err
 		}
 	}

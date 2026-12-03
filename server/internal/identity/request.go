@@ -124,8 +124,11 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
 		return projectRequest{}, err
 	}
-	// Fair use: a client with hosting has one request in progress at a time.
-	if d.ProjectOrder == "" && s.orderReady(ctx) {
+	if d.ProjectOrder != "" {
+		if err = checkPaceRequestLimit(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
+		}
+	} else if s.orderReady(ctx) {
 		busy, err := requestBusy(ctx, tx, client, d.Key)
 		if err != nil {
 			return projectRequest{}, err
@@ -220,6 +223,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	billing := acceptance && b.foundation.orderReady(r.Context())
 	invoiceOption := billing && b.foundation.invoiceBillingReady(r.Context())
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
+	intakeOpen := billing && b.foundation.orderIntakeReady(r.Context())
+	requireDeliveryWindow := acceptance && b.foundation.deliveryWindowRequired(r.Context())
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
 	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
@@ -261,12 +266,17 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			b.triageError(w, r, err)
 			return
 		}
+		page.DeliveryMissing = requireDeliveryWindow && page.SharedProposal != nil && page.SharedProposal.MissingDeliveryWindow() && !receipt.Ordered
+		if page.DeliveryMissing {
+			page.CanAccept = false
+		}
 		if billing {
 			if page.Order, err = b.foundation.readClientOrder(r.Context(), b.principal(r.Context()), id); err != nil {
 				b.triageError(w, r, err)
 				return
 			}
-			page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
+			page.BillingEnabled = intakeOpen || page.Order != nil
+			page.InvoiceOption, page.CardOption = invoiceOption, cardOption
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
 			if page.Order != nil && page.Order.Collection == "card" && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
@@ -278,19 +288,24 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				}
 			}
 			for _, a := range page.Acceptances {
-				if page.Order == nil && a.Current && (a.Proposal.OneTimeMinor > 0 || a.Proposal.MonthlyMinor > 0) {
+				if intakeOpen && page.Order == nil && a.Current && (a.Proposal.OneTimeMinor > 0 || a.Proposal.MonthlyMinor > 0) &&
+					(!requireDeliveryWindow || !a.Proposal.MissingDeliveryWindow()) {
 					page.OrderAcceptance, page.OrderProposal = a.ID, &a.Proposal
 				}
 			}
-			if page.Launch, err = b.foundation.readLaunchOffer(r.Context(), b.principal(r.Context()), page.Order, page.OrderProposal, page.SharedProposal); err != nil {
-				b.triageError(w, r, err)
-				return
+			if intakeOpen {
+				if page.Launch, err = b.foundation.readLaunchOffer(r.Context(), b.principal(r.Context()), page.Order, page.OrderProposal, page.SharedProposal); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
 			}
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
 				page.ThisMonth = addonLastMonth(page.Order.Collection, time.Now()).Format("2006-01")
 			}
-			if proposal := cmp.Or(page.OrderProposal, page.SharedProposal); page.Order == nil && proposal != nil {
+			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
+			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
+			if intakeOpen && page.Order == nil && proposal != nil {
 				var valid bool
 				page.AddonChoices, page.OrderAddons, valid = selectedAddons(r.URL.Query(), page.Request.Product, proposal.MonthlyMinor > 0)
 				page.AddonsInvalid = !valid
@@ -360,6 +375,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		b.renderNewRequest(w, r, 409, d, "in-progress")
 		return
 	}
+	if errors.Is(err, errPaceRequestLimit) {
+		b.renderNewRequest(w, r, 409, d, "feature-limit")
+		return
+	}
 	if errors.Is(err, errPaceProjectUnavailable) {
 		d.ProjectOrder = ""
 		b.renderNewRequest(w, r, 409, d, "project-unavailable")
@@ -387,14 +406,16 @@ type requestPageData struct {
 	Acceptances       []proposalAcceptance
 	CanAccept         bool
 	AcceptanceEnabled bool
+	DeliveryMissing   bool
 	BillingEnabled    bool
+	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool
 	Order             *projectOrder
 	OriginalAgreement bool
 	OrderAcceptance   string
 	OrderProposal     *projectProposal
-	OrderTerms        string
+	OrderTerms        *orderTermsCopy
 	OrderTermsHash    string
 	Checkouts         []orderCheckout
 	CheckoutRestart   bool

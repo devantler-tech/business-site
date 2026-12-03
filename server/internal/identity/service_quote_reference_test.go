@@ -12,6 +12,7 @@ const proposalServiceFieldsReference = `<fieldset aria-describedby="proposal-ser
 <legend>@TYPE@</legend>
 <label for="proposal-service-kind">@CHOOSE@</label><select id="proposal-service-kind" name="service_kind" required><option value="" selected>@PLACEHOLDER@</option><option value="software">@SOFTWARE@</option><option value="appointment">@APPOINTMENT@</option></select>
 <p id="proposal-service-help" class="field-limit">@HELP@</p>
+<label for="proposal-delivery-days">@DELIVERY@</label><input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1">
 <label for="proposal-appointment-minutes">@DURATION@</label><input id="proposal-appointment-minutes" name="appointment_minutes" type="number" min="1" max="1440" step="1" aria-describedby="proposal-service-help">
 <label for="proposal-appointment-terms-en">@EN_TERMS@</label><textarea id="proposal-appointment-terms-en" name="appointment_terms_en" rows="4" maxlength="4000" data-character-limit="2000" aria-describedby="proposal-service-help"></textarea>
 <label for="proposal-appointment-terms-da">@DA_TERMS@</label><textarea id="proposal-appointment-terms-da" name="appointment_terms_da" rows="4" maxlength="4000" data-character-limit="2000" aria-describedby="proposal-service-help"></textarea>
@@ -54,6 +55,7 @@ func checkTriageProposalServiceFields(markup, lang string, expected bool) (strin
 		"@TYPE@", "Service type", "@CHOOSE@", "Choose the service type", "@PLACEHOLDER@", "Choose a type",
 		"@SOFTWARE@", "Software work", "@APPOINTMENT@", "Appointment",
 		"@HELP@", "For an appointment, enter its duration and terms in both languages. Leave these fields empty for software work.",
+		"@DELIVERY@", "Software delivery (calendar days)",
 		"@DURATION@", "Appointment duration (whole minutes)", "@EN_TERMS@", "Appointment terms (English)", "@DA_TERMS@", "Appointment terms (Danish)",
 		"@LIMIT@", "Up to 2,000 characters in each appointment terms field.",
 	}
@@ -62,6 +64,7 @@ func checkTriageProposalServiceFields(markup, lang string, expected bool) (strin
 			"@TYPE@", "Ydelsestype", "@CHOOSE@", "Vælg ydelsestype", "@PLACEHOLDER@", "Vælg en type",
 			"@SOFTWARE@", "Softwarearbejde", "@APPOINTMENT@", "Ydelse med aftalt varighed",
 			"@HELP@", "Ved en ydelse med aftalt varighed skal du angive varigheden og vilkårene på både engelsk og dansk. Lad disse felter stå tomme ved softwarearbejde.",
+			"@DELIVERY@", "Levering af software (kalenderdage)",
 			"@DURATION@", "Aftalt varighed (hele minutter)", "@EN_TERMS@", "Vilkår for ydelsen (engelsk)", "@DA_TERMS@", "Vilkår for ydelsen (dansk)",
 			"@LIMIT@", "Højst 2.000 tegn i hvert felt med vilkår for ydelsen.",
 		}
@@ -145,6 +148,8 @@ func TestContactMaintenanceTriageServiceFieldsReference(t *testing.T) {
 		}
 		for _, change := range [][2]string{
 			{`name="service_kind" required`, `name="service_kind"`},
+			{`name="delivery_days" type="number" min="1"`, `name="delivery_days" type="number" min="0"`},
+			{`for="proposal-delivery-days"`, `for="unknown-delivery-field"`},
 			{`max="1440"`, `max="1441"`},
 			{`aria-describedby="proposal-service-help"`, `aria-describedby="unbound-service-help"`},
 			{`aria-describedby="monthly-terms-help"`, `aria-describedby="unbound-monthly-terms-help"`},

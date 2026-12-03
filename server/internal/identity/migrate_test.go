@@ -103,13 +103,43 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
+// rewindProposalDeliveryFixture reconstructs the disposable v63 schema.
+func rewindProposalDeliveryFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_proposals DROP CONSTRAINT portal_proposals_monthly_terms_check,
+ ADD CONSTRAINT portal_proposals_monthly_terms_check CHECK(char_length(monthly_terms) BETWEEN 1 AND 600),
+ DROP COLUMN delivery_days;
+ DELETE FROM portal_schema_version WHERE version IN (64,65)`); err != nil {
+		t.Fatal("historical fixture could not remove the delivery window", err)
+	}
+	_, constraint, found := strings.Cut(serviceContractsSchema, "ADD CONSTRAINT portal_proposal_service_content")
+	constraint, _, terminated := strings.Cut(constraint, ",\n  ADD CONSTRAINT portal_proposal_service_binding")
+	if !found || !terminated {
+		t.Fatal("historical fixture could not locate the original proposal content check")
+	}
+	if _, err := pool.Exec(t.Context(), "ALTER TABLE public.portal_proposals ADD CONSTRAINT portal_proposal_service_content"+constraint); err != nil {
+		t.Fatal("historical fixture could not restore the original proposal content check", err)
+	}
+}
+
+// rewindOrderConfirmationSizeFixture reconstructs the disposable v62 schema.
+func rewindOrderConfirmationSizeFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindProposalDeliveryFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_mail_outbox DROP CONSTRAINT portal_mail_outbox_body_check,
+ ADD CONSTRAINT portal_mail_outbox_body_check CHECK(char_length(body) BETWEEN 1 AND 20000);
+ DELETE FROM portal_schema_version WHERE version=63`); err != nil {
+		t.Fatal("historical fixture could not restore the former confirmation size limit", err)
+	}
+}
+
 // rewindPaceProjectRequestsFixture reconstructs the disposable v60 schema.
 func rewindPaceProjectRequestsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_requests DROP COLUMN project_order_id;
+	rewindOrderConfirmationSizeFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+paceFundingFunction+`;
+ ALTER TABLE portal_requests DROP COLUMN project_order_id;
  ALTER TABLE portal_orders DROP CONSTRAINT portal_order_project_workspace;
- ALTER TABLE portal_proposals DROP CONSTRAINT portal_proposals_monthly_terms_check,
- ADD CONSTRAINT portal_proposals_monthly_terms_check CHECK(char_length(monthly_terms) BETWEEN 1 AND 600);
  DELETE FROM portal_schema_version WHERE version IN (61,62)`); err != nil {
 		t.Fatal("historical fixture could not remove the Pace project link", err)
 	}

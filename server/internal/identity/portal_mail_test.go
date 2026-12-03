@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -50,7 +53,7 @@ func mailFixture(t *testing.T, b *browserFixture) *fakeMailer {
 
 func confirmationFixture(t *testing.T, b *browserFixture) {
 	t.Helper()
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	mailFixture(t, b)
@@ -146,6 +149,50 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	}
 }
 
+func TestOrderConfirmationWithdrawalLinkStartsSignIn(t *testing.T) {
+	for _, trial := range []struct {
+		lang, requests string
+	}{{"en", "Your project requests"}, {"da", "Dine projektforespørgsler"}} {
+		t.Run(trial.lang, func(t *testing.T) {
+			b := billingFixture(t)
+			path := "/portal/requests/" + proposalRequestID
+			if status, _, _ := b.request(http.MethodPost, path+"/orders", orderForm(t, b, trial.lang), b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("order refused: %d", status)
+			}
+			messages := deliverFixtureMail(t, b, &fakeMailer{})
+			if len(messages) != 1 {
+				t.Fatalf("got %d confirmations, want one", len(messages))
+			}
+			link := regexp.MustCompile(regexp.QuoteMeta(b.site.URL) + `/portal[^\s)]*`).FindString(messages[0].Body)
+			entry, err := url.Parse(link)
+			if err != nil || link == "" {
+				t.Fatal("confirmation is missing its portal link")
+			}
+
+			b.signOut()
+			status, _, headers := b.request(http.MethodGet, entry.RequestURI(), nil, "")
+			if status != http.StatusSeeOther || !strings.HasPrefix(headers.Get("Location"), b.broker.URL+"/") {
+				t.Fatalf("the link did not start shared sign-in when signed out: %d", status)
+			}
+			callback := b.authorize(headers.Get("Location"))
+			status, _, headers = b.request(http.MethodGet, callback, nil, "")
+			if status != http.StatusSeeOther || headers.Get("Location") != "/portal/?lang="+trial.lang {
+				t.Fatalf("sign-in did not open the buyer's workspace in %s: %d", trial.lang, status)
+			}
+			status, workspace, _ := b.request(http.MethodGet, headers.Get("Location"), nil, "")
+			if status != http.StatusOK || !strings.Contains(workspace, "private-client-key") ||
+				!strings.Contains(workspace, trial.requests) || !strings.Contains(messages[0].Body, trial.requests) {
+				t.Fatalf("the confirmation did not name the buyer's actual Requests navigation: %d", status)
+			}
+			status, requests, _ := b.request(http.MethodGet, "/portal/requests?lang="+trial.lang, nil, "")
+			if status != http.StatusOK || !strings.Contains(requests, path) {
+				t.Fatalf("the buyer's request was unavailable after sign-in: %d", status)
+			}
+			_ = withdrawalForm(t, b, trial.lang)
+		})
+	}
+}
+
 // An order must not bind when there is nowhere to send its durable confirmation.
 func TestOrderWithoutContactDoesNotBind(t *testing.T) {
 	b := billingFixture(t)
@@ -187,7 +234,7 @@ func TestOrderConfirmationRetainsOriginalAgreementOnRetry(t *testing.T) {
 			t.Error("confirmation omitted its frozen agreement or acceptance identity")
 		}
 	}
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReplacement terms", fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReplacement terms", fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := migrationDB(t).Exec(t.Context(), `DELETE FROM portal_contacts`); err != nil {
@@ -238,7 +285,7 @@ func TestNewOrderRequiresTheTermsShownToTheClient(t *testing.T) {
 		}
 	}
 	f.Set("terms_hash", originalHash)
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReviewed replacement terms", fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReviewed replacement terms", fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, _ := b.request("POST", path, f, b.site.URL); status != 409 {

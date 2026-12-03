@@ -795,6 +795,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 }
 
 type pageData struct {
+	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
 	LanguageURL                                                                                                                      string
 	IdentityHost                                                                                                                     string
