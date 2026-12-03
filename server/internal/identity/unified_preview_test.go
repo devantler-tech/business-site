@@ -100,13 +100,12 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatalf("fixture did not seed a fictional website quote: %v", err)
 	}
 	path := "/requests/" + id
-	reviewForm := url.Values{"csrf_token": {b.csrf("/contact")}, "lang": {"en"}}
-	status, review, _ := b.request(http.MethodPost, path+"/proposal-review", reviewForm, b.site.URL)
-	quote, _ := generatedProposal("website", "Demo website", "en")
-	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); status != http.StatusOK || !strings.Contains(review, price) {
-		t.Fatalf("fictional proposal lacks the price that a customer sees: %d", status)
-	}
 	checkCheckoutServiceArea(t, b, path, path+`/proposal-review"`)
+	review := checkCheckoutReviewServiceArea(t, b, path, true)
+	quote, _ := generatedProposal("website", "Demo website", "en")
+	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); !strings.Contains(review, price) {
+		t.Fatal("fictional proposal lacks the price that a customer sees")
+	}
 	confirm := workNativeForm(t, review, "proposal-acceptance")
 	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", confirm, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional proposal did not confirm: %d", status)
