@@ -110,7 +110,7 @@ Card{{if $oneTime}} or MobilePay{{end}} through Stripe{{if and $oneTime $monthly
 {{- end -}}
 {{- end -}}
 {{define "order-confirmation-guidance"}}
-<p>{{if eq .Lang `da`}}Du kan bestille på dansk eller engelsk. Du kan hente din oprindelige ordrebekræftelse her på forespørgslen, når den er klar.{{else}}You can order in Danish or English. Return to this request to download your original confirmation once it is ready.{{end}}</p>
+<p>{{if eq .Lang `da`}}Bestilling kan ske på dansk eller engelsk. Du kan hente din oprindelige ordrebekræftelse her på forespørgslen, når den er klar.{{else}}You can order in Danish or English. Return to this request to download your original confirmation once it is ready.{{end}}</p>
 {{end -}}
 {{define "request-cancellation"}}
 <h2>{{.Request.Title}}</h2>
