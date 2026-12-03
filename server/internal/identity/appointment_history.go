@@ -63,10 +63,12 @@ func (b *browser) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	page.AppointmentsLimited = len(appointments) > appointmentHistoryLimit
 	page.Appointments = appointments[:min(len(appointments), appointmentHistoryLimit)]
+	page.AppointmentBookingEnabled = b.foundation.appointmentBookingReady(ctx)
 	var buffer bytes.Buffer
 	if b.templates().ExecuteTemplate(&buffer, "portal.html", page) != nil ||
 		!b.foundation.appointmentHistoryReady(ctx) ||
 		(allowCancellation && !b.foundation.appointmentCancellationReady(ctx)) ||
+		(page.AppointmentBookingEnabled && !b.foundation.appointmentBookingReady(ctx)) ||
 		!b.durableSnapshotAllowed(ctx, snapshot, client, "client", b.foundation.pool) {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
@@ -103,24 +105,38 @@ func (s *Foundation) readAppointmentHistory(ctx context.Context, client, lang st
    AND v.revision=o.appointment_revision AND v.client_id=o.client_id
  WHERE o.client_id=$1
  )
- SELECT starts_at,ends_at,consultation,cancelled,reservation_id,revision,
- CASE WHEN $3::boolean AND NOT cancelled AND statement_timestamp()<=cancellable_until THEN cancellable_until END
- FROM history
+ SELECT starts_at,ends_at,consultation,cancelled,h.reservation_id,h.revision,
+ CASE WHEN $3::boolean AND NOT cancelled AND statement_timestamp()<=cancellable_until THEN cancellable_until END,
+ CASE WHEN i.reservation_id IS NULL THEN '' ELSE COALESCE(o.outcome,'pending') END
+ FROM history h
+ LEFT JOIN portal_appointment_calendar_intents i ON i.reservation_id=h.reservation_id
+ LEFT JOIN portal_appointment_calendar_observations o ON o.reservation_id=i.reservation_id
  ORDER BY CASE WHEN NOT cancelled AND ends_at>statement_timestamp() THEN starts_at END ASC NULLS LAST,
- starts_at DESC,reservation_id LIMIT $2`, client, appointmentHistoryLimit+1, allowCancellation)
+ starts_at DESC,h.reservation_id LIMIT $2`, client, appointmentHistoryLimit+1, allowCancellation)
 	if err != nil {
 		return nil, errTriageStorage
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (appointmentHistoryItem, error) {
 		var start, end time.Time
 		var consultation, cancelled bool
-		var reservation string
+		var reservation, observation string
 		var revision *int
 		var deadline *time.Time
-		if err := row.Scan(&start, &end, &consultation, &cancelled, &reservation, &revision, &deadline); err != nil {
+		if err := row.Scan(&start, &end, &consultation, &cancelled, &reservation, &revision, &deadline, &observation); err != nil {
 			return appointmentHistoryItem{}, errTriageStorage
 		}
 		item := appointmentHistoryLabel(start.In(copenhagen), end.In(copenhagen), consultation, cancelled, lang)
+		if !cancelled && observation == "pending" {
+			item.Status = "Calendar confirmation pending"
+			if lang == "da" {
+				item.Status = "Afventer bekræftelse i kalenderen"
+			}
+		} else if !cancelled && observation == "conflict" {
+			item.Status = "Devantler Tech is checking this time"
+			if lang == "da" {
+				item.Status = "Devantler Tech kontrollerer tidspunktet"
+			}
+		}
 		if deadline != nil && revision != nil {
 			format := "2 January 2006, 15:04 MST"
 			if lang == "da" {
