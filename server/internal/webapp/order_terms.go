@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,9 +24,14 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 	if a == nil {
 		return result, ErrArtifact
 	}
+	var businessPhone string
 	for i, prefix := range []string{"", "da/"} {
-		terms, err := markedDocument(a.files[prefix+"terms/index.html"], "main", "data-legal-page", "terms")
+		page, err := agreementPage(a.files[prefix+"terms/index.html"])
 		if err != nil {
+			return TermsSnapshot{}, ErrArtifact
+		}
+		terms, kind, err := agreementMarker(page, "data-legal-page")
+		if err != nil || terms == nil || terms.Data != "main" || kind != "terms" {
 			return TermsSnapshot{}, ErrArtifact
 		}
 		pace, err := paceTermsProfile(terms)
@@ -33,10 +39,19 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 			return TermsSnapshot{}, ErrArtifact
 		}
 		result.PaceOffer = pace
-		address, err := markedDocument(a.files[prefix+"company/index.html"], "address", "data-company-address", "")
+		company, err := agreementPage(a.files[prefix+"company/index.html"])
 		if err != nil {
 			return TermsSnapshot{}, ErrArtifact
 		}
+		address, marker, err := agreementMarker(company, "data-company-address")
+		if err != nil || address == nil || address.Data != "address" || marker != "" {
+			return TermsSnapshot{}, ErrArtifact
+		}
+		phone, err := publishedCompanyPhone(company)
+		if err != nil || (i != 0 && phone != businessPhone) {
+			return TermsSnapshot{}, ErrArtifact
+		}
+		businessPhone = phone
 		text, ok := documentText(terms)
 		postal, addressOK := documentText(address)
 		placeholder := []string{"[postal address on the company information page]", "[postadressen under virksomhedsoplysninger]"}[i]
@@ -45,6 +60,13 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 		}
 		postal = strings.Join(strings.Split(postal, "\n\n"), ", ")
 		result.Text[i] = strings.Replace(text, placeholder, postal, 1)
+		if phone != "" {
+			label := [2]string{"Phone", "Telefon"}[i]
+			result.Text[i] += "\n\n" + label + ": " + phone
+		}
+		if len(result.Text[i]) > 65536 {
+			return TermsSnapshot{}, ErrArtifact
+		}
 	}
 	return result, nil
 }
@@ -64,9 +86,7 @@ func paceTermsProfile(terms *xhtml.Node) (bool, error) {
 	return pace, nil
 }
 
-// markedDocument requires one exact semantic root, rather than including site
-// navigation or silently accepting a missing or duplicate document.
-func markedDocument(data []byte, tag, key, value string) (*xhtml.Node, error) {
+func agreementPage(data []byte) (*xhtml.Node, error) {
 	if len(data) == 0 || len(data) > 1<<20 || !utf8.Valid(data) {
 		return nil, ErrArtifact
 	}
@@ -74,27 +94,62 @@ func markedDocument(data []byte, tag, key, value string) (*xhtml.Node, error) {
 	if err != nil {
 		return nil, ErrArtifact
 	}
+	return doc, nil
+}
+
+// agreementMarker finds a unique published field regardless of its tag. The caller
+// validates its expected tag and value, and decides whether absence is allowed.
+func agreementMarker(doc *xhtml.Node, key string) (*xhtml.Node, string, error) {
 	var found *xhtml.Node
-	count := 0
-	var walk func(*xhtml.Node)
-	walk = func(n *xhtml.Node) {
-		if n.Type == xhtml.ElementNode && n.Data == tag {
-			for _, attr := range n.Attr {
-				if attr.Key == key && attr.Val == value {
-					count++
-					found = n
-				}
+	var value string
+	for node := range doc.Descendants() {
+		if node.Type != xhtml.ElementNode {
+			continue
+		}
+		for _, attr := range node.Attr {
+			if attr.Key != key {
+				continue
+			}
+			if found != nil {
+				return nil, "", ErrArtifact
+			}
+			found, value = node, attr.Val
+		}
+	}
+	return found, value, nil
+}
+
+var internationalPhone = regexp.MustCompile(`^\+[1-9][0-9]{2,14}$`)
+
+// publishedCompanyPhone accepts only the company link's plain visible number
+// and its matching international dial target. Old artifacts may omit both.
+func publishedCompanyPhone(doc *xhtml.Node) (string, error) {
+	link, marker, err := agreementMarker(doc, "data-company-phone")
+	if err != nil || link == nil {
+		return "", err
+	}
+	text := link.FirstChild
+	if marker != "" || link.Data != "a" || text == nil || text != link.LastChild || text.Type != xhtml.TextNode {
+		return "", ErrArtifact
+	}
+	phone := strings.TrimSpace(text.Data)
+	dial := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(phone)
+	if len(phone) > 48 || !internationalPhone.MatchString(dial) {
+		return "", ErrArtifact
+	}
+	var hrefCount int
+	for _, attr := range link.Attr {
+		if attr.Key == "href" {
+			hrefCount++
+			if attr.Val != "tel:"+dial {
+				return "", ErrArtifact
 			}
 		}
-		for child := n.FirstChild; child != nil; child = child.NextSibling {
-			walk(child)
-		}
 	}
-	walk(doc)
-	if count != 1 {
-		return nil, ErrArtifact
+	if hrefCount != 1 {
+		return "", ErrArtifact
 	}
-	return found, nil
+	return phone, nil
 }
 
 // documentText retains every paragraph/list item and link destination in plain

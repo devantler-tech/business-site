@@ -4,15 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -249,6 +252,61 @@ func TestOrderConfirmationRetainsOriginalAgreementOnRetry(t *testing.T) {
 	sent := deliverFixtureMail(t, b, m)
 	if len(sent) != 1 || sent[0].Body != original || sent[0].To != "client@example.invalid" {
 		t.Fatal("retry replaced, duplicated or redirected the original confirmation")
+	}
+}
+
+func TestOrderConfirmationRetainsThePublishedCompanyPhone(t *testing.T) {
+	const company = `<address data-company-address data-pagefind-ignore><span>__BUSINESS_ADDRESS_LINE_1__</span><span>__BUSINESS_ADDRESS_LINE_2__</span></address>`
+	const phone = `<a data-company-phone href="tel:+4500000000">+45 00 00 00 00</a>`
+	source := fstest.MapFS{
+		"index.html":            {Data: []byte("home")},
+		"da/index.html":         {Data: []byte("dansk")},
+		"company/index.html":    {Data: []byte(company + phone)},
+		"da/company/index.html": {Data: []byte(company + phone)},
+		"terms/index.html":      {Data: []byte(`<main data-legal-page="terms"><p>To: [postal address on the company information page]</p></main>`)},
+		"da/terms/index.html":   {Data: []byte(`<main data-legal-page="terms"><p>Til: [postadressen under virksomhedsoplysninger]</p></main>`)},
+	}
+	artifact, err := webapp.Load(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := artifact.WithCompanyDisclosure("Example Road 1\n1234 Exampletown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	terms, err := served.OrderTerms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ lang, line string }{
+		{"en", "Phone: +45 00 00 00 00"},
+		{"da", "Telefon: +45 00 00 00 00"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			b := billingFixture(t)
+			m := mailFixture(t, b)
+			if err := b.svc.LinkOrderTerms(terms.Text[0], terms.Text[1], terms.PaceOffer); err != nil {
+				t.Fatal(err)
+			}
+			form, checkout := orderFormFields(t, b, tc.lang)
+			if !strings.Contains(html.UnescapeString(checkout), tc.line) {
+				t.Error("the agreement shown before ordering omits the published company phone")
+			}
+			form.Set("collection", "invoice")
+			path := "/portal/requests/" + proposalRequestID + "/orders"
+			if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("placing the order returned %d", status)
+			}
+			if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, false); err != nil {
+				t.Fatal(err)
+			}
+			if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("retrying the order returned %d", status)
+			}
+			if sent := deliverFixtureMail(t, b, m); len(sent) != 1 || !strings.Contains(sent[0].Body, tc.line) {
+				t.Error("retry did not retain the original company phone in the confirmation")
+			}
+		})
 	}
 }
 
