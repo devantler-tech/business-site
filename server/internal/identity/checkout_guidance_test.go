@@ -125,3 +125,53 @@ func TestOrderReviewLinksToContactCorrectionsAndNeedsAnAvailablePaymentMethod(t 
 		})
 	}
 }
+
+func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		for _, order := range []struct {
+			name             string
+			oneTime, monthly int64
+			en, da           string
+		}{
+			{"one-time", 600000, 0, "Card or MobilePay through Stripe", "Kort eller MobilePay via Stripe"},
+			{"monthly", 0, 30000, "Card through Stripe", "Kort via Stripe"},
+			{"mixed", 600000, 30000, "Card or MobilePay through Stripe (monthly amounts by card only)", "Kort eller MobilePay via Stripe (månedlige beløb kun med kort)"},
+		} {
+			t.Run(lang+"/"+order.name, func(t *testing.T) {
+				b, _ := cardOrderFixture(t, order.oneTime, order.monthly)
+				expected, label := order.en, "Payment: "
+				monthlyTiming, invoiceTiming := "charged to your card on the 1st of each month", "invoiced in advance on the 1st"
+				if lang == "da" {
+					expected, label = order.da, "Betaling: "
+					monthlyTiming, invoiceTiming = "trækkes på dit kort den 1. i hver måned", "faktureres forud den 1."
+				}
+				form, checkout := orderFormFields(t, b, lang)
+				if !strings.Contains(checkout, expected) {
+					t.Fatalf("the %s checkout does not show %q", order.name, expected)
+				}
+				form.Set("collection", "card")
+				path := "/portal/requests/" + proposalRequestID
+				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("placing the %s order returned %d", order.name, status)
+				}
+				status, receipt, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
+				if status != http.StatusOK || !strings.Contains(receipt, label+expected+".") {
+					t.Errorf("the %s receipt does not show %q", order.name, expected)
+				}
+				if order.oneTime == 0 && strings.Contains(receipt, "MobilePay") {
+					t.Error("the monthly-only receipt offers MobilePay")
+				}
+				if strings.Contains(receipt, monthlyTiming) != (order.monthly > 0) || strings.Contains(receipt, invoiceTiming) {
+					t.Errorf("the %s receipt shows the wrong monthly billing terms", order.name)
+				}
+				var confirmation string
+				if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&confirmation); err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(confirmation, label+expected+"\n") || (order.oneTime == 0 && strings.Contains(confirmation, "MobilePay")) {
+					t.Errorf("the %s confirmation does not record %q", order.name, expected)
+				}
+			})
+		}
+	}
+}
