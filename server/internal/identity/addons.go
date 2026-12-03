@@ -39,6 +39,14 @@ func (a orderAddon) Title(lang string) string {
 	return title
 }
 
+// Description is the selected add-on's published scope for the checkout review.
+func (a orderAddon) Description(lang string) string {
+	if offer, ok := findAddon(a.ID); ok {
+		return offer.text(lang).Description
+	}
+	return ""
+}
+
 // Value is the order form's encoding of the add-on: its id, units and the
 // unit price in kroner the client was shown.
 func (a orderAddon) Value() string {

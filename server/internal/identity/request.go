@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -315,9 +317,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
-				var valid bool
-				page.AddonChoices, page.OrderAddons, valid = selectedAddons(r.URL.Query(), page.Request.Product, proposal.MonthlyMinor > 0)
-				page.AddonsInvalid = !valid
+				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
 			}
 		}
 	}
@@ -433,11 +433,53 @@ type requestPageData struct {
 	LaunchEnded       bool          // the last launch place went before the client's order
 	AddonChoices      []addonChoice // the add-ons the client can choose, with the current choice
 	OrderAddons       []orderAddon  // the chosen add-ons the order form carries
+	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
+	EditingAddons     bool          // show the add-on editor without the order action
 	ThisMonth         string        // YYYY-MM: last billed month when the customer ends this order or an add-on now.
 	Hosting           *clientHosting
 	Cancellable       bool // nothing recorded here stands in the way of a cancellation
 	Cancellation      requestCancellation
+}
+
+// checkoutAddons retains two selections: the draft shown in the editor and
+// the last valid selection restored by Back. The order form uses only OrderAddons.
+func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
+	var valid bool
+	p.AddonChoices, p.OrderAddons, valid = selectedAddons(query, p.Request.Product, hosting)
+	p.AddonsInvalid = !valid
+	p.EditingAddons = !valid || (len(p.AddonChoices) > 0 && query.Get("edit-addons") == "1")
+	p.ReviewedAddons = p.OrderAddons
+	if p.EditingAddons && query.Has("reviewed-addons") {
+		p.ReviewedAddons = nil
+		if prior := query.Get("reviewed-addons"); prior != "" {
+			p.ReviewedAddons, _ = parseAddons(strings.Split(prior, ","), p.Request.Product, hosting)
+		}
+	}
+
+	localized := url.Values{}
+	for _, choice := range p.AddonChoices {
+		if choice.Selected {
+			localized.Add("addon", choice.ID)
+			localized.Set("units-"+choice.ID, strconv.Itoa(choice.Quantity))
+		}
+	}
+	if p.EditingAddons {
+		localized.Set("edit-addons", "1")
+		localized.Set("reviewed-addons", p.ReviewedAddonValues())
+	}
+	if len(localized) > 0 {
+		p.LanguageURL += "&" + localized.Encode()
+	}
+}
+
+// ReviewedAddonValues carries the last reviewed selection between editor requests.
+func (p requestPageData) ReviewedAddonValues() string {
+	values := make([]string, 0, len(p.ReviewedAddons))
+	for _, addon := range p.ReviewedAddons {
+		values = append(values, addon.Value())
+	}
+	return strings.Join(values, ",")
 }
 
 // Current and CancelledRequests split the customer's list.
