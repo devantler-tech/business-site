@@ -87,7 +87,8 @@ func parseProposal(r *http.Request) (projectProposal, bool) {
 		{"scope", 1200, &d.Scope}, {"deliverables", 1200, &d.Deliverables}, {"one_time_terms", 600, &d.OneTimeTerms}, {"monthly_terms", 600, &d.MonthlyTerms},
 	} {
 		text := strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get(field.name), "\r\n", "\n"), "\r", "\n")
-		if !validRequestText(text, field.limit, true) {
+		omitMonthlyTerms := field.name == "monthly_terms" && d.MonthlyMinor == 0 && text == ""
+		if !omitMonthlyTerms && !validRequestText(text, field.limit, true) {
 			return projectProposal{}, false
 		}
 		*field.target = strings.TrimSpace(text)

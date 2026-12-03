@@ -108,7 +108,9 @@ func rewindPaceProjectRequestsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_requests DROP COLUMN project_order_id;
  ALTER TABLE portal_orders DROP CONSTRAINT portal_order_project_workspace;
- DELETE FROM portal_schema_version WHERE version=61`); err != nil {
+ ALTER TABLE portal_proposals DROP CONSTRAINT portal_proposals_monthly_terms_check,
+ ADD CONSTRAINT portal_proposals_monthly_terms_check CHECK(char_length(monthly_terms) BETWEEN 1 AND 600);
+ DELETE FROM portal_schema_version WHERE version IN (61,62)`); err != nil {
 		t.Fatal("historical fixture could not remove the Pace project link", err)
 	}
 }

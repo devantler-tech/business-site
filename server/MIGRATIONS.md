@@ -495,3 +495,8 @@ requests have an empty project link. Both the order ID and workspace must match.
 The foreign key is checked at commit so the existing retention transaction
 can remove orders and requests in its normal order. The runtime keeps its
 existing grants on both tables.
+
+v62 allows a proposal with no monthly price to omit monthly terms. A proposal
+with a monthly charge still requires those terms. Existing proposals, accepted
+agreements and their digests are unchanged. Migrate the live and practice stores
+before deploying the updated editor.
