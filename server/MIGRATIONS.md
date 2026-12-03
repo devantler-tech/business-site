@@ -495,3 +495,8 @@ requests have an empty project link. Both the order ID and workspace must match.
 The foreign key is checked at commit so the existing retention transaction
 can remove orders and requests in its normal order. The runtime keeps its
 existing grants on both tables.
+
+v62 adds the scoped, read-only `portal_pace_funding` function. It uses
+settled monthly charges and the accepted prices for the feature's workspace.
+The web role can execute the function without delegating access. The function
+uses the caller's existing table privileges.

@@ -147,5 +147,6 @@ project order from another workspace.
 Feature requests and existing receipts remain visible in the workspace.
 Operator triage shows the linked project and leaves out quote drafting for that
 feature. A feature request uses the existing cancellation and retention flows.
-Paid eligibility and queue admission have their own rules under
-[ADR 0032](../docs/adr/0032-client-work-queue.md).
+Operator triage shows whether the workspace has a confirmed monthly Pace
+payment for the feature. Eligibility for work still requires the separate
+queue checks under [ADR 0032](../docs/adr/0032-client-work-queue.md).
