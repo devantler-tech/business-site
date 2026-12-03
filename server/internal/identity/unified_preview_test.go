@@ -109,12 +109,12 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 			t.Fatalf("%s preview omitted the order steps before proposal acceptance", lang)
 		}
 	}
-	reviewForm := url.Values{"csrf_token": {b.csrf("/contact")}, "lang": {"en"}}
-	status, review, _ := b.request(http.MethodPost, path+"/proposal-review", reviewForm, b.site.URL)
+	checkCheckoutServiceArea(t, b, path, path+`/proposal-review"`)
+	review := checkCheckoutReviewServiceArea(t, b, path, true)
 	quote, _ := generatedProposal("website", "Demo website", "en", true)
-	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); status != http.StatusOK || !strings.Contains(review, price) ||
+	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); !strings.Contains(review, price) ||
 		!strings.Contains(review, quote.MonthlyTerms) {
-		t.Fatalf("fictional proposal does not show the admitted hosting offer and price: %d", status)
+		t.Fatal("fictional proposal does not show the admitted hosting offer and price")
 	}
 	confirm := workNativeForm(t, review, "proposal-acceptance")
 	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", confirm, b.site.URL); status != http.StatusSeeOther {
@@ -128,6 +128,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	}
 	purchase := workNativeForm(t, mustPage(t, b, path+"?lang=en"), "orders")
 	checkCustomerViewRelease(t, b, demo, path+"/orders", purchase)
+	checkCheckoutServiceArea(t, b, path, `id="order-boundary"`)
 	if first, second := concurrentPortalPosts(b, path+"/orders", purchase, purchase); first != http.StatusSeeOther || second != http.StatusSeeOther {
 		t.Fatalf("fictional order and retry returned %d and %d", first, second)
 	}

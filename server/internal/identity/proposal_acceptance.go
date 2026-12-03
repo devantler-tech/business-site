@@ -355,6 +355,8 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	// Display SDK waits must precede the final current-membership SQL checkpoint.
 	// A new gate evaluation after that read could release a revoked client's data.
+	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
+	cardOption := b.foundation.cardBillingReady(r.Context())
 	if !b.foundation.acceptanceReady(r.Context()) {
 		b.triageError(w, r, ErrDenied)
 		return
@@ -371,6 +373,10 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page := b.requestPage(r, "review", rows[0], nil, "")
 	page.AcceptanceEnabled = true
 	page.Review, page.SharedProposal = &review, &review.Proposal
+	if invoiceOption || cardOption {
+		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
+		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = b.templates().ExecuteTemplate(w, "requests.html", page)

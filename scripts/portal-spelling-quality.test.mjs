@@ -77,6 +77,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/DEPENDENCIES.md',
     words: ['configsources', 'eventstream', 'ical', 'rrule', 'teambition'],
+  }, {
+    filename: 'server/internal/identity/{checkout_service_area_test.go,web/requests.html}',
+    words: ['Projekter', 'tilbyder', 'vurdering'],
   }]);
 });
 
@@ -209,3 +212,17 @@ for (const [name, text, file] of [
     assert.match(result.output, /Unknown word/);
   });
 }
+
+test('checkout service-area words are local and typos still fail', () => {
+  const template = join(root, 'server/internal/identity/web/requests.html');
+  const fixture = join(root, 'server/internal/identity/checkout_service_area_test.go');
+  for (const file of [template, fixture]) {
+    const valid = check('Projekter kræver en vurdering.', file);
+    assert.equal(valid.status, 0, valid.output);
+  }
+  for (const [word, file] of [['vurderign', template], ['vurdering', scopedFile]]) {
+    const invalid = check(word, file);
+    assert.equal(invalid.status, 1, invalid.output);
+    assert.match(invalid.output, /Unknown word/);
+  }
+});
