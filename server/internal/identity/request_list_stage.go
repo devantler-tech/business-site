@@ -78,7 +78,7 @@ func (s *Foundation) readRequestListStages(ctx context.Context, client string, r
 		return nil, fmt.Errorf("read request list stages: %w", err)
 	}
 	if len(stages) != len(requests) || sharing && !s.sharingReady(ctx) ||
-		acceptance && !s.acceptanceReady(ctx) || billing && !s.orderReady(ctx) {
+		acceptance && !s.acceptanceReady(ctx) || billing && !s.orderReady(ctx) || !s.requestsReady(ctx) {
 		return nil, ErrDenied
 	}
 	return stages, nil

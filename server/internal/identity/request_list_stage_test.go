@@ -1,10 +1,21 @@
 package identity
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 )
+
+func TestRequestListStagesHonorRequestAvailability(t *testing.T) {
+	b := acceptanceFixture(t)
+	requests := []projectRequest{{ID: proposalRequestID}}
+	acceptanceFlags(t, b, true, false, true, true, false, false)
+	stages, err := b.svc.readRequestListStages(t.Context(), "private-client-key", requests)
+	if !errors.Is(err, ErrDenied) || stages != nil {
+		t.Fatal("closed requests gate released list stages")
+	}
+}
 
 func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
 	t.Run("proposal", func(t *testing.T) {
