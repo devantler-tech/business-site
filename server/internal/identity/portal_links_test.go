@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 40} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 42} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -98,6 +98,9 @@ func TestPortalLinkRejections(t *testing.T) {
 		"misplaced cursor":              `<a href="/portal/contact?cursor=invalid">Contact</a>`,
 		"misplaced workspace":           `<a href="/portal/contact?workspace=sample">Contact</a>`,
 		"invalid invitation workspace":  `<a href="/portal/operator/invitations/new?workspace=%0A">Invite</a>`,
+		"invalid Pace usage month":      `<a href="/portal/operator/customers?workspace=sample&amp;view=pace-usage&amp;month=2026-13">Usage</a>`,
+		"misplaced Pace usage month":    `<a href="/portal/operator/customers?workspace=sample&amp;view=close&amp;month=2026-03">Close</a>`,
+		"Pace usage without workspace":  `<a href="/portal/operator/customers?view=pace-usage&amp;month=2026-03">Usage</a>`,
 		"missing fragment":              `<a href="#absent">Skip</a>`,
 		"encoded route":                 `<a href="/portal%2f/logout">Out</a>`,
 		"empty target":                  `<a href="">Nothing</a>`,
@@ -344,8 +347,15 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					return nil, err
 				}
 			}
-			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support"} {
+			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support", "pace-usage"} {
 				err := add(customerWorkspacePath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					if view == "pace-usage" {
+						query := r.URL.Query()
+						query.Set("workspace", "fictional-workspace")
+						query.Set("view", view)
+						query.Set("month", "2026-03")
+						r.URL.RawQuery = query.Encode()
+					}
 					d := b.operatorData(r, "operator-customers", "fictional-operator")
 					d.CSRF = "fictional-csrf"
 					member := workspaceMember{Subject: "fictional-member", Role: "client", Person: customeridentity.Profile{Name: "Ada Example", Email: "ada@example.test"}}
@@ -357,6 +367,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 						Closed:      []closedCustomerWorkspace{closed},
 						Purge:       &closed,
 						Stale:       []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
+						PaceUsage:   paceUsageSummary{Month: "2026-03", Worked: "20 min"},
 					}
 					return templates.ExecuteTemplate(w, name, cleanupPage{managementPage: data, CleanupCount: 1, CleanupFingerprint: "fictional-preview"})
 				})
@@ -763,12 +774,22 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) er
 				continue
 			}
 			switch values[0] {
+			case "pace-usage":
+				if pattern == "GET "+customerWorkspacePath && validCustomerWorkspace(query.Get("workspace")) {
+					continue
+				}
 			case "closed", "cleanup", "cleanup-confirm", "purge-confirm", "close", "remove", "new", "support":
 				if pattern == "GET /portal/operator/customers" {
 					continue
 				}
 			}
 			return errors.New("invalid workspace view")
+		case "month":
+			month, err := time.Parse("2006-01", values[0])
+			if pattern != "GET "+customerWorkspacePath || query.Get("view") != "pace-usage" ||
+				err != nil || month.Year() == 0 || month.Format("2006-01") != values[0] {
+				return errors.New("invalid target Pace usage month")
+			}
 		case "member":
 			if pattern != "GET /portal/operator/customers" || query.Get("view") != "remove" ||
 				values[0] == "" || len(values[0]) > 512 || strings.ContainsFunc(values[0], unicode.IsControl) {

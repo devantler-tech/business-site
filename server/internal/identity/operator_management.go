@@ -43,6 +43,7 @@ type managementPage struct {
 	Closed           []closedCustomerWorkspace
 	Purge            *closedCustomerWorkspace
 	Stale            []staleWorkspaceInvitations
+	PaceUsage        paceUsageSummary
 }
 
 func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) {
