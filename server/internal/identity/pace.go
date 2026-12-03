@@ -11,14 +11,17 @@ import (
 )
 
 // fairUseLock serializes one client's new requests, so two at once cannot both
-// pass the fair-use check. It is the first key of a two-key advisory lock whose
-// second key is the client.
+// pass the request limits. Its second advisory-lock key identifies the workspace.
 const fairUseLock = 1869820523
 
 // errRequestInProgress refuses a hosting client's second request in progress.
 var errRequestInProgress = errors.New("a request is already in progress")
 
 var errPaceProjectUnavailable = errors.New("project is unavailable for new features")
+
+const paceRequestLimit = 10
+
+var errPaceRequestLimit = errors.New("the workspace has reached its open feature request limit")
 
 func (s *Foundation) paceWorkEnabled(ctx context.Context) bool {
 	enabled, err := s.flags.BooleanValue(ctx, "portal-pace-work", false, openfeature.NewEvaluationContext("", nil))
@@ -161,8 +164,8 @@ func clientPace(ctx context.Context, q interface {
 // is in progress, not marked finished by the operator. A submission that
 // already exists is a retry, never a second request, so it keeps its receipt.
 func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, error) {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int,hashtext($2))`, fairUseLock, client); err != nil {
-		return false, errTriageStorage
+	if err := lockRequestIntake(ctx, tx, client); err != nil {
+		return false, err
 	}
 	var busy bool
 	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
@@ -173,6 +176,36 @@ func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, erro
 		return false, errTriageStorage
 	}
 	return busy, nil
+}
+
+// checkPaceRequestLimit holds one workspace's admission lock through commit.
+// An existing key still reaches content comparison and the original receipt.
+func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string) error {
+	if err := lockRequestIntake(ctx, tx, client); err != nil {
+		return err
+	}
+	var full bool
+	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (
+ SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
+ AND (SELECT count(*) FROM (
+   SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.project_order_id IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+   LIMIT $3
+ ) AS open_features) = $3`, client, key, paceRequestLimit).Scan(&full)
+	if err != nil {
+		return errTriageStorage
+	}
+	if full {
+		return errPaceRequestLimit
+	}
+	return nil
+}
+
+func lockRequestIntake(ctx context.Context, tx pgx.Tx, client string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int,hashtext($2))`, fairUseLock, client); err != nil {
+		return errTriageStorage
+	}
+	return nil
 }
 
 // readFeature reads, in the operator's request transaction, the client's

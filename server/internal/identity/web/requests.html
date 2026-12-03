@@ -9,6 +9,8 @@
 <form class="contact-form request-form" method="post" action="{{root}}/requests">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="submission_key" value="{{.Request.Key}}"><input type="hidden" name="lang" value="{{.Lang}}">
 {{if eq .FormError `project-unavailable`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Projektet kan ikke modtage nye ønsker. Vælg et andet projekt, eller send en forespørgsel om et nyt projekt.{{else}}This project cannot receive new feature requests. Choose another project or send a request for a new one.{{end}}</p>
+{{end}}{{if eq .FormError `feature-limit` -}}
+<p role="alert" class="form-error">{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker ad gangen. Send et nyt, når der er færre end 10.{{else}}You can have 10 open feature requests at a time. Send a new one when there are fewer than 10 open.{{end}}</p>
 {{end}}{{with .ProjectOptions -}}
 <label for="request-project">{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}}</label>
 <select id="request-project" name="project_order">

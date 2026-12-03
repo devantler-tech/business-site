@@ -64,7 +64,10 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Ændringsønske'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
-    words: ['modtage', 'Opgavetype'],
+    words: ['modtage', 'Opgavetype', 'færre'],
+  }, {
+    filename: 'server/internal/identity/{pace_request_test.go,web/requests.html}',
+    words: ['ændringsønsker'],
   }, {
     filename: 'server/internal/runtimeapp/customer_restore_hold{,_test}.go',
     words: ['ciliumnetworkpolicies'],
