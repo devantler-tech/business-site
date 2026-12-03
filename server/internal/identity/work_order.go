@@ -187,7 +187,8 @@ func placeWork(item workItem, now time.Time, settings workSettings) workPlace {
 	case !now.Before(waiting.Add(workWait)):
 		return workPlace{item: item, rank: rankWaited, since: waiting}
 	case item.Class == workFeature:
-		return workPlace{item: item, rank: rankFeature, tier: pace, since: item.Sent}
+		// Each pace has a tier for started features and one for new ones.
+		return workPlace{item: item, rank: rankFeature, tier: 2*pace + item.notStarted(), since: item.Sent}
 	}
 	return workPlace{item: item, rank: rankProject, since: item.Sent}
 }
