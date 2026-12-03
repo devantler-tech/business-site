@@ -10,7 +10,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 # Versioned installation uses no main module. Carry the selected compiler
 # explicitly, then run the real binary so go run cannot collapse its exit code.
-GOBIN="$work" GOTOOLCHAIN="$compiler" go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.3.8
+# Use HTTP/1.1 for installation because checksum lookups over HTTP/2 have
+# repeatedly failed on hosted runners.
+GODEBUG="${GODEBUG:+$GODEBUG,}http2client=0" GOBIN="$work" GOTOOLCHAIN="$compiler" \
+  go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.3.8
 status=0
 "$work/osv-scanner" "$@" || status=$?
 exit "$status"

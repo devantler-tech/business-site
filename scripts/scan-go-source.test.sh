@@ -16,6 +16,7 @@ cat > "$tmp/bin/go" <<'GO'
 #!/usr/bin/env bash
 set -eu
 if [ "$#" -eq 2 ] && [ "$1" = env ] && [ "$2" = GOVERSION ]; then
+  [ "${GODEBUG:-}" = 'http2client=1,netdns=go' ] || exit 35
   if [ "$SCAN_CASE" = compiler-failure ]; then exit 19; fi
   case "$SCAN_CASE" in
     compiler-empty) printf '\n' ;;
@@ -27,11 +28,15 @@ fi
 [ "$PWD" = "$SCAN_MODULE" ] || exit 31
 [ "${GOTOOLCHAIN:-}" = go1.27.4 ] || exit 32
 [ "$#" -eq 2 ] && [ "$1" = install ] && [ "$2" = github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.3.8 ] || exit 33
+[ "${GODEBUG:-}" = 'http2client=1,netdns=go,http2client=0' ] || { echo 'installation did not select HTTP/1.1' >&2; exit 36; }
+[ "${GOSUMDB:-}" = sum.golang.org ] || exit 37
 if [ "$SCAN_CASE" = compiler-build-failure ]; then exit 17; fi
 cat > "$GOBIN/osv-scanner" <<'SCANNER'
 #!/usr/bin/env bash
 set -eu
 [ "$PWD" = "$SCAN_MODULE" ] || exit 34
+[ "${GODEBUG:-}" = 'http2client=1,netdns=go' ] || exit 38
+[ "${GOSUMDB:-}" = sum.golang.org ] || exit 39
 printf '%s\n' "$@" > "$SCAN_ARGS"
 if [ "$SCAN_CASE" = scan-failure ]; then exit 23; fi
 SCANNER
@@ -43,11 +48,18 @@ for scenario in valid compiler-failure compiler-empty compiler-invalid compiler-
   rm -f "$tmp/args"
   set +e
   (cd "$tmp/module" && SCAN_CASE="$scenario" SCAN_MODULE="$tmp/module" SCAN_ARGS="$tmp/args" PATH="$tmp/bin:$PATH" \
+    GODEBUG=http2client=1,netdns=go GOSUMDB=sum.golang.org \
     bash "$root/scripts/scan-go-source.sh" scan source --recursive . --experimental-exclude 'space directory') > "$tmp/out" 2> "$tmp/err"
   status=$?
   set -e
   case "$scenario" in
-    valid) [ "$status" -eq 0 ]; cmp "$tmp/expected" "$tmp/args" ;;
+    valid)
+      if [ "$status" -ne 0 ]; then
+        cat "$tmp/err" >&2
+        exit "$status"
+      fi
+      cmp "$tmp/expected" "$tmp/args"
+      ;;
     scan-failure) [ "$status" -eq 23 ]; cmp "$tmp/expected" "$tmp/args" ;;
     compiler-build-failure) [ "$status" -eq 17 ]; [ ! -e "$tmp/args" ] ;;
     *) [ "$status" -ne 0 ]; [ ! -e "$tmp/args" ] ;;
