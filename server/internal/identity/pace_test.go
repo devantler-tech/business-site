@@ -91,10 +91,16 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 		value := fmt.Sprintf("pace-%s:1:%d", pace.tier, pace.price)
 		t.Run("invoice "+pace.tier, func(t *testing.T) {
 			b := billingFixture(t)
-			query := url.Values{"lang": {"en"}, "addon": {"pace-" + pace.tier}}
-			if _, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, ""); !strings.Contains(body, fmt.Sprintf("<dt>%s</dt><dd>%d DKK a month</dd>", pace.title, pace.price)) ||
-				!strings.Contains(body, "No delivery time is promised.") {
-				t.Fatal("the order summary does not name the pace and its price")
+			for _, wording := range []struct{ lang, month, timing string }{
+				{"en", "a month", "No delivery time is promised."},
+				{"da", "om måneden", "Der loves ingen leveringstid."},
+			} {
+				query := url.Values{"lang": {wording.lang}, "addon": {"pace-" + pace.tier}}
+				price := fmt.Sprintf("<dt>%s</dt><dd>%d DKK %s</dd>", pace.title, pace.price, wording.month)
+				status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, "")
+				if status != 200 || !strings.Contains(body, price) || !strings.Contains(body, wording.timing) {
+					t.Fatalf("the %s order summary omits the selected pace, its price or its delivery terms", wording.lang)
+				}
 			}
 			f := orderForm(t, b, "en")
 			orderPace(t, b, f, value)
