@@ -43,7 +43,7 @@ func templateFuncs(root, site string) template.FuncMap {
 			return site + "/da/"
 		}
 		return site + "/"
-	}}
+	}, "cardPaymentMethods": cardPaymentMethods}
 }
 
 // pages parses the private templates. They write portal links as {{root}}: "/portal"

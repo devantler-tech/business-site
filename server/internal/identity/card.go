@@ -106,6 +106,22 @@ func cardPurposes(oneTime, monthly int64) []string {
 	return purposes
 }
 
+// cardPaymentMethods describes the methods available for these Stripe sessions.
+func cardPaymentMethods(lang string, oneTime, monthly int64) string {
+	card, wallet, processor, recurring := "Card", " or MobilePay", " through Stripe", " (monthly amounts by card only)"
+	if lang == "da" {
+		card, wallet, processor, recurring = "Kort", " eller MobilePay", " via Stripe", " (månedlige beløb kun med kort)"
+	}
+	if oneTime > 0 {
+		card += wallet
+	}
+	card += processor
+	if oneTime > 0 && monthly > 0 {
+		card += recurring
+	}
+	return card
+}
+
 // latestCheckout returns the newest session for one purpose. Only Stripe's
 // own events close a session; its local expiry time is not enough, because a
 // completion just before it may still be on its way.

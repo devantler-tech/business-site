@@ -44,6 +44,7 @@ type mailContext struct {
 
 // orderMail is the data of an order confirmation or withdrawal receipt.
 type orderMail struct {
+	CardPaymentMethods                                                   string
 	OrderID, Scope, Deliverables, OneTimeTerms, MonthlyTerms, Collection string
 	OneTimeDKK, MonthlyDKK                                               int64
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
@@ -89,7 +90,7 @@ Leveringsfrist: {{.}}{{end}}{{with .UpdateCoverage}}
 {{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK forud den 1. i hver måned fra {{.MonthlyStart}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
 {{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
-{{end}}Betaling: {{if eq .Collection "card"}}kort eller MobilePay via Stripe{{else}}faktura{{end}}
+{{end}}Betaling: {{if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}faktura{{end}}
 {{- with .MonthlyBillingNotice}}
 {{.}}{{end}}
 
@@ -130,7 +131,7 @@ Delivery window: {{.}}{{end}}{{with .UpdateCoverage}}
 {{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK in advance on the 1st of each month from {{.MonthlyStart}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
 {{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
-{{end}}Payment: {{if eq .Collection "card"}}card or MobilePay through Stripe{{else}}invoice{{end}}
+{{end}}Payment: {{if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}invoice{{end}}
 {{- with .MonthlyBillingNotice}}
 {{.}}{{end}}
 
