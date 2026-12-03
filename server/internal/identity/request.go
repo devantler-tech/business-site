@@ -124,8 +124,11 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
 		return projectRequest{}, err
 	}
-	// Fair use: a client with hosting has one request in progress at a time.
-	if d.ProjectOrder == "" && s.orderReady(ctx) {
+	if d.ProjectOrder != "" {
+		if err = checkPaceRequestLimit(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
+		}
+	} else if s.orderReady(ctx) {
 		busy, err := requestBusy(ctx, tx, client, d.Key)
 		if err != nil {
 			return projectRequest{}, err
@@ -358,6 +361,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errRequestInProgress) {
 		b.renderNewRequest(w, r, 409, d, "in-progress")
+		return
+	}
+	if errors.Is(err, errPaceRequestLimit) {
+		b.renderNewRequest(w, r, 409, d, "feature-limit")
 		return
 	}
 	if errors.Is(err, errPaceProjectUnavailable) {

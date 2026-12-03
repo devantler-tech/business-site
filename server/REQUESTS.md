@@ -145,6 +145,9 @@ Changing or removing the project on a retry conflicts. The database refuses a
 project order from another workspace.
 
 Feature requests and existing receipts remain visible in the workspace.
+A workspace can have ten open feature requests across its projects. A finished
+or cancelled feature frees a place for the next one. Accepted submissions keep
+their receipts when every place is taken.
 Operator triage shows the linked project and leaves out quote drafting for that
 feature. A feature request uses the existing cancellation and retention flows.
 Paid eligibility and queue admission have their own rules under
