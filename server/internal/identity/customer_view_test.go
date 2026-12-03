@@ -362,7 +362,7 @@ func (v *customerViews) finish() {
 	website, app, service := v.requests["website"], v.requests["app"], v.requests["service"]
 
 	// A quote that is ordered by invoice, with hosting and an add-on that end again.
-	v.open("/requests/" + website + "?lang=en")
+	v.open("/requests/" + website + "?lang=en&edit-addons=1")
 	addon := regexp.MustCompile(`name="addon" value="([a-z-]+)"`).FindStringSubmatch(v.page[0])
 	if len(addon) != 2 {
 		v.t.Fatal("the quote offers no add-on")

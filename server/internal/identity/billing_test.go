@@ -230,6 +230,11 @@ func billingFixture(t *testing.T) *browserFixture {
 func orderFormFields(t *testing.T, b *browserFixture, lang string) (url.Values, string) {
 	t.Helper()
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+lang, nil, "")
+	return checkoutFormFields(t, status, body, lang), body
+}
+
+func checkoutFormFields(t *testing.T, status int, body, lang string) url.Values {
+	t.Helper()
 	acceptance := regexp.MustCompile(`name="acceptance" value="([A-Z2-7]{26})"`).FindStringSubmatch(body)
 	csrf := csrfInput.FindStringSubmatch(body)
 	if status != 200 || len(acceptance) != 2 || len(csrf) != 2 {
@@ -239,7 +244,7 @@ func orderFormFields(t *testing.T, b *browserFixture, lang string) (url.Values, 
 	if len(terms) != 2 {
 		t.Fatal("order form has no agreement revision")
 	}
-	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {lang}, "acceptance": {acceptance[1]}, "terms_hash": {terms[1]}}, body
+	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {lang}, "acceptance": {acceptance[1]}, "terms_hash": {terms[1]}}
 }
 
 // orderForm reads the receipt's own order form.
