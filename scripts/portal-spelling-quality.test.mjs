@@ -111,6 +111,9 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/proposal_update_terms_test.go',
     words: ['lovpligtige', 'opdateringer'],
   }, {
+    filename: 'server/internal/identity/{other_requests_reference_test.go,request_preferences.go,web/requests.html}',
+    words: ['administreret', 'engangspriser', 'kapacitet', 'tager', 'vælge'],
+  }, {
     filename: 'server/internal/{identity/portal_mail_test.go,webapp/order_terms.go,webapp/order_terms_test.go}',
     words: ['Telefon'],
   }]);

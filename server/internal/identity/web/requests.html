@@ -1,13 +1,16 @@
 <!doctype html>
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main"><div class="intro"><h1>{{.Title}}</h1>
-<p>{{.Intro}}</p></div>
+<main id="main"><div class="intro"><h1>{{if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else}}{{.Title}}{{end}}</h1>
+<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive an offer.{{end}}{{else}}{{.Intro}}{{end}}</p></div>
 <section aria-label="{{.Title}}">
 {{if eq .FormError `invalid`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
 {{if eq .View `new`}}
 <form class="contact-form request-form" method="post" action="{{root}}/requests">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="submission_key" value="{{.Request.Key}}"><input type="hidden" name="lang" value="{{.Lang}}">
+<div class="request-composer">
+<div class="request-composer-brief">
+<h2>{{if eq .Lang `da`}}Dit projekt{{else}}Your project{{end}}</h2>
 {{if eq .FormError `project-unavailable`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Projektet kan ikke modtage nye ønsker. Vælg et andet projekt, eller send en forespørgsel om et nyt projekt.{{else}}This project cannot receive new feature requests. Choose another project or send a request for a new one.{{end}}</p>
 {{end}}{{if eq .FormError `feature-limit` -}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker ad gangen. Send et nyt, når der er færre end 10.{{else}}You can have 10 open feature requests at a time. Send a new one when there are fewer than 10 open.{{end}}</p>
@@ -26,7 +29,13 @@
 <label for="request-title">{{if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit"><p id="title-limit" class="field-limit">{{if eq .Lang `da`}}En kort titel (højst 120 tegn).{{else}}A short title (up to 120 characters).{{end}}</p>
 <label for="request-brief">{{if eq .Lang `da`}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label><textarea id="request-brief" name="brief" rows="7" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy">{{.Request.Brief}}</textarea><p id="brief-limit" class="field-limit">{{if eq .Lang `da`}}Beskriv mål og behov kort (højst 1.200 tegn).{{else}}Describe the goal and needs briefly (up to 1,200 characters).{{end}}</p>
 <p id="request-privacy">{{if eq .Lang `da`}}Medtag ikke adgangskoder, betalingsoplysninger eller følsomme personoplysninger.{{else}}Do not include passwords, payment details or sensitive personal information.{{end}}</p>
+</div>
+{{template "request-options" .}}
+</div>
+<div class="request-composer-submit">
 <button type="submit">{{if eq .Lang `da`}}Send forespørgsel{{else}}Send request{{end}}</button>
+<p>{{if eq .Lang `da`}}Det er gratis at sende en forespørgsel.{{else}}Sending a request is free.{{end}}</p>
+</div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
 {{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption)}}<h2>{{.ReceiptStage}}</h2>
@@ -40,6 +49,7 @@
 {{end -}}
 {{end -}}
 <dl class="request-receipt"><dt>{{if eq .Lang `da`}}Projekt{{else}}Project{{end}}</dt><dd>{{.Request.Title}}</dd><dt>{{if eq .Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Request.Product `website`}}{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Request.Product `app`}}{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Request.Product `other`}}{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if eq .Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Request.Brief}}</dd><dt>{{if eq .Lang `da`}}Modtaget (UTC){{else}}Received (UTC){{end}}</dt><dd><time datetime="{{.Request.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Request.Submitted.UTC.Format `2006-01-02 15:04`}}</time></dd></dl>
+{{with .Request.Preferences.Labels .Lang}}<p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end -}}
 {{if .OrderIntakePaused}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
 {{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}{{if .SharedProposal}}<section aria-labelledby="shared-proposal"><h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>
 <p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}En registreret accept bekræfter kun dette tilbud. Den starter ikke arbejde eller bekræfter betaling.{{else}}Recorded acceptance confirms only this proposal. It does not start work or confirm payment.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>
@@ -102,6 +112,30 @@
 {{- end}}
 {{end}}
 </section>{{if ne .View `list`}}<a class="back" href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Dine forespørgsler{{else}}Your requests{{end}}</a>{{end}}<br><a class="back" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dit arbejdsområde{{else}}Back to your workspace{{end}}</a></main>{{template "portal-footer" .}}
+{{define "request-options" -}}
+<div class="request-composer-options" data-request-options>
+<h2>{{if eq .Lang `da`}}Ønsker til tilbuddet{{else}}Options for your offer{{end}}</h2>
+<label for="request-hosting">Hosting</label>
+<select id="request-hosting" name="request_hosting">
+<option value="">{{if eq .Lang `da`}}Hjælp mig med at vælge{{else}}Help me decide{{end}}</option>
+<option value="include"{{if eq .Request.Preferences.Hosting `include`}} selected{{end}}>{{if eq .Lang `da`}}Administreret hosting{{else}}Managed hosting{{end}}</option>
+<option value="standalone"{{if eq .Request.Preferences.Hosting `standalone`}} selected{{end}}>{{if eq .Lang `da`}}Uden hosting{{else}}No hosting{{end}}</option>
+</select>
+<div class="request-pace">
+<label for="request-pace">Pace</label>
+<select id="request-pace" name="request_pace" aria-describedby="request-pace-hint">
+<option value="">{{if eq .Lang `da`}}Vælg senere{{else}}Decide later{{end}}</option>
+{{range .RequestPaceOptions}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Title}}</option>{{end}}
+</select>
+<p id="request-pace-hint">{{if eq .Lang `da`}}Valgfri kapacitet til videreudvikling med administreret hosting.{{else}}Optional capacity for ongoing development with managed hosting.{{end}}</p>
+</div>
+<fieldset class="request-features">
+<legend>{{if eq .Lang `da`}}Tilvalg{{else}}Common add-ons{{end}}</legend>
+<p>{{if eq .Lang `da`}}Engangspriser inkl. moms.{{else}}One-time prices include VAT.{{end}}</p>
+{{range .RequestOptions}}<label data-request-products="{{.Products}}"><input type="checkbox" name="request_addon" value="{{.ID}}"{{if .Selected}} checked{{end}}><span>{{.Title}}</span><span class="request-feature-price">{{.Price}} DKK</span></label>
+{{end}}</fieldset>
+</div>
+{{- end -}}
 {{define "checkout-addon-editor"}}
 {{if .AddonChoices}}
 <form id="checkout-addons" method="get" action="{{root}}/requests/{{.Request.ID}}#order-summary"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="reviewed-addons" value="{{.ReviewedAddonValues}}"><fieldset><legend>{{if eq .Lang `da`}}Tilvalg{{else}}Add-ons{{end}}</legend>{{if .AddonsInvalid}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Den kombination af tilvalg er ikke mulig. Vælg højst ét pace og et af de viste antal, og gennemgå prisen.{{else}}That combination of add-ons is not possible. Choose at most one pace and one of the shown numbers, then review the total.{{end}}</p>{{end}}{{range .AddonChoices}}<p><label>{{if .Selected}}<input type="checkbox" name="addon" value="{{.ID}}" checked>{{else}}<input type="checkbox" name="addon" value="{{.ID}}">{{end}}{{.Title $.Lang}}: {{.Price}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</label>{{if gt .Max 1}} <label>{{if eq $.Lang `da`}}Antal{{else}}Number{{end}} <select name="units-{{.ID}}">{{$q := .Quantity}}{{range .Units}}{{if eq . $q}}<option value="{{.}}" selected>{{.}}</option>{{else}}<option value="{{.}}">{{.}}</option>{{end}}{{end}}</select></label>{{end}}<br><span class="request-brief">{{.Description $.Lang}}</span></p>{{end}}</fieldset><button type="submit">{{if eq .Lang `da`}}Gennemgå prisen{{else}}Review total{{end}}</button></form>
