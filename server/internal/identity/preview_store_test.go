@@ -90,7 +90,7 @@ func TestPreviewKeepsItsStoreAndItsOperatorsAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, terms := b.svc.termsFor("en")
-	if _, err := b.svc.placeOrder(ctx, preview, proposalRequestID, acceptance, "invoice", false, false, nil, mailContext{Lang: "en", TermsHash: terms}, appointmentOrderSelection{}); !errors.Is(err, ErrDenied) {
+	if _, err := b.svc.placeOrder(ctx, preview, proposalRequestID, acceptance, "invoice", false, false, false, nil, mailContext{Lang: "en", TermsHash: terms}, appointmentOrderSelection{}); !errors.Is(err, ErrDenied) {
 		t.Fatalf("a preview on the portal's own store placed an order: %v", err)
 	}
 	if _, err := b.pool.Exec(ctx, `INSERT INTO portal_preview_receipts(acceptance_id,request_id,client_id,one_time_minor,monthly_minor)

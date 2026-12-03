@@ -225,6 +225,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
 	intakeOpen := billing && b.foundation.orderIntakeReady(r.Context())
 	requireDeliveryWindow := acceptance && b.foundation.deliveryWindowRequired(r.Context())
+	var updatesEnabled bool
+	var updatesErr error
+	if acceptance {
+		updatesEnabled, updatesErr = b.foundation.updateTermsSetting(r.Context())
+	}
+	updateTermsBlocked := func(quote projectProposal) bool {
+		return quote.StandaloneSoftware() && (updatesErr != nil || updatesEnabled == quote.MissingUpdateTerms())
+	}
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
 	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
@@ -267,7 +275,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.DeliveryMissing = requireDeliveryWindow && page.SharedProposal != nil && page.SharedProposal.MissingDeliveryWindow() && !receipt.Ordered
-		if page.DeliveryMissing {
+		page.UpdateTermsHold = page.SharedProposal != nil && updateTermsBlocked(*page.SharedProposal) && !receipt.Ordered
+		if page.DeliveryMissing || page.UpdateTermsHold {
 			page.CanAccept = false
 		}
 		if billing {
@@ -289,7 +298,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			for _, a := range page.Acceptances {
 				if intakeOpen && page.Order == nil && a.Current && (a.Proposal.OneTimeMinor > 0 || a.Proposal.MonthlyMinor > 0) &&
-					(!requireDeliveryWindow || !a.Proposal.MissingDeliveryWindow()) {
+					(!requireDeliveryWindow || !a.Proposal.MissingDeliveryWindow()) && !updateTermsBlocked(a.Proposal) {
 					page.OrderAcceptance, page.OrderProposal = a.ID, &a.Proposal
 				}
 			}
@@ -407,6 +416,7 @@ type requestPageData struct {
 	CanAccept         bool
 	AcceptanceEnabled bool
 	DeliveryMissing   bool
+	UpdateTermsHold   bool
 	BillingEnabled    bool
 	OrderIntakePaused bool
 	InvoiceOption     bool

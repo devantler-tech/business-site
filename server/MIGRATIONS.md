@@ -520,3 +520,10 @@ v65 allows a proposal with no monthly price to omit monthly terms. A proposal
 with a monthly charge still requires those terms. Existing proposals, accepted
 agreements and their digests are unchanged. Migrate the live and practice stores
 before deploying the updated editor.
+
+v66 adds update coverage to standalone software quotes and records the buyer's
+acknowledgement with the order when the quote includes statutory updates only.
+The quote hash binds the coverage. Quotes without update terms keep their
+existing hashes, and stored confirmation bodies remain unchanged. Migrate both
+the live and practice stores before deploying the reader, and use a reader that
+understands v66 if any quotes have been shared with update terms.

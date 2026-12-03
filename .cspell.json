@@ -1197,6 +1197,26 @@
     {
       "filename": "server/internal/identity/{checkout_service_area_test.go,web/requests.html}",
       "words": ["Projekter", "tilbyder", "vurdering"]
+    },
+    {
+      "filename": "server/internal/identity/web/portal.html",
+      "words": ["hvilke", "omfatter", "opdateringer", "yderligere"]
+    },
+    {
+      "filename": "server/internal/identity/web/requests.html",
+      "words": ["afklare", "lovbestemte", "lovpligtige", "omfatter", "opdateringer", "rettigheder"]
+    },
+    {
+      "filename": "server/internal/identity/web/triage.html",
+      "words": ["dækning", "hvilke", "lovpligtige", "omfatter", "opdateringer", "softwareopdateringer", "yderligere"]
+    },
+    {
+      "filename": "server/internal/identity/proposal_update_terms.go",
+      "words": ["dækket", "kalenderdag", "kalenderdage", "lovpligtige", "omfatter", "opdateringer", "yderligere"]
+    },
+    {
+      "filename": "server/internal/identity/proposal_update_terms_test.go",
+      "words": ["lovpligtige", "opdateringer"]
     }
   ]
 }
