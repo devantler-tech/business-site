@@ -21,6 +21,30 @@ test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
 });
 
+test("the revised offer aligns the hosting and Pace terms in both languages", () => {
+  const cases = [
+    { locale: "en", hosting: /bug fixes, security updates and routine maintenance/,
+      pace: /Pace is a separate monthly add-on.*features of any size/s,
+      price: /new total monthly price.*after you accept it/s, legacy: /Clearly bounded feature requests are included/,
+      blanketQuote: /Work beyond the agreed scope gets its own fixed-price quote/ },
+    { locale: "da", hosting: /fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse/,
+      pace: /Pace er et særskilt månedligt tilvalg.*funktioner i alle størrelser/s,
+      price: /nye samlede månedspris.*når du har accepteret den/s, legacy: /Klart afgrænsede ønsker om nye funktioner er inkluderet/,
+      blanketQuote: /Arbejde ud over det aftalte omfang får sit eget fastpristilbud/ },
+  ] as const;
+  for (const item of cases) {
+    const current = flat(legalPage("terms", item.locale, true, false));
+    const revised = flat(legalPage("terms", item.locale, true, true));
+    assert.match(current, item.legacy);
+    assert.match(revised, item.hosting);
+    assert.match(revised, item.pace);
+    assert.match(revised, item.price);
+    assert.doesNotMatch(revised, item.legacy);
+    assert.doesNotMatch(revised, item.blanketQuote);
+    assert.deepEqual(legalPage("privacy", item.locale, true, true), legalPage("privacy", item.locale, true, false));
+  }
+});
+
 test("the portal support notice states the purpose, basis, retention and right to object in both languages", () => {
   const cases = [
     { locale: "en", title: "Portal support", text: [/record your request/, /read-only/, /legitimate interest/, /90 days/, /can object/] },

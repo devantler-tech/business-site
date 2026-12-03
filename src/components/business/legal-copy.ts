@@ -154,7 +154,7 @@ const privacy = (portal: boolean) => ({
   },
 }) satisfies Record<Locale, LegalPage>;
 
-const terms = {
+const terms = (revisedOffer: boolean) => ({
   en: {
     title: 'Terms for projects and hosting',
     description: 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
@@ -173,7 +173,9 @@ const terms = {
       ] },
       { title: 'Prices', blocks: [
         'Prices are in Danish kroner. For private customers and Danish businesses they include 25% Danish VAT. The prices on this website are fixed prices for the scope each offer describes; your proposal states the fixed price for your project, any monthly hosting price and the VAT that applies to you.',
-        'I do not charge by the hour. Work beyond the agreed scope gets its own fixed-price quote, which you accept before the work starts.',
+        revisedOffer
+          ? 'Your proposal sets out the agreed scope and fixed price for the initial project. An agreed Pace subscription covers ongoing feature development for a hosted project.'
+          : 'I do not charge by the hour. Work beyond the agreed scope gets its own fixed-price quote, which you accept before the work starts.',
         'Domains, external services and usage-based charges are not part of the fixed prices. Your proposal states any such costs, or how they are calculated, before you accept.',
       ] },
       { title: 'Launch offer', blocks: [
@@ -205,7 +207,13 @@ const terms = {
         '(*) Delete as appropriate.',
       ] },
       { title: 'Hosting and ending it', blocks: [
-        'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
+        ...(revisedOffer ? [
+          'Hosting is optional. Its monthly price covers hosting, monitoring, backups, bug fixes, security updates and routine maintenance.',
+          'Pace is a separate monthly add-on to hosting. You can ask for new features of any size for your existing project in the client portal. Your tier helps determine priority. Delivery timing depends on the work and available capacity.',
+          'If a request raises the hosting price, I show you the new total monthly price. I start work on the change and charge the higher price only after you accept it.',
+        ] : [
+          'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
+        ]),
         'Hosting is paid monthly and continues until it is ended. You can end it by email with one month’s notice to the end of a month, unless your proposal states a minimum period. Your proposal also states the notice I give if I end hosting.',
         'As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately.',
         'When hosting ends, I hand over your content and code as described in your proposal.',
@@ -239,7 +247,9 @@ const terms = {
       ] },
       { title: 'Priser', blocks: [
         'Priserne er i danske kroner. For privatkunder og danske virksomheder er de inkl. 25 % moms. Priserne på hjemmesiden er faste priser for det omfang, hver ydelse beskriver; dit tilbud oplyser den faste pris for dit projekt, en eventuel månedspris for hosting og den moms, der gælder for dig.',
-        'Jeg tager ikke betaling pr. time. Arbejde ud over det aftalte omfang får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
+        revisedOffer
+          ? 'Dit tilbud beskriver det aftalte omfang og fastprisen for det første projekt. Et aftalt Pace-abonnement dækker videreudvikling af et projekt, jeg hoster for dig.'
+          : 'Jeg tager ikke betaling pr. time. Arbejde ud over det aftalte omfang får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
         'Domæner, eksterne tjenester og forbrugsafhængige gebyrer indgår ikke i de faste priser. Dit tilbud oplyser sådanne udgifter, eller hvordan de beregnes, før du accepterer.',
       ] },
       { title: 'Introduktionstilbud', blocks: [
@@ -271,7 +281,13 @@ const terms = {
         '(*) Det ikke relevante udstreges.',
       ] },
       { title: 'Hosting og opsigelse', blocks: [
-        'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
+        ...(revisedOffer ? [
+          'Hosting er valgfri. Månedsprisen dækker hosting, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse.',
+          'Pace er et særskilt månedligt tilvalg til hosting. Du kan bede om nye funktioner i alle størrelser til dit eksisterende projekt i kundeportalen. Dit tempo har betydning for prioriteringen. Leveringstiden afhænger af arbejdet og den kapacitet, der er til rådighed.',
+          'Hvis et ønske øger hostingprisen, får du oplyst den nye samlede månedspris. Jeg går først i gang med ændringen og opkræver den nye pris, når du har accepteret den.',
+        ] : [
+          'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
+        ]),
         'Hosting betales månedligt og fortsætter, indtil den opsiges. Du kan opsige den på e-mail med en måneds varsel til udgangen af en måned, medmindre dit tilbud angiver en bindingsperiode. Dit tilbud oplyser også, med hvilket varsel jeg kan opsige hostingen.',
         'Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         'Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud.',
@@ -287,11 +303,11 @@ const terms = {
       ] },
     ],
   },
-} as const satisfies Record<Locale, LegalPage>;
+} as const satisfies Record<Locale, LegalPage>);
 
 export type LegalKind = 'privacy' | 'terms';
 
-/** One legal page; portal-only privacy text appears only when `portal` is true. */
-export function legalPage(kind: LegalKind, locale: Locale, portal: boolean): LegalPage {
-  return kind === 'privacy' ? privacy(portal)[locale] : terms[locale];
+/** Use the same release setting for the public offer and its terms. */
+export function legalPage(kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false): LegalPage {
+  return kind === 'privacy' ? privacy(portal)[locale] : terms(revisedOffer)[locale];
 }
