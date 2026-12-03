@@ -28,6 +28,7 @@ type publishedOffering struct {
 	SetupDKK   int64                   `json:"setup"`
 	MonthlyDKK int64                   `json:"monthly"`
 	Text       map[string]offeringText `json:"text"`
+	PaceText   map[string]offeringText `json:"paceText"`
 }
 
 // launchOffer is the published launch discount: `Percent` off the one-time price for
@@ -64,6 +65,7 @@ type addonOffer struct {
 type offeringCatalogue struct {
 	Offerings      []publishedOffering `json:"offerings"`
 	Hosting        map[string]string   `json:"hosting"`
+	PaceHosting    map[string]string   `json:"paceHosting"`
 	VAT            map[string]string   `json:"vat"`
 	LaunchDiscount *launchOffer        `json:"launchDiscount"`
 	Consultation   map[string]string   `json:"consultation"`
@@ -87,6 +89,17 @@ func mustOfferings(raw []byte) offeringCatalogue {
 	if !validAddons(c) {
 		panic("identity: invalid add-ons in embedded offerings")
 	}
+	for _, lang := range []string{"en", "da"} {
+		if c.PaceHosting[lang] == "" {
+			panic("identity: missing Pace hosting terms in embedded offerings")
+		}
+		for _, offering := range c.Offerings {
+			t := offering.PaceText[lang]
+			if t.Title == "" || t.Description == "" || len(t.Includes) == 0 || t.Boundary == "" {
+				panic("identity: missing Pace offer text in embedded offerings")
+			}
+		}
+	}
 	return c
 }
 
@@ -95,7 +108,7 @@ func mustOfferings(raw []byte) offeringCatalogue {
 // published VAT-inclusive totals in minor units. A request outside the published
 // offerings has no generated version: its scope and price are set by hand.
 // The draft is only a starting value; the operator still saves and shares it.
-func generatedProposal(product, title, lang string) (projectProposal, bool) {
+func generatedProposal(product, title, lang string, paceOffer bool) (projectProposal, bool) {
 	if lang != "da" {
 		lang = "en"
 	}
@@ -103,7 +116,10 @@ func generatedProposal(product, title, lang string) (projectProposal, bool) {
 		if o.ID != product {
 			continue
 		}
-		t, vat := o.Text[lang], offerings.VAT[lang]
+		t, hosting, vat := o.Text[lang], offerings.Hosting[lang], offerings.VAT[lang]
+		if paceOffer {
+			t, hosting = o.PaceText[lang], offerings.PaceHosting[lang]
+		}
 		return projectProposal{
 			Scope:        t.Title + ": " + strings.TrimSpace(title) + "\n\n" + t.Description,
 			Deliverables: "- " + strings.Join(t.Includes, "\n- "),
@@ -111,7 +127,7 @@ func generatedProposal(product, title, lang string) (projectProposal, bool) {
 			OneTimeMinor: o.SetupDKK * 100,
 			MonthlyMinor: o.MonthlyDKK * 100,
 			OneTimeTerms: t.Boundary + " " + offerings.Consultation[lang] + " " + vat,
-			MonthlyTerms: offerings.Hosting[lang] + " " + vat,
+			MonthlyTerms: hosting + " " + vat,
 		}, true
 	}
 	return projectProposal{}, false

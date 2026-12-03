@@ -10,7 +10,7 @@ import company from '../../data/company.json' with { type: 'json' };
 /** A paragraph, a bullet list, or a list of links. */
 export type LegalBlock = string | { list: readonly string[] } | { links: readonly { href: string; label: string }[] };
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
-export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[] };
+export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
 
 const updated = { en: 'Last updated 24 November 2026.', da: 'Senest opdateret 24. november 2026.' } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
@@ -310,5 +310,7 @@ export type LegalKind = 'privacy' | 'terms';
 
 /** Use the same release setting for the public offer and its terms. */
 export function legalPage(kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false): LegalPage {
-  return kind === 'privacy' ? privacy(portal)[locale] : terms(revisedOffer)[locale];
+  if (kind === 'privacy') return privacy(portal)[locale];
+  const copy = terms(revisedOffer)[locale];
+  return revisedOffer ? { ...copy, offerProfile: 'pace' } : copy;
 }

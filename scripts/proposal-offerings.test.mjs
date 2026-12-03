@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createBusinessCopy, launchDiscount, vatInclusiveOffers } from '../src/components/business/business-copy.ts';
-import { standardAddons } from '../src/components/business/addons.ts';
+import { paceHostingCopy, standardAddons } from '../src/components/business/addons.ts';
 import { legalPage } from '../src/components/business/legal-copy.ts';
 
 // The portal generates proposals from server/internal/identity/offerings.json
@@ -45,6 +45,15 @@ test('generated proposals carry the published launch offer and the free first co
 
 test('the portal sells exactly the published add-ons at the published prices', () => {
   assert.deepEqual(catalogue.addons, JSON.parse(JSON.stringify(standardAddons)));
+});
+
+test('proposals for the revised offer agree with both published languages', () => {
+  const revised = createBusinessCopy(true, true);
+  assert.deepEqual(catalogue.paceHosting, paceHostingCopy);
+  for (const lang of ['en', 'da']) {
+    assert.deepEqual(catalogue.offerings.map(offering => offering.paceText[lang]),
+      revised[lang].offerCopy.map(({ title, description, includes, boundary }) => ({ title, description, includes, boundary })), lang);
+  }
 });
 
 test('the revised homepage and terms show the same monthly Pace prices as the portal catalogue', () => {

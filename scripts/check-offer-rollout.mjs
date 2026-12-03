@@ -46,6 +46,9 @@ for (const [prefix, prices, previousTerms] of paceCases) {
   }
   if (process.env.FEATURE_COMPANY_IDENTITY !== 'true') continue;
   const terms = readFileSync(resolve(directory, prefix, 'terms', 'index.html'), 'utf8');
+  const privacy = readFileSync(resolve(directory, prefix, 'privacy', 'index.html'), 'utf8');
+  assert.equal(terms.includes('data-offer-profile="pace"'), preview, `${prefix || '/'} terms identify the selected offer`);
+  assert.ok(!privacy.includes('data-offer-profile'), `${prefix || '/'} privacy does not establish an offer`);
   for (const price of prices) {
     assert.equal(terms.includes(price), preview, `${prefix || '/'} terms agree with the homepage on ${price}`);
   }

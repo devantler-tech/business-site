@@ -1167,6 +1167,10 @@
       "words": ["Ændringsønske"]
     },
     {
+      "filename": "server/internal/identity/offerings.json",
+      "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "databehandling", "fejlrettelser", "hostet", "omfanget", "oplyser", "større", "størrelser", "udgifter", "udvikling"]
+    },
+    {
       "filename": "server/internal/identity/web/requests.html",
       "words": ["modtage", "Opgavetype"]
     },
