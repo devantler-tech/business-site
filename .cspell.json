@@ -1211,6 +1211,10 @@
       "words": ["dækning", "hvilke", "lovpligtige", "omfatter", "opdateringer", "softwareopdateringer", "yderligere"]
     },
     {
+      "filename": "server/internal/identity/{checkout_guidance_test.go,order_end.go}",
+      "words": ["enkelt", "fortsætter", "hvor", "midnat", "opsiger"]
+    },
+    {
       "filename": "server/internal/identity/proposal_update_terms.go",
       "words": ["dækket", "kalenderdag", "kalenderdage", "lovpligtige", "omfatter", "opdateringer", "yderligere"]
     },

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,18 +24,60 @@ func (e orderEnd) Last() string { return e.LastMonth.Format("2006-01") }
 
 // currentMonth is the first of the current Copenhagen month, as a UTC date.
 func currentMonth(now time.Time) time.Time {
-	local := now.In(copenhagen)
-	return time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, time.UTC)
+	return billingMonth("invoice", now)
 }
 
 // billingMonth is the last billed month for an order ended at now. Card
 // subscriptions renew at midnight UTC. Invoices use the Copenhagen calendar.
 func billingMonth(collection string, now time.Time) time.Time {
+	local := now.In(billingLocation(collection))
+	return time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, time.UTC)
+}
+
+func billingLocation(collection string) *time.Location {
 	if collection == "card" {
-		utc := now.UTC()
-		return time.Date(utc.Year(), utc.Month(), 1, 0, 0, 0, 0, time.UTC)
+		return time.UTC
 	}
-	return currentMonth(now)
+	return copenhagen
+}
+
+// monthlyBillingNotice describes the same rule used by both cancellation forms.
+// Checkout lists the methods on offer and a confirmation lists the chosen one.
+func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
+	lead, cancel := "Monthly billing continues until you end it.", "Open this request in the portal to end all monthly billing"
+	addon := " or an individual monthly add-on"
+	last := "Billing ends after the month in which you end it. Existing invoices and payments stay as they are."
+	invoiceStart, cardStart := "For invoices, the billing month starts on the 1st at ", "For cards, the billing month starts on the 1st at "
+	if lang == "da" {
+		lead, cancel = "Månedlig betaling fortsætter, indtil du opsiger den.", "Åbn denne forespørgsel i portalen for at opsige hele den månedlige betaling"
+		addon = " eller et enkelt månedligt tilvalg"
+		last = "Betalingen stopper efter den måned, hvor du opsiger. Fakturaer og betalinger ændres ikke."
+		invoiceStart, cardStart = "Ved faktura begynder måneden den 1. ved ", "Ved kortbetaling begynder måneden den 1. ved "
+	}
+	if slices.ContainsFunc(addons, orderAddon.Monthly) {
+		cancel += addon
+	}
+	text := lead + " " + cancel + ". " + last
+	if invoice {
+		text += " " + invoiceStart + billingMidnight(lang, "invoice") + "."
+	}
+	if card {
+		text += " " + cardStart + billingMidnight(lang, "card") + "."
+	}
+	return text
+}
+
+func billingMidnight(lang, collection string) string {
+	if lang == "da" {
+		if billingLocation(collection) == time.UTC {
+			return "midnat UTC"
+		}
+		return "midnat dansk tid"
+	}
+	if billingLocation(collection) == time.UTC {
+		return "midnight UTC"
+	}
+	return "midnight Copenhagen time"
 }
 
 // clientLastBilledMonth shares the provider's renewal clock with the receipt
