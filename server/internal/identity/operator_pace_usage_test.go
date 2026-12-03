@@ -1,0 +1,78 @@
+package identity
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestOperatorWorkspacePaceUsage(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	const workspace = "usage-workspace"
+	seedPaceUsageHistory(t, workspace)
+
+	detail := customerWorkspacePath + "?workspace=" + workspace
+	path := detail + "&view=pace-usage"
+	status, page, _ := b.request(http.MethodGet, detail, nil, "")
+	if status != http.StatusOK || !strings.Contains(page, "Pace usage") || !strings.Contains(page, "view=pace-usage") {
+		t.Errorf("workspace did not offer Pace usage: status %d", status)
+	}
+	for _, report := range []struct {
+		query, title, time string
+	}{
+		{"&month=2026-03&lang=en", "Pace usage", "<dd>25 min</dd>"},
+		{"&month=2026-04&lang=da", "Pace-forbrug", "<dd>1 t 10 min</dd>"},
+		{"&month=2026-05&lang=en", "Pace usage", "&lt;1 min"},
+		{"&month=2026-02&lang=en", "Pace usage", "No Pace work recorded for this month."},
+		{"&lang=en", "Pace usage", "No Pace work recorded for this month."},
+	} {
+		status, page, _ = b.request(http.MethodGet, path+report.query, nil, "")
+		if status != http.StatusOK || !strings.Contains(page, report.title) || !strings.Contains(page, "East Studio") || !strings.Contains(page, report.time) {
+			t.Errorf("the Pace report for %s did not show the expected workspace and time: status %d", report.query, status)
+		}
+		if strings.Contains(page, "West Studio") || strings.Contains(page, "<dd>38 min</dd>") {
+			t.Error("the report included another workspace's usage")
+		}
+	}
+	for _, query := range []string{"&month=2026-13", "&month=2026-03&month=2026-04", "&month="} {
+		status, _, _ = b.request(http.MethodGet, path+query, nil, "")
+		if status != http.StatusBadRequest {
+			t.Errorf("invalid month returned %d for %s", status, query)
+		}
+	}
+	triageSignIn(t, b, "usage-customer", workspace, "client")
+	status, page, _ = b.request(http.MethodGet, path+"&month=2026-03", nil, "")
+	if status != http.StatusForbidden || strings.Contains(page, "<dd>25 min</dd>") || strings.Contains(page, "East Studio") {
+		t.Errorf("customer could open operator Pace usage: status %d", status)
+	}
+}
+
+func seedPaceUsageHistory(t *testing.T, workspace string) {
+	t.Helper()
+	tx := beginFixtureTransaction(t.Context(), t, migrationDB(t))
+	fixtureExec(t, tx, `INSERT INTO portal_workspaces(id) VALUES($1),('other-workspace') ON CONFLICT DO NOTHING`, workspace)
+	fixtureExec(t, tx, `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES($1,'East Studio'),('other-workspace','West Studio')`, workspace)
+	fixtureExec(t, tx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+ VALUES($1,$2,$1,'website','East site','Fictional request',$4),($3,'other-workspace',$3,'website','West site','Fictional request',$4)`,
+		proposalRequestID, workspace, otherFixtureRequest, otherSent)
+	// Historical Pace windows are fictional. Leave the live admission triggers enabled.
+	fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_assign_work_lease_fence,
+ DISABLE TRIGGER portal_admit_active_work_lease`)
+	insert := `INSERT INTO portal_work_leases(fence,turn,class,request_id,client_id,order_id,addon_id,charge_period,queue_revision,actor_key,submission_key,acquired_at,expires_at,released_at)
+ VALUES($1,$1,'pace',$2,$3,'fictional-order','pace-slow','2026-03',0,repeat('a',64),$4,$5,$6,$7)`
+	midnight := copenhagenAt(t, "2026-04-01 00:00:00")
+	started := midnight.Add(-20 * time.Minute)
+	fixtureExec(t, tx, insert, 1, proposalRequestID, workspace, secret(), started, midnight.Add(70*time.Minute), nil)
+	fixtureExec(t, tx, insert, 2, otherFixtureRequest, "other-workspace", secret(), started.Add(-30*time.Minute), started, started.Add(-17*time.Minute))
+	released := started.Add(-time.Hour)
+	fixtureExec(t, tx, insert, 3, proposalRequestID, workspace, secret(), released, released.Add(30*time.Minute), released.Add(5*time.Minute))
+	short := midnight.AddDate(0, 1, 0)
+	fixtureExec(t, tx, insert, 4, proposalRequestID, workspace, secret(), short, short.Add(time.Minute), short.Add(30*time.Second))
+	fixtureExec(t, tx, `ALTER TABLE portal_work_leases ENABLE TRIGGER portal_validate_work_lease_selection,
+ ENABLE TRIGGER portal_validate_work_lease_window, ENABLE TRIGGER portal_assign_work_lease_fence,
+ ENABLE TRIGGER portal_admit_active_work_lease`)
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
