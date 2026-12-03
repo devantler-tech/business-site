@@ -27,6 +27,28 @@ func currentMonth(now time.Time) time.Time {
 	return time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 
+// billingMonth is the last billed month for an order ended at now. Card
+// subscriptions renew at midnight UTC. Invoices use the Copenhagen calendar.
+func billingMonth(collection string, now time.Time) time.Time {
+	if collection == "card" {
+		utc := now.UTC()
+		return time.Date(utc.Year(), utc.Month(), 1, 0, 0, 0, 0, time.UTC)
+	}
+	return currentMonth(now)
+}
+
+// clientLastBilledMonth shares the provider's renewal clock with the receipt
+// and both customer cancellation paths.
+func (s *Foundation) clientLastBilledMonth(collection string) time.Time {
+	now := time.Now()
+	if collection == "card" {
+		if cfg := s.cardBilling(); cfg != nil {
+			now = cfg.Now()
+		}
+	}
+	return billingMonth(collection, now)
+}
+
 // EndFrom is the earliest month an operator may choose as the last billed one.
 // Earlier months may already be invoiced or charged.
 func (o projectOrder) EndFrom() string { return currentMonth(time.Now()).Format("2006-01") }
@@ -114,7 +136,7 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject) VALUES($1,$2,'client',$3,$4) ON CONFLICT(order_id) DO NOTHING`, o.ID, currentMonth(time.Now()), p.issuer, p.subject); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject) VALUES($1,$2,'client',$3,$4) ON CONFLICT(order_id) DO NOTHING`, o.ID, s.clientLastBilledMonth(o.Collection), p.issuer, p.subject); err != nil {
 		return errTriageStorage
 	}
 	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {

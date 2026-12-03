@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"html"
 	"net/url"
 	"regexp"
 	"slices"
@@ -147,7 +148,8 @@ func TestAddonsCardPaymentAndLaunchDiscount(t *testing.T) {
 	b, fake := cardOrderFixture(t, 600000, 30000)
 	withLaunch(t, 50)
 	f, body := launchOrderForm(t, b, "en", "card")
-	if f.Get("launch") != "yes" || !strings.Contains(body, `name="addon" value="seo"`) {
+	_, editor, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en&edit-addons=1", nil, "")
+	if f.Get("launch") != "yes" || !strings.Contains(body, "Choose add-ons") || !strings.Contains(editor, `name="addon" value="seo"`) {
 		t.Fatal("the receipt offers no add-ons or no launch discount")
 	}
 	f["addon"] = []string{"seo:1:1000", "email:1:100"}
@@ -185,6 +187,119 @@ func TestAddonInvalidChoiceIsKept(t *testing.T) {
 	for _, id := range []string{"pace-slow", "pace-fast", "seo"} {
 		if !strings.Contains(body, `value="`+id+`" checked`) {
 			t.Errorf("the choice of %s was cleared", id)
+		}
+	}
+}
+
+func TestCheckoutReviewsAddonChangesBeforeOrdering(t *testing.T) {
+	for _, tt := range []struct {
+		lang, choose, change, review, back, order string
+	}{
+		{"en", "Choose add-ons", "Change add-ons", "Review total", "Back to order summary", "Order with obligation to pay"},
+		{"da", "Vælg tilvalg", "Ret tilvalg", "Gennemgå prisen", "Tilbage til bestilling", "Bestil med betalingspligt"},
+	} {
+		t.Run(tt.lang, func(t *testing.T) {
+			b := billingFixture(t)
+			path := "/portal/requests/" + proposalRequestID
+			page := func(values url.Values) string {
+				t.Helper()
+				values.Set("lang", tt.lang)
+				status, body, _ := b.request("GET", path+"?"+values.Encode(), nil, "")
+				if status != 200 {
+					t.Fatalf("checkout status=%d", status)
+				}
+				return body
+			}
+			editor := `type="checkbox" name="addon"`
+			pay := ">" + tt.order + "</button>"
+			if body := page(url.Values{}); strings.Contains(body, editor) || !strings.Contains(body, pay) || !strings.Contains(body, tt.choose) {
+				t.Error("initial checkout shows editable add-ons beside the order button or lacks the add-on action")
+			}
+			edit := url.Values{"edit-addons": {"1"}}
+			if body := page(edit); !strings.Contains(body, editor) || strings.Contains(body, pay) ||
+				!strings.Contains(body, tt.review) || !strings.Contains(body, tt.back) {
+				t.Error("the add-on editor offers no way back or lets the customer order without reviewing the price")
+			}
+
+			selected := url.Values{"addon": {"language"}, "units-language": {"2"}}
+			body := page(selected)
+			if strings.Contains(body, editor) || !strings.Contains(body, tt.change) || !strings.Contains(body, "5995 DKK") ||
+				!strings.Contains(body, `name="addon" value="language:2:1500"`) || !strings.Contains(body, pay) {
+				t.Error("the reviewed total and the order do not agree on the selected add-on")
+			}
+
+			selected.Set("edit-addons", "1")
+			editorBody := page(selected)
+			if strings.Contains(editorBody, pay) || !strings.Contains(editorBody, `value="language" checked`) ||
+				!strings.Contains(editorBody, `name="units-language" value="2"`) || !strings.Contains(editorBody, tt.back) {
+				t.Error("reopening the editor loses the reviewed selection or offers to order")
+			}
+			other := map[string]string{"en": "da", "da": "en"}[tt.lang]
+			language := regexp.MustCompile(`href="([^"]+)" lang="` + other + `"`).FindStringSubmatch(editorBody)
+			if len(language) == 2 {
+				status, localized, _ := b.request("GET", html.UnescapeString(language[1]), nil, "")
+				if status != 200 || !strings.Contains(localized, `value="language" checked`) ||
+					!strings.Contains(localized, `<option value="2" selected>2</option>`) {
+					t.Error("the language link lost the current add-on edit")
+				}
+			} else {
+				t.Error("the editor lacks a language link")
+			}
+
+			selected.Del("edit-addons")
+			if body := page(selected); !strings.Contains(body, pay) || !strings.Contains(body, `name="addon" value="language:2:1500"`) {
+				t.Error("returning to the order summary does not restore the last reviewed selection")
+			}
+
+			if !strings.Contains(editorBody, `name="reviewed-addons" value="language:2:1500"`) {
+				t.Error("the editor loses the last reviewed selection when it submits a change")
+			}
+			invalid := url.Values{"addon": {"language"}, "units-language": {"99"}, "reviewed-addons": {"language:2:1500"}}
+			invalidBody := page(invalid)
+			if !strings.Contains(invalidBody, editor) || strings.Contains(invalidBody, pay) || !strings.Contains(invalidBody, tt.review) {
+				t.Error("an invalid selection is not returned to the editor")
+			}
+			back := regexp.MustCompile(`(?s)<form method="get" action="[^"]*#order-summary">(.*?)</form>`).FindStringSubmatch(invalidBody)
+			if len(back) != 2 || !strings.Contains(back[1], `name="addon" value="language"`) ||
+				!strings.Contains(back[1], `name="units-language" value="2"`) {
+				t.Error("Back after an invalid edit does not restore the last reviewed selection")
+			}
+			if !strings.Contains(invalidBody, "<strong>"+tt.review+"</strong>") || strings.Contains(invalidBody, "Show the price with add-ons") || strings.Contains(invalidBody, "Vis prisen med tilvalg") {
+				t.Error("checkout instructions do not refer to the current review action")
+			}
+
+			revised := url.Values{"addon": {"language"}, "units-language": {"1"}}
+			body = page(revised)
+			if strings.Contains(body, editor) || !strings.Contains(body, "4495 DKK") || !strings.Contains(body, pay) {
+				t.Error("the new total is not shown before the order button")
+			}
+			chosen := regexp.MustCompile(`name="addon" value="(language:[0-9]+:[0-9]+)"`).FindStringSubmatch(body)
+			if len(chosen) != 2 || chosen[1] != "language:1:1500" {
+				t.Fatal("the payable form does not carry the corrected quantity")
+			}
+			order := checkoutFormFields(t, 200, body, tt.lang)
+			order.Set("collection", "invoice")
+			order["addon"] = []string{chosen[1]}
+			if status, _, _ := b.request("POST", path+"/orders", order, b.site.URL); status != 303 {
+				t.Fatalf("corrected order status=%d", status)
+			}
+			var units int
+			if err := b.pool.QueryRow(t.Context(), `SELECT quantity FROM portal_order_addons WHERE addon_id='language'`).Scan(&units); err != nil || units != 1 {
+				t.Fatalf("stored language quantity=%d: %v", units, err)
+			}
+		})
+	}
+}
+
+func TestCheckoutWithoutAddonsKeepsTheOrderForm(t *testing.T) {
+	catalogue := offerings.Addons
+	offerings.Addons = nil
+	t.Cleanup(func() { offerings.Addons = catalogue })
+	b := billingFixture(t)
+	for _, lang := range []string{"en", "da"} {
+		_, body := orderFormFields(t, b, lang)
+		if strings.Contains(body, `name="edit-addons"`) || strings.Contains(body, `type="checkbox" name="addon"`) {
+			t.Errorf("%s checkout shows an empty add-on editor", lang)
 		}
 	}
 }

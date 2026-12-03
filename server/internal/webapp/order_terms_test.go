@@ -13,6 +13,19 @@ func orderTermsFixture() fstest.MapFS {
 	return source
 }
 
+func disclosedOrderTerms(t *testing.T, source fstest.MapFS) (TermsSnapshot, error) {
+	t.Helper()
+	artifact, err := Load(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := artifact.WithCompanyDisclosure("Example Road 1\n1234 Exampletown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return served.OrderTerms()
+}
+
 // A mutable URL, missing paragraphs or unfilled disclosure must never become
 // the customer's supposedly complete durable agreement.
 func TestOrderTermsSnapshotIncludesFullTextAndPrivateDisclosure(t *testing.T) {
@@ -67,15 +80,7 @@ func TestOrderTermsBindsTheOfferAcrossBothLanguages(t *testing.T) {
 			for path, attrs := range map[string]string{"terms/index.html": tc.en, "da/terms/index.html": tc.da} {
 				source[path].Data = []byte(strings.Replace(string(source[path].Data), `<main data-legal-page="terms"`, `<main data-legal-page="terms" `+attrs, 1))
 			}
-			artifact, err := Load(source)
-			if err != nil {
-				t.Fatal(err)
-			}
-			served, err := artifact.WithCompanyDisclosure("Example Road 1\n1234 Exampletown")
-			if err != nil {
-				t.Fatal(err)
-			}
-			terms, err := served.OrderTerms()
+			terms, err := disclosedOrderTerms(t, source)
 			if !tc.valid {
 				if err != ErrArtifact || terms != (TermsSnapshot{}) {
 					t.Fatal("unknown or inconsistent offer was eligible for use")
@@ -84,6 +89,45 @@ func TestOrderTermsBindsTheOfferAcrossBothLanguages(t *testing.T) {
 			}
 			if err != nil || !terms.PaceOffer || terms.Text[0] == "" || terms.Text[1] == "" {
 				t.Fatal("bilingual Pace offer lost its profile or agreement text")
+			}
+		})
+	}
+}
+
+func TestOrderTermsBindsPublishedCompanyPhone(t *testing.T) {
+	const phone = `<a data-company-phone href="tel:+4500000000">+45 00 00 00 00</a>`
+	for _, tc := range []struct {
+		name, en, da string
+		valid        bool
+	}{
+		{"bilingual", phone, phone, true},
+		{"no phone in legacy artifact", "", "", true},
+		{"missing from one language", phone, "", false},
+		{"different company numbers", phone, `<a data-company-phone href="tel:+4500000001">+45 00 00 00 01</a>`, false},
+		{"duplicate phone", phone + phone, phone, false},
+		{"visible number differs from dial link", `<a data-company-phone href="tel:+4500000001">+45 00 00 00 00</a>`, phone, false},
+		{"wrong marker tag", `<span data-company-phone>+45 00 00 00 00</span>`, phone, false},
+		{"nested phone markup", `<a data-company-phone href="tel:+4500000000"><span>+45 00 00 00 00</span></a>`, phone, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := orderTermsFixture()
+			for route, contact := range map[string]string{"company/index.html": tc.en, "da/company/index.html": tc.da} {
+				source[route].Data = []byte(strings.Replace(companyTemplate, "</body>", contact+"</body>", 1))
+			}
+			terms, err := disclosedOrderTerms(t, source)
+			if !tc.valid {
+				if err != ErrArtifact || terms != (TermsSnapshot{}) {
+					t.Fatal("an invalid business phone was admitted into the agreement")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range []string{"Phone: +45 00 00 00 00", "Telefon: +45 00 00 00 00"} {
+				if strings.Contains(terms.Text[i], line) != (tc.en != "") {
+					t.Error("agreement does not match the published company phone")
+				}
 			}
 		})
 	}

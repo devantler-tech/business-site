@@ -101,7 +101,21 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/proposal_update_terms_test.go',
     words: ['lovpligtige', 'opdateringer'],
+  }, {
+    filename: 'server/internal/{identity/portal_mail_test.go,webapp/order_terms.go,webapp/order_terms_test.go}',
+    words: ['Telefon'],
   }]);
+});
+
+test('the Danish agreement phone label is scoped and still spellchecked', () => {
+  const terms = join(root, 'server/internal/webapp/order_terms.go');
+  const valid = check('Telefon', terms);
+  assert.equal(valid.status, 0, valid.output);
+  for (const [word, file] of [['Telefon', scopedFile], ['Teelefon', terms]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
 });
 
 test('standalone software update wording is scoped and spelling errors still fail', () => {
