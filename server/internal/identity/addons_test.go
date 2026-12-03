@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"html"
 	"net/url"
 	"regexp"
 	"slices"
@@ -228,9 +229,21 @@ func TestCheckoutReviewsAddonChangesBeforeOrdering(t *testing.T) {
 			}
 
 			selected.Set("edit-addons", "1")
-			if body := page(selected); strings.Contains(body, pay) || !strings.Contains(body, `value="language" checked`) ||
-				!strings.Contains(body, `name="units-language" value="2"`) || !strings.Contains(body, tt.back) {
+			editorBody := page(selected)
+			if strings.Contains(editorBody, pay) || !strings.Contains(editorBody, `value="language" checked`) ||
+				!strings.Contains(editorBody, `name="units-language" value="2"`) || !strings.Contains(editorBody, tt.back) {
 				t.Error("reopening the editor loses the reviewed selection or offers to order")
+			}
+			other := map[string]string{"en": "da", "da": "en"}[tt.lang]
+			language := regexp.MustCompile(`href="([^"]+)" lang="` + other + `"`).FindStringSubmatch(editorBody)
+			if len(language) == 2 {
+				status, localized, _ := b.request("GET", html.UnescapeString(language[1]), nil, "")
+				if status != 200 || !strings.Contains(localized, `value="language" checked`) ||
+					!strings.Contains(localized, `<option value="2" selected>2</option>`) {
+					t.Error("the language link lost the current add-on edit")
+				}
+			} else {
+				t.Error("the editor lacks a language link")
 			}
 
 			selected.Del("edit-addons")
@@ -238,9 +251,21 @@ func TestCheckoutReviewsAddonChangesBeforeOrdering(t *testing.T) {
 				t.Error("returning to the order summary does not restore the last reviewed selection")
 			}
 
-			invalid := url.Values{"addon": {"language"}, "units-language": {"99"}}
-			if body := page(invalid); !strings.Contains(body, editor) || strings.Contains(body, pay) || !strings.Contains(body, tt.review) {
+			if !strings.Contains(editorBody, `name="reviewed-addons" value="language:2:1500"`) {
+				t.Error("the editor loses the last reviewed selection when it submits a change")
+			}
+			invalid := url.Values{"addon": {"language"}, "units-language": {"99"}, "reviewed-addons": {"language:2:1500"}}
+			invalidBody := page(invalid)
+			if !strings.Contains(invalidBody, editor) || strings.Contains(invalidBody, pay) || !strings.Contains(invalidBody, tt.review) {
 				t.Error("an invalid selection is not returned to the editor")
+			}
+			back := regexp.MustCompile(`(?s)<form method="get" action="[^"]*#order-summary">(.*?)</form>`).FindStringSubmatch(invalidBody)
+			if len(back) != 2 || !strings.Contains(back[1], `name="addon" value="language"`) ||
+				!strings.Contains(back[1], `name="units-language" value="2"`) {
+				t.Error("Back after an invalid edit does not restore the last reviewed selection")
+			}
+			if !strings.Contains(invalidBody, "<strong>"+tt.review+"</strong>") || strings.Contains(invalidBody, "Show the price with add-ons") || strings.Contains(invalidBody, "Vis prisen med tilvalg") {
+				t.Error("checkout instructions do not refer to the current review action")
 			}
 
 			revised := url.Values{"addon": {"language"}, "units-language": {"1"}}
