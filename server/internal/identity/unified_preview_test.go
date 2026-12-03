@@ -100,6 +100,12 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatalf("fixture did not seed a fictional website quote: %v", err)
 	}
 	path := "/requests/" + id
+	for _, lang := range []string{"en", "da"} {
+		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, `id="before-order"`) {
+			t.Fatalf("%s preview omitted the order steps before proposal acceptance", lang)
+		}
+	}
 	reviewForm := url.Values{"csrf_token": {b.csrf("/contact")}, "lang": {"en"}}
 	status, review, _ := b.request(http.MethodPost, path+"/proposal-review", reviewForm, b.site.URL)
 	quote, _ := generatedProposal("website", "Demo website", "en")

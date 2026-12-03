@@ -1168,7 +1168,7 @@
     },
     {
       "filename": "server/internal/identity/web/requests.html",
-      "words": ["modtage", "Opgavetype"]
+      "words": ["bestille", "Betalingsmåder", "derefter", "hente", "midlertidigt", "modtage", "omfanget", "Opgavetype", "rette", "Tjek", "utilgængelig"]
     },
     {
       "filename": "server/internal/runtimeapp/customer_restore_hold{,_test}.go",

@@ -64,7 +64,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Ændringsønske'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
-    words: ['modtage', 'Opgavetype'],
+    words: ['bestille', 'Betalingsmåder', 'derefter', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig'],
   }, {
     filename: 'server/internal/runtimeapp/customer_restore_hold{,_test}.go',
     words: ['ciliumnetworkpolicies'],
@@ -155,6 +155,17 @@ for (const omission of ['symlink', 'excluded']) {
 test('valid Danish copy and project API names pass the real checker', () => {
   const result = check('Send forespørgsel. Dine projektforespørgsler. Andre opgaver vurderer tidsplan. pgxpool openfeature PKCE. contacttrial contacttrialintegration contactintegration autofocus. pipefail coverprofile.');
   assert.equal(result.status, 0, result.output);
+});
+
+test('checkout wording is scoped to the request template and typos remain visible', () => {
+  const template = join(root, 'server/internal/identity/web/requests.html');
+  const wording = check('Betalingsmåder midlertidigt utilgængelig', template);
+  assert.equal(wording.status, 0, wording.output);
+  for (const [word, file] of [['midlertidigt', scopedFile], ['utilgænglig', template]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
 });
 
 test('only the three exact encoded paths pass in their actual refusal fixture', () => {
