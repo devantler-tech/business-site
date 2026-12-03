@@ -84,6 +84,13 @@ set -euo pipefail
 [[ -d "$5" && ! -L "$5" ]] || { printf 'invalid output path: directory must already exist\n' >&2; exit 1; }
 cp -R "$FIXTURE/source/deploy/." "$5/"
 IMAGE="ghcr.io/devantler-tech/business-site@$IMAGE_DIGEST" yq -i '.spec.image=strenv(IMAGE)' "$5/base/webapp.yaml"
+case "${FOOTER_STAMP:-exact}" in
+  exact) yq -i '.spec.args += ["--release-version", "1.2.3"]' "$5/base/webapp.yaml" ;;
+  missing) ;;
+  mismatched) yq -i '.spec.args += ["--release-version", "1.2.4"]' "$5/base/webapp.yaml" ;;
+  duplicate) yq -i '.spec.args += ["--release-version", "1.2.3", "--release-version", "1.2.3"]' "$5/base/webapp.yaml" ;;
+  *) exit 99 ;;
+esac
 [[ "${PULL_FAIL:-false}" == false ]] || exit 1
 if [[ "${ALTER_MANIFEST:-false}" == true ]]; then yq -i '.spec.host="unapproved.example.invalid"' "$5/base/webapp.yaml"; fi
 if [[ "${EXTRA_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/extra.txt"; fi
@@ -145,6 +152,18 @@ origin() {
     bash "$root/scripts/verify-runtime-origin.sh") >"$scratch/stdout" 2>"$scratch/stderr"
 }
 cp "$scratch/source/deploy/base/webapp.yaml" "$scratch/original.yaml"
+stamp() {
+  (cd "$scratch/source" && env VERSION=1.2.3 GITHUB_REF=refs/tags/v1.2.3 "$@" \
+    bash "$root/scripts/stamp-runtime-release.sh") >"$scratch/stdout" 2>"$scratch/stderr"
+}
+if stamp GITHUB_REF=refs/tags/v1.2.4; then fail 'stamp accepted a mismatched release tag'; fi
+cmp "$scratch/original.yaml" "$scratch/source/deploy/base/webapp.yaml" || fail 'refused stamp changed the deployment'
+stamp || fail 'an admitted version must stamp the deployment'
+yq -o=json -I=0 '.' "$scratch/original.yaml" | jq -S '.spec.args += ["--release-version", "1.2.3"]' >"$scratch/stamp-expected.json"
+yq -o=json -I=0 '.' "$scratch/source/deploy/base/webapp.yaml" | jq -S '.' >"$scratch/stamp-actual.json"
+cmp "$scratch/stamp-expected.json" "$scratch/stamp-actual.json" || fail 'stamp changed more than the footer arguments'
+if stamp; then fail 'stamp accepted already stamped arguments'; fi
+cp "$scratch/original.yaml" "$scratch/source/deploy/base/webapp.yaml"
 origin || fail 'original-image verification did not complete'
 cmp "$scratch/original.yaml" "$scratch/source/deploy/base/webapp.yaml" || fail 'original verifier mutated the source deployment'
 if origin ORIGIN_FAIL=true; then fail 'original cryptographic verifier failure was suppressed'; fi
@@ -179,7 +198,8 @@ for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 AL
   MISSING_STORE=true MISSING_DISCLOSURE=true ALTER_STORE=true ALTER_DISCLOSURE=true \
   MISSING_STRIPE=true ALTER_NUMINA=true MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true \
   ALTER_RETENTION=true MISSING_BOOKKEEPER=true ALTER_BOOKKEEPER=true EXTRA_BOOKKEEPER_MEMBER=true \
-  VERSION=01.2.3 RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= \
+  VERSION=01.2.3 FOOTER_STAMP=missing FOOTER_STAMP=mismatched FOOTER_STAMP=duplicate \
+  RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= \
   WITHDRAW_AFTER_VERIFY=true MOVE_AFTER_VERIFY=true; do
   reset_fixture
   if verify "$context"; then fail 'failed signature/pull, stale attempt or substituted manifests were accepted'; fi

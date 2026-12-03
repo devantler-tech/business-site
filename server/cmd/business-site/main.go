@@ -55,6 +55,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	listen := options.String("listen", "127.0.0.1:8080", "HTTP listener behind an eventual trusted TLS gateway")
 	check := options.Bool("check-public", false, "validate public bytes and print their digest without starting services")
 	version := options.Bool("version", false, "print package identity without starting services")
+	releaseVersion := options.String("release-version", "", "stable deployment version shown in the footer")
 	disclosure := options.String("company-disclosure-file", "", "private projected two-line company disclosure")
 	projection := options.String("company-disclosure-projection", "", "explicit confined company projection for the non-root application group")
 	checkServing := options.Bool("check-serving-public", false, "validate the served profile and print its sanitized receipt")
@@ -154,6 +155,17 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	if !validHosts(*publicHost, *portalHost, seen) {
 		return errors.New("host arguments are invalid")
 	}
+	var release webapp.ReleaseVersion
+	if seen["release-version"] != 0 {
+		if seen["release-version"] != 1 || *check || *version || *checkServing {
+			return errors.New("release version arguments are invalid")
+		}
+		var err error
+		release, err = webapp.ParseReleaseVersion(*releaseVersion)
+		if err != nil {
+			return err
+		}
+	}
 	projected := seen["company-disclosure-projection"] != 0
 	if projected && (seen["company-disclosure-projection"] != 1 || seen["company-disclosure-file"] != 0 || *projection == "" || *check || *version || publicProfile != "production-template") {
 		return runtimeapp.ErrCompanyProjection
@@ -206,6 +218,10 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	if *checkServing {
 		return json.NewEncoder(output).Encode(struct{ Repository, SourceRevision, PublicDigest, EffectivePublicDigest, PublicProfile string }{"devantler-tech/business-site", revision, publicDigest, artifact.Digest(), publicProfile})
 	}
+	artifact, err = artifact.WithReleaseVersion(release)
+	if err != nil {
+		return err
+	}
 	if settingsProjected {
 		if err := runtimeapp.ApplyPortalSettingsProjection(*portalSettings); err != nil {
 			return err
@@ -227,7 +243,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	if *portalHost != "" {
 		cfg = cfg.WithPublicHost(*publicHost)
 	}
-	cfg = cfg.WithOrderTerms(artifact)
+	cfg = cfg.WithOrderTerms(artifact).WithReleaseVersion(release)
 	provider, err := runtimeapp.IdentityProvider(ctx, cfg)
 	if err != nil {
 		return err

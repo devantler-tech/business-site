@@ -384,6 +384,15 @@ footer {
   color: var(--muted);
 }
 
+footer .release-version {
+  display: block;
+  inline-size: fit-content;
+  padding-block: .3rem;
+  font-size: .75rem;
+  color: var(--muted);
+  text-underline-offset: .2em;
+}
+
 footer .trustpilot-link {
   display: flex;
   inline-size: fit-content;

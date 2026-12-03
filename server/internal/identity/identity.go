@@ -18,6 +18,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -120,7 +121,8 @@ type Foundation struct {
 	orderTerms atomic.Pointer[agreementTerms]
 	// site is the public website's origin, linked from a portal at the root of
 	// its own host. A portal sharing the public host links to "/" instead.
-	site string
+	site           string
+	releaseVersion webapp.ReleaseVersion
 	// endSession and endSessionClient name the upstream identity provider's
 	// RP-initiated logout, which the broker cannot do itself. Both are public.
 	endSession, endSessionClient string
@@ -140,6 +142,11 @@ type Foundation struct {
 	customerDeletionJournal CustomerAccountDeletionJournal
 	// agents is immutable policy and a distinct verifier, installed at startup.
 	agents *agentAccess
+}
+
+// LinkReleaseVersion configures the shared footer before Browser builds its templates.
+func (s *Foundation) LinkReleaseVersion(version webapp.ReleaseVersion) {
+	s.releaseVersion = version
 }
 
 // LinkUpstreamLogout names the upstream provider's end_session endpoint and the

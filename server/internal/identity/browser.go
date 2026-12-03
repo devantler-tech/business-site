@@ -13,6 +13,7 @@ import (
 	"github.com/alexedwards/scs/pgxstore"
 	"github.com/alexedwards/scs/v2"
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/justinas/nosurf"
 	"golang.org/x/oauth2"
 )
@@ -33,24 +34,24 @@ var presentationAssets = map[string]string{
 }
 
 // browserPage renders every private page with portal links under "/portal".
-var browserPage = pages(internalRoot, "")
+var browserPage = pages(internalRoot, "", webapp.ReleaseVersion{})
 
 // templateFuncs binds the portal mount and language-preserving public navigation.
 // The public origin is empty when both surfaces share a host.
-func templateFuncs(root, site string) template.FuncMap {
+func templateFuncs(root, site string, version webapp.ReleaseVersion) template.FuncMap {
 	return template.FuncMap{"root": func() string { return root }, "public": func(lang string) string {
 		if lang == "da" {
 			return site + "/da/"
 		}
 		return site + "/"
-	}, "cardPaymentMethods": cardPaymentMethods}
+	}, "cardPaymentMethods": cardPaymentMethods, "releaseVersion": func() webapp.ReleaseVersion { return version }}
 }
 
 // pages parses the private templates. They write portal links as {{root}}: "/portal"
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
-func pages(root, site string) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html"))
+func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -120,7 +121,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 	if atRoot {
 		site = s.site
 	}
-	b.page = pages(b.base(), site)
+	b.page = pages(b.base(), site, s.releaseVersion)
 	sm.ErrorFunc = func(w http.ResponseWriter, r *http.Request, _ error) {
 		w.Header().Del("Location")
 		b.render(w, r, 503, "unavailable", "", "")
