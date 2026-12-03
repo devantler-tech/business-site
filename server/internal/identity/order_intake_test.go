@@ -1,0 +1,127 @@
+package identity
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
+)
+
+func orderIntakeFixture(t *testing.T, b *browserFixture, paused any) {
+	t.Helper()
+	flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-order-intake-paused")
+	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, paused})
+}
+
+func TestOrderIntakePauseRefusesNewOrdersWithoutChangingTheProposal(t *testing.T) {
+	b := billingFixture(t)
+	form := orderForm(t, b, "en")
+	path := "/portal/requests/" + proposalRequestID
+	orderIntakeFixture(t, b, true)
+	for _, trial := range []struct{ lang, notice string }{
+		{"en", "New orders are paused."},
+		{"da", "Bestilling er sat på pause."},
+	} {
+		status, body, _ := b.request(http.MethodGet, path+"?lang="+trial.lang, nil, "")
+		if status != http.StatusOK || strings.Contains(body, "/orders\"") ||
+			!strings.Contains(body, trial.notice) || !strings.Contains(body, "A fictional first iteration") {
+			t.Errorf("%s paused checkout did not keep the proposal and explain the pause", trial.lang)
+		}
+	}
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusServiceUnavailable {
+		t.Errorf("a new order and its effects were admitted during the pause: %d", status)
+	}
+	orderIntakeFixture(t, b, "invalid")
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusServiceUnavailable {
+		t.Errorf("a non-boolean flag value admitted a new order: %d", status)
+	}
+	assertNoOrderIntakeEffects(t, b)
+
+	orderIntakeFixture(t, b, false)
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the same proposal could not be ordered after resuming: %d", status)
+	}
+}
+
+func TestOrderIntakePausePreservesExistingWithdrawalAndRetry(t *testing.T) {
+	b := billingFixture(t)
+	form := orderForm(t, b, "en")
+	path := "/portal/requests/" + proposalRequestID
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("order refused before pause: %d", status)
+	}
+	_, original, _ := b.request(http.MethodGet, path+"/agreement", nil, "")
+	orderIntakeFixture(t, b, true)
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("committed order could not be retried during the pause: %d", status)
+	}
+	for _, lang := range []string{"en", "da"} {
+		_ = withdrawalForm(t, b, lang)
+		if status, body, _ := b.request(http.MethodGet, path+"/agreement?lang="+lang, nil, ""); status != http.StatusOK || body == "" || body != original {
+			t.Errorf("%s lost the original confirmation during the pause", lang)
+		}
+	}
+	withdraw := withdrawalForm(t, b, "da")
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, withdrawalPath, withdraw, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("withdrawal or its retry was refused during the pause: %d", status)
+		}
+	}
+	var orders, receipts int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM portal_orders),
+ (SELECT count(*) FROM portal_mail_outbox WHERE kind='withdrawal-receipt')`).Scan(&orders, &receipts); err != nil || orders != 1 || receipts != 1 {
+		t.Fatalf("expected one order and one durable withdrawal receipt, got %d and %d: %v", orders, receipts, err)
+	}
+	mailer := &fakeMailer{}
+	messages := deliverFixtureMail(t, b, mailer)
+	if len(messages) != 2 || messages[1].Subject != "Kvittering for din fortrydelse" || len(deliverFixtureMail(t, b, mailer)) != 2 {
+		t.Fatal("the existing order and its withdrawal did not each send one receipt")
+	}
+}
+
+type orderIntakePauseAtCommit struct {
+	openfeature.FeatureProvider
+	reads atomic.Int32
+}
+
+func (p *orderIntakePauseAtCommit) BooleanEvaluation(ctx context.Context, flag string, fallback bool, data openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
+	if flag == "portal-order-intake-paused" {
+		return openfeature.BoolResolutionDetail{Value: p.reads.Add(1) > 1}
+	}
+	return p.FeatureProvider.BooleanEvaluation(ctx, flag, fallback, data)
+}
+
+func TestOrderIntakePauseAtCommitRollsBackNewOrder(t *testing.T) {
+	b := billingFixture(t)
+	form := orderForm(t, b, "en")
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, key := range append(acceptanceFlagNames(), "portal-invoice-billing") {
+		flags[key] = memprovider.InMemoryFlag{Key: key, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	}
+	p := &orderIntakePauseAtCommit{FeatureProvider: memprovider.NewInMemoryProvider(flags)}
+	if err := b.flags.SetProviderAndWait(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusServiceUnavailable || p.reads.Load() < 2 {
+		t.Errorf("pause at the final order checkpoint was missed: %d, %d reads", status, p.reads.Load())
+	}
+	assertNoOrderIntakeEffects(t, b)
+}
+
+func assertNoOrderIntakeEffects(t *testing.T, b *browserFixture) {
+	t.Helper()
+	var changes int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM portal_orders) +
+ (SELECT count(*) FROM portal_order_charges) +
+ (SELECT count(*) FROM portal_mail_outbox) +
+ (SELECT count(*) FROM portal_launch_places) +
+ (SELECT count(*) FROM portal_card_checkouts)`).Scan(&changes); err != nil || changes != 0 {
+		t.Fatalf("paused checkout changed %d order, billing, launch or mail records: %v", changes, err)
+	}
+}

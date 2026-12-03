@@ -220,6 +220,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	billing := acceptance && b.foundation.orderReady(r.Context())
 	invoiceOption := billing && b.foundation.invoiceBillingReady(r.Context())
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
+	intakeOpen := billing && b.foundation.orderIntakeReady(r.Context())
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
 	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
@@ -266,7 +267,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				b.triageError(w, r, err)
 				return
 			}
-			page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
+			page.BillingEnabled = intakeOpen || page.Order != nil
+			page.InvoiceOption, page.CardOption = invoiceOption, cardOption
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
 			if page.Order != nil && page.Order.Collection == "card" && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
@@ -278,19 +280,23 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				}
 			}
 			for _, a := range page.Acceptances {
-				if page.Order == nil && a.Current && (a.Proposal.OneTimeMinor > 0 || a.Proposal.MonthlyMinor > 0) {
+				if intakeOpen && page.Order == nil && a.Current && (a.Proposal.OneTimeMinor > 0 || a.Proposal.MonthlyMinor > 0) {
 					page.OrderAcceptance, page.OrderProposal = a.ID, &a.Proposal
 				}
 			}
-			if page.Launch, err = b.foundation.readLaunchOffer(r.Context(), b.principal(r.Context()), page.Order, page.OrderProposal, page.SharedProposal); err != nil {
-				b.triageError(w, r, err)
-				return
+			if intakeOpen {
+				if page.Launch, err = b.foundation.readLaunchOffer(r.Context(), b.principal(r.Context()), page.Order, page.OrderProposal, page.SharedProposal); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
 			}
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
 				page.ThisMonth = addonLastMonth(page.Order.Collection, time.Now()).Format("2006-01")
 			}
-			if proposal := cmp.Or(page.OrderProposal, page.SharedProposal); page.Order == nil && proposal != nil {
+			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
+			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
+			if intakeOpen && page.Order == nil && proposal != nil {
 				var valid bool
 				page.AddonChoices, page.OrderAddons, valid = selectedAddons(r.URL.Query(), page.Request.Product, proposal.MonthlyMinor > 0)
 				page.AddonsInvalid = !valid
@@ -388,6 +394,7 @@ type requestPageData struct {
 	CanAccept         bool
 	AcceptanceEnabled bool
 	BillingEnabled    bool
+	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool
 	Order             *projectOrder
