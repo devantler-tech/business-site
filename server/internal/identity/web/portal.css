@@ -439,7 +439,7 @@ main:has(.request-composer) {
   font-size: 0.92rem;
 }
 
-.request-features input {
+.request-features input[type="checkbox"] {
   margin: 0;
 }
 

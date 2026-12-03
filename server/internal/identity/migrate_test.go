@@ -689,6 +689,7 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	runtime := fixtureDB(t)
 	owner := migrationDB(t)
 	ctx := t.Context()
+	rewindRequestPreferencesFixture(t, owner)
 	restoreFixtureFunction(t, owner, paceFundingSchema, "public.portal_pace_funding")
 	fixtureExec(t, owner, `DELETE FROM portal_schema_version WHERE version=67`)
 	if err := CheckSchemaCurrent(ctx, runtime); err == nil {
