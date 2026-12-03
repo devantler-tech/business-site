@@ -141,6 +141,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	if err := demo.QueryRow(ctx, `SELECT count(*) FROM portal_requests WHERE product='website' AND client_id=$1`, previewWorkspace).Scan(&quotes); err != nil || quotes != 2 {
 		t.Fatalf("an ordered quote left %d to try: %v", quotes, err)
 	}
+	checkPreviewPaceRequest(t, b, demo, id)
 	var previewRows int
 	if err := b.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM portal_requests WHERE client_id=$1) +
  (SELECT count(*) FROM portal_memberships WHERE client_id=$1) + (SELECT count(*) FROM portal_orders) + (SELECT count(*) FROM portal_mail_outbox)`, previewWorkspace).Scan(&previewRows); err != nil || previewRows != 0 {

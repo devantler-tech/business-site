@@ -129,3 +129,23 @@ quote, whatever the setting says later: it can't be quoted, accepted or ordered 
 leaves the customer's list and stays readable under cancelled requests, the operator sees
 who cancelled it, and it no longer counts as the one request in progress. Retention is
 unchanged. An ordered request is withdrawn from or ended instead ([BILLING.md](BILLING.md)).
+
+## Features for an existing project
+
+The default-off `portal-pace-work` setting adds a project choice to the same
+request form. The customer can select a project with an order that still bills
+monthly in their current workspace. They can also choose a new project and use
+the quote flow. The form names the existing projects and the receipt names the
+project the customer selected.
+
+The portal saves the exact linked order with the request. The transaction
+rechecks the original session, client membership and project before committing.
+An identical retry returns the prior receipt, even if the order has ended.
+Changing or removing the project on a retry conflicts. The database refuses a
+project order from another workspace.
+
+Feature requests and existing receipts remain visible in the workspace.
+Operator triage shows the linked project and leaves out quote drafting for that
+feature. A feature request uses the existing cancellation and retention flows.
+Paid eligibility and queue admission have their own rules under
+[ADR 0032](../docs/adr/0032-client-work-queue.md).

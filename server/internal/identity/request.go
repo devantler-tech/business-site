@@ -21,6 +21,7 @@ import (
 // A project request records interest only, never order or execution authority.
 type projectRequest struct {
 	ID, Key, Product, Title, Brief string
+	ProjectOrder, ProjectTitle     string
 	Submitted                      time.Time
 	Closed                         *time.Time
 	ByCustomer                     bool // the customer closed it, so it is cancelled
@@ -79,7 +80,7 @@ func parseProjectRequest(r *http.Request) (projectRequest, bool) {
 			return projectRequest{}, false
 		}
 		switch name {
-		case "submission_key", "product", "title", "brief", "csrf_token", "lang":
+		case "submission_key", "product", "title", "brief", "csrf_token", "lang", "project_order":
 		default:
 			return projectRequest{}, false
 		}
@@ -87,14 +88,16 @@ func parseProjectRequest(r *http.Request) (projectRequest, bool) {
 	// Native textarea values expose LF, but native form submission encodes CRLF.
 	// Canonicalize line breaks before counting and retry comparison, not after.
 	brief := strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get("brief"), "\r\n", "\n"), "\r", "\n")
-	d := projectRequest{Key: r.PostForm.Get("submission_key"), Product: r.PostForm.Get("product"), Title: strings.TrimSpace(r.PostForm.Get("title")), Brief: strings.TrimSpace(brief)}
-	return d, opaqueRequestID.MatchString(d.Key) && (d.Product == "website" || d.Product == "app" || d.Product == "service" || d.Product == "other") && validRequestText(r.PostForm.Get("title"), 120, false) && validRequestText(brief, 1200, true)
+	d := projectRequest{Key: r.PostForm.Get("submission_key"), Product: r.PostForm.Get("product"), Title: strings.TrimSpace(r.PostForm.Get("title")), Brief: strings.TrimSpace(brief), ProjectOrder: r.PostForm.Get("project_order")}
+	validOrder := d.ProjectOrder == "" || opaqueRequestID.MatchString(d.ProjectOrder)
+	return d, validOrder && opaqueRequestID.MatchString(d.Key) && (d.Product == "website" || d.Product == "app" || d.Product == "service" || d.Product == "other") && validRequestText(r.PostForm.Get("title"), 120, false) && validRequestText(brief, 1200, true)
 }
 
 // persistRequest locks current membership through commit; the unique per-client
 // retry key arbitrates concurrent processes without an in-memory authority.
-func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectRequest) (projectRequest, error) {
-	if _, err := s.requestClient(ctx, p); err != nil {
+func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectRequest, check workResponseCheck) (projectRequest, error) {
+	bound, err := s.requestClient(ctx, p)
+	if err != nil || (d.ProjectOrder != "" && (check == nil || !s.paceWorkEnabled(ctx))) {
 		return projectRequest{}, ErrDenied
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -106,15 +109,23 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		// when rollback fails, and a committed transaction is already closed.
 		_ = tx.Rollback(ctx)
 	}()
+	if d.ProjectOrder != "" {
+		if err = lockPaceProject(ctx, tx, bound, d.ProjectOrder); err != nil {
+			return projectRequest{}, err
+		}
+	}
 	var client string
 	if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked AND ($3='' OR incarnation::text=$3) FOR SHARE`, p.issuer, p.subject, p.membershipIncarnation).Scan(&client); err != nil {
+		return projectRequest{}, ErrDenied
+	}
+	if client != bound {
 		return projectRequest{}, ErrDenied
 	}
 	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
 		return projectRequest{}, err
 	}
 	// Fair use: a client with hosting has one request in progress at a time.
-	if s.orderReady(ctx) {
+	if d.ProjectOrder == "" && s.orderReady(ctx) {
 		busy, err := requestBusy(ctx, tx, client, d.Key)
 		if err != nil {
 			return projectRequest{}, err
@@ -124,21 +135,30 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		}
 	}
 	d.ID = secret()
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(client_id,submission_key) DO NOTHING`, d.ID, client, d.Key, d.Product, d.Title, d.Brief); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id)
+ SELECT $2,$1,$3,$4,$5,$6,nullif($7,'')
+ WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
+ ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder); err != nil {
 		return projectRequest{}, ErrDenied
 	}
 	var saved projectRequest
-	if err = tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted); err != nil {
+	err = tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,'')
+ FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
+		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder)
+	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
+		return projectRequest{}, errPaceProjectUnavailable
+	}
+	if err != nil {
 		return projectRequest{}, ErrDenied
 	}
-	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief {
+	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder {
 		return projectRequest{}, errRequestConflict
 	}
-	if !s.requestsReady(ctx) || !time.Now().Before(p.expires) {
-		return projectRequest{}, ErrDenied
+	ready := func(ctx context.Context) bool {
+		return s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx))
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return projectRequest{}, ErrDenied
+	if err = s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check); err != nil {
+		return projectRequest{}, err
 	}
 	return saved, nil
 }
@@ -153,7 +173,7 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,q.brief,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)) FROM portal_requests q JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,q.brief,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
 	if err != nil {
 		return nil, ErrDenied
 	}
@@ -170,11 +190,7 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 }
 
 func (b *browser) newRequest(w http.ResponseWriter, r *http.Request) {
-	if _, err := b.foundation.requestClient(r.Context(), b.principal(r.Context())); err != nil {
-		b.render(w, r, 403, "error", "", "")
-		return
-	}
-	b.renderRequests(w, r, 200, "new", projectRequest{Key: secret()}, nil, "")
+	b.renderNewRequest(w, r, 200, projectRequest{Key: secret()}, "")
 }
 
 func (b *browser) requests(w http.ResponseWriter, r *http.Request) { b.showRequests(w, r, "") }
@@ -225,6 +241,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	// A cancelled request keeps its own text and its receipts. Nothing else applies.
 	if receipt.Cancelled() != nil {
 		sharing, billing = false, false
+	}
+	if receipt.ProjectOrder != "" {
+		sharing, acceptance, billing, hosting, included = false, false, false, false, false
 	}
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
@@ -299,19 +318,22 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	}
 	var html bytes.Buffer
 	if err != nil || b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
-		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) ||
-		!b.durableSnapshotAllowed(ctx, snapshot, client, "client", b.foundation.pool) {
+		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(html.Bytes())
+	b.writeRequestDocument(w, r, http.StatusOK, &html, snapshot, client)
 }
 
 func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
-	p := b.principal(r.Context())
-	if _, err := b.foundation.requestClient(r.Context(), p); err != nil {
+	ctx, cancel, p, check, current := b.captureProposalResponse(r, "client")
+	defer cancel()
+	if !current {
+		b.render(w, r, 403, "error", "", "")
+		return
+	}
+	r = r.WithContext(ctx)
+	if _, err := b.foundation.requestClient(ctx, p); err != nil {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
@@ -326,16 +348,25 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		if !validRequestText(d.Brief, 1200, true) {
 			d.Brief = ""
 		}
-		b.renderRequests(w, r, 400, "new", d, nil, "invalid")
+		b.renderNewRequest(w, r, 400, d, "invalid")
 		return
 	}
-	saved, err := b.foundation.persistRequest(r.Context(), p, d)
+	saved, err := b.foundation.persistRequest(ctx, p, d, check)
 	if errors.Is(err, errRequestConflict) {
 		b.renderRequests(w, r, 409, "conflict", projectRequest{}, nil, "conflict")
 		return
 	}
 	if errors.Is(err, errRequestInProgress) {
-		b.renderRequests(w, r, 409, "new", d, nil, "in-progress")
+		b.renderNewRequest(w, r, 409, d, "in-progress")
+		return
+	}
+	if errors.Is(err, errPaceProjectUnavailable) {
+		d.ProjectOrder = ""
+		b.renderNewRequest(w, r, 409, d, "project-unavailable")
+		return
+	}
+	if errors.Is(err, ErrDenied) {
+		b.render(w, r, 403, "error", "", "")
 		return
 	}
 	if err != nil {
@@ -350,6 +381,7 @@ type requestPageData struct {
 	View, FormError   string
 	Request           projectRequest
 	Requests          []projectRequest
+	ProjectOptions    []paceProjectOption
 	SharedProposal    *projectProposal
 	Review            *proposalReview
 	Acceptances       []proposalAcceptance
@@ -399,6 +431,8 @@ func (p requestPageData) ReceiptStage() string {
 	switch {
 	case p.Request.Cancelled() != nil:
 		en, da = "Request cancelled", "Forespørgsel annulleret"
+	case p.Request.ProjectOrder != "":
+		en, da = "Feature request received", "Ændringsønske modtaget"
 	case p.Order != nil && p.Order.Withdrawn != nil:
 		en, da = "Order withdrawn", "Fortrydelse registreret"
 	case p.Order != nil:
@@ -433,6 +467,47 @@ func (p requestPageData) OrderMonthlyDKK() int64 {
 		monthly += p.OrderProposal.MonthlyMinor
 	}
 	return monthly / 100
+}
+
+func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, status int, draft projectRequest, problem string) {
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current {
+		b.render(w, r, 403, "error", "", "")
+		return
+	}
+	r = r.WithContext(ctx)
+	enabled := b.foundation.paceWorkEnabled(ctx)
+	client, err := b.foundation.requestClient(ctx, b.principal(ctx))
+	if err != nil {
+		b.render(w, r, 403, "error", "", "")
+		return
+	}
+	page := b.requestPage(r, "new", draft, nil, problem)
+	if enabled {
+		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client)
+		if err != nil {
+			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+	}
+	var body bytes.Buffer
+	if b.templates().ExecuteTemplate(&body, "requests.html", page) != nil ||
+		(enabled && !b.foundation.paceWorkEnabled(ctx)) {
+		b.render(w, r, 403, "error", "", "")
+		return
+	}
+	b.writeRequestDocument(w, r, status, &body, snapshot, client)
+}
+
+func (b *browser) writeRequestDocument(w http.ResponseWriter, r *http.Request, status int, body *bytes.Buffer, snapshot durableResponseSnapshot, client string) {
+	if !b.durableSnapshotAllowed(r.Context(), snapshot, client, "client", b.foundation.pool) {
+		b.render(w, r, 403, "error", "", "")
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(body.Bytes())
 }
 
 func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status int, view string, d projectRequest, rows []projectRequest, problem string) {

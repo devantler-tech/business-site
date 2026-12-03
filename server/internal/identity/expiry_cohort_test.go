@@ -184,7 +184,7 @@ func directExpiryProbe(t *testing.T, base *browserFixture, selector, emptyReques
 		}
 	case "request-list", "request-receipt":
 		requestFlag(t, b, true)
-		request, err := b.svc.persistRequest(t.Context(), p, projectRequest{Key: secret(), Product: "website", Title: "Fictional private request", Brief: "Synthetic checkpoint control"})
+		request, err := b.svc.persistRequest(t.Context(), p, projectRequest{Key: secret(), Product: "website", Title: "Fictional private request", Brief: "Synthetic checkpoint control"}, nil)
 		if err != nil {
 			t.Fatal("expiry request preparation failed", err)
 		}

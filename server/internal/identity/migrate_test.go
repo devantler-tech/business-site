@@ -103,9 +103,20 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-// rewindRequestCancellationsFixture removes only the disposable v60 columns.
+// rewindPaceProjectRequestsFixture reconstructs the disposable v60 schema.
+func rewindPaceProjectRequestsFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_requests DROP COLUMN project_order_id;
+ ALTER TABLE portal_orders DROP CONSTRAINT portal_order_project_workspace;
+ DELETE FROM portal_schema_version WHERE version=61`); err != nil {
+		t.Fatal("historical fixture could not remove the Pace project link", err)
+	}
+}
+
+// rewindRequestCancellationsFixture reconstructs the disposable v59 schema.
 func rewindRequestCancellationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	rewindPaceProjectRequestsFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), `DROP FUNCTION portal_work_item_open(text,text,text,text);
  ALTER FUNCTION portal_work_item_unfinished(text,text,text,text) RENAME TO portal_work_item_open;
  DELETE FROM portal_request_closures WHERE operator_subject IS NULL;

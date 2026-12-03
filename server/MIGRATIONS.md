@@ -489,3 +489,9 @@ agreed to; it names exactly one of the two, and closes every kind of work on the
 request, where the operator's leaves its fixes open. Existing closures are unchanged, and so
 are the web login's rights: it adds a closure and can neither change nor remove one.
 The web startup and the retention purge of a v57, v58 or v59 release accept this store.
+
+v61 adds a project-order link for new feature requests. Earlier
+requests have an empty project link. Both the order ID and workspace must match.
+The foreign key is checked at commit so the existing retention transaction
+can remove orders and requests in its normal order. The runtime keeps its
+existing grants on both tables.

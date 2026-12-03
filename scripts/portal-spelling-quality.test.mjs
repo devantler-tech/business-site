@@ -60,6 +60,12 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go}',
     words: ['caldav'],
   }, {
+    filename: 'server/internal/identity/{request.go,pace_request_test.go,web/triage.html}',
+    words: ['Ændringsønske'],
+  }, {
+    filename: 'server/internal/identity/web/requests.html',
+    words: ['modtage', 'Opgavetype'],
+  }, {
     filename: 'server/internal/runtimeapp/customer_restore_hold{,_test}.go',
     words: ['ciliumnetworkpolicies'],
   }, {
