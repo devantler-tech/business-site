@@ -21,6 +21,7 @@ func ParseReleaseVersion(value string) (ReleaseVersion, error) {
 	return ReleaseVersion{number: value}, nil
 }
 
+// Tag returns the published Git tag, or an empty string for an unstamped runtime.
 func (v ReleaseVersion) Tag() string {
 	if v.number == "" {
 		return ""
@@ -28,6 +29,7 @@ func (v ReleaseVersion) Tag() string {
 	return "v" + v.number
 }
 
+// ChangelogURL returns the public release notes URL when a release is set.
 func (v ReleaseVersion) ChangelogURL() string {
 	if v.number == "" {
 		return ""
