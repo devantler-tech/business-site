@@ -18,9 +18,9 @@ var previewFixtures = []struct{ product, title string }{
 	{"service", "Demo service"},
 }
 
-func seedPreviewFixtures(ctx context.Context, tx pgx.Tx, client string) error {
+func seedPreviewFixtures(ctx context.Context, tx pgx.Tx, client string, paceOffer bool) error {
 	for _, fixture := range previewFixtures {
-		quote, offered := generatedProposal(fixture.product, fixture.title, "en")
+		quote, offered := generatedProposal(fixture.product, fixture.title, "en", paceOffer)
 		if !offered {
 			return ErrDenied
 		}

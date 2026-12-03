@@ -4,6 +4,30 @@
       "id": "website",
       "setup": 6000,
       "monthly": 300,
+      "paceText": {
+        "en": {
+          "title": "A website",
+          "description": "Present what you do with a clear, professional website.",
+          "includes": [
+            "Up to 5 straightforward pages",
+            "Mobile-friendly design",
+            "Your content, services and contact details",
+            "Basic search and sharing metadata"
+          ],
+          "boundary": "You supply your logo, text and images. Your initial proposal sets the scope for copywriting, extra languages, booking and online payments."
+        },
+        "da": {
+          "title": "En hjemmeside",
+          "description": "Præsenter det, du laver, med en klar og professionel hjemmeside.",
+          "includes": [
+            "Op til 5 enkle sider",
+            "Mobilvenligt design",
+            "Dit indhold, dine ydelser og kontaktoplysninger",
+            "Grundlæggende metadata til søgning og deling"
+          ],
+          "boundary": "Du leverer logo, tekst og billeder. Dit første tilbud beskriver omfanget af tekstforfatning, ekstra sprog, booking og onlinebetaling."
+        }
+      },
       "text": {
         "en": {
           "title": "A website",
@@ -33,6 +57,30 @@
       "id": "app",
       "setup": 15000,
       "monthly": 800,
+      "paceText": {
+        "en": {
+          "title": "A web app",
+          "description": "Build a tool around the way you work, from a focused first version to a larger application.",
+          "includes": [
+            "A clearly defined first workflow",
+            "A focused browser-based interface",
+            "Agreed data inputs and outputs",
+            "Testing and a practical handover"
+          ],
+          "boundary": "The fixed price covers an agreed first version. Your initial proposal sets the scope for workflows, permissions, payments, sensitive data and integrations."
+        },
+        "da": {
+          "title": "En webapp",
+          "description": "Byg et værktøj til din måde at arbejde på, fra en afgrænset første version til en større applikation.",
+          "includes": [
+            "En klart afgrænset første arbejdsgang",
+            "En fokuseret brugerflade i browseren",
+            "Aftalte data ind og ud",
+            "Test og en praktisk overdragelse"
+          ],
+          "boundary": "Den faste pris dækker en aftalt første version. Dit første tilbud beskriver omfanget af arbejdsgange, adgangsrettigheder, betaling, følsomme data og integrationer."
+        }
+      },
       "text": {
         "en": {
           "title": "A web app",
@@ -62,6 +110,30 @@
       "id": "service",
       "setup": 9500,
       "monthly": 500,
+      "paceText": {
+        "en": {
+          "title": "A web service",
+          "description": "Connect a process or let two systems exchange useful information.",
+          "includes": [
+            "One bounded automation or connection",
+            "Agreed inputs, outputs and limits",
+            "Basic operating documentation",
+            "Testing against the agreed use case"
+          ],
+          "boundary": "Your initial proposal sets the scope of integrations and processing and describes charges for external subscriptions and APIs."
+        },
+        "da": {
+          "title": "En webservice",
+          "description": "Forbind en proces, eller lad to systemer udveksle nyttig information.",
+          "includes": [
+            "Én afgrænset automatisering eller forbindelse",
+            "Aftalte input, output og begrænsninger",
+            "Grundlæggende driftsdokumentation",
+            "Test af den aftalte anvendelse"
+          ],
+          "boundary": "Dit første tilbud beskriver omfanget af integrationer og databehandling og oplyser udgifter til eksterne abonnementer og API’er."
+        }
+      },
       "text": {
         "en": {
           "title": "A web service",
@@ -91,6 +163,10 @@
   "hosting": {
     "en": "Optional hosting runs your project on the Devantler Tech platform for a fixed monthly price. It covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets a fixed-price quote before any work starts.",
     "da": "Med valgfri hosting kører dit projekt på Devantler Tech-platformen til en fast månedspris. Den dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får et fastpristilbud, før arbejdet begynder."
+  },
+  "paceHosting": {
+    "en": "Optional hosting covers hosting, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. Pace is a separate monthly add-on for developing new features of any size for a hosted project.",
+    "da": "Valgfri hosting dækker hosting, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris. Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt."
   },
   "vat": {
     "en": "Prices include 25% Danish VAT.",

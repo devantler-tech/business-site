@@ -35,6 +35,25 @@ for (const route of ['', 'da', 'about', 'da/about', 'projects', 'da/projects']) 
     }
   }
 }
+const paceCases = [
+  ['', ['Slow Pace at DKK 500', 'Medium Pace at DKK 1,500', 'Fast Pace at DKK 3,000', 'per month, including VAT'], 'Clearly bounded feature requests are included'],
+  ['da', ['Slow Pace til 500 kr.', 'Medium Pace til 1.500 kr.', 'Fast Pace til 3.000 kr.', 'om måneden inkl. moms'], 'Klart afgrænsede ønsker om nye funktioner er inkluderet'],
+];
+for (const [prefix, prices, previousTerms] of paceCases) {
+  const home = readFileSync(resolve(directory, prefix, 'index.html'), 'utf8');
+  for (const price of prices) {
+    assert.equal(home.includes(price), preview, `${prefix || '/'} shows ${price} only with the revised offer`);
+  }
+  if (process.env.FEATURE_COMPANY_IDENTITY !== 'true') continue;
+  const terms = readFileSync(resolve(directory, prefix, 'terms', 'index.html'), 'utf8');
+  const privacy = readFileSync(resolve(directory, prefix, 'privacy', 'index.html'), 'utf8');
+  assert.equal(terms.includes('data-offer-profile="pace"'), preview, `${prefix || '/'} terms identify the selected offer`);
+  assert.ok(!privacy.includes('data-offer-profile'), `${prefix || '/'} privacy does not establish an offer`);
+  for (const price of prices) {
+    assert.equal(terms.includes(price), preview, `${prefix || '/'} terms agree with the homepage on ${price}`);
+  }
+  assert.equal(terms.includes(previousTerms), !preview, `${prefix || '/'} terms retain the previous feature allowance until activation`);
+}
 // The client-facing Projects page links back to Home's quality highlight; it
 // has no hosting terms to distinguish. Its inquiry label is neutral in both states.
 for (const [route, label, home] of [['projects', 'Discuss your project', '/'], ['da/projects', 'Tal om dit projekt', '/da/']]) {

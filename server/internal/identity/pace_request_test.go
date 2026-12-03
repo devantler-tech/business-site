@@ -62,6 +62,75 @@ func TestPaceRequestKeepsItsProjectOnRetry(t *testing.T) {
 	}
 }
 
+func TestPaceRequestLimitSerializesAcrossProjectsAndKeepsReceipts(t *testing.T) {
+	b, firstOrder := paceRequestFixture(t)
+	browser := b.client
+	triageSignIn(t, b, "pace-limit-operator", "operator-workspace", "operator")
+	projects := &queueFixture{
+		browserFixture: b,
+		owner:          migrationDB(t),
+		operator:       authenticateExistingMember(t, b, "pace-limit-operator"),
+	}
+	otherProject := secret()
+	projects.project(t, otherProject, "private-client-key", time.Now())
+	var secondOrder string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, otherProject).Scan(&secondOrder); err != nil {
+		t.Fatal("read the fixture's second project", err)
+	}
+	b.client = browser
+	retainedForm, retainedReceipt := submitPaceRequest(t, b, firstOrder)
+	for range 8 {
+		submitPaceRequest(t, b, firstOrder)
+	}
+	first, second := requestForm(t, b), requestForm(t, b)
+	first.Set("project_order", firstOrder)
+	second.Set("project_order", secondOrder)
+	ctx := t.Context()
+	lock, err := projects.owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rollbackProposalWrite(ctx, lock)
+	fixtureExec(t, lock, `SELECT pg_advisory_xact_lock($1::int,hashtext($2))`, fairUseLock, "private-client-key")
+	firstResponse, _ := startBrowserRequest(t, b, http.MethodPost, "/portal/requests", first, b.site.URL, func() {})
+	secondResponse, _ := startBrowserRequest(t, b, http.MethodPost, "/portal/requests", second, b.site.URL, func() {})
+	waitForFixtureDatabaseLock(ctx, t, projects.owner, `SELECT count(*)=2 FROM pg_locks WHERE locktype='advisory'
+ AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid=$1::oid
+ AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted`, fairUseLock, "private-client-key")
+	if err = lock.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	accepted, refused := (<-firstResponse).status, (<-secondResponse).status
+	if accepted == http.StatusConflict {
+		accepted, refused = refused, accepted
+	}
+	if accepted != http.StatusSeeOther || refused != http.StatusConflict {
+		t.Fatalf("two projects racing for the tenth open feature returned %d and %d", accepted, refused)
+	}
+	if status, _, headers := b.request(http.MethodPost, "/portal/requests", retainedForm, b.site.URL); status != http.StatusSeeOther || headers.Get("Location") != retainedReceipt {
+		t.Fatal("the open feature limit changed an accepted receipt")
+	}
+	for lang, message := range map[string]string{"en": "You can have 10 open feature requests", "da": "Du kan have 10 åbne ændringsønsker"} {
+		form := requestForm(t, b)
+		form.Set("lang", lang)
+		form.Set("project_order", secondOrder)
+		status, body, _ := b.request(http.MethodPost, "/portal/requests", form, b.site.URL)
+		if status != http.StatusConflict || !strings.Contains(body, message) || !strings.Contains(body, `value="`+secondOrder+`" selected`) ||
+			!strings.Contains(body, form.Get("title")) || !strings.Contains(body, form.Get("brief")) {
+			t.Fatalf("the %s limit response lost the explanation or draft: %d", lang, status)
+		}
+	}
+	var open int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_requests
+ WHERE client_id='private-client-key' AND project_order_id IS NOT NULL`).Scan(&open); err != nil || open != 10 {
+		t.Fatalf("the workspace retained %d features, want 10: %v", open, err)
+	}
+	fixtureExec(t, projects.owner, `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
+ SELECT id,client_id,'https://fixture.invalid','fixture-operator'
+ FROM portal_requests WHERE client_id='private-client-key' AND submission_key=$1`, retainedForm.Get("submission_key"))
+	submitPaceRequest(t, b, secondOrder)
+}
+
 func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 	b := billingFixture(t)
 	placeInvoiceOrder(t, b)
@@ -155,7 +224,8 @@ func TestPaceRequestReceiptAndTriageUseTheExistingProject(t *testing.T) {
 	triageSignIn(t, b, "pace-triage-operator", "operator-workspace", "operator")
 	operatorRequest := "/portal/operator" + strings.TrimPrefix(receipt.Path, "/portal")
 	status, body, _ := b.request(http.MethodGet, operatorRequest+"?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "Fictional proposal request") || strings.Contains(body, "Draft proposals") {
+	if status != http.StatusOK || !strings.Contains(body, "Fictional proposal request") ||
+		!strings.Contains(body, "Pace payment unconfirmed") || strings.Contains(body, "Draft proposals") {
 		t.Fatal("operator triage did not distinguish the feature from a new quote")
 	}
 	draft := proposalForm(t, b)

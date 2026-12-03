@@ -424,6 +424,10 @@ func TestWorkLeaseRenewalKeepsTheTurn(t *testing.T) {
 	}
 
 	// The last window ends with the turn, and the turn ends at four hours exactly.
+	// Force later windows to be visited first by an unordered update.
+	fixtureExec(t, q.owner, `CREATE INDEX fixture_work_leases_newest ON portal_work_leases(fence DESC)`)
+	fixtureExec(t, q.owner, `CLUSTER portal_work_leases USING fixture_work_leases_newest`)
+	fixtureExec(t, q.owner, `DROP INDEX fixture_work_leases_newest`)
 	q.age(t, 25*time.Minute)
 	for range 8 {
 		last = q.renew(t, last)

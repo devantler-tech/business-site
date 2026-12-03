@@ -375,6 +375,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-proposal-acceptance`  | `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`  |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
 | `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
+| `portal-order-intake-paused`  | `PORTAL_ORDER_INTAKE_PAUSED_FLAG`  |
 | `portal-work-approvals`       | `PORTAL_WORK_APPROVALS_FLAG`       |
 | `portal-work-eligibility`     | `PORTAL_WORK_ELIGIBILITY_FLAG`     |
 | `portal-hosting-periods`      | `PORTAL_HOSTING_PERIODS_FLAG`      |
@@ -382,6 +383,14 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-work-queue`           | `PORTAL_WORK_QUEUE_FLAG`           |
 | `portal-pace-work`            | `PORTAL_PACE_WORK_FLAG`            |
 | `portal-pace-unattended`      | `PORTAL_PACE_UNATTENDED_FLAG`      |
+
+A typed true `PORTAL_ORDER_INTAKE_PAUSED_FLAG` pauses new orders. Use the same
+confined JSON settings projection as the other production flags. Keep the existing
+invoice and card flags at their approved values so customers can still view and
+withdraw existing orders and those orders can continue through billing. After the
+rollout, check that all portal replicas are ready and verify the order pause in a
+test customer workspace. A typed false or absent pause setting allows new orders
+when their existing gates permit them.
 
 An absent or typed false setting keeps its capability off, even when another is on.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
