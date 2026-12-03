@@ -318,6 +318,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				var valid bool
 				page.AddonChoices, page.OrderAddons, valid = selectedAddons(r.URL.Query(), page.Request.Product, proposal.MonthlyMinor > 0)
 				page.AddonsInvalid = !valid
+				page.EditingAddons = !valid || (len(page.AddonChoices) > 0 && r.URL.Query().Get("edit-addons") == "1")
 			}
 		}
 	}
@@ -434,6 +435,7 @@ type requestPageData struct {
 	AddonChoices      []addonChoice // the add-ons the client can choose, with the current choice
 	OrderAddons       []orderAddon  // the chosen add-ons the order form carries
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
+	EditingAddons     bool          // show the add-on editor without the order action
 	ThisMonth         string        // YYYY-MM: an add-on of the order ended now ends after this month (addonLastMonth)
 	Hosting           *clientHosting
 	Cancellable       bool // nothing recorded here stands in the way of a cancellation
