@@ -132,6 +132,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	proposalsEnabled := id != "" && b.foundation.proposalsReady(r.Context())
 	sharingEnabled := proposalsEnabled && b.foundation.sharingReady(r.Context())
 	deliveryWindowRequired := sharingEnabled && b.foundation.deliveryWindowRequired(r.Context())
+	updatesEnabled := false
+	if proposalsEnabled {
+		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
+	}
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
@@ -168,9 +172,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		}
 		b.proposalPresentation(r, &page, proposals)
 		page.DeliveryRequired = deliveryWindowRequired
-		if version, ok := proposalNumber(q.Get("reissue"), 50); deliveryWindowRequired && ok {
+		page.UpdateTermsEnabled = updatesEnabled
+		if version, ok := proposalNumber(q.Get("reissue"), 50); ok && (deliveryWindowRequired || updatesEnabled) {
 			for i := range proposals {
-				if proposals[i].Version == version && proposals[i].MissingDeliveryWindow() {
+				draft := &proposals[i]
+				if draft.Version == version && ((deliveryWindowRequired && draft.MissingDeliveryWindow()) ||
+					(updatesEnabled && draft.MissingUpdateTerms())) {
 					page.Reissue = &proposals[i]
 					break
 				}
@@ -272,6 +279,7 @@ type triagePageData struct {
 	Proposals            []projectProposal
 	Reissue              *projectProposal
 	DeliveryRequired     bool
+	UpdateTermsEnabled   bool
 	Generated            projectProposal
 	GeneratedOK          bool
 	ExpectedVersion      int

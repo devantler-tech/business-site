@@ -86,7 +86,33 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/{checkout_service_area_test.go,web/requests.html}',
     words: ['Projekter', 'tilbyder', 'vurdering'],
+  }, {
+    filename: 'server/internal/identity/web/portal.html',
+    words: ['hvilke', 'omfatter', 'opdateringer', 'yderligere'],
+  }, {
+    filename: 'server/internal/identity/web/requests.html',
+    words: ['afklare', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'rettigheder'],
+  }, {
+    filename: 'server/internal/identity/web/triage.html',
+    words: ['dækning', 'hvilke', 'lovpligtige', 'omfatter', 'opdateringer', 'softwareopdateringer', 'yderligere'],
+  }, {
+    filename: 'server/internal/identity/proposal_update_terms.go',
+    words: ['dækket', 'kalenderdag', 'kalenderdage', 'lovpligtige', 'omfatter', 'opdateringer', 'yderligere'],
+  }, {
+    filename: 'server/internal/identity/proposal_update_terms_test.go',
+    words: ['lovpligtige', 'opdateringer'],
   }]);
+});
+
+test('standalone software update wording is scoped and spelling errors still fail', () => {
+  const checkout = join(root, 'server/internal/identity/web/requests.html');
+  const valid = check('lovpligtige opdateringer', checkout);
+  assert.equal(valid.status, 0, valid.output);
+  for (const [word, file] of [['lovpligtige', scopedFile], ['lovpligtge', checkout]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
 });
 
 test('Danish offer terms stay scoped to the catalogue and its typos remain visible', () => {

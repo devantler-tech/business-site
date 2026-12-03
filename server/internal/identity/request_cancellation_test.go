@@ -557,7 +557,7 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 					}
 					_, hash := b.svc.termsFor("en")
 					act = func() error {
-						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, nil, mailContext{Lang: "en", TermsHash: hash, Portal: b.site.URL}, appointmentOrderSelection{})
+						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: hash, Portal: b.site.URL}, appointmentOrderSelection{})
 						return err
 					}
 				case "quote":

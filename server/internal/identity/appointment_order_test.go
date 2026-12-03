@@ -99,7 +99,7 @@ func TestPaidAppointmentOrderRollsBackWhenHoldExpiresDuringFinalEvaluation(t *te
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := b.svc.placeOrder(ctx, principal, proposalRequestID, acceptance, "invoice", true, false, nil, mailContext{Lang: "en", TermsHash: hash}, selection)
+		_, err := b.svc.placeOrder(ctx, principal, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: hash}, selection)
 		result <- err
 	}()
 	defer func() {
@@ -176,7 +176,7 @@ func TestPaidAppointmentOrderKeepsItsSelectedSlot(t *testing.T) {
 			hold(selectedStart, 1)
 			_, hash := b.svc.termsFor(tt.lang)
 			place := func(slot appointmentOrderSelection) (projectOrder, error) {
-				return b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, nil, mailContext{Lang: tt.lang, TermsHash: hash}, slot)
+				return b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: tt.lang, TermsHash: hash}, slot)
 			}
 			if _, err := place(appointmentOrderSelection{}); !errors.Is(err, ErrDenied) {
 				t.Fatalf("generic checkout placed an appointment order: %v", err)
