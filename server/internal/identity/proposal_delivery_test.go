@@ -52,7 +52,7 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			b := proposalFixture(t)
-			billingFlags(t, b, true)
+			enableRequiredDeliveryWindows(t, b)
 			confirmationFixture(t, b)
 			draft := proposalForm(t, b)
 			draft.Set("service_kind", "software")
@@ -64,7 +64,7 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			path := "/portal/requests/" + proposalRequestID
 			review := workNativeForm(t, mustPage(t, b, path+"?lang="+trial.lang), "proposal-review")
 			status, body, _ := b.request(http.MethodPost, path+"/proposal-review", review, b.site.URL)
-			if status != http.StatusOK || !strings.Contains(body, trial.duration) {
+			if status != http.StatusOK || !strings.Contains(body, trial.duration) || !strings.Contains(body, trial.from) {
 				t.Fatalf("the %s confirmation page lost the delivery window: %d", trial.lang, status)
 			}
 			accept := workNativeForm(t, body, "proposal-acceptance")
@@ -97,4 +97,95 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMissingDeliveryWindowPreventsSharingAndOrdering(t *testing.T) {
+	t.Run("operator can reissue a paid quote", func(t *testing.T) {
+		b := sharingFixture(t)
+		enableRequiredDeliveryWindows(t, b)
+		path := "/portal/operator/requests/" + proposalRequestID
+		for _, trial := range []struct{ lang, notice string }{
+			{"en", "Enter a delivery window before sharing"},
+			{"da", "Angiv en leveringsfrist, før du deler"},
+		} {
+			share := visibilityForm(t, b, "0", "1", "1", "share")
+			share.Set("lang", trial.lang)
+			status, body, _ := b.request(http.MethodPost, path+"/proposal-visibility", share, b.site.URL)
+			if status != http.StatusConflict || !strings.Contains(body, trial.notice) {
+				t.Errorf("%s operator was not told to add a delivery window: %d", trial.lang, status)
+			}
+		}
+		var count int
+		if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_proposal_visibility WHERE request_id=$1`, proposalRequestID).Scan(&count); err != nil || count != 0 {
+			t.Errorf("missing delivery window left %d sharing events: %v", count, err)
+		}
+		body := mustPage(t, b, path+"?lang=en")
+		if !strings.Contains(body, "reissue=1#proposal-delivery-days") || strings.Contains(body, "Share version 1 for review") {
+			t.Fatal("an incomplete draft did not offer to prepare a new version")
+		}
+		body = mustPage(t, b, path+"?lang=en&reissue=1")
+		if !strings.Contains(body, "required>A fictional first iteration</textarea>") ||
+			!strings.Contains(body, `value="2995" required`) || !strings.Contains(body, `value="99" required`) {
+			t.Fatal("reissuing the quote did not prefill the original scope and prices")
+		}
+		draft := proposalForm(t, b)
+		draft.Set("service_kind", "software")
+		draft.Set("delivery_days", "0")
+		status, body, _ := b.request(http.MethodPost, path+"/proposals", draft, b.site.URL)
+		if status != http.StatusBadRequest || !strings.Contains(body, "Enter the delivery window in whole calendar days") {
+			t.Fatalf("the invalid number of days was not clearly refused: %d", status)
+		}
+		draft.Set("delivery_days", "21")
+		saveFixtureProposal(t, b, draft)
+		billingFlags(t, b, true)
+		share := visibilityForm(t, b, "0", "2", "2", "share")
+		if status, _, _ := b.request(http.MethodPost, path+"/proposal-visibility", share, b.site.URL); status != http.StatusForbidden {
+			t.Errorf("sharing delivery wording before activation returned %d, want 403", status)
+		}
+		enableRequiredDeliveryWindows(t, b)
+		saveVisibility(t, b, visibilityForm(t, b, "0", "2", "2", "share"))
+	})
+	t.Run("old checkout submissions refuse new orders", func(t *testing.T) {
+		b := billingFixture(t)
+		path := "/portal/requests/" + proposalRequestID
+		for _, trial := range []struct{ lang, notice string }{
+			{"en", "Devantler Tech needs to update this quote"},
+			{"da", "Devantler Tech skal opdatere dette tilbud"},
+		} {
+			billingFlags(t, b, true)
+			order := orderForm(t, b, trial.lang)
+			enableRequiredDeliveryWindows(t, b)
+			body := mustPage(t, b, path+"?lang="+trial.lang)
+			if !strings.Contains(body, trial.notice) || strings.Contains(body, path+`/orders"`) {
+				t.Errorf("%s checkout was still actionable without an agreed delivery window", trial.lang)
+			}
+			status, body, _ := b.request(http.MethodPost, path+"/orders", order, b.site.URL)
+			if status != http.StatusConflict || !strings.Contains(body, trial.notice) {
+				t.Errorf("%s stale checkout submission was not refused: %d", trial.lang, status)
+			}
+		}
+		var count int
+		if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_orders WHERE request_id=$1`, proposalRequestID).Scan(&count); err != nil || count != 0 {
+			t.Errorf("missing delivery window left %d orders: %v", count, err)
+		}
+	})
+	t.Run("existing orders still retry and download", func(t *testing.T) {
+		b := billingFixture(t)
+		order := placeConfirmationOrder(t, b, "en")
+		path := "/portal/requests/" + proposalRequestID
+		before := mustPage(t, b, path+"/agreement")
+		enableRequiredDeliveryWindows(t, b)
+		if status, _, _ := b.request(http.MethodPost, path+"/orders", order, b.site.URL); status != http.StatusSeeOther {
+			t.Errorf("an existing order could not safely retry: %d", status)
+		}
+		if after := mustPage(t, b, path+"/agreement"); after != before {
+			t.Error("enforcement changed an existing agreement")
+		}
+	})
+}
+
+func enableRequiredDeliveryWindows(t *testing.T, b *browserFixture) {
+	t.Helper()
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-delivery-window"),
+		[]any{true, true, true, true, true, true, true, true})
 }

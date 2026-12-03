@@ -213,6 +213,12 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	d, valid := parseProposal(r)
 	if !valid {
+		if raw := r.PostForm.Get("delivery_days"); raw != "" {
+			if days, ok := proposalNumber(raw, maxProposalDeliveryDays); !ok || days == 0 {
+				b.renderDeliveryDraftError(w, r, http.StatusBadRequest, "delivery-window-invalid")
+				return
+			}
+		}
 		b.render(w, r, 400, "proposal-invalid", "", "")
 		return
 	}

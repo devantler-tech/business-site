@@ -64,12 +64,12 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Ændringsønske'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
-    words: ['fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'modtage', 'Opgavetype', 'regnes'],
+    words: ['bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'modtage', 'Opgavetype', 'regnes'],
   }, {
-    filename: 'server/internal/identity/{portal_mail.go,web/triage.html}',
-    words: ['Leveringsfrist'],
+    filename: 'server/internal/identity/{portal_mail.go,proposal_delivery_test.go,web/portal.html,web/triage.html}',
+    words: ['leveringsfrist'],
   }, {
-    filename: 'server/internal/identity/{proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/triage.html}',
+    filename: 'server/internal/identity/{proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/portal.html,web/triage.html}',
     words: ['kalenderdag', 'kalenderdage'],
   }, {
     filename: 'server/internal/runtimeapp/customer_restore_hold{,_test}.go',

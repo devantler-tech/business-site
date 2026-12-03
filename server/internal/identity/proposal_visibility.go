@@ -163,6 +163,18 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 		if err != nil {
 			return errTriageStorage
 		}
+		if d.Action == "share" {
+			ready, err = s.proposalDeliveryGate(ctx, proposal, ready)
+			if err != nil {
+				return err
+			}
+			if proposal.Service.DeliveryDays > 0 {
+				ready = s.deliverySharingReady
+				if !ready(ctx) {
+					return ErrDenied
+				}
+			}
+		}
 		var operatorClient, operatorIncarnation, contentHash any
 		if d.Action == "share" && proposal.ContentFormat == 2 {
 			if proposal.Service.Kind == proposalServiceAppointment {
@@ -187,6 +199,11 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 		}
 	}
 	return s.finishProposalResponse(ctx, p, tx, ready, time.Time{}, viewer.Client, check)
+}
+
+func (s *Foundation) deliverySharingReady(ctx context.Context) bool {
+	enabled, err := s.deliveryWindowSetting(ctx)
+	return err == nil && enabled && s.sharingReady(ctx)
 }
 
 // readSharedProposal selects only the latest explicit decision for this client's
@@ -240,5 +257,9 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := b.foundation.persistVisibilityChecked(ctx, p, r.PathValue("id"), d, check)
+	if errors.Is(err, errDeliveryWindowRequired) {
+		b.renderDeliveryDraftError(w, r, http.StatusConflict, "delivery-window-share")
+		return
+	}
 	b.proposalMutationResult(w, r, err, "sharing-conflict")
 }

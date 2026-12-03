@@ -174,6 +174,10 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if isAppointmentQuote != appointment {
 		return projectOrder{}, ErrDenied
 	}
+	ready, err = s.proposalDeliveryGate(ctx, current.Proposal, ready)
+	if err != nil {
+		return projectOrder{}, err
+	}
 	terms, termsHash := s.termsFor(mc.Lang)
 	if terms == "" || s.sender() == nil {
 		return projectOrder{}, errOrderConfirmation
@@ -403,13 +407,13 @@ func (s *Foundation) commitOrder(ctx context.Context, p Principal, tx pgx.Tx, re
 // The first order and first confirmation both require a live hold after the
 // final provider evaluations. Replays of either committed write use no deadline.
 func (s *Foundation) commitOrderWithHold(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time) error {
-	if !ready(ctx) {
-		return ErrDenied
-	}
-	if heldUntil == nil {
-		return s.commitClientProposal(ctx, p, tx, time.Time{})
-	}
 	return s.commitClientProposalGuarded(ctx, p, tx, time.Time{}, func() error {
+		if !ready(ctx) {
+			return ErrDenied
+		}
+		if heldUntil == nil {
+			return nil
+		}
 		var active bool
 		if err := tx.QueryRow(ctx, `SELECT $1::timestamptz > clock_timestamp()`, *heldUntil).Scan(&active); err != nil {
 			return errTriageStorage
@@ -484,6 +488,8 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 // clientOrderResult answers a client's order form and returns to the receipt.
 func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, errDeliveryWindowRequired):
+		b.renderDeliveryOrderError(w, r)
 	case errors.Is(err, errLaunchChanged):
 		// The receipt shows the order form again at the new price.
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&launch=ended", http.StatusSeeOther)
