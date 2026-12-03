@@ -1172,7 +1172,7 @@
     },
     {
       "filename": "server/internal/identity/web/requests.html",
-      "words": ["modtage", "Opgavetype", "færre"]
+      "words": ["Betalingsmåder", "derefter", "færre", "hente", "midlertidigt", "modtage", "omfanget", "Opgavetype", "rette", "Tjek", "utilgængelig"]
     },
     {
       "filename": "server/internal/identity/{pace_request_test.go,web/requests.html}",
