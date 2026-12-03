@@ -51,6 +51,12 @@ func TestLaunchStandaloneSoftwareQuoteRequiresUpdateTerms(t *testing.T) {
 						proposalRequestID).Scan(&events); err != nil || events != trial.wantEvents {
 						t.Errorf("sharing produced %d visibility events, want %d: %v", events, trial.wantEvents, err)
 					}
+					if trial.monthly == "0" {
+						page := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang="+lang+"&reissue=1")
+						if !regexp.MustCompile(`<input[^>]+name="delivery_days"[^>]+value="21"[^>]*>`).MatchString(page) {
+							t.Error("reissuing a quote for missing update terms lost its existing delivery window")
+						}
+					}
 				})
 			}
 		})
