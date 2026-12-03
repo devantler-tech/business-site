@@ -21,22 +21,26 @@ import (
 
 func TestOperatorOrderDescribesPaymentProvider(t *testing.T) {
 	for _, example := range []struct {
-		lang, collection, paymentCopy string
+		lang, name, collection, paymentCopy string
+		oneTime, monthly                    int64
 	}{
-		{"en", "card", "The client pays by card or MobilePay through Stripe."},
-		{"da", "card", "Kunden betaler med kort eller MobilePay via Stripe."},
-		{"en", "invoice", "The client pays by invoice. The portal creates, books and sends each invoice in Numina and reads the payment from there."},
-		{"da", "invoice", "Kunden betaler via faktura. Portalen opretter, bogfører og sender hver faktura i Numina og læser betalingen derfra."},
+		{"en", "one-time", "card", "Payment: Card or MobilePay through Stripe.", 600000, 0},
+		{"da", "one-time", "card", "Betaling: Kort eller MobilePay via Stripe.", 600000, 0},
+		{"en", "monthly", "card", "Payment: Card through Stripe.", 0, 30000},
+		{"da", "monthly", "card", "Betaling: Kort via Stripe.", 0, 30000},
+		{"en", "invoice", "invoice", "The client pays by invoice. The portal creates, books and sends each invoice in Numina and reads the payment from there.", 600000, 30000},
+		{"da", "invoice", "invoice", "Kunden betaler via faktura. Portalen opretter, bogfører og sender hver faktura i Numina og læser betalingen derfra.", 600000, 30000},
 	} {
-		t.Run(example.lang+"/"+example.collection, func(t *testing.T) {
+		t.Run(example.lang+"/"+example.name, func(t *testing.T) {
 			page := triagePageData{
 				pageData:          pageData{Lang: example.lang},
+				Requests:          []projectRequest{{ID: proposalRequestID}},
 				Detail:            true,
 				ProposalsEnabled:  true,
 				AcceptanceEnabled: true,
 				BillingEnabled:    true,
 				ExpectedVersion:   50,
-				Order:             &projectOrder{Collection: example.collection},
+				Order:             &projectOrder{Collection: example.collection, OneTimeMinor: example.oneTime, MonthlyMinor: example.monthly},
 			}
 			var markup strings.Builder
 			if err := browserPage.ExecuteTemplate(&markup, "triage.html", page); err != nil {
