@@ -224,6 +224,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	invoiceOption := billing && b.foundation.invoiceBillingReady(r.Context())
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
 	intakeOpen := billing && b.foundation.orderIntakeReady(r.Context())
+	requireDeliveryWindow := acceptance && b.foundation.deliveryWindowRequired(r.Context())
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
 	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
@@ -265,6 +266,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			b.triageError(w, r, err)
 			return
 		}
+		page.DeliveryMissing = requireDeliveryWindow && page.SharedProposal != nil && page.SharedProposal.MissingDeliveryWindow() && !receipt.Ordered
+		if page.DeliveryMissing {
+			page.CanAccept = false
+		}
 		if billing {
 			if page.Order, err = b.foundation.readClientOrder(r.Context(), b.principal(r.Context()), id); err != nil {
 				b.triageError(w, r, err)
@@ -283,7 +288,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				}
 			}
 			for _, a := range page.Acceptances {
-				if intakeOpen && page.Order == nil && a.Current && (a.Proposal.OneTimeMinor > 0 || a.Proposal.MonthlyMinor > 0) {
+				if intakeOpen && page.Order == nil && a.Current && (a.Proposal.OneTimeMinor > 0 || a.Proposal.MonthlyMinor > 0) &&
+					(!requireDeliveryWindow || !a.Proposal.MissingDeliveryWindow()) {
 					page.OrderAcceptance, page.OrderProposal = a.ID, &a.Proposal
 				}
 			}
@@ -400,6 +406,7 @@ type requestPageData struct {
 	Acceptances       []proposalAcceptance
 	CanAccept         bool
 	AcceptanceEnabled bool
+	DeliveryMissing   bool
 	BillingEnabled    bool
 	OrderIntakePaused bool
 	InvoiceOption     bool

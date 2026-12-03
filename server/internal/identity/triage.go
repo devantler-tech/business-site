@@ -131,6 +131,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	// Complete them before private reads retain their own current-access checks.
 	proposalsEnabled := id != "" && b.foundation.proposalsReady(r.Context())
 	sharingEnabled := proposalsEnabled && b.foundation.sharingReady(r.Context())
+	deliveryWindowRequired := sharingEnabled && b.foundation.deliveryWindowRequired(r.Context())
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
@@ -166,6 +167,15 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			return
 		}
 		b.proposalPresentation(r, &page, proposals)
+		page.DeliveryRequired = deliveryWindowRequired
+		if version, ok := proposalNumber(q.Get("reissue"), 50); deliveryWindowRequired && ok {
+			for i := range proposals {
+				if proposals[i].Version == version && proposals[i].MissingDeliveryWindow() {
+					page.Reissue = &proposals[i]
+					break
+				}
+			}
+		}
 		if len(rows) == 1 {
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
@@ -260,6 +270,8 @@ type triagePageData struct {
 	Next, LanguageURL    string
 	ProposalsEnabled     bool
 	Proposals            []projectProposal
+	Reissue              *projectProposal
+	DeliveryRequired     bool
 	Generated            projectProposal
 	GeneratedOK          bool
 	ExpectedVersion      int

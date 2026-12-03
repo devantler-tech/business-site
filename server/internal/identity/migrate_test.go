@@ -103,9 +103,27 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
+// rewindProposalDeliveryFixture reconstructs the disposable v63 schema.
+func rewindProposalDeliveryFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_proposals DROP COLUMN delivery_days;
+ DELETE FROM portal_schema_version WHERE version=64`); err != nil {
+		t.Fatal("historical fixture could not remove the delivery window", err)
+	}
+	_, constraint, found := strings.Cut(serviceContractsSchema, "ADD CONSTRAINT portal_proposal_service_content")
+	constraint, _, terminated := strings.Cut(constraint, ",\n  ADD CONSTRAINT portal_proposal_service_binding")
+	if !found || !terminated {
+		t.Fatal("historical fixture could not locate the original proposal content check")
+	}
+	if _, err := pool.Exec(t.Context(), "ALTER TABLE public.portal_proposals ADD CONSTRAINT portal_proposal_service_content"+constraint); err != nil {
+		t.Fatal("historical fixture could not restore the original proposal content check", err)
+	}
+}
+
 // rewindOrderConfirmationSizeFixture reconstructs the disposable v62 schema.
 func rewindOrderConfirmationSizeFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	rewindProposalDeliveryFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_mail_outbox DROP CONSTRAINT portal_mail_outbox_body_check,
  ADD CONSTRAINT portal_mail_outbox_body_check CHECK(char_length(body) BETWEEN 1 AND 20000);
  DELETE FROM portal_schema_version WHERE version=63`); err != nil {

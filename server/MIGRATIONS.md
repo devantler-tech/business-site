@@ -507,3 +507,11 @@ both language copies. Withdrawal receipts keep the 20,000-character limit.
 Both portal databases must migrate before the new runtime serves orders.
 After a larger confirmation is produced, recovery must use a release that
 can also download it.
+
+v64 adds an optional delivery window to a software quote. Quotes without a
+window keep their existing content hash. New quotes with a window bind its
+calendar-day count to that hash in both the web runtime and PostgreSQL. Existing
+orders and their original confirmation bodies are untouched. Migrate both the
+live and practice stores before serving the new release. Once a quote has a
+delivery window, use a release that understands its hash when recovering the
+portal so the customer can still accept it and read the original confirmation.

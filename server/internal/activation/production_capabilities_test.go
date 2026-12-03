@@ -21,6 +21,7 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-proposal-sharing", "PORTAL_PROPOSAL_SHARING_FLAG"},
 	{"portal-proposal-acceptance", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG"},
 	{"portal-invoice-billing", "PORTAL_INVOICE_BILLING_FLAG"},
+	{"portal-delivery-window", "PORTAL_DELIVERY_WINDOW_FLAG"},
 	{"portal-card-billing", "PORTAL_CARD_BILLING_FLAG"},
 	{"portal-order-intake-paused", "PORTAL_ORDER_INTAKE_PAUSED_FLAG"},
 	{"portal-support", "PORTAL_SUPPORT_FLAG"},

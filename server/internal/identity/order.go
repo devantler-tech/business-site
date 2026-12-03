@@ -187,6 +187,10 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if !s.orderIntakeReady(ctx) {
 		return projectOrder{}, errOrderIntakePaused
 	}
+	ready, err = s.proposalDeliveryGate(ctx, current.Proposal, ready)
+	if err != nil {
+		return projectOrder{}, err
+	}
 	terms, termsHash := s.termsFor(mc.Lang)
 	if terms == nil || s.sender() == nil {
 		return projectOrder{}, errOrderConfirmation
@@ -285,7 +289,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	// The order's confirmation on a durable medium (section 13), queued with it.
 	confirmationFormat := 1
-	var appointmentStart, appointmentEnd, appointmentTerms string
+	var delivery, appointmentStart, appointmentEnd, appointmentTerms string
 	if current.Proposal.ContentFormat == 2 {
 		source, err := readOrderConfirmationSource(ctx, tx, client, orderID, current.ID)
 		if err != nil {
@@ -296,6 +300,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return projectOrder{}, errProposalConflict
 		}
 		confirmationFormat = source.ProducerFormat
+		delivery = deliveryWindow(mc.Lang, source.Service.DeliveryDays, earlyStart)
 		if appointment {
 			appointmentStart = source.StartsAt.In(copenhagen).Format(time.RFC3339)
 			appointmentEnd = source.EndsAt.In(copenhagen).Format(time.RFC3339)
@@ -311,7 +316,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		OneTimeTerms: current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
 		OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place, MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,
-		AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
+		DeliveryWindow: delivery, AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
 		return projectOrder{}, err
 	}
 	saved, err := readOrderTx(ctx, tx, id, client)
@@ -415,25 +420,24 @@ func (s *Foundation) commitOrder(ctx context.Context, p Principal, tx pgx.Tx, re
 // A new order and its confirmation need open intake and, for appointments,
 // a live hold. A retry of a committed order uses commitOrder.
 func (s *Foundation) commitNewOrder(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time) error {
-	// The collection and identity checks must follow the intake evaluation.
-	// The SDK can change state while evaluating the pause.
-	intakeOpen := s.orderIntakeReady(ctx)
-	if ctx.Err() != nil || !time.Now().Before(p.expires) {
-		return ErrDenied
-	}
-	if !intakeOpen {
-		return errOrderIntakePaused
-	}
 	return s.commitOrderGuarded(ctx, p, tx, ready, func() error {
 		return checkPaidOrderHold(ctx, tx, heldUntil)
 	})
 }
 
 func (s *Foundation) commitOrderGuarded(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, guard func() error) error {
-	if !ready(ctx) {
-		return ErrDenied
-	}
-	return s.commitClientProposalGuarded(ctx, p, tx, time.Time{}, guard)
+	return s.commitClientProposalGuarded(ctx, p, tx, time.Time{}, func() error {
+		if guard != nil && !s.orderIntakeReady(ctx) {
+			return errOrderIntakePaused
+		}
+		if !ready(ctx) {
+			return ErrDenied
+		}
+		if guard == nil {
+			return nil
+		}
+		return guard()
+	})
 }
 
 func checkPaidOrderHold(ctx context.Context, tx pgx.Tx, heldUntil *time.Time) error {
@@ -513,6 +517,8 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 // clientOrderResult answers a client's order form and returns to the receipt.
 func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, errDeliveryWindowRequired):
+		b.renderDeliveryOrderError(w, r)
 	case errors.Is(err, errLaunchChanged):
 		// The receipt shows the order form again at the new price.
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&launch=ended", http.StatusSeeOther)
