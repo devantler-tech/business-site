@@ -166,6 +166,13 @@
   color: var(--muted);
 }
 
+.request-list-status {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .appointment-times {
   display: block;
 }

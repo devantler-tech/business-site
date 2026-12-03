@@ -95,7 +95,17 @@
 {{else}}
 <a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a><h2>{{if eq .Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
 <p>{{if eq .Lang `da`}}Op til 50 seneste forespørgsler. Gem kvitteringslinket til ældre forespørgsler.{{else}}Up to 50 recent requests. Keep the receipt link for older requests.{{end}}</p>
-{{if .Current}}<ul class="request-list">{{range .Current}}<li><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time></li>{{end}}</ul>{{else if .CancelledRequests}}<p>{{if eq .Lang `da`}}Du har ingen aktuelle forespørgsler.{{else}}You have no current requests.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Du har ikke sendt en forespørgsel endnu.{{else}}You have not sent a request yet.{{end}}</p>{{end}}
+{{if .Current}}
+<ul class="request-list">
+  {{range .Current}}<li>
+    <div>
+      <a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a>
+      {{with index $.ListStages .ID}}<span class="request-list-status">{{.Label $.Lang}}</span>{{end}}
+    </div>
+    <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time>
+  </li>{{end}}
+</ul>
+{{else if .CancelledRequests}}<p>{{if eq .Lang `da`}}Du har ingen aktuelle forespørgsler.{{else}}You have no current requests.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Du har ikke sendt en forespørgsel endnu.{{else}}You have not sent a request yet.{{end}}</p>{{end}}
 {{- with .CancelledRequests}}
 <details class="cancelled-requests"><summary>{{if eq $.Lang `da`}}Annullerede forespørgsler{{else}}Cancelled requests{{end}} ({{len .}})</summary><ul class="request-list">{{range .}}<li><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time></li>{{end}}</ul></details>
 {{- end}}

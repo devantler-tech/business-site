@@ -1,0 +1,66 @@
+package identity
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
+	t.Run("proposal", func(t *testing.T) {
+		b := acceptanceFixture(t)
+		assertRequestListStage(t, b, "en", "Proposal ready for review")
+		assertRequestListStage(t, b, "da", "Tilbud klar til gennemgang")
+
+		form := acceptanceForm(t, b)
+		if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("acceptance returned %d", status)
+		}
+		assertRequestListStage(t, b, "en", "Proposal accepted")
+		assertRequestListStage(t, b, "da", "Tilbud accepteret")
+
+		customer := b.client
+		triageSignIn(t, b, "request-stage-operator", "operator-workspace", "operator")
+		draft := proposalForm(t, b)
+		draft.Set("scope", "Revised fictional scope")
+		saveFixtureProposal(t, b, draft)
+		saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
+
+		b.client = customer
+		assertRequestListStage(t, b, "en", "Proposal ready for review")
+
+		acceptanceFlags(t, b, true, true, true, true, false, false)
+		assertRequestListStage(t, b, "en", "Request received")
+
+		triageSignIn(t, b, "separate-list-client", "separate-list-workspace", "client")
+		status, body, _ := b.request(http.MethodGet, "/portal/requests?lang=en", nil, "")
+		if status != http.StatusOK || strings.Contains(body, proposalRequestID) || strings.Contains(body, "Proposal accepted") {
+			t.Errorf("another workspace received the request or its stage: status %d", status)
+		}
+	})
+	t.Run("order", func(t *testing.T) {
+		b, _, _ := danishOrderFixture(t)
+		assertRequestListStage(t, b, "en", "Order recorded")
+		assertRequestListStage(t, b, "da", "Bestilling registreret")
+
+		withdraw(t, b)
+		assertRequestListStage(t, b, "en", "Order withdrawn")
+		assertRequestListStage(t, b, "da", "Fortrydelse registreret")
+	})
+}
+
+func assertRequestListStage(t *testing.T, b *browserFixture, lang, label string) {
+	t.Helper()
+	status, body, headers := b.request(http.MethodGet, "/portal/requests?lang="+lang, nil, "")
+	if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" {
+		t.Fatalf("%s list returned %d or lost private caching", lang, status)
+	}
+	_, after, found := strings.Cut(body, `href="/portal/requests/`+proposalRequestID+"?lang="+lang+`"`)
+	row, _, closed := strings.Cut(after, "</li>")
+	if !found || !closed || !strings.Contains(row, `class="request-list-status">`+label+`</span>`) {
+		t.Errorf("%s request list is missing its %q status", lang, label)
+	}
+	if strings.Contains(body, "A fictional first iteration") || strings.Contains(body, "Revised fictional scope") {
+		t.Error("proposal content appeared in the request list")
+	}
+}

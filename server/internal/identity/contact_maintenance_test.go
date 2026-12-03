@@ -276,6 +276,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	}
 	if name == "requests.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		if !task && state == "populated-list" {
+			markup, err = checkRequestListStage(markup, lang)
+			if err != nil {
+				return err
+			}
+		}
 		markup, err = checkRequestReceiptStageHeading(markup, lang, state)
 		if err != nil {
 			return err
@@ -308,6 +314,25 @@ func checkSignInRetryForm(markup, lang string) (string, error) {
 		return "", errors.New("sign-in retry form differs from its native contract")
 	}
 	return strings.Replace(markup, form, "", 1), nil
+}
+
+// Assert the new label and its placement before comparing the unchanged list
+// row with the independent frozen body.
+func checkRequestListStage(markup, lang string) (string, error) {
+	label := "Proposal ready for review"
+	if lang == "da" {
+		label = "Tilbud klar til gennemgang"
+	}
+	link := `<a href="/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=` + lang + `">Fictional request</a>`
+	date := `<time datetime="2026-10-01T12:00:00Z">2026-10-01</time>`
+	detail := "<div>\n      " + link + "\n      " +
+		`<span class="request-list-status">` + label + "</span>\n    </div>"
+	const list = `<ul class="request-list">`
+	updated := "\n" + list + "\n  <li>\n    " + detail + "\n    " + date + "\n  </li>\n</ul>\n"
+	if strings.Count(markup, updated) != 1 || strings.Count(markup, `class="request-list-status"`) != 1 {
+		return "", errors.New("request list label or placement differs from its independent reference")
+	}
+	return strings.Replace(markup, updated, list+"<li>"+link+date+"</li></ul>", 1), nil
 }
 
 // Verify the exact localized heading before restoring its original reference

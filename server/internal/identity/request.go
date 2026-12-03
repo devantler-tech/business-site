@@ -332,6 +332,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	// the last release check waited receives none of it.
 	p := b.principal(ctx)
 	client, err := b.foundation.requestClient(ctx, p)
+	if err == nil && id == "" && len(rows) > 0 {
+		page.ListStages, err = b.foundation.readRequestListStages(ctx, client, rows)
+	}
 	if err == nil && receipt.Ordered {
 		agreement, agreementErr := b.foundation.readCustomerOrderAgreement(ctx, p, client, id)
 		if agreementErr != nil {
@@ -409,6 +412,7 @@ type requestPageData struct {
 	View, FormError   string
 	Request           projectRequest
 	Requests          []projectRequest
+	ListStages        map[string]requestStage
 	ProjectOptions    []paceProjectOption
 	SharedProposal    *projectProposal
 	Review            *proposalReview
@@ -490,7 +494,8 @@ func (p requestPageData) CancelledRequests() []projectRequest { return p.request
 func (p requestPageData) requests(cancelled bool) []projectRequest {
 	var result []projectRequest
 	for _, d := range p.Requests {
-		if (d.Cancelled() != nil) == cancelled {
+		isCancelled := d.Cancelled() != nil || p.ListStages[d.ID] == "request-cancelled"
+		if isCancelled == cancelled {
 			result = append(result, d)
 		}
 	}
@@ -500,25 +505,22 @@ func (p requestPageData) requests(cancelled bool) []projectRequest {
 // ReceiptStage describes the recorded commercial step using this page's
 // authorized records. Payment and delivery have separate evidence.
 func (p requestPageData) ReceiptStage() string {
-	en, da := "Request received", "Forespørgsel modtaget"
+	var stage requestStage
 	switch {
 	case p.Request.Cancelled() != nil:
-		en, da = "Request cancelled", "Forespørgsel annulleret"
+		stage = "request-cancelled"
 	case p.Request.ProjectOrder != "":
-		en, da = "Feature request received", "Ændringsønske modtaget"
+		stage = "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
-		en, da = "Order withdrawn", "Fortrydelse registreret"
+		stage = "order-withdrawn"
 	case p.Order != nil:
-		en, da = "Order recorded", "Bestilling registreret"
+		stage = "order-recorded"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
-		en, da = "Proposal accepted", "Tilbud accepteret"
+		stage = "proposal-accepted"
 	case p.SharedProposal != nil:
-		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
+		stage = "proposal-ready"
 	}
-	if p.Lang == "da" {
-		return da
-	}
-	return en
+	return stage.Label(p.Lang)
 }
 
 // OrderOneTimeDKK and OrderMonthlyDKK are what the order form's order costs:
