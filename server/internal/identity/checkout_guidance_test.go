@@ -27,7 +27,7 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 		{name: "practice card with hosting", card: true, monthly: true, show: true, change: func(p *requestPageData) { p.ClientPreview = true }},
 		{name: "no collection method"},
 		{name: "billing disabled", invoice: true, change: func(p *requestPageData) { p.BillingEnabled = false }},
-		{name: "agreement unavailable", invoice: true, change: func(p *requestPageData) { p.OrderTerms = "" }},
+		{name: "agreement unavailable", invoice: true, change: func(p *requestPageData) { p.OrderTerms = nil }},
 		{name: "order already placed", invoice: true, change: func(p *requestPageData) { p.Request.Ordered = true }},
 		{name: "no price offered", invoice: true, change: func(p *requestPageData) { p.SharedProposal.OneTimeMinor = 0 }},
 	}
@@ -41,7 +41,7 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 				}
 				page.View, page.SharedProposal = "receipt", &proposal
 				page.AcceptanceEnabled, page.CanAccept, page.BillingEnabled = true, true, true
-				page.OrderTerms, page.InvoiceOption, page.CardOption = "Fictional agreement", state.invoice, state.card
+				page.OrderTerms, page.InvoiceOption, page.CardOption = &orderTermsCopy{Primary: "Fictional agreement"}, state.invoice, state.card
 				if state.change != nil {
 					state.change(&page)
 				}
@@ -112,7 +112,7 @@ func TestOrderReviewLinksToContactCorrectionsAndNeedsAnAvailablePaymentMethod(t 
 			proposal := projectProposal{OneTimeMinor: 600000}
 			page.View, page.OrderProposal = "receipt", &proposal
 			page.BillingEnabled, page.InvoiceOption = true, true
-			page.OrderAcceptance, page.OrderTerms = "Fictional acceptance", "Fictional agreement"
+			page.OrderAcceptance, page.OrderTerms = "Fictional acceptance", &orderTermsCopy{Primary: "Fictional agreement"}
 			_, withMethod := serviceQuoteRender(t, "requests.html", page)
 			if contact, order := strings.Index(withMethod, `href="/portal/contact?lang=`+lang+`"`), strings.Index(withMethod, `/orders"`); contact < 0 || order < contact {
 				t.Fatal("contact corrections are not reachable before placing an order")

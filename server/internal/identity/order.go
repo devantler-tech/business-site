@@ -188,7 +188,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, errOrderIntakePaused
 	}
 	terms, termsHash := s.termsFor(mc.Lang)
-	if terms == "" || s.sender() == nil {
+	if terms == nil || s.sender() == nil {
 		return projectOrder{}, errOrderConfirmation
 	}
 	if mc.TermsHash != termsHash {
@@ -307,7 +307,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	when := projectOrder{Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
 	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
-		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms, TermsHash: termsHash,
+		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms.body(), TermsHash: termsHash,
 		OneTimeTerms: current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
 		OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place, MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,

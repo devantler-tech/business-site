@@ -500,3 +500,10 @@ v62 adds the scoped, read-only `portal_pace_funding` function. It uses
 settled monthly charges and the accepted prices for the feature's workspace.
 The web role can execute the function without delegating access. The function
 uses the caller's existing table privileges.
+
+v63 keeps existing mail and its digests
+intact. It allows up to 32,000 characters for an order confirmation containing
+both language copies. Withdrawal receipts keep the 20,000-character limit.
+Both portal databases must migrate before the new runtime serves orders.
+After a larger confirmation is produced, recovery must use a release that
+can also download it.

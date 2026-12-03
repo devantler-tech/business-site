@@ -141,6 +141,10 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatalf("fictional store has %d orders, %d rows of work outside and %d copied authority rows: %v", orders, outside, copiedAuthority, err)
 	}
 	// Mail for the order stays in the fictional outbox: the view can't send any.
+	if status, agreement, _ := b.request(http.MethodGet, path+"/agreement", nil, ""); status != http.StatusOK ||
+		!strings.Contains(agreement, fixtureTermsEN) || !strings.Contains(agreement, fixtureTermsDA) {
+		t.Fatalf("the practice order did not retain both documents: %d", status)
+	}
 	if err := b.svc.clientPreview.SendQueuedMail(ctx); err == nil {
 		t.Fatal("the customer view sent mail")
 	}
