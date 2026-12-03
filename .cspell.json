@@ -1175,7 +1175,7 @@
       "words": ["Leveringsfrist"]
     },
     {
-      "filename": "server/internal/identity/{proposal_delivery_test.go,service_quote.go,web/triage.html}",
+      "filename": "server/internal/identity/{proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/triage.html}",
       "words": ["kalenderdag", "kalenderdage"]
     },
     {

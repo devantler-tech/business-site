@@ -69,7 +69,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{portal_mail.go,web/triage.html}',
     words: ['Leveringsfrist'],
   }, {
-    filename: 'server/internal/identity/{proposal_delivery_test.go,service_quote.go,web/triage.html}',
+    filename: 'server/internal/identity/{proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/triage.html}',
     words: ['kalenderdag', 'kalenderdage'],
   }, {
     filename: 'server/internal/runtimeapp/customer_restore_hold{,_test}.go',
