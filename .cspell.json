@@ -1167,6 +1167,14 @@
       "words": ["Ændringsønske"]
     },
     {
+      "filename": "server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}",
+      "words": ["forbrug"]
+    },
+    {
+      "filename": "server/internal/identity/web/operator-workspaces.html",
+      "words": ["Agenttid"]
+    },
+    {
       "filename": "server/internal/identity/offerings.json",
       "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "databehandling", "fejlrettelser", "hostet", "omfanget", "oplyser", "større", "størrelser", "udgifter", "udvikling"]
     },

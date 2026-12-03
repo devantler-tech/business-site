@@ -63,6 +63,12 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
+    filename: 'server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}',
+    words: ['forbrug'],
+  }, {
+    filename: 'server/internal/identity/web/operator-workspaces.html',
+    words: ['Agenttid'],
+  }, {
     filename: 'server/internal/identity/offerings.json',
     words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'databehandling', 'fejlrettelser', 'hostet', 'omfanget', 'oplyser', 'større', 'størrelser', 'udgifter', 'udvikling'],
   }, {
@@ -123,6 +129,17 @@ test('standalone software update wording is scoped and spelling errors still fai
   const valid = check('lovpligtige opdateringer', checkout);
   assert.equal(valid.status, 0, valid.output);
   for (const [word, file] of [['lovpligtige', scopedFile], ['lovpligtge', checkout]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
+});
+
+test('Danish Pace usage labels are scoped and still spellchecked', () => {
+  const usage = join(root, 'server/internal/identity/web/operator-workspaces.html');
+  const valid = check('Agenttid og forbrug', usage);
+  assert.equal(valid.status, 0, valid.output);
+  for (const [word, file] of [['Agenttid', scopedFile], ['forbrugg', usage]]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);
