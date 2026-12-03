@@ -127,10 +127,7 @@ func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.
 				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
 					t.Fatalf("placing the order returned %d", status)
 				}
-				var confirmation string
-				if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&confirmation); err != nil {
-					t.Fatal(err)
-				}
+				confirmation := checkoutConfirmationBody(t, b)
 				if strings.Contains(confirmation, wording.lead) != periodic || strings.Contains(confirmation, wording.last) != periodic ||
 					strings.Contains(confirmation, wording.invoice) != (periodic && tc.collection == "invoice") ||
 					strings.Contains(confirmation, wording.card) != (periodic && tc.collection == "card") {
@@ -230,14 +227,20 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 				if strings.Contains(receipt, monthlyTiming) != (order.monthly > 0) || strings.Contains(receipt, invoiceTiming) {
 					t.Errorf("the %s receipt shows the wrong monthly billing terms", order.name)
 				}
-				var confirmation string
-				if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&confirmation); err != nil {
-					t.Fatal(err)
-				}
+				confirmation := checkoutConfirmationBody(t, b)
 				if !strings.Contains(confirmation, label+expected+"\n") || (order.oneTime == 0 && strings.Contains(confirmation, "MobilePay")) {
 					t.Errorf("the %s confirmation does not record %q", order.name, expected)
 				}
 			})
 		}
 	}
+}
+
+func checkoutConfirmationBody(t *testing.T, b *browserFixture) string {
+	t.Helper()
+	var body string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body
 }
