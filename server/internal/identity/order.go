@@ -415,14 +415,16 @@ func (s *Foundation) commitOrder(ctx context.Context, p Principal, tx pgx.Tx, re
 // A new order and its confirmation need open intake and, for appointments,
 // a live hold. A retry of a committed order uses commitOrder.
 func (s *Foundation) commitNewOrder(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time) error {
+	// The collection and identity checks must follow the intake evaluation.
+	// The SDK can change state while evaluating the pause.
+	intakeOpen := s.orderIntakeReady(ctx)
+	if ctx.Err() != nil || !time.Now().Before(p.expires) {
+		return ErrDenied
+	}
+	if !intakeOpen {
+		return errOrderIntakePaused
+	}
 	return s.commitOrderGuarded(ctx, p, tx, ready, func() error {
-		intakeOpen := s.orderIntakeReady(ctx)
-		if ctx.Err() != nil || !time.Now().Before(p.expires) {
-			return ErrDenied
-		}
-		if !intakeOpen {
-			return errOrderIntakePaused
-		}
 		return checkPaidOrderHold(ctx, tx, heldUntil)
 	})
 }

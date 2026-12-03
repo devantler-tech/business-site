@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -111,6 +112,55 @@ func TestOrderIntakePauseAtCommitRollsBackNewOrder(t *testing.T) {
 		t.Errorf("pause at the final order checkpoint was missed: %d, %d reads", status, p.reads.Load())
 	}
 	assertNoOrderIntakeEffects(t, b)
+}
+
+func TestOrderIntakePauseWaitKeepsFinalProviderAuthorization(t *testing.T) {
+	for _, event := range []openfeature.EventType{openfeature.ProviderError, openfeature.ProviderStale} {
+		t.Run(string(event), func(t *testing.T) {
+			b := billingFixture(t)
+			form := orderForm(t, b, "en")
+			values := acceptanceMemoryFlags()
+			values["portal-invoice-billing"] = memprovider.InMemoryFlag{State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+			values["portal-order-intake-paused"] = memprovider.InMemoryFlag{State: memprovider.Enabled, DefaultVariant: "off", Variants: map[string]any{"off": false}}
+			events := make(chan openfeature.Event, 1)
+			wait := &finalRequestProvider{
+				FeatureProvider: memprovider.NewInMemoryProvider(values), key: "portal-order-intake-paused", blockAt: 2,
+				blocked: make(chan struct{}), release: make(chan struct{}),
+			}
+			unblock := installAcceptanceWait(t, b, &approvalEventProvider{finalRequestProvider: wait, events: events}, wait.release)
+			settled := make(chan struct{})
+			callback := func(openfeature.EventDetails) { close(settled) }
+			b.svc.flags.AddHandler(event, &callback)
+			t.Cleanup(func() { b.svc.flags.RemoveHandler(event, &callback) })
+
+			result := make(chan int, 1)
+			go func() {
+				status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL)
+				result <- status
+			}()
+			select {
+			case <-wait.blocked:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the order did not reach its final intake evaluation")
+			}
+			events <- openfeature.Event{EventType: event}
+			select {
+			case <-settled:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the SDK state did not settle")
+			}
+			unblock()
+			select {
+			case status := <-result:
+				if status != http.StatusForbidden {
+					t.Errorf("an unhealthy SDK did not deny the order: %d", status)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the order did not finish")
+			}
+			assertNoOrderIntakeEffects(t, b)
+		})
+	}
 }
 
 func assertNoOrderIntakeEffects(t *testing.T, b *browserFixture) {
