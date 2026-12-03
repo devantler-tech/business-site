@@ -150,6 +150,13 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	if id != "" && rows[0].ProjectOrder != "" {
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
+		if rows[0].Closed == nil {
+			page.PacePayment, err = b.paceTriagePayment(r, rows[0])
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 	}
 	page.WorkReviewEnabled = workEnabled
 	page.IncludedTasksEnabled = includedEnabled
@@ -172,7 +179,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		if len(rows) == 1 {
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
-			page.Generated, page.GeneratedOK = generatedProposal(rows[0].Product, rows[0].Title, page.Lang)
+			page.Generated, page.GeneratedOK = generatedProposal(rows[0].Product, rows[0].Title, page.Lang, b.foundation.usesPaceOffer())
 		}
 		if sharingEnabled {
 			page.Visibility, err = b.foundation.readVisibility(r.Context(), p, id)
@@ -255,6 +262,7 @@ func triageURL(cursor, lang string) string {
 
 type triagePageData struct {
 	pageData
+	PacePayment          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
 	Requests             []projectRequest

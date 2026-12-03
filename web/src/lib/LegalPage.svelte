@@ -5,7 +5,7 @@
 </script>
 
 <Shell {locale} title={copy.title} description={copy.description} page={kind}>
-  <main id="main" class="container legal-page" data-legal-page={kind}>
+  <main id="main" class="container legal-page" data-legal-page={kind} data-offer-profile={copy.offerProfile}>
     <h1>{copy.title}</h1>
     <p class="intro">{copy.intro}</p>
     {#each copy.sections as section}

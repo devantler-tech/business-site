@@ -9,6 +9,9 @@
 {{- with .ProjectTitle}}
 <p>{{if eq $.Lang `da`}}Ændringsønske til{{else}}Feature request for{{end}} <strong>{{.}}</strong></p>
 {{- end}}
+{{- if $.PacePayment}}
+<p>{{if eq $.PacePayment `confirmed`}}{{if eq $.Lang `da`}}Pace-betaling bekræftet{{else}}Pace payment confirmed{{end}}{{else if eq $.Lang `da`}}Pace-betaling afventer bekræftelse{{else}}Pace payment unconfirmed{{end}}</p>
+{{- end}}
 {{- with .Cancelled}}
 <p role="status">{{if eq $.Lang `da`}}Annulleret af kunden den{{else}}Cancelled by the customer on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC. {{if eq $.Lang `da`}}Den kan ikke længere tilbydes eller bestilles.{{else}}It can no longer be quoted or ordered.{{end}}</p>
 {{- end}}

@@ -43,7 +43,7 @@ type Config struct {
 	agentAudience, agentSubjects string
 	// publicSite is the public website a portal on its own host links back to.
 	publicSite string
-	orderTerms [2]string
+	orderTerms webapp.TermsSnapshot
 }
 
 // WithUpstreamLogoutDefaults fills a complete portal's missing logout pair.
@@ -278,8 +278,8 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
-	if c.orderTerms != [2]string{} {
-		if err := foundation.LinkOrderTerms(c.orderTerms[0], c.orderTerms[1]); err != nil {
+	if c.orderTerms != (webapp.TermsSnapshot{}) {
+		if err := foundation.LinkOrderTerms(c.orderTerms.Text[0], c.orderTerms.Text[1], c.orderTerms.PaceOffer); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
 		}
@@ -488,7 +488,7 @@ func (c Config) WithOrderTerms(artifact *webapp.Artifact) Config {
 	if c == (Config{}) {
 		return c
 	}
-	c.orderTerms = [2]string{}
+	c.orderTerms = webapp.TermsSnapshot{}
 	if terms, err := artifact.OrderTerms(); err == nil {
 		c.orderTerms = terms
 	}

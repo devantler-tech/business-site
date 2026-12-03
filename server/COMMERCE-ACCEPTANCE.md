@@ -23,8 +23,12 @@ identifiers and payment evidence out of public issues and logs.
 - Publish the reviewed add-on terms and listing together only when their
   coordinated release gates pass
   ([#891](https://github.com/devantler-tech/business-site/issues/891)). Confirm both
-  languages, the three paces and their prices, that no delivery time is promised, the
-  one-request limit and per-add-on cancellation.
+  languages, the three paces and their VAT-inclusive prices, the queue limit,
+  one active Pace feature per customer, and per-add-on cancellation. Verify the
+  proposal, order review and confirmation use the agreed offer. Check that the
+  confirmation and download for a previously accepted order retain the original
+  terms. Verify the delivery commitment for fixed-price projects and explain
+  that Pace priority affects when work starts.
 - Confirm the applicable customer/service category, pre-contract information,
   early-start wording, cancellation/withdrawal/refund rules and privacy/provider
   records with the accountable person. Existing decisions are not reopened by
@@ -101,9 +105,13 @@ delivery path; never copy them into test fixtures or acceptance notes.
    Browser return and `invoice.paid` alone are not payout or bank-credit proof.
 8. **Withdrawal and ending.** Exercise the native withdrawal form, received
    withdrawal email, invoice/checkout stop, subscription cancellation and manual
-   refund handoff. Exercise early-start completion and proportional settlement
-   in controlled source fixtures. End hosting and one monthly add-on online;
-   check the final billed month and that a pace ends with its add-on.
+   refund handoff. Repeat the withdrawal path with new intake paused using
+   `PORTAL_ORDER_INTAKE_PAUSED_FLAG` and the existing billing settings. Check that
+   a new proposal stays visible, its order form is hidden and submitting a form
+   opened before the pause creates no order. Clear the pause and verify that the
+   same proposal can be ordered. Exercise early-start completion and proportional
+   settlement in controlled source fixtures. End hosting and one monthly add-on
+   online. Check the final billed month and that a pace ends with its add-on.
 9. **Retention and rights.** In disposable historical fixtures, run the actual
    retention command as the separate migration role. Verify the three-year
    former-client boundary, active/pending/shared-history exclusions and removal

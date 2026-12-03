@@ -92,7 +92,9 @@ func (s *Foundation) commitPaidAppointment(ctx context.Context, p Principal, tx 
 	if !hold.PaidConfirmed {
 		heldUntil = &hold.HeldUntil
 	}
-	return s.commitOrderWithHold(ctx, p, tx, func(ctx context.Context) bool {
+	return s.commitOrderGuarded(ctx, p, tx, func(ctx context.Context) bool {
 		return s.collectionReady(ctx, collection) && s.paidAppointmentsReady(ctx)
-	}, heldUntil)
+	}, func() error {
+		return checkPaidOrderHold(ctx, tx, heldUntil)
+	})
 }

@@ -24,7 +24,7 @@ const (
 	previewQuoteWorkspace = "preview-quote-author"
 )
 
-func seedPreviewFixtures(ctx context.Context, tx pgx.Tx, client string, withDelivery bool) error {
+func seedPreviewFixtures(ctx context.Context, tx pgx.Tx, client string, paceOffer, withDelivery bool) error {
 	actor := workMember{Issuer: previewQuoteIssuer, Subject: previewQuoteSubject}
 	if withDelivery {
 		// The reserved issuer attests fictional quotes in the verified practice
@@ -41,7 +41,7 @@ func seedPreviewFixtures(ctx context.Context, tx pgx.Tx, client string, withDeli
 		}
 	}
 	for _, fixture := range previewFixtures {
-		quote, offered := generatedProposal(fixture.product, fixture.title, "en")
+		quote, offered := generatedProposal(fixture.product, fixture.title, "en", paceOffer)
 		if !offered {
 			return ErrDenied
 		}

@@ -25,6 +25,9 @@ type mailer struct{ Mailer }
 // mailLock makes one replica send each pass; others skip the tick.
 const mailLock = 1869820521
 
+// Order confirmations may contain both complete language copies.
+const orderConfirmationMaxRunes = 32000
+
 // EnableMail supplies the site's transactional mail sender.
 func (s *Foundation) EnableMail(m Mailer) error {
 	if m == nil {
@@ -87,7 +90,7 @@ Leveringsfrist: {{.}}{{end}}
 
 {{if .EarlyStart}}Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{else}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{end}}
 
-Du kan fortryde aftalen til og med {{.WithdrawUntil}} med "Fortryd aftale" i portalen{{with .Portal}} ({{.}}){{end}} eller ved at skrive til ned@devantler.tech.{{with .Terms}} Betingelserne og standardfortrydelsesformularen finder du her: {{.}}{{end}}
+Du kan fortryde aftalen til og med {{.WithdrawUntil}}. Log ind i portalen{{with .Portal}} ({{.}}){{end}}, åbn forespørgslen under "Dine projektforespørgsler", og vælg "Fortryd aftale". Du kan i stedet skrive til ned@devantler.tech.{{with .Terms}} Betingelserne og standardfortrydelsesformularen finder du her: {{.}}{{end}}
 
 Venlig hilsen
 Devantler Tech · CVR 46830385 · ned@devantler.tech
@@ -124,7 +127,7 @@ Delivery window: {{.}}{{end}}
 
 {{if .EarlyStart}}You asked for work to begin within the 14-day withdrawal period. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{else}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{end}}
 
-You can withdraw from the agreement until {{.WithdrawUntil}} inclusive with "Withdraw from contract" in the portal{{with .Portal}} ({{.}}){{end}}, or by writing to ned@devantler.tech.{{with .Terms}} The terms and the model withdrawal form are here: {{.}}{{end}}
+You can withdraw from the agreement until {{.WithdrawUntil}} inclusive. Sign in to the portal{{with .Portal}} ({{.}}){{end}}, open the request for this order under "Your project requests", and select "Withdraw from contract". You can also write to ned@devantler.tech.{{with .Terms}} The terms and the model withdrawal form are here: {{.}}{{end}}
 
 Kind regards
 Devantler Tech · CVR 46830385 · ned@devantler.tech
@@ -163,7 +166,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 		lang = "da"
 	}
 	if strings.HasPrefix(mc.Portal, "https://") {
-		data.Portal = mc.Portal + "/requests"
+		data.Portal = mc.Portal + "/sign-in?lang=" + lang
 	}
 	if strings.HasPrefix(s.site, "https://") {
 		data.Terms = s.site + map[string]string{"da": "/da/terms/", "en": "/terms/"}[lang]
@@ -172,7 +175,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	if err := mailTemplates.ExecuteTemplate(&body, kind+"-"+lang, data); err != nil {
 		return err
 	}
-	if kind == "order-confirmation" && (s.sender() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > 20000) {
+	if kind == "order-confirmation" && (s.sender() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > orderConfirmationMaxRunes) {
 		return errOrderConfirmation
 	}
 	var format, acceptance, version, proposalHash, termsHash, bodyHash any
