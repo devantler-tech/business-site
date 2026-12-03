@@ -111,11 +111,14 @@ func (s *Foundation) confirmedPacePayment(ctx context.Context, p Principal, requ
 	return confirmed, nil
 }
 
-// billsMonthly is the condition that order o of client $1 still bills monthly: it has a
-// monthly price, no withdrawal, and no end before this month.
-const billsMonthly = `o.client_id=$1 AND o.monthly_minor>0
+// monthlyOrderBeforeEnd compares the order's end with a supplied billing month.
+const monthlyOrderBeforeEnd = `o.client_id=$1 AND o.monthly_minor>0
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
- AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)`
+ AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<`
+
+// billsMonthly evaluates hosting against the current month of its payment method.
+const billsMonthly = monthlyOrderBeforeEnd +
+	`date_trunc('month',now() AT TIME ZONE (CASE WHEN o.collection='card' THEN 'UTC' ELSE 'Europe/Copenhagen' END))::date)`
 
 // featureState is how the operator's page shows a client's feature requests:
 // the client's pace and whether this request is finished.
@@ -135,9 +138,10 @@ var paces = []string{"fast", "medium", "slow"}
 func clientPace(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, client string, now time.Time) (string, error) {
+	const month = `CASE WHEN o.collection='card' THEN $2::date ELSE $3::date END`
 	rows, err := q.Query(ctx, `SELECT a.addon_id FROM portal_order_addons a JOIN portal_orders o ON o.id=a.order_id WHERE a.kind='monthly'
- AND NOT EXISTS (SELECT 1 FROM portal_addon_ends x WHERE x.order_id=a.order_id AND x.addon_id=a.addon_id AND x.last_month<CASE WHEN o.collection='card' THEN $2::date ELSE $3::date END)
- AND `+billsMonthly, client, billingMonth("card", now), billingMonth("invoice", now))
+ AND NOT EXISTS (SELECT 1 FROM portal_addon_ends x WHERE x.order_id=a.order_id AND x.addon_id=a.addon_id AND x.last_month<`+month+`)
+ AND `+monthlyOrderBeforeEnd+month+`)`, client, billingMonth("card", now), billingMonth("invoice", now))
 	if err != nil {
 		return "", errTriageStorage
 	}
