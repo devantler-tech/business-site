@@ -230,3 +230,46 @@ func TestFairUseKeepsRetries(t *testing.T) {
 		t.Fatalf("the retry of a finished request's submission was held to fair use: %d", status)
 	}
 }
+
+func TestPaceUsesTheOrderRenewalCutoff(t *testing.T) {
+	now := time.Now().UTC()
+	cutoff := time.Date(now.Year(), now.Month()+2, 1, 0, 0, 0, 0, time.UTC)
+	last := cutoff.AddDate(0, -1, 0)
+	for _, tc := range []struct {
+		collection string
+		beforeUTC  string
+	}{
+		{collection: "card", beforeUTC: "slow"},
+		{collection: "invoice"},
+	} {
+		t.Run(tc.collection, func(t *testing.T) {
+			var b *browserFixture
+			var form url.Values
+			if tc.collection == "card" {
+				b, _ = cardOrderFixture(t, 600000, 30000)
+				form, _ = launchOrderForm(t, b, "en", "card")
+			} else {
+				b = billingFixture(t)
+				form = orderForm(t, b, "en")
+			}
+			orderPace(t, b, form, "pace-slow:1:500")
+			if _, err := migrationDB(t).Exec(t.Context(), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,$1,'operator','https://fixture.invalid','cutoff-operator' FROM portal_orders`, last); err != nil {
+				t.Fatal(err)
+			}
+			for _, check := range []struct {
+				at   time.Time
+				want string
+			}{
+				{cutoff.Add(-3 * time.Hour), "slow"},
+				{cutoff.Add(-30 * time.Minute), tc.beforeUTC},
+				{cutoff.Add(30 * time.Minute), ""},
+			} {
+				got, err := clientPace(t.Context(), b.pool, "private-client-key", check.at)
+				if err != nil || got != check.want {
+					t.Errorf("pace at %s is %q, want %q: %v", check.at, got, check.want, err)
+				}
+			}
+		})
+	}
+}

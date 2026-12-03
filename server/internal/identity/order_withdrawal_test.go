@@ -235,7 +235,7 @@ func TestPrivateCardWithdrawalOverridesALaterEnd(t *testing.T) {
 // subscription already ends no later than the withdrawal would end it.
 func TestPrivateCardWithdrawalKeepsAnEarlierEnd(t *testing.T) {
 	b, fake := subscribedCardOrder(t)
-	if status, _, _ := b.request("POST", clientEndPath, clientEndForm(t, b, "en"), b.site.URL); status != 303 {
+	if status, _, _ := b.request("POST", clientEndPath, clientEndForm(t, b, "en", time.Now().UTC().Format("2006-01")), b.site.URL); status != 303 {
 		t.Fatalf("client end refused: %d", status)
 	}
 	withdraw(t, b)

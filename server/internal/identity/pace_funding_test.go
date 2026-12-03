@@ -176,3 +176,25 @@ func assertPaceFunding(t *testing.T, b *browserFixture, request, workspace strin
 		t.Fatalf("Pace funding = %q in %q, want %q in %q: %v", gotTier, gotPeriod, tier, period, err)
 	}
 }
+
+func TestWorkFundingPaceEndsAtThePaymentMethodsRenewal(t *testing.T) {
+	renewal := time.Date(2026, time.April, 1, 0, 0, 0, 0, time.UTC)
+	for _, collection := range []string{"card", "invoice"} {
+		t.Run(collection, func(t *testing.T) {
+			b, request, order := paidPaceFixture(t)
+			owner := migrationDB(t)
+			fixtureExec(t, owner, `UPDATE portal_orders SET collection=$1 WHERE id=$2`, collection, order)
+			fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject)
+ VALUES($1,'2026-03-01','client','https://fixture.invalid','fixture-customer')`, order)
+			seedPaceSettlement(t, b, order, "2026-03", renewal.AddDate(0, -1, 0), 59_900)
+			assertPaceFunding(t, b, request, "private-client-key", renewal.Add(-3*time.Hour), "slow", "2026-03")
+			beforeUTC := renewal.Add(-30 * time.Minute)
+			if collection == "card" {
+				assertPaceFunding(t, b, request, "private-client-key", beforeUTC, "slow", "2026-03")
+			} else {
+				assertPaceFunding(t, b, request, "private-client-key", beforeUTC, "", "")
+			}
+			assertPaceFunding(t, b, request, "private-client-key", renewal, "", "")
+		})
+	}
+}

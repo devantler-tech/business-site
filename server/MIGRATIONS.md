@@ -527,3 +527,9 @@ The quote hash binds the coverage. Quotes without update terms keep their
 existing hashes, and stored confirmation bodies remain unchanged. Migrate both
 the live and practice stores before deploying the reader, and use a reader that
 understands v66 if any quotes have been shared with update terms.
+
+v67 keeps Pace funding active through the last paid month of a cancelled
+order. It compares a card order with its UTC renewal month and an invoice
+order with the Copenhagen calendar month. The existing function signature,
+grants and recorded charges are preserved. Apply it in the live and practice
+stores before serving the new release.
