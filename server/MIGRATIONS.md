@@ -496,7 +496,12 @@ The foreign key is checked at commit so the existing retention transaction
 can remove orders and requests in its normal order. The runtime keeps its
 existing grants on both tables.
 
-v62 keeps existing mail and its digests
+v62 adds the scoped, read-only `portal_pace_funding` function. It uses
+settled monthly charges and the accepted prices for the feature's workspace.
+The web role can execute the function without delegating access. The function
+uses the caller's existing table privileges.
+
+v63 keeps existing mail and its digests
 intact. It allows up to 32,000 characters for an order confirmation containing
 both language copies. Withdrawal receipts keep the 20,000-character limit.
 Both portal databases must migrate before the new runtime serves orders.

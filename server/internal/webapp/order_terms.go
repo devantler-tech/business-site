@@ -9,33 +9,59 @@ import (
 	xhtml "golang.org/x/net/html"
 )
 
-// OrderTerms copies the complete EN/DA terms from the admitted serving snapshot,
+// TermsSnapshot contains the complete bilingual terms and the offer they describe.
+type TermsSnapshot struct {
+	Text      [2]string
+	PaceOffer bool
+}
+
+// OrderTerms copies the complete EN/DA terms and offer profile from the admitted serving snapshot,
 // filling the model form with its already-confined trader disclosure. It never
 // fetches a mutable website or exposes private partial content on failure (#654).
-func (a *Artifact) OrderTerms() ([2]string, error) {
-	var result [2]string
+func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
+	var result TermsSnapshot
 	if a == nil {
 		return result, ErrArtifact
 	}
 	for i, prefix := range []string{"", "da/"} {
 		terms, err := markedDocument(a.files[prefix+"terms/index.html"], "main", "data-legal-page", "terms")
 		if err != nil {
-			return [2]string{}, ErrArtifact
+			return TermsSnapshot{}, ErrArtifact
 		}
+		pace, err := paceTermsProfile(terms)
+		if err != nil || (i != 0 && pace != result.PaceOffer) {
+			return TermsSnapshot{}, ErrArtifact
+		}
+		result.PaceOffer = pace
 		address, err := markedDocument(a.files[prefix+"company/index.html"], "address", "data-company-address", "")
 		if err != nil {
-			return [2]string{}, ErrArtifact
+			return TermsSnapshot{}, ErrArtifact
 		}
 		text, ok := documentText(terms)
 		postal, addressOK := documentText(address)
 		placeholder := []string{"[postal address on the company information page]", "[postadressen under virksomhedsoplysninger]"}[i]
 		if !ok || !addressOK || strings.Contains(postal, "__BUSINESS_ADDRESS_") || strings.Count(text, placeholder) != 1 {
-			return [2]string{}, ErrArtifact
+			return TermsSnapshot{}, ErrArtifact
 		}
 		postal = strings.Join(strings.Split(postal, "\n\n"), ", ")
-		result[i] = strings.Replace(text, placeholder, postal, 1)
+		result.Text[i] = strings.Replace(text, placeholder, postal, 1)
 	}
 	return result, nil
+}
+
+// Older packages have no profile marker and carry the original hosting terms.
+func paceTermsProfile(terms *xhtml.Node) (bool, error) {
+	pace := false
+	for _, attribute := range terms.Attr {
+		if attribute.Key != "data-offer-profile" {
+			continue
+		}
+		if pace || attribute.Val != "pace" {
+			return false, ErrArtifact
+		}
+		pace = true
+	}
+	return pace, nil
 }
 
 // markedDocument requires one exact semantic root, rather than including site

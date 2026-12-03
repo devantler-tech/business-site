@@ -63,15 +63,35 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{request.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
+    filename: 'server/internal/identity/offerings.json',
+    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'databehandling', 'fejlrettelser', 'hostet', 'omfanget', 'oplyser', 'større', 'størrelser', 'udgifter', 'udvikling'],
+  }, {
     filename: 'server/internal/identity/web/requests.html',
-    words: ['modtage', 'Opgavetype'],
+    words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig'],
+  }, {
+    filename: 'server/internal/identity/{pace_request_test.go,web/requests.html}',
+    words: ['ændringsønsker'],
   }, {
     filename: 'server/internal/runtimeapp/customer_restore_hold{,_test}.go',
     words: ['ciliumnetworkpolicies'],
   }, {
     filename: 'server/DEPENDENCIES.md',
     words: ['configsources', 'eventstream', 'ical', 'rrule', 'teambition'],
+  }, {
+    filename: 'server/internal/identity/{checkout_service_area_test.go,web/requests.html}',
+    words: ['Projekter', 'tilbyder', 'vurdering'],
   }]);
+});
+
+test('Danish offer terms stay scoped to the catalogue and its typos remain visible', () => {
+  const catalogue = join(root, 'server/internal/identity/offerings.json');
+  const terms = check('fejlrettelser og databehandling', catalogue);
+  assert.equal(terms.status, 0, terms.output);
+  for (const [word, file] of [['databehandling', scopedFile], ['databehandlng', catalogue]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
 });
 
 test('calendar protocol terms are accepted in the adapter and typos remain visible', () => {
@@ -157,6 +177,17 @@ test('valid Danish copy and project API names pass the real checker', () => {
   assert.equal(result.status, 0, result.output);
 });
 
+test('checkout wording is scoped to the request template and typos remain visible', () => {
+  const template = join(root, 'server/internal/identity/web/requests.html');
+  const wording = check('Betalingsmåder midlertidigt utilgængelig', template);
+  assert.equal(wording.status, 0, wording.output);
+  for (const [word, file] of [['midlertidigt', scopedFile], ['utilgænglig', template]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
+});
+
 test('only the three exact encoded paths pass in their actual refusal fixture', () => {
   const result = check('"/%70ortal/sign-in" "/portal%2fsign-in" "/%2fportal"');
   assert.equal(result.status, 0, result.output);
@@ -181,3 +212,17 @@ for (const [name, text, file] of [
     assert.match(result.output, /Unknown word/);
   });
 }
+
+test('checkout service-area words are local and typos still fail', () => {
+  const template = join(root, 'server/internal/identity/web/requests.html');
+  const fixture = join(root, 'server/internal/identity/checkout_service_area_test.go');
+  for (const file of [template, fixture]) {
+    const valid = check('Projekter kræver en vurdering.', file);
+    assert.equal(valid.status, 0, valid.output);
+  }
+  for (const [word, file] of [['vurderign', template], ['vurdering', scopedFile]]) {
+    const invalid = check(word, file);
+    assert.equal(invalid.status, 1, invalid.output);
+    assert.match(invalid.output, /Unknown word/);
+  }
+});

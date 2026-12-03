@@ -52,6 +52,9 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatal(err)
 	}
 	confirmationFixture(t, b)
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, true); err != nil {
+		t.Fatal(err)
+	}
 	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing"), []any{true, true, true, true, true, true, true})
 	checkStore := func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }
 	if err := b.svc.LinkClientPreview(b.pool, checkStore); err == nil {
@@ -100,11 +103,18 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatalf("fixture did not seed a fictional website quote: %v", err)
 	}
 	path := "/requests/" + id
-	reviewForm := url.Values{"csrf_token": {b.csrf("/contact")}, "lang": {"en"}}
-	status, review, _ := b.request(http.MethodPost, path+"/proposal-review", reviewForm, b.site.URL)
-	quote, _ := generatedProposal("website", "Demo website", "en")
-	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); status != http.StatusOK || !strings.Contains(review, price) {
-		t.Fatalf("fictional proposal lacks the price that a customer sees: %d", status)
+	for _, lang := range []string{"en", "da"} {
+		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, `id="before-order"`) {
+			t.Fatalf("%s preview omitted the order steps before proposal acceptance", lang)
+		}
+	}
+	checkCheckoutServiceArea(t, b, path, path+`/proposal-review"`)
+	review := checkCheckoutReviewServiceArea(t, b, path, true)
+	quote, _ := generatedProposal("website", "Demo website", "en", true)
+	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); !strings.Contains(review, price) ||
+		!strings.Contains(review, quote.MonthlyTerms) {
+		t.Fatal("fictional proposal does not show the admitted hosting offer and price")
 	}
 	confirm := workNativeForm(t, review, "proposal-acceptance")
 	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", confirm, b.site.URL); status != http.StatusSeeOther {
@@ -118,6 +128,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	}
 	purchase := workNativeForm(t, mustPage(t, b, path+"?lang=en"), "orders")
 	checkCustomerViewRelease(t, b, demo, path+"/orders", purchase)
+	checkCheckoutServiceArea(t, b, path, `id="order-boundary"`)
 	if first, second := concurrentPortalPosts(b, path+"/orders", purchase, purchase); first != http.StatusSeeOther || second != http.StatusSeeOther {
 		t.Fatalf("fictional order and retry returned %d and %d", first, second)
 	}
@@ -138,7 +149,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatal("the customer view sent mail")
 	}
 	// The next quote takes the place of the one that was ordered.
-	if err := pgx.BeginFunc(ctx, demo, func(tx pgx.Tx) error { return seedPreviewFixtures(ctx, tx, previewWorkspace) }); err != nil {
+	if err := pgx.BeginFunc(ctx, demo, func(tx pgx.Tx) error { return seedPreviewFixtures(ctx, tx, previewWorkspace, true) }); err != nil {
 		t.Fatal(err)
 	}
 	var quotes int
