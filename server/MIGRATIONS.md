@@ -515,3 +515,8 @@ orders and their original confirmation bodies are untouched. Migrate both the
 live and practice stores before serving the new release. Once a quote has a
 delivery window, use a release that understands its hash when recovering the
 portal so the customer can still accept it and read the original confirmation.
+
+v65 allows a proposal with no monthly price to omit monthly terms. A proposal
+with a monthly charge still requires those terms. Existing proposals, accepted
+agreements and their digests are unchanged. Migrate the live and practice stores
+before deploying the updated editor.

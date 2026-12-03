@@ -76,12 +76,65 @@ func checkTriageProposalServiceFields(markup, lang string, expected bool) (strin
 	if !matches {
 		return "", errors.New("triage proposal service fields differ from their independent reference")
 	}
+	if err := checkTriageMonthlyTerms(form, lang); err != nil {
+		return "", err
+	}
 	form.RemoveChild(fields)
 	var remainder strings.Builder
 	if err := html.Render(&remainder, doc); err != nil {
 		return "", err
 	}
 	return remainder.String(), nil
+}
+
+// Check the monthly terms instruction independently before restoring the old
+// required attribute for comparison with the frozen form.
+func checkTriageMonthlyTerms(form *html.Node, lang string) error {
+	var terms, help *html.Node
+	for node := range form.Descendants() {
+		switch linkAttribute(node, "id") {
+		case "monthly-terms":
+			if terms != nil {
+				return errors.New("triage monthly terms field is duplicated")
+			}
+			terms = node
+		case "monthly-terms-help":
+			if help != nil {
+				return errors.New("triage monthly terms instruction is duplicated")
+			}
+			help = node
+		}
+	}
+	if terms == nil || terms.Data != "textarea" || terms.Parent != form || help == nil || help.Parent != form || !maintenanceRendered(help) {
+		return errors.New("triage monthly terms instruction is missing from the proposal form")
+	}
+	next := terms.NextSibling
+	if next != nil && maintenanceFormattingSpace(next) {
+		next = next.NextSibling
+	}
+	if next != help || linkAttribute(terms, "aria-describedby") != "monthly-terms-help" {
+		return errors.New("triage monthly terms instruction is not associated with its field")
+	}
+	text := "Required if the monthly price is above 0 DKK."
+	if lang == "da" {
+		text = "Udfyld feltet ved en månedspris over 0 DKK."
+	}
+	matches, err := matchesMaintenanceFragment(help, `<p id="monthly-terms-help" class="request-brief">`+text+`</p>`)
+	if err != nil || !matches {
+		return errors.New("triage monthly terms instruction differs from its independent reference")
+	}
+	for i, attr := range terms.Attr {
+		if attr.Key == "aria-describedby" {
+			terms.Attr[i] = html.Attribute{Key: "required"}
+			break
+		}
+	}
+	// Keep the line break that follows the original textarea.
+	if after := help.NextSibling; after != nil && maintenanceFormattingSpace(after) {
+		form.RemoveChild(after)
+	}
+	form.RemoveChild(help)
+	return nil
 }
 
 func TestContactMaintenanceTriageServiceFieldsReference(t *testing.T) {
@@ -99,6 +152,8 @@ func TestContactMaintenanceTriageServiceFieldsReference(t *testing.T) {
 			{`for="proposal-delivery-days"`, `for="unknown-delivery-field"`},
 			{`max="1440"`, `max="1441"`},
 			{`aria-describedby="proposal-service-help"`, `aria-describedby="unbound-service-help"`},
+			{`aria-describedby="monthly-terms-help"`, `aria-describedby="unbound-monthly-terms-help"`},
+			{`<p id="monthly-terms-help"`, `<p hidden id="monthly-terms-help"`},
 		} {
 			bad := strings.Replace(page.markup, change[0], change[1], 1)
 			if bad == page.markup || checkMaintenanceInventoryPage("triage.html", i, bad, *maintenanceTask) == nil {

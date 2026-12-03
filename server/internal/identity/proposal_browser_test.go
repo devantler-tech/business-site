@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const proposalRequestID = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -89,6 +91,51 @@ func TestProposalImmutableRevisionsAndDurableRetries(t *testing.T) {
 	}
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT submitted_at FROM portal_requests WHERE id=$1`, proposalRequestID).Scan(&submitted); err != nil || !submitted.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) {
 		t.Fatal("proposal changed intake age", err)
+	}
+}
+
+func TestProposalOneTimeSoftwareDoesNotRequireMonthlyTerms(t *testing.T) {
+	b := proposalFixture(t)
+	detail := "/portal/operator/requests/" + proposalRequestID
+	path := detail + "/proposals"
+
+	monthly := proposalForm(t, b)
+	saveFixtureProposal(t, b, monthly)
+	draft := proposalForm(t, b)
+	draft.Set("monthly_terms", "")
+	if status, _, _ := b.request("POST", path, draft, b.site.URL); status != 400 {
+		t.Fatalf("positive monthly price without terms returned %d, want 400", status)
+	}
+
+	draft.Set("service_kind", "software")
+	draft.Set("monthly_dkk", "0")
+	for range 2 {
+		if status, _, _ := b.request("POST", path, draft, b.site.URL); status != 303 {
+			t.Fatalf("one-time quote without monthly terms returned %d, want 303", status)
+		}
+	}
+	var terms string
+	var count int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*), max(monthly_terms) FILTER (WHERE version=2)
+ FROM portal_proposals WHERE request_id=$1`, proposalRequestID).Scan(&count, &terms); err != nil || count != 2 || terms != "" {
+		t.Fatalf("one-time quote was not retained once with empty monthly terms: count=%d, err=%v", count, err)
+	}
+	if err := b.pool.QueryRow(t.Context(), `SELECT monthly_terms FROM portal_proposals WHERE request_id=$1 AND version=1`, proposalRequestID).Scan(&terms); err != nil || terms != monthly.Get("monthly_terms") {
+		t.Fatalf("the existing draft's monthly terms changed: %v", err)
+	}
+	// The storage constraint independently retains the paid-quote requirement.
+	_, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_proposals
+ SET monthly_terms='' WHERE request_id=$1 AND version=1`, proposalRequestID)
+	var check *pgconn.PgError
+	if !errors.As(err, &check) || check.Code != "23514" || check.ConstraintName != "portal_proposals_monthly_terms_check" {
+		t.Fatalf("the database did not enforce paid monthly terms: %v", err)
+	}
+	field := regexp.MustCompile(`<textarea[^>]*name="monthly_terms"[^>]*>`)
+	for _, lang := range []string{"en", "da"} {
+		body := mustPage(t, b, detail+"?lang="+lang)
+		if input := field.FindString(body); input == "" || strings.Contains(input, " required") {
+			t.Errorf("%s editor still requires monthly terms for one-time quotes: %q", lang, input)
+		}
 	}
 }
 

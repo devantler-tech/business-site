@@ -106,8 +106,10 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 // rewindProposalDeliveryFixture reconstructs the disposable v63 schema.
 func rewindProposalDeliveryFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_proposals DROP COLUMN delivery_days;
- DELETE FROM portal_schema_version WHERE version=64`); err != nil {
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_proposals DROP CONSTRAINT portal_proposals_monthly_terms_check,
+ ADD CONSTRAINT portal_proposals_monthly_terms_check CHECK(char_length(monthly_terms) BETWEEN 1 AND 600),
+ DROP COLUMN delivery_days;
+ DELETE FROM portal_schema_version WHERE version IN (64,65)`); err != nil {
 		t.Fatal("historical fixture could not remove the delivery window", err)
 	}
 	_, constraint, found := strings.Cut(serviceContractsSchema, "ADD CONSTRAINT portal_proposal_service_content")

@@ -124,6 +124,9 @@ The separate ordinary invoice table (recorded from signed snapshot
 retired invoice and credit bodies, so it was removed with them. The triage
 inventory checks the bilingual service fields against their own reference
 and verifies their placement between currency and scope in the operator form.
+The monthly terms instruction has its own exact EN/DA reference immediately
+following the field. The oracle checks its accessible association and visibility
+before comparing the field with the historical form.
 After that check, the rest of each triage document must match its original
 reference. Missing or malformed references fail without fallback.
 Validation never generates its own expected values from the application renderer.
