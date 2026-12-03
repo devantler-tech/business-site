@@ -50,7 +50,7 @@ func mailFixture(t *testing.T, b *browserFixture) *fakeMailer {
 
 func confirmationFixture(t *testing.T, b *browserFixture) {
 	t.Helper()
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	mailFixture(t, b)
@@ -187,7 +187,7 @@ func TestOrderConfirmationRetainsOriginalAgreementOnRetry(t *testing.T) {
 			t.Error("confirmation omitted its frozen agreement or acceptance identity")
 		}
 	}
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReplacement terms", fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReplacement terms", fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := migrationDB(t).Exec(t.Context(), `DELETE FROM portal_contacts`); err != nil {
@@ -238,7 +238,7 @@ func TestNewOrderRequiresTheTermsShownToTheClient(t *testing.T) {
 		}
 	}
 	f.Set("terms_hash", originalHash)
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReviewed replacement terms", fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReviewed replacement terms", fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, _ := b.request("POST", path, f, b.site.URL); status != 409 {

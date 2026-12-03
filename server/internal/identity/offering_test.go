@@ -18,7 +18,7 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 	want := map[string][2]int64{"website": {600000, 30000}, "app": {1500000, 80000}, "service": {950000, 50000}}
 	for product, prices := range want {
 		for _, lang := range []string{"en", "da"} {
-			d, ok := generatedProposal(product, "  Fictional bakery  ", lang)
+			d, ok := generatedProposal(product, "  Fictional bakery  ", lang, false)
 			if !ok || d.OneTimeMinor != prices[0] || d.MonthlyMinor != prices[1] || d.Currency != "DKK" {
 				t.Fatalf("%s/%s generated %+v", product, lang, d)
 			}
@@ -36,24 +36,43 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 			}
 		}
 	}
-	if da, _ := generatedProposal("website", "x", "da"); !strings.Contains(da.OneTimeTerms, "inkl. 25 % moms") {
+	if da, _ := generatedProposal("website", "x", "da", false); !strings.Contains(da.OneTimeTerms, "inkl. 25 % moms") {
 		t.Fatal("Danish version lacks the Danish VAT note")
 	}
-	if en, _ := generatedProposal("website", "x", "fr"); !strings.Contains(en.OneTimeTerms, "25% Danish VAT") {
+	if en, _ := generatedProposal("website", "x", "fr", false); !strings.Contains(en.OneTimeTerms, "25% Danish VAT") {
 		t.Fatal("unknown language did not fall back to English")
 	}
-	if da, _ := generatedProposal("website", "x", "da"); !strings.Contains(da.OneTimeTerms, "Den første samtale er gratis.") {
+	if da, _ := generatedProposal("website", "x", "da", false); !strings.Contains(da.OneTimeTerms, "Den første samtale er gratis.") {
 		t.Fatal("Danish version lacks the free first consultation")
 	}
-	if en, _ := generatedProposal("website", "x", "en"); !strings.Contains(en.OneTimeTerms, "The first consultation is free.") {
+	if en, _ := generatedProposal("website", "x", "en", false); !strings.Contains(en.OneTimeTerms, "The first consultation is free.") {
 		t.Fatal("English version lacks the free first consultation")
 	}
 	if publishedLaunch.Percent != 25 || publishedLaunch.Limit != 50 || publishedLaunch.AppliesTo != "setup" || !publishedLaunch.RequiresHosting {
 		t.Fatalf("launch discount drifted: %+v", publishedLaunch)
 	}
 	for _, product := range []string{"other", "", "Website"} {
-		if _, ok := generatedProposal(product, "x", "en"); ok {
+		if _, ok := generatedProposal(product, "x", "en", false); ok {
 			t.Fatalf("%q was priced without a published offering", product)
+		}
+	}
+}
+
+func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
+	b := proposalFixture(t)
+	for _, pace := range []bool{false, true} {
+		if pace {
+			if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, lang := range []string{"en", "da"} {
+			status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
+			if status != http.StatusOK || strings.Contains(body, html.EscapeString(offerings.PaceHosting[lang])) != pace ||
+				strings.Contains(body, html.EscapeString(offerings.Hosting[lang])) == pace ||
+				!strings.Contains(body, "15000 DKK") || !strings.Contains(body, "800 DKK") {
+				t.Fatalf("%s generated proposal does not match the admitted offer (Pace=%t)", lang, pace)
+			}
 		}
 	}
 }
