@@ -334,6 +334,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	client, err := b.foundation.requestClient(ctx, p)
 	if err == nil && id == "" && len(rows) > 0 {
 		page.ListStages, err = b.foundation.readRequestListStages(ctx, client, rows)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 	}
 	if err == nil && receipt.Ordered {
 		agreement, agreementErr := b.foundation.readCustomerOrderAgreement(ctx, p, client, id)
