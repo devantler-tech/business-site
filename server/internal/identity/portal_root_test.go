@@ -20,6 +20,33 @@ var prefixedLink = regexp.MustCompile(`(?i)\b(?:href|action|src|formaction)\s*=\
 // freshKey is a per-render random key (a new one on every page view), not an address.
 var freshKey = regexp.MustCompile(`(name="[a-z_]*key" value=")[^"]*"`)
 
+func TestPortalFootersLinkTheDeployedRelease(t *testing.T) {
+	release, err := webapp.ParseReleaseVersion("3.51.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const link = `<a class="release-version" href="https://github.com/devantler-tech/business-site/releases/tag/v3.51.7" rel="noreferrer">v3.51.7</a>`
+	b := &browser{atRoot: true, page: pages("", fixtureSite, release)}
+	for _, lang := range []string{"en", "da"} {
+		for _, route := range []string{"/", "/operator"} {
+			t.Run(lang+route, func(t *testing.T) {
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest(http.MethodGet, route+"?lang="+lang, nil)
+				if route == "/operator" {
+					b.renderOperator(w, r, "Example")
+				} else {
+					b.render(w, r, http.StatusOK, "home", "Example", "")
+				}
+				output := w.Body.String()
+				_, footer, ok := strings.Cut(output, "<footer>")
+				if !ok || !strings.Contains(footer, link) || strings.Count(output, link) != 1 {
+					t.Fatal("expected one link to the deployed release in the portal footer")
+				}
+			})
+		}
+	}
+}
+
 // TestRootPortalPagesMatchTheirSharedHostPages renders every page inventory at the
 // root of its own host and on a shared host. With the "/portal" prefix removed the
 // two must be identical, so every root address names exactly the internal route
@@ -35,11 +62,11 @@ func TestRootPortalPagesMatchTheirSharedHostPages(t *testing.T) {
 	)
 	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html"} {
 		t.Run(name, func(t *testing.T) {
-			shared, err := renderedLinkPagesFor(name, pages(internalRoot, ""), &browser{})
+			shared, err := renderedLinkPagesFor(name, pages(internalRoot, "", webapp.ReleaseVersion{}), &browser{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			root, err := renderedLinkPagesFor(name, pages("", fixtureSite), &browser{atRoot: true})
+			root, err := renderedLinkPagesFor(name, pages("", fixtureSite, webapp.ReleaseVersion{}), &browser{atRoot: true})
 			if err != nil {
 				t.Fatal(err)
 			}

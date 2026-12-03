@@ -92,6 +92,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Set the deployed release version
+        env:
+          VERSION: ${{ needs.admit.outputs.version }}
+        run: bash scripts/stamp-runtime-release.sh
       - name: Publish and sign the release as this repository
         uses: devantler-tech/.github/actions/publish-app@b4ff29fda61d656696313cbd5d4c1cda7af0864d # v23.14.1
         with:

@@ -111,6 +111,7 @@
   <div><a class="brand" href={home}>Devantler Tech</a>
     <p>{business.footer.identity}</p><p>{business.footer.note}</p>
     {#if business.identity}<p>CVR {business.identity.cvr} · {business.footer.registration}</p><a class="company-email" href={business.inquiryUrl}>{business.identity.email}</a>{/if}
+    <span data-release-version="footer" hidden></span>
   </div>
   <div class="footer-actions">
     <div class="footer-links"><a href={`${home}about/`}>{business.footer.about}</a><a href={`${home}projects/`}>{business.footer.projects}</a>{#if business.identity}<a href={`${home}company/`}>{locale === "da" ? "Virksomhedsoplysninger" : "Company information"}</a><a href={`${home}terms/`}>{locale === "da" ? "Handelsbetingelser" : "Terms"}</a><a href={`${home}privacy/`}>{locale === "da" ? "Privatliv og cookies" : "Privacy and cookies"}</a>{/if}<a href={`${home}#contact`}>{business.footer.contact}</a><a href={portal.href}>{portal.login}</a></div>
@@ -251,6 +252,14 @@
   footer p {
     font-size: 0.875rem;
     margin-top: 0.5rem;
+  }
+  footer :global(.release-version) {
+    display: block;
+    inline-size: fit-content;
+    padding-block: .3rem;
+    font-size: .75rem;
+    color: var(--muted);
+    text-underline-offset: .2em;
   }
   .company-email, .footer-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .8rem; color: var(--ink); text-underline-offset: .2em; overflow-wrap: anywhere; }
   .footer-actions { min-inline-size: 0; }

@@ -153,7 +153,9 @@ for member in "${manifest_members[@]}"; do
   [[ -f "$work/manifests/$member" && -f "deploy/$member" && ! -L "deploy/$member" ]] || fail 'missing source manifest'
   yq -o=json -I=0 '.' "deploy/$member" >"$work/source.json" || fail 'source manifest parse'
   if [[ "$member" == base/webapp.yaml ]]; then
-    jq --arg image "$image@$IMAGE_DIGEST" '.spec.image=$image' "$work/source.json" >"$work/pinned.json"
+    jq --arg image "$image@$IMAGE_DIGEST" --arg version "$VERSION" '
+      .spec.image=$image | .spec.args += ["--release-version", $version]
+    ' "$work/source.json" >"$work/pinned.json"
     mv "$work/pinned.json" "$work/source.json"
   fi
   jq -S -s '.' "$work/source.json" >"$work/expected.json"

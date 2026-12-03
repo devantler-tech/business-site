@@ -42,8 +42,9 @@ type Config struct {
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
 	// publicSite is the public website a portal on its own host links back to.
-	publicSite string
-	orderTerms webapp.TermsSnapshot
+	publicSite     string
+	orderTerms     webapp.TermsSnapshot
+	releaseVersion webapp.ReleaseVersion
 }
 
 // WithUpstreamLogoutDefaults fills a complete portal's missing logout pair.
@@ -278,6 +279,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
+	foundation.LinkReleaseVersion(c.releaseVersion)
 	if c.orderTerms != (webapp.TermsSnapshot{}) {
 		if err := foundation.LinkOrderTerms(c.orderTerms.Text[0], c.orderTerms.Text[1], c.orderTerms.PaceOffer); err != nil {
 			pool.Close()
@@ -491,6 +493,14 @@ func (c Config) WithOrderTerms(artifact *webapp.Artifact) Config {
 	c.orderTerms = webapp.TermsSnapshot{}
 	if terms, err := artifact.OrderTerms(); err == nil {
 		c.orderTerms = terms
+	}
+	return c
+}
+
+// WithReleaseVersion provides display metadata to a configured portal.
+func (c Config) WithReleaseVersion(version webapp.ReleaseVersion) Config {
+	if c != (Config{}) {
+		c.releaseVersion = version
 	}
 	return c
 }

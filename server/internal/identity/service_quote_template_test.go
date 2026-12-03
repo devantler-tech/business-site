@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"golang.org/x/net/html"
 )
 
@@ -228,7 +229,7 @@ func serviceQuoteClientPage(lang string) requestPageData {
 func serviceQuoteRender(t *testing.T, name string, data any) (*html.Node, string) {
 	t.Helper()
 	var output bytes.Buffer
-	if err := pages("/portal", "").ExecuteTemplate(&output, name, data); err != nil {
+	if err := pages("/portal", "", webapp.ReleaseVersion{}).ExecuteTemplate(&output, name, data); err != nil {
 		t.Fatal(err)
 	}
 	doc, err := html.Parse(strings.NewReader(output.String()))
