@@ -68,16 +68,14 @@ publish_valid() {
     .jobs.publish.outputs=={"run-attempt":"\u0024{{ github.run_attempt }}"} and
     .jobs.publish.permissions=={"contents":"read","actions":"read","packages":"write","id-token":"write"} and
     .jobs.publish.concurrency["cancel-in-progress"]==false and
-    (.jobs.publish.steps|type=="array" and length==3) and
+    (.jobs.publish.steps|type=="array" and length==2) and
     (.jobs.publish.steps[0].uses//""|startswith("actions/checkout@")) and
     .jobs.publish.steps[0].with=={"ref":"\u0024{{ github.sha }}","persist-credentials":false} and
-    (.jobs.publish.steps[2].uses//""|test("^devantler-tech/\\.github/actions/publish-app@[0-9a-f]{40}$")) and
-    .jobs.publish.steps[2].with=={"mode":"prebuilt-webapp","app-name":"business-site","deploy-path":"./deploy","app-manifest":"base/webapp.yaml",
-      "prebuilt-ci-auth-mode":"job-token",
+    (.jobs.publish.steps[1].uses//""|test("^devantler-tech/\\.github/actions/publish-app@[0-9a-f]{40}$")) and
+    .jobs.publish.steps[1].with=={"mode":"prebuilt-webapp","app-name":"business-site","deploy-path":"./deploy","app-manifest":"base/webapp.yaml",
+      "prebuilt-ci-auth-mode":"job-token","prebuilt-webapp-release-version":"true",
       "prebuilt-image-digest":"\u0024{{ needs.admit.outputs.image-digest }}","prebuilt-public-digest":"\u0024{{ needs.admit.outputs.public-digest }}",
       "prebuilt-ci-run-id":"\u0024{{ needs.admit.outputs.ci-run-id }}","prebuilt-ci-run-attempt":"\u0024{{ needs.admit.outputs.ci-run-attempt }}"} and
-    .jobs.publish.steps[1]=={"name":"Set the deployed release version","env":{"VERSION":"\u0024{{ needs.admit.outputs.version }}"},
-      "run":"bash scripts/stamp-runtime-release.sh"} and
     all(.jobs.publish.steps[]; .if==null and (.["continue-on-error"]==null or .["continue-on-error"]==false)) and
     all(.jobs.publish.steps[]|select(.uses!=null); .env==null and .run==null and (.uses|test("@[0-9a-f]{40}$"))) and
     .jobs.verify.needs==["admit","publish"] and .jobs.verify.if==null and
@@ -119,31 +117,32 @@ for mutation in '.jobs.admit.if="always()"' '.on.workflow_dispatch.inputs.mode.d
   if release_valid <<<"$(jq "$mutation" <<<"$release")"; then fail 'unsafe release boundary accepted'; fi
 done
 publish_valid <<<"$publish" || fail 'unsafe publisher or missing independent readback'
-for mutation in '.on.push={tags:["v*"]}' '.jobs.admit.if="always()"' '.jobs.publish.steps[2].with.mode="deployment"' \
+for mutation in '.on.push={tags:["v*"]}' '.jobs.admit.if="always()"' '.jobs.publish.steps[1].with.mode="deployment"' \
   '.jobs.admit.if|=sub("vars.RUNTIME_PUBLICATION_ENABLED";"vars.UNRELATED_VARIABLE")' \
   '.jobs.admit.if|=sub("github.event.sender.id";"github.actor_id")' \
   '.jobs.admit.if|=sub("github.event.release.author.id";"github.actor_id")' \
-  '.jobs.publish.steps[2].with["prebuilt-ci-run-id"]="1"' '.jobs.publish.steps[2].with["deploy-path"]="./"' \
-  '.jobs.publish.steps[2].with["app-manifest"]="webapp.yaml"' \
-  '.jobs.publish.steps[2].uses|=sub("@[0-9a-f]{40}$";"@main")' '.jobs.verify.needs=["admit"]' \
+  '.jobs.publish.steps[1].with["prebuilt-ci-run-id"]="1"' '.jobs.publish.steps[1].with["deploy-path"]="./"' \
+  '.jobs.publish.steps[1].with["app-manifest"]="webapp.yaml"' \
+  '.jobs.publish.steps[1].uses|=sub("@[0-9a-f]{40}$";"@main")' '.jobs.verify.needs=["admit"]' \
   '.jobs.verify.steps |= map(if .name=="Setup Flux artifact reader" then del(.with.version) else . end)' \
   '.jobs.verify.steps |= map(if .name=="Setup Flux artifact reader" then .with.version="latest" else . end)' \
   '.jobs.verify.steps[-2]["continue-on-error"]=true' 'del(.jobs.publish.outputs["run-attempt"])' \
   '.jobs.verify.steps[-2].env.PUBLISHER_RUN_ATTEMPT="\u0024{{ github.run_attempt }}"' \
-  '.jobs.publish.steps[2].uses|=sub("@[0-9a-f]{40}$";"@v21.7.2")' '.jobs.publish.steps[2].uses|=sub("[0-9a-f]$";"")' \
-  '.jobs.publish.steps[2].uses|=sub("^devantler-tech/";"foreign/")' \
-  '.jobs.publish.steps[2].uses|=sub("actions/publish-app";"actions/aggregate-job-checks")' \
-  '.jobs.publish.steps[2]["continue-on-error"]=true' '.jobs.publish.steps[2].if="false"' \
+  '.jobs.publish.steps[1].uses|=sub("@[0-9a-f]{40}$";"@v21.7.2")' '.jobs.publish.steps[1].uses|=sub("[0-9a-f]$";"")' \
+  '.jobs.publish.steps[1].uses|=sub("^devantler-tech/";"foreign/")' \
+  '.jobs.publish.steps[1].uses|=sub("actions/publish-app";"actions/aggregate-job-checks")' \
+  '.jobs.publish.steps[1]["continue-on-error"]=true' '.jobs.publish.steps[1].if="false"' \
   '.jobs.publish.steps[0].with["persist-credentials"]=true' '.jobs.publish.steps[0].with.ref="main"' \
   '.jobs.publish.permissions["id-token"]="none"' '.jobs.publish.permissions.contents="write"' \
   'del(.jobs.publish.permissions.actions)' '.jobs.publish.permissions.actions="write"' \
   '.jobs.publish["runs-on"]="self-hosted"' \
-  'del(.jobs.publish.steps[2].with["prebuilt-ci-auth-mode"])' '.jobs.publish.steps[2].with["prebuilt-ci-auth-mode"]="anonymous"' \
+  'del(.jobs.publish.steps[1].with["prebuilt-ci-auth-mode"])' '.jobs.publish.steps[1].with["prebuilt-ci-auth-mode"]="anonymous"' \
+  'del(.jobs.publish.steps[1].with["prebuilt-webapp-release-version"])' '.jobs.publish.steps[1].with["prebuilt-webapp-release-version"]="false"' \
+  '.jobs.publish.steps[1].with["prebuilt-webapp-release-version"]=true' '.jobs.publish.steps[1].env.VERSION="1.2.4"' \
+  '.jobs.publish.steps|=reverse' \
   '.jobs.publish.concurrency["cancel-in-progress"]=true' \
   '.jobs.publish.uses="devantler-tech/.github/.github/workflows/publish-app.yaml@a76d5df9371cf712a8f60307fde060825a34cf35"' \
-  '.jobs.publish.steps[1].env.VERSION="1.2.4"' '.jobs.publish.steps[1].run="true"' \
-  '.jobs.publish.steps[1]["continue-on-error"]=true' '.jobs.publish.steps|=reverse' \
-  '.jobs.publish.steps=[.jobs.publish.steps[2]]' '.jobs.publish.steps+=[{"run":"true"}]'; do
+  '.jobs.publish.steps=[.jobs.publish.steps[1]]' '.jobs.publish.steps+=[{"run":"true"}]'; do
   if publish_valid <<<"$(jq "$mutation" <<<"$publish")"; then fail 'unsafe publisher boundary accepted'; fi
 done
 jq -e '.branches==["main"] and (.plugins|length)==3 and .plugins[0][0]=="@semantic-release/commit-analyzer" and

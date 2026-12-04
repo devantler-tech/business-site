@@ -22,6 +22,10 @@
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
+{{- with (index .Requests 0).DeclinedVersions}}
+<p><strong>{{if eq $.Lang `da`}}Tilbud afvist af kunden{{else}}Offers declined by the customer{{end}}</strong></p>
+<ul>{{range .}}<li>Version {{.}}</li>{{end}}</ul>
+{{- end}}
 {{- with .Hosting}}
 <section aria-labelledby="hosting-coverage">
   <h2 id="hosting-coverage">{{if eq $.Lang `da`}}Hostingperiode{{else}}Hosting period{{end}}</h2>
