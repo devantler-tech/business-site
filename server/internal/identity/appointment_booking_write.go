@@ -90,5 +90,15 @@ func (b *browser) recordIntroductoryBooking(ctx context.Context, snapshot durabl
 			return err
 		}
 	}
+	if s.previewAuthority != nil {
+		// In the isolated preview, the fictional calendar and the reservation
+		// commit together. The destination binding is the one set at startup.
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_appointment_calendar_observations(reservation_id,outcome,provider_tag)
+ SELECT reservation_id,'created','"preview"' FROM portal_appointment_calendar_intents
+ WHERE reservation_id=$1 AND calendar_binding=$2 ON CONFLICT (reservation_id) DO NOTHING`,
+			reservation, s.introBooking.calendarBinding); err != nil {
+			return errTriageStorage
+		}
+	}
 	return s.finishWorkResponse(ctx, p, tx, s.appointmentBookingReady, original.deadline, client, check)
 }

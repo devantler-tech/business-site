@@ -139,6 +139,9 @@ Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMi
 Restart the portal to rotate the projection. Before activation, verify a known busy interval,
 proper refusal after revocation, and a create and cancellation in the dedicated calendar.
 
+The operator's client preview uses the same slot picker. Its fictional calendar confirms
+the appointment in the same transaction as the reservation, in the separate preview store.
+
 The internal paid appointment order binds the original client, accepted fixed quote and exact held
 revision. Its English or Danish agreement email includes the requested interval and the quoted
 appointment terms. Confirmation requires the current acceptance, full settled funding, sender

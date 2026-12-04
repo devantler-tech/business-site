@@ -71,8 +71,7 @@ func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, checkStore func(conte
 	return nil
 }
 
-// The preview's own reservations occupy its fictional calendar. It never has
-// access to the production provider or its event reconciliation worker.
+// The preview's own reservations occupy its fictional calendar.
 type previewAppointmentAvailability struct{}
 
 func (previewAppointmentAvailability) Busy(ctx context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
@@ -333,10 +332,12 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 	}
 	var reserved bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS (
- SELECT 1 FROM portal_workspaces WHERE id=$1
+ SELECT 1 FROM portal_workspaces WHERE id=$1 AND NOT ($4 AND EXISTS (
+  SELECT 1 FROM portal_memberships WHERE client_id=$1 AND issuer=$2 AND subject=$3 AND role='client' AND NOT revoked
+ ))
  UNION ALL SELECT 1 FROM portal_invitations WHERE client_id=$1
  UNION ALL SELECT 1 FROM portal_memberships WHERE client_id=$1 AND (issuer<>$2 OR subject<>$3)
- )`, previewWorkspace, operator.issuer, previewSubject).Scan(&reserved)
+ )`, previewWorkspace, operator.issuer, previewSubject, s.previewAuthority != nil).Scan(&reserved)
 	if err != nil {
 		return "", err
 	}
@@ -348,6 +349,12 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 		return "", err
 	}
 	if s.previewAuthority != nil {
+		if s.introBooking != nil {
+			// Appointment holds reference a workspace in this isolated store.
+			if _, err := tx.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, previewWorkspace); err != nil {
+				return "", err
+			}
+		}
 		withDelivery, flagErr := s.deliveryWindowSetting(ctx)
 		if flagErr != nil {
 			return "", ErrDenied

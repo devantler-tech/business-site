@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -107,5 +108,65 @@ func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	competing.Set("start", occupied)
 	if status, _, _ = b.request("POST", path, competing, b.site.URL); status != http.StatusConflict {
 		t.Fatalf("direct submission of an occupied time: %d", status)
+	}
+}
+
+func TestPrivatePreviewIntroductionCompletesInItsFictionalCalendar(t *testing.T) {
+	b := newBrowserFixture(t)
+	demo, _ := unifiedPreviewFixture(t, b.pool)
+	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
+		t.Fatal(err)
+	}
+	start, policy := appointmentHoldFixture(t)
+	policy.calendarBinding = strings.Repeat("a", 64)
+	b.svc.introBooking = &policy
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"}, []any{true, true, true})
+	if err := b.svc.LinkClientPreview(demo, func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }); err != nil {
+		t.Fatal(err)
+	}
+	b.atRoot()
+	b.as(sharedOperator)
+	callback := b.startAt("/sign-in?lang=en")
+	if status, _, headers := b.request("GET", callback, nil, ""); status != http.StatusSeeOther || headers.Get("Location") != "/?lang=en" {
+		t.Fatalf("shared operator sign-in returned %d", status)
+	}
+	preview := url.Values{"csrf_token": {b.csrf("/operator")}, "lang": {"en"}}
+	if status, _, _ := b.request("POST", "/preview", preview, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the operator could not enter preview: %d", status)
+	}
+	const picker = "/appointments/new"
+	status, body, _ := b.request("GET", picker+"?lang=en&date="+start.Format(time.DateOnly), nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("fictional appointment picker returned %d", status)
+	}
+	form := workNativeForm(t, body, "appointments/new")
+	form.Set("start", start.UTC().Format(time.RFC3339))
+	for range 2 {
+		if status, _, _ = b.request("POST", picker, form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("booking or its retry in preview returned %d", status)
+		}
+	}
+	status, body, _ = b.request("GET", "/appointments?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "Confirmed") || strings.Contains(body, "Calendar confirmation pending") {
+		t.Fatalf("the fictional booking did not reach its completed state: %d", status)
+	}
+	var observations int
+	if err := demo.QueryRow(t.Context(), `SELECT count(*) FROM portal_appointment_calendar_observations WHERE outcome='created'`).Scan(&observations); err != nil || observations != 1 {
+		t.Fatalf("the preview did not record exactly one fictional confirmation: %v", err)
+	}
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_appointment_calendar_intents`).Scan(&observations); err != nil || observations != 0 {
+		t.Fatalf("the fictional booking reached the ordinary store: %v", err)
+	}
+	leave := url.Values{"csrf_token": {b.csrf("/")}, "lang": {"en"}}
+	if status, _, _ := b.request("POST", "/preview/leave", leave, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the operator could not return from preview: %d", status)
+	}
+	preview.Set("csrf_token", b.csrf("/operator"))
+	if status, _, _ := b.request("POST", "/preview", preview, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the existing fictional workspace blocked returning to preview: %d", status)
+	}
+	status, body, _ = b.request("GET", "/appointments?lang=da", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "Bekræftet") {
+		t.Fatalf("the booking did not stay confirmed in the fictional workspace: %d", status)
 	}
 }
