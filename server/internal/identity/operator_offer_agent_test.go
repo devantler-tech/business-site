@@ -147,6 +147,9 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, "Review latest agent draft") || strings.Contains(body, "Booking integration") {
 		t.Fatal("the current offer editor must offer an explicit preview of the agent draft")
 	}
+	if !strings.Contains(body, "<h1>Fictional proposal request</h1>") || !strings.Contains(body, `href="#offer-editor-title"`) {
+		t.Fatal("the operator detail did not identify this request and link to its editor")
+	}
 	status, body, _ = b.request("GET", detail+"?lang=en&draft=agent", nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Starting from an agent draft") ||
 		!strings.Contains(body, "Booking integration") || !strings.Contains(body, `value="15200"`) {

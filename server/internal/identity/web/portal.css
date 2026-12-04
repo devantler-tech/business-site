@@ -409,8 +409,25 @@ button:hover,
   background: var(--operator-surface);
 }
 
-.offer-editor h3 {
+.request-detail-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 1rem 1.5rem;
+  max-inline-size: 46rem;
+  margin-block: 0 1.25rem;
+}
+
+.request-detail-summary dt {
   margin: 0;
+}
+
+.request-detail-brief {
+  grid-column: 1 / -1;
+}
+
+.offer-editor h2 {
+  margin: 0;
+  scroll-margin-block-start: 1.25rem;
 }
 
 .offer-editor :is(input:not([type="hidden"]), select, textarea) {
@@ -861,6 +878,13 @@ a.operator-secondary:hover {
 .operator-heading h1 {
   margin: 0;
   font-size: clamp(1.9rem, 4vw, 3rem);
+}
+
+.operator-request-back {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-block-end: 0.4rem;
 }
 
 .operator-page p {
