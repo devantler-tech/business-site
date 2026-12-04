@@ -63,7 +63,14 @@ func (b *browser) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	page.AppointmentsLimited = len(appointments) > appointmentHistoryLimit
 	page.Appointments = appointments[:min(len(appointments), appointmentHistoryLimit)]
-	page.AppointmentBookingEnabled = b.foundation.appointmentBookingReady(ctx)
+	if b.foundation.appointmentBookingReady(ctx) {
+		_, alreadyBooked, err := readIntroductionEntitlement(ctx, b.foundation.pool, client)
+		if err != nil {
+			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+			return
+		}
+		page.AppointmentBookingEnabled = !alreadyBooked
+	}
 	var buffer bytes.Buffer
 	if b.templates().ExecuteTemplate(&buffer, "portal.html", page) != nil ||
 		!b.foundation.appointmentHistoryReady(ctx) ||

@@ -49,12 +49,17 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var slots []booking.Interval
+	var alreadyBooked bool
 	err := pgx.BeginTxFunc(ctx, b.foundation.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var err error
+		_, alreadyBooked, err = readIntroductionEntitlement(ctx, tx, client)
+		if err != nil || alreadyBooked {
+			return err
+		}
 		var now time.Time
 		if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 			return errTriageStorage
 		}
-		var err error
 		slots, _, err = config.appointmentSlots(ctx, tx, "", days, introductionDuration, now)
 		return err
 	})
@@ -73,10 +78,14 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	var document bytes.Buffer
-	if b.templates().ExecuteTemplate(&document, "portal.html", page) != nil ||
+	if (!alreadyBooked && b.templates().ExecuteTemplate(&document, "portal.html", page) != nil) ||
 		!b.foundation.appointmentBookingReady(ctx) ||
 		!b.durableSnapshotAllowed(ctx, snapshot, client, "client", b.foundation.pool) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	if alreadyBooked {
+		http.Redirect(w, r, b.base()+"/appointments?lang="+page.Lang, http.StatusSeeOther)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

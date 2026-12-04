@@ -418,7 +418,7 @@ button:hover,
   cursor: pointer;
 }
 
-.booking-slot-times label:has(:checked) {
+.booking-slot-times label:has(input[type="radio"]:checked) {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
 }

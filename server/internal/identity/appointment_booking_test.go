@@ -37,8 +37,15 @@ func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 		t.Fatalf("expected one introduction and one calendar intent, got %d and %d: %v", introductions, intents, err)
 	}
 	status, body, _ = b.request("GET", "/portal/appointments?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "Calendar confirmation pending") {
-		t.Fatalf("an unobserved calendar event was shown as confirmed: %d", status)
+	if status != http.StatusOK || !strings.Contains(body, "Calendar confirmation pending") ||
+		strings.Contains(body, `href="/portal/appointments/new?`) {
+		t.Errorf("a reserved introduction should show its status without offering a second booking: %d", status)
+	}
+	for _, lang := range []string{"en", "da"} {
+		status, _, headers := b.request("GET", path+"?lang="+lang, nil, "")
+		if status != http.StatusSeeOther || headers.Get("Location") != "/portal/appointments?lang="+lang {
+			t.Errorf("an earlier booking link should return to appointments (%s): %d", lang, status)
+		}
 	}
 	form.Set("start", start.Add(time.Hour).UTC().Format(time.RFC3339))
 	if status, _, _ = b.request("POST", path, form, b.site.URL); status != http.StatusConflict {
