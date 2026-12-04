@@ -18,6 +18,7 @@ type proposalReview struct {
 	Event     int
 	Expires   time.Time
 	Proposal  projectProposal
+	Declined  bool
 }
 
 type proposalAcceptance struct {
@@ -140,6 +141,10 @@ func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (p
 		return proposalReview{}, errProposalConflict
 	}
 	review.Proposal, review.Hash = d, hash
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_declines
+ WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`, id, client, selected).Scan(&review.Declined); err != nil {
+		return proposalReview{}, errTriageStorage
+	}
 	return review, nil
 }
 
@@ -178,19 +183,11 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 	if err != nil {
 		return proposalReview{}, err
 	}
-	ready, err := s.proposalDeliveryGate(ctx, review.Proposal, s.acceptanceReady)
-	if err != nil {
-		return proposalReview{}, err
-	}
-	ready, err = s.proposalUpdateTermsGate(ctx, review.Proposal, ready)
-	if err != nil {
-		return proposalReview{}, err
-	}
 	var accepted bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`, id, client, review.Proposal.Version).Scan(&accepted); err != nil {
 		return proposalReview{}, errTriageStorage
 	}
-	if accepted {
+	if accepted || review.Declined {
 		return proposalReview{}, errProposalConflict
 	}
 	var saved proposalReview
@@ -211,7 +208,7 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 			return proposalReview{}, errTriageStorage
 		}
 	}
-	if err = s.finishProposalResponse(ctx, p, tx, ready, review.Expires, client, nil); err != nil {
+	if err = s.finishProposalResponse(ctx, p, tx, s.acceptanceReady, review.Expires, client, nil); err != nil {
 		return proposalReview{}, err
 	}
 	return review, nil
@@ -250,20 +247,9 @@ func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id,
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return proposalAcceptance{}, errTriageStorage
 	}
-	var saved proposalReview
-	err = tx.QueryRow(ctx, `SELECT content_hash,visibility_event,proposal_version,expires_at FROM portal_proposal_reviews WHERE request_id=$1 AND client_id=$2 AND client_issuer=$3 AND client_subject=$4 AND context_key=$5`, id, client, p.issuer, p.subject, key).Scan(&saved.Hash, &saved.Event, &saved.Proposal.Version, &saved.Expires)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return proposalAcceptance{}, errProposalConflict
-	}
-	if err != nil {
-		return proposalAcceptance{}, errTriageStorage
-	}
-	review, err := currentProposalReview(ctx, tx, id, client)
+	review, err := readDecisionReview(ctx, tx, p, id, client, key)
 	if err != nil {
 		return proposalAcceptance{}, err
-	}
-	if !time.Now().Before(saved.Expires) || saved.Hash != review.Hash || saved.Event != review.Event || saved.Proposal.Version != review.Proposal.Version {
-		return proposalAcceptance{}, errProposalConflict
 	}
 	ready, err := s.proposalDeliveryGate(ctx, review.Proposal, s.acceptanceReady)
 	if err != nil {
@@ -287,11 +273,35 @@ func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id,
 	if err != nil {
 		return proposalAcceptance{}, errTriageStorage
 	}
-	if err = s.finishProposalResponse(ctx, p, tx, ready, saved.Expires, viewer.Client, check); err != nil {
+	if err = s.finishProposalResponse(ctx, p, tx, ready, review.Expires, viewer.Client, check); err != nil {
 		return proposalAcceptance{}, err
 	}
 	receipt.Proposal, receipt.Current = review.Proposal, true
 	return receipt, nil
+}
+
+// readDecisionReview binds a submitted confirmation to the visible offer and
+// retains the original deadline for the caller's final commit check.
+func readDecisionReview(ctx context.Context, tx pgx.Tx, p Principal, id, client, key string) (proposalReview, error) {
+	var saved proposalReview
+	err := tx.QueryRow(ctx, `SELECT content_hash,visibility_event,proposal_version,expires_at FROM portal_proposal_reviews
+ WHERE request_id=$1 AND client_id=$2 AND client_issuer=$3 AND client_subject=$4 AND context_key=$5`, id, client, p.issuer, p.subject, key).
+		Scan(&saved.Hash, &saved.Event, &saved.Proposal.Version, &saved.Expires)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return proposalReview{}, errProposalConflict
+	}
+	if err != nil {
+		return proposalReview{}, errTriageStorage
+	}
+	review, err := currentProposalReview(ctx, tx, id, client)
+	if err != nil {
+		return proposalReview{}, err
+	}
+	if !time.Now().Before(saved.Expires) || saved.Hash != review.Hash || saved.Event != review.Event || saved.Proposal.Version != review.Proposal.Version || review.Declined {
+		return proposalReview{}, errProposalConflict
+	}
+	review.Expires = saved.Expires
+	return review, nil
 }
 
 // readProposalAcceptances exposes the client's bounded immutable receipts, never
@@ -341,7 +351,7 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 	if rows.Err() != nil {
 		return nil, false, errTriageStorage
 	}
-	return result, stateErr == nil && !acceptedCurrent, nil
+	return result, stateErr == nil && !acceptedCurrent && !current.Declined, nil
 }
 
 // parseAcceptanceForm admits only native confirmation fields, never scope or prices.
@@ -377,6 +387,8 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	// A new gate evaluation after that read could release a revoked client's data.
 	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
 	cardOption := b.foundation.cardBillingReady(r.Context())
+	_, deliveryErr := b.foundation.proposalDeliveryGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
+	_, updatesErr := b.foundation.proposalUpdateTermsGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	if !b.foundation.acceptanceReady(r.Context()) {
 		b.triageError(w, r, ErrDenied)
 		return
@@ -392,8 +404,12 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	page := b.requestPage(r, "review", rows[0], nil, "")
 	page.AcceptanceEnabled = true
+	page.CanDecline = true
+	page.DeliveryMissing = errors.Is(deliveryErr, errDeliveryWindowRequired)
+	page.UpdateTermsHold = errors.Is(updatesErr, errUpdateTermsRequired)
+	page.AcceptanceHeld = deliveryErr != nil || updatesErr != nil
 	page.Review, page.SharedProposal = &review, &review.Proposal
-	if invoiceOption || cardOption {
+	if !page.AcceptanceHeld && (invoiceOption || cardOption) {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
 		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
 	}
@@ -404,22 +420,22 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 
 // confirmProposal records an explicit server-bound decision, not a payment or order.
 func (b *browser) confirmProposal(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel, p, check, ok := b.beginDecision(w, r, b.foundation.acceptanceReady)
+	ctx, cancel, decision, ok := b.beginProposalDecision(w, r, b.acceptanceError)
 	defer cancel()
 	if !ok {
 		return
 	}
-	key, valid := parseAcceptanceForm(r, true)
-	if !valid {
-		b.acceptanceError(w, r, 400)
-		return
-	}
-	_, err := b.foundation.acceptProposalChecked(ctx, p, r.PathValue("id"), key, check)
+	_, err := b.foundation.acceptProposalChecked(ctx, decision.principal, r.PathValue("id"), decision.key, decision.check)
 	b.acceptanceResult(w, r, err)
 }
 
-// beginDecision admits a customer's own decision on a request, with the session it was
-// sent with. It has answered when it is refused.
+type proposalDecision struct {
+	principal Principal
+	key       string
+	check     workResponseCheck
+}
+
+// beginDecision admits a customer's own decision with the session it was sent with.
 func (b *browser) beginDecision(w http.ResponseWriter, r *http.Request, ready func(context.Context) bool) (context.Context, context.CancelFunc, Principal, workResponseCheck, bool) {
 	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "client")
 	if !ok {
@@ -428,6 +444,18 @@ func (b *browser) beginDecision(w http.ResponseWriter, r *http.Request, ready fu
 		http.NotFound(w, r)
 	}
 	return ctx, cancel, p, check, ok
+}
+
+func (b *browser) beginProposalDecision(w http.ResponseWriter, r *http.Request, invalidForm func(http.ResponseWriter, *http.Request, int)) (context.Context, context.CancelFunc, proposalDecision, bool) {
+	ctx, cancel, p, check, ok := b.beginDecision(w, r, b.foundation.acceptanceReady)
+	if !ok {
+		return ctx, cancel, proposalDecision{}, false
+	}
+	key, valid := parseAcceptanceForm(r, true)
+	if !valid {
+		invalidForm(w, r, http.StatusBadRequest)
+	}
+	return ctx, cancel, proposalDecision{principal: p, key: key, check: check}, valid
 }
 
 // acceptanceResult leads back to the request, which shows what is recorded.
