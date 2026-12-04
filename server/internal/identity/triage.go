@@ -137,7 +137,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
 	}
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
-	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
+	billingEnabled := acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
@@ -155,7 +155,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
 		if rows[0].Closed == nil {
-			page.PacePayment, err = b.paceTriagePayment(r, rows[0])
+			page.PaceFunding, err = b.paceTriageFunding(r, rows[0])
 			if err != nil {
 				b.triageError(w, r, err)
 				return
@@ -226,6 +226,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	page.TriageEnabled = true
 	page.CSRF = nosurf.Token(r)
+	if page.Order != nil && b.foundation.projectProgressReady(r.Context()) {
+		if err := b.loadOperatorProjectProgress(r, p, id, &page); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if hostingEnabled {
 		b.showHostingReview(w, r, id, page)
 		return
@@ -280,7 +286,8 @@ func triageURL(cursor, lang string) string {
 
 type triagePageData struct {
 	pageData
-	PacePayment          string
+	Progress             projectProgressPage
+	PaceFunding          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
 	Requests             []projectRequest

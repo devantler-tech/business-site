@@ -141,13 +141,17 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 		if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_orders WHERE id=$1`, o.ID).Scan(&client); err != nil {
 			return errTriageStorage
 		}
-		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: at.UTC().Format("2006-01-02 15:04"), EarlyStart: o.EarlyStart != nil}); err != nil {
+		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: at.UTC().Format("2006-01-02 15:04"), EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
 			return err
 		}
 	case !errors.Is(err, pgx.ErrNoRows):
 		return errTriageStorage
 	}
-	if err = s.commitOrder(ctx, p, tx, s.orderReady); err != nil {
+	ready := s.orderReady
+	if o.Collection == "internal" {
+		ready = s.internalOrderingReady
+	}
+	if err = s.commitOrder(ctx, p, tx, ready); err != nil {
 		return err
 	}
 	if o.Collection == "card" && o.MonthlyMinor > 0 && s.endWithdrawnSubscription(ctx, o.ID) != nil {

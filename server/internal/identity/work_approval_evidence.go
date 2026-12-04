@@ -41,12 +41,13 @@ type workOrder struct {
 	MonthlyFrom                time.Time
 }
 
-// workFunding is the order's first charge, settled and never reversed: the
-// accepted one-time amount, or the first month for a monthly-only order.
+// workFunding records the first settled charge without a reversal, or the
+// protected workspace that funded the order internally.
 type workFunding struct {
 	Period, Reference              string
 	GrossMinor, NetMinor, VATMinor int64
 	Settled                        time.Time
+	InternalWorkspace              string
 }
 
 // GrossDKK is the funded amount in whole kroner.
@@ -107,12 +108,31 @@ func readWorkFunding(ctx context.Context, tx pgx.Tx, id, client, acceptance stri
 			return workOrder{}, workFunding{}, errProposalConflict
 		}
 	}
-	funding, err := readSettledOrderFunding(ctx, tx, order)
+	funding, err := readInitialWorkFunding(ctx, tx, order, client)
 	if err != nil {
 		return workOrder{}, workFunding{}, err
 	}
 	order.MonthlyFrom = order.MonthlyFrom.UTC()
 	return order.workOrder, funding, nil
+}
+
+func readInitialWorkFunding(ctx context.Context, tx pgx.Tx, order fundingOrder, client string) (workFunding, error) {
+	if order.Collection != "internal" {
+		return readSettledOrderFunding(ctx, tx, order)
+	}
+	// The order's foreign key binds this workspace to the migration-owned grant.
+	// The request lock also serializes this read with withdrawal.
+	var workspace string
+	err := tx.QueryRow(ctx, `SELECT internal_funding_workspace FROM portal_orders o
+ WHERE id=$1 AND internal_funding_workspace=$2
+ AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)`, order.ID, client).Scan(&workspace)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return workFunding{}, errProposalConflict
+	}
+	if err != nil {
+		return workFunding{}, errTriageStorage
+	}
+	return workFunding{InternalWorkspace: workspace}, nil
 }
 
 type fundingOrder struct {
@@ -143,6 +163,9 @@ func readFundingOrder(ctx context.Context, tx pgx.Tx, id, client, acceptance str
 // readSettledOrderFunding reads the first charge of the order just bound by
 // readFundingOrder in this transaction. It grants no permission to start work.
 func readSettledOrderFunding(ctx context.Context, tx pgx.Tx, o fundingOrder) (workFunding, error) {
+	if o.Collection != "invoice" && o.Collection != "card" {
+		return workFunding{}, errProposalConflict
+	}
 	f := workFunding{Period: "acceptance"}
 	want := o.OneTimeMinor
 	if want == 0 {

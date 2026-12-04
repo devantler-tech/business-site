@@ -81,7 +81,7 @@ func (s *Foundation) completeOrderWork(ctx context.Context, p Principal, id, ord
 func (s *Foundation) recordWithdrawalSettlement(ctx context.Context, p Principal, id, orderID string, owed int64) error {
 	return s.recordOperatorOrderFact(ctx, p, id, orderID,
 		func(o projectOrder) bool {
-			return o.Withdrawn != nil && o.EarlyStart != nil && owed <= o.OneTimeMinor+o.MonthlyMinor && (o.Owed == nil || *o.Owed == owed)
+			return o.Collection != "internal" && o.Withdrawn != nil && o.EarlyStart != nil && owed <= o.OneTimeMinor+o.MonthlyMinor && (o.Owed == nil || *o.Owed == owed)
 		},
 		`INSERT INTO portal_withdrawal_settlements(order_id,operator_issuer,operator_subject,owed_minor) VALUES($1,$2,$3,$4) ON CONFLICT(order_id) DO NOTHING`, owed)
 }
@@ -103,7 +103,11 @@ func (s *Foundation) recordOperatorOrderFact(ctx context.Context, p Principal, i
 	if _, err = tx.Exec(ctx, insert, append([]any{o.ID, p.issuer, p.subject}, args...)...); err != nil {
 		return errTriageStorage
 	}
-	return commitProposalWrite(ctx, p, tx, s.orderReady)
+	ready := s.orderReady
+	if o.Collection == "internal" {
+		ready = s.internalOrderingReady
+	}
+	return commitProposalWrite(ctx, p, tx, ready)
 }
 
 // SettlementLimitDKK is the most a withdrawal's amount owed may be, in DKK.

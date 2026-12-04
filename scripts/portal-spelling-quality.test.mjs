@@ -103,7 +103,10 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['hvilke', 'omfatter', 'opdateringer', 'yderligere'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
-    words: ['afklare', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'rettigheder'],
+    words: ['afklare', 'engangsydelsen', 'fortsætter', 'listepris', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'opsiger', 'rettigheder', 'ydelserne'],
+  }, {
+    filename: 'server/internal/identity/web/work-review.html',
+    words: ['finansieret'],
   }, {
     filename: 'server/internal/identity/web/triage.html',
     words: ['dækning', 'engangsydelsen', 'forslag', 'hvilke', 'katalogets', 'konsultation', 'Konsultationsvilkår', 'lovpligtige', 'løses', 'omfatter', 'opdateringer', 'Rediger', 'softwareopdateringer', 'tager', 'Tilpas', 'udfyldt', 'udgangspunkt', 'yderligere'],

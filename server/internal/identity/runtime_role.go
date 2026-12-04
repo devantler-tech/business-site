@@ -59,7 +59,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
        OR EXISTS (SELECT 1 FROM pg_type t WHERE t.typowner=privileged.oid AND t.typnamespace='public'::regnamespace AND t.typtype='d')
        OR EXISTS (SELECT 1 FROM pg_database d WHERE d.datname=current_database() AND d.datdba=privileged.oid)
        OR EXISTS (
-         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
+         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
          WHERE has_any_column_privilege(privileged.oid,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
             OR has_table_privilege(privileged.oid,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
        OR has_table_privilege(privileged.oid,'portal_proposal_reviews','DELETE')
@@ -68,7 +68,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
    FROM unnest(ARRAY['portal_login_attempts','portal_invitations','portal_memberships','portal_sessions','portal_contacts']) table_name
    CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) privilege)
  AND NOT EXISTS (
-   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
+   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
    WHERE has_any_column_privilege(current_user,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
       OR has_table_privilege(current_user,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  AND has_table_privilege(current_user,'portal_requests','SELECT')
@@ -77,6 +77,8 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_request_revisions','INSERT')
  AND has_table_privilege(current_user,'portal_agent_offer_drafts','SELECT')
  AND has_table_privilege(current_user,'portal_agent_offer_drafts','INSERT')
+ AND has_table_privilege(current_user,'portal_project_progress','SELECT')
+ AND has_table_privilege(current_user,'portal_project_progress','INSERT')
  AND has_table_privilege(current_user,'portal_proposals','SELECT')
  AND has_table_privilege(current_user,'portal_proposals','INSERT')
  AND has_table_privilege(current_user,'portal_proposal_visibility','SELECT')
@@ -115,7 +117,13 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
 func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
 	var allowed bool
 	err := pool.QueryRow(ctx, `SELECT
- has_table_privilege(current_user,'portal_workspace_settings','SELECT')
+ has_table_privilege(current_user,'portal_internal_funding_workspaces','SELECT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER'))
+    AND (has_any_column_privilege(r.oid,'portal_internal_funding_workspaces','INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+         OR has_table_privilege(r.oid,'portal_internal_funding_workspaces','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
+ AND has_table_privilege(current_user,'portal_workspace_settings','SELECT')
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')

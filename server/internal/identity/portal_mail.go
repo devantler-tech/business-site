@@ -87,14 +87,14 @@ Leveringsfrist: {{.}}{{end}}{{with .UpdateCoverage}}
 {{.}}{{end}}
 
 {{if .BaseOneTimeDKK}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK forud den 1. i hver måned fra {{.MonthlyStart}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
 {{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
-{{end}}Betaling: {{if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}faktura{{end}}
+{{end}}Betaling: {{if eq .Collection "internal"}}0 DKK at betale{{else if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}faktura{{end}}
 {{- with .MonthlyBillingNotice}}
 {{.}}{{end}}
 
-{{if .EarlyStart}}Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{else}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{end}}
+{{if .EarlyStart}}{{if eq .Collection "internal"}}Du bad om, at arbejdet begynder inden for 14 dage.{{else}}Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{end}}{{else}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{end}}
 
 Du kan fortryde aftalen til og med {{.WithdrawUntil}}. Log ind i portalen{{with .Portal}} ({{.}}){{end}}, åbn forespørgslen under "Dine projektforespørgsler", og vælg "Fortryd aftale". Du kan i stedet skrive til ned@devantler.tech.{{with .Terms}} Betingelserne og standardfortrydelsesformularen finder du her: {{.}}{{end}}
 
@@ -128,14 +128,14 @@ Delivery window: {{.}}{{end}}{{with .UpdateCoverage}}
 {{.}}{{end}}
 
 {{if .BaseOneTimeDKK}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK in advance on the 1st of each month from {{.MonthlyStart}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
 {{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
-{{end}}Payment: {{if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}invoice{{end}}
+{{end}}Payment: {{if eq .Collection "internal"}}0 DKK to pay{{else if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}invoice{{end}}
 {{- with .MonthlyBillingNotice}}
 {{.}}{{end}}
 
-{{if .EarlyStart}}You asked for work to begin within the 14-day withdrawal period. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{else}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{end}}
+{{if .EarlyStart}}{{if eq .Collection "internal"}}You asked for work to begin within 14 days.{{else}}You asked for work to begin within the 14-day withdrawal period. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{end}}{{else}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{end}}
 
 You can withdraw from the agreement until {{.WithdrawUntil}} inclusive. Sign in to the portal{{with .Portal}} ({{.}}){{end}}, open the request for this order under "Your project requests", and select "Withdraw from contract". You can also write to ned@devantler.tech.{{with .Terms}} The terms and the model withdrawal form are here: {{.}}{{end}}
 
@@ -146,14 +146,14 @@ Devantler Tech · CVR 46830385 · ned@devantler.tech
 {{end}}
 {{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}} (UTC).
 
-Aftalen er ophørt, og der kommer ingen nye betalinger. {{if .EarlyStart}}Du betaler for det arbejde, der er udført, indtil du fortrød, og du får resten af det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Du får det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}}
+{{if eq .Collection "internal"}}Aftalen er ophørt. 0 DKK at betale.{{else}}Aftalen er ophørt, og der kommer ingen nye betalinger. {{if .EarlyStart}}Du betaler for det arbejde, der er udført, indtil du fortrød, og du får resten af det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Du får det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}}{{end}}
 
 Venlig hilsen
 Devantler Tech · CVR 46830385 · ned@devantler.tech
 {{end}}
 {{define "withdrawal-receipt-en"}}We have received your withdrawal from order {{.OrderID}} on {{.Withdrawn}} (UTC).
 
-The agreement has ended and nothing more is charged. {{if .EarlyStart}}You pay for the work done until you withdrew, and you get back the rest of what you have paid without undue delay and within 14 days, by the same payment method.{{else}}You get back what you have paid without undue delay and within 14 days, by the same payment method.{{end}}
+{{if eq .Collection "internal"}}The agreement has ended. 0 DKK to pay.{{else}}The agreement has ended and nothing more is charged. {{if .EarlyStart}}You pay for the work done until you withdrew, and you get back the rest of what you have paid without undue delay and within 14 days, by the same payment method.{{else}}You get back what you have paid without undue delay and within 14 days, by the same payment method.{{end}}{{end}}
 
 Kind regards
 Devantler Tech · CVR 46830385 · ned@devantler.tech

@@ -29,10 +29,15 @@ func TestWorkFundingPaceRequiresTheAcceptedMonthlyPayment(t *testing.T) {
 
 func TestWorkFundingPaceShowsConfirmedPaymentInTriage(t *testing.T) {
 	b, request := paidPaceTriageFixture(t)
-	for lang, label := range map[string]string{"en": "Pace payment confirmed", "da": "Pace-betaling bekræftet"} {
+	assertPaceTriageLabel(t, b, request, map[string]string{"en": "Pace payment confirmed", "da": "Pace-betaling bekræftet"})
+}
+
+func assertPaceTriageLabel(t *testing.T, b *browserFixture, request string, labels map[string]string) {
+	t.Helper()
+	for lang, label := range labels {
 		status, body, _ := b.request(http.MethodGet, "/portal/operator/requests/"+request+"?lang="+lang, nil, "")
 		if status != http.StatusOK || !strings.Contains(body, label) {
-			t.Fatalf("the %s triage page did not show the confirmed Pace payment: %d", lang, status)
+			t.Fatalf("the %s triage page did not show the expected Pace funding: %d", lang, status)
 		}
 	}
 }
@@ -121,8 +126,53 @@ func seedPaceSponsor(t *testing.T, q *queueFixture, request, workspace string, a
 func paidPaceFixture(t *testing.T) (*browserFixture, string, string) {
 	t.Helper()
 	b := billingFixture(t)
+	request, order := placePaceOrder(t, b, "invoice")
+	return b, request, order
+}
+
+func TestWorkFundingPaceForAnInternalOrder(t *testing.T) {
+	b := internalOrderFixture(t, "devantler-tech")
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES ('devantler-tech')`)
+	request, order := placePaceOrder(t, b, "internal")
+	renewal := time.Date(2026, 3, 31, 22, 0, 0, 0, time.UTC)
+	assertPaceFunding(t, b, request, "devantler-tech", renewal, "slow", "2026-04")
+	assertPaceFunding(t, b, request, "another-workspace", renewal, "", "")
+	var charges int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_order_charges WHERE order_id=$1`, order).Scan(&charges); err != nil || charges != 0 {
+		t.Fatalf("internal Pace created charges: %d, %v", charges, err)
+	}
+	triageSignIn(t, b, "pace-funding-operator", "operator-workspace", "operator")
+	assertPaceTriageLabel(t, b, request, map[string]string{"en": "Pace funded by Devantler Tech", "da": "Devantler Tech betaler for Pace"})
+	assertInternalPaceCannotFundAPaidProject(t, b, renewal)
+	fixtureExec(t, owner, `INSERT INTO portal_addon_ends(order_id,addon_id,last_month,client_issuer,client_subject)
+ VALUES($1,'pace-slow','2026-03-01','https://fixture.invalid','internal-test-client')`, order)
+	assertPaceFunding(t, b, request, "devantler-tech", renewal.Add(-time.Second), "slow", "2026-03")
+	assertPaceFunding(t, b, request, "devantler-tech", renewal, "", "")
+}
+
+func assertInternalPaceCannotFundAPaidProject(t *testing.T, b *browserFixture, at time.Time) {
+	t.Helper()
+	const workspace = "devantler-tech"
+	q := &queueFixture{
+		browserFixture: b,
+		owner:          migrationDB(t),
+		operator:       authenticateExistingMember(t, b, "pace-funding-operator"),
+	}
+	project, feature := secret(), secret()
+	q.project(t, project, workspace, at.AddDate(0, -2, 0))
+	fixtureExec(t, q.owner, `WITH paid AS (
+ UPDATE portal_orders SET placed_at=$2,monthly_from='2026-03-01' WHERE request_id=$1
+ RETURNING id,client_id
+ ) INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at,project_order_id)
+ SELECT $3,client_id,$3,'website','Fictional request','Fictional feature',$2,id FROM paid`, project, at.AddDate(0, -1, 0), feature)
+	assertPaceFunding(t, b, feature, workspace, at, "", "")
+}
+
+func placePaceOrder(t *testing.T, b *browserFixture, collection string) (string, string) {
+	t.Helper()
 	form, _ := orderFormFields(t, b, "en")
-	form.Set("collection", "invoice")
+	form.Set("collection", collection)
 	form.Set("addon", "pace-slow:1:500")
 	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional Pace order returned %d", status)
@@ -140,7 +190,7 @@ func paidPaceFixture(t *testing.T) (*browserFixture, string, string) {
 	fixtureExec(t, migrationDB(t), `UPDATE portal_orders
  SET monthly_from='2026-02-01',placed_at='2026-01-15T12:00:00Z' WHERE monthly_minor > 0;
  UPDATE portal_requests SET submitted_at='2026-02-01T12:00:00Z' WHERE project_order_id IS NOT NULL`)
-	return b, strings.TrimPrefix(location.Path, "/portal/requests/"), order
+	return strings.TrimPrefix(location.Path, "/portal/requests/"), order
 }
 
 func paidPaceTriageFixture(t *testing.T) (*browserFixture, string) {

@@ -1,7 +1,7 @@
 # Private work decisions
 
 This internal service records an operator's explicit decision against an exact
-current agreement and the order's settled funding from [portal billing](BILLING.md)
+current agreement and the order's funding from [portal billing](BILLING.md)
 (ADR 0030, decision 6; #268). It replaced the retired invoice-record and
 bank-credit evidence (#117, #120). Its default-off operator
 screen uses the retained Go frame and native forms; it has no client decision
@@ -22,12 +22,12 @@ inside the request transaction:
 
 - Current shared proposal version, visibility event, content and exact client
   acceptance, without manufacturing new client consent.
-- The client's order for that acceptance, with its one collection path and amounts,
-  and its first charge: the accepted one-time amount, or the first month for a
-  monthly-only order. Only a charge its billing path settled (a paid Numina invoice
-  or a verified Stripe payment), for exactly the agreed amount, with its net and
-  VAT, and never refunded or disputed, is funding. Anything else, or a failed
-  read, is unavailable, never a zero or success.
+- The client's order for that acceptance, with its collection path and agreed
+  prices. Invoice and card orders require the first charge for the exact agreed
+  amount, with net and VAT. The charge must be settled and free of reversals. An
+  internal order instead binds the approval to the same order and the
+  migration-owned workspace grant. It records zero due and creates no charge.
+  A failed funding read makes the order ineligible.
 - When work may start: the client asked for an early start when ordering, or the
   14-day withdrawal period has ended (Consumer Contracts Act, section 18).
   PostgreSQL supplies the time for this check. If the time cannot be read,
@@ -46,6 +46,8 @@ same transaction records the permanent software fulfillment and its order
 binding. Retries and later approvals keep this binding. Execution still needs its
 own current approval and delivery checks. The private evidence must stay out
 of logs and public output.
+Format 4 binds the internal workspace and zero amount due to the order and
+accepted quote, while preserving the original formats for paid orders.
 Changes to the agreement, the order, the funding charge (its state, amounts,
 payment reference or a reversal) or the bound memberships invalidate the existing approval even when totals or current
 membership values later return to their earlier values.
@@ -96,7 +98,7 @@ never successful empty history. Historical terminal receipts are never a fallbac
 `?review=funding` opens a fresh candidate review, not an assertion that an
 earlier selected approval is still valid. It shows the exact accepted scope,
 deliverables, one-time/monthly amounts and terms, the order and its collection
-path, and the paid charge with its payment reference and time. The candidate
+path, and either the paid charge or the internal funding and amount due. The candidate
 and comparison identity are captured under the same request lock. Its native
 `POST .../work-approvals` reconstructs the evidence and checks generation before
 recording a decision. A separate `POST .../work-revocations` clears only the

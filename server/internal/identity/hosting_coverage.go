@@ -90,7 +90,9 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		return
 	}
 	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
-		!b.foundation.hostingCoverageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {
+		!b.foundation.hostingCoverageReady(ctx) ||
+		((page.Progress.Key != "" || len(page.Progress.Updates) > 0) && !b.foundation.projectProgressReady(ctx)) ||
+		!b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}

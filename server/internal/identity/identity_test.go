@@ -166,7 +166,7 @@ func fixtureDB(t testing.TB) *pgxpool.Pool {
 GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON portal_login_attempts, portal_invitations, portal_memberships, portal_sessions, portal_contacts TO portal_runtime;
 GRANT SELECT,INSERT,TRUNCATE ON portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_acceptances,portal_invoices,portal_credit_transfers,portal_credit_revisions TO portal_runtime;
 GRANT SELECT,INSERT ON portal_proposal_declines TO portal_runtime;
-GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts TO portal_runtime;
+GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE,TRUNCATE ON portal_proposal_reviews TO portal_runtime;
 REVOKE TRUNCATE ON portal_memberships FROM portal_runtime;
 REVOKE ALL ON portal_membership_transitions FROM portal_runtime;
@@ -182,6 +182,7 @@ GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries TO portal_runtime;
 GRANT UPDATE(last_attempt_at) ON portal_workspace_invitation_notices TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspaces TO portal_runtime;
+GRANT SELECT ON portal_internal_funding_workspaces TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(display_name,closed_at) ON portal_workspace_settings TO portal_runtime;
 GRANT SELECT,INSERT ON portal_service_fulfillments,portal_service_consumers TO portal_runtime;
 GRANT SELECT,INSERT ON portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_appointment_calendar_observations,portal_customer_account_closures,portal_appointment_calendar_attempts,portal_appointment_calendar_removals TO portal_runtime;
