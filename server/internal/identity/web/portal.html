@@ -167,7 +167,21 @@
   <a class="client-task-link" href="{{root}}/contact?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `contact`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Kontaktoplysninger{{else}}Contact details{{end}}</a>
 </nav>{{end}}{{end}}
 
-{{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}{{define "portal-footer"}}<footer>Devantler Tech{{with releaseVersion}}{{if .Tag}}<a class="release-version" href="{{.ChangelogURL}}" rel="noreferrer">{{.Tag}}</a>{{end}}{{end}}{{if eq .Kind `home`}}{{template "trustpilot-link" .}}{{end}}</footer>
+{{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
+
+{{define "portal-footer"}}
+<footer>
+  <div class="portal-footer-identity">
+    <a class="portal-footer-brand" href="{{public .Lang}}">Devantler Tech</a>
+    {{with releaseVersion}}{{if .Tag}}<a class="release-version" href="{{.ChangelogURL}}" rel="noreferrer">{{.Tag}}</a>{{end}}{{end}}
+  </div>
+  <nav class="portal-footer-links" aria-label="{{if eq .Lang `da`}}Hjælp og vilkår{{else}}Help and policies{{end}}">
+    <a href="{{public .Lang}}#contact">{{if eq .Lang `da`}}Kontakt{{else}}Contact{{end}}</a>
+    <a href="{{public .Lang}}privacy/">{{if eq .Lang `da`}}Privatliv og cookies{{else}}Privacy and cookies{{end}}</a>
+    <a href="{{public .Lang}}terms/">{{if eq .Lang `da`}}Handelsbetingelser{{else}}Terms{{end}}</a>
+    {{template "trustpilot-link" .}}
+  </nav>
+</footer>
 <script src="{{root}}/assets/portal.js" defer></script>
 </body></html>{{end}}
 {{define "trustpilot-link" -}}
