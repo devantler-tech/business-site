@@ -105,6 +105,7 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	fixtureExec(t, pool, paceFundingCutoffSchema)
 	fixtureExec(t, pool, `ALTER TABLE portal_work_approvals
  DROP CONSTRAINT portal_work_approval_internal_order,
  DROP CONSTRAINT portal_work_approval_one_binding,

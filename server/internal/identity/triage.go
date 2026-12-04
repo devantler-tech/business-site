@@ -155,7 +155,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
 		if rows[0].Closed == nil {
-			page.PacePayment, err = b.paceTriagePayment(r, rows[0])
+			page.PaceFunding, err = b.paceTriageFunding(r, rows[0])
 			if err != nil {
 				b.triageError(w, r, err)
 				return
@@ -287,7 +287,7 @@ func triageURL(cursor, lang string) string {
 type triagePageData struct {
 	pageData
 	Progress             projectProgressPage
-	PacePayment          string
+	PaceFunding          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
 	Requests             []projectRequest

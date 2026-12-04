@@ -574,5 +574,7 @@ v75 binds the internal funding approval to the existing company workspace.
 The migration creates no approval. Only the migration owner can add one,
 and purging the workspace removes it. Recreating the workspace does not
 restore the approval. Internal orders keep the agreed list prices and must
-reference this approval. Apply this migration to the live and practice stores
-before enabling internal checkout or work approval.
+reference this approval. An active internal Pace add-on funds feature work on
+internal projects in the approved workspace until the agreed end date. Apply
+this migration to the live and practice stores before enabling internal checkout
+or work approval.
