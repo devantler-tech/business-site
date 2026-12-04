@@ -2,12 +2,14 @@ package identity
 
 import (
 	"context"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -29,12 +31,18 @@ type auditSearchPage struct {
 	Search auditSearch
 	Older  string
 	Newer  string
-	Viewer string
+	Events []auditDisplayEvent
 }
 
 type auditSearchEvent struct {
 	auditEntry
-	ID string
+	ID, Issuer, WorkspaceName string
+}
+
+type auditDisplayEvent struct {
+	At                    time.Time
+	Actor, Action, Target string
+	Outcome               string
 }
 
 type auditChoice struct {
@@ -144,23 +152,26 @@ func (f auditSearch) pageLink(path, lang, direction string, entry auditSearchEve
 }
 
 func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch) ([]auditSearchEvent, bool, error) {
-	order := `AND ($7::uuid IS NULL OR (at,id)<($6::timestamptz,$7)) ORDER BY at DESC,id DESC`
+	order := `AND ($7::uuid IS NULL OR (a.at,a.id)<($6::timestamptz,$7)) ORDER BY a.at DESC,a.id DESC`
 	if f.Newer {
-		order = `AND ($7::uuid IS NULL OR (at,id)>($6::timestamptz,$7)) ORDER BY at,id`
+		order = `AND ($7::uuid IS NULL OR (a.at,a.id)>($6::timestamptz,$7)) ORDER BY a.at,a.id`
 	}
 	rows, err := b.foundation.pool.Query(ctx, `
- SELECT id::text,at,actor_kind,actor_subject,action,target,outcome FROM portal_operator_audit
+ SELECT a.id::text,at,actor_kind,actor_subject,action,target,outcome,actor_issuer,COALESCE(w.display_name,'')
+ FROM portal_operator_audit a
+ LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.target AND a.action=ANY($9::text[])
  WHERE ($1='' OR strpos(lower(action),lower($1))>0 OR strpos(lower(target),lower($1))>0
- OR strpos(lower(actor_subject),lower($1))>0)
+ OR strpos(lower(actor_subject),lower($1))>0 OR strpos(lower(w.display_name),lower($1))>0 OR action=ANY($10::text[]))
  AND ($2='' OR actor_kind=$2) AND ($3='' OR outcome=$3)
  AND ($4::timestamptz IS NULL OR at>=$4) AND ($5::timestamptz IS NULL OR at<$5)
- `+order+` LIMIT $8`, f.Query, f.Actor, f.Outcome, f.Start, f.End, f.Cursor, f.ID, auditPageSize+1)
+ `+order+` LIMIT $8`, f.Query, f.Actor, f.Outcome, f.Start, f.End, f.Cursor, f.ID, auditPageSize+1,
+		auditWorkspaceActions, matchedAuditActions(f.Query))
 	if err != nil {
 		return nil, false, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (auditSearchEvent, error) {
 		var e auditSearchEvent
-		err := row.Scan(&e.ID, &e.At, &e.Kind, &e.Subject, &e.Action, &e.Target, &e.Outcome)
+		err := row.Scan(&e.ID, &e.At, &e.Kind, &e.Subject, &e.Action, &e.Target, &e.Outcome, &e.Issuer, &e.WorkspaceName)
 		return e, err
 	})
 	more := len(list) > auditPageSize
@@ -178,13 +189,13 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 	if authority == nil {
 		return ErrDenied
 	}
-	page.Viewer = authority.principal.subject
 	list, more, err := b.searchOperatorAudit(ctx, page.Search)
 	if err != nil || len(list) == 0 {
 		return err
 	}
+	profiles := b.auditProfiles(ctx, list)
 	for _, entry := range list {
-		page.Audit = append(page.Audit, entry.auditEntry)
+		page.Events = append(page.Events, entry.display(page.Lang, authority.principal, b.foundation.broker.issuer, profiles))
 	}
 	path := b.visible("/portal/operator/audit")
 	if more && page.Search.Newer || page.Search.ID.Valid && !page.Search.Newer {
@@ -194,4 +205,35 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 		page.Older = page.Search.pageLink(path, page.Lang, "before", list[len(list)-1])
 	}
 	return nil
+}
+
+func (b *browser) auditProfiles(ctx context.Context, list []auditSearchEvent) map[string]customeridentity.Profile {
+	if b.foundation.customers == nil {
+		return nil
+	}
+	ids := map[string]struct{}{}
+	for _, entry := range list {
+		if entry.Issuer != b.foundation.broker.issuer || entry.Outcome != "allowed" {
+			continue
+		}
+		if auditHasCustomerTarget(entry.Action) {
+			addAuditProfile(ids, entry.Target)
+		}
+		if entry.Kind == "operator" {
+			addAuditProfile(ids, entry.Subject)
+		}
+	}
+	if len(ids) == 0 || !b.operatorMutationAllowed(ctx, b.foundation.pool) {
+		return nil
+	}
+	lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	profiles, _ := b.foundation.customers.Profiles(lookup, slices.Sorted(maps.Keys(ids)))
+	return profiles
+}
+
+func addAuditProfile(ids map[string]struct{}, subject string) {
+	if id := customeridentity.DexUser(subject, customeridentity.ZitadelConnectorID); id != "" {
+		ids[id] = struct{}{}
+	}
 }

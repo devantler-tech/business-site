@@ -326,16 +326,14 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 							pageData: d, Workspaces: []workspaceView{{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true}},
 						})
 					}
-					if view.events {
-						d.Audit = []auditEntry{
-							{At: request.Submitted, Kind: "operator", Subject: "fictional-operator", Action: "invitations.create", Target: "fictional-workspace", Outcome: "allowed"},
-							{At: request.Submitted.Add(-time.Minute), Kind: "agent", Subject: "fictional-agent", Action: "workspaces.list", Outcome: "refused"},
-						}
-					}
 					if view.kind == "operator-audit" {
 						page := auditSearchPage{pageData: d}
 						if view.events {
-							event := auditSearchEvent{auditEntry: d.Audit[0], ID: "f0000000-0000-4000-8000-000000000001"}
+							page.Events = []auditDisplayEvent{
+								{At: request.Submitted, Actor: "You", Action: "Invite customer", Target: "Fictional workspace", Outcome: "allowed"},
+								{At: request.Submitted.Add(-time.Minute), Actor: "Agent", Action: "List workspaces", Outcome: "refused"},
+							}
+							event := auditSearchEvent{auditEntry: auditEntry{At: request.Submitted}, ID: "f0000000-0000-4000-8000-000000000001"}
 							page.Older = page.Search.pageLink(b.visible("/portal/operator/audit"), lang, "before", event)
 							page.Newer = page.Search.pageLink(b.visible("/portal/operator/audit"), lang, "after", event)
 						}
