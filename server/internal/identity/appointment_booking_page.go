@@ -38,7 +38,8 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		page.Title, page.Intro = "Book en indledende samtale", "Vælg et tidspunkt til en gratis samtale på 30 minutter. Tiderne vises i dansk tid."
 	}
 	config := b.foundation.introBooking
-	days, valid := introductionSearchDays(time.Now(), r.URL.Query().Get("date"), config.policy.HorizonDays)
+	now := time.Now().In(copenhagen)
+	week, valid := introductionSearchWeek(now, r.URL.Query().Get("date"), config.policy.HorizonDays)
 	if !valid {
 		http.NotFound(w, r)
 		return
@@ -55,22 +56,25 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 			return errTriageStorage
 		}
-		slots, _, err = config.appointmentSlots(ctx, tx, "", days, introductionDuration, now)
+		slots, _, err = config.appointmentSlots(ctx, tx, "", week.Available, introductionDuration, now)
 		return err
 	})
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
-	page.AppointmentSlotDays = groupAppointmentSlots(slots, page.Lang)
+	page.AppointmentSlotDays = groupAppointmentSlots(week.Days, slots, page.Lang)
+	page.AppointmentHasSlots = len(slots) > 0
+	page.AppointmentDate = week.Selected.Format(time.DateOnly)
+	page.LanguageURL += "&date=" + page.AppointmentDate
+	page.AppointmentFirstDate = now.Format(time.DateOnly)
+	page.AppointmentLastDate = now.AddDate(0, 0, config.policy.HorizonDays-1).Format(time.DateOnly)
 	page.RequestID = secret()
-	if previous := days.Start.AddDate(0, 0, -7).Format(time.DateOnly); previous >= time.Now().In(copenhagen).Format(time.DateOnly) {
-		page.AppointmentPreviousDay = previous
+	if start := week.Days.Start.Format(time.DateOnly); start > page.AppointmentFirstDate {
+		page.AppointmentPreviousDay = max(week.Days.Start.AddDate(0, 0, -7).Format(time.DateOnly), page.AppointmentFirstDate)
 	}
-	if next := days.End.Format(time.DateOnly); days.End.Equal(days.Start.AddDate(0, 0, 7)) {
-		if _, ok := introductionSearchDays(time.Now(), next, config.policy.HorizonDays); ok {
-			page.AppointmentNextDay = next
-		}
+	if next := week.Days.End.Format(time.DateOnly); next <= page.AppointmentLastDate {
+		page.AppointmentNextDay = next
 	}
 	var document bytes.Buffer
 	if (!alreadyBooked && b.templates().ExecuteTemplate(&document, "portal.html", page) != nil) ||
@@ -87,24 +91,38 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 	_, _ = w.Write(document.Bytes())
 }
 
-func introductionSearchDays(now time.Time, date string, horizon int) (booking.Interval, bool) {
+type appointmentWeek struct {
+	Selected        time.Time
+	Days, Available booking.Interval
+}
+
+func introductionSearchWeek(now time.Time, date string, horizon int) (appointmentWeek, bool) {
 	local := now.In(copenhagen)
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, copenhagen)
-	start := today
+	selected := today
 	if date != "" {
 		var err error
-		start, err = time.ParseInLocation(time.DateOnly, date, copenhagen)
+		selected, err = time.ParseInLocation(time.DateOnly, date, copenhagen)
 		if err != nil {
-			return booking.Interval{}, false
+			return appointmentWeek{}, false
 		}
 	}
 	last := today.AddDate(0, 0, horizon)
-	if start.Before(today) || !start.Before(last) {
-		return booking.Interval{}, false
+	if selected.Before(today) || !selected.Before(last) {
+		return appointmentWeek{}, false
 	}
-	end := start.AddDate(0, 0, 7)
+	monday := selected.AddDate(0, 0, -((int(selected.Weekday()) + 6) % 7))
+	sundayEnd := monday.AddDate(0, 0, 7)
+	start, end := monday, sundayEnd
+	if start.Before(today) {
+		start = today
+	}
 	if end.After(last) {
 		end = last
 	}
-	return booking.Interval{Start: start, End: end}, true
+	return appointmentWeek{
+		Selected:  selected,
+		Days:      booking.Interval{Start: monday, End: sundayEnd},
+		Available: booking.Interval{Start: start, End: end},
+	}, true
 }
