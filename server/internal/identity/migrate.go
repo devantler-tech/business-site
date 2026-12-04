@@ -240,7 +240,40 @@ var internalFundingWorkspacesSchema string
 var paceFundedTimeSchema string
 
 //go:embed work-ready-release.sql
-var workReadyReleaseSchema string
+var workReadyReleaseGuard string
+
+var workReadyReleaseSchema = buildWorkReadyReleaseSchema()
+
+// Reuse the release routine from the immutable v59 migration. Keep the compatibility
+// entry point and the checked entry point on the same release path.
+func buildWorkReadyReleaseSchema() string {
+	const start = "CREATE FUNCTION public.portal_release_work("
+	const parameters = "pull_request text\n) RETURNS text"
+	const next = "  IF public.portal_work_latest_event"
+	const revoke = "REVOKE ALL ON FUNCTION "
+	const legacy = "public.portal_release_work(text,bigint,text,bigint,text,text,text)"
+	_, rest, foundStart := strings.Cut(workQueueCallsSchema, start)
+	previous, _, foundEnd := strings.Cut(rest, revoke+legacy+" FROM PUBLIC;")
+	if !foundStart || !foundEnd || strings.Count(previous, parameters) != 1 || strings.Count(previous, next) != 1 {
+		panic("work release migration source changed")
+	}
+	checked := strings.NewReplacer(
+		parameters, "pull_request text, observed_revision bigint\n) RETURNS text",
+		next, workReadyReleaseGuard+next,
+	).Replace(previous)
+	return `-- A new readiness report requires a fresh appraisal of the same leased work.
+-- Recording a pause or hold still lets a worker relinquish an open window.
+CREATE FUNCTION public.portal_release_work_checked(` + checked + revoke + workReadyReleaseFunction + ` FROM PUBLIC;
+
+-- Older callers keep their release path and can replay an already recorded answer.
+CREATE OR REPLACE FUNCTION public.portal_release_work(
+  worker text, held_fence bigint, release_key text, seen bigint, outcome text, release_note text, pull_request text
+) RETURNS text
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+SELECT public.portal_release_work_checked(worker,held_fence,release_key,seen,outcome,release_note,pull_request,NULL::bigint)
+$$;
+` + revoke + legacy + " FROM PUBLIC;\n"
+}
 
 // v67 reinstalls the immutable v62 function with the payment method's month
 // in the order-end test. CREATE OR REPLACE preserves the function's grants.
