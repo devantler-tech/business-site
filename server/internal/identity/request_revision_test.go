@@ -61,7 +61,7 @@ func TestCustomerRevisesBriefWithoutReplacingOriginalReceipt(t *testing.T) {
 	}
 }
 
-func TestCustomerRequestRevisionFollowsTheOfferDecision(t *testing.T) {
+func TestProposalDecisionControlsCustomerRequestRevision(t *testing.T) {
 	for _, trial := range []struct {
 		decision string
 		status   int
@@ -127,7 +127,7 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 	saveVisibility(t, b, visibilityForm(t, b, "0", "2", "2", "share"))
 }
 
-func TestCustomerRevisionAndOperatorShareSerialize(t *testing.T) {
+func TestProposalSharingSerializesWithCustomerRevision(t *testing.T) {
 	b := sharingFixture(t)
 	client := enroll(t, b.svc, b.f, "revision-racing-customer", "private-client-key", "client")
 	operator := enroll(t, b.svc, b.f, "revision-racing-operator", "operator-workspace", "operator")
@@ -147,7 +147,7 @@ func TestCustomerRevisionAndOperatorShareSerialize(t *testing.T) {
 	}
 }
 
-func TestCustomerRequestEditorReopensWhenOfferIsWithdrawn(t *testing.T) {
+func TestProposalWithdrawalReopensTheCustomerRequestEditor(t *testing.T) {
 	b := sharingFixture(t)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
