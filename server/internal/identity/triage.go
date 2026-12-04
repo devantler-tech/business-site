@@ -187,6 +187,17 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
 			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], page.Lang, b.foundation.usesPaceOffer())
+			if rows[0].Closed == nil && page.ExpectedVersion < 50 {
+				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
+				if err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+				page.UseAgentDraft = page.AgentDraft != nil && q.Get("draft") == "agent"
+				if page.UseAgentDraft {
+					page.LanguageURL += "&draft=agent#offer-editor-title"
+				}
+			}
 		}
 		if sharingEnabled {
 			page.Visibility, err = b.foundation.readVisibility(r.Context(), p, id)
@@ -215,6 +226,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	page.TriageEnabled = true
 	page.CSRF = nosurf.Token(r)
+	if page.Order != nil && b.foundation.projectProgressReady(r.Context()) {
+		if err := b.loadOperatorProjectProgress(r, p, id, &page); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if hostingEnabled {
 		b.showHostingReview(w, r, id, page)
 		return
@@ -269,6 +286,7 @@ func triageURL(cursor, lang string) string {
 
 type triagePageData struct {
 	pageData
+	Progress             projectProgressPage
 	PacePayment          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
@@ -282,6 +300,8 @@ type triagePageData struct {
 	UpdateTermsEnabled   bool
 	Generated            projectProposal
 	GeneratedOK          bool
+	AgentDraft           *projectProposal
+	UseAgentDraft        bool
 	ExpectedVersion      int
 	ProposalKey          string
 	SharingEnabled       bool

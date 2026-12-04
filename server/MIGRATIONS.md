@@ -557,9 +557,22 @@ empty baseline fields. The runtime keeps its existing SELECT and INSERT access
 to the append-only proposal ledger. Migrate the live and practice stores before
 serving the price review form.
 
-v72 binds the internal funding approval to the existing company workspace.
+v72 stores private agent drafts against the current request revision. The runtime can select
+and insert drafts. The database removes them when an authorized workspace purge removes
+the request. Migrate the live and practice stores before serving this API.
+
+v73 retains the original agent suggestion when an operator saves an adjusted offer. The
+database requires the suggestion to belong to the same workspace, request and revision.
+Its reference is optional on previously saved offers and on drafts started from the catalogue.
+
+v74 stores the project status updates published by operators. Each update belongs to its
+original workspace and request, and the workspace purge removes it with the request.
+The runtime can read and append updates. The publication and display switch defaults off.
+Apply v74 in the live and practice stores before serving this release.
+
+v75 binds the internal funding approval to the existing company workspace.
 The migration creates no approval. Only the migration owner can add one,
 and purging the workspace removes it. Recreating the workspace does not
 restore the approval. Internal orders keep the agreed list prices and must
 reference this approval. Apply this migration to the live and practice stores
-before running the new checkout.
+before enabling internal checkout or work approval.

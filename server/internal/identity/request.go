@@ -392,9 +392,17 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.OriginalAgreement = agreement != ""
+		if page.View == "receipt" && b.foundation.projectProgressReady(ctx) {
+			page.Progress.Updates, err = readProjectProgress(ctx, b.foundation.pool, id, client)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 	}
 	var html bytes.Buffer
 	if err != nil || b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+		(len(page.Progress.Updates) > 0 && !b.foundation.projectProgressReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
@@ -459,6 +467,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 
 type requestPageData struct {
 	pageData
+	Progress          projectProgressPage
 	View, FormError   string
 	Request           projectRequest
 	Requests          []projectRequest

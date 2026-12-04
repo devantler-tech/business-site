@@ -22,6 +22,28 @@
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
+{{- if or .Progress.Key .Progress.Updates}}
+<section id="project-progress" aria-labelledby="project-progress-title">
+  <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
+  {{if .Progress.Updates}}{{template "project-progress-entries" .}}{{end}}
+  {{if .Progress.Key}}
+  <p id="project-progress-visibility">{{if eq .Lang `da`}}Status vises i kundens arbejdsområde.{{else}}Visible to the customer in their workspace.{{end}}</p>
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/progress">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="progress_key" value="{{.Progress.Key}}">
+    <input type="hidden" name="expected_revision" value="{{.Progress.Revision}}">
+    <div>
+      <label for="progress-stage">{{if eq .Lang `da`}}Ny status{{else}}New status{{end}}</label>
+      <select id="progress-stage" name="stage" aria-describedby="project-progress-visibility" required>
+        <option value="">{{if eq .Lang `da`}}Vælg en status{{else}}Choose a status{{end}}</option>
+        {{range .Progress.Stages}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
+      </select>
+    </div>
+    <button type="submit">{{if eq .Lang `da`}}Del status{{else}}Publish update{{end}}</button>
+  </form>
+  {{end}}
+</section>{{end}}
 {{- with (index .Requests 0).DeclinedVersions}}
 <p><strong>{{if eq $.Lang `da`}}Tilbud afvist af kunden{{else}}Offers declined by the customer{{end}}</strong></p>
 <ul>{{range .}}<li>Version {{.}}</li>{{end}}</ul>
@@ -152,11 +174,15 @@
 <form class="request-form operator-form offer-editor" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title">
   <div>
     <h3 id="offer-editor-title">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h3>
-    {{if $saved}}
+    {{if .UseAgentDraft}}
+    <p>{{if eq .Lang "da"}}Du tager udgangspunkt i et forslag fra en agent. Gennemgå omfang, priser og vilkår, før du gemmer.{{else}}Starting from an agent draft. Review the scope, prices and terms before saving.{{end}}</p>
+    <p><a href="?lang={{.Lang}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til det oprindelige udkast{{else}}Return to original draft{{end}}</a></p>
+    {{else if $saved}}
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i version{{else}}Starting from version{{end}} {{$draft.Version}}.</p>
     {{else if .GeneratedOK}}
     <p>{{if eq .Lang "da"}}Vi har udfyldt et forslag med katalogets priser inkl. moms. Tilpas det til kundens opgave.{{else}}The starting offer uses the catalogue prices including VAT. Adjust it to the client’s request.{{end}}</p>
-    {{end}}
+    {{end}}{{if and .AgentDraft (not .UseAgentDraft)}}
+    <p><a href="?lang={{.Lang}}&amp;draft=agent#offer-editor-title">{{if eq .Lang "da"}}Gennemgå det seneste forslag fra en agent{{else}}Review latest agent draft{{end}}</a></p>{{end}}
   </div>
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
@@ -164,7 +190,8 @@
   <input type="hidden" name="expected_version" value="{{.ExpectedVersion}}">{{with (index .Requests 0).Revision}}
   <input type="hidden" name="request_revision" value="{{.}}">{{end}}
   <input type="hidden" name="currency" value="DKK">{{if and $draft $draft.CataloguePriceKey}}
-  <input type="hidden" name="catalogue_price_key" value="{{$draft.CataloguePriceKey}}">{{end}}
+  <input type="hidden" name="catalogue_price_key" value="{{$draft.CataloguePriceKey}}">{{end}}{{if and $draft $draft.AgentDraftID}}
+  <input type="hidden" name="agent_draft_id" value="{{$draft.AgentDraftID}}">{{end}}
   <fieldset class="offer-section">
     <legend>{{if eq .Lang "da"}}Omfang{{else}}Scope{{end}}</legend>
     <label for="scope">{{if eq .Lang "da"}}Hvad skal løses?{{else}}What will you do?{{end}}</label>

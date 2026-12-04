@@ -59,7 +59,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
        OR EXISTS (SELECT 1 FROM pg_type t WHERE t.typowner=privileged.oid AND t.typnamespace='public'::regnamespace AND t.typtype='d')
        OR EXISTS (SELECT 1 FROM pg_database d WHERE d.datname=current_database() AND d.datdba=privileged.oid)
        OR EXISTS (
-         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
+         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
          WHERE has_any_column_privilege(privileged.oid,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
             OR has_table_privilege(privileged.oid,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
        OR has_table_privilege(privileged.oid,'portal_proposal_reviews','DELETE')
@@ -68,13 +68,17 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
    FROM unnest(ARRAY['portal_login_attempts','portal_invitations','portal_memberships','portal_sessions','portal_contacts']) table_name
    CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) privilege)
  AND NOT EXISTS (
-   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
+   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
    WHERE has_any_column_privilege(current_user,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
       OR has_table_privilege(current_user,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  AND has_table_privilege(current_user,'portal_requests','SELECT')
  AND has_table_privilege(current_user,'portal_requests','INSERT')
  AND has_table_privilege(current_user,'portal_request_revisions','SELECT')
  AND has_table_privilege(current_user,'portal_request_revisions','INSERT')
+ AND has_table_privilege(current_user,'portal_agent_offer_drafts','SELECT')
+ AND has_table_privilege(current_user,'portal_agent_offer_drafts','INSERT')
+ AND has_table_privilege(current_user,'portal_project_progress','SELECT')
+ AND has_table_privilege(current_user,'portal_project_progress','INSERT')
  AND has_table_privilege(current_user,'portal_proposals','SELECT')
  AND has_table_privilege(current_user,'portal_proposals','INSERT')
  AND has_table_privilege(current_user,'portal_proposal_visibility','SELECT')

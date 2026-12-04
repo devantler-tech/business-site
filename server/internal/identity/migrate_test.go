@@ -118,6 +118,12 @@ func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
  DROP CONSTRAINT portal_orders_collection_check,
  ADD CONSTRAINT portal_orders_collection_check CHECK (collection IN ('invoice','card'));
  DROP TABLE portal_internal_funding_workspaces;
+ DELETE FROM portal_schema_version WHERE version=75;
+ DROP TABLE portal_project_progress;
+ DELETE FROM portal_schema_version WHERE version=74;
+ ALTER TABLE portal_proposals DROP COLUMN agent_draft_id;
+ DELETE FROM portal_schema_version WHERE version=73;
+ DROP TABLE portal_agent_offer_drafts;
  DELETE FROM portal_schema_version WHERE version=72;
  ALTER TABLE portal_proposals DROP COLUMN catalogue_price_key,
  DROP COLUMN catalogue_one_time_minor,DROP COLUMN catalogue_monthly_minor;
