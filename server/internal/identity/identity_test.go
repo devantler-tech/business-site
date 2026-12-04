@@ -167,6 +167,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON portal_login_attempts, portal_
 GRANT SELECT,INSERT,TRUNCATE ON portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_acceptances,portal_invoices,portal_credit_transfers,portal_credit_revisions TO portal_runtime;
 GRANT SELECT,INSERT ON portal_proposal_declines TO portal_runtime;
 GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress TO portal_runtime;
+GRANT SELECT ON portal_project_handoffs TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_project_handoff_candidate(text,text,text,text,uuid),public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text) TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE,TRUNCATE ON portal_proposal_reviews TO portal_runtime;
 REVOKE TRUNCATE ON portal_memberships FROM portal_runtime;
 REVOKE ALL ON portal_membership_transitions FROM portal_runtime;

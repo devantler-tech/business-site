@@ -593,3 +593,16 @@ pull request must belong to the lease's repository. Pausing an open window
 still works after project authority ends. Replaying a recorded outcome does
 not add another event. The existing release function remains available to
 older runtimes for cleanup and replay.
+
+## v78 records verified project handoffs
+
+Operators can confirm a full or partial handoff against the project's current
+ready event. The migration stores the verified outcome and links it to the
+ready and finished events. An existing order, closure or payment does not
+become delivery evidence when the migration runs.
+
+The web role can read the handoff record and call the two functions that check
+operator membership and bind the current work event. Only the confirmation
+function creates a record. Customers see the outcome and date for their own
+project. The pull request and worker notes stay private. Apply v78 in the live
+and practice stores before serving this release.

@@ -50,8 +50,10 @@ func (u projectProgressUpdate) Date(lang string) string {
 }
 
 type projectProgressPage struct {
-	Updates []projectProgressUpdate
-	Key     string
+	Updates     []projectProgressUpdate
+	Key         string
+	Handoff     *projectHandoff
+	Confirmable *projectHandoffCandidate
 }
 
 func (p projectProgressPage) Revision() int64 {
@@ -89,6 +91,25 @@ func (s *Foundation) operatorProjectProgressReady(ctx context.Context) bool {
 
 type projectProgressReader interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, client string) (projectProgressPage, error) {
+	updates, err := readProjectProgress(ctx, db, id, client)
+	if err != nil {
+		return projectProgressPage{}, err
+	}
+	page := projectProgressPage{Updates: updates}
+	var handoff projectHandoff
+	err = db.QueryRow(ctx, `SELECT outcome,verified_at FROM portal_project_handoffs WHERE (request_id,client_id)=($1,$2)`,
+		id, client).Scan(&handoff.Outcome, &handoff.At)
+	switch {
+	case err == nil:
+		page.Handoff = &handoff
+	case !errors.Is(err, pgx.ErrNoRows):
+		return projectProgressPage{}, errTriageStorage
+	}
+	return page, nil
 }
 
 func readProjectProgress(ctx context.Context, db projectProgressReader, id, client string) ([]projectProgressUpdate, error) {
@@ -130,14 +151,20 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 		return projectProgressPage{}, err
 	}
 	defer review.close()
-	updates, err := readProjectProgress(review.ctx, review.tx, id, review.client)
+	page, err := readProjectProgressPage(review.ctx, review.tx, id, review.client)
 	if err != nil {
 		return projectProgressPage{}, err
+	}
+	if page.Handoff == nil {
+		page.Confirmable, err = readProjectHandoffCandidate(review, id)
+		if err != nil {
+			return projectProgressPage{}, err
+		}
 	}
 	if err := s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check); err != nil {
 		return projectProgressPage{}, err
 	}
-	return projectProgressPage{Updates: updates}, nil
+	return page, nil
 }
 
 func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id string, page *triagePageData) error {
@@ -150,7 +177,7 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 	if err != nil {
 		return err
 	}
-	if page.Requests[0].Closed == nil && page.Order.Withdrawn == nil && page.Order.Completed == nil {
+	if progress.Handoff == nil && page.Requests[0].Closed == nil && page.Order.Withdrawn == nil && page.Order.Completed == nil {
 		progress.Key = secret()
 	}
 	page.Progress = progress
@@ -196,6 +223,7 @@ INSERT INTO portal_project_progress (request_id,client_id,revision,submission_ke
 SELECT $1,$2,$4::bigint+1,$3,$5,$6,$7
 WHERE COALESCE((SELECT revision FROM previous),0)=$4
  AND NOT EXISTS (SELECT 1 FROM previous WHERE stage=$5)
+ AND NOT EXISTS (SELECT 1 FROM portal_project_handoffs WHERE (request_id,client_id)=($1,$2))
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)
  AND EXISTS (
@@ -229,7 +257,10 @@ func (b *browser) submitProjectProgress(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := r.PathValue("id")
-	err := b.foundation.publishProjectProgress(ctx, principal, id, input, check)
+	b.projectProgressResult(w, r, id, b.foundation.publishProjectProgress(ctx, principal, id, input, check))
+}
+
+func (b *browser) projectProgressResult(w http.ResponseWriter, r *http.Request, id string, err error) {
 	if errors.Is(err, errProposalConflict) {
 		page := b.data(r, "project-progress-conflict", "", "")
 		page.RequestID = id
