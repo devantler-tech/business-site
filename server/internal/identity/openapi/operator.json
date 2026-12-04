@@ -301,6 +301,31 @@
         }
       }
     },
+    "/operator/api/offer-drafts/{id}/feedback": {
+      "get": {
+        "operationId": "offers.draft.feedback",
+        "summary": "Read price feedback on the caller's own suggestions",
+        "description": "Requires the exact request assignment and an explicit feedback grant. Prices are in DKK minor units. A reviewed offer may still be private. No briefs, identities or payment data are returned.",
+        "security": [{ "agentBearer": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Z2-7]{26}$" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to twenty operator-reviewed versions, newest first",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "maxItems": 20, "items": { "$ref": "#/components/schemas/AgentOfferFeedback" } }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/OperatorsOnly" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/operator/api/audit": {
       "get": {
         "operationId": "audit.list",
@@ -484,6 +509,21 @@
         "properties": {
           "key": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
           "revision": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "AgentOfferFeedback": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "revision", "offerVersion", "suggestedOneTimeMinor", "suggestedMonthlyMinor", "reviewedOneTimeMinor", "reviewedMonthlyMinor", "decision"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
+          "revision": { "type": "integer", "minimum": 0 },
+          "offerVersion": { "type": "integer", "minimum": 1, "maximum": 50 },
+          "suggestedOneTimeMinor": { "type": "integer", "minimum": 0 },
+          "suggestedMonthlyMinor": { "type": "integer", "minimum": 0 },
+          "reviewedOneTimeMinor": { "type": "integer", "minimum": 0 },
+          "reviewedMonthlyMinor": { "type": "integer", "minimum": 0 },
+          "decision": { "type": "string", "enum": ["reviewed", "accepted", "declined"] }
         }
       },
       "OfferDraftBrief": {

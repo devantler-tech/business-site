@@ -12,6 +12,7 @@ const (
 	agentOfferDraftRead = "offers.draft.read"
 	agentOfferDraftSave = "offers.draft.save"
 	agentOfferDraftPath = "/offer-drafts/{id}"
+	agentOfferFeedback  = "offers.draft.feedback"
 )
 
 type offerDraftBrief struct {

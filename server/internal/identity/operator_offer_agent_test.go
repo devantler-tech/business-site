@@ -71,7 +71,9 @@ func TestPrivateAgentOfferPolicyCannotCombineAccess(t *testing.T) {
 	}{
 		{"exact request", []string{agentOfferDraftRead}, []string{proposalRequestID}, true},
 		{"private save", []string{agentOfferDraftRead, agentOfferDraftSave}, []string{proposalRequestID}, true},
+		{"private feedback", []string{agentOfferDraftRead, agentOfferFeedback}, []string{proposalRequestID}, true},
 		{"save without read", []string{agentOfferDraftSave}, []string{proposalRequestID}, false},
+		{"feedback without read", []string{agentOfferFeedback}, []string{proposalRequestID}, false},
 		{"missing assignments", []string{agentOfferDraftRead}, nil, false},
 		{"same request twice", []string{agentOfferDraftRead}, []string{proposalRequestID, proposalRequestID}, false},
 		{"wildcard", []string{agentOfferDraftRead}, []string{"*"}, false},
@@ -94,8 +96,11 @@ func TestPrivateAgentOfferPolicyCannotCombineAccess(t *testing.T) {
 func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	b := proposalFixture(t)
 	subject := customeridentity.DexSubject(fixtureAgentAudience, "")
-	raw, err := json.Marshal([]agentSubject{{Issuer: b.f.issuer, Subject: subject,
-		Grants: []string{"offers.draft.read", "offers.draft.save"}, OfferRequests: []string{proposalRequestID}}})
+	other := customeridentity.DexSubject("another-drafting-agent", "")
+	raw, err := json.Marshal([]agentSubject{
+		{Issuer: b.f.issuer, Subject: subject, Grants: []string{"offers.draft.read", "offers.draft.save", "offers.draft.feedback"}, OfferRequests: []string{proposalRequestID}},
+		{Issuer: b.f.issuer, Subject: other, Grants: []string{"offers.draft.read", "offers.draft.feedback"}, OfferRequests: []string{proposalRequestID}},
+	})
 	if err != nil || b.svc.LinkAgents(t.Context(), fixtureAgentAudience, string(raw)) != nil {
 		t.Fatal("an assigned agent could not be granted draft saving")
 	}
@@ -185,6 +190,27 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
  WHERE (d.request_id,d.client_id)=(p.request_id,p.client_id) AND p.version=1`).Scan(&suggested, &reviewed); err != nil ||
 		suggested != 1520000 || reviewed != 1600000 {
 		t.Fatalf("the saved offer did not retain the suggestion and review prices: %v", err)
+	}
+	feedbackPath := operatorAPIRoot + "/offer-drafts/" + proposalRequestID + "/feedback"
+	status, body, headers := agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath, fixtureAgentToken(t, b, subject))
+	if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" ||
+		!strings.Contains(body, `"suggestedOneTimeMinor":1520000`) || !strings.Contains(body, `"reviewedOneTimeMinor":1600000`) ||
+		!strings.Contains(body, `"decision":"reviewed"`) || strings.Contains(body, "Booking integration") {
+		t.Fatalf("agent did not receive its own price feedback: %d", status)
+	}
+	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath, fixtureAgentToken(t, b, other))
+	if status != http.StatusOK || body != "[]" {
+		t.Fatalf("another assigned agent saw pricing feedback that was not its own: %d", status)
+	}
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	triageSignIn(t, b, "agent-offer-customer", "private-client-key", "client")
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-decline", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("customer could not decline the shared offer: %d", status)
+	}
+	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath, fixtureAgentToken(t, b, subject))
+	if status != http.StatusOK || !strings.Contains(body, `"decision":"declined"`) {
+		t.Fatalf("feedback did not reflect the decision on the reviewed offer: %d", status)
 	}
 	// Reset removes the request via its real foreign key and must take drafts with it.
 	pool := fixtureDB(t)

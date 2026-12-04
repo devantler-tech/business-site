@@ -48,6 +48,7 @@ var operatorRoutes = append([]operatorRoute{
 	{"GET", "/work-eligibility", "work.eligibility.list", (*browser).workEligibility},
 	{"GET", agentOfferDraftPath, agentOfferDraftRead, (*browser).offerDraftBrief},
 	{"POST", agentOfferDraftPath, agentOfferDraftSave, (*browser).saveAgentOfferDraft},
+	{"GET", agentOfferDraftPath + "/feedback", agentOfferFeedback, (*browser).readAgentOfferFeedback},
 	{"GET", "/audit", "audit.list", operatorRead((*browser).auditLog)},
 	{"GET", "/openapi.json", "openapi.read", func(*browser, context.Context, *http.Request) (any, error) {
 		return json.RawMessage(operatorOpenAPI), nil
@@ -139,7 +140,7 @@ func (b *browser) operatorCall(r *http.Request, action string, run func(context.
 	}
 	bound := &operatorAuthority{principal: p, kind: "other", action: action, client: client, mutating: r.Method != "GET" && r.Method != "HEAD"}
 	status := http.StatusForbidden
-	if err == nil && role == "operator" && action != agentOfferDraftSave {
+	if err == nil && role == "operator" && action != agentOfferDraftSave && action != agentOfferFeedback {
 		bound.kind, status = "operator", http.StatusOK
 		bound.current = func(ctx context.Context, query privateResponseQuery) bool {
 			return b.durableSnapshotAllowed(ctx, snapshot, client, "operator", query)

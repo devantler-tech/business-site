@@ -385,6 +385,11 @@ with the same key returns the original receipt. The operator can load the latest
 the current revision into the offer editor. It becomes a saved offer version only when an
 operator reviews and saves it. Sharing still requires a separate operator action.
 
+An `offers.draft.feedback` grant lets a machine read up to twenty reviewed offer versions
+on its own suggestions for an assigned request. It can compare suggested and reviewed
+prices and see whether the customer accepted or declined that version. Feedback does
+not include request text, customer identity or payment information.
+
 Machine calls do not create memberships or browser sessions and cannot open human pages.
 A bearer combined with the portal session cookie is refused, and an invalid bearer never
 falls back to human authority. Verified machine calls use `actorKind: agent` in the audit
