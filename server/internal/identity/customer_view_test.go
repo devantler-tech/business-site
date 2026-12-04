@@ -318,7 +318,7 @@ func (v *customerViews) submit(pattern, id string, change func(url.Values)) {
 // begin and finish do everything a customer can do, as a customer and in the view.
 func (v *customerViews) begin() {
 	v.t.Helper()
-	website, app := v.requests["website"], v.requests["app"]
+	website, app, service := v.requests["website"], v.requests["app"], v.requests["service"]
 	v.open("/?lang=en")
 	v.open("/workspaces?lang=en")
 	// The form that names the workspace is the one difference in what is sent.
@@ -344,6 +344,23 @@ func (v *customerViews) begin() {
 	for _, id := range []string{website, app} {
 		v.open("/requests/" + id + "?lang=en")
 		v.accept(id)
+	}
+	v.open("/requests/" + service + "?lang=en")
+	v.submit("/requests/{id}/proposal-review", service, nil)
+	v.submit("/requests/{id}/proposal-decline", service, nil)
+	v.open("/requests/" + service + "/edit?lang=en")
+	const revisedTitle = "Updated service request"
+	v.submit("/requests/{id}/edit", service, func(form url.Values) {
+		form.Set("product", "service")
+		form.Set("title", revisedTitle)
+		form.Set("brief", "The customer clarified the original request.")
+		form.Del("request_addon")
+	})
+	v.open("/requests/" + service + "?lang=da")
+	for _, page := range v.page {
+		if !strings.Contains(page, revisedTitle) || !strings.Contains(page, "Forespørgsel ændret") {
+			v.t.Fatal("the customer request did not reflect the saved revision")
+		}
 	}
 }
 

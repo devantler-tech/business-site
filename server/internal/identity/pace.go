@@ -47,9 +47,9 @@ type paceProjectOption struct {
 }
 
 func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string) ([]paceProjectOption, error) {
-	rows, err := s.pool.Query(ctx, `SELECT o.id,q.title FROM portal_orders o
- JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)
- WHERE `+billsMonthly+` ORDER BY q.title,o.id`, client)
+	rows, err := s.pool.Query(ctx, `SELECT o.id,`+requestCurrentTitle+` AS title FROM portal_orders o
+ JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)`+requestLatestRevision+`
+ WHERE `+billsMonthly+` ORDER BY title,o.id`, client)
 	if err != nil {
 		return nil, errTriageStorage
 	}

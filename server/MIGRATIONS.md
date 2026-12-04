@@ -538,3 +538,15 @@ v68 records optional hosting, Pace and one-time add-on preferences on project
 requests. Existing requests keep empty preferences and the request keeps its
 original submission key. The options do not change offers, orders or payment.
 Apply it to the live and practice stores before deploying the new intake.
+
+v69 stores declined offers by version alongside the existing acceptance
+records. The migration prevents old and new application revisions from
+recording both decisions for the same version during rollout. It preserves
+existing acceptances. Migrate the live and practice stores before rollout.
+
+v70 stores customer edits as append-only request revisions. The original
+submission and its retry key stay intact. Offers are bound to the request
+revision they were prepared for. The database refuses to share an older
+revision, including during a rolling deployment. Workspace purges remove
+request revisions with the original request. Apply v70 in the live and
+practice stores before serving the new editor.

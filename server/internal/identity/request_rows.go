@@ -8,11 +8,26 @@ import (
 
 // Request reads already scope q by workspace. Resolve its linked project by
 // the same client and display the project title, keeping the order ID private.
+const requestCurrentProduct = `COALESCE(r.product,q.product)`
+const requestCurrentTitle = `COALESCE(r.title,q.title)`
+const requestCurrentHeading = requestCurrentProduct + `,` + requestCurrentTitle
+const requestCurrentBrief = `COALESCE(r.brief,q.brief)`
+
+const requestLatestRevision = ` LEFT JOIN LATERAL (
+ SELECT revision,product,title,brief,request_hosting,request_pace,request_addons
+ FROM portal_request_revisions WHERE request_id=q.id AND client_id=q.client_id ORDER BY revision DESC LIMIT 1
+) r ON true`
+
 const requestProjectColumns = `coalesce(q.project_order_id,''),coalesce((
- SELECT project.title FROM portal_orders o
+ SELECT COALESCE((SELECT revised.title FROM portal_request_revisions revised
+  WHERE (revised.request_id,revised.client_id)=(project.id,project.client_id)
+  ORDER BY revised.revision DESC LIMIT 1),project.title) FROM portal_orders o
  JOIN portal_requests project ON (project.id,project.client_id)=(o.request_id,o.client_id)
  WHERE (o.id,o.client_id)=(q.project_order_id,q.client_id)
-),''),q.request_hosting,q.request_pace,q.request_addons`
+),''),COALESCE(r.request_hosting,q.request_hosting),COALESCE(r.request_pace,q.request_pace),COALESCE(r.request_addons,q.request_addons),ARRAY(
+ SELECT proposal_version FROM portal_proposal_declines
+ WHERE request_id=q.id AND client_id=q.client_id ORDER BY proposal_version DESC
+),COALESCE(r.revision,0),` + requestRevisionOpen
 
 // scanProjectRequests decodes rows only; each caller retains its authority,
 // query scope, resource cleanup and client-facing error policy.
@@ -20,7 +35,7 @@ func scanProjectRequests(rows pgx.Rows) ([]projectRequest, error) {
 	var result []projectRequest
 	for rows.Next() {
 		var d projectRequest
-		if err := rows.Scan(&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted, &d.Closed, &d.ByCustomer, &d.Ordered, &d.ProjectOrder, &d.ProjectTitle, &d.Preferences.Hosting, &d.Preferences.Pace, &d.Preferences.Addons); err != nil {
+		if err := rows.Scan(&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted, &d.Closed, &d.ByCustomer, &d.Ordered, &d.ProjectOrder, &d.ProjectTitle, &d.Preferences.Hosting, &d.Preferences.Pace, &d.Preferences.Addons, &d.DeclinedVersions, &d.Revision, &d.Editable); err != nil {
 			return nil, err
 		}
 		result = append(result, d)
