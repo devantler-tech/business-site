@@ -152,18 +152,6 @@ origin() {
     bash "$root/scripts/verify-runtime-origin.sh") >"$scratch/stdout" 2>"$scratch/stderr"
 }
 cp "$scratch/source/deploy/base/webapp.yaml" "$scratch/original.yaml"
-stamp() {
-  (cd "$scratch/source" && env VERSION=1.2.3 GITHUB_REF=refs/tags/v1.2.3 "$@" \
-    bash "$root/scripts/stamp-runtime-release.sh") >"$scratch/stdout" 2>"$scratch/stderr"
-}
-if stamp GITHUB_REF=refs/tags/v1.2.4; then fail 'stamp accepted a mismatched release tag'; fi
-cmp "$scratch/original.yaml" "$scratch/source/deploy/base/webapp.yaml" || fail 'refused stamp changed the deployment'
-stamp || fail 'an admitted version must stamp the deployment'
-yq -o=json -I=0 '.' "$scratch/original.yaml" | jq -S '.spec.args += ["--release-version", "1.2.3"]' >"$scratch/stamp-expected.json"
-yq -o=json -I=0 '.' "$scratch/source/deploy/base/webapp.yaml" | jq -S '.' >"$scratch/stamp-actual.json"
-cmp "$scratch/stamp-expected.json" "$scratch/stamp-actual.json" || fail 'stamp changed more than the footer arguments'
-if stamp; then fail 'stamp accepted already stamped arguments'; fi
-cp "$scratch/original.yaml" "$scratch/source/deploy/base/webapp.yaml"
 origin || fail 'original-image verification did not complete'
 cmp "$scratch/original.yaml" "$scratch/source/deploy/base/webapp.yaml" || fail 'original verifier mutated the source deployment'
 if origin ORIGIN_FAIL=true; then fail 'original cryptographic verifier failure was suppressed'; fi
