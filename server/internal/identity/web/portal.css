@@ -380,6 +380,66 @@ button:hover,
   min-height: 44px;
 }
 
+.offer-editor {
+  display: grid;
+  gap: 1.25rem;
+  max-inline-size: 46rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--operator-surface);
+}
+
+.offer-editor h3 {
+  margin: 0;
+}
+
+.offer-editor :is(input:not([type="hidden"]), select, textarea) {
+  border-color: var(--operator-control-line);
+}
+
+.offer-editor textarea {
+  min-block-size: 6.5rem;
+  max-block-size: 18rem;
+  field-sizing: content;
+}
+
+.offer-section {
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.55rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.offer-section[hidden] {
+  display: none;
+}
+
+.offer-section legend {
+  margin-block-end: 0.6rem;
+  padding: 0;
+  font-weight: 700;
+}
+
+.offer-price-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+}
+
+.offer-terms {
+  border-block-start: 1px solid var(--line);
+}
+
+.offer-terms summary {
+  min-block-size: 44px;
+  padding-block: 0.65rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
 main:has(.request-composer) {
   max-width: 67rem;
   margin-block-start: clamp(2.5rem, 5vw, 4.5rem);
@@ -698,6 +758,8 @@ footer .trustpilot-link {
 }
 
 .operator-page {
+  --operator-control-line: light-dark(#7a9080, #628772);
+
   display: grid;
   grid-template-columns: minmax(9rem, 11rem) minmax(0, 1fr);
   align-items: start;
@@ -762,6 +824,10 @@ a.operator-secondary:hover {
 .operator-content {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.operator-content:only-child {
+  grid-column: 1 / -1;
 }
 
 .operator-heading {
@@ -1222,7 +1288,7 @@ main:has(> .client-home) {
   max-width: none;
   min-height: 44px;
   padding: 0.5rem 0.7rem;
-  border: 1px solid light-dark(#7a9080, #628772);
+  border: 1px solid var(--operator-control-line);
   border-radius: 0.4rem;
   background: var(--bg);
   color: var(--ink);

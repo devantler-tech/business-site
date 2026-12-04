@@ -101,8 +101,7 @@
 </section>
 {{end}}
 {{if .ProposalsEnabled}}
-<h2>{{if eq .Lang `da`}}Udkast til tilbud{{else}}Draft proposals{{end}}</h2>
-<p>{{if eq .Lang `da`}}At gemme et udkast indhenter ikke kundens accept og godkender ikke arbejde.{{else}}Saving a draft does not obtain client acceptance or approve work.{{end}}</p>
+<h2>{{if eq .Lang `da`}}Tilbud{{else}}Offer{{end}}</h2>
 {{if .AcceptanceEnabled}}
 <aside aria-labelledby="acceptance-heading"><h3 id="acceptance-heading">{{if eq .Lang `da`}}Kundens accept{{else}}Client acceptance{{end}}</h3>
 <p>{{if eq .Lang `da`}}Betaling og tilladelse til at starte arbejdet er fortsat uafklaret. En historisk accept gælder ikke et nyt eller tilbagetrukket tilbud.{{else}}Payment and permission to start work remain unverified. A historical acceptance does not apply to a revised or withdrawn proposal.{{end}}</p>
@@ -119,60 +118,7 @@
 {{end}}
 
 {{if .Cancelled}}{{else if lt .ExpectedVersion 50}}
-{{if .GeneratedOK}}<section class="generated-proposal" data-proposal-source="generated" aria-labelledby="generated-proposal"><h3 id="generated-proposal">{{if eq .Lang `da`}}Genereret udkast{{else}}Generated draft{{end}}</h3>
-<p>{{if eq .Lang `da`}}Udkastet er dannet ud fra forespørgslen og de offentliggjorte priser inkl. 25 % moms. Gennemgå det, og gem det som en ny version, eller skriv dit eget udkast nedenfor.{{else}}This draft is generated from the request and the published prices, including 25% VAT. Review it and save it as a new version, or write your own draft below.{{end}}</p>
-<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Generated.Scope}}</dd><dt>{{if eq .Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Generated.Deliverables}}</dd><dt>{{if eq .Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.Generated.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.Generated.OneTimeTerms}}</dd><dt>{{if eq .Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.Generated.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.Generated.MonthlyTerms}}</dd></dl>
-<form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposals"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="submission_key" value="{{.ProposalKey}}"><input type="hidden" name="expected_version" value="{{.ExpectedVersion}}"><input type="hidden" name="currency" value="DKK"><input type="hidden" name="scope" value="{{.Generated.Scope}}"><input type="hidden" name="deliverables" value="{{.Generated.Deliverables}}"><input type="hidden" name="one_time_dkk" value="{{.Generated.OneTimeDKK}}"><input type="hidden" name="one_time_terms" value="{{.Generated.OneTimeTerms}}"><input type="hidden" name="monthly_dkk" value="{{.Generated.MonthlyDKK}}"><input type="hidden" name="monthly_terms" value="{{.Generated.MonthlyTerms}}"><fieldset aria-describedby="generated-service-help">
-<legend>{{if eq .Lang `da`}}Ydelsestype{{else}}Service type{{end}}</legend>
-<label for="generated-service-kind">{{if eq .Lang `da`}}Vælg ydelsestype{{else}}Choose the service type{{end}}</label><select id="generated-service-kind" name="service_kind" required><option value="" selected>{{if eq .Lang `da`}}Vælg en type{{else}}Choose a type{{end}}</option><option value="software">{{if eq .Lang `da`}}Softwarearbejde{{else}}Software work{{end}}</option><option value="appointment">{{if eq .Lang `da`}}Ydelse med aftalt varighed{{else}}Appointment{{end}}</option></select>
-<p id="generated-service-help" class="field-limit">{{if eq .Lang `da`}}Ved en ydelse med aftalt varighed skal du angive varigheden og vilkårene på både engelsk og dansk. Lad disse felter stå tomme ved softwarearbejde.{{else}}For an appointment, enter its duration and terms in both languages. Leave these fields empty for software work.{{end}}</p>
-<label for="generated-delivery-days">{{if eq .Lang `da`}}Levering af software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label><input id="generated-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1">
-<label for="generated-appointment-minutes">{{if eq .Lang `da`}}Aftalt varighed (hele minutter){{else}}Appointment duration (whole minutes){{end}}</label><input id="generated-appointment-minutes" name="appointment_minutes" type="number" min="1" max="1440" step="1" aria-describedby="generated-service-help">
-<label for="generated-appointment-terms-en">{{if eq .Lang `da`}}Vilkår for ydelsen (engelsk){{else}}Appointment terms (English){{end}}</label><textarea id="generated-appointment-terms-en" name="appointment_terms_en" rows="4" maxlength="4000" data-character-limit="2000" aria-describedby="generated-service-help"></textarea>
-<label for="generated-appointment-terms-da">{{if eq .Lang `da`}}Vilkår for ydelsen (dansk){{else}}Appointment terms (Danish){{end}}</label><textarea id="generated-appointment-terms-da" name="appointment_terms_da" rows="4" maxlength="4000" data-character-limit="2000" aria-describedby="generated-service-help"></textarea>
-<p class="field-limit">{{if eq .Lang `da`}}Højst 2.000 tegn i hvert felt med vilkår for ydelsen.{{else}}Up to 2,000 characters in each appointment terms field.{{end}}</p>
-</fieldset><button type="submit">{{if eq .Lang `da`}}Gem genereret udkast som ny version{{else}}Save generated draft as a new version{{end}}</button></form></section>{{end}}<form class="request-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposals">
-<input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="submission_key" value="{{.ProposalKey}}"><input type="hidden" name="expected_version" value="{{.ExpectedVersion}}"><input type="hidden" name="currency" value="DKK">
-<fieldset aria-describedby="proposal-service-help">
-<legend>{{if eq .Lang `da`}}Ydelsestype{{else}}Service type{{end}}</legend>
-{{$software := and .Reissue (eq .Reissue.Service.Kind `software`) -}}
-<label for="proposal-service-kind">{{if eq .Lang `da`}}Vælg ydelsestype{{else}}Choose the service type{{end}}</label><select id="proposal-service-kind" name="service_kind" required><option value="" {{if not $software}}selected{{end}}>{{if eq .Lang `da`}}Vælg en type{{else}}Choose a type{{end}}</option><option value="software" {{if $software}}selected{{end}}>{{if eq .Lang `da`}}Softwarearbejde{{else}}Software work{{end}}</option><option value="appointment">{{if eq .Lang `da`}}Ydelse med aftalt varighed{{else}}Appointment{{end}}</option></select>
-<p id="proposal-service-help" class="field-limit">{{if eq .Lang `da`}}Ved en ydelse med aftalt varighed skal du angive varigheden og vilkårene på både engelsk og dansk. Lad disse felter stå tomme ved softwarearbejde.{{else}}For an appointment, enter its duration and terms in both languages. Leave these fields empty for software work.{{end}}</p>
-{{$hasDelivery := and .Reissue .Reissue.Service.DeliveryDays -}}
-<label for="{{if $hasDelivery}}reissue-delivery-days{{else}}proposal-delivery-days{{end}}">{{if eq .Lang `da`}}Levering af software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>{{if $hasDelivery}}<input id="reissue-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{.Reissue.Service.DeliveryDays}}">{{else}}<input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1">{{end}}
-<label for="proposal-appointment-minutes">{{if eq .Lang `da`}}Aftalt varighed (hele minutter){{else}}Appointment duration (whole minutes){{end}}</label><input id="proposal-appointment-minutes" name="appointment_minutes" type="number" min="1" max="1440" step="1" aria-describedby="proposal-service-help">
-<label for="proposal-appointment-terms-en">{{if eq .Lang `da`}}Vilkår for ydelsen (engelsk){{else}}Appointment terms (English){{end}}</label><textarea id="proposal-appointment-terms-en" name="appointment_terms_en" rows="4" maxlength="4000" data-character-limit="2000" aria-describedby="proposal-service-help"></textarea>
-<label for="proposal-appointment-terms-da">{{if eq .Lang `da`}}Vilkår for ydelsen (dansk){{else}}Appointment terms (Danish){{end}}</label><textarea id="proposal-appointment-terms-da" name="appointment_terms_da" rows="4" maxlength="4000" data-character-limit="2000" aria-describedby="proposal-service-help"></textarea>
-<p class="field-limit">{{if eq .Lang `da`}}Højst 2.000 tegn i hvert felt med vilkår for ydelsen.{{else}}Up to 2,000 characters in each appointment terms field.{{end}}</p>
-</fieldset><label for="scope">{{if eq .Lang `da`}}Omfang{{else}}Scope{{end}}</label><textarea id="scope" name="scope" rows="4" maxlength="2400" data-character-limit="1200" required>{{with .Reissue}}{{.Scope}}{{end}}</textarea>
-<label for="deliverables">{{if eq .Lang `da`}}Leverancer{{else}}Deliverables{{end}}</label><textarea id="deliverables" name="deliverables" rows="4" maxlength="2400" data-character-limit="1200" required>{{with .Reissue}}{{.Deliverables}}{{end}}</textarea>
-<p class="field-limit">{{if eq .Lang `da`}}Højst 1.200 tegn i hvert felt.{{else}}Up to 1,200 characters in each field.{{end}}</p>
-<label for="{{if .Reissue}}reissue-one-time{{else}}one-time{{end}}">{{if eq .Lang `da`}}Engangspris (hele DKK){{else}}One-time price (whole DKK){{end}}</label>{{if .Reissue}}<input id="reissue-one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{.Reissue.OneTimeDKK}}" required>{{else}}<input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" required>{{end}}
-<label for="one-time-terms">{{if eq .Lang `da`}}Vilkår for iterationen{{else}}Iteration terms{{end}}</label><textarea id="one-time-terms" name="one_time_terms" rows="3" maxlength="1200" data-character-limit="600" required>{{with .Reissue}}{{.OneTimeTerms}}{{end}}</textarea>
-<label for="{{if .Reissue}}reissue-monthly{{else}}monthly{{end}}">{{if eq .Lang `da`}}Månedspris (hele DKK){{else}}Monthly price (whole DKK){{end}}</label>{{if .Reissue}}<input id="reissue-monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{.Reissue.MonthlyDKK}}" required>{{else}}<input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" required>{{end}}
-<label for="monthly-terms">{{if eq .Lang `da`}}Vilkår for hosting og vedligeholdelse{{else}}Hosting and maintenance terms{{end}}</label><textarea id="monthly-terms" name="monthly_terms" rows="3" maxlength="1200" data-character-limit="600" aria-describedby="monthly-terms-help">{{with .Reissue}}{{.MonthlyTerms}}{{end}}</textarea>
-<p id="monthly-terms-help" class="request-brief">{{if eq .Lang `da`}}Udfyld feltet ved en månedspris over 0 DKK.{{else}}Required if the monthly price is above 0 DKK.{{end}}</p>
-<p class="field-limit">{{if eq .Lang `da`}}Højst 600 tegn i hvert felt med vilkår. Nye funktioner kræver en ny aftale.{{else}}Up to 600 characters in each terms field. New features require a new agreement.{{end}}</p>
-{{if .UpdateTermsEnabled}}
-<fieldset aria-describedby="proposal-update-help">
-<legend>{{if eq .Lang `da`}}Opdateringer til software uden hosting{{else}}Updates for software without hosting{{end}}</legend>
-<p id="proposal-update-help" class="field-limit">{{if eq .Lang `da`}}Vælg, hvad der er inkluderet ud over lovpligtige opdateringer. Udfyld kun omfang og varighed, hvis yderligere opdateringer er inkluderet.{{else}}Choose what the quote includes beyond statutory updates. Enter the scope and duration only if additional updates are included.{{end}}</p>
-<label for="proposal-update-kind">{{if eq .Lang `da`}}Opdateringer i tilbuddet{{else}}Updates included in the quote{{end}}</label>
-<select id="proposal-update-kind" name="update_kind" aria-describedby="proposal-update-help">
-<option value="">{{if eq .Lang `da`}}Vælg ved software uden hosting{{else}}Choose for software without hosting{{end}}</option>
-{{$included := and .Reissue (eq .Reissue.Updates.Kind `included`) -}}
-<option value="included" {{if $included}}selected{{end}}>{{if eq .Lang `da`}}Yderligere opdateringer inkluderet{{else}}Additional updates included{{end}}</option>
-{{$statutory := and .Reissue .Reissue.Updates.StatutoryOnly -}}
-<option value="statutory" {{if $statutory}}selected{{end}}>{{if eq .Lang `da`}}Kun lovpligtige opdateringer{{else}}Statutory updates only{{end}}</option>
-</select>
-<label for="proposal-update-scope">{{if eq .Lang `da`}}Hvilke yderligere opdateringer er inkluderet?{{else}}Which additional updates are included?{{end}}</label>
-<textarea id="proposal-update-scope" name="update_scope" rows="3" maxlength="1200" data-character-limit="600" aria-describedby="proposal-update-help">{{with .Reissue}}{{.Updates.Scope}}{{end}}</textarea>
-<label for="proposal-update-days">{{if eq .Lang `da`}}Dækning efter levering (kalenderdage){{else}}Coverage after delivery (calendar days){{end}}</label>
-<input id="proposal-update-days" name="update_days" type="number" min="1" max="32767" step="1" value="{{with .Reissue}}{{with .Updates.Days}}{{.}}{{end}}{{end}}">
-</fieldset>
-{{end -}}
-<button type="submit">{{if eq .Lang `da`}}Gem ny version af udkast{{else}}Save new draft version{{end}}</button>
-</form>
+{{template "offer-editor" .}}
 {{else}}<p>{{if eq .Lang `da`}}Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret.{{else}}History is full at 50 versions. No earlier draft has changed.{{end}}</p>{{end}}
 <h2>{{if eq .Lang `da`}}Tidligere versioner{{else}}Saved versions{{end}}</h2>
 {{if .SharingEnabled}}<p>{{if eq .Lang `da`}}Kunden kan kun se den version, du udtrykkeligt deler. Nye udkast er private. Tilbagetrækning skjuler tilbuddet ved fremtidige sidevisninger, men fjerner ikke kopier, kunden allerede har set eller gemt.{{else}}The client can see only the version you explicitly share. New drafts stay private. Withdrawal hides the proposal on future page views, but cannot remove copies the client has already seen or saved.{{end}}</p>
@@ -180,7 +126,7 @@
 {{range .Proposals}}<article><h3>{{if eq $.Lang `da`}}Version{{else}}Version{{end}} {{.Version}}</h3>
 <time datetime="{{.Prepared.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Prepared.UTC.Format `2006-01-02 15:04`}} UTC</time>
 <dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .}}{{else}}{{template "proposal-service-en" .}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd><dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd><dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.MonthlyTerms}}</dd></dl>
-{{if and $.DeliveryRequired .MissingDeliveryWindow (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Enter a delivery window before sharing the quote.{{end}}</p><a href="{{root}}/operator/requests/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-delivery-days">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det.{{else}}Add the update coverage before sharing the quote.{{end}}</p><a href="{{root}}/operator/requests/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-update-kind">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.SharingEnabled (not $.Cancelled) (not (index $.Visibility.Shared .Version))}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>{{end}}</article>
+{{if ne .RequestRevision (index $.Requests 0).Revision}}<p>{{if eq $.Lang `da`}}Kunden har ændret forespørgslen. Gem en ny version af tilbuddet, før du deler det.{{else}}The customer revised the request. Save a new offer version before sharing.{{end}}</p>{{else if and $.DeliveryRequired .MissingDeliveryWindow (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Enter a delivery window before sharing the quote.{{end}}</p><a href="{{root}}/operator/requests/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-delivery-days">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det.{{else}}Add the update coverage before sharing the quote.{{end}}</p><a href="{{root}}/operator/requests/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-update-kind">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.SharingEnabled (not $.Cancelled) (not (index $.Visibility.Shared .Version))}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>{{end}}</article>
 {{else}}<p>{{if .Cancelled}}{{if eq .Lang `da`}}Ingen gemte udkast.{{else}}No saved drafts.{{end}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
 {{end}}
 {{else}}
@@ -192,3 +138,106 @@
 </main>{{template "portal-footer" .}}
 {{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
+{{define "offer-editor"}}
+{{$draft := .DraftProposal}}
+{{$saved := and $draft $draft.Version}}
+{{$classified := and $draft (eq $draft.ContentFormat 2) -}}
+{{$appointment := and $classified (eq $draft.Service.Kind "appointment")}}
+{{$software := or (and (not $saved) .GeneratedOK) (and $classified (eq $draft.Service.Kind "software")) -}}
+{{$placeholder := not (or $software $appointment) -}}
+{{$expanded := or (not $draft) (and $draft (not $draft.OneTimeTerms)) $appointment -}}
+{{$updates := and $draft $draft.Updates.Kind -}}
+{{$included := and $draft (eq $draft.Updates.Kind "included") -}}
+{{$statutory := and $draft $draft.Updates.StatutoryOnly -}}
+<form class="request-form operator-form offer-editor" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title">
+  <div>
+    <h3 id="offer-editor-title">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h3>
+    {{if .UseAgentDraft}}
+    <p>{{if eq .Lang "da"}}Du tager udgangspunkt i et forslag fra en agent. Gennemgå omfang, priser og vilkår, før du gemmer.{{else}}Starting from an agent draft. Review the scope, prices and terms before saving.{{end}}</p>
+    <p><a href="?lang={{.Lang}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til det oprindelige udkast{{else}}Return to original draft{{end}}</a></p>
+    {{else if $saved}}
+    <p>{{if eq .Lang "da"}}Du tager udgangspunkt i version{{else}}Starting from version{{end}} {{$draft.Version}}.</p>
+    {{else if .GeneratedOK}}
+    <p>{{if eq .Lang "da"}}Vi har udfyldt et forslag med katalogets priser inkl. moms. Tilpas det til kundens opgave.{{else}}The starting offer uses the catalogue prices including VAT. Adjust it to the client’s request.{{end}}</p>
+    {{end}}{{if and .AgentDraft (not .UseAgentDraft)}}
+    <p><a href="?lang={{.Lang}}&amp;draft=agent#offer-editor-title">{{if eq .Lang "da"}}Gennemgå det seneste forslag fra en agent{{else}}Review latest agent draft{{end}}</a></p>{{end}}
+  </div>
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <input type="hidden" name="submission_key" value="{{.ProposalKey}}">
+  <input type="hidden" name="expected_version" value="{{.ExpectedVersion}}">{{with (index .Requests 0).Revision}}
+  <input type="hidden" name="request_revision" value="{{.}}">{{end}}
+  <input type="hidden" name="currency" value="DKK">{{if and $draft $draft.CataloguePriceKey}}
+  <input type="hidden" name="catalogue_price_key" value="{{$draft.CataloguePriceKey}}">{{end}}{{if and $draft $draft.AgentDraftID}}
+  <input type="hidden" name="agent_draft_id" value="{{$draft.AgentDraftID}}">{{end}}
+  <fieldset class="offer-section">
+    <legend>{{if eq .Lang "da"}}Omfang{{else}}Scope{{end}}</legend>
+    <label for="scope">{{if eq .Lang "da"}}Hvad skal løses?{{else}}What will you do?{{end}}</label>
+    <textarea id="scope" name="scope" rows="4" maxlength="2400" data-character-limit="1200" required>{{with $draft}}{{.Scope}}{{end}}</textarea>
+    <label for="deliverables">{{if eq .Lang "da"}}Hvad modtager kunden?{{else}}What will the client receive?{{end}}</label>
+    <textarea id="deliverables" name="deliverables" rows="4" maxlength="2400" data-character-limit="1200" required>{{with $draft}}{{.Deliverables}}{{end}}</textarea>
+  </fieldset>
+  <fieldset class="offer-section">
+    <legend>{{if eq .Lang "da"}}Pris og levering{{else}}Price and delivery{{end}}</legend>
+    <div class="offer-price-fields">
+      <div>
+        <label for="one-time">{{if eq .Lang "da"}}Engangspris (DKK){{else}}One-time price (DKK){{end}}</label>
+        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{with $draft}}{{.OneTimeDKK}}{{end}}" required>
+      </div>
+      <div>
+        <label for="monthly">{{if eq .Lang "da"}}Pris pr. måned (DKK){{else}}Monthly price (DKK){{end}}</label>
+        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{if $draft}}{{$draft.MonthlyDKK}}{{else}}0{{end}}" required>
+      </div>
+    </div>
+    <div data-offer-delivery>
+      <label for="proposal-delivery-days">{{if eq .Lang "da"}}Leveringsfrist for software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>
+      <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{with $draft}}{{with .Service.DeliveryDays}}{{.}}{{end}}{{end}}">
+    </div>
+  </fieldset>
+  <details class="offer-terms" {{if $expanded}}open{{end}}>
+    <summary>{{if eq .Lang "da"}}Vilkår og ydelsestype{{else}}Terms and service type{{end}}</summary>
+    <div class="offer-section">
+      <label for="one-time-terms">{{if eq .Lang "da"}}Vilkår for engangsydelsen{{else}}One-time terms{{end}}</label>
+      <textarea id="one-time-terms" name="one_time_terms" rows="3" maxlength="1200" data-character-limit="600" required>{{with $draft}}{{.OneTimeTerms}}{{end}}</textarea>
+      <label for="monthly-terms">{{if eq .Lang "da"}}Vilkår for hosting og vedligeholdelse{{else}}Hosting and maintenance terms{{end}}</label>
+      <textarea id="monthly-terms" name="monthly_terms" rows="3" maxlength="1200" data-character-limit="600" aria-describedby="monthly-terms-help">{{with $draft}}{{.MonthlyTerms}}{{end}}</textarea>
+      <p id="monthly-terms-help" class="field-limit">{{if eq .Lang "da"}}Udfyld feltet ved en månedspris over 0 DKK.{{else}}Required if the monthly price is above 0 DKK.{{end}}</p>
+      <label for="proposal-service-kind">{{if eq .Lang "da"}}Ydelsestype{{else}}Service type{{end}}</label>
+      <select id="proposal-service-kind" name="service_kind" required>
+        <option value="" {{if $placeholder}}selected{{end}}>{{if eq .Lang "da"}}Vælg en type{{else}}Choose a type{{end}}</option>
+        <option value="software" {{if $software}}selected{{end}}>{{if eq .Lang "da"}}Softwarearbejde{{else}}Software work{{end}}</option>
+        <option value="appointment" {{if $appointment}}selected{{end}}>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</option>
+      </select>
+      <fieldset class="offer-section" data-offer-appointment>
+        <legend>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</legend>
+        <label for="proposal-appointment-minutes">{{if eq .Lang "da"}}Varighed (minutter){{else}}Duration (minutes){{end}}</label>
+        <input id="proposal-appointment-minutes" name="appointment_minutes" type="number" min="1" max="1440" step="1" value="{{if $appointment}}{{$draft.Service.DurationMinutes}}{{end}}">
+        <label for="proposal-appointment-terms-en">{{if eq .Lang "da"}}Konsultationsvilkår (engelsk){{else}}Consultation terms (English){{end}}</label>
+        <textarea id="proposal-appointment-terms-en" name="appointment_terms_en" rows="3" maxlength="4000" data-character-limit="2000">{{if $appointment}}{{$draft.Service.AppointmentTermsEN}}{{end}}</textarea>
+        <label for="proposal-appointment-terms-da">{{if eq .Lang "da"}}Konsultationsvilkår (dansk){{else}}Consultation terms (Danish){{end}}</label>
+        <textarea id="proposal-appointment-terms-da" name="appointment_terms_da" rows="3" maxlength="4000" data-character-limit="2000">{{if $appointment}}{{$draft.Service.AppointmentTermsDA}}{{end}}</textarea>
+      </fieldset>
+    </div>
+  </details>
+  {{if .UpdateTermsEnabled}}
+  <details class="offer-terms" data-offer-updates {{if $updates}}open{{end}}>
+    <summary>{{if eq .Lang "da"}}Opdateringer til software uden hosting{{else}}Updates for software without hosting{{end}}</summary>
+    <div class="offer-section">
+      <label for="proposal-update-kind">{{if eq .Lang "da"}}Hvilke opdateringer følger med?{{else}}Which updates are included?{{end}}</label>
+      <select id="proposal-update-kind" name="update_kind">
+        <option value="">{{if eq .Lang "da"}}Vælg ved software uden hosting{{else}}Choose for software without hosting{{end}}</option>
+        <option value="included" {{if $included}}selected{{end}}>{{if eq .Lang "da"}}Yderligere opdateringer inkluderet{{else}}Additional updates included{{end}}</option>
+        <option value="statutory" {{if $statutory}}selected{{end}}>{{if eq .Lang "da"}}Kun lovpligtige opdateringer{{else}}Statutory updates only{{end}}</option>
+      </select>
+      <label for="proposal-update-scope">{{if eq .Lang "da"}}Yderligere opdateringer{{else}}Additional updates{{end}}</label>
+      <textarea id="proposal-update-scope" name="update_scope" rows="3" maxlength="1200" data-character-limit="600">{{with $draft}}{{.Updates.Scope}}{{end}}</textarea>
+      <label for="proposal-update-days">{{if eq .Lang "da"}}Dækning efter levering (kalenderdage){{else}}Coverage after delivery (calendar days){{end}}</label>
+      <input id="proposal-update-days" name="update_days" type="number" min="1" max="32767" step="1" value="{{with $draft}}{{with .Updates.Days}}{{.}}{{end}}{{end}}">
+    </div>
+  </details>
+  {{end}}
+  <div class="operator-actions">
+    <button type="submit">{{if eq .Lang "da"}}Gem privat udkast{{else}}Save private draft{{end}}</button>
+  </div>
+</form>
+{{end -}}

@@ -85,7 +85,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if id != "" {
 		limit = 1
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,CASE WHEN $3='' THEN '' ELSE q.brief END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q`+requestLatestRevision+` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -186,7 +186,18 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		if len(rows) == 1 {
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
-			page.Generated, page.GeneratedOK = generatedProposal(rows[0].Product, rows[0].Title, page.Lang, b.foundation.usesPaceOffer())
+			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], page.Lang, b.foundation.usesPaceOffer())
+			if rows[0].Closed == nil && page.ExpectedVersion < 50 {
+				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
+				if err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+				page.UseAgentDraft = page.AgentDraft != nil && q.Get("draft") == "agent"
+				if page.UseAgentDraft {
+					page.LanguageURL += "&draft=agent#offer-editor-title"
+				}
+			}
 		}
 		if sharingEnabled {
 			page.Visibility, err = b.foundation.readVisibility(r.Context(), p, id)
@@ -282,6 +293,8 @@ type triagePageData struct {
 	UpdateTermsEnabled   bool
 	Generated            projectProposal
 	GeneratedOK          bool
+	AgentDraft           *projectProposal
+	UseAgentDraft        bool
 	ExpectedVersion      int
 	ProposalKey          string
 	SharingEnabled       bool

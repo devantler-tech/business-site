@@ -374,6 +374,22 @@ still contain the retired `members.deactivate` grant, which returns a validation
 There is no wildcard, operator role, payment, refund or deletion grant. Unknown actions and
 money/deletion grants are refused at startup and at dispatch, even if policy is malformed.
 
+A machine dedicated to drafting offers has the `offers.draft.read` grant and an
+`offer_requests` array of one to twenty distinct request IDs. It can read the brief, selected
+choices and starting catalogue offer at `GET /portal/operator/api/offer-drafts/{id}`. The
+same policy lets it read the API description. Neither an unassigned request nor general
+operator inventory is available under this policy. Closed requests and requests with accepted
+offers leave this drafting path. Add `offers.draft.save` to let the same machine POST a private
+draft for the current request revision. Each revision holds up to ten drafts. An exact retry
+with the same key returns the original receipt. The operator can load the latest draft for
+the current revision into the offer editor. It becomes a saved offer version only when an
+operator reviews and saves it. Sharing still requires a separate operator action.
+
+An `offers.draft.feedback` grant lets a machine read up to twenty reviewed offer versions
+on its own suggestions for an assigned request. It can compare suggested and reviewed
+prices and see whether the customer accepted or declined that version. Feedback does
+not include request text, customer identity or payment information.
+
 Machine calls do not create memberships or browser sessions and cannot open human pages.
 A bearer combined with the portal session cookie is refused, and an invalid bearer never
 falls back to human authority. Verified machine calls use `actorKind: agent` in the audit

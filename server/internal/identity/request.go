@@ -30,6 +30,8 @@ type projectRequest struct {
 	Ordered                        bool
 	Preferences                    requestPreferences
 	DeclinedVersions               []int32
+	Revision                       int
+	Editable                       bool
 }
 
 // Cancelled is when the customer cancelled the request, if they did.
@@ -76,6 +78,10 @@ func validRequestText(text string, limit int, multiline bool) bool {
 }
 
 func parseProjectRequest(r *http.Request) (projectRequest, bool) {
+	return parseProjectRequestFields(r, false)
+}
+
+func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, bool) {
 	if err := r.ParseForm(); err != nil {
 		return projectRequest{}, false
 	}
@@ -88,6 +94,10 @@ func parseProjectRequest(r *http.Request) (projectRequest, bool) {
 		}
 		switch name {
 		case "submission_key", "product", "title", "brief", "csrf_token", "lang", "project_order", "request_hosting", "request_pace":
+		case "request_revision":
+			if !edit {
+				return projectRequest{}, false
+			}
 		default:
 			return projectRequest{}, false
 		}
@@ -99,7 +109,12 @@ func parseProjectRequest(r *http.Request) (projectRequest, bool) {
 	validOrder := d.ProjectOrder == "" || opaqueRequestID.MatchString(d.ProjectOrder)
 	preferences, validPreferences := parseRequestPreferences(r.PostForm, d.Product, d.ProjectOrder)
 	d.Preferences = preferences
-	return d, validPreferences && validOrder && opaqueRequestID.MatchString(d.Key) && (d.Product == "website" || d.Product == "app" || d.Product == "service" || d.Product == "other") && validRequestText(r.PostForm.Get("title"), 120, false) && validRequestText(brief, 1200, true)
+	validRevision := true
+	if edit {
+		d.Revision, validRevision = proposalNumber(r.PostForm.Get("request_revision"), 99999998)
+		validRevision = validRevision && d.ProjectOrder == ""
+	}
+	return d, validRevision && validPreferences && validOrder && opaqueRequestID.MatchString(d.Key) && (d.Product == "website" || d.Product == "app" || d.Product == "service" || d.Product == "other") && validRequestText(r.PostForm.Get("title"), 120, false) && validRequestText(brief, 1200, true)
 }
 
 // persistRequest locks current membership through commit; the unique per-client
@@ -185,7 +200,7 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,q.brief,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q`+requestLatestRevision+` JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
 	if err != nil {
 		return nil, ErrDenied
 	}
@@ -274,6 +289,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		if err != nil {
 			b.triageError(w, r, err)
 			return
+		}
+		if page.SharedProposal != nil && page.SharedProposal.RequestRevision != receipt.Revision {
+			page.SharedProposal = nil
 		}
 	}
 	if acceptance {
@@ -537,6 +555,19 @@ func (p requestPageData) ReceiptStage() string {
 		stage = "proposal-ready"
 	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":
 		stage = "proposal-withdrawn"
+	case p.Request.Revision > 0:
+		stage = "request-updated"
+	}
+	return stage.Label(p.Lang)
+}
+
+func (p requestPageData) ListStage(d projectRequest) string {
+	stage := p.RecordedStages[d.ID]
+	if stage == "request-received" && d.Revision > 0 {
+		stage = "request-updated"
+	}
+	if stage == "" {
+		return ""
 	}
 	return stage.Label(p.Lang)
 }

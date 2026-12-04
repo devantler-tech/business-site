@@ -118,7 +118,8 @@ func TestWorkQueueRevisionCoversEligibilityWriters(t *testing.T) {
 		"portal_membership_transitions", "portal_memberships",
 		"portal_order_addons", "portal_order_charges", "portal_order_completions", "portal_order_ends", "portal_order_withdrawals",
 		"portal_orders", "portal_proposal_acceptances", "portal_proposal_visibility", "portal_proposals",
-		"portal_request_closures", "portal_requests", "portal_work_approvals", "portal_work_current", "portal_work_events", "portal_work_revocations",
+		"portal_request_closures", "portal_request_revisions", "portal_requests",
+		"portal_work_approvals", "portal_work_current", "portal_work_events", "portal_work_revocations",
 		"portal_work_targets", "portal_workspace_settings",
 	}
 	if err != nil || !slices.Equal(required, installed) {

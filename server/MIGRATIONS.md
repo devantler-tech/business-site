@@ -543,3 +543,24 @@ v69 stores declined offers by version alongside the existing acceptance
 records. The migration prevents old and new application revisions from
 recording both decisions for the same version during rollout. It preserves
 existing acceptances. Migrate the live and practice stores before rollout.
+
+v70 stores customer edits as append-only request revisions. The original
+submission and its retry key stay intact. Offers are bound to the request
+revision they were prepared for. The database refuses to share an older
+revision, including during a rolling deployment. Workspace purges remove
+request revisions with the original request. Apply v70 in the live and
+practice stores before serving the new editor.
+
+v71 records the verified catalogue prices behind a saved offer, alongside the
+operator's actual prices. Existing offers and manually priced drafts have
+empty baseline fields. The runtime keeps its existing SELECT and INSERT access
+to the append-only proposal ledger. Migrate the live and practice stores before
+serving the price review form.
+
+v72 stores private agent drafts against the current request revision. The runtime can select
+and insert drafts. The database removes them when an authorized workspace purge removes
+the request. Migrate the live and practice stores before serving this API.
+
+v73 retains the original agent suggestion when an operator saves an adjusted offer. The
+database requires the suggestion to belong to the same workspace, request and revision.
+Its reference is optional on previously saved offers and on drafts started from the catalogue.
