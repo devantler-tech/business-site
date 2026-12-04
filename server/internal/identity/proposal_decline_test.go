@@ -1,10 +1,24 @@
 package identity
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 )
+
+func TestCustomerCannotDeclineASupersededOffer(t *testing.T) {
+	b, client, review := preparedConsentFixture(t, "decline-stale-client")
+	operator := enroll(t, b.svc, b.f, "decline-stale-operator", "operator-workspace", "operator")
+	revised := review.Proposal
+	revised.Key, revised.Expected, revised.Scope = secret(), 1, "A revised fictional website"
+	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, revised); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.declineProposal(t.Context(), client, proposalRequestID, review.Key, nil); !errors.Is(err, errProposalConflict) {
+		t.Fatalf("outdated review recorded a decision: %v", err)
+	}
+}
 
 func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 	b := acceptanceFixture(t)

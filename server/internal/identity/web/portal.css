@@ -539,7 +539,7 @@ section[aria-labelledby="shared-proposal"] label[for="confirm-proposal"] {
   margin-block: 0.9rem;
 }
 
-@media (max-width: 39rem) {
+@media (width <= 39rem) {
   section[aria-labelledby="shared-proposal"] .request-receipt {
     display: block;
   }
