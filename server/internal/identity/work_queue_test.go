@@ -1272,7 +1272,7 @@ func TestWorkLeaseNeedsNoViewer(t *testing.T) {
 	}
 	fixtureExec(t, q.owner, `UPDATE portal_orders SET placed_at=now()`)
 	// A named viewer is required even where the agreement itself has ended before them.
-	if err := q.svc.persistVisibility(ctx, q.operator, proposalRequestID, visibilityDecision{ExpectedProposal: 1, ExpectedEvent: 1, Proposal: 1, Action: "withdraw", Key: secret()}); err != nil {
+	if err := q.svc.persistVisibilityChecked(ctx, q.operator, proposalRequestID, visibilityDecision{ExpectedProposal: 1, ExpectedEvent: 1, Proposal: 1, Action: "withdraw", Key: secret()}, nil); err != nil {
 		t.Fatal(err)
 	}
 	expect("a withdrawn agreement", eligibilityApprovalPaused)

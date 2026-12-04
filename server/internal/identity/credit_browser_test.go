@@ -25,7 +25,7 @@ func acceptedProposalFixture(t *testing.T) *browserFixture {
 	if err != nil {
 		t.Fatal("fixture consent review failed", err)
 	}
-	if _, err := b.svc.acceptProposal(t.Context(), client, proposalRequestID, review.Key); err != nil {
+	if _, err := b.svc.acceptProposalChecked(t.Context(), client, proposalRequestID, review.Key, nil); err != nil {
 		t.Fatal("fixture consent failed", err)
 	}
 	return b

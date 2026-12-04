@@ -38,12 +38,12 @@ func acceptedAppointmentQuoteFixture(t *testing.T) *browserFixture {
 	flagNames := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-paid-appointments")
 	for _, option := range []any{nil, "true", false} {
 		setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, option})
-		if err := b.svc.persistVisibility(t.Context(), operator, proposalRequestID, draft); !errors.Is(err, ErrDenied) {
+		if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, draft, nil); !errors.Is(err, ErrDenied) {
 			t.Fatalf("appointment quote was available with gate %v: %v", option, err)
 		}
 	}
 	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, true})
-	if err := b.svc.persistVisibility(t.Context(), operator, proposalRequestID, draft); err != nil {
+	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, draft, nil); err != nil {
 		t.Fatalf("explicitly enabled appointment quote was refused: %v", err)
 	}
 	triageSignIn(t, b, "consent-client", "private-client-key", "client")

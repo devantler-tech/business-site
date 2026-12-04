@@ -206,14 +206,14 @@ func TestAcceptanceContextsAreBoundedAndHistoricalRetriesSurviveReconnect(t *tes
 	if _, err := b.pool.Exec(t.Context(), `UPDATE portal_proposal_reviews SET expires_at=now()-interval '1 second'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.svc.acceptProposal(t.Context(), p, proposalRequestID, first.Key); !errors.Is(err, errProposalConflict) {
+	if _, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, first.Key, nil); !errors.Is(err, errProposalConflict) {
 		t.Fatal("expired context admitted", err)
 	}
 	rotated, err := b.svc.prepareProposalReview(t.Context(), p, proposalRequestID)
 	if err != nil || rotated.Key == first.Key {
 		t.Fatal("expired review did not rotate", err)
 	}
-	saved, err := b.svc.acceptProposal(t.Context(), p, proposalRequestID, rotated.Key)
+	saved, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, rotated.Key, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestAcceptanceContextsAreBoundedAndHistoricalRetriesSurviveReconnect(t *tes
 	}
 	pool := b.reconnect(t.Context())
 	svc := New(pool, b.f.broker, b.flags.NewClient())
-	retry, err := svc.acceptProposal(t.Context(), p, proposalRequestID, rotated.Key)
+	retry, err := svc.acceptProposalChecked(t.Context(), p, proposalRequestID, rotated.Key, nil)
 	if err != nil || retry.ID != saved.ID || !retry.Recorded.Equal(saved.Recorded) {
 		t.Fatal("reconnect changed the original receipt", err)
 	}
@@ -253,14 +253,17 @@ func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T)
 				migrator := migrationDB(t)
 				lock := blockFixtureProposalWrite(ctx, t, migrator)
 				consent, mutate := make(chan error, 1), make(chan error, 1)
-				accept := func() { _, err := b.svc.acceptProposal(ctx, p, proposalRequestID, review.Key); consent <- err }
+				accept := func() {
+					_, err := b.svc.acceptProposalChecked(ctx, p, proposalRequestID, review.Key, nil)
+					consent <- err
+				}
 				changeProposal := func() {
 					if change == "draft" {
 						d := review.Proposal
 						d.Key, d.Expected, d.Scope = secret(), 1, "Fictional replacement"
 						mutate <- b.svc.persistProposal(ctx, op, proposalRequestID, d)
 					} else {
-						mutate <- b.svc.persistVisibility(ctx, op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()})
+						mutate <- b.svc.persistVisibilityChecked(ctx, op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}, nil)
 					}
 				}
 				if consentFirst {
@@ -310,7 +313,7 @@ func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T)
 	results := make(chan result, 2)
 	for range 2 {
 		go func() {
-			d, err := b.svc.acceptProposal(t.Context(), p, proposalRequestID, review.Key)
+			d, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, review.Key, nil)
 			results <- result{d, err}
 		}()
 	}
@@ -340,7 +343,7 @@ func TestAcceptanceRechecksAccessAndGatesAfterWaiting(t *testing.T) {
 						_, err := b.svc.prepareProposalReview(ctx, p, proposalRequestID)
 						result <- err
 					} else {
-						_, err := b.svc.acceptProposal(ctx, p, proposalRequestID, review.Key)
+						_, err := b.svc.acceptProposalChecked(ctx, p, proposalRequestID, review.Key, nil)
 						result <- err
 					}
 				}()

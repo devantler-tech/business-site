@@ -214,12 +214,8 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 	return review, nil
 }
 
-// acceptProposal records one exact decision. Original actor-bound retries return
-// history after current access checks, never authorize a replacement proposal.
-func (s *Foundation) acceptProposal(ctx context.Context, p Principal, id, key string) (proposalAcceptance, error) {
-	return s.acceptProposalChecked(ctx, p, id, key, nil)
-}
-
+// acceptProposalChecked records one exact decision. After current access checks,
+// retries by the original actor return the receipt for that decision.
 func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id, key string, check workResponseCheck) (proposalAcceptance, error) {
 	if !opaqueRequestID.MatchString(key) {
 		return proposalAcceptance{}, errProposalConflict

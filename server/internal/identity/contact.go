@@ -78,15 +78,8 @@ func parseContact(r *http.Request) (contactData, error) {
 	return d, nil
 }
 
-// readContact scopes its actual data query by current server-owned membership.
-// Operators have no client-profile override; no URL/form client ID is accepted.
-func (s *Foundation) readContact(ctx context.Context, p Principal) (contactData, error) {
-	d, _, err := s.readContactScoped(ctx, p)
-	return d, err
-}
-
-// readContactScoped retains the client used by the actual private query, not
-// a replacement membership discovered after a presentation wait.
+// readContactScoped reads contact details using current server-owned membership.
+// It returns the client used for that query so the caller can recheck it after a wait.
 func (s *Foundation) readContactScoped(ctx context.Context, p Principal) (contactData, string, error) {
 	client, role, err := s.membership(ctx, p)
 	if err != nil || role != "client" {

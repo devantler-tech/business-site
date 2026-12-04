@@ -51,7 +51,7 @@ func TestSharingFinalVersionRetainsWithdrawalCapacity(t *testing.T) {
 	for version := 1; version <= 50; version++ {
 		for index, action := range []string{"share", "withdraw"} {
 			d := visibilityDecision{ExpectedEvent: (version-1)*2 + index, ExpectedProposal: 50, Proposal: version, Action: action, Key: secret()}
-			if err := b.svc.persistVisibility(b.f.ctx, p, proposalRequestID, d); err != nil {
+			if err := b.svc.persistVisibilityChecked(b.f.ctx, p, proposalRequestID, d, nil); err != nil {
 				t.Fatalf("version %d %s: %v", version, action, err)
 			}
 		}
@@ -91,7 +91,7 @@ func TestSharingSerializesConcurrentDecisionsAndDraftRevisions(t *testing.T) {
 	d := visibilityDecision{ExpectedEvent: 0, ExpectedProposal: 1, Proposal: 1, Action: "share", Key: secret()}
 	results := make(chan error, 2)
 	for range 2 {
-		go func() { results <- b.svc.persistVisibility(b.f.ctx, p, proposalRequestID, d) }()
+		go func() { results <- b.svc.persistVisibilityChecked(b.f.ctx, p, proposalRequestID, d, nil) }()
 	}
 	for range 2 {
 		if err := <-results; err != nil {
@@ -104,16 +104,16 @@ func TestSharingSerializesConcurrentDecisionsAndDraftRevisions(t *testing.T) {
 	}
 	other := d
 	other.Key = secret()
-	if err := b.svc.persistVisibility(b.f.ctx, p, proposalRequestID, other); !errors.Is(err, errProposalConflict) {
+	if err := b.svc.persistVisibilityChecked(b.f.ctx, p, proposalRequestID, other, nil); !errors.Is(err, errProposalConflict) {
 		t.Fatal("stale distinct decision admitted", err)
 	}
 	f := proposalForm(t, b)
 	saveFixtureProposal(t, b, f)
 	stale := visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}
-	if err := b.svc.persistVisibility(b.f.ctx, p, proposalRequestID, stale); !errors.Is(err, errProposalConflict) {
+	if err := b.svc.persistVisibilityChecked(b.f.ctx, p, proposalRequestID, stale, nil); !errors.Is(err, errProposalConflict) {
 		t.Fatal("stale draft view admitted", err)
 	}
-	if err := b.svc.persistVisibility(b.f.ctx, p, proposalRequestID, d); err != nil {
+	if err := b.svc.persistVisibilityChecked(b.f.ctx, p, proposalRequestID, d, nil); err != nil {
 		t.Fatal("original retry rejected after revision", err)
 	}
 	var unchanged bool
@@ -244,7 +244,7 @@ func TestSharingMutationRejectsInFlightClosure(t *testing.T) {
 			}
 			result := make(chan error, 1)
 			go func() {
-				result <- b.svc.persistVisibility(ctx, p, proposalRequestID, visibilityDecision{Proposal: 1, ExpectedProposal: 1, Action: "share", Key: secret()})
+				result <- b.svc.persistVisibilityChecked(ctx, p, proposalRequestID, visibilityDecision{Proposal: 1, ExpectedProposal: 1, Action: "share", Key: secret()}, nil)
 			}()
 			waitForFixtureProposalWrite(ctx, t, migrator, proposalRequestID)
 			closeFixtureSharing(ctx, t, b, p, change)
