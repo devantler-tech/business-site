@@ -560,3 +560,7 @@ serving the price review form.
 v72 stores private agent drafts against the current request revision. The runtime can select
 and insert drafts. The database removes them when an authorized workspace purge removes
 the request. Migrate the live and practice stores before serving this API.
+
+v73 retains the original agent suggestion when an operator saves an adjusted offer. The
+database requires the suggestion to belong to the same workspace, request and revision.
+Its reference is optional on previously saved offers and on drafts started from the catalogue.

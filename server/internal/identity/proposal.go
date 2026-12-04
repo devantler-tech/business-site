@@ -22,7 +22,7 @@ type projectProposal struct {
 	Updates                                                        proposalUpdateTerms
 	Version, Expected                                              int
 	RequestRevision                                                int
-	CataloguePriceKey                                              string
+	CataloguePriceKey, AgentDraftID                                string
 	Key, Scope, Deliverables, Currency, OneTimeTerms, MonthlyTerms string
 	OneTimeMinor, MonthlyMinor                                     int64
 	Prepared                                                       time.Time
@@ -68,7 +68,7 @@ func parseProposal(r *http.Request) (projectProposal, bool) {
 			return projectProposal{}, false
 		}
 		switch name {
-		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days":
+		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days":
 		default:
 			return projectProposal{}, false
 		}
@@ -78,7 +78,11 @@ func parseProposal(r *http.Request) (projectProposal, bool) {
 	monthly, mok := proposalNumber(r.PostForm.Get("monthly_dkk"), 10000000)
 	d := projectProposal{Key: r.PostForm.Get("submission_key"), Expected: version, Currency: r.PostForm.Get("currency"), OneTimeMinor: int64(one) * 100, MonthlyMinor: int64(monthly) * 100}
 	d.CataloguePriceKey = r.PostForm.Get("catalogue_price_key")
+	d.AgentDraftID = r.PostForm.Get("agent_draft_id")
 	if key := d.CataloguePriceKey; key != "" && (len(key) != 64 || strings.Trim(key, "0123456789abcdef") != "") {
+		return projectProposal{}, false
+	}
+	if d.AgentDraftID != "" && (d.CataloguePriceKey != "" || !validAgentDraftID(d.AgentDraftID)) {
 		return projectProposal{}, false
 	}
 	if r.PostForm.Has("request_revision") {
@@ -141,18 +145,22 @@ func (s *Foundation) readProposals(ctx context.Context, p Principal, id string) 
 	if err := s.proposalOperator(ctx, p); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+proposalColumns+` FROM portal_proposals p JOIN portal_requests q ON q.id=p.request_id AND q.client_id=p.client_id WHERE q.id=$3 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY p.version DESC LIMIT 50`, p.issuer, p.subject, id, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT `+proposalColumns+`,COALESCE(p.agent_draft_id::text,'')
+ FROM portal_proposals p JOIN portal_requests q ON (q.id,q.client_id)=(p.request_id,p.client_id)
+ WHERE q.id=$3 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2
+ AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY p.version DESC LIMIT 50`,
+		p.issuer, p.subject, id, p.membershipIncarnation)
 	if err != nil {
 		return nil, errTriageStorage
 	}
 	defer rows.Close()
 	var result []projectProposal
 	for rows.Next() {
-		d, err := scanProposal(rows)
-		if err != nil {
+		var draft projectProposal
+		if err := rows.Scan(append(proposalScanTargets(&draft), &draft.AgentDraftID)...); err != nil {
 			return nil, errTriageStorage
 		}
-		result = append(result, d)
+		result = append(result, draft)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, errTriageStorage
@@ -195,8 +203,9 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 	}
 	var keyOwner bool
 	err = tx.QueryRow(ctx, `SELECT operator_issuer=$4 AND operator_subject=$5 AND COALESCE(catalogue_price_key,'')=$6
+ AND COALESCE(agent_draft_id::text,'')=$7
  FROM portal_proposals WHERE request_id=$1 AND client_id=$2 AND submission_key=$3`,
-		id, client, d.Key, p.issuer, p.subject, d.CataloguePriceKey).Scan(&keyOwner)
+		id, client, d.Key, p.issuer, p.subject, d.CataloguePriceKey, d.AgentDraftID).Scan(&keyOwner)
 	if err == nil && !keyOwner {
 		return errProposalConflict
 	}
@@ -227,6 +236,9 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		if cancelled || revision != d.RequestRevision || version != d.Expected || version >= 50 {
 			return errProposalConflict
 		}
+		if err := verifyAgentDraftReference(ctx, tx, id, client, d); err != nil {
+			return err
+		}
 		startingOne, startingMonthly, err := s.reviewedCataloguePrices(ctx, tx, id, client, d)
 		if err != nil {
 			return err
@@ -234,9 +246,9 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		values := []any{id, client, version + 1, d.Expected, d.Key, p.issuer, p.subject, d.Scope, d.Deliverables, d.Currency, d.OneTimeMinor, d.MonthlyMinor, d.OneTimeTerms, d.MonthlyTerms}
 		values = append(values, proposalServiceValues(d)...)
 		values = append(values, d.Updates.values()...)
-		values = append(values, revision, d.CataloguePriceKey, startingOne, startingMonthly)
-		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29)`, values...); err != nil {
+		values = append(values, revision, d.CataloguePriceKey, startingOne, startingMonthly, d.AgentDraftID)
+		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor,agent_draft_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid)`, values...); err != nil {
 			return errTriageStorage
 		}
 	}

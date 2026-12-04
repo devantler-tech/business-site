@@ -159,6 +159,33 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 		Scan(&drafts, &proposals, &published, &audited); err != nil || drafts != 1 || proposals != 0 || published != 0 || audited != 2 {
 		t.Fatalf("drafts=%d, proposals=%d, published=%d, audited=%d, error %v", drafts, proposals, published, audited, err)
 	}
+	form := workNativeForm(t, body, "proposals")
+	if form.Get("agent_draft_id") == "" {
+		t.Fatal("the operator form did not identify the draft it loaded")
+	}
+	form.Set("scope", "Booking integration")
+	form.Set("deliverables", "A date picker and appointment overview")
+	form.Set("one_time_dkk", "16000")
+	form.Set("monthly_dkk", "850")
+	form.Set("one_time_terms", "One scoped implementation")
+	form.Set("monthly_terms", "Hosting and maintenance")
+	form.Set("service_kind", "software")
+	selected := form.Get("agent_draft_id")
+	form.Set("agent_draft_id", "1f43bccd-9f4f-4f91-8bd5-1c386831093d")
+	if status, _, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("the draft reference must resolve to this request: %d", status)
+	}
+	form.Set("agent_draft_id", selected)
+	if status, _, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("operator could not save the reviewed prices: %d", status)
+	}
+	var suggested, reviewed int64
+	if err := b.pool.QueryRow(t.Context(), `SELECT (d.payload->>'oneTimeMinor')::bigint,p.one_time_minor
+ FROM portal_agent_offer_drafts d JOIN portal_proposals p ON p.agent_draft_id=d.review_id
+ WHERE (d.request_id,d.client_id)=(p.request_id,p.client_id) AND p.version=1`).Scan(&suggested, &reviewed); err != nil ||
+		suggested != 1520000 || reviewed != 1600000 {
+		t.Fatalf("the saved offer did not retain the suggestion and review prices: %v", err)
+	}
 	// Reset removes the request via its real foreign key and must take drafts with it.
 	pool := fixtureDB(t)
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_agent_offer_drafts`).Scan(&drafts); err != nil || drafts != 0 {
