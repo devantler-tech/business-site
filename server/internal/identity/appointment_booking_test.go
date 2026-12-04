@@ -73,6 +73,8 @@ func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
 			!strings.Contains(body, `id="booking-date" name="date" type="date" value="`+selected+`"`) ||
 			!strings.Contains(body, `min="`+today.Format(time.DateOnly)+`" max="`+last+`"`) ||
 			!strings.Contains(body, `?lang=`+trial.other+`&amp;date=`+selected+`"`) ||
+			!strings.Contains(body, `?date=`+start.Format(time.DateOnly)+`&amp;lang=`+trial.lang+`#booking-selected-day"`) ||
+			strings.Count(body, `id="booking-selected-day"`) != 1 ||
 			!strings.Contains(body, trial.label) || !strings.Contains(body, start.UTC().Format(time.RFC3339)) ||
 			strings.Count(body, `class="booking-day"`) != 7 {
 			t.Fatalf("%s date selection or its available times were missing: %d", trial.lang, status)

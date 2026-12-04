@@ -168,7 +168,7 @@
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
-  <a href="#booking-day-{{.Date}}" data-selected="{{eq .Date $.AppointmentDate}}">{{.Weekday}} {{.Label}}</a>
+  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" data-selected="{{eq .Date $.AppointmentDate}}">{{.Weekday}} {{.Label}}</a>
   {{else}}
   <span>{{.Weekday}} {{.Label}}</span>
   {{end}}
@@ -177,8 +177,12 @@
 {{end}}
 <div class="booking-calendar">
   {{range .AppointmentSlotDays}}
-  <div class="booking-day" role="group" aria-labelledby="booking-day-{{.Date}}" data-selected="{{eq .Date $.AppointmentDate}}">
-    <h2 id="booking-day-{{.Date}}" tabindex="-1"><time datetime="{{.Date}}"><span>{{.Weekday}}</span> {{.Label}}</time></h2>
+  <div class="booking-day" role="group" aria-label="{{.Weekday}} {{.Label}}" data-selected="{{eq .Date $.AppointmentDate}}">
+    {{if eq .Date $.AppointmentDate}}
+    <h2 id="booking-selected-day" tabindex="-1">{{template "appointment-day-label" .}}</h2>
+    {{else}}
+    <h2>{{template "appointment-day-label" .}}</h2>
+    {{end}}
     {{if .Slots}}
     <div class="booking-slot-times">
       {{range .Slots}}
@@ -192,6 +196,8 @@
   {{end}}
 </div>
 {{end}}
+
+{{define "appointment-day-label"}}<time datetime="{{.Date}}"><span>{{.Weekday}}</span> {{.Label}}</time>{{end}}
 
 {{define "portal-header"}}<a class="skip" href="#main">{{if eq .Lang `da`}}Gå til indhold{{else}}Skip to content{{end}}</a>
 <header><a class="brand" href="{{public .Lang}}" aria-label="Devantler Tech"><img class="brand-logo brand-on-dark" src="{{root}}/assets/logo-dark.svg" alt="" width="191" height="36"><img class="brand-logo brand-on-light" src="{{root}}/assets/logo-light.svg" alt="" width="191" height="36"></a><nav aria-label="{{if eq .Lang `da`}}Indstillinger{{else}}Preferences{{end}}"><a href="{{if eq .Kind `contact`}}?lang={{if eq .Lang `da`}}en{{else}}da{{end}}{{else}}{{.LanguageURL}}{{end}}" lang="{{if eq .Lang `da`}}en{{else}}da{{end}}">{{if eq .Lang `da`}}English{{else}}Dansk{{end}}</a><label>{{.Theme}}<select id="theme"><option value="auto">{{.System}}</option><option value="light">{{.Light}}</option><option value="dark">{{.Dark}}</option></select></label></nav></header>{{if .ClientPreview}}
