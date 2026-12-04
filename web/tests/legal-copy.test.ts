@@ -21,7 +21,7 @@ test("the portal notice describes account access and project requests in both la
   const cases = [
     { locale: "en", title: "The customer portal", invitation: /by invitation/,
       profile: /save a contact profile/, purpose: /secure your access/,
-      requests: /send a project request or respond to a proposal/,
+      requests: /^If you send a project request or respond to a proposal,/m,
       requestPurpose: /use these records to discuss and prepare the work you request/,
       portalRetention: /workspace records, including saved contact details, .*for 3 years after access to it ends.*The portal then deletes the workspace records/,
       identityRetention: /When your sign-in account is disabled, its record remains in the sign-in service/,
@@ -29,7 +29,7 @@ test("the portal notice describes account access and project requests in both la
       transactions: /place orders|follow payments|send.*to (Stripe|Numina)/ },
     { locale: "da", title: "Kundeportalen", invitation: /efter invitation/,
       profile: /gemmer en kontaktprofil/, purpose: /beskytte din adgang/,
-      requests: /sender en projektforespørgsel eller svarer på et tilbud/,
+      requests: /^Hvis du sender en projektforespørgsel eller svarer på et tilbud,/m,
       requestPurpose: /bruger oplysningerne til at drøfte og forberede det arbejde, du beder om/,
       portalRetention: /oplysninger i arbejdsområdet, herunder gemte kontaktoplysninger, .*i 3 år efter, at adgangen til det ophører.*Derefter sletter portalen oplysningerne i arbejdsområdet/,
       identityRetention: /En deaktiveret loginkonto forbliver registreret i logintjenesten/,
