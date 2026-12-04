@@ -44,6 +44,9 @@ func (s *Foundation) persistRequestRevision(ctx context.Context, p Principal, d 
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
+	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
+		return err
+	}
 	var saved projectRequest
 	var by string
 	err = tx.QueryRow(ctx, `SELECT revision,client_incarnation::text,product,title,brief,request_hosting,request_pace,request_addons
