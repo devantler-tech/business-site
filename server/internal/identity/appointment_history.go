@@ -39,13 +39,8 @@ func (b *browser) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	client, ok := b.appointmentClient(w, r)
+	client, snapshot, ok := b.appointmentReadAccess(w, r, http.StatusServiceUnavailable, "unavailable")
 	if !ok {
-		return
-	}
-	snapshot, ok := b.captureDurableResponse(ctx, b.contactAuthority(ctx, client))
-	if !ok {
-		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
 
@@ -94,6 +89,19 @@ func (b *browser) appointmentClient(w http.ResponseWriter, r *http.Request) (str
 		return "", false
 	}
 	return client, true
+}
+
+func (b *browser) appointmentReadAccess(w http.ResponseWriter, r *http.Request, captureStatus int, capturePage string) (string, durableResponseSnapshot, bool) {
+	client, ok := b.appointmentClient(w, r)
+	if !ok {
+		return "", durableResponseSnapshot{}, false
+	}
+	ctx := r.Context()
+	snapshot, ok := b.captureDurableResponse(ctx, b.contactAuthority(ctx, client))
+	if !ok {
+		b.render(w, r, captureStatus, capturePage, "", "")
+	}
+	return client, snapshot, ok
 }
 
 func (s *Foundation) readAppointmentHistory(ctx context.Context, client, lang string, allowCancellation bool) ([]appointmentHistoryItem, error) {

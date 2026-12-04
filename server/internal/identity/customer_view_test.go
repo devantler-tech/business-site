@@ -332,9 +332,12 @@ func (v *customerViews) begin() {
 	v.open("/contact?lang=da")
 	v.open("/requests/new?lang=en")
 	v.submit("/requests", "", func(form url.Values) {
-		form.Set("product", "other")
+		form.Set("product", "website")
 		form.Set("title", "Another request")
 		form.Set("brief", "What a customer writes.")
+		form.Set("request_hosting", "include")
+		form.Set("request_pace", "pace-slow")
+		form.Set("request_addon", "contact-form")
 	})
 	v.open("/requests?lang=da")
 

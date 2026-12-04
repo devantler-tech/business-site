@@ -43,12 +43,15 @@ func (b *browser) cancelAppointmentIntroduction(w http.ResponseWriter, r *http.R
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
-	err := b.cancelAppointmentWithAuthority(ctx, snapshot, reservation, revision)
+	b.writeAppointmentChangeResult(w, r, "appointment-cancellation-error", b.cancelAppointmentWithAuthority(ctx, snapshot, reservation, revision))
+}
+
+func (b *browser) writeAppointmentChangeResult(w http.ResponseWriter, r *http.Request, errorPage string, err error) {
 	switch {
 	case err == nil:
 		http.Redirect(w, r, b.base()+"/appointments?lang="+language(r), http.StatusSeeOther)
 	case errors.Is(err, errProposalConflict):
-		b.render(w, r, http.StatusConflict, "appointment-cancellation-error", "", "")
+		b.render(w, r, http.StatusConflict, errorPage, "", "")
 	case errors.Is(err, ErrDenied):
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 	default:
@@ -57,22 +60,41 @@ func (b *browser) cancelAppointmentIntroduction(w http.ResponseWriter, r *http.R
 }
 
 func parseAppointmentCancellation(r *http.Request) (string, int, bool) {
-	if r.ParseForm() != nil {
+	reservation, valid := appointmentFormReservation(r, "revision")
+	if !valid {
 		return "", 0, false
+	}
+	revision, err := strconv.ParseUint(r.PostForm.Get("revision"), 10, 31)
+	return reservation, int(revision), err == nil && revision > 0
+}
+
+func appointmentFormReservation(r *http.Request, actionField string) (string, bool) {
+	if r.ParseForm() != nil {
+		return "", false
 	}
 	for field, values := range r.PostForm {
 		if len(values) != 1 {
-			return "", 0, false
+			return "", false
 		}
 		switch field {
-		case "csrf_token", "lang", "reservation", "revision":
+		case "csrf_token", "lang", "reservation", actionField:
 		default:
-			return "", 0, false
+			return "", false
 		}
 	}
 	reservation := r.PostForm.Get("reservation")
-	revision, err := strconv.ParseUint(r.PostForm.Get("revision"), 10, 31)
-	return reservation, int(revision), err == nil && revision > 0 && opaqueRequestID.MatchString(reservation)
+	return reservation, opaqueRequestID.MatchString(reservation)
+}
+
+func (s *Foundation) requireAppointmentWriteMember(ctx context.Context, tx pgx.Tx, p Principal, client string) error {
+	if p.membershipIncarnation == "" {
+		return ErrDenied
+	}
+	if err := s.checkPreviewWrite(ctx, tx, p, client); err != nil {
+		return err
+	}
+	member := workMember{Issuer: p.issuer, Subject: p.subject, Client: client, Role: "client", Incarnation: p.membershipIncarnation}
+	return requireWorkViewer(ctx, tx, member)
 }
 
 func (b *browser) cancelAppointmentWithAuthority(ctx context.Context, snapshot durableResponseSnapshot, reservation string, revision int) error {
@@ -87,18 +109,10 @@ func (b *browser) cancelAppointmentWithAuthority(ctx context.Context, snapshot d
 	s := b.foundation
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		_, err := cancelIntroductionGuarded(ctx, tx, reservation, client, revision, func() error {
-			if p.membershipIncarnation == "" {
-				return ErrDenied
-			}
-			if err := s.checkPreviewWrite(ctx, tx, p, client); err != nil {
+			if err := s.requireAppointmentWriteMember(ctx, tx, p, client); err != nil {
 				return err
 			}
-			member := workMember{Issuer: p.issuer, Subject: p.subject, Client: client, Role: "client", Incarnation: p.membershipIncarnation}
-			_, matches, err := lockWorkMembers(ctx, tx, []workMember{member})
-			if err != nil {
-				return err
-			}
-			if !matches[0] || (s.previewAuthority == nil && lockBrowserSession(ctx, tx, snapshot).IsZero()) {
+			if s.previewAuthority == nil && lockBrowserSession(ctx, tx, snapshot).IsZero() {
 				return ErrDenied
 			}
 			// The reservation and authority locks can wait. Recheck all gates

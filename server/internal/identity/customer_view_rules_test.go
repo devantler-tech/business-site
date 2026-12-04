@@ -20,8 +20,8 @@ import (
 // change what a customer would see; otherwise it is drift, and belongs in no list.
 var customerViewCode = map[string]string{
 	// Whose session it is, and that the operator behind it still has their authority.
-	"appointment_booking_write.go recordIntroductoryBooking":     "authority",
 	"appointment_cancellation.go cancelAppointmentWithAuthority": "authority",
+	"appointment_cancellation.go requireAppointmentWriteMember":  "authority",
 	"browser.go Browser":                                  "authority",
 	"browser.go principal":                                "authority",
 	"browser.go sessionPrincipal":                         "authority",

@@ -28,13 +28,8 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
-	client, ok := b.appointmentClient(w, r)
+	client, snapshot, ok := b.appointmentReadAccess(w, r, http.StatusForbidden, "error")
 	if !ok {
-		return
-	}
-	snapshot, ok := b.captureDurableResponse(ctx, b.contactAuthority(ctx, client))
-	if !ok {
-		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
 	page := b.data(r, "appointment-booking", "", nosurf.Token(r))

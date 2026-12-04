@@ -367,6 +367,116 @@ button:hover,
   min-height: 44px;
 }
 
+main:has(.request-composer) {
+  max-width: 67rem;
+  margin-block-start: clamp(2.5rem, 5vw, 4.5rem);
+}
+
+.request-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: start;
+}
+
+.request-composer-brief {
+  min-width: 0;
+}
+
+.request-composer h2 {
+  margin-block: 0 1.3rem;
+  font-size: 1.25rem;
+}
+
+.request-composer label:not([data-request-products]) {
+  display: block;
+  font-weight: 650;
+  margin-block: 1.15rem 0.45rem;
+}
+
+.request-composer input:not([type="checkbox"]) {
+  max-width: none;
+}
+
+.request-composer p {
+  font-size: 0.9rem;
+  margin-block: 0.45rem 0;
+}
+
+.request-composer-options {
+  padding: clamp(1rem, 3vw, 1.65rem);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--ink) 3%, var(--bg));
+}
+
+.request-features {
+  min-width: 0;
+  margin: 1.4rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.request-features legend {
+  font-weight: 650;
+  padding: 0;
+}
+
+.request-features p {
+  margin-block-end: 0.8rem;
+}
+
+.request-form .request-features label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.55rem 0;
+  border-block-start: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+
+.request-features input[type="checkbox"] {
+  margin: 0;
+}
+
+.request-feature-price {
+  color: var(--muted);
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.request-composer [hidden] {
+  display: none !important;
+}
+
+.request-composer-submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 1.75rem;
+  padding-block-start: 1.25rem;
+}
+
+.request-composer-submit :is(button, p) {
+  margin: 0;
+}
+
+.request-composer-submit p {
+  font-size: 0.9rem;
+}
+
+@media (width <= 45rem) {
+  .request-composer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .request-list a {
   overflow-wrap: anywhere;
 }

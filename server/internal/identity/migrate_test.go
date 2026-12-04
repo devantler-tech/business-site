@@ -103,9 +103,17 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
+func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, pool, `ALTER TABLE portal_requests DROP COLUMN request_hosting,
+ DROP COLUMN request_pace, DROP COLUMN request_addons;
+ DELETE FROM portal_schema_version WHERE version=68`)
+}
+
 // rewindProposalDeliveryFixture reconstructs the disposable v63 schema.
 func rewindProposalDeliveryFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	rewindRequestPreferencesFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_proposals DROP CONSTRAINT portal_proposals_monthly_terms_check,
  ADD CONSTRAINT portal_proposals_monthly_terms_check CHECK(char_length(monthly_terms) BETWEEN 1 AND 600),
  DROP COLUMN delivery_days,DROP COLUMN update_kind,DROP COLUMN update_scope,DROP COLUMN update_days;
@@ -681,6 +689,7 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	runtime := fixtureDB(t)
 	owner := migrationDB(t)
 	ctx := t.Context()
+	rewindRequestPreferencesFixture(t, owner)
 	restoreFixtureFunction(t, owner, paceFundingSchema, "public.portal_pace_funding")
 	fixtureExec(t, owner, `DELETE FROM portal_schema_version WHERE version=67`)
 	if err := CheckSchemaCurrent(ctx, runtime); err == nil {
@@ -701,5 +710,25 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	var oid, grant string
 	if err := owner.QueryRow(ctx, function, paceFundingFunction).Scan(&oid, &grant); err != nil || oid != oldOID || grant != oldGrant {
 		t.Fatalf("replacing the funding function changed its identity or grants: %v", err)
+	}
+}
+
+func TestRequestPreferencesMigrationPreservesExistingRequests(t *testing.T) {
+	b, form := clientRequestForm(t)
+	status, _, headers := b.request("POST", "/portal/requests", form, b.site.URL)
+	if status != 303 {
+		t.Fatalf("seed request before schema replay: %d", status)
+	}
+	owner := migrationDB(t)
+	rewindRequestPreferencesFixture(t, owner)
+	if err := CheckSchemaCurrent(t.Context(), b.pool); err == nil {
+		t.Fatal("the current runtime admitted a store without request preferences")
+	}
+	if err := Migrate(t.Context(), owner); err != nil {
+		t.Fatal(err)
+	}
+	status, _, rerun := b.request("POST", "/portal/requests", form, b.site.URL)
+	if status != 303 || rerun.Get("Location") != headers.Get("Location") {
+		t.Fatalf("existing request lost after migration: %d", status)
 	}
 }
