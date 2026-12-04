@@ -1195,7 +1195,7 @@
       "words": ["leveringsfrist"]
     },
     {
-      "filename": "server/internal/identity/{proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/portal.html,web/triage.html}",
+      "filename": "server/internal/identity/{operator_offer_agent_test.go,proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/portal.html,web/triage.html}",
       "words": ["kalenderdag", "kalenderdage"]
     },
     {

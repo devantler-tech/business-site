@@ -264,6 +264,8 @@ func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor 
 	page.LanguageURL = b.visible(triageURL(cursor, other))
 	if id != "" {
 		page.LanguageURL = b.visible("/portal/operator/requests/" + id + "?lang=" + other)
+		page.Title = rows[0].Title
+		page.Intro = ""
 	}
 	return page
 }
@@ -317,6 +319,10 @@ type triagePageData struct {
 	HostingPeriodID      string
 	HostingPeriods       []hostingPeriod
 	MoreHosting          bool
+}
+
+func (p triagePageData) CanEditOffer() bool {
+	return p.Detail && p.ProposalsEnabled && !p.Cancelled() && p.ExpectedVersion < 50
 }
 
 // Cancelled reports that the customer cancelled the request this page is about.
