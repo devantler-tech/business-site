@@ -150,7 +150,7 @@
   <div class="operator-audit-query">
     <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
     <input id="audit-query" name="q" type="search" value="{{.Search.Query}}" maxlength="120" aria-describedby="audit-query-help">
-    <small id="audit-query-help">{{if eq .Lang "da"}}Søg efter en handling, et mål eller en aktør.{{else}}Search by action, target or actor ID.{{end}}</small>
+    <small id="audit-query-help">{{if eq .Lang "da"}}Søg efter handling eller arbejdsområde.{{else}}Search by action or workspace name.{{end}}</small>
   </div>
   <div>
     <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktørtype{{else}}Actor type{{end}}</label>
@@ -181,13 +181,13 @@
 </form>
 <section class="operator-panel" aria-labelledby="audit-events">
   <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
-  {{if .Audit}}
+  {{if .Events}}
   <ol class="operator-events">
-    {{range .Audit}}
+    {{range .Events}}
     <li>
       <div><strong>{{.Action}}</strong><span class="operator-status">{{if eq $.Lang "da"}}{{if eq .Outcome "allowed"}}Tilladt{{else if eq .Outcome "refused"}}Afvist{{else}}Fejl{{end}}{{else}}{{if eq .Outcome "allowed"}}Allowed{{else if eq .Outcome "refused"}}Refused{{else}}Failed{{end}}{{end}}</span></div>
       <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</time>
-      <p>{{if eq .Subject $.Viewer}}{{if eq $.Lang "da"}}Dig{{else}}You{{end}}{{else}}{{if eq .Kind "agent"}}Agent{{else if eq .Kind "operator"}}{{if eq $.Lang "da"}}Operatør{{else}}Operator{{end}}{{else}}{{if eq $.Lang "da"}}Anden aktør{{else}}Other actor{{end}}{{end}} <code>{{.Subject}}</code>{{end}}{{if .Target}} <span class="operator-audit-target">{{if eq $.Lang "da"}}Mål{{else}}Target{{end}} <strong>{{.Target}}</strong></span>{{end}}</p>
+      <p>{{.Actor}}{{if .Target}} <span class="operator-audit-target">· <strong>{{.Target}}</strong></span>{{end}}</p>
     </li>
     {{end}}
   </ol>
