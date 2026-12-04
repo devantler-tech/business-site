@@ -379,7 +379,11 @@ button:hover,
   padding: clamp(1.25rem, 3vw, 2rem);
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: var(--panel);
+  background: var(--operator-surface);
+}
+
+.offer-editor h3 {
+  margin: 0;
 }
 
 .offer-section {
@@ -673,6 +677,10 @@ a.operator-secondary:hover {
 .operator-content {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.operator-content:only-child {
+  grid-column: 1 / -1;
 }
 
 .operator-heading {
