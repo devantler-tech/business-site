@@ -19,6 +19,26 @@ func TestAbsentConfigurationIsPublicOnlyWithoutConnections(t *testing.T) {
 	shutdown()
 }
 
+func TestCalendarProjectionRequiresProductionPortal(t *testing.T) {
+	values := map[string]string{"PORTAL_STALWART_BOOKING_PROJECTION_FILE": "/private/calendar"}
+	get := func(key string) string { return values[key] }
+	if _, err := ReadConfig(get); !errors.Is(err, ErrConfig) {
+		t.Fatal("calendar input was accepted without a portal")
+	}
+	values = withPortal(values)
+	if _, err := ReadConfig(get); !errors.Is(err, ErrConfig) {
+		t.Fatal("calendar input was accepted for a staging lease")
+	}
+	values["PORTAL_IDENTITY_PROFILE"] = "production"
+	if _, err := ReadConfig(get); err != nil {
+		t.Fatal("production could not select the confined calendar projection", err)
+	}
+	values["PORTAL_STALWART_BOOKING_PROJECTION_FILE"] = "calendar"
+	if _, err := ReadConfig(get); !errors.Is(err, ErrConfig) {
+		t.Fatal("a relative calendar projection was accepted")
+	}
+}
+
 // TestPartialOrInvalidConfigurationFailsGenerically rejects unsafe or incomplete private wiring.
 func TestPartialOrInvalidConfigurationFailsGenerically(t *testing.T) {
 	valid := map[string]string{

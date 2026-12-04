@@ -49,28 +49,38 @@ func (c *Client) Busy(ctx context.Context, coverage booking.Interval) (booking.B
 	if observed.IsZero() || ctx.Err() != nil {
 		return booking.BusySnapshot{}, booking.ErrUnavailable
 	}
-	data, err := xml.Marshal(freeBusyQuery{Range: reportRange{Start: coverage.Start.UTC().Format(calendarUTCLayout), End: coverage.End.UTC().Format(calendarUTCLayout)}})
-	if err != nil {
-		return booking.BusySnapshot{}, booking.ErrUnavailable
-	}
 	client, cleanup, err := c.sourceClient(ctx)
 	if err != nil {
 		return booking.BusySnapshot{}, booking.ErrUnavailable
 	}
 	defer cleanup()
+	var busy []booking.Interval
+	if c.stalwart != nil {
+		busy, err = c.stalwartBusy(ctx, client, coverage, observed)
+	} else {
+		busy, err = c.reportCalendars(ctx, client, coverage)
+	}
+	current := c.now().UTC()
+	if err != nil || ctx.Err() != nil || current.Before(observed) || current.Sub(observed) > booking.MaxSnapshotAge {
+		return booking.BusySnapshot{}, booking.ErrUnavailable
+	}
+	return booking.BusySnapshot{ObservedAt: observed, Coverage: coverage, Complete: true, Busy: busy}, nil
+}
+
+func (c *Client) reportCalendars(ctx context.Context, client *http.Client, coverage booking.Interval) ([]booking.Interval, error) {
+	data, err := xml.Marshal(freeBusyQuery{Range: reportRange{Start: coverage.Start.UTC().Format(calendarUTCLayout), End: coverage.End.UTC().Format(calendarUTCLayout)}})
+	if err != nil {
+		return nil, booking.ErrUnavailable
+	}
 	busy := make([]booking.Interval, 0)
 	for _, collection := range c.calendars {
 		periods, err := c.report(ctx, client, collection, data, coverage)
 		if err != nil || len(periods) > maxBusyPeriods-len(busy) {
-			return booking.BusySnapshot{}, booking.ErrUnavailable
+			return nil, booking.ErrUnavailable
 		}
 		busy = append(busy, periods...)
 	}
-	current := c.now().UTC()
-	if ctx.Err() != nil || current.Before(observed) || current.Sub(observed) > booking.MaxSnapshotAge {
-		return booking.BusySnapshot{}, booking.ErrUnavailable
-	}
-	return booking.BusySnapshot{ObservedAt: observed, Coverage: coverage, Complete: true, Busy: busy}, nil
+	return busy, nil
 }
 
 func (c *Client) validSources() bool {
