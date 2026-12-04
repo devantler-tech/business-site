@@ -137,7 +137,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
 	}
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
-	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
+	billingEnabled := acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())

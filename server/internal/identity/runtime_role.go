@@ -113,7 +113,13 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
 func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
 	var allowed bool
 	err := pool.QueryRow(ctx, `SELECT
- has_table_privilege(current_user,'portal_workspace_settings','SELECT')
+ has_table_privilege(current_user,'portal_internal_funding_workspaces','SELECT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER'))
+    AND (has_any_column_privilege(r.oid,'portal_internal_funding_workspaces','INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+         OR has_table_privilege(r.oid,'portal_internal_funding_workspaces','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
+ AND has_table_privilege(current_user,'portal_workspace_settings','SELECT')
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')

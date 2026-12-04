@@ -105,7 +105,12 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, pool, `ALTER TABLE portal_proposals DROP COLUMN catalogue_price_key,
+	fixtureExec(t, pool, `ALTER TABLE portal_orders DROP COLUMN internal_funding_workspace,
+ DROP CONSTRAINT portal_orders_collection_check,
+ ADD CONSTRAINT portal_orders_collection_check CHECK (collection IN ('invoice','card'));
+ DROP TABLE portal_internal_funding_workspaces;
+ DELETE FROM portal_schema_version WHERE version=72;
+ ALTER TABLE portal_proposals DROP COLUMN catalogue_price_key,
  DROP COLUMN catalogue_one_time_minor,DROP COLUMN catalogue_monthly_minor;
  DELETE FROM portal_schema_version WHERE version=71;
  DROP TRIGGER portal_offered_request_revision ON portal_proposal_visibility;

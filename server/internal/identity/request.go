@@ -247,7 +247,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	billing := acceptance && b.foundation.orderReady(r.Context())
 	invoiceOption := billing && b.foundation.invoiceBillingReady(r.Context())
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
-	intakeOpen := billing && b.foundation.orderIntakeReady(r.Context())
+	internalOpen := acceptance && b.foundation.internalOrderingReady(r.Context())
+	billing = billing || internalOpen
 	requireDeliveryWindow := acceptance && b.foundation.deliveryWindowRequired(r.Context())
 	var updatesEnabled bool
 	var updatesErr error
@@ -282,6 +283,26 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	if receipt.ProjectOrder != "" {
 		sharing, acceptance, billing, hosting, included = false, false, false, false, false
 	}
+	p := b.principal(ctx)
+	var internalOption bool
+	if billing {
+		client, clientErr := b.foundation.requestClient(ctx, p)
+		if clientErr != nil {
+			b.triageError(w, r, clientErr)
+			return
+		}
+		internal, fundingErr := internalFundingAllowed(ctx, b.foundation.pool, client)
+		if fundingErr != nil {
+			b.triageError(w, r, fundingErr)
+			return
+		}
+		if internal {
+			internalOption = internalOpen
+			invoiceOption, cardOption = false, false
+		}
+		billing = invoiceOption || cardOption || internalOption
+	}
+	intakeOpen := billing && b.foundation.orderIntakeReady(ctx)
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
 	if sharing {
@@ -313,7 +334,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				return
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
-			page.InvoiceOption, page.CardOption = invoiceOption, cardOption
+			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
 			if page.Order != nil && page.Order.Collection == "card" && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
@@ -330,7 +351,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					page.OrderAcceptance, page.OrderProposal = a.ID, &a.Proposal
 				}
 			}
-			if intakeOpen {
+			if intakeOpen && !internalOption {
 				if page.Launch, err = b.foundation.readLaunchOffer(r.Context(), b.principal(r.Context()), page.Order, page.OrderProposal, page.SharedProposal); err != nil {
 					b.triageError(w, r, err)
 					return
@@ -356,7 +377,6 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	page.Cancellable = cancellable && receipt.Closed == nil && !receipt.Ordered
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
-	p := b.principal(ctx)
 	client, err := b.foundation.requestClient(ctx, p)
 	if err == nil && len(rows) > 0 && (id == "" || sharing && page.SharedProposal == nil) {
 		page.RecordedStages, err = b.foundation.readRequestStages(ctx, client, rows)
@@ -454,6 +474,7 @@ type requestPageData struct {
 	DeliveryMissing   bool
 	UpdateTermsHold   bool
 	BillingEnabled    bool
+	InternalOption    bool
 	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool

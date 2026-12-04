@@ -556,3 +556,10 @@ operator's actual prices. Existing offers and manually priced drafts have
 empty baseline fields. The runtime keeps its existing SELECT and INSERT access
 to the append-only proposal ledger. Migrate the live and practice stores before
 serving the price review form.
+
+v72 binds the internal funding approval to the existing company workspace.
+The migration creates no approval. Only the migration owner can add one,
+and purging the workspace removes it. Recreating the workspace does not
+restore the approval. Internal orders keep the agreed list prices and must
+reference this approval. Apply this migration to the live and practice stores
+before running the new checkout.
