@@ -578,3 +578,8 @@ reference this approval. An active internal Pace add-on funds feature work on
 internal projects in the approved workspace until the agreed end date. Apply
 this migration to the live and practice stores before enabling internal checkout
 or work approval.
+
+v76 adds a read-only aggregate of Pace time by the payment period recorded
+on each lease. The report uses only eligible settled payments and includes
+the work they financed during the following month. The existing calendar
+month total stays available. The runtime cannot read or change lease rows.
