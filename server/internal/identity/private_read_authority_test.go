@@ -95,10 +95,10 @@ func requestAfterReadRevocation(t *testing.T, b *browserFixture, query, path, su
 }
 
 // installReadProvider retains the actual flag SDK around a selected checkpoint.
-func installReadProvider(t *testing.T, b *browserFixture, key string, blockAt int32) *finalRequestProvider {
+func installReadProvider(t *testing.T, b *browserFixture, key string, blockAt int32, additionalFlags ...string) *finalRequestProvider {
 	t.Helper()
 	flags := map[string]memprovider.InMemoryFlag{}
-	for _, name := range []string{"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-contact-verification"} {
+	for _, name := range append([]string{"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-contact-verification"}, additionalFlags...) {
 		flags[name] = memprovider.InMemoryFlag{Key: name, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
 	}
 	p := &finalRequestProvider{FeatureProvider: memprovider.NewInMemoryProvider(flags), key: key, blockAt: blockAt, blocked: make(chan struct{}), release: make(chan struct{})}

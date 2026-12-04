@@ -2,6 +2,7 @@ package identity
 
 import (
 	"html"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -127,19 +128,28 @@ func TestPrivateCardClientWithdraws(t *testing.T) {
 // TestOrderWithdrawalEndsAfterFourteenDays offers and admits no withdrawal
 // once the period has passed.
 func TestOrderWithdrawalEndsAfterFourteenDays(t *testing.T) {
-	b, _, _ := danishOrderFixture(t)
-	f := withdrawalForm(t, b, "en")
-	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET placed_at=placed_at-interval '30 days'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); strings.Contains(body, "Withdraw from contract") {
-		t.Fatal("an expired withdrawal is still offered")
-	}
-	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 409 {
-		t.Fatalf("an expired withdrawal was admitted: %d", status)
-	}
-	if withdrawn, _, _ := withdrawal(t, b); withdrawn {
-		t.Fatal("an expired withdrawal was recorded")
+	for _, trial := range []struct {
+		name   string
+		paused bool
+	}{{"open intake", false}, {"paused intake", true}} {
+		t.Run(trial.name, func(t *testing.T) {
+			b, _, _ := danishOrderFixture(t)
+			f := withdrawalForm(t, b, "en")
+			orderIntakeFixture(t, b, trial.paused)
+			if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET placed_at=placed_at-interval '30 days'`); err != nil {
+				t.Fatal(err)
+			}
+			status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
+			if status != http.StatusOK || strings.Contains(body, "Withdraw from contract") {
+				t.Fatalf("unexpected receipt for an expired withdrawal: %d", status)
+			}
+			if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != http.StatusConflict {
+				t.Fatalf("an expired withdrawal was admitted: %d", status)
+			}
+			if withdrawn, _, _ := withdrawal(t, b); withdrawn {
+				t.Fatal("an expired withdrawal was recorded")
+			}
+		})
 	}
 }
 
@@ -225,7 +235,7 @@ func TestPrivateCardWithdrawalOverridesALaterEnd(t *testing.T) {
 // subscription already ends no later than the withdrawal would end it.
 func TestPrivateCardWithdrawalKeepsAnEarlierEnd(t *testing.T) {
 	b, fake := subscribedCardOrder(t)
-	if status, _, _ := b.request("POST", clientEndPath, clientEndForm(t, b, "en"), b.site.URL); status != 303 {
+	if status, _, _ := b.request("POST", clientEndPath, clientEndForm(t, b, "en", time.Now().UTC().Format("2006-01")), b.site.URL); status != 303 {
 		t.Fatalf("client end refused: %d", status)
 	}
 	withdraw(t, b)

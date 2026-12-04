@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -52,7 +53,15 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatal(err)
 	}
 	confirmationFixture(t, b)
-	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing"), []any{true, true, true, true, true, true, true})
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, true); err != nil {
+		t.Fatal(err)
+	}
+	enableRequiredDeliveryWindows(t, b)
+	release, err := webapp.ParseReleaseVersion("3.52.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.svc.LinkReleaseVersion(release)
 	checkStore := func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }
 	if err := b.svc.LinkClientPreview(b.pool, checkStore); err == nil {
 		t.Fatal("preview accepted the production session store")
@@ -75,7 +84,6 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	if status, page, _ := b.request(http.MethodPost, "/preview", url.Values{"csrf_token": {b.csrf("/")}}, b.site.URL); status != http.StatusForbidden || !strings.Contains(page, "Sign-in could not be completed") {
 		t.Fatalf("ordinary customer could enter preview, or was told about it: %d", status)
 	}
-	var err error
 	b.client.Jar, err = cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -100,11 +108,22 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatalf("fixture did not seed a fictional website quote: %v", err)
 	}
 	path := "/requests/" + id
-	reviewForm := url.Values{"csrf_token": {b.csrf("/contact")}, "lang": {"en"}}
-	status, review, _ := b.request(http.MethodPost, path+"/proposal-review", reviewForm, b.site.URL)
-	quote, _ := generatedProposal("website", "Demo website", "en")
-	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); status != http.StatusOK || !strings.Contains(review, price) {
-		t.Fatalf("fictional proposal lacks the price that a customer sees: %d", status)
+	for _, lang := range []string{"en", "da"} {
+		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, `id="before-order"`) {
+			t.Fatalf("%s preview omitted the order steps before proposal acceptance", lang)
+		}
+		const releaseLink = `<a class="release-version" href="https://github.com/devantler-tech/business-site/releases/tag/v3.52.0" rel="noreferrer">v3.52.0</a>`
+		if !strings.Contains(body, releaseLink) {
+			t.Fatalf("%s preview omitted the deployed version link", lang)
+		}
+	}
+	checkCheckoutServiceArea(t, b, path, path+`/proposal-review"`)
+	review := checkCheckoutReviewServiceArea(t, b, path, true)
+	quote, _ := generatedProposal("website", "Demo website", "en", true)
+	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); !strings.Contains(review, price) ||
+		!strings.Contains(review, quote.MonthlyTerms) || !strings.Contains(review, "21 calendar days") {
+		t.Fatal("fictional proposal does not show the admitted hosting offer, price and delivery window")
 	}
 	confirm := workNativeForm(t, review, "proposal-acceptance")
 	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", confirm, b.site.URL); status != http.StatusSeeOther {
@@ -118,32 +137,42 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	}
 	purchase := workNativeForm(t, mustPage(t, b, path+"?lang=en"), "orders")
 	checkCustomerViewRelease(t, b, demo, path+"/orders", purchase)
+	checkCheckoutServiceArea(t, b, path, `id="order-boundary"`)
 	if first, second := concurrentPortalPosts(b, path+"/orders", purchase, purchase); first != http.StatusSeeOther || second != http.StatusSeeOther {
 		t.Fatalf("fictional order and retry returned %d and %d", first, second)
 	}
-	var orders, outside, copiedAuthority int
+	var orders, outside, copiedAuthority, quoteAuthors int
 	if err := demo.QueryRow(ctx, `SELECT
  (SELECT count(*) FROM portal_orders),
  (SELECT count(*) FROM portal_invoices) + (SELECT count(*) FROM portal_order_charges) + (SELECT count(*) FROM portal_mail_deliveries) +
  (SELECT count(*) FROM portal_card_checkouts) + (SELECT count(*) FROM portal_work_approvals),
- (SELECT count(*) FROM portal_sessions) + (SELECT count(*) FROM portal_memberships WHERE role='operator')`).Scan(&orders, &outside, &copiedAuthority); err != nil || orders != 1 || outside != 0 || copiedAuthority != 0 {
+ (SELECT count(*) FROM portal_sessions) + (SELECT count(*) FROM portal_memberships WHERE role='operator'
+   AND (issuer,subject,client_id) IS DISTINCT FROM ($1,$2,$3)),
+ (SELECT count(*) FROM portal_memberships WHERE role='operator' AND NOT revoked AND (issuer,subject,client_id)=($1,$2,$3))`,
+		previewQuoteIssuer, previewQuoteSubject, previewQuoteWorkspace).Scan(&orders, &outside, &copiedAuthority, &quoteAuthors); err != nil || orders != 1 || outside != 0 || copiedAuthority != 0 || quoteAuthors != 1 {
 		t.Fatalf("fictional store has %d orders, %d rows of work outside and %d copied authority rows: %v", orders, outside, copiedAuthority, err)
 	}
 	// Mail for the order stays in the fictional outbox: the view can't send any.
+	if status, agreement, _ := b.request(http.MethodGet, path+"/agreement", nil, ""); status != http.StatusOK ||
+		!strings.Contains(agreement, fixtureTermsEN) || !strings.Contains(agreement, fixtureTermsDA) {
+		t.Fatalf("the practice order did not retain both documents: %d", status)
+	}
 	if err := b.svc.clientPreview.SendQueuedMail(ctx); err == nil {
 		t.Fatal("the customer view sent mail")
 	}
 	// The next quote takes the place of the one that was ordered.
-	if err := pgx.BeginFunc(ctx, demo, func(tx pgx.Tx) error { return seedPreviewFixtures(ctx, tx, previewWorkspace) }); err != nil {
+	if err := pgx.BeginFunc(ctx, demo, func(tx pgx.Tx) error { return seedPreviewFixtures(ctx, tx, previewWorkspace, true, true) }); err != nil {
 		t.Fatal(err)
 	}
 	var quotes int
 	if err := demo.QueryRow(ctx, `SELECT count(*) FROM portal_requests WHERE product='website' AND client_id=$1`, previewWorkspace).Scan(&quotes); err != nil || quotes != 2 {
 		t.Fatalf("an ordered quote left %d to try: %v", quotes, err)
 	}
+	checkPreviewPaceRequest(t, b, demo, id)
 	var previewRows int
 	if err := b.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM portal_requests WHERE client_id=$1) +
- (SELECT count(*) FROM portal_memberships WHERE client_id=$1) + (SELECT count(*) FROM portal_orders) + (SELECT count(*) FROM portal_mail_outbox)`, previewWorkspace).Scan(&previewRows); err != nil || previewRows != 0 {
+ (SELECT count(*) FROM portal_memberships WHERE client_id=$1 OR issuer=$2) +
+ (SELECT count(*) FROM portal_orders) + (SELECT count(*) FROM portal_mail_outbox)`, previewWorkspace, previewQuoteIssuer).Scan(&previewRows); err != nil || previewRows != 0 {
 		t.Fatalf("ordinary store acquired fictional customer rows: %d, %v", previewRows, err)
 	}
 	degraded := New(b.pool, b.svc.broker, b.svc.flags)

@@ -4,12 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
+	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -50,7 +56,7 @@ func mailFixture(t *testing.T, b *browserFixture) *fakeMailer {
 
 func confirmationFixture(t *testing.T, b *browserFixture) {
 	t.Helper()
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	mailFixture(t, b)
@@ -146,6 +152,50 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	}
 }
 
+func TestOrderConfirmationWithdrawalLinkStartsSignIn(t *testing.T) {
+	for _, trial := range []struct {
+		lang, requests string
+	}{{"en", "Your project requests"}, {"da", "Dine projektforespørgsler"}} {
+		t.Run(trial.lang, func(t *testing.T) {
+			b := billingFixture(t)
+			path := "/portal/requests/" + proposalRequestID
+			if status, _, _ := b.request(http.MethodPost, path+"/orders", orderForm(t, b, trial.lang), b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("order refused: %d", status)
+			}
+			messages := deliverFixtureMail(t, b, &fakeMailer{})
+			if len(messages) != 1 {
+				t.Fatalf("got %d confirmations, want one", len(messages))
+			}
+			link := regexp.MustCompile(regexp.QuoteMeta(b.site.URL) + `/portal[^\s)]*`).FindString(messages[0].Body)
+			entry, err := url.Parse(link)
+			if err != nil || link == "" {
+				t.Fatal("confirmation is missing its portal link")
+			}
+
+			b.signOut()
+			status, _, headers := b.request(http.MethodGet, entry.RequestURI(), nil, "")
+			if status != http.StatusSeeOther || !strings.HasPrefix(headers.Get("Location"), b.broker.URL+"/") {
+				t.Fatalf("the link did not start shared sign-in when signed out: %d", status)
+			}
+			callback := b.authorize(headers.Get("Location"))
+			status, _, headers = b.request(http.MethodGet, callback, nil, "")
+			if status != http.StatusSeeOther || headers.Get("Location") != "/portal/?lang="+trial.lang {
+				t.Fatalf("sign-in did not open the buyer's workspace in %s: %d", trial.lang, status)
+			}
+			status, workspace, _ := b.request(http.MethodGet, headers.Get("Location"), nil, "")
+			if status != http.StatusOK || !strings.Contains(workspace, "private-client-key") ||
+				!strings.Contains(workspace, trial.requests) || !strings.Contains(messages[0].Body, trial.requests) {
+				t.Fatalf("the confirmation did not name the buyer's actual Requests navigation: %d", status)
+			}
+			status, requests, _ := b.request(http.MethodGet, "/portal/requests?lang="+trial.lang, nil, "")
+			if status != http.StatusOK || !strings.Contains(requests, path) {
+				t.Fatalf("the buyer's request was unavailable after sign-in: %d", status)
+			}
+			_ = withdrawalForm(t, b, trial.lang)
+		})
+	}
+}
+
 // An order must not bind when there is nowhere to send its durable confirmation.
 func TestOrderWithoutContactDoesNotBind(t *testing.T) {
 	b := billingFixture(t)
@@ -187,7 +237,7 @@ func TestOrderConfirmationRetainsOriginalAgreementOnRetry(t *testing.T) {
 			t.Error("confirmation omitted its frozen agreement or acceptance identity")
 		}
 	}
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReplacement terms", fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReplacement terms", fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := migrationDB(t).Exec(t.Context(), `DELETE FROM portal_contacts`); err != nil {
@@ -202,6 +252,61 @@ func TestOrderConfirmationRetainsOriginalAgreementOnRetry(t *testing.T) {
 	sent := deliverFixtureMail(t, b, m)
 	if len(sent) != 1 || sent[0].Body != original || sent[0].To != "client@example.invalid" {
 		t.Fatal("retry replaced, duplicated or redirected the original confirmation")
+	}
+}
+
+func TestOrderConfirmationRetainsThePublishedCompanyPhone(t *testing.T) {
+	const company = `<address data-company-address data-pagefind-ignore><span>__BUSINESS_ADDRESS_LINE_1__</span><span>__BUSINESS_ADDRESS_LINE_2__</span></address>`
+	const phone = `<a data-company-phone href="tel:+4500000000">+45 00 00 00 00</a>`
+	source := fstest.MapFS{
+		"index.html":            {Data: []byte("home")},
+		"da/index.html":         {Data: []byte("dansk")},
+		"company/index.html":    {Data: []byte(company + phone)},
+		"da/company/index.html": {Data: []byte(company + phone)},
+		"terms/index.html":      {Data: []byte(`<main data-legal-page="terms"><p>To: [postal address on the company information page]</p></main>`)},
+		"da/terms/index.html":   {Data: []byte(`<main data-legal-page="terms"><p>Til: [postadressen under virksomhedsoplysninger]</p></main>`)},
+	}
+	artifact, err := webapp.Load(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := artifact.WithCompanyDisclosure("Example Road 1\n1234 Exampletown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	terms, err := served.OrderTerms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ lang, line string }{
+		{"en", "Phone: +45 00 00 00 00"},
+		{"da", "Telefon: +45 00 00 00 00"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			b := billingFixture(t)
+			m := mailFixture(t, b)
+			if err := b.svc.LinkOrderTerms(terms.Text[0], terms.Text[1], terms.PaceOffer); err != nil {
+				t.Fatal(err)
+			}
+			form, checkout := orderFormFields(t, b, tc.lang)
+			if !strings.Contains(html.UnescapeString(checkout), tc.line) {
+				t.Error("the agreement shown before ordering omits the published company phone")
+			}
+			form.Set("collection", "invoice")
+			path := "/portal/requests/" + proposalRequestID + "/orders"
+			if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("placing the order returned %d", status)
+			}
+			if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, false); err != nil {
+				t.Fatal(err)
+			}
+			if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("retrying the order returned %d", status)
+			}
+			if sent := deliverFixtureMail(t, b, m); len(sent) != 1 || !strings.Contains(sent[0].Body, tc.line) {
+				t.Error("retry did not retain the original company phone in the confirmation")
+			}
+		})
 	}
 }
 
@@ -238,7 +343,7 @@ func TestNewOrderRequiresTheTermsShownToTheClient(t *testing.T) {
 		}
 	}
 	f.Set("terms_hash", originalHash)
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReviewed replacement terms", fixtureTermsDA); err != nil {
+	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReviewed replacement terms", fixtureTermsDA, false); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, _ := b.request("POST", path, f, b.site.URL); status != 409 {

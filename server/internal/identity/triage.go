@@ -85,7 +85,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if id != "" {
 		limit = 1
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,CASE WHEN $3='' THEN '' ELSE q.brief END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)) FROM portal_requests q LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,q.product,q.title,CASE WHEN $3='' THEN '' ELSE q.brief END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -131,6 +131,11 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	// Complete them before private reads retain their own current-access checks.
 	proposalsEnabled := id != "" && b.foundation.proposalsReady(r.Context())
 	sharingEnabled := proposalsEnabled && b.foundation.sharingReady(r.Context())
+	deliveryWindowRequired := sharingEnabled && b.foundation.deliveryWindowRequired(r.Context())
+	updatesEnabled := false
+	if proposalsEnabled {
+		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
+	}
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
@@ -146,6 +151,17 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		return
 	}
 	page := b.triagePage(r, rows, id, q.Get("cursor"))
+	if id != "" && rows[0].ProjectOrder != "" {
+		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
+		workEnabled, includedEnabled, hostingEnabled = false, false, false
+		if rows[0].Closed == nil {
+			page.PacePayment, err = b.paceTriagePayment(r, rows[0])
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
+	}
 	page.WorkReviewEnabled = workEnabled
 	page.IncludedTasksEnabled = includedEnabled
 	if proposalsEnabled {
@@ -155,10 +171,22 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			return
 		}
 		b.proposalPresentation(r, &page, proposals)
+		page.DeliveryRequired = deliveryWindowRequired
+		page.UpdateTermsEnabled = updatesEnabled
+		if version, ok := proposalNumber(q.Get("reissue"), 50); ok && (deliveryWindowRequired || updatesEnabled) {
+			for i := range proposals {
+				draft := &proposals[i]
+				if draft.Version == version && ((deliveryWindowRequired && draft.MissingDeliveryWindow()) ||
+					(updatesEnabled && draft.MissingUpdateTerms())) {
+					page.Reissue = &proposals[i]
+					break
+				}
+			}
+		}
 		if len(rows) == 1 {
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
-			page.Generated, page.GeneratedOK = generatedProposal(rows[0].Product, rows[0].Title, page.Lang)
+			page.Generated, page.GeneratedOK = generatedProposal(rows[0].Product, rows[0].Title, page.Lang, b.foundation.usesPaceOffer())
 		}
 		if sharingEnabled {
 			page.Visibility, err = b.foundation.readVisibility(r.Context(), p, id)
@@ -241,6 +269,7 @@ func triageURL(cursor, lang string) string {
 
 type triagePageData struct {
 	pageData
+	PacePayment          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
 	Requests             []projectRequest
@@ -248,6 +277,9 @@ type triagePageData struct {
 	Next, LanguageURL    string
 	ProposalsEnabled     bool
 	Proposals            []projectProposal
+	Reissue              *projectProposal
+	DeliveryRequired     bool
+	UpdateTermsEnabled   bool
 	Generated            projectProposal
 	GeneratedOK          bool
 	ExpectedVersion      int

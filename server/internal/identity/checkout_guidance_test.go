@@ -1,0 +1,246 @@
+package identity
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"golang.org/x/net/html"
+)
+
+func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
+	localized := []struct {
+		lang, invoice, card, mobile, monthly, languages, confirmation string
+	}{
+		{"en", "Invoice (bank transfer or EAN)", "Card through Stripe", "Card or MobilePay through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation"},
+		{"da", "Faktura (bankoverførsel eller EAN)", "Kort via Stripe", "Kort eller MobilePay via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse"},
+	}
+	states := []struct {
+		name                         string
+		invoice, card, monthly, show bool
+		change                       func(*requestPageData)
+	}{
+		{name: "invoice only", invoice: true, show: true},
+		{name: "card only", card: true, show: true},
+		{name: "both with hosting", invoice: true, card: true, monthly: true, show: true},
+		{name: "monthly card only", card: true, monthly: true, show: true, change: func(p *requestPageData) { p.SharedProposal.OneTimeMinor = 0 }},
+		{name: "practice card with hosting", card: true, monthly: true, show: true, change: func(p *requestPageData) { p.ClientPreview = true }},
+		{name: "no collection method"},
+		{name: "billing disabled", invoice: true, change: func(p *requestPageData) { p.BillingEnabled = false }},
+		{name: "agreement unavailable", invoice: true, change: func(p *requestPageData) { p.OrderTerms = nil }},
+		{name: "order already placed", invoice: true, change: func(p *requestPageData) { p.Request.Ordered = true }},
+		{name: "no price offered", invoice: true, change: func(p *requestPageData) { p.SharedProposal.OneTimeMinor = 0 }},
+	}
+	for _, l := range localized {
+		for _, state := range states {
+			t.Run(l.lang+"/"+state.name, func(t *testing.T) {
+				page := serviceQuoteClientPage(l.lang)
+				proposal := projectProposal{OneTimeMinor: 600000}
+				if state.monthly {
+					proposal.MonthlyMinor = 30000
+				}
+				page.View, page.SharedProposal = "receipt", &proposal
+				page.AcceptanceEnabled, page.CanAccept, page.BillingEnabled = true, true, true
+				page.OrderTerms, page.InvoiceOption, page.CardOption = &orderTermsCopy{Primary: "Fictional agreement"}, state.invoice, state.card
+				if state.change != nil {
+					state.change(&page)
+				}
+				doc, body := serviceQuoteRender(t, "requests.html", page)
+				var guidance *html.Node
+				for _, section := range serviceQuoteElements(doc, "section") {
+					if serviceQuoteAttr(section, "aria-labelledby") == "before-order" {
+						guidance = section
+					}
+				}
+				if (guidance != nil) != state.show {
+					t.Fatal("payment information does not match the proposal's ordering state")
+				}
+				if !state.show {
+					return
+				}
+				oneTime := proposal.OneTimeMinor > 0
+				text := serviceQuoteText(guidance)
+				for _, want := range []struct {
+					text string
+					show bool
+				}{{l.invoice, state.invoice}, {l.card, state.card && !oneTime}, {l.mobile, state.card && oneTime},
+					{l.monthly, state.card && oneTime && state.monthly}, {l.languages, true}, {l.confirmation, true}} {
+					if strings.Contains(text, want.text) != want.show {
+						t.Errorf("unexpected availability of %q", want.text)
+					}
+				}
+				review := strings.Index(body, `/proposal-review"`)
+				if review < 0 || strings.Index(body, `id="before-order"`) > review {
+					t.Fatal("the customer sees the order steps after the proposal review action")
+				}
+			})
+		}
+	}
+}
+
+func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.T) {
+	for _, wording := range []struct{ lang, lead, last, invoice, card, addon, order string }{
+		{"en", "Monthly billing continues until you end it.", "Billing ends after the month in which you end it.", "midnight Copenhagen time", "midnight UTC", "individual monthly add-on", "Order with obligation to pay"},
+		{"da", "Månedlig betaling fortsætter, indtil du opsiger den.", "Betalingen stopper efter den måned, hvor du opsiger.", "midnat dansk tid", "midnat UTC", "enkelt månedligt tilvalg", "Bestil med betalingspligt"},
+	} {
+		for _, tc := range []struct {
+			name, collection, addon string
+			monthly                 int64
+		}{
+			{"invoice with monthly add-on", "invoice", "statistics", 9900},
+			{"card with hosting", "card", "", 30000},
+			{"card one-time", "card", "", 0},
+		} {
+			t.Run(wording.lang+"/"+tc.name, func(t *testing.T) {
+				var b *browserFixture
+				if tc.collection == "invoice" {
+					b = billingFixture(t)
+				} else {
+					b, _ = cardOrderFixture(t, 600000, tc.monthly)
+				}
+				path := "/portal/requests/" + proposalRequestID
+				form, page := orderFormFields(t, b, wording.lang)
+				form.Set("collection", tc.collection)
+				if tc.addon != "" {
+					query := url.Values{"lang": {wording.lang}, "addon": {tc.addon}}
+					status, summary, _ := b.request(http.MethodGet, path+"?"+query.Encode(), nil, "")
+					const addonValue = "statistics:1:75"
+					if status != http.StatusOK || !strings.Contains(summary, `name="addon" value="`+addonValue+`"`) {
+						t.Fatal("the monthly add-on is missing from the order form")
+					}
+					page = summary
+					form.Add("addon", addonValue)
+				}
+				periodic := tc.monthly > 0
+				notice := strings.Index(page, `id="monthly-billing-terms"`)
+				button := strings.Index(page, ">"+wording.order+"</button>")
+				if (notice >= 0) != periodic || (periodic && (button < notice || !strings.Contains(page, wording.lead) || !strings.Contains(page, wording.last))) {
+					t.Error("the checkout did not show the recurring duration and cancellation rule before ordering")
+				}
+				if strings.Contains(page, wording.invoice) != periodic || strings.Contains(page, wording.card) != (periodic && tc.collection == "card") {
+					t.Error("checkout cutoff guidance does not match the offered methods")
+				}
+				if strings.Contains(page, wording.addon) != (tc.addon != "") {
+					t.Error("checkout add-on cancellation guidance does not match the selected add-on")
+				}
+				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("placing the order returned %d", status)
+				}
+				confirmation := checkoutConfirmationBody(t, b)
+				if strings.Contains(confirmation, wording.lead) != periodic || strings.Contains(confirmation, wording.last) != periodic ||
+					strings.Contains(confirmation, wording.invoice) != (periodic && tc.collection == "invoice") ||
+					strings.Contains(confirmation, wording.card) != (periodic && tc.collection == "card") {
+					t.Error("the original confirmation did not record the duration and cutoff for its selected payment method")
+				}
+				if strings.Contains(confirmation, wording.addon) != (tc.addon != "") {
+					t.Error("confirmation add-on cancellation guidance does not match the selected add-on")
+				}
+			})
+		}
+	}
+}
+
+func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
+	b := acceptanceFixture(t)
+	confirmationFixture(t, b)
+	path := "/portal/requests/" + proposalRequestID
+	billingFlags(t, b, false)
+	if status, body, _ := b.request(http.MethodGet, path, nil, ""); status != http.StatusOK || strings.Contains(body, `id="before-order"`) {
+		t.Fatal("billing guidance appeared while ordering was disabled")
+	}
+	billingFlags(t, b, true)
+	for _, lang := range []string{"en", "da"} {
+		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, `id="before-order"`) || strings.Contains(body, "MobilePay") {
+			t.Fatalf("%s proposal did not disclose the available invoice path", lang)
+		}
+	}
+	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("proposal acceptance returned %d", status)
+	}
+	for _, lang := range []string{"en", "da"} {
+		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
+		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) ||
+			!strings.Contains(body, `id="collection-invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
+			t.Fatalf("%s order did not show the same payment method and contact correction", lang)
+		}
+	}
+}
+
+func TestOrderReviewLinksToContactCorrectionsAndNeedsAnAvailablePaymentMethod(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		t.Run(lang, func(t *testing.T) {
+			page := serviceQuoteClientPage(lang)
+			proposal := projectProposal{OneTimeMinor: 600000}
+			page.View, page.OrderProposal = "receipt", &proposal
+			page.BillingEnabled, page.InvoiceOption = true, true
+			page.OrderAcceptance, page.OrderTerms = "Fictional acceptance", &orderTermsCopy{Primary: "Fictional agreement"}
+			_, withMethod := serviceQuoteRender(t, "requests.html", page)
+			if contact, order := strings.Index(withMethod, `href="/portal/contact?lang=`+lang+`"`), strings.Index(withMethod, `/orders"`); contact < 0 || order < contact {
+				t.Fatal("contact corrections are not reachable before placing an order")
+			}
+			page.InvoiceOption = false
+			_, withoutMethod := serviceQuoteRender(t, "requests.html", page)
+			if strings.Contains(withoutMethod, `/orders"`) {
+				t.Fatal("the customer can submit an order without a payment method")
+			}
+		})
+	}
+}
+
+func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		for _, order := range []struct {
+			name             string
+			oneTime, monthly int64
+			en, da           string
+		}{
+			{"one-time", 600000, 0, "Card or MobilePay through Stripe", "Kort eller MobilePay via Stripe"},
+			{"monthly", 0, 30000, "Card through Stripe", "Kort via Stripe"},
+			{"mixed", 600000, 30000, "Card or MobilePay through Stripe (monthly amounts by card only)", "Kort eller MobilePay via Stripe (månedlige beløb kun med kort)"},
+		} {
+			t.Run(lang+"/"+order.name, func(t *testing.T) {
+				b, _ := cardOrderFixture(t, order.oneTime, order.monthly)
+				expected, label := order.en, "Payment: "
+				monthlyTiming, invoiceTiming := "charged to your card on the 1st of each month", "invoiced in advance on the 1st"
+				if lang == "da" {
+					expected, label = order.da, "Betaling: "
+					monthlyTiming, invoiceTiming = "trækkes på dit kort den 1. i hver måned", "faktureres forud den 1."
+				}
+				form, checkout := orderFormFields(t, b, lang)
+				if !strings.Contains(checkout, expected) {
+					t.Fatalf("the %s checkout does not show %q", order.name, expected)
+				}
+				form.Set("collection", "card")
+				path := "/portal/requests/" + proposalRequestID
+				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("placing the %s order returned %d", order.name, status)
+				}
+				status, receipt, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
+				if status != http.StatusOK || !strings.Contains(receipt, label+expected+".") {
+					t.Errorf("the %s receipt does not show %q", order.name, expected)
+				}
+				if order.oneTime == 0 && strings.Contains(receipt, "MobilePay") {
+					t.Error("the monthly-only receipt offers MobilePay")
+				}
+				if strings.Contains(receipt, monthlyTiming) != (order.monthly > 0) || strings.Contains(receipt, invoiceTiming) {
+					t.Errorf("the %s receipt shows the wrong monthly billing terms", order.name)
+				}
+				confirmation := checkoutConfirmationBody(t, b)
+				if !strings.Contains(confirmation, label+expected+"\n") || (order.oneTime == 0 && strings.Contains(confirmation, "MobilePay")) {
+					t.Errorf("the %s confirmation does not record %q", order.name, expected)
+				}
+			})
+		}
+	}
+}
+
+func checkoutConfirmationBody(t *testing.T, b *browserFixture) string {
+	t.Helper()
+	var body string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}

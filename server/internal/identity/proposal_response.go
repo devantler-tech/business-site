@@ -17,11 +17,14 @@ type proposalResponseCapture struct {
 }
 
 func proposalDecisionRequest(r *http.Request) bool {
-	return r.Method == http.MethodPost && ((strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposal-visibility")) || (strings.HasPrefix(r.URL.Path, "/portal/requests/") && strings.HasSuffix(r.URL.Path, "/proposal-acceptance")))
+	return r.Method == http.MethodPost && (r.URL.Path == "/portal/requests" ||
+		(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposal-visibility")) ||
+		(strings.HasPrefix(r.URL.Path, "/portal/requests/") &&
+			(strings.HasSuffix(r.URL.Path, "/proposal-acceptance") || strings.HasSuffix(r.URL.Path, "/proposal-decline"))))
 }
 
 // captureProposalDecisionSession runs inside the maintained session middleware
-// and before every common SDK gate for these two human POST routes. It retains
+// and before the common SDK gates for customer intake and decisions. It retains
 // failed captures too, so a later session can never become a fresh baseline.
 func (b *browser) captureProposalDecisionSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

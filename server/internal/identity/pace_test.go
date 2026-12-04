@@ -91,10 +91,16 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 		value := fmt.Sprintf("pace-%s:1:%d", pace.tier, pace.price)
 		t.Run("invoice "+pace.tier, func(t *testing.T) {
 			b := billingFixture(t)
-			query := url.Values{"lang": {"en"}, "addon": {"pace-" + pace.tier}}
-			if _, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, ""); !strings.Contains(body, fmt.Sprintf("<dt>%s</dt><dd>%d DKK a month</dd>", pace.title, pace.price)) ||
-				!strings.Contains(body, "No delivery time is promised.") {
-				t.Fatal("the order summary does not name the pace and its price")
+			for _, wording := range []struct{ lang, month, timing string }{
+				{"en", "a month", "No delivery time is promised."},
+				{"da", "om måneden", "Der loves ingen leveringstid."},
+			} {
+				query := url.Values{"lang": {wording.lang}, "addon": {"pace-" + pace.tier}}
+				price := fmt.Sprintf("<dt>%s</dt><dd>%d DKK %s</dd>", pace.title, pace.price, wording.month)
+				status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, "")
+				if status != 200 || !strings.Contains(body, price) || !strings.Contains(body, wording.timing) {
+					t.Fatalf("the %s order summary omits the selected pace, its price or its delivery terms", wording.lang)
+				}
 			}
 			f := orderForm(t, b, "en")
 			orderPace(t, b, f, value)
@@ -222,5 +228,48 @@ func TestFairUseKeepsRetries(t *testing.T) {
 	}
 	if status, _, _ := b.request("POST", "/portal/requests", first, b.site.URL); status != 303 {
 		t.Fatalf("the retry of a finished request's submission was held to fair use: %d", status)
+	}
+}
+
+func TestPaceUsesTheOrderRenewalCutoff(t *testing.T) {
+	now := time.Now().UTC()
+	cutoff := time.Date(now.Year(), now.Month()+2, 1, 0, 0, 0, 0, time.UTC)
+	last := cutoff.AddDate(0, -1, 0)
+	for _, tc := range []struct {
+		collection string
+		beforeUTC  string
+	}{
+		{collection: "card", beforeUTC: "slow"},
+		{collection: "invoice"},
+	} {
+		t.Run(tc.collection, func(t *testing.T) {
+			var b *browserFixture
+			var form url.Values
+			if tc.collection == "card" {
+				b, _ = cardOrderFixture(t, 600000, 30000)
+				form, _ = launchOrderForm(t, b, "en", "card")
+			} else {
+				b = billingFixture(t)
+				form = orderForm(t, b, "en")
+			}
+			orderPace(t, b, form, "pace-slow:1:500")
+			if _, err := migrationDB(t).Exec(t.Context(), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,$1,'operator','https://fixture.invalid','cutoff-operator' FROM portal_orders`, last); err != nil {
+				t.Fatal(err)
+			}
+			for _, check := range []struct {
+				at   time.Time
+				want string
+			}{
+				{cutoff.Add(-3 * time.Hour), "slow"},
+				{cutoff.Add(-30 * time.Minute), tc.beforeUTC},
+				{cutoff.Add(30 * time.Minute), ""},
+			} {
+				got, err := clientPace(t.Context(), b.pool, "private-client-key", check.at)
+				if err != nil || got != check.want {
+					t.Errorf("pace at %s is %q, want %q: %v", check.at, got, check.want, err)
+				}
+			}
+		})
 	}
 }

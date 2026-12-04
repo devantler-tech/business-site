@@ -69,7 +69,7 @@ func TestCalendarCreationSerializesProviderWritesForAReservation(t *testing.T) {
 	results := make(chan error, 2)
 	start := func(database *pgxpool.Pool) {
 		workers.Go(func() {
-			results <- reconcileAppointmentCalendar(ctx, database, reservation, calendarCreationFixture{create: create})
+			results <- reconcileAppointmentCalendar(ctx, database, reservation, calendarCreationFixture{create: create}, nil)
 		})
 	}
 	start(oneConnection)
@@ -120,7 +120,7 @@ func TestCalendarCreationRecoversAfterProviderAccepts(t *testing.T) {
 			return caldav.OwnedEventObservation{Exists: true, ETag: tag}, nil
 		},
 	}
-	if err := reconcileAppointmentCalendar(interrupted, pool, reservation, provider); err == nil || accepted.Key == "" {
+	if err := reconcileAppointmentCalendar(interrupted, pool, reservation, provider, nil); err == nil || accepted.Key == "" {
 		t.Fatalf("the interrupted run did not leave a recoverable calendar write: %v", err)
 	}
 	fresh, err := pgxpool.NewWithConfig(t.Context(), pool.Config())
@@ -129,7 +129,7 @@ func TestCalendarCreationRecoversAfterProviderAccepts(t *testing.T) {
 	}
 	defer fresh.Close()
 	for range 2 {
-		if err := reconcileAppointmentCalendar(t.Context(), fresh, reservation, provider); err != nil {
+		if err := reconcileAppointmentCalendar(t.Context(), fresh, reservation, provider, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -160,7 +160,7 @@ func TestCalendarCreationDoesNotRepeatAnUnconfirmedWrite(t *testing.T) {
 			return caldav.OwnedEventObservation{}, nil
 		},
 	}
-	if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, provider); err != booking.ErrUnavailable {
+	if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, provider, nil); err != booking.ErrUnavailable {
 		t.Fatalf("the provider did not confirm creation: %v", err)
 	}
 	fresh, err := pgxpool.NewWithConfig(t.Context(), pool.Config())
@@ -168,7 +168,7 @@ func TestCalendarCreationDoesNotRepeatAnUnconfirmedWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fresh.Close()
-	if err := reconcileAppointmentCalendar(t.Context(), fresh, reservation, provider); err != booking.ErrUnavailable {
+	if err := reconcileAppointmentCalendar(t.Context(), fresh, reservation, provider, nil); err != booking.ErrUnavailable {
 		t.Fatalf("an unconfirmed write should stay unresolved: %v", err)
 	}
 	var unresolved bool
@@ -179,7 +179,7 @@ func TestCalendarCreationDoesNotRepeatAnUnconfirmedWrite(t *testing.T) {
 		t.Fatalf("provider absence must leave one unresolved attempt: writes=%d reads=%d error=%v", writes, reads, err)
 	}
 	visible = true
-	if err := reconcileAppointmentCalendar(t.Context(), fresh, reservation, provider); err != nil {
+	if err := reconcileAppointmentCalendar(t.Context(), fresh, reservation, provider, nil); err != nil {
 		t.Fatal("recover the late provider version", err)
 	}
 	var retained string
@@ -206,7 +206,7 @@ func TestCalendarCreationDiscardsObservationAfterCancellation(t *testing.T) {
 		return caldav.OwnedEventObservation{}, nil
 	}
 	for range 2 {
-		if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, calendarCreationFixture{create: create, read: read}); err != nil {
+		if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, calendarCreationFixture{create: create, read: read}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -229,7 +229,7 @@ func TestCalendarCreationHoldsVerifiedProviderConflict(t *testing.T) {
 		return caldav.OwnedEventObservation{}, caldav.ErrOwnedEventConflict
 	}
 	for range 2 {
-		if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, calendarCreationFixture{create: create}); err != nil {
+		if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, calendarCreationFixture{create: create}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -272,7 +272,7 @@ func TestPaidCalendarCreationFollowsCommittedFunding(t *testing.T) {
 				return caldav.OwnedEventObservation{Exists: true, ETag: tag}, nil
 			}
 			for range 2 {
-				if err := reconcileAppointmentCalendar(t.Context(), b.pool, reservation, calendarCreationFixture{create: create}); err != nil {
+				if err := reconcileAppointmentCalendar(t.Context(), b.pool, reservation, calendarCreationFixture{create: create}, nil); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -319,7 +319,7 @@ func confirmedCalendarConsultation(t *testing.T) (*browserFixture, string, booki
 	}
 	selection := appointmentOrderSelection{Reservation: reservation, Revision: 1}
 	_, terms := b.svc.termsFor("en")
-	if _, err := b.svc.placeOrder(ctx, principal, ref.Request, acceptance, "invoice", true, false, nil,
+	if _, err := b.svc.placeOrder(ctx, principal, ref.Request, acceptance, "invoice", true, false, false, nil,
 		mailContext{Lang: "en", TermsHash: terms}, selection); err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/alexedwards/scs/pgxstore"
 	"github.com/alexedwards/scs/v2"
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/justinas/nosurf"
 	"golang.org/x/oauth2"
 )
@@ -33,24 +34,24 @@ var presentationAssets = map[string]string{
 }
 
 // browserPage renders every private page with portal links under "/portal".
-var browserPage = pages(internalRoot, "")
+var browserPage = pages(internalRoot, "", webapp.ReleaseVersion{})
 
 // templateFuncs binds the portal mount and language-preserving public navigation.
 // The public origin is empty when both surfaces share a host.
-func templateFuncs(root, site string) template.FuncMap {
+func templateFuncs(root, site string, version webapp.ReleaseVersion) template.FuncMap {
 	return template.FuncMap{"root": func() string { return root }, "public": func(lang string) string {
 		if lang == "da" {
 			return site + "/da/"
 		}
 		return site + "/"
-	}}
+	}, "cardPaymentMethods": cardPaymentMethods, "releaseVersion": func() webapp.ReleaseVersion { return version }}
 }
 
 // pages parses the private templates. They write portal links as {{root}}: "/portal"
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
-func pages(root, site string) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html"))
+func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -120,7 +121,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 	if atRoot {
 		site = s.site
 	}
-	b.page = pages(b.base(), site)
+	b.page = pages(b.base(), site, s.releaseVersion)
 	sm.ErrorFunc = func(w http.ResponseWriter, r *http.Request, _ error) {
 		w.Header().Del("Location")
 		b.render(w, r, 503, "unavailable", "", "")
@@ -325,6 +326,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
 	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
 	routes.handle(customerAudience, "GET /portal/appointments", b.appointmentHistory)
+	routes.handle(customerAudience, "GET /portal/appointments/new", b.appointmentBookingPage)
+	routes.handle(customerAudience, "POST /portal/appointments/new", b.bookIntroduction)
 	routes.handle(customerAudience, "POST "+introductionCancellationPath, b.cancelAppointmentIntroduction)
 	routes.handle(operatorAudience, "GET /portal/operator", b.operator)
 	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
@@ -375,10 +378,12 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "GET /portal/requests", b.requests)
 	routes.handle(customerAudience, "GET /portal/requests/new", b.newRequest)
 	routes.handle(customerAudience, "GET /portal/requests/{id}", b.requestReceipt)
+	routes.handle(customerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)
 	routes.handle(customerAudience, "GET /portal/requests/{id}/cancellation", b.cancellation)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/cancellation", b.cancellation)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-review", b.reviewProposal)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/order-end", b.clientOrderAction(b.foundation.clientEndMonthlyBilling))
 	routes.handle(customerAudience, "POST /portal/requests/{id}/withdrawal", b.clientOrderAction(b.foundation.withdrawOrder))
@@ -794,6 +799,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 }
 
 type pageData struct {
+	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
 	LanguageURL                                                                                                                      string
 	IdentityHost                                                                                                                     string
@@ -802,13 +808,15 @@ type pageData struct {
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
 	Appointments                                                                                                                     []appointmentHistoryItem
+	AppointmentSlotDays                                                                                                              []appointmentSlotDay
+	AppointmentPreviousDay, AppointmentNextDay                                                                                       string
+	AppointmentBookingEnabled                                                                                                        bool
 	CalendarConflictsEnabled                                                                                                         bool
 	TriageEnabled                                                                                                                    bool
 	ClientPreview, PreviewAvailable                                                                                                  bool
 	WorkspacePicker                                                                                                                  bool
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
-	Audit                                                                                                                            []auditEntry
 }
 
 type clientTaskNavigation struct {
@@ -877,6 +885,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "appointment-cancellation-error" {
 		path = "/portal/appointments"
 	}
+	if kind == "appointment-booking-error" {
+		path = "/portal/appointments/new"
+	}
 	if kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
 		path = "/portal/operator/requests"
 	}
@@ -915,6 +926,12 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Title, d.Intro = "Your appointments", ""
 		if d.Lang == "da" {
 			d.Title = "Dine aftaler"
+		}
+	}
+	if kind == "appointment-booking-error" {
+		d.Title, d.Intro = "Choose another time", ""
+		if d.Lang == "da" {
+			d.Title = "Vælg en anden tid"
 		}
 	}
 	return d

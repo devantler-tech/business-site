@@ -20,6 +20,81 @@ var prefixedLink = regexp.MustCompile(`(?i)\b(?:href|action|src|formaction)\s*=\
 // freshKey is a per-render random key (a new one on every page view), not an address.
 var freshKey = regexp.MustCompile(`(name="[a-z_]*key" value=")[^"]*"`)
 
+func TestPortalFootersLinkTheDeployedRelease(t *testing.T) {
+	release, err := webapp.ParseReleaseVersion("3.51.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const link = `<a class="release-version" href="https://github.com/devantler-tech/business-site/releases/tag/v3.51.7" rel="noreferrer">v3.51.7</a>`
+	b := &browser{atRoot: true, page: pages("", fixtureSite, release)}
+	for _, lang := range []string{"en", "da"} {
+		for _, route := range []string{"/", "/operator"} {
+			t.Run(lang+route, func(t *testing.T) {
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest(http.MethodGet, route+"?lang="+lang, nil)
+				if route == "/operator" {
+					b.renderOperator(w, r, "Example")
+				} else {
+					b.render(w, r, http.StatusOK, "home", "Example", "")
+				}
+				output := w.Body.String()
+				_, footer, ok := strings.Cut(output, "<footer>")
+				if !ok || !strings.Contains(footer, link) || strings.Count(output, link) != 1 {
+					t.Fatal("expected one link to the deployed release in the portal footer")
+				}
+				public := fixtureSite + "/"
+				if lang == "da" {
+					public += "da/"
+				}
+				for _, path := range []string{"", "#contact", "privacy/", "terms/"} {
+					if !strings.Contains(footer, `href="`+public+path+`"`) {
+						t.Errorf("footer did not link to the public %q destination", path)
+					}
+				}
+				if !strings.Contains(footer, `href="/trustpilot/"`) {
+					t.Error("footer did not link to Trustpilot")
+				}
+			})
+		}
+	}
+}
+
+func TestOperatorRequestWorkflowsUseTheSameSidebar(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		base := pageData{Lang: lang, Title: "Project requests", TriageEnabled: true, CSRF: "fictional-csrf"}
+		inbox := base
+		inbox.Kind = "triage"
+		review := base
+		review.Kind = "work-review"
+		maintenance := base
+		maintenance.Kind = "included-tasks"
+		for _, trial := range []struct {
+			template string
+			page     any
+		}{
+			{"triage.html", triagePageData{pageData: inbox}},
+			{"work-review.html", workPageData{pageData: review}},
+			{"included-tasks.html", includedTasksPageData{pageData: maintenance}},
+		} {
+			t.Run(lang+"/"+trial.template, func(t *testing.T) {
+				var output strings.Builder
+				if err := pages("", fixtureSite, webapp.ReleaseVersion{}).ExecuteTemplate(&output, trial.template, trial.page); err != nil {
+					t.Fatal(err)
+				}
+				markup := output.String()
+				if !strings.Contains(markup, `<main id="main" class="operator-page">`) ||
+					!strings.Contains(markup, `class="operator-content"`) ||
+					strings.Count(markup, `class="operator-navigation"`) != 1 {
+					t.Error("operator request workflow did not use the shared sidebar layout")
+				}
+				if !strings.Contains(markup, `href="/operator/requests?lang=`+lang+`" aria-current="location"`) {
+					t.Error("the sidebar did not keep project requests selected")
+				}
+			})
+		}
+	}
+}
+
 // TestRootPortalPagesMatchTheirSharedHostPages renders every page inventory at the
 // root of its own host and on a shared host. With the "/portal" prefix removed the
 // two must be identical, so every root address names exactly the internal route
@@ -29,17 +104,21 @@ func TestRootPortalPagesMatchTheirSharedHostPages(t *testing.T) {
 	stripPrefix := strings.NewReplacer(
 		`href="/"`, `href="`+fixtureSite+`/"`,
 		`href="/da/"`, `href="`+fixtureSite+`/da/"`,
+		`href="/#contact"`, `href="`+fixtureSite+`/#contact"`,
+		`href="/da/#contact"`, `href="`+fixtureSite+`/da/#contact"`,
 		`href="/privacy/"`, `href="`+fixtureSite+`/privacy/"`,
 		`href="/da/privacy/"`, `href="`+fixtureSite+`/da/privacy/"`,
+		`href="/terms/"`, `href="`+fixtureSite+`/terms/"`,
+		`href="/da/terms/"`, `href="`+fixtureSite+`/da/terms/"`,
 		`="/portal/`, `="/`, `="/portal?`, `="/?`, `="/portal"`, `="/"`,
 	)
 	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html"} {
 		t.Run(name, func(t *testing.T) {
-			shared, err := renderedLinkPagesFor(name, pages(internalRoot, ""), &browser{})
+			shared, err := renderedLinkPagesFor(name, pages(internalRoot, "", webapp.ReleaseVersion{}), &browser{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			root, err := renderedLinkPagesFor(name, pages("", fixtureSite), &browser{atRoot: true})
+			root, err := renderedLinkPagesFor(name, pages("", fixtureSite, webapp.ReleaseVersion{}), &browser{atRoot: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -136,6 +215,13 @@ func TestStripeWebhookAtTheRoot(t *testing.T) {
 	}
 }
 
+func (b *browserFixture) linkPublicSite() {
+	b.t.Helper()
+	if err := b.svc.LinkPublicSite(fixtureSite); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
 // atRoot moves the fixture's portal to the root of its own host, behind the real
 // two-host router, and returns the portal handler itself.
 func (b *browserFixture) atRoot() http.Handler {
@@ -145,9 +231,7 @@ func (b *browserFixture) atRoot() http.Handler {
 		b.t.Fatal(err)
 	}
 	b.callbackPath = "/callback"
-	if err := b.svc.LinkPublicSite(fixtureSite); err != nil {
-		b.t.Fatal(err)
-	}
+	b.linkPublicSite()
 	h := portalHandler(b.t, b.svc, b.callbackURL())
 	b.mu.Lock()
 	b.handler = fixturePublic(b.t).HostHandler(h, webapp.Hosts{Public: "public.example.invalid", Portal: site.Hostname()})

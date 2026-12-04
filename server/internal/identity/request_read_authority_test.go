@@ -50,7 +50,7 @@ func TestRequestReadRechecksAuthorityAfterFinalEvaluation(t *testing.T) {
 				b := newBrowserFixture(t)
 				requestFlag(t, b, true)
 				p := enroll(t, b.svc, b.f, "checkpoint-client", "checkpoint-owner", "client")
-				request, err := b.svc.persistRequest(b.f.ctx, p, projectRequest{Key: secret(), Product: "website", Title: "Fictional private request", Brief: "Synthetic checkpoint control"})
+				request, err := b.svc.persistRequest(b.f.ctx, p, projectRequest{Key: secret(), Product: "website", Title: "Fictional private request", Brief: "Synthetic checkpoint control"}, nil)
 				if err != nil {
 					t.Fatal("fixture request setup failed", err)
 				}

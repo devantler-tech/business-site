@@ -12,8 +12,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/booking"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -68,10 +71,29 @@ func newCustomerViews(t *testing.T) *customerViews {
 		t.Fatal(err)
 	}
 	cardBillingFixture(t, b)
+	// Startup gives both views the same public origin before the preview is linked.
+	b.linkPublicSite()
+	begin, policy := appointmentHoldFixture(t)
+	policy.calendarBinding = strings.Repeat("a", 64)
+	var realCalendarReads atomic.Int32
+	available := policy.provider
+	policy.provider = appointmentBusyFunc(func(ctx context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
+		realCalendarReads.Add(1)
+		return available.Busy(ctx, coverage)
+	})
+	b.svc.introBooking = &policy
 	if err := b.svc.LinkClientPreview(demo, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	// Both are linked after the view, like in the portal's own start.
+	demoPolicy := b.svc.clientPreview.introBooking
+	if demoPolicy == nil || demoPolicy.calendarBinding == policy.calendarBinding || b.svc.clientPreview.introCalendar != nil {
+		t.Fatal("customer preview needs its own calendar binding and fictional availability")
+	}
+	sample, err := demoPolicy.provider.Busy(t.Context(), booking.Interval{Start: begin, End: begin.Add(introductionDuration)})
+	if err != nil || !sample.Complete || realCalendarReads.Load() != 0 {
+		t.Fatal("customer preview did not use independent availability")
+	}
+	// Serving attaches the confirmation worker after linking the preview.
 	confirmationFixture(t, b)
 	b.atRoot()
 	v := &customerViews{t: t, b: b, demo: demo, flags: codeFlags(t), todo: map[string]bool{}, requests: map[string]string{},
@@ -118,7 +140,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 	}
 	// The customer gets what the view's own fictional customer was given.
 	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error {
-		return seedPreviewFixtures(t.Context(), tx, "fixture-customer")
+		return seedPreviewFixtures(t.Context(), tx, "fixture-customer", false, false)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -130,12 +152,28 @@ func newCustomerViews(t *testing.T) *customerViews {
 		v.requests[fixture.product] = id
 		v.shared[id] = true
 	}
-	begin, policy := appointmentHoldFixture(t)
 	for workspace, pool := range map[string]*pgxpool.Pool{"fixture-customer": b.pool, previewWorkspace: demo} {
 		seedAppointmentWorkspaces(t, pool, workspace)
-		addHistoryIntroduction(t, &browserFixture{pool: pool}, policy, workspace, begin, false)
+		bookingPolicy := &policy
+		if pool == demo {
+			bookingPolicy = demoPolicy
+		}
+		addHistoryIntroduction(t, &browserFixture{pool: pool}, *bookingPolicy, workspace, begin, false)
 	}
+	v.reconcileFixtureCalendar()
 	return v
+}
+
+// Compare the two views after each booking reaches the same provider state.
+// The customer fixture uses the real worker with a local stand-in for CalDAV.
+func (v *customerViews) reconcileFixtureCalendar() {
+	v.t.Helper()
+	if v.b.svc.introCalendar == nil {
+		v.b.svc.introCalendar = newInMemoryIntroductionCalendar()
+	}
+	if _, err := v.b.svc.syncIntroductionCalendar(v.t.Context(), ""); err != nil {
+		v.t.Fatal("customer calendar did not reach provider confirmation", err)
+	}
 }
 
 // codeFlags are the switches the code asks about.
@@ -304,6 +342,9 @@ func (v *customerViews) submit(pattern, id string, change func(url.Values)) {
 	}
 	delete(v.todo, pattern)
 	if status == http.StatusSeeOther {
+		if path == "/appointments/new" {
+			v.reconcileFixtureCalendar()
+		}
 		if status := v.each(http.MethodGet, v.target, nil); status != http.StatusOK {
 			v.t.Fatalf("%s leads to %s: %d", path, v.target[0], status)
 		}
@@ -313,7 +354,7 @@ func (v *customerViews) submit(pattern, id string, change func(url.Values)) {
 // begin and finish do everything a customer can do, as a customer and in the view.
 func (v *customerViews) begin() {
 	v.t.Helper()
-	website, app := v.requests["website"], v.requests["app"]
+	website, app, service := v.requests["website"], v.requests["app"], v.requests["service"]
 	v.open("/?lang=en")
 	v.open("/workspaces?lang=en")
 	// The form that names the workspace is the one difference in what is sent.
@@ -327,9 +368,12 @@ func (v *customerViews) begin() {
 	v.open("/contact?lang=da")
 	v.open("/requests/new?lang=en")
 	v.submit("/requests", "", func(form url.Values) {
-		form.Set("product", "other")
+		form.Set("product", "website")
 		form.Set("title", "Another request")
 		form.Set("brief", "What a customer writes.")
+		form.Set("request_hosting", "include")
+		form.Set("request_pace", "pace-slow")
+		form.Set("request_addon", "contact-form")
 	})
 	v.open("/requests?lang=da")
 
@@ -337,6 +381,9 @@ func (v *customerViews) begin() {
 		v.open("/requests/" + id + "?lang=en")
 		v.accept(id)
 	}
+	v.open("/requests/" + service + "?lang=en")
+	v.submit("/requests/{id}/proposal-review", service, nil)
+	v.submit("/requests/{id}/proposal-decline", service, nil)
 }
 
 // launchEnds takes every launch place in the portal. They are gone in the view, too.
@@ -360,7 +407,7 @@ func (v *customerViews) finish() {
 	website, app, service := v.requests["website"], v.requests["app"], v.requests["service"]
 
 	// A quote that is ordered by invoice, with hosting and an add-on that end again.
-	v.open("/requests/" + website + "?lang=en")
+	v.open("/requests/" + website + "?lang=en&edit-addons=1")
 	addon := regexp.MustCompile(`name="addon" value="([a-z-]+)"`).FindStringSubmatch(v.page[0])
 	if len(addon) != 2 {
 		v.t.Fatal("the quote offers no add-on")
@@ -403,6 +450,12 @@ func (v *customerViews) finish() {
 	v.open("/appointments?lang=en")
 	v.submit("/appointments/cancel", "", nil)
 	v.open("/appointments?lang=en")
+	start, _ := appointmentHoldFixture(v.t)
+	v.open("/appointments/new?lang=en&date=" + start.Format("2006-01-02"))
+	v.submit("/appointments/new", "", func(form url.Values) {
+		form.Set("start", start.Add(30*time.Minute).UTC().Format(time.RFC3339))
+	})
+	v.open("/appointments?lang=da")
 
 	// Nothing that was done in the view reached the portal's own records.
 	var mixed, orders int
@@ -456,7 +509,7 @@ func (v *customerViews) everyKind() []string {
  VALUES($1,$2,$1,'website','Not quoted yet','Fictional request.')`, proposalRequestID, client); err != nil {
 				return err
 			}
-			return seedPreviewFixtures(v.t.Context(), tx, client)
+			return seedPreviewFixtures(v.t.Context(), tx, client, false, false)
 		}); err != nil {
 			v.t.Fatal(err)
 		}

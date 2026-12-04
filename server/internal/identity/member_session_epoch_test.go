@@ -213,7 +213,7 @@ func TestBoundMembershipCannotWriteAfterReactivation(t *testing.T) {
 			return b.svc.saveContact(t.Context(), p, contactData{Name: "Current customer", Email: "customer@example.test"})
 		}},
 		{"request", `SELECT count(*) FROM portal_requests`, func(b *browserFixture, p Principal) error {
-			_, err := b.svc.persistRequest(t.Context(), p, projectRequest{Key: secret(), Product: "website", Title: "Current project", Brief: "Fictional request"})
+			_, err := b.svc.persistRequest(t.Context(), p, projectRequest{Key: secret(), Product: "website", Title: "Current project", Brief: "Fictional request"}, nil)
 			return err
 		}},
 	}

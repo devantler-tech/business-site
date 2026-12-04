@@ -489,3 +489,57 @@ agreed to; it names exactly one of the two, and closes every kind of work on the
 request, where the operator's leaves its fixes open. Existing closures are unchanged, and so
 are the web login's rights: it adds a closure and can neither change nor remove one.
 The web startup and the retention purge of a v57, v58 or v59 release accept this store.
+
+v61 adds a project-order link for new feature requests. Earlier
+requests have an empty project link. Both the order ID and workspace must match.
+The foreign key is checked at commit so the existing retention transaction
+can remove orders and requests in its normal order. The runtime keeps its
+existing grants on both tables.
+
+v62 adds the scoped, read-only `portal_pace_funding` function. It uses
+settled monthly charges and the accepted prices for the feature's workspace.
+The web role can execute the function without delegating access. The function
+uses the caller's existing table privileges.
+
+v63 keeps existing mail and its digests
+intact. It allows up to 32,000 characters for an order confirmation containing
+both language copies. Withdrawal receipts keep the 20,000-character limit.
+Both portal databases must migrate before the new runtime serves orders.
+After a larger confirmation is produced, recovery must use a release that
+can also download it.
+
+v64 adds an optional delivery window to a software quote. Quotes without a
+window keep their existing content hash. New quotes with a window bind its
+calendar-day count to that hash in both the web runtime and PostgreSQL. Existing
+orders and their original confirmation bodies are untouched. Migrate both the
+live and practice stores before serving the new release. Once a quote has a
+delivery window, use a release that understands its hash when recovering the
+portal so the customer can still accept it and read the original confirmation.
+
+v65 allows a proposal with no monthly price to omit monthly terms. A proposal
+with a monthly charge still requires those terms. Existing proposals, accepted
+agreements and their digests are unchanged. Migrate the live and practice stores
+before deploying the updated editor.
+
+v66 adds update coverage to standalone software quotes and records the buyer's
+acknowledgement with the order when the quote includes statutory updates only.
+The quote hash binds the coverage. Quotes without update terms keep their
+existing hashes, and stored confirmation bodies remain unchanged. Migrate both
+the live and practice stores before deploying the reader, and use a reader that
+understands v66 if any quotes have been shared with update terms.
+
+v67 keeps Pace funding active through the last paid month of a cancelled
+order. It compares a card order with its UTC renewal month and an invoice
+order with the Copenhagen calendar month. The existing function signature,
+grants and recorded charges are preserved. Apply it in the live and practice
+stores before serving the new release.
+
+v68 records optional hosting, Pace and one-time add-on preferences on project
+requests. Existing requests keep empty preferences and the request keeps its
+original submission key. The options do not change offers, orders or payment.
+Apply it to the live and practice stores before deploying the new intake.
+
+v69 stores declined offers by version alongside the existing acceptance
+records. The migration prevents old and new application revisions from
+recording both decisions for the same version during rollout. It preserves
+existing acceptances. Migrate the live and practice stores before rollout.

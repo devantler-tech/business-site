@@ -5,6 +5,7 @@
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
+{{if .AppointmentBookingEnabled}}<p><a class="button" href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Book en indledende samtale{{else}}Book an introduction{{end}}</a></p>{{end -}}
 {{if .Appointments}}
 <ol class="request-list" role="list">
 {{range .Appointments}}<li>
@@ -29,6 +30,32 @@
 {{if .AppointmentsLimited}}<p>{{if eq .Lang `da`}}Viser 20 aftaler.{{else}}Showing 20 appointments.{{end}}</p>{{end}}
 {{else}}<p>{{if eq .Lang `da`}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>{{end}}
 <p><a href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a></p>
+{{else if eq .Kind `appointment-booking`}}
+<nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
+{{with .AppointmentPreviousDay}}<a href="{{root}}/appointments/new?date={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
+{{with .AppointmentNextDay}}<a href="{{root}}/appointments/new?date={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
+</nav>
+{{if .AppointmentSlotDays}}
+<form method="post" action="{{root}}/appointments/new">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <input type="hidden" name="reservation" value="{{.RequestID}}">
+  <fieldset class="booking-slots">
+    <legend>{{if eq .Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
+    {{range .AppointmentSlotDays}}
+    <fieldset class="booking-day">
+      <legend>{{.Label}}</legend>
+      <div class="booking-slot-times">{{range .Slots}}<label><input type="radio" name="start" value="{{.Start}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>{{end}}</div>
+    </fieldset>
+    {{end}}
+  </fieldset>
+  <button type="submit">{{if eq .Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
+</form>
+{{else}}<p>{{if eq .Lang `da`}}Der er ingen ledige tider i denne uge.{{else}}There are no available times this week.{{end}}</p>{{end}}
+<p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
+{{else if eq .Kind `appointment-booking-error`}}
+<p role="alert">{{if eq .Lang `da`}}Tiden kunne ikke reserveres. Se de ledige tider, og prøv igen.{{else}}We could not reserve that time. Check available times and try again.{{end}}</p>
+<p><a href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Se ledige tider{{else}}See available times{{end}}</a></p>
 {{else if eq .Kind `appointment-cancellation-error`}}
 <p role="alert">{{if eq .Lang `da`}}Aftalen kan ikke aflyses her. Gå tilbage til dine aftaler for at se den aktuelle status.{{else}}This appointment cannot be cancelled here. Return to your appointments to check its current status.{{end}}</p>
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
@@ -69,6 +96,12 @@
 {{else if eq .Kind `operator-action-error`}}<p role="alert">{{if eq .Lang `da`}}Handlingen kunne ikke gennemføres. Kontrollér oplysningerne og prøv igen fra kundeoversigten. Hvis kontoen blev oprettet, bruges den samme konto ved et nyt forsøg.{{else}}The action could not be completed. Check the details and retry from the customer overview. If the account was created, retrying uses the same account.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a>
 {{else if eq .Kind `triage-invalid`}}<p role="alert">{{if eq .Lang `da`}}Denne side med forespørgsler kunne ikke åbnes. Gå tilbage til oversigten for at starte igen.{{else}}This inbox page could not be opened. Return to requests to start again.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if or (eq .Kind `proposal-invalid`) (eq .Kind `proposal-conflict`)}}<p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `proposal-conflict`}}Udkastet er ændret eller historikken er fuld. Intet er overskrevet. Åbn forespørgslen igen og sammenlign de gemte versioner.{{else}}Udkastet kunne ikke gemmes. Brug de angivne tegngrænser og hele DKK, og prøv igen fra forespørgslen.{{end}}{{else}}{{if eq .Kind `proposal-conflict`}}The draft has changed or its history is full. Nothing was overwritten. Reopen the request and compare saved versions.{{else}}The draft could not be saved. Use the stated character limits and whole DKK, and try again from the request.{{end}}{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
+{{else if or (eq .Kind `delivery-window-share`) (eq .Kind `delivery-window-invalid`)}}
+<p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `delivery-window-share`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Angiv hele kalenderdage.{{end}}{{else}}{{if eq .Kind `delivery-window-share`}}Enter a delivery window before sharing the quote.{{else}}Enter the delivery window in whole calendar days.{{end}}{{end}}</p>
+<a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#proposal-delivery-days">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
+{{else if or (eq .Kind `update-terms-share`) (eq .Kind `update-terms-invalid`)}}
+<p role="alert">{{if eq .Lang `da`}}Vælg, hvilke opdateringer tilbuddet omfatter. Udfyld omfang og varighed, hvis yderligere opdateringer er inkluderet.{{else}}Choose which updates the quote includes. Enter the scope and duration if additional updates are included.{{end}}</p>
+<a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#proposal-update-kind">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
 {{else if or (eq .Kind `sharing-invalid`) (eq .Kind `sharing-conflict`)}}<p role="alert">{{if eq .Lang `da`}}Delingen kunne ikke ændres. Intet er overskrevet. Åbn forespørgslen igen og kontrollér versionen og den aktuelle deling.{{else}}Sharing could not be changed. Nothing was overwritten. Reopen the request and check its version and current sharing state.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if eq .Kind `included-task-error`}}<p role="alert">{{if eq .Lang `da`}}Opgaven kunne ikke gemmes. Intet er ændret. Åbn siden igen, og kontrollér beskrivelsen og den aktuelle hostingperiode.{{else}}The task could not be saved. Nothing was changed. Reopen the page and check the description and the current hosting period.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if eq .Kind `hosting-period-error`}}<p role="alert">{{if eq .Lang `da`}}Perioden kunne ikke gemmes. Kontrollér de accepterede vilkår, de aftalte datoer og eventuelt overlap med en anden periode. Åbn forespørgslen igen, hvis perioden er ændret i mellemtiden.{{else}}The period could not be saved. Check the accepted terms, the agreed dates, and any overlap with another period. Reopen the request if the period has changed in the meantime.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
@@ -134,7 +167,21 @@
   <a class="client-task-link" href="{{root}}/contact?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `contact`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Kontaktoplysninger{{else}}Contact details{{end}}</a>
 </nav>{{end}}{{end}}
 
-{{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}{{define "portal-footer"}}<footer>Devantler Tech{{if eq .Kind `home`}}{{template "trustpilot-link" .}}{{end}}</footer>
+{{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
+
+{{define "portal-footer"}}
+<footer>
+  <div class="portal-footer-identity">
+    <a class="portal-footer-brand" href="{{public .Lang}}">Devantler Tech</a>
+    {{with releaseVersion}}{{if .Tag}}<a class="release-version" href="{{.ChangelogURL}}" rel="noreferrer">{{.Tag}}</a>{{end}}{{end}}
+  </div>
+  <nav class="portal-footer-links" aria-label="{{if eq .Lang `da`}}Hjælp og vilkår{{else}}Help and policies{{end}}">
+    <a href="{{public .Lang}}#contact">{{if eq .Lang `da`}}Kontakt{{else}}Contact{{end}}</a>
+    <a href="{{public .Lang}}privacy/">{{if eq .Lang `da`}}Privatliv og cookies{{else}}Privacy and cookies{{end}}</a>
+    <a href="{{public .Lang}}terms/">{{if eq .Lang `da`}}Handelsbetingelser{{else}}Terms{{end}}</a>
+    {{template "trustpilot-link" .}}
+  </nav>
+</footer>
 <script src="{{root}}/assets/portal.js" defer></script>
 </body></html>{{end}}
 {{define "trustpilot-link" -}}

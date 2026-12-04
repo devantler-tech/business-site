@@ -73,11 +73,11 @@ publish_valid() {
     .jobs.publish.steps[0].with=={"ref":"\u0024{{ github.sha }}","persist-credentials":false} and
     (.jobs.publish.steps[1].uses//""|test("^devantler-tech/\\.github/actions/publish-app@[0-9a-f]{40}$")) and
     .jobs.publish.steps[1].with=={"mode":"prebuilt-webapp","app-name":"business-site","deploy-path":"./deploy","app-manifest":"base/webapp.yaml",
-      "prebuilt-ci-auth-mode":"job-token",
+      "prebuilt-ci-auth-mode":"job-token","prebuilt-webapp-release-version":"true",
       "prebuilt-image-digest":"\u0024{{ needs.admit.outputs.image-digest }}","prebuilt-public-digest":"\u0024{{ needs.admit.outputs.public-digest }}",
       "prebuilt-ci-run-id":"\u0024{{ needs.admit.outputs.ci-run-id }}","prebuilt-ci-run-attempt":"\u0024{{ needs.admit.outputs.ci-run-attempt }}"} and
-    all(.jobs.publish.steps[]; .if==null and .env==null and .run==null and (.["continue-on-error"]==null or .["continue-on-error"]==false) and
-      (.uses//""|test("@[0-9a-f]{40}$"))) and
+    all(.jobs.publish.steps[]; .if==null and (.["continue-on-error"]==null or .["continue-on-error"]==false)) and
+    all(.jobs.publish.steps[]|select(.uses!=null); .env==null and .run==null and (.uses|test("@[0-9a-f]{40}$"))) and
     .jobs.verify.needs==["admit","publish"] and .jobs.verify.if==null and
     .jobs.verify.permissions=={"contents":"read","actions":"read","packages":"read"} and
     ([.jobs.verify.steps[] | select(.name=="Setup Flux artifact reader")] |
@@ -137,6 +137,9 @@ for mutation in '.on.push={tags:["v*"]}' '.jobs.admit.if="always()"' '.jobs.publ
   'del(.jobs.publish.permissions.actions)' '.jobs.publish.permissions.actions="write"' \
   '.jobs.publish["runs-on"]="self-hosted"' \
   'del(.jobs.publish.steps[1].with["prebuilt-ci-auth-mode"])' '.jobs.publish.steps[1].with["prebuilt-ci-auth-mode"]="anonymous"' \
+  'del(.jobs.publish.steps[1].with["prebuilt-webapp-release-version"])' '.jobs.publish.steps[1].with["prebuilt-webapp-release-version"]="false"' \
+  '.jobs.publish.steps[1].with["prebuilt-webapp-release-version"]=true' '.jobs.publish.steps[1].env.VERSION="1.2.4"' \
+  '.jobs.publish.steps|=reverse' \
   '.jobs.publish.concurrency["cancel-in-progress"]=true' \
   '.jobs.publish.uses="devantler-tech/.github/.github/workflows/publish-app.yaml@a76d5df9371cf712a8f60307fde060825a34cf35"' \
   '.jobs.publish.steps=[.jobs.publish.steps[1]]' '.jobs.publish.steps+=[{"run":"true"}]'; do

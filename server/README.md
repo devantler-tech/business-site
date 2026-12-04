@@ -373,8 +373,11 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-proposals`            | `PORTAL_PROPOSALS_FLAG`            |
 | `portal-proposal-sharing`     | `PORTAL_PROPOSAL_SHARING_FLAG`     |
 | `portal-proposal-acceptance`  | `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`  |
+| `portal-delivery-window`      | `PORTAL_DELIVERY_WINDOW_FLAG`      |
+| `portal-update-terms`         | `PORTAL_UPDATE_TERMS_FLAG`         |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
 | `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
+| `portal-order-intake-paused`  | `PORTAL_ORDER_INTAKE_PAUSED_FLAG`  |
 | `portal-work-approvals`       | `PORTAL_WORK_APPROVALS_FLAG`       |
 | `portal-work-eligibility`     | `PORTAL_WORK_ELIGIBILITY_FLAG`     |
 | `portal-hosting-periods`      | `PORTAL_HOSTING_PERIODS_FLAG`      |
@@ -383,7 +386,24 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-pace-work`            | `PORTAL_PACE_WORK_FLAG`            |
 | `portal-pace-unattended`      | `PORTAL_PACE_UNATTENDED_FLAG`      |
 
+A typed true `PORTAL_ORDER_INTAKE_PAUSED_FLAG` pauses new orders. Use the same
+confined JSON settings projection as the other production flags. Keep the existing
+invoice and card flags at their approved values so customers can still view and
+withdraw existing orders and those orders can continue through billing. After the
+rollout, check that all portal replicas are ready and verify the order pause in a
+test customer workspace. A typed false or absent pause setting allows new orders
+when their existing gates permit them.
+
 An absent or typed false setting keeps its capability off, even when another is on.
+A true delivery-window setting requires a per-quote delivery window before
+sharing, accepting or ordering paid software. An existing order can still be downloaded
+or retried. Enable it as part of the checkout rollout after the delivery wording
+is approved and outstanding quotes have been reissued.
+
+The update-terms setting requires update coverage before sharing, accepting or
+ordering a paid standalone software quote. A customer acknowledges statutory-only
+coverage at checkout. Keep the setting off until the wording is approved and
+outstanding quotes have been reissued. Existing order confirmations remain readable.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the

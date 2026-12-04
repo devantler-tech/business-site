@@ -28,9 +28,15 @@ var projectedPortalSettings = []string{
 	"PORTAL_CONTACT_VERIFICATION_FLAG", "PORTAL_REQUESTS_FLAG", "PORTAL_TRIAGE_FLAG", "PORTAL_PROPOSALS_FLAG",
 	"PORTAL_SUPPORT_FLAG", "PORTAL_REQUEST_CANCELLATION_FLAG",
 	"PORTAL_PROPOSAL_SHARING_FLAG", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG", "PORTAL_INVOICE_BILLING_FLAG", "PORTAL_CARD_BILLING_FLAG",
+	"PORTAL_ORDER_INTAKE_PAUSED_FLAG",
+	"PORTAL_DELIVERY_WINDOW_FLAG",
+	"PORTAL_UPDATE_TERMS_FLAG",
 	// The client-work gates (ADR 0032). A setting grants no approval, funding or execution.
 	"PORTAL_WORK_APPROVALS_FLAG", "PORTAL_WORK_ELIGIBILITY_FLAG", "PORTAL_HOSTING_PERIODS_FLAG", "PORTAL_INCLUDED_TASKS_FLAG",
 	"PORTAL_WORK_QUEUE_FLAG", "PORTAL_PACE_WORK_FLAG", "PORTAL_PACE_UNATTENDED_FLAG",
+	"PORTAL_APPOINTMENT_HISTORY_FLAG", "PORTAL_APPOINTMENT_BOOKING_FLAG", "PORTAL_APPOINTMENT_CANCELLATION_FLAG", "PORTAL_CALENDAR_CONFLICTS_FLAG",
+	// This separate projection keeps the service account and private calendar selection out of the environment.
+	"PORTAL_STALWART_BOOKING_PROJECTION_FILE",
 	// The optional Numina invoice path (BILLING.md); the key itself stays in its projected file.
 	"PORTAL_NUMINA_TOKEN_FILE", "PORTAL_NUMINA_API_URL", "PORTAL_NUMINA_SALES_ACCOUNT", "PORTAL_NUMINA_VAT_CODE",
 	// The optional Stripe card path; its key and webhook secret stay in projected files.
@@ -43,6 +49,9 @@ var projectedPortalSettings = []string{
 	"PORTAL_OPERATOR_SUBJECTS",
 	// The customer directory's token stays in its separate rotating projection.
 	"PORTAL_ZITADEL_URL", "PORTAL_ZITADEL_ORG_ID", "PORTAL_ZITADEL_TOKEN_PROJECTION_FILE",
+	// Permanent removal reads its own confined identity and journal projections.
+	"PORTAL_ACCOUNT_REMOVAL_GUARD_PROJECTION_FILE", "PORTAL_ACCOUNT_REMOVAL_WRITER_PROJECTION_FILE",
+	"PORTAL_ACCOUNT_REMOVAL_JOURNAL_PROJECTION_FILE",
 	// Public machine identities and exact grants; no client secret is read here.
 	"PORTAL_AGENT_AUDIENCE", "PORTAL_AGENT_SUBJECTS",
 }

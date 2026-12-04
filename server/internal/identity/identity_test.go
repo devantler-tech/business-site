@@ -165,6 +165,7 @@ func fixtureDB(t testing.TB) *pgxpool.Pool {
 		_, resetErr := tx.Exec(context.Background(), `
 GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON portal_login_attempts, portal_invitations, portal_memberships, portal_sessions, portal_contacts TO portal_runtime;
 GRANT SELECT,INSERT,TRUNCATE ON portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_acceptances,portal_invoices,portal_credit_transfers,portal_credit_revisions TO portal_runtime;
+GRANT SELECT,INSERT ON portal_proposal_declines TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE,TRUNCATE ON portal_proposal_reviews TO portal_runtime;
 REVOKE TRUNCATE ON portal_memberships FROM portal_runtime;
 REVOKE ALL ON portal_membership_transitions FROM portal_runtime;
@@ -185,6 +186,7 @@ GRANT SELECT,INSERT ON portal_service_fulfillments,portal_service_consumers TO p
 GRANT SELECT,INSERT ON portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_appointment_calendar_observations,portal_customer_account_closures,portal_appointment_calendar_attempts,portal_appointment_calendar_removals TO portal_runtime;
 GRANT SELECT ON portal_schema_version,portal_work_queue_revision TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_pace_funding(text,text,timestamptz) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz) TO portal_runtime;

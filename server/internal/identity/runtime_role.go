@@ -59,7 +59,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
        OR EXISTS (SELECT 1 FROM pg_type t WHERE t.typowner=privileged.oid AND t.typnamespace='public'::regnamespace AND t.typtype='d')
        OR EXISTS (SELECT 1 FROM pg_database d WHERE d.datname=current_database() AND d.datdba=privileged.oid)
        OR EXISTS (
-         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
+         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
          WHERE has_any_column_privilege(privileged.oid,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
             OR has_table_privilege(privileged.oid,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
        OR has_table_privilege(privileged.oid,'portal_proposal_reviews','DELETE')
@@ -68,7 +68,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
    FROM unnest(ARRAY['portal_login_attempts','portal_invitations','portal_memberships','portal_sessions','portal_contacts']) table_name
    CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) privilege)
  AND NOT EXISTS (
-   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
+   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
    WHERE has_any_column_privilege(current_user,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
       OR has_table_privilege(current_user,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  AND has_table_privilege(current_user,'portal_requests','SELECT')
@@ -79,6 +79,8 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_proposal_visibility','INSERT')
  AND has_table_privilege(current_user,'portal_proposal_acceptances','SELECT')
  AND has_table_privilege(current_user,'portal_proposal_acceptances','INSERT')
+ AND has_table_privilege(current_user,'portal_proposal_declines','SELECT')
+ AND has_table_privilege(current_user,'portal_proposal_declines','INSERT')
  AND has_table_privilege(current_user,'portal_proposal_reviews','SELECT')
  AND has_table_privilege(current_user,'portal_invoices','SELECT')
  AND has_table_privilege(current_user,'portal_invoices','INSERT')
@@ -241,11 +243,21 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
  AND has_column_privilege(current_user,'portal_work_current','generation','UPDATE')
  AND has_table_privilege(current_user,'portal_work_queue_revision','SELECT')
  AND has_function_privilege(current_user,'public.portal_lock_work_queue_revision(bigint)','EXECUTE')
+ AND has_function_privilege(current_user,'public.portal_pace_funding(text,text,timestamptz)','EXECUTE')
  AND EXISTS (
   SELECT 1 FROM pg_proc p JOIN pg_class revision ON revision.oid='public.portal_work_queue_revision'::regclass
   WHERE p.oid='public.portal_lock_work_queue_revision(bigint)'::regprocedure
    AND p.proowner=revision.relowner AND p.prorettype='boolean'::regtype
    AND p.prokind='f' AND p.prosecdef AND p.provolatile='v'
+   AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']
+   AND NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
+                   WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE'))
+ AND EXISTS (
+  SELECT 1 FROM pg_proc p JOIN pg_class orders ON orders.oid='public.portal_orders'::regclass
+  WHERE p.oid='public.portal_pace_funding(text,text,timestamptz)'::regprocedure
+   AND p.proowner=orders.relowner
+   AND pg_get_function_result(p.oid)='TABLE(tier text, payment_order text, period text)'
+   AND p.prokind='f' AND NOT p.prosecdef AND p.provolatile='s'
    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']
    AND NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
                    WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE'))
@@ -270,6 +282,7 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
    OR EXISTS (SELECT 1 FROM unnest($1::text[]) AS lease(signature)
     WHERE has_function_privilege(role.oid,lease.signature,'EXECUTE'))
    OR has_function_privilege(role.oid,'public.portal_lock_work_queue_revision(bigint)','EXECUTE WITH GRANT OPTION')
+   OR has_function_privilege(role.oid,'public.portal_pace_funding(text,text,timestamptz)','EXECUTE WITH GRANT OPTION')
    OR has_function_privilege(role.oid,'public.portal_record_work_queue_revision()','EXECUTE')))`, workLeaseFunctions).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied

@@ -114,3 +114,17 @@ export const addonsCopy = {
     each: 'pr. stk.',
   },
 } as const;
+
+export const paceHostingCopy = {
+  en: 'Optional hosting covers hosting, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. Pace is a separate monthly add-on for developing new features of any size for a hosted project.',
+  da: 'Valgfri hosting dækker hosting, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris. Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt.',
+} as const;
+
+export function pacePriceSummary(locale: 'en' | 'da'): string {
+  const format = new Intl.NumberFormat(locale === 'da' ? 'da-DK' : 'en-GB');
+  const prices = standardAddons.filter(addon => addon.tier).map(addon => {
+    const price = format.format(addon.price);
+    return locale === 'da' ? `${addon.text.da.title} til ${price} kr.` : `${addon.text.en.title} at DKK ${price}`;
+  }).join(', ');
+  return locale === 'da' ? `${prices} om måneden inkl. moms.` : `${prices} per month, including VAT.`;
+}

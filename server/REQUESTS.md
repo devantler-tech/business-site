@@ -27,6 +27,11 @@ submission key. POST `/portal/requests` accepts exactly one of `website`, `app`,
 Unicode code points and a brief of up to 1,200, before trimming outer whitespace.
 Native textarea line endings are canonicalized to LF before counting and retry
 comparison, so form-encoded CRLF does not consume an extra character.
+A new website, web app or service request can include a hosting preference and
+an optional Pace with managed hosting. Standard one-time add-ons use the public
+catalogue and its product compatibility rules. The receipt and operator brief
+show the requested options. The resulting quote and checkout decide what the
+customer can order. Existing-project and other requests have no catalogue options.
 The browser's native constraint message uses the same count; its UTF-16 hard
 bound leaves room for supplementary characters rather than cutting emoji in half.
 Server validation remains mandatory without JavaScript. The intake-only encoded body bound
@@ -129,3 +134,27 @@ quote, whatever the setting says later: it can't be quoted, accepted or ordered 
 leaves the customer's list and stays readable under cancelled requests, the operator sees
 who cancelled it, and it no longer counts as the one request in progress. Retention is
 unchanged. An ordered request is withdrawn from or ended instead ([BILLING.md](BILLING.md)).
+
+## Features for an existing project
+
+The default-off `portal-pace-work` setting adds a project choice to the same
+request form. The customer can select a project with an order that still bills
+monthly in their current workspace. They can also choose a new project and use
+the quote flow. The form names the existing projects and the receipt names the
+project the customer selected.
+
+The portal saves the exact linked order with the request. The transaction
+rechecks the original session, client membership and project before committing.
+An identical retry returns the prior receipt, even if the order has ended.
+Changing or removing the project on a retry conflicts. The database refuses a
+project order from another workspace.
+
+Feature requests and existing receipts remain visible in the workspace.
+A workspace can have ten open feature requests across its projects. A finished
+or cancelled feature frees a place for the next one. Accepted submissions keep
+their receipts when every place is taken.
+Operator triage shows the linked project and leaves out quote drafting for that
+feature. A feature request uses the existing cancellation and retention flows.
+Operator triage shows whether the workspace has a confirmed monthly Pace
+payment for the feature. Eligibility for work still requires the separate
+queue checks under [ADR 0032](../docs/adr/0032-client-work-queue.md).

@@ -57,7 +57,8 @@ held or ready feature does not block the customer's next one. Then the ranks:
 1. **Included fixes**, oldest decision first. The operator admits each one.
 2. **Seven days without a turn:** any project, and any feature within its allowance. Longest wait
    first.
-3. **Features within the month's allowance:** Fast, then Medium, then Slow, oldest first in each.
+3. **Features within the month's allowance:** Fast, then Medium, then Slow. Within each pace,
+   started features come first, then new ones. Each group is oldest first.
 4. **Paid projects**, oldest first.
 5. **Features past the allowance:** started before new, then Fast, Medium, Slow, oldest first.
 

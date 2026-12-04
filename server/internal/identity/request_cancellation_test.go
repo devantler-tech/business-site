@@ -557,7 +557,7 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 					}
 					_, hash := b.svc.termsFor("en")
 					act = func() error {
-						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, nil, mailContext{Lang: "en", TermsHash: hash, Portal: b.site.URL}, appointmentOrderSelection{})
+						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: hash, Portal: b.site.URL}, appointmentOrderSelection{})
 						return err
 					}
 				case "quote":
@@ -669,12 +669,12 @@ func TestRequestCancellationFreesTheNextRequest(t *testing.T) {
 	}
 	p := enroll(t, b.svc, b.f, "hosted-customer", "private-client-key", "client")
 	next := projectRequest{Key: secret(), Product: "website", Title: "A second project", Brief: "A second brief"}
-	saved, err := b.svc.persistRequest(t.Context(), p, next)
+	saved, err := b.svc.persistRequest(t.Context(), p, next, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	third := projectRequest{Key: secret(), Product: "website", Title: "A third project", Brief: "A third brief"}
-	if _, err := b.svc.persistRequest(t.Context(), p, third); !errors.Is(err, errRequestInProgress) {
+	if _, err := b.svc.persistRequest(t.Context(), p, third, nil); !errors.Is(err, errRequestInProgress) {
 		t.Fatal("a second open request was not refused", err)
 	}
 	c, err := b.svc.readCancellation(t.Context(), p, saved.ID, "en", nil)
@@ -684,7 +684,7 @@ func TestRequestCancellationFreesTheNextRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.svc.persistRequest(t.Context(), p, third); err != nil {
+	if _, err := b.svc.persistRequest(t.Context(), p, third, nil); err != nil {
 		t.Fatal("the cancelled request still counts", err)
 	}
 }
@@ -803,7 +803,7 @@ func TestRequestCancellationIsForOneRequest(t *testing.T) {
 	operator := enroll(t, b.svc, b.f, "two-requests-operator", "operator-workspace", "operator")
 	keys := map[string]string{}
 	for _, title := range []string{"First", "Second"} {
-		saved, err := b.svc.persistRequest(t.Context(), p, projectRequest{Key: secret(), Product: "website", Title: title, Brief: "A brief"})
+		saved, err := b.svc.persistRequest(t.Context(), p, projectRequest{Key: secret(), Product: "website", Title: title, Brief: "A brief"}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

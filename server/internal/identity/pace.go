@@ -7,21 +7,118 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
 )
 
 // fairUseLock serializes one client's new requests, so two at once cannot both
-// pass the fair-use check. It is the first key of a two-key advisory lock whose
-// second key is the client.
+// pass the request limits. Its second advisory-lock key identifies the workspace.
 const fairUseLock = 1869820523
 
 // errRequestInProgress refuses a hosting client's second request in progress.
 var errRequestInProgress = errors.New("a request is already in progress")
 
-// billsMonthly is the condition that order o of client $1 still bills monthly: it has a
-// monthly price, no withdrawal, and no end before this month.
-const billsMonthly = `o.client_id=$1 AND o.monthly_minor>0
+var errPaceProjectUnavailable = errors.New("project is unavailable for new features")
+
+const paceRequestLimit = 10
+
+var errPaceRequestLimit = errors.New("the workspace has reached its open feature request limit")
+
+func (s *Foundation) paceWorkEnabled(ctx context.Context) bool {
+	enabled, err := s.flags.BooleanValue(ctx, "portal-pace-work", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled
+}
+
+// Order end and withdrawal take the same project request lock. Acquire it
+// before any membership lock, matching the existing proposal write order.
+func lockPaceProject(ctx context.Context, tx pgx.Tx, client, order string) error {
+	var project string
+	err := tx.QueryRow(ctx, `SELECT request_id FROM portal_orders WHERE client_id=$1 AND id=$2`, client, order).Scan(&project)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errPaceProjectUnavailable
+	}
+	if err != nil {
+		return errTriageStorage
+	}
+	return lockProposalRequest(ctx, tx, project)
+}
+
+type paceProjectOption struct {
+	Order, Title string
+}
+
+func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string) ([]paceProjectOption, error) {
+	rows, err := s.pool.Query(ctx, `SELECT o.id,q.title FROM portal_orders o
+ JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)
+ WHERE `+billsMonthly+` ORDER BY q.title,o.id`, client)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[paceProjectOption])
+}
+
+// paceTriagePayment checks the original operator session after the final flag
+// evaluation before allowing the request detail to show payment evidence.
+func (b *browser) paceTriagePayment(r *http.Request, request projectRequest) (string, error) {
+	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
+	defer cancel()
+	if !ok {
+		return "", ErrDenied
+	}
+	s, p := b.foundation, snapshot.original.principal
+	payment := ""
+	if s.paceWorkEnabled(ctx) {
+		confirmed, err := s.confirmedPacePayment(ctx, p, request)
+		if err != nil {
+			return "", err
+		}
+		payment = "unconfirmed"
+		if confirmed {
+			payment = "confirmed"
+		}
+	}
+	if !s.triageReady(ctx) {
+		return "", ErrDenied
+	}
+	operator, role, err := s.membership(ctx, p)
+	if err != nil && !errors.Is(err, ErrDenied) {
+		return "", errTriageStorage
+	}
+	if role != "operator" || !b.durableSnapshotAllowed(ctx, snapshot, operator, "operator", s.pool) {
+		return "", ErrDenied
+	}
+	return payment, nil
+}
+
+// confirmedPacePayment reads billing evidence for triage. The work queue
+// will apply its own admission checks to the same scoped funding function.
+func (s *Foundation) confirmedPacePayment(ctx context.Context, p Principal, request projectRequest) (bool, error) {
+	var confirmed bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+ SELECT 1 FROM public.portal_pace_funding(q.id,q.client_id,clock_timestamp()))
+ FROM portal_requests q WHERE q.id=$1 AND q.project_order_id=$2
+ AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$3 AND m.subject=$4
+ AND m.role='operator' AND NOT m.revoked AND ($5='' OR m.incarnation::text=$5))`,
+		request.ID, request.ProjectOrder, p.issuer, p.subject, p.membershipIncarnation).Scan(&confirmed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrDenied
+	}
+	if err != nil {
+		return false, errTriageStorage
+	}
+	if !s.paceWorkEnabled(ctx) {
+		return false, ErrDenied
+	}
+	return confirmed, nil
+}
+
+// monthlyOrderBeforeEnd compares the order's end with a supplied billing month.
+const monthlyOrderBeforeEnd = `o.client_id=$1 AND o.monthly_minor>0
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
- AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)`
+ AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<`
+
+// billsMonthly evaluates hosting against the current month of its payment method.
+const billsMonthly = monthlyOrderBeforeEnd +
+	`date_trunc('month',now() AT TIME ZONE (CASE WHEN o.collection='card' THEN 'UTC' ELSE 'Europe/Copenhagen' END))::date)`
 
 // featureState is how the operator's page shows a client's feature requests:
 // the client's pace and whether this request is finished.
@@ -37,13 +134,14 @@ var paces = []string{"fast", "medium", "slow"}
 // clientPace is the client's pace at now: the first served among the monthly
 // add-ons of their orders that still bill, or empty without one. An ended
 // add-on counts through its last billed month, a UTC month for a card order
-// (addonLastMonth).
+// (billingMonth).
 func clientPace(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, client string, now time.Time) (string, error) {
+	const month = `CASE WHEN o.collection='card' THEN $2::date ELSE $3::date END`
 	rows, err := q.Query(ctx, `SELECT a.addon_id FROM portal_order_addons a JOIN portal_orders o ON o.id=a.order_id WHERE a.kind='monthly'
- AND NOT EXISTS (SELECT 1 FROM portal_addon_ends x WHERE x.order_id=a.order_id AND x.addon_id=a.addon_id AND x.last_month<CASE WHEN o.collection='card' THEN $2::date ELSE $3::date END)
- AND `+billsMonthly, client, addonLastMonth("card", now), addonLastMonth("invoice", now))
+ AND NOT EXISTS (SELECT 1 FROM portal_addon_ends x WHERE x.order_id=a.order_id AND x.addon_id=a.addon_id AND x.last_month<`+month+`)
+ AND `+monthlyOrderBeforeEnd+month+`)`, client, billingMonth("card", now), billingMonth("invoice", now))
 	if err != nil {
 		return "", errTriageStorage
 	}
@@ -70,18 +168,48 @@ func clientPace(ctx context.Context, q interface {
 // is in progress, not marked finished by the operator. A submission that
 // already exists is a retry, never a second request, so it keeps its receipt.
 func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, error) {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int,hashtext($2))`, fairUseLock, client); err != nil {
-		return false, errTriageStorage
+	if err := lockRequestIntake(ctx, tx, client); err != nil {
+		return false, err
 	}
 	var busy bool
 	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`)
- AND EXISTS (SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.submission_key<>$2
+ AND EXISTS (SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.submission_key<>$2 AND q.project_order_id IS NULL
    AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.id))`, client, key).Scan(&busy)
 	if err != nil {
 		return false, errTriageStorage
 	}
 	return busy, nil
+}
+
+// checkPaceRequestLimit holds one workspace's admission lock through commit.
+// An existing key still reaches content comparison and the original receipt.
+func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string) error {
+	if err := lockRequestIntake(ctx, tx, client); err != nil {
+		return err
+	}
+	var full bool
+	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (
+ SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
+ AND (SELECT count(*) FROM (
+   SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.project_order_id IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+   LIMIT $3
+ ) AS open_features) = $3`, client, key, paceRequestLimit).Scan(&full)
+	if err != nil {
+		return errTriageStorage
+	}
+	if full {
+		return errPaceRequestLimit
+	}
+	return nil
+}
+
+func lockRequestIntake(ctx context.Context, tx pgx.Tx, client string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int,hashtext($2))`, fairUseLock, client); err != nil {
+		return errTriageStorage
+	}
+	return nil
 }
 
 // readFeature reads, in the operator's request transaction, the client's

@@ -1,4 +1,5 @@
 import { launchDiscount, type Locale } from './business-copy.ts';
+import { paceHostingCopy, pacePriceSummary } from './addons.ts';
 import company from '../../data/company.json' with { type: 'json' };
 
 // Privacy notice and customer terms (#19). Plain statements of what the business
@@ -9,7 +10,7 @@ import company from '../../data/company.json' with { type: 'json' };
 /** A paragraph, a bullet list, or a list of links. */
 export type LegalBlock = string | { list: readonly string[] } | { links: readonly { href: string; label: string }[] };
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
-export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[] };
+export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
 
 const updated = { en: 'Last updated 24 November 2026.', da: 'Senest opdateret 24. november 2026.' } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
@@ -58,9 +59,10 @@ const privacy = (portal: boolean) => ({
         'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
       ] },
       ...(portal ? [{ title: 'The customer portal', blocks: [
-        'Access to the customer portal at portal.devantler.tech is by invitation.',
+        'Access to the customer portal at portal.devantler.tech is by invitation. You can update your contact details, send project requests and respond to proposals.',
         'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
-        'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails about signing in are sent through Amazon Web Services (Amazon SES) in Frankfurt.',
+        'When you send a project request or respond to a proposal, I keep what you send, the proposals I make and your responses. I use these records to discuss and prepare the work you request and record which proposals you accepted or declined.',
+        'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails about signing in and portal access are sent through Amazon Web Services (Amazon SES) in Frankfurt.',
         'You can choose to sign in with GitHub instead. It never creates an account: it links to the account you were invited to, either automatically when your GitHub email address matches the invitation, or after one sign-in with your password and two-step verification. With GitHub sign-in, GitHub’s own login protects your account. ZITADEL receives your GitHub user ID and username, your public GitHub profile and your email addresses. It keeps only the link to your GitHub account (user ID and username), and uses your email address only to find your invited account. GitHub learns that you sign in to Devantler Tech. You can remove the link in your account, or ask me to. If you do not use GitHub sign-in, GitHub receives nothing about you.',
         'The legal basis is our agreement and the steps you ask me to take before we make an agreement (GDPR Article 6(1)(b)).',
         'I keep workspace records, including saved contact details, while the workspace is in use and for 3 years after access to it ends. This is the general Danish limitation period for claims. The portal then deletes the workspace records. You can ask me to delete them sooner. I keep records I still need for legal obligations or claims. The accounting periods above also apply.',
@@ -125,9 +127,10 @@ const privacy = (portal: boolean) => ({
         'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       ] },
       ...(portal ? [{ title: 'Kundeportalen', blocks: [
-        'Du får adgang til kundeportalen på portal.devantler.tech efter invitation.',
+        'Du får adgang til kundeportalen på portal.devantler.tech efter invitation. Her kan du opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud.',
         'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
-        'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails om login sendes gennem Amazon Web Services (Amazon SES) i Frankfurt.',
+        'Når du sender en projektforespørgsel eller svarer på et tilbud, gemmer jeg det, du sender, de tilbud, jeg giver dig, og dine svar. Jeg bruger oplysningerne til at drøfte og forberede det arbejde, du beder om, og til at dokumentere, hvilke tilbud du har accepteret eller afslået.',
+        'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails om login og adgang til portalen sendes gennem Amazon Web Services (Amazon SES) i Frankfurt.',
         'Du kan i stedet vælge at logge ind med GitHub. Det opretter aldrig en konto, men kobles til den konto, du er inviteret til: automatisk, når din e-mailadresse hos GitHub svarer til invitationen, eller efter ét login med din adgangskode og totrinsbekræftelse. Ved login med GitHub beskytter GitHubs eget login din konto. ZITADEL modtager dit GitHub-bruger-id og brugernavn, din offentlige GitHub-profil og dine e-mailadresser. Den gemmer kun koblingen til din GitHub-konto (bruger-id og brugernavn) og bruger kun din e-mailadresse til at finde din inviterede konto. GitHub får at vide, at du logger ind hos Devantler Tech. Du kan fjerne koblingen i din konto eller bede mig om det. Bruger du ikke login med GitHub, modtager GitHub intet om dig.',
         'Behandlingsgrundlaget er vores aftale og de tiltag, du beder mig om at tage, inden vi indgår en aftale (artikel 6, stk. 1, litra b).',
         'Jeg gemmer oplysninger i arbejdsområdet, herunder gemte kontaktoplysninger, mens det er i brug og i 3 år efter, at adgangen til det ophører. Det er den almindelige danske forældelsesfrist for krav. Derefter sletter portalen oplysningerne i arbejdsområdet. Du kan bede mig om at slette dem tidligere. Jeg beholder oplysninger, jeg stadig har brug for på grund af lovkrav eller retskrav. Regnskabsmateriale opbevares som beskrevet ovenfor.',
@@ -160,7 +163,7 @@ const privacy = (portal: boolean) => ({
   },
 }) satisfies Record<Locale, LegalPage>;
 
-const terms = {
+const terms = (revisedOffer: boolean) => ({
   en: {
     title: 'Terms for projects and hosting',
     description: 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
@@ -179,7 +182,9 @@ const terms = {
       ] },
       { title: 'Prices', blocks: [
         'Prices are in Danish kroner. For private customers and Danish businesses they include 25% Danish VAT. The prices on this website are fixed prices for the scope each offer describes; your proposal states the fixed price for your project, any monthly hosting price and the VAT that applies to you.',
-        'I do not charge by the hour. Work beyond the agreed scope gets its own fixed-price quote, which you accept before the work starts.',
+        revisedOffer
+          ? 'Your proposal sets out the agreed scope and fixed price for the initial project. An agreed Pace subscription covers ongoing feature development for a hosted project.'
+          : 'I do not charge by the hour. Work beyond the agreed scope gets its own fixed-price quote, which you accept before the work starts.',
         'Domains, external services and usage-based charges are not part of the fixed prices. Your proposal states any such costs, or how they are calculated, before you accept.',
       ] },
       { title: 'Launch offer', blocks: [
@@ -211,7 +216,13 @@ const terms = {
         '(*) Delete as appropriate.',
       ] },
       { title: 'Hosting and ending it', blocks: [
-        'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
+        ...(revisedOffer ? [
+          paceHostingCopy.en,
+          `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your tier helps determine priority. Delivery timing depends on the work and available capacity.`,
+          'If a request raises the hosting price, I show you the new total monthly price. I start work on the change and charge the higher price only after you accept it.',
+        ] : [
+          'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
+        ]),
         'Hosting is paid monthly and continues until it is ended. You can end it by email with one month’s notice to the end of a month, unless your proposal states a minimum period. Your proposal also states the notice I give if I end hosting.',
         'As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately.',
         'When hosting ends, I hand over your content and code as described in your proposal.',
@@ -245,7 +256,9 @@ const terms = {
       ] },
       { title: 'Priser', blocks: [
         'Priserne er i danske kroner. For privatkunder og danske virksomheder er de inkl. 25 % moms. Priserne på hjemmesiden er faste priser for det omfang, hver ydelse beskriver; dit tilbud oplyser den faste pris for dit projekt, en eventuel månedspris for hosting og den moms, der gælder for dig.',
-        'Jeg tager ikke betaling pr. time. Arbejde ud over det aftalte omfang får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
+        revisedOffer
+          ? 'Dit tilbud beskriver det aftalte omfang og fastprisen for det første projekt. Et aftalt Pace-abonnement dækker videreudvikling af et projekt, jeg hoster for dig.'
+          : 'Jeg tager ikke betaling pr. time. Arbejde ud over det aftalte omfang får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
         'Domæner, eksterne tjenester og forbrugsafhængige gebyrer indgår ikke i de faste priser. Dit tilbud oplyser sådanne udgifter, eller hvordan de beregnes, før du accepterer.',
       ] },
       { title: 'Introduktionstilbud', blocks: [
@@ -277,7 +290,13 @@ const terms = {
         '(*) Det ikke relevante udstreges.',
       ] },
       { title: 'Hosting og opsigelse', blocks: [
-        'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
+        ...(revisedOffer ? [
+          paceHostingCopy.da,
+          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Dit tempo har betydning for prioriteringen. Leveringstiden afhænger af arbejdet og den kapacitet, der er til rådighed.`,
+          'Hvis et ønske øger hostingprisen, får du oplyst den nye samlede månedspris. Jeg går først i gang med ændringen og opkræver den nye pris, når du har accepteret den.',
+        ] : [
+          'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
+        ]),
         'Hosting betales månedligt og fortsætter, indtil den opsiges. Du kan opsige den på e-mail med en måneds varsel til udgangen af en måned, medmindre dit tilbud angiver en bindingsperiode. Dit tilbud oplyser også, med hvilket varsel jeg kan opsige hostingen.',
         'Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         'Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud.',
@@ -293,11 +312,13 @@ const terms = {
       ] },
     ],
   },
-} as const satisfies Record<Locale, LegalPage>;
+} as const satisfies Record<Locale, LegalPage>);
 
 export type LegalKind = 'privacy' | 'terms';
 
-/** One legal page; portal-only privacy text appears only when `portal` is true. */
-export function legalPage(kind: LegalKind, locale: Locale, portal: boolean): LegalPage {
-  return kind === 'privacy' ? privacy(portal)[locale] : terms[locale];
+/** Use the same release setting for the public offer and its terms. */
+export function legalPage(kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false): LegalPage {
+  if (kind === 'privacy') return privacy(portal)[locale];
+  const copy = terms(revisedOffer)[locale];
+  return revisedOffer ? { ...copy, offerProfile: 'pace' } : copy;
 }

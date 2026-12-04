@@ -258,7 +258,12 @@ func TestWorkEligibilityOrderWithinRanks(t *testing.T) {
 		{"features by pace, then the oldest, then request", "fast fast2 medium slow", []workItem{
 			queuedFeature("slow", "slow", ago(100), now, 0), queuedFeature("medium", "medium", ago(50), now, 0), queuedFeature("fast2", "fast", ago(1), now, 0), queuedFeature("fast", "fast", ago(1), now, 0)}},
 		{"features in one pace by age, not by wait", "older newer", []workItem{queuedFeature("newer", "slow", ago(2), now, 0), started(queuedFeature("older", "slow", ago(3), now, 0))}},
-		{"features in one pace by age, started or not", "older newer", []workItem{started(queuedFeature("newer", "slow", ago(2), now, 0)), queuedFeature("older", "slow", ago(3), now, 0)}},
+		{"features in one pace keep started work moving", "fast newer older", []workItem{
+			started(queuedFeature("newer", "slow", ago(2), now, 0)), queuedFeature("older", "slow", ago(3), now, 0), queuedFeature("fast", "fast", ago(1), now, 0)}},
+		{"started work in one pace keeps request age order", "older newer", []workItem{
+			started(queuedFeature("newer", "slow", ago(2), now, 0)), started(queuedFeature("older", "slow", ago(3), now, 0))}},
+		{"a new feature waiting seven days still precedes a recently served feature", "waited started", []workItem{
+			started(queuedFeature("started", "fast", ago(180), now, 0)), queuedFeature("waited", "slow", ago(168), now, 0)}},
 		{"a feature before an older project", "slow project", []workItem{queuedProject("project", ago(100)), queuedFeature("slow", "slow", ago(1), now, 0)}},
 		{"projects by request, not by approval", "first second", []workItem{
 			{Class: workProject, Request: "second", Client: "c", Open: true, Sent: ago(9), Approved: ago(8)},

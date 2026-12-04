@@ -103,9 +103,66 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-// rewindRequestCancellationsFixture removes only the disposable v60 columns.
+func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, pool, `DROP TRIGGER portal_single_proposal_decision ON portal_proposal_acceptances;
+ DROP TABLE portal_proposal_declines;
+ DROP FUNCTION portal_guard_single_proposal_decision();
+ DELETE FROM portal_schema_version WHERE version=69`)
+	fixtureExec(t, pool, `ALTER TABLE portal_requests DROP COLUMN request_hosting,
+ DROP COLUMN request_pace, DROP COLUMN request_addons;
+ DELETE FROM portal_schema_version WHERE version=68`)
+}
+
+// rewindProposalDeliveryFixture reconstructs the disposable v63 schema.
+func rewindProposalDeliveryFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindRequestPreferencesFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_proposals DROP CONSTRAINT portal_proposals_monthly_terms_check,
+ ADD CONSTRAINT portal_proposals_monthly_terms_check CHECK(char_length(monthly_terms) BETWEEN 1 AND 600),
+ DROP COLUMN delivery_days,DROP COLUMN update_kind,DROP COLUMN update_scope,DROP COLUMN update_days;
+ ALTER TABLE portal_orders DROP COLUMN update_terms_acknowledged_at;
+ DELETE FROM portal_schema_version WHERE version IN (64,65,66,67)`); err != nil {
+		t.Fatal("historical fixture could not remove the delivery window", err)
+	}
+	restoreFixtureFunction(t, pool, paceFundingSchema, "public.portal_pace_funding")
+	_, constraint, found := strings.Cut(serviceContractsSchema, "ADD CONSTRAINT portal_proposal_service_content")
+	constraint, _, terminated := strings.Cut(constraint, ",\n  ADD CONSTRAINT portal_proposal_service_binding")
+	if !found || !terminated {
+		t.Fatal("historical fixture could not locate the original proposal content check")
+	}
+	if _, err := pool.Exec(t.Context(), "ALTER TABLE public.portal_proposals ADD CONSTRAINT portal_proposal_service_content"+constraint); err != nil {
+		t.Fatal("historical fixture could not restore the original proposal content check", err)
+	}
+}
+
+// rewindOrderConfirmationSizeFixture reconstructs the disposable v62 schema.
+func rewindOrderConfirmationSizeFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindProposalDeliveryFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_mail_outbox DROP CONSTRAINT portal_mail_outbox_body_check,
+ ADD CONSTRAINT portal_mail_outbox_body_check CHECK(char_length(body) BETWEEN 1 AND 20000);
+ DELETE FROM portal_schema_version WHERE version=63`); err != nil {
+		t.Fatal("historical fixture could not restore the former confirmation size limit", err)
+	}
+}
+
+// rewindPaceProjectRequestsFixture reconstructs the disposable v60 schema.
+func rewindPaceProjectRequestsFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rewindOrderConfirmationSizeFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), `DROP FUNCTION `+paceFundingFunction+`;
+ ALTER TABLE portal_requests DROP COLUMN project_order_id;
+ ALTER TABLE portal_orders DROP CONSTRAINT portal_order_project_workspace;
+ DELETE FROM portal_schema_version WHERE version IN (61,62)`); err != nil {
+		t.Fatal("historical fixture could not remove the Pace project link", err)
+	}
+}
+
+// rewindRequestCancellationsFixture reconstructs the disposable v59 schema.
 func rewindRequestCancellationsFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	rewindPaceProjectRequestsFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), `DROP FUNCTION portal_work_item_open(text,text,text,text);
  ALTER FUNCTION portal_work_item_unfinished(text,text,text,text) RENAME TO portal_work_item_open;
  DELETE FROM portal_request_closures WHERE operator_subject IS NULL;
@@ -629,5 +686,53 @@ func TestRequestMigrationPreservesExistingVersionsAndContacts(t *testing.T) {
 	}
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
+	runtime := fixtureDB(t)
+	owner := migrationDB(t)
+	ctx := t.Context()
+	rewindRequestPreferencesFixture(t, owner)
+	restoreFixtureFunction(t, owner, paceFundingSchema, "public.portal_pace_funding")
+	fixtureExec(t, owner, `DELETE FROM portal_schema_version WHERE version=67`)
+	if err := CheckSchemaCurrent(ctx, runtime); err == nil {
+		t.Fatal("the current runtime admitted the v66 fixture")
+	}
+
+	const function = `SELECT oid::text,proacl::text FROM pg_proc WHERE oid=$1::regprocedure`
+	var oldOID, oldGrant string
+	if err := owner.QueryRow(ctx, function, paceFundingFunction).Scan(&oldOID, &oldGrant); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, runtime); err != nil {
+		t.Fatal(err)
+	}
+	var oid, grant string
+	if err := owner.QueryRow(ctx, function, paceFundingFunction).Scan(&oid, &grant); err != nil || oid != oldOID || grant != oldGrant {
+		t.Fatalf("replacing the funding function changed its identity or grants: %v", err)
+	}
+}
+
+func TestRequestPreferencesMigrationPreservesExistingRequests(t *testing.T) {
+	b, form := clientRequestForm(t)
+	status, _, headers := b.request("POST", "/portal/requests", form, b.site.URL)
+	if status != 303 {
+		t.Fatalf("seed request before schema replay: %d", status)
+	}
+	owner := migrationDB(t)
+	rewindRequestPreferencesFixture(t, owner)
+	if err := CheckSchemaCurrent(t.Context(), b.pool); err == nil {
+		t.Fatal("the current runtime admitted a store without request preferences")
+	}
+	if err := Migrate(t.Context(), owner); err != nil {
+		t.Fatal(err)
+	}
+	status, _, rerun := b.request("POST", "/portal/requests", form, b.site.URL)
+	if status != 303 || rerun.Get("Location") != headers.Get("Location") {
+		t.Fatalf("existing request lost after migration: %d", status)
 	}
 }

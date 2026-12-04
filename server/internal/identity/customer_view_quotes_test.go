@@ -16,7 +16,7 @@ func TestOperatorCustomerViewQuotesWhatIsPublished(t *testing.T) {
 	b.invite(customerSubject, "fixture-client", "client")
 	seed := func(want int) {
 		t.Helper()
-		if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return seedPreviewFixtures(t.Context(), tx, "fixture-client") }); err != nil {
+		if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return seedPreviewFixtures(t.Context(), tx, "fixture-client", false, false) }); err != nil {
 			t.Fatal(err)
 		}
 		var quotes int
@@ -32,7 +32,7 @@ func TestOperatorCustomerViewQuotesWhatIsPublished(t *testing.T) {
 			&got.OneTimeMinor, &got.MonthlyMinor, &got.OneTimeTerms, &got.MonthlyTerms); err != nil {
 			t.Fatalf("%s has no quote to try: %v", offer.ID, err)
 		}
-		if want, _ := generatedProposal(offer.ID, "Demo "+offer.ID, "en"); got != want {
+		if want, _ := generatedProposal(offer.ID, "Demo "+offer.ID, "en", false); got != want {
 			t.Errorf("%s is quoted as %+v, and offered as %+v", offer.ID, got, want)
 		}
 	}
@@ -58,7 +58,7 @@ func TestOperatorSupportViewShowsACancellationAsTheClientSeesIt(t *testing.T) {
 	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES ($1,$2,'fixture-client','client')`, b.f.issuer, customerSubject); err != nil {
 		t.Fatal(err)
 	}
-	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return seedPreviewFixtures(t.Context(), tx, "fixture-client") }); err != nil {
+	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return seedPreviewFixtures(t.Context(), tx, "fixture-client", false, false) }); err != nil {
 		t.Fatal(err)
 	}
 	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-support"}, []any{true, true, true, true, true, true})

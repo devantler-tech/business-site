@@ -13,6 +13,8 @@ The whole directory is published as one artifact and split into Kustomize overla
 - `base/` holds the shared WebApp. The publisher pins its image in `base/webapp.yaml`.
 - `prod/` holds the production routes, network policy, disruption budget, secret
   synchronization, both database migration Jobs and the retention CronJob.
+- [`bookkeeper/`](bookkeeper/README.md) holds the separate voucher collector, with an
+  independently published image and a suspended schedule.
 - `dev/` (#542) packages one portal replica and a migration Job for
   `business-site-dev`. Both use the release's pinned image. The platform supplies
   `business-site-dev-runtime` for the portal, `business-site-dev-migration` for
@@ -42,7 +44,7 @@ arguments and runtime restrictions. Neither mode verifies a registry signature;
 that remains mandatory in the signed publisher's independent receipt check.
 
 CI renders the production overlay and checks its WebApp, migration Jobs,
-retention CronJob, routes, SecretStore, ExternalSecrets and network policy with
+CronJobs, routes, SecretStore, ExternalSecrets and network policies with
 the pinned Platform policies and Kyverno engine. The Tenant graph supplies the
 namespace labels. Each protected resource has an explicit refusal control for
 creation and updates.
@@ -149,6 +151,11 @@ broker connection and sign-in off. The accepted keys keep their existing meaning
 | `PORTAL_OPERATOR_SUBJECTS`             | optional: comma-separated operator subjects (below)     |
 | `PORTAL_AGENT_AUDIENCE`                | optional: dedicated machine JWT audience, paired below |
 | `PORTAL_AGENT_SUBJECTS`                | optional: JSON issuer/subject/grants list, paired below |
+| `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON |
+
+Appointment history, introductory booking, cancellation and operator calendar conflicts each have
+an independent production flag. Project the booking JSON separately from the settings file and
+verify the selected calendar before enabling booking. [Private appointment availability](../server/BOOKINGS.md#stalwart-connection)
 
 The database URI names host `business-site-portal-db-rw.business-site.svc`,
 port 5432, database `portal` and login `portal_web` with its password, and the query

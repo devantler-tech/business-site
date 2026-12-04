@@ -216,8 +216,18 @@ func (q *queueFixture) age(t *testing.T, by time.Duration) {
 	// In one transaction: a failed move must not leave the guard off.
 	tx := beginFixtureTransaction(t.Context(), t, q.owner)
 	fixtureExec(t, tx, `ALTER TABLE portal_work_leases DISABLE TRIGGER portal_guard_work_lease_release`)
-	fixtureExec(t, tx, `UPDATE portal_work_leases SET acquired_at=acquired_at-make_interval(secs=>$1),expires_at=expires_at-make_interval(secs=>$1),
- released_at=released_at-make_interval(secs=>$1)`, by.Seconds())
+	// Move older ranges first. The exclusion constraint checks each update
+	// against the ranges that are still at their original times.
+	var fences []int64
+	if err := tx.QueryRow(t.Context(), `SELECT array_agg(fence ORDER BY acquired_at, fence) FROM portal_work_leases`).Scan(&fences); err != nil {
+		t.Fatal(err)
+	}
+	for _, fence := range fences {
+		fixtureExec(t, tx, `UPDATE portal_work_leases
+   SET acquired_at=acquired_at-make_interval(secs=>$1),expires_at=expires_at-make_interval(secs=>$1),
+       released_at=released_at-make_interval(secs=>$1)
+ WHERE fence=$2`, by.Seconds(), fence)
+	}
 	fixtureExec(t, tx, `ALTER TABLE portal_work_leases ENABLE TRIGGER portal_guard_work_lease_release`)
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)

@@ -10,6 +10,17 @@ import (
 
 const introductionDuration = 30 * time.Minute
 
+func readIntroductionEntitlement(ctx context.Context, query queryRower, client string) (int, bool, error) {
+	var sequence int
+	var alreadyBooked bool
+	if err := query.QueryRow(ctx, `SELECT COALESCE(max(i.sequence),0),COALESCE(bool_or(c.reservation_id IS NULL),false)
+ FROM portal_appointment_introductions i LEFT JOIN portal_appointment_introduction_cancellations c
+ ON c.reservation_id=i.reservation_id WHERE i.client_id=$1`, client).Scan(&sequence, &alreadyBooked); err != nil {
+		return 0, false, errTriageStorage
+	}
+	return sequence, alreadyBooked, nil
+}
+
 func lockAppointmentHoldRevision(ctx context.Context, tx pgx.Tx, reservation, client string, revision int, guard func() error) (appointmentHold, time.Time, error) {
 	if !opaqueRequestID.MatchString(reservation) || client == "" || revision < 1 {
 		return appointmentHold{}, time.Time{}, errProposalConflict
@@ -52,12 +63,9 @@ func (holds appointmentHoldPolicy) confirmIntroduction(ctx context.Context, tx p
 	if !hold.HeldUntil.After(now) {
 		return appointmentHold{}, errProposalConflict
 	}
-	var sequence int
-	var active bool
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(max(i.sequence),0),COALESCE(bool_or(c.reservation_id IS NULL),false)
- FROM portal_appointment_introductions i LEFT JOIN portal_appointment_introduction_cancellations c
- ON c.reservation_id=i.reservation_id WHERE i.client_id=$1`, client).Scan(&sequence, &active); err != nil {
-		return appointmentHold{}, errTriageStorage
+	sequence, active, err := readIntroductionEntitlement(ctx, tx, client)
+	if err != nil {
+		return appointmentHold{}, err
 	}
 	if active || sequence >= math.MaxInt32 {
 		return appointmentHold{}, errProposalConflict
@@ -78,6 +86,11 @@ func (holds appointmentHoldPolicy) confirmIntroduction(ctx context.Context, tx p
 	}
 	if err := holds.queueCalendarCreation(ctx, tx, reservation, revision); err != nil {
 		return appointmentHold{}, err
+	}
+	if holds.recordLocalCalendarCreation != nil {
+		if err := holds.recordLocalCalendarCreation(ctx, tx, reservation, revision, holds.calendarBinding); err != nil {
+			return appointmentHold{}, err
+		}
 	}
 	hold.IntroductionConfirmed = true
 	return hold, nil

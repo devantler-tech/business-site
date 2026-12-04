@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"golang.org/x/net/html"
 )
 
@@ -17,7 +18,7 @@ func TestServiceQuoteTemplateOperatorFormsRequireExplicitService(t *testing.T) {
 	for _, lang := range []string{"en", "da"} {
 		t.Run(lang, func(t *testing.T) {
 			page := serviceQuoteOperatorPage(lang)
-			page.Generated, page.GeneratedOK = generatedProposal("website", "Fictional project", lang)
+			page.Generated, page.GeneratedOK = generatedProposal("website", "Fictional project", lang, false)
 			doc, _ := serviceQuoteRender(t, "triage.html", page)
 			var forms []*html.Node
 			for _, form := range serviceQuoteElements(doc, "form") {
@@ -228,7 +229,7 @@ func serviceQuoteClientPage(lang string) requestPageData {
 func serviceQuoteRender(t *testing.T, name string, data any) (*html.Node, string) {
 	t.Helper()
 	var output bytes.Buffer
-	if err := pages("/portal", "").ExecuteTemplate(&output, name, data); err != nil {
+	if err := pages("/portal", "", webapp.ReleaseVersion{}).ExecuteTemplate(&output, name, data); err != nil {
 		t.Fatal(err)
 	}
 	doc, err := html.Parse(strings.NewReader(output.String()))

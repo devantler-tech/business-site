@@ -40,9 +40,10 @@ type appointmentQuoteRef struct {
 // appointmentHoldPolicy uses the server's booking policy and calendar. The
 // caller supplies the authorized client, reservation and meeting duration.
 type appointmentHoldPolicy struct {
-	policy          booking.Policy
-	provider        booking.BusyProvider
-	calendarBinding string
+	policy                      booking.Policy
+	provider                    booking.BusyProvider
+	calendarBinding             string
+	recordLocalCalendarCreation func(context.Context, pgx.Tx, string, int, string) error
 }
 
 // append compares and appends a provisional hold while serializing the
@@ -132,9 +133,29 @@ func lockAppointmentCalendarTx(ctx context.Context, tx pgx.Tx) (time.Time, error
 // checkSlot performs a fresh calendar read and checks the requested interval
 // against the policy and commitments under the caller's calendar lock.
 func (holds appointmentHoldPolicy) checkSlot(ctx context.Context, tx pgx.Tx, reservation string, slot booking.Interval, now time.Time) (time.Time, error) {
-	calendarRange, commitmentRange, err := booking.RequiredCoverage(holds.policy, now, slot)
+	available, observed, err := holds.appointmentSlots(ctx, tx, reservation, slot, slot.End.Sub(slot.Start), now)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if len(available) != 1 || !available[0].Start.Equal(slot.Start) || !available[0].End.Equal(slot.End) {
+		return time.Time{}, errProposalConflict
+	}
+	return observed, nil
+}
+
+// appointmentSlots serves both advisory searches and the final locked check.
+// The picker includes every reservation. An existing reservation can exclude
+// itself only when its scoped writer is checking the exact slot again.
+func (holds appointmentHoldPolicy) appointmentSlots(ctx context.Context, tx pgx.Tx, reservation string, search booking.Interval, duration time.Duration, now time.Time) ([]booking.Interval, time.Time, error) {
+	policy := holds.policy
+	// Every advertised start must leave time for the same hold the writer uses.
+	if lead := policy.LeadTime; lead != nil && *lead < appointmentHoldLifetime {
+		minimum := appointmentHoldLifetime
+		policy.LeadTime = &minimum
+	}
+	calendarRange, commitmentRange, err := booking.RequiredCoverage(policy, now, search)
 	if err != nil || holds.provider == nil {
-		return time.Time{}, booking.ErrUnavailable
+		return nil, time.Time{}, booking.ErrUnavailable
 	}
 	// Bound the provider read while other reservation writers wait on the
 	// same calendar lock.
@@ -142,32 +163,29 @@ func (holds appointmentHoldPolicy) checkSlot(ctx context.Context, tx pgx.Tx, res
 	calendar, err := holds.provider.Busy(calendarCtx, calendarRange)
 	cancel()
 	if err != nil {
-		return time.Time{}, booking.ErrUnavailable
+		return nil, time.Time{}, booking.ErrUnavailable
 	}
 	// Measure the hold lifetime and snapshot freshness after the provider read.
 	if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
-		return time.Time{}, errTriageStorage
+		return nil, time.Time{}, errTriageStorage
 	}
 	commitments, err := readAppointmentCommitments(ctx, tx, reservation, now, commitmentRange)
 	if err != nil {
-		return time.Time{}, err
+		return nil, time.Time{}, err
 	}
 	// The adapter records observation time on the application host. Preserve
 	// its age when comparing it with database time for the reservation.
 	if !calendar.ObservedAt.IsZero() {
 		calendar.ObservedAt = now.Add(-time.Since(calendar.ObservedAt))
 	}
-	available, err := booking.Available(holds.policy, booking.Input{
-		Now: now, Search: slot, Duration: slot.End.Sub(slot.Start), Calendar: calendar, Commitments: commitments,
+	available, err := booking.Available(policy, booking.Input{
+		Now: now, Search: search, Duration: duration, Calendar: calendar, Commitments: commitments,
 		CommitmentsCoverage: commitmentRange, CommitmentsComplete: true,
 	})
 	if err != nil {
-		return time.Time{}, err
+		return nil, time.Time{}, err
 	}
-	if len(available) != 1 || !available[0].Start.Equal(slot.Start) || !available[0].End.Equal(slot.End) {
-		return time.Time{}, errProposalConflict
-	}
-	return now, nil
+	return available, now, nil
 }
 
 func readAppointmentCommitments(ctx context.Context, tx pgx.Tx, reservation string, now time.Time, coverage booking.Interval) ([]booking.Interval, error) {

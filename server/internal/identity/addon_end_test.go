@@ -197,7 +197,7 @@ func TestAddonEndBeforeTheSubscription(t *testing.T) {
 // client's pace counts the add-on through it.
 func TestAddonEndUsesTheBilledMonth(t *testing.T) {
 	late := time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC) // 00:30 on 1 December in Copenhagen
-	if card, invoice := addonLastMonth("card", late).Format("2006-01"), addonLastMonth("invoice", late).Format("2006-01"); card != "2026-11" || invoice != "2026-12" {
+	if card, invoice := billingMonth("card", late).Format("2006-01"), billingMonth("invoice", late).Format("2006-01"); card != "2026-11" || invoice != "2026-12" {
 		t.Fatalf("card=%s invoice=%s", card, invoice)
 	}
 	b, _ := emailCardOrder(t)

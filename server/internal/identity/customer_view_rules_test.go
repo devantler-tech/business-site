@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 )
 
 // customerViewCode is every function outside the customer view's own files that treats
@@ -19,6 +21,7 @@ import (
 var customerViewCode = map[string]string{
 	// Whose session it is, and that the operator behind it still has their authority.
 	"appointment_cancellation.go cancelAppointmentWithAuthority": "authority",
+	"appointment_cancellation.go requireAppointmentWriteMember":  "authority",
 	"browser.go Browser":                                  "authority",
 	"browser.go principal":                                "authority",
 	"browser.go sessionPrincipal":                         "authority",
@@ -135,13 +138,20 @@ func TestCustomerViewHasTheCustomersTemplates(t *testing.T) {
 func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	const shared, standIn, own, notShown = "shared with the portal", "a stand-in", "the view's own", "nothing a customer is shown"
 	kinds := map[string]string{
-		"broker": shared, "flags": shared, "site": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
-		"cards": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn,
+		"broker": shared, "flags": shared, "site": shared, "releaseVersion": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
+		"cards": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
 		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
+		// Only the production worker may reconcile against the real calendar.
+		"introCalendar": notShown,
 	}
 	b := newBrowserFixture(t)
 	demo, _ := unifiedPreviewFixture(t, b.pool)
+	release, err := webapp.ParseReleaseVersion("3.52.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.svc.LinkReleaseVersion(release)
 	for _, err := range []error{b.svc.LinkOperators([]string{sharedOperator}), b.svc.LinkPublicSite(fixtureSite),
 		b.svc.LinkUpstreamLogout("https://accounts.example.invalid/end", "fixture"), b.svc.LinkClientPreview(demo, func(context.Context) error { return nil })} {
 		if err != nil {
@@ -174,7 +184,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	if svc.sender() != nil || svc.cardBilling() != nil || svc.previewContactEmail() != "" {
 		t.Error("the customer view offers what the portal doesn't have")
 	}
-	if text, _ := svc.termsFor("da"); text != "" {
+	if terms, _ := svc.termsFor("da"); terms != nil {
 		t.Error("the customer view has terms that the portal doesn't have")
 	}
 	confirmationFixture(t, b)
@@ -183,7 +193,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	if svc.sender() == nil || svc.cardBilling() == nil || svc.previewContactEmail() == "" {
 		t.Error("the customer view lacks what the portal has")
 	}
-	if text, _ := svc.termsFor("da"); text != fixtureTermsDA {
+	if terms, _ := svc.termsFor("da"); terms == nil || terms.Primary != fixtureTermsDA || terms.Danish != "" {
 		t.Error("the customer view has other terms than the portal")
 	}
 }

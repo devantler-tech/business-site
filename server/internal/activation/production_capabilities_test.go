@@ -21,7 +21,10 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-proposal-sharing", "PORTAL_PROPOSAL_SHARING_FLAG"},
 	{"portal-proposal-acceptance", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG"},
 	{"portal-invoice-billing", "PORTAL_INVOICE_BILLING_FLAG"},
+	{"portal-delivery-window", "PORTAL_DELIVERY_WINDOW_FLAG"},
+	{"portal-update-terms", "PORTAL_UPDATE_TERMS_FLAG"},
 	{"portal-card-billing", "PORTAL_CARD_BILLING_FLAG"},
+	{"portal-order-intake-paused", "PORTAL_ORDER_INTAKE_PAUSED_FLAG"},
 	{"portal-support", "PORTAL_SUPPORT_FLAG"},
 	{"portal-work-approvals", "PORTAL_WORK_APPROVALS_FLAG"},
 	{"portal-work-eligibility", "PORTAL_WORK_ELIGIBILITY_FLAG"},
@@ -30,6 +33,10 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-work-queue", "PORTAL_WORK_QUEUE_FLAG"},
 	{"portal-pace-work", "PORTAL_PACE_WORK_FLAG"},
 	{"portal-pace-unattended", "PORTAL_PACE_UNATTENDED_FLAG"},
+	{"portal-appointment-history", "PORTAL_APPOINTMENT_HISTORY_FLAG"},
+	{"portal-appointment-booking", "PORTAL_APPOINTMENT_BOOKING_FLAG"},
+	{"portal-appointment-cancellation", "PORTAL_APPOINTMENT_CANCELLATION_FLAG"},
+	{"portal-calendar-conflicts", "PORTAL_CALENDAR_CONFLICTS_FLAG"},
 }
 
 const off = "{\"defaultVariant\":\"off\",\"variants\":[{\"name\":\"off\",\"value\":false}]}"

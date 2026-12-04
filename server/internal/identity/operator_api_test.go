@@ -191,7 +191,7 @@ func TestOperatorAPIOnlyForOperators(t *testing.T) {
 		t.Fatal("the API does not serve its own OpenAPI file")
 	}
 	s, body, _ := b.request("GET", "/portal/operator/audit?lang=da", nil, "")
-	_, entry, found := strings.Cut(body, "<strong>openapi.read</strong>")
+	_, entry, found := strings.Cut(body, "<strong>Læs API-beskrivelse</strong>")
 	entry, _, bounded := strings.Cut(entry, "</li>")
 	if s != http.StatusOK || !strings.Contains(body, "Revisionslog") || !found || !bounded ||
 		!strings.Contains(entry, "Tilladt") || !strings.Contains(entry, "Dig") {
@@ -225,7 +225,7 @@ func TestOperatorResponseRequiresDurableAuthority(t *testing.T) {
 						query := "FROM portal_operator_audit ORDER BY"
 						switch path {
 						case "/audit":
-							query = "SELECT id::text,at,actor_kind"
+							query = "FROM portal_operator_audit a"
 						case "/api/invitations":
 							query = pendingInvitationsSQL
 						case "/api/workspaces":
@@ -269,7 +269,9 @@ func TestOperatorResponseRequiresDurableAuthority(t *testing.T) {
 						if got.status != http.StatusOK {
 							t.Fatal("current operator lost access", got.status)
 						}
-					} else if got.status != http.StatusServiceUnavailable || strings.Contains(got.body, "pending-customer") || strings.Contains(got.body, operatorSubject) || strings.Contains(got.body, "openapi.read") {
+					} else if got.status != http.StatusServiceUnavailable || strings.Contains(got.body, "pending-customer") ||
+						strings.Contains(got.body, operatorSubject) || strings.Contains(got.body, "openapi.read") ||
+						strings.Contains(got.body, "Read API description") {
 						t.Fatalf("%s session released private operator output: status=%d", change, got.status)
 					}
 				})

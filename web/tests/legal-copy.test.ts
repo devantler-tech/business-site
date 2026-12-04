@@ -17,20 +17,24 @@ test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on",
   }
 });
 
-test("the portal notice describes account access and contact details in both languages", () => {
+test("the portal notice describes account access and project requests in both languages", () => {
   const cases = [
     { locale: "en", title: "The customer portal", invitation: /by invitation/,
       profile: /save a contact profile/, purpose: /secure your access/,
+      requests: /send a project request or respond to a proposal/,
+      requestPurpose: /use these records to discuss and prepare the work you request/,
       portalRetention: /workspace records, including saved contact details, .*for 3 years after access to it ends.*The portal then deletes the workspace records/,
       identityRetention: /When your sign-in account is disabled, its record remains in the sign-in service/,
       backupRetention: /Cloudflare stores backups of the portal and sign-in databases for 30 days/,
-      transactions: /project requests|accept proposals|orders|payments|invoices|Stripe|Numina/ },
+      transactions: /place orders|follow payments|send.*to (Stripe|Numina)/ },
     { locale: "da", title: "Kundeportalen", invitation: /efter invitation/,
       profile: /gemmer en kontaktprofil/, purpose: /beskytte din adgang/,
+      requests: /sender en projektforespørgsel eller svarer på et tilbud/,
+      requestPurpose: /bruger oplysningerne til at drøfte og forberede det arbejde, du beder om/,
       portalRetention: /oplysninger i arbejdsområdet, herunder gemte kontaktoplysninger, .*i 3 år efter, at adgangen til det ophører.*Derefter sletter portalen oplysningerne i arbejdsområdet/,
       identityRetention: /En deaktiveret loginkonto forbliver registreret i logintjenesten/,
       backupRetention: /Cloudflare opbevarer sikkerhedskopier af portalens og logintjenesternes databaser i 30 dage/,
-      transactions: /projektforespørgsler|acceptere tilbud|ordrer|betalinger|faktura|Stripe|Numina/ },
+      transactions: /afgive ordrer|følge betalinger|sender.*til (Stripe|Numina)/ },
   ] as const;
   for (const item of cases) {
     const notice = legalPage("privacy", item.locale, true);
@@ -40,6 +44,8 @@ test("the portal notice describes account access and contact details in both lan
     assert.match(text, item.invitation);
     assert.match(text, item.profile);
     assert.match(text, item.purpose);
+    assert.match(text, item.requests);
+    assert.match(text, item.requestPurpose);
     assert.match(text, item.portalRetention);
     assert.match(text, item.identityRetention);
     assert.match(text, item.backupRetention);
@@ -52,6 +58,30 @@ test("the portal notice describes account access and contact details in both lan
 
 test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
+});
+
+test("the revised offer aligns the hosting and Pace terms in both languages", () => {
+  const cases = [
+    { locale: "en", hosting: /bug fixes, security updates and routine maintenance/,
+      pace: /Pace is a separate monthly add-on.*features of any size/s,
+      price: /new total monthly price.*after you accept it/s, legacy: /Clearly bounded feature requests are included/,
+      blanketQuote: /Work beyond the agreed scope gets its own fixed-price quote/ },
+    { locale: "da", hosting: /fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse/,
+      pace: /Pace er et særskilt månedligt tilvalg.*funktioner i alle størrelser/s,
+      price: /nye samlede månedspris.*når du har accepteret den/s, legacy: /Klart afgrænsede ønsker om nye funktioner er inkluderet/,
+      blanketQuote: /Arbejde ud over det aftalte omfang får sit eget fastpristilbud/ },
+  ] as const;
+  for (const item of cases) {
+    const current = flat(legalPage("terms", item.locale, true, false));
+    const revised = flat(legalPage("terms", item.locale, true, true));
+    assert.match(current, item.legacy);
+    assert.match(revised, item.hosting);
+    assert.match(revised, item.pace);
+    assert.match(revised, item.price);
+    assert.doesNotMatch(revised, item.legacy);
+    assert.doesNotMatch(revised, item.blanketQuote);
+    assert.deepEqual(legalPage("privacy", item.locale, true, true), legalPage("privacy", item.locale, true, false));
+  }
 });
 
 test("the portal support notice states the purpose, basis, retention and right to object in both languages", () => {

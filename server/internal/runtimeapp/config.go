@@ -33,16 +33,19 @@ type Config struct {
 	billing                                        billingConfig
 	cards                                          cardConfig
 	mail                                           mailConfig
+	calendarFile                                   string
 	// endSession and endSessionClient are the optional upstream logout; both or neither.
 	endSession, endSessionClient string
 	// operators are the optional exact customer Dex operator subjects.
-	operators string
-	customers customerDirectoryConfig
+	operators       string
+	customers       customerDirectoryConfig
+	customerRemoval customerRemovalConfig
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
 	// publicSite is the public website a portal on its own host links back to.
-	publicSite string
-	orderTerms [2]string
+	publicSite     string
+	orderTerms     webapp.TermsSnapshot
+	releaseVersion webapp.ReleaseVersion
 }
 
 // WithUpstreamLogoutDefaults fills a complete portal's missing logout pair.
@@ -169,6 +172,12 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 			count++
 		}
 	}
+	if file := getenv("PORTAL_STALWART_BOOKING_PROJECTION_FILE"); file != "" {
+		if count != 5 || profile != "production" || !filepath.IsAbs(file) {
+			return Config{}, ErrConfig
+		}
+		c.calendarFile = file
+	}
 	billing, err := readBillingConfig(getenv)
 	if err != nil || (count == 0 && billing != (billingConfig{})) {
 		return Config{}, ErrConfig
@@ -193,6 +202,10 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	if err != nil || (count == 0 && customers != (customerDirectoryConfig{})) {
 		return Config{}, ErrConfig
 	}
+	removal, err := readCustomerRemovalConfig(getenv, customers, profile)
+	if err != nil {
+		return Config{}, ErrConfig
+	}
 	agentAudience, agentSubjects := getenv("PORTAL_AGENT_AUDIENCE"), getenv("PORTAL_AGENT_SUBJECTS")
 	if identity.ValidateAgents(c.issuer, c.client, agentAudience, agentSubjects) != nil {
 		return Config{}, ErrConfig
@@ -210,6 +223,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	c.endSession, c.endSessionClient = endSession, endSessionClient
 	c.operators = operators
 	c.customers = customers
+	c.customerRemoval = removal
 	c.agentAudience, c.agentSubjects = agentAudience, agentSubjects
 	issuer, err := url.Parse(c.issuer)
 	if err != nil || issuer.Scheme != "https" || issuer.Host == "" || issuer.User != nil || issuer.RawQuery != "" || issuer.Fragment != "" {
@@ -272,8 +286,13 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
-	if c.orderTerms != [2]string{} {
-		if err := foundation.LinkOrderTerms(c.orderTerms[0], c.orderTerms[1]); err != nil {
+	if err := configureIntroductionCalendar(startup, foundation, c.calendarFile); err != nil {
+		pool.Close()
+		return nil, closed, err
+	}
+	foundation.LinkReleaseVersion(c.releaseVersion)
+	if c.orderTerms != (webapp.TermsSnapshot{}) {
+		if err := foundation.LinkOrderTerms(c.orderTerms.Text[0], c.orderTerms.Text[1], c.orderTerms.PaceOffer); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
 		}
@@ -302,6 +321,10 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		}
 	}
 	if err := linkCustomerDirectory(foundation, c.customers); err != nil {
+		pool.Close()
+		return nil, closed, ErrConfig
+	}
+	if err := linkCustomerRemoval(foundation, c.customers, c.customerRemoval); err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
@@ -343,7 +366,8 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	serving = true
-	return handler, func() { stopMail(); stopBilling(); stopPreview(); pool.Close() }, nil
+	stopCalendar := startIntroductionCalendar(ctx, foundation, c.calendarFile)
+	return handler, func() { stopCalendar(); stopMail(); stopBilling(); stopPreview(); pool.Close() }, nil
 }
 
 // linkUnifiedPreview connects the operator's customer view. It has no settings of its
@@ -478,9 +502,17 @@ func (c Config) WithOrderTerms(artifact *webapp.Artifact) Config {
 	if c == (Config{}) {
 		return c
 	}
-	c.orderTerms = [2]string{}
+	c.orderTerms = webapp.TermsSnapshot{}
 	if terms, err := artifact.OrderTerms(); err == nil {
 		c.orderTerms = terms
+	}
+	return c
+}
+
+// WithReleaseVersion provides display metadata to a configured portal.
+func (c Config) WithReleaseVersion(version webapp.ReleaseVersion) Config {
+	if c != (Config{}) {
+		c.releaseVersion = version
 	}
 	return c
 }
