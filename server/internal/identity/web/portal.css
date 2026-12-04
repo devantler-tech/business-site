@@ -174,6 +174,25 @@
   font-size: 0.875rem;
 }
 
+.project-progress-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.project-progress-form > div {
+  flex: 1 1 16rem;
+  max-inline-size: 26rem;
+}
+
+.project-progress-form select {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 0.65rem;
+  border-color: var(--operator-control-line);
+}
+
 .appointment-times {
   display: block;
 }

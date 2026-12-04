@@ -28,16 +28,18 @@
   {{if .Progress.Updates}}{{template "project-progress-entries" .}}{{end}}
   {{if .Progress.Key}}
   <p id="project-progress-visibility">{{if eq .Lang `da`}}Status vises i kundens arbejdsområde.{{else}}Visible to the customer in their workspace.{{end}}</p>
-  <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/progress">
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/progress">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="progress_key" value="{{.Progress.Key}}">
     <input type="hidden" name="expected_revision" value="{{.Progress.Revision}}">
-    <label for="progress-stage">{{if eq .Lang `da`}}Ny status{{else}}New status{{end}}</label>
-    <select id="progress-stage" name="stage" aria-describedby="project-progress-visibility" required>
-      <option value="">{{if eq .Lang `da`}}Vælg en status{{else}}Choose a status{{end}}</option>
-      {{range .Progress.Stages}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
-    </select>
+    <div>
+      <label for="progress-stage">{{if eq .Lang `da`}}Ny status{{else}}New status{{end}}</label>
+      <select id="progress-stage" name="stage" aria-describedby="project-progress-visibility" required>
+        <option value="">{{if eq .Lang `da`}}Vælg en status{{else}}Choose a status{{end}}</option>
+        {{range .Progress.Stages}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
+      </select>
+    </div>
     <button type="submit">{{if eq .Lang `da`}}Del status{{else}}Publish update{{end}}</button>
   </form>
   {{end}}
