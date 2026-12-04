@@ -94,7 +94,9 @@ func TestInternalOrderWithBillingDisabled(t *testing.T) {
 		t.Fatalf("internal order did not retain the agreed price independently of billing: orders=%d effects=%d err=%v", orders, checkoutEffects, err)
 	}
 	status, body, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "End monthly services") {
+	if status != http.StatusOK || !strings.Contains(body, "End monthly services") ||
+		!strings.Contains(body, "One-time list price") || !strings.Contains(body, "Monthly list price") ||
+		strings.Contains(body, "Monthly services end") {
 		t.Fatalf("internal monthly order could not be ended from the receipt: %d", status)
 	}
 	var order string
