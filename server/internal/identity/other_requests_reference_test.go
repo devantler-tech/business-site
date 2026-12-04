@@ -148,8 +148,8 @@ func ordinaryRequestReferences() []string {
 	}
 	// The ordinary accepted receipt leads with the agreement. Task mode keeps
 	// its historical layout through maintenanceReferenceDigests.
-	result[17] = "437e1a9f6d9b843a5c91b60366b08daec59eb22c5b2d6e345915f5ead5ba0735"
-	result[36] = "4aad02b0e93838229736cb7a1c0e4b1022c122126cce6c02201eda0141878d55"
+	result[17] = "75f10082787d25afc2bbe9dd22deb54c4fbf673935f5137dad991d329d2a4dd6"
+	result[36] = "552ad87c2c635ae62198192ff1ed4cfead5fd238b7b7be12e901a22b1b59ff0d"
 	return result
 }
 

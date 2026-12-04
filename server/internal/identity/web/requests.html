@@ -44,14 +44,14 @@
 </div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
-{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$lead := .LeadWithAcceptance}}{{if and .Review .CanDecline}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{else}}<h2>{{.ReceiptStage}}</h2>{{end}}{{if $lead}}{{template "recorded-acceptances" .}}{{end}}{{if .Progress.Updates}}
+{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$lead := .LeadWithAcceptance}}{{if not (and .Review .CanDecline)}}<h2>{{.ReceiptStage}}</h2>{{end}}{{if $lead}}{{template "recorded-acceptances" .}}{{end}}{{if or (and .Review .CanDecline) $lead}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if .Progress.Updates}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{template "project-progress-entries" .}}
 </section>{{end}}
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
 {{end -}}
-{{if $lead}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
+{{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
 {{end}}{{with .Request.Cancelled}}<p role="status">{{if eq $.Lang `da`}}Du annullerede forespørgslen den{{else}}You cancelled this request on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $.Lang `da`}}Du skylder ikke noget for den.{{else}}You owe nothing for it.{{end}}</p>
 {{else -}}
 {{if and (not .Request.ProjectOrder) (not $lead) -}}
@@ -266,5 +266,5 @@
   {{end}}
 </ol>
 {{- end -}}
-{{define "recorded-acceptances"}}{{range .Acceptances}}<section{{if $.LeadWithAcceptance}} class="proposal-summary"{{end}} aria-label="{{if eq $.Lang `da`}}Registreret accept{{else}}Recorded acceptance{{end}}"><h2>{{if eq $.Lang `da`}}Accept registreret{{else}}Acceptance recorded{{end}} — Version {{.Proposal.Version}}</h2>
+{{define "recorded-acceptances"}}{{$lead := .LeadWithAcceptance}}{{range .Acceptances}}<section {{if $lead -}} class="proposal-summary" {{end}}aria-label="{{if eq $.Lang `da`}}Registreret accept{{else}}Recorded acceptance{{end}}"><h2>{{if eq $.Lang `da`}}Accept registreret{{else}}Acceptance recorded{{end}} — Version {{.Proposal.Version}}</h2>
 <p>{{if .Current}}{{if eq $.Lang `da`}}Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.{{else}}This is the currently shared proposal. This receipt does not approve work or payment.{{end}}{{else}}{{if eq $.Lang `da`}}Historisk kvittering. Tilbuddet er ændret eller trukket tilbage; denne accept gælder ikke nyt omfang.{{else}}Historical receipt. The proposal changed or was withdrawn; this acceptance does not cover new scope.{{end}}{{end}}</p><p>{{if eq $.Lang `da`}}Registreret (UTC){{else}}Recorded (UTC){{end}}: <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Recorded.UTC.Format `2006-01-02 15:04`}}</time></p><p class="request-brief">{{.Proposal.Scope}}</p><p class="request-brief">{{.Proposal.Deliverables}}</p><dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.Proposal.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.Proposal.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl></section>{{end}}{{end -}}
