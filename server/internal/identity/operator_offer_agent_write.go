@@ -74,7 +74,7 @@ func (b *browser) saveAgentOfferDraft(ctx context.Context, r *http.Request) (any
 	var input agentOfferDraftInput
 	bound, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority)
 	id := r.PathValue("id")
-	if bound == nil || bound.kind != "agent" || bound.current == nil || !opaqueRequestID.MatchString(id) || !b.foundation.proposalsReady(ctx) ||
+	if bound == nil || bound.kind != "agent" || bound.current == nil || !opaqueRequestID.MatchString(id) ||
 		decodeOperatorInput(r, &input, nil) != nil || !input.valid() {
 		return nil, errOperatorInput
 	}
@@ -87,7 +87,7 @@ func (b *browser) saveAgentOfferDraft(ctx context.Context, r *http.Request) (any
 		return nil, err
 	}
 	ready := func(ctx context.Context) bool {
-		return b.foundation.proposalsReady(ctx) && bound.current(ctx, tx)
+		return bound.current(ctx, tx)
 	}
 	if !ready(ctx) {
 		return nil, ErrDenied

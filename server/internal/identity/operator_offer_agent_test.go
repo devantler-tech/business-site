@@ -233,6 +233,75 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	}
 }
 
+func TestAgentOfferReadsRecheckCapabilityAfterWaiting(t *testing.T) {
+	for _, step := range []struct {
+		name, suffix, table string
+		flags               []any
+	}{
+		{"brief query", "", "portal_requests", []any{true, false, true, true}},
+		{"feedback query", "/feedback", "portal_proposals", []any{true, true, false, true}},
+		{"brief audit", "", "portal_operator_audit", []any{true, true, true, false}},
+		{"feedback audit", "/feedback", "portal_operator_audit", []any{true, true, true, false}},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			b := proposalFixture(t)
+			subject := customeridentity.DexSubject(fixtureAgentAudience, "")
+			policy, err := json.Marshal([]agentSubject{{
+				Issuer: b.f.issuer, Subject: subject, Grants: []string{agentOfferDraftRead, agentOfferFeedback}, OfferRequests: []string{proposalRequestID},
+			}})
+			if err != nil || b.svc.LinkAgents(t.Context(), fixtureAgentAudience, string(policy)) != nil {
+				t.Fatal("could not grant draft reading to the fixture agent")
+			}
+			path := operatorAPIRoot + "/offer-drafts/" + proposalRequestID + step.suffix
+			bearer := fixtureAgentToken(t, b, subject)
+			if status, _, _ := agentRequest(t, b, b.site.Client(), http.MethodGet, path, bearer); status != http.StatusOK {
+				t.Fatalf("the agent could not read before the gate changed: %d", status)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			owner := migrationDB(t)
+			tx, relation := lockFixtureRead(ctx, t, owner, step.table)
+			request, err := http.NewRequestWithContext(ctx, http.MethodGet, b.site.URL+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Authorization", "Bearer "+bearer)
+			result := startFixtureAgentCall(b, request)
+			waitForFixtureDatabaseLock(ctx, t, owner,
+				`SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation=$1 AND NOT granted)`, relation)
+			proposalFlags(t, b, step.flags...)
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			response := <-result
+			if response.err != nil {
+				t.Fatal(response.err)
+			}
+			body, err := io.ReadAll(response.response.Body)
+			if closeErr := response.response.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
+			if err != nil || response.response.StatusCode != http.StatusServiceUnavailable || strings.Contains(string(body), "startingOffer") {
+				t.Fatalf("agent received a private read after a capability closed: %d, %v", response.response.StatusCode, err)
+			}
+		})
+	}
+}
+
+type fixtureAgentResult struct {
+	response *http.Response
+	err      error
+}
+
+func startFixtureAgentCall(b *browserFixture, request *http.Request) <-chan fixtureAgentResult {
+	result := make(chan fixtureAgentResult, 1)
+	go func() {
+		response, err := b.site.Client().Do(request)
+		result <- fixtureAgentResult{response, err}
+	}()
+	return result
+}
+
 func TestAgentDraftSaveRechecksProposalGateAfterWaiting(t *testing.T) {
 	for _, wait := range []string{"request lock", "draft insert"} {
 		t.Run(wait, func(t *testing.T) {
@@ -277,15 +346,7 @@ func TestAgentDraftSaveRechecksProposalGateAfterWaiting(t *testing.T) {
 			}
 			request.Header.Set("Content-Type", "application/json")
 			request.Header.Set("Authorization", "Bearer "+fixtureAgentToken(t, b, subject))
-			type outcome struct {
-				response *http.Response
-				err      error
-			}
-			result := make(chan outcome, 1)
-			go func() {
-				response, err := b.site.Client().Do(request)
-				result <- outcome{response, err}
-			}()
+			result := startFixtureAgentCall(b, request)
 			waitForFixtureDatabaseLock(ctx, t, migrator, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory'
  AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid=$1::integer::oid
  AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, lockClass, lockObject)

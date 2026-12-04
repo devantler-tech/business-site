@@ -21,7 +21,7 @@ type agentOfferFeedbackRow struct {
 func (b *browser) readAgentOfferFeedback(ctx context.Context, r *http.Request) (any, error) {
 	bound, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority)
 	id := r.PathValue("id")
-	if bound == nil || bound.kind != "agent" || !opaqueRequestID.MatchString(id) || !b.foundation.proposalsReady(ctx) {
+	if bound == nil || bound.kind != "agent" || !opaqueRequestID.MatchString(id) {
 		return nil, errOperatorInput
 	}
 	rows, err := b.foundation.pool.Query(ctx, `SELECT d.submission_key,d.request_revision,p.version,
