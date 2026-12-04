@@ -30,48 +30,30 @@ func (s *Foundation) declineProposal(ctx context.Context, p Principal, id, key s
 		return errTriageStorage
 	}
 
-	var saved proposalReview
-	err = tx.QueryRow(ctx, `SELECT content_hash,visibility_event,proposal_version,expires_at FROM portal_proposal_reviews
- WHERE request_id=$1 AND client_id=$2 AND client_issuer=$3 AND client_subject=$4 AND context_key=$5`, id, client, p.issuer, p.subject, key).
-		Scan(&saved.Hash, &saved.Event, &saved.Proposal.Version, &saved.Expires)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return errProposalConflict
-	}
-	if err != nil {
-		return errTriageStorage
-	}
-	review, err := currentProposalReview(ctx, tx, id, client)
+	review, err := readDecisionReview(ctx, tx, p, id, client, key)
 	if err != nil {
 		return err
-	}
-	if !time.Now().Before(saved.Expires) || saved.Hash != review.Hash || saved.Event != review.Event || saved.Proposal.Version != review.Proposal.Version || review.Declined {
-		return errProposalConflict
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO portal_proposal_declines(request_id,client_id,proposal_version,visibility_event,content_hash,context_key,client_incarnation)
  SELECT $1,$2,$3,$4,$5,$6,$7::uuid
  WHERE NOT EXISTS (SELECT 1 FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`,
-		id, client, saved.Proposal.Version, saved.Event, saved.Hash, key, viewer.Incarnation)
+		id, client, review.Proposal.Version, review.Event, review.Hash, key, viewer.Incarnation)
 	if err != nil {
 		return errTriageStorage
 	}
 	if tag.RowsAffected() != 1 {
 		return errProposalConflict
 	}
-	return s.finishProposalResponse(ctx, p, tx, s.acceptanceReady, saved.Expires, client, check)
+	return s.finishProposalResponse(ctx, p, tx, s.acceptanceReady, review.Expires, client, check)
 }
 
 func (b *browser) confirmProposalDecline(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel, p, check, ok := b.beginDecision(w, r, b.foundation.acceptanceReady)
+	ctx, cancel, decision, ok := b.beginProposalDecision(w, r, b.declineError)
 	defer cancel()
 	if !ok {
 		return
 	}
-	key, valid := parseAcceptanceForm(r, true)
-	if !valid {
-		b.declineError(w, r, http.StatusBadRequest)
-		return
-	}
-	err := b.foundation.declineProposal(ctx, p, r.PathValue("id"), key, check)
+	err := b.foundation.declineProposal(ctx, decision.principal, r.PathValue("id"), decision.key, decision.check)
 	b.decisionResult(w, r, err, func() { b.declineError(w, r, http.StatusConflict) })
 }
 

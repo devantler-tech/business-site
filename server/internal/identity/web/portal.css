@@ -504,7 +504,7 @@ main:has(.request-composer) {
   color: var(--ink);
 }
 
-section[aria-labelledby="shared-proposal"] {
+.proposal-summary {
   padding: clamp(1.1rem, 3vw, 2rem);
   margin-block-start: 0;
   border: 1px solid var(--line);
@@ -512,39 +512,39 @@ section[aria-labelledby="shared-proposal"] {
   background: color-mix(in srgb, var(--ink) 3%, var(--bg));
 }
 
-section[aria-labelledby="shared-proposal"] h2 {
+.proposal-summary h2 {
   margin-block: 0 0.7rem;
 }
 
-section[aria-labelledby="shared-proposal"] .request-receipt {
+.proposal-summary .request-receipt {
   display: grid;
   grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr);
   gap: 0.55rem 1rem;
   margin-block: 1rem 1.75rem;
 }
 
-section[aria-labelledby="shared-proposal"] :is(dt, dd) {
+.proposal-summary :is(dt, dd) {
   margin: 0;
 }
 
-section[aria-labelledby="shared-proposal"] dt {
+.proposal-summary dt {
   grid-column: 1;
 }
 
-section[aria-labelledby="shared-proposal"] dd {
+.proposal-summary dd {
   grid-column: 2;
 }
 
-section[aria-labelledby="shared-proposal"] label[for="confirm-proposal"] {
+.proposal-summary label[for="confirm-proposal"] {
   margin-block: 0.9rem;
 }
 
 @media (width <= 39rem) {
-  section[aria-labelledby="shared-proposal"] .request-receipt {
+  .proposal-summary .request-receipt {
     display: block;
   }
 
-  section[aria-labelledby="shared-proposal"] dt {
+  .proposal-summary dt {
     margin-block-start: 1rem;
   }
 }
