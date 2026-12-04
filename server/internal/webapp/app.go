@@ -19,8 +19,9 @@ import (
 
 // Artifact holds a validated, bounded snapshot. Requests never open mutable files.
 type Artifact struct {
-	files  map[string][]byte
-	digest string
+	files       map[string][]byte
+	digest      string
+	releaseLink []byte
 }
 
 // ErrArtifact reports validation failure without exposing local source paths.
@@ -328,6 +329,9 @@ func (a *Artifact) Handler(portal http.Handler) http.Handler {
 		if !found {
 			a.notFound(w, r)
 			return
+		}
+		if len(a.releaseLink) != 0 && strings.HasSuffix(name, ".html") && bytes.Contains(data, []byte(releaseMarker)) {
+			data = bytes.Replace(data, []byte(releaseMarker), a.releaseLink, 1)
 		}
 		contentType := mime.TypeByExtension(path.Ext(name))
 		if contentType == "" {

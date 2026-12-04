@@ -36,6 +36,8 @@ for (const [path, locale, title] of pages) {
   for (const language of ["en", "da", "x-default"]) assert.ok(html.includes(`hreflang="${language}"`));
   assert.ok(html.includes('href="#main"') && html.includes('id="main"'));
   assert.ok(html.includes('id="theme-select"'));
+  const footer = html.match(/<footer\b[^>]*data-business-footer[^>]*>[\s\S]*?<\/footer>/)?.[0] ?? "";
+  assert.equal(footer.split('<span data-release-version="footer" hidden=""></span>').length, 2, "one hidden deployment-version slot in the shared footer");
   assert.ok(!html.includes('href="https://devantler.tech/blog/"'), "migrated Journal archive actions stay local");
   if (!isHome) assert.ok(html.includes("/pdfs/nikolai-emil-damm-cv.pdf"));
   if (isHome) {

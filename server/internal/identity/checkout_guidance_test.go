@@ -2,6 +2,7 @@ package identity
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -72,6 +73,68 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 				review := strings.Index(body, `/proposal-review"`)
 				if review < 0 || strings.Index(body, `id="before-order"`) > review {
 					t.Fatal("the customer sees the order steps after the proposal review action")
+				}
+			})
+		}
+	}
+}
+
+func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.T) {
+	for _, wording := range []struct{ lang, lead, last, invoice, card, addon, order string }{
+		{"en", "Monthly billing continues until you end it.", "Billing ends after the month in which you end it.", "midnight Copenhagen time", "midnight UTC", "individual monthly add-on", "Order with obligation to pay"},
+		{"da", "Månedlig betaling fortsætter, indtil du opsiger den.", "Betalingen stopper efter den måned, hvor du opsiger.", "midnat dansk tid", "midnat UTC", "enkelt månedligt tilvalg", "Bestil med betalingspligt"},
+	} {
+		for _, tc := range []struct {
+			name, collection, addon string
+			monthly                 int64
+		}{
+			{"invoice with monthly add-on", "invoice", "statistics", 9900},
+			{"card with hosting", "card", "", 30000},
+			{"card one-time", "card", "", 0},
+		} {
+			t.Run(wording.lang+"/"+tc.name, func(t *testing.T) {
+				var b *browserFixture
+				if tc.collection == "invoice" {
+					b = billingFixture(t)
+				} else {
+					b, _ = cardOrderFixture(t, 600000, tc.monthly)
+				}
+				path := "/portal/requests/" + proposalRequestID
+				form, page := orderFormFields(t, b, wording.lang)
+				form.Set("collection", tc.collection)
+				if tc.addon != "" {
+					query := url.Values{"lang": {wording.lang}, "addon": {tc.addon}}
+					status, summary, _ := b.request(http.MethodGet, path+"?"+query.Encode(), nil, "")
+					const addonValue = "statistics:1:75"
+					if status != http.StatusOK || !strings.Contains(summary, `name="addon" value="`+addonValue+`"`) {
+						t.Fatal("the monthly add-on is missing from the order form")
+					}
+					page = summary
+					form.Add("addon", addonValue)
+				}
+				periodic := tc.monthly > 0
+				notice := strings.Index(page, `id="monthly-billing-terms"`)
+				button := strings.Index(page, ">"+wording.order+"</button>")
+				if (notice >= 0) != periodic || (periodic && (button < notice || !strings.Contains(page, wording.lead) || !strings.Contains(page, wording.last))) {
+					t.Error("the checkout did not show the recurring duration and cancellation rule before ordering")
+				}
+				if strings.Contains(page, wording.invoice) != periodic || strings.Contains(page, wording.card) != (periodic && tc.collection == "card") {
+					t.Error("checkout cutoff guidance does not match the offered methods")
+				}
+				if strings.Contains(page, wording.addon) != (tc.addon != "") {
+					t.Error("checkout add-on cancellation guidance does not match the selected add-on")
+				}
+				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("placing the order returned %d", status)
+				}
+				confirmation := checkoutConfirmationBody(t, b)
+				if strings.Contains(confirmation, wording.lead) != periodic || strings.Contains(confirmation, wording.last) != periodic ||
+					strings.Contains(confirmation, wording.invoice) != (periodic && tc.collection == "invoice") ||
+					strings.Contains(confirmation, wording.card) != (periodic && tc.collection == "card") {
+					t.Error("the original confirmation did not record the duration and cutoff for its selected payment method")
+				}
+				if strings.Contains(confirmation, wording.addon) != (tc.addon != "") {
+					t.Error("confirmation add-on cancellation guidance does not match the selected add-on")
 				}
 			})
 		}
@@ -164,14 +227,20 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 				if strings.Contains(receipt, monthlyTiming) != (order.monthly > 0) || strings.Contains(receipt, invoiceTiming) {
 					t.Errorf("the %s receipt shows the wrong monthly billing terms", order.name)
 				}
-				var confirmation string
-				if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&confirmation); err != nil {
-					t.Fatal(err)
-				}
+				confirmation := checkoutConfirmationBody(t, b)
 				if !strings.Contains(confirmation, label+expected+"\n") || (order.oneTime == 0 && strings.Contains(confirmation, "MobilePay")) {
 					t.Errorf("the %s confirmation does not record %q", order.name, expected)
 				}
 			})
 		}
 	}
+}
+
+func checkoutConfirmationBody(t *testing.T, b *browserFixture) string {
+	t.Helper()
+	var body string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body
 }

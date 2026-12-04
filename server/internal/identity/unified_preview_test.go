@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -56,6 +57,11 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatal(err)
 	}
 	enableRequiredDeliveryWindows(t, b)
+	release, err := webapp.ParseReleaseVersion("3.52.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.svc.LinkReleaseVersion(release)
 	checkStore := func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }
 	if err := b.svc.LinkClientPreview(b.pool, checkStore); err == nil {
 		t.Fatal("preview accepted the production session store")
@@ -78,7 +84,6 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	if status, page, _ := b.request(http.MethodPost, "/preview", url.Values{"csrf_token": {b.csrf("/")}}, b.site.URL); status != http.StatusForbidden || !strings.Contains(page, "Sign-in could not be completed") {
 		t.Fatalf("ordinary customer could enter preview, or was told about it: %d", status)
 	}
-	var err error
 	b.client.Jar, err = cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -107,6 +112,10 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
 		if status != http.StatusOK || !strings.Contains(body, `id="before-order"`) {
 			t.Fatalf("%s preview omitted the order steps before proposal acceptance", lang)
+		}
+		const releaseLink = `<a class="release-version" href="https://github.com/devantler-tech/business-site/releases/tag/v3.52.0" rel="noreferrer">v3.52.0</a>`
+		if !strings.Contains(body, releaseLink) {
+			t.Fatalf("%s preview omitted the deployed version link", lang)
 		}
 	}
 	checkCheckoutServiceArea(t, b, path, path+`/proposal-review"`)

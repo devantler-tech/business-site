@@ -55,6 +55,7 @@ func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, checkStore func(conte
 	preview.previewAuthority = s
 	preview.operators = s.operators
 	preview.site = s.site
+	preview.releaseVersion = s.releaseVersion
 	preview.endSession, preview.endSessionClient = s.endSession, s.endSessionClient
 	preview.previewStoreCheck = checkStore
 	s.clientPreview = preview

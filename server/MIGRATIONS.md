@@ -533,3 +533,8 @@ order. It compares a card order with its UTC renewal month and an invoice
 order with the Copenhagen calendar month. The existing function signature,
 grants and recorded charges are preserved. Apply it in the live and practice
 stores before serving the new release.
+
+v68 records optional hosting, Pace and one-time add-on preferences on project
+requests. Existing requests keep empty preferences and the request keeps its
+original submission key. The options do not change offers, orders or payment.
+Apply it to the live and practice stores before deploying the new intake.

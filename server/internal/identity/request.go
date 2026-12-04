@@ -28,6 +28,7 @@ type projectRequest struct {
 	Closed                         *time.Time
 	ByCustomer                     bool // the customer closed it, so it is cancelled
 	Ordered                        bool
+	Preferences                    requestPreferences
 }
 
 // Cancelled is when the customer cancelled the request, if they did.
@@ -78,11 +79,14 @@ func parseProjectRequest(r *http.Request) (projectRequest, bool) {
 		return projectRequest{}, false
 	}
 	for name, values := range r.PostForm {
+		if name == "request_addon" {
+			continue
+		}
 		if len(values) != 1 {
 			return projectRequest{}, false
 		}
 		switch name {
-		case "submission_key", "product", "title", "brief", "csrf_token", "lang", "project_order":
+		case "submission_key", "product", "title", "brief", "csrf_token", "lang", "project_order", "request_hosting", "request_pace":
 		default:
 			return projectRequest{}, false
 		}
@@ -92,7 +96,9 @@ func parseProjectRequest(r *http.Request) (projectRequest, bool) {
 	brief := strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get("brief"), "\r\n", "\n"), "\r", "\n")
 	d := projectRequest{Key: r.PostForm.Get("submission_key"), Product: r.PostForm.Get("product"), Title: strings.TrimSpace(r.PostForm.Get("title")), Brief: strings.TrimSpace(brief), ProjectOrder: r.PostForm.Get("project_order")}
 	validOrder := d.ProjectOrder == "" || opaqueRequestID.MatchString(d.ProjectOrder)
-	return d, validOrder && opaqueRequestID.MatchString(d.Key) && (d.Product == "website" || d.Product == "app" || d.Product == "service" || d.Product == "other") && validRequestText(r.PostForm.Get("title"), 120, false) && validRequestText(brief, 1200, true)
+	preferences, validPreferences := parseRequestPreferences(r.PostForm, d.Product, d.ProjectOrder)
+	d.Preferences = preferences
+	return d, validPreferences && validOrder && opaqueRequestID.MatchString(d.Key) && (d.Product == "website" || d.Product == "app" || d.Product == "service" || d.Product == "other") && validRequestText(r.PostForm.Get("title"), 120, false) && validRequestText(brief, 1200, true)
 }
 
 // persistRequest locks current membership through commit; the unique per-client
@@ -140,23 +146,23 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		}
 	}
 	d.ID = secret()
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id)
- SELECT $2,$1,$3,$4,$5,$6,nullif($7,'')
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons)
+ SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[])
  WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
- ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder); err != nil {
+ ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons); err != nil {
 		return projectRequest{}, ErrDenied
 	}
 	var saved projectRequest
-	err = tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,'')
+	err = tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons
  FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
-		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder)
+		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons)
 	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
 		return projectRequest{}, errPaceProjectUnavailable
 	}
 	if err != nil {
 		return projectRequest{}, ErrDenied
 	}
-	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder {
+	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder || !saved.Preferences.Equal(d.Preferences) {
 		return projectRequest{}, errRequestConflict
 	}
 	ready := func(ctx context.Context) bool {
@@ -541,11 +547,23 @@ func (p requestPageData) OrderOneTimeDKK() int64 {
 }
 
 func (p requestPageData) OrderMonthlyDKK() int64 {
+	return p.orderMonthlyMinor() / 100
+}
+
+func (p requestPageData) orderMonthlyMinor() int64 {
 	_, monthly := addonTotals(p.OrderAddons)
 	if p.OrderProposal != nil {
 		monthly += p.OrderProposal.MonthlyMinor
 	}
-	return monthly / 100
+	return monthly
+}
+
+// MonthlyBillingNotice is shown beside the monthly amounts in the checkout.
+func (p requestPageData) MonthlyBillingNotice() string {
+	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
+		return ""
+	}
+	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
 }
 
 func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, status int, draft projectRequest, problem string) {

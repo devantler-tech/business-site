@@ -48,6 +48,7 @@ type orderMail struct {
 	OrderID, Scope, Deliverables, OneTimeTerms, MonthlyTerms, Collection string
 	OneTimeDKK, MonthlyDKK                                               int64
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
+	MonthlyBillingNotice                                                 string
 	Placed, Withdrawn                                                    string
 	EarlyStart                                                           bool
 	BaseOneTimeDKK, BaseMonthlyDKK                                       int64
@@ -90,6 +91,8 @@ Leveringsfrist: {{.}}{{end}}{{with .UpdateCoverage}}
 {{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
 {{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
 {{end}}Betaling: {{if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}faktura{{end}}
+{{- with .MonthlyBillingNotice}}
+{{.}}{{end}}
 
 {{if .EarlyStart}}Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{else}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{end}}
 
@@ -129,6 +132,8 @@ Delivery window: {{.}}{{end}}{{with .UpdateCoverage}}
 {{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
 {{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
 {{end}}Payment: {{if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}invoice{{end}}
+{{- with .MonthlyBillingNotice}}
+{{.}}{{end}}
 
 {{if .EarlyStart}}You asked for work to begin within the 14-day withdrawal period. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{else}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{end}}
 
