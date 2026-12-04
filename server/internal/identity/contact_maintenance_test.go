@@ -313,6 +313,13 @@ func checkSignInRetryForm(markup, lang string) (string, error) {
 // Verify the exact localized heading before restoring its original reference
 // text. The complete frozen body still pins its placement and every other node.
 func checkRequestReceiptStageHeading(markup, lang, state string) (string, error) {
+	const summary = `<section class="proposal-summary" aria-labelledby="shared-proposal">`
+	if strings.Contains(markup, `<h2 id="shared-proposal">`) {
+		if strings.Count(markup, summary) != 1 {
+			return "", errors.New("shared proposal must have one labelled offer summary")
+		}
+		markup = strings.Replace(markup, summary, `<section aria-labelledby="shared-proposal">`, 1)
+	}
 	var en, da string
 	switch state {
 	case "website-shared", "app-shared", "service-shared", "review":
