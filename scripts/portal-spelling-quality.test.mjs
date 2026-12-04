@@ -72,6 +72,9 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/web/operator-workspaces.html',
     words: ['Agenttid'],
   }, {
+    filename: 'server/internal/identity/web/portal.css',
+    words: ['tabular-nums'],
+  }, {
     filename: 'server/internal/identity/offerings.json',
     words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'databehandling', 'fejlrettelser', 'hostet', 'omfanget', 'oplyser', 'større', 'størrelser', 'udgifter', 'udvikling'],
   }, {
@@ -172,6 +175,17 @@ test('Danish Pace usage labels are scoped and still spellchecked', () => {
   const valid = check('Agenttid og forbrug', usage);
   assert.equal(valid.status, 0, valid.output);
   for (const [word, file] of [['Agenttid', scopedFile], ['forbrugg', usage]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
+});
+
+test('the CSS numeric alignment keyword is scoped and still spellchecked', () => {
+  const styles = join(root, 'server/internal/identity/web/portal.css');
+  const valid = check('font-variant-numeric: tabular-nums;', styles);
+  assert.equal(valid.status, 0, valid.output);
+  for (const [word, file] of [['tabular-nums', scopedFile], ['tabular-nusm', styles]]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);

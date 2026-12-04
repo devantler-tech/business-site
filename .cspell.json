@@ -1179,6 +1179,10 @@
       "words": ["Agenttid"]
     },
     {
+      "filename": "server/internal/identity/web/portal.css",
+      "words": ["tabular-nums"]
+    },
+    {
       "filename": "server/internal/identity/offerings.json",
       "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "databehandling", "fejlrettelser", "hostet", "omfanget", "oplyser", "større", "størrelser", "udgifter", "udvikling"]
     },
