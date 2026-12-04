@@ -15,7 +15,8 @@ func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
 	page := mustPage(t, b, request+"?lang=en")
 	review := workNativeForm(t, page, "proposal-review")
 	status, body, _ := b.request(http.MethodPost, request+"/proposal-review", review, b.site.URL)
-	if status != http.StatusOK || strings.Contains(body, request+`/proposal-acceptance"`) || !strings.Contains(body, "Devantler Tech needs to update this quote") {
+	if status != http.StatusOK || strings.Contains(body, request+`/proposal-acceptance"`) ||
+		strings.Contains(body, "Recorded acceptance confirms") || !strings.Contains(body, "Devantler Tech needs to update this quote") {
 		t.Fatalf("the held offer could not be reviewed for a decline alone: %d", status)
 	}
 	form := workNativeForm(t, body, "proposal-decline")
