@@ -132,7 +132,7 @@ func TestOperatorAPIOnlyForOperators(t *testing.T) {
 	for _, route := range operatorRoutes {
 		// Parameterized and independently gated reads have their own complete
 		// boundary tests, rather than this identity-only inventory fixture.
-		if route.method == "GET" && route.path != "/workspaces/members" && route.path != "/work-eligibility" {
+		if route.method == "GET" && route.path != "/workspaces/members" && route.path != "/work-eligibility" && !strings.Contains(route.path, "{") {
 			routes = append(routes, route)
 		}
 	}

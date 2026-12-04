@@ -105,7 +105,11 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, pool, `ALTER TABLE portal_proposals DROP COLUMN catalogue_price_key,
+	fixtureExec(t, pool, `ALTER TABLE portal_proposals DROP COLUMN agent_draft_id;
+ DELETE FROM portal_schema_version WHERE version=73;
+ DROP TABLE portal_agent_offer_drafts;
+ DELETE FROM portal_schema_version WHERE version=72;
+ ALTER TABLE portal_proposals DROP COLUMN catalogue_price_key,
  DROP COLUMN catalogue_one_time_minor,DROP COLUMN catalogue_monthly_minor;
  DELETE FROM portal_schema_version WHERE version=71;
  DROP TRIGGER portal_offered_request_revision ON portal_proposal_visibility;

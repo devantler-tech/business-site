@@ -26,6 +26,17 @@ func beginFixtureTransaction(ctx context.Context, t *testing.T, pool *pgxpool.Po
 	return tx
 }
 
+func cleanupFixtureDDL(t *testing.T, pool *pgxpool.Pool, statement string) {
+	t.Helper()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 func lockFixtureRead(ctx context.Context, t *testing.T, pool *pgxpool.Pool, table string) (pgx.Tx, uint32) {
 	t.Helper()
 	var query string
@@ -36,6 +47,8 @@ func lockFixtureRead(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tabl
 		query = `LOCK TABLE portal_proposals IN ACCESS EXCLUSIVE MODE`
 	case "portal_proposal_visibility":
 		query = `LOCK TABLE portal_proposal_visibility IN ACCESS EXCLUSIVE MODE`
+	case "portal_operator_audit":
+		query = `LOCK TABLE portal_operator_audit IN ACCESS EXCLUSIVE MODE`
 	default:
 		t.Fatal("unsupported fixture read lock")
 	}

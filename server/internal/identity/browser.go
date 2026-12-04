@@ -172,6 +172,11 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// 12 URL-encoded bytes each, plus the form's other fields.
 				limit = 96 * 1024
 			}
+			if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, operatorAPIRoot+"/offer-drafts/") &&
+				opaqueRequestID.MatchString(strings.TrimPrefix(r.URL.Path, operatorAPIRoot+"/offer-drafts/")) {
+				// JSON can encode a supplementary rune as a pair of hex escapes.
+				limit = 48 * 1024
+			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if origin := r.Header.Get("Origin"); origin != "" && origin != b.origin {
 				b.render(w, r, 403, "error", "", "")

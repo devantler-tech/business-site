@@ -1,12 +1,10 @@
 package identity
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -116,14 +114,8 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
  FOR EACH ROW EXECUTE FUNCTION fixture_revoke_support_member()`); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, err := migrator.Exec(ctx, `DROP TRIGGER fixture_revoke_support_member ON portal_operator_audit;
- DROP FUNCTION fixture_revoke_support_member()`); err != nil {
-			t.Error(err)
-		}
-	})
+	cleanupFixtureDDL(t, migrator, `DROP TRIGGER fixture_revoke_support_member ON portal_operator_audit;
+ DROP FUNCTION fixture_revoke_support_member()`)
 	if status, body := openSupport(); status != http.StatusServiceUnavailable || strings.Contains(body, "2026-10-18 12:00") {
 		t.Fatalf("support disclosed data after the target membership was revoked: %d", status)
 	}
