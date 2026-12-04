@@ -1,8 +1,11 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main"><div class="operator-workflow-navigation">{{template "operator-navigation" .}}</div><div class="intro"><h1>{{.Title}}</h1>
-<p>{{.Intro}}</p></div>
+<main id="main" class="operator-page">
+  {{template "operator-navigation" .}}
+  <div class="operator-content">
+    <div class="operator-heading"><div><h1>{{.Title}}</h1>
+    {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div></div>
 <section aria-labelledby="included-record">
   <h2 id="included-record">{{if eq .Lang `da`}}Registrér en opgave{{else}}Record a task{{end}}</h2>
   {{with .Period}}
@@ -51,4 +54,4 @@
   {{else}}<p>{{if eq .Lang `da`}}Ingen opgaver er registreret.{{else}}No tasks are recorded.{{end}}</p>{{end}}
   {{if .More}}<p>{{if eq .Lang `da`}}Kun 100 opgaver vises. Opgaver, der stadig kan være dækket, vises først.{{else}}Only 100 tasks are shown. Tasks that may still be covered come first.{{end}}</p>{{end}}
 </section>
-<a class="back" href="{{.Base}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgslen{{else}}Back to request{{end}}</a></main>{{template "portal-footer" .}}
+<a class="back" href="{{.Base}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgslen{{else}}Back to request{{end}}</a></div></main>{{template "portal-footer" .}}
