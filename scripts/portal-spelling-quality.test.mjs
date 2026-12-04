@@ -124,7 +124,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['lovpligtige', 'opdateringer'],
   }, {
     filename: 'server/internal/identity/{appointment_booking_page.go,appointment_history.go,web/portal.html}',
-    words: ['kalenderen', 'kontrollerer', 'ledige', 'reservér', 'reserveres', 'tiden', 'tider', 'tiderne'],
+    words: ['kalenderen', 'kontrollerer', 'ledige', 'reservér', 'reserveres', 'tiden', 'tider', 'tiderne', 'Ugens'],
   }, {
     filename: 'server/internal/identity/{other_requests_reference_test.go,request_preferences.go,web/requests.html}',
     words: ['administreret', 'engangspriser', 'kapacitet', 'tager', 'vælge'],

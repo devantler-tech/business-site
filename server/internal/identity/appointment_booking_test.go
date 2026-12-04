@@ -19,11 +19,16 @@ func TestIntroductionPickerOnlyShowsTimesThatCanBeHeld(t *testing.T) {
 	policy.policy.LeadTime = &zero
 	near := time.Now().In(copenhagen).Truncate(time.Minute).Add(5 * time.Minute)
 	later := near.AddDate(0, 0, 1)
+	laterHour, laterMinute := 16, 30
+	if later.Weekday() == time.Saturday || later.Weekday() == time.Sunday {
+		laterHour, laterMinute = 9, 0
+	}
+	laterOffset := time.Duration(laterHour*60+laterMinute) * time.Minute
 	offset := time.Duration(near.Hour()*60+near.Minute()) * time.Minute
 	end := min(offset+time.Hour, 24*time.Hour)
 	policy.policy.Openings = []booking.Opening{
 		{Date: near.Format(time.DateOnly), Start: offset, End: end},
-		{Date: later.Format(time.DateOnly), Start: 9 * time.Hour, End: 10 * time.Hour},
+		{Date: later.Format(time.DateOnly), Start: laterOffset, End: laterOffset + time.Hour},
 	}
 	b.svc.introBooking = &policy
 	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"}, []any{true, true, true})
@@ -31,9 +36,13 @@ func TestIntroductionPickerOnlyShowsTimesThatCanBeHeld(t *testing.T) {
 	b.finish(b.startInvited("booking-client", "booking-workspace", "client"))
 	const path = "/portal/appointments/new"
 	status, body, _ := b.request("GET", path+"?lang=en&date="+near.Format(time.DateOnly), nil, "")
-	nextDay := time.Date(later.Year(), later.Month(), later.Day(), 9, 0, 0, 0, copenhagen).UTC().Format(time.RFC3339)
-	if status != http.StatusOK || strings.Contains(body, near.UTC().Format(time.RFC3339)) || !strings.Contains(body, nextDay) {
-		t.Fatalf("picker offered a time before a hold could finish, or omitted a later time: %d", status)
+	if status != http.StatusOK || strings.Contains(body, near.UTC().Format(time.RFC3339)) {
+		t.Fatalf("picker offered a time before a hold could finish: %d", status)
+	}
+	status, body, _ = b.request(http.MethodGet, path+"?lang=en&date="+later.Format(time.DateOnly), nil, "")
+	nextDay := time.Date(later.Year(), later.Month(), later.Day(), laterHour, laterMinute, 0, 0, copenhagen).UTC().Format(time.RFC3339)
+	if status != http.StatusOK || !strings.Contains(body, nextDay) {
+		t.Fatalf("picker omitted a later time that can be held: %d", status)
 	}
 }
 
@@ -52,6 +61,31 @@ func introductionBrowserFixture(t *testing.T) (*browserFixture, time.Time, appoi
 
 const introductionPickerPath = "/portal/appointments/new"
 
+func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
+	b, start, policy := introductionBrowserFixture(t)
+	today := time.Now().In(copenhagen)
+	last := today.AddDate(0, 0, policy.policy.HorizonDays-1).Format(time.DateOnly)
+	for _, trial := range []struct{ lang, other, label string }{{"en", "da", "Show week"}, {"da", "en", "Vis uge"}} {
+		selected := start.AddDate(0, 0, 2).Format(time.DateOnly)
+		path := introductionPickerPath + "?lang=" + trial.lang + "&date=" + selected
+		status, body, _ := b.request(http.MethodGet, path, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, `<form class="booking-date" method="get">`) ||
+			!strings.Contains(body, `id="booking-date" name="date" type="date" value="`+selected+`"`) ||
+			!strings.Contains(body, `min="`+today.Format(time.DateOnly)+`" max="`+last+`"`) ||
+			!strings.Contains(body, `?lang=`+trial.other+`&amp;date=`+selected+`"`) ||
+			!strings.Contains(body, `?date=`+start.Format(time.DateOnly)+`&amp;lang=`+trial.lang+`#booking-selected-day"`) ||
+			strings.Count(body, `id="booking-selected-day"`) != 1 ||
+			!strings.Contains(body, trial.label) || !strings.Contains(body, start.UTC().Format(time.RFC3339)) ||
+			strings.Count(body, `class="booking-day"`) != 7 {
+			t.Fatalf("%s date selection or its available times were missing: %d", trial.lang, status)
+		}
+	}
+	after := today.AddDate(0, 0, policy.policy.HorizonDays).Format(time.DateOnly)
+	if status, _, _ := b.request(http.MethodGet, introductionPickerPath+"?date="+after, nil, ""); status != http.StatusNotFound {
+		t.Fatalf("the booking page admitted a date after the booking window: %d", status)
+	}
+}
+
 func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url.Values {
 	t.Helper()
 	status, body, _ := b.request("GET", introductionPickerPath+"?lang=en&date="+start.Format(time.DateOnly), nil, "")
@@ -65,8 +99,15 @@ func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url
 
 func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	b, start, _ := introductionBrowserFixture(t)
+	b.svc.introBooking.policy.Openings[0].Start = 9 * time.Hour
 	form := firstIntroductionForm(t, b, start)
 	const path = introductionPickerPath
+	beforeWorkEnds := time.Date(start.Year(), start.Month(), start.Day(), 16, 15, 0, 0, copenhagen)
+	outside := cloneValues(form)
+	outside.Set("start", beforeWorkEnds.UTC().Format(time.RFC3339))
+	if status, _, _ := b.request(http.MethodPost, path, outside, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("a weekday opening admitted an appointment before work ends: %d", status)
+	}
 	for range 2 {
 		status, _, _ := b.request("POST", path, form, b.site.URL)
 		if status != http.StatusSeeOther {

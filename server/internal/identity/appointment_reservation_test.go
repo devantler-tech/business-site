@@ -382,14 +382,14 @@ func appointmentHoldFixture(t *testing.T) (time.Time, appointmentHoldPolicy) {
 	// Choose the Monday after the coming week so test slots never straddle
 	// the capacity boundary or fall inside the lead time.
 	today := time.Now().In(loc)
-	monday := time.Date(today.Year(), today.Month(), today.Day()+14-(int(today.Weekday())+6)%7, 9, 0, 0, 0, loc)
+	monday := time.Date(today.Year(), today.Month(), today.Day()+14-(int(today.Weekday())+6)%7, 16, 30, 0, 0, loc)
 	zero, lead := time.Duration(0), 24*time.Hour
 	return monday, appointmentHoldPolicy{
 		policy: booking.Policy{
 			Enabled: true, HorizonDays: 30, SlotStep: 15 * time.Minute, WeeklyCapacity: 150 * time.Minute,
 			LeadTime: &lead, BufferBefore: &zero, BufferAfter: &zero, CancellationNotice: &lead,
 			CancellationTermsVersion: "fixture-v1",
-			Openings:                 []booking.Opening{{Date: monday.Format("2006-01-02"), Start: 9 * time.Hour, End: 15 * time.Hour}},
+			Openings:                 []booking.Opening{{Date: monday.Format("2006-01-02"), Start: 16*time.Hour + 30*time.Minute, End: 21 * time.Hour}},
 		},
 		provider: appointmentBusyFunc(func(_ context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
 			return booking.BusySnapshot{ObservedAt: time.Now(), Coverage: coverage, Complete: true}, nil
