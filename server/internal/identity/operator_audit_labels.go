@@ -9,7 +9,7 @@ import (
 
 var auditWorkspaceActions = []string{
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
-	"workspaces.members.list", "invitations.create", "customers.view",
+	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
 func auditHasCustomerTarget(action string) bool {
