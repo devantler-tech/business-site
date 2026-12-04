@@ -142,3 +142,45 @@ func TestIntroductionCalendarWorkerRecoversAfterAvailabilityOutage(t *testing.T)
 		t.Fatalf("the customer still sees a pending booking or writes were repeated: %d writes, status %d", writes, status)
 	}
 }
+
+func TestIntroductionCalendarChecksPrivateAvailabilityBeforeWriting(t *testing.T) {
+	b, start, _ := introductionBrowserFixture(t)
+	stalwart := newInMemoryIntroductionCalendar()
+	personal := newInMemoryIntroductionCalendar()
+	shared := newInMemoryIntroductionCalendar()
+	availability := booking.CombineBusy(stalwart, personal, shared)
+	b.svc.introBooking.provider = availability
+	b.svc.introCalendar = introductionCalendar{appointmentCalendarProvider: stalwart, BusyProvider: availability}
+
+	form := firstIntroductionForm(t, b, start)
+	shared.busy = booking.Interval{Start: start, End: start.Add(30 * time.Minute)}
+	path := introductionPickerPath + "?lang=en&date=" + start.Format(time.DateOnly)
+	if status, body, _ := b.request(http.MethodGet, path, nil, ""); status != http.StatusOK || strings.Contains(body, `value="`+form.Get("start")+`"`) {
+		t.Fatalf("the booking page offered the occupied time, status %d", status)
+	}
+	if status, _, _ := b.request(http.MethodPost, introductionPickerPath, form, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("the occupied slot returned %d, want conflict", status)
+	}
+
+	shared.busy = booking.Interval{}
+	form = firstIntroductionForm(t, b, start)
+	if status, _, _ := b.request(http.MethodPost, introductionPickerPath, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the available slot returned %d", status)
+	}
+
+	personal.available = false
+	if _, err := b.svc.syncIntroductionCalendar(t.Context(), ""); !errors.Is(err, booking.ErrUnavailable) {
+		t.Fatal("a calendar outage did not block the calendar write", err)
+	}
+	personal.available = true
+	personal.busy = booking.Interval{Start: start, End: start.Add(30 * time.Minute)}
+	if _, err := b.svc.syncIntroductionCalendar(t.Context(), ""); err != nil {
+		t.Fatal("the new personal conflict was not recorded", err)
+	}
+	var conflicts, attempts int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM portal_appointment_calendar_observations WHERE outcome='conflict'),
+ (SELECT count(*) FROM portal_appointment_calendar_attempts)`).Scan(&conflicts, &attempts); err != nil || conflicts != 1 || attempts != 0 {
+		t.Fatalf("private calendar conflict = %d, attempts = %d, error %v", conflicts, attempts, err)
+	}
+}

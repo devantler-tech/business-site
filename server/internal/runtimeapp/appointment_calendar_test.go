@@ -18,12 +18,30 @@ func TestIntroductionCalendarAdmitsCompletePrivatePolicy(t *testing.T) {
  "policy":{"horizonDays":7,"slotStepMinutes":30,"weeklyCapacityMinutes":120,"leadMinutes":0,
  "bufferBeforeMinutes":0,"bufferAfterMinutes":0,"cancellationMinutes":0,"cancellationTermsVersion":"example-v1"}
 }`
+
+	const personalAvailability = `"personalAvailability":{
+ "username":"fixture-delegate","password":"fixture-delegate-password",
+ "calendars":[
+  {"origin":"https://p123-caldav.icloud.com","collection":"/calendars/first/"},
+  {"origin":"https://p124-caldav.icloud.com","collection":"/calendars/second/"}
+ ]
+}`
+	linking := strings.Replace(valid, `"version":1,`, `"version":2,`+personalAvailability+",", 1)
 	for _, trial := range []struct {
 		name, text string
 		mode       os.FileMode
 		valid      bool
 	}{
 		{"complete", valid, 0o600, true},
+		{"both selected calendar collections", linking, 0o600, true},
+		{"v2 requires both sources", strings.Replace(valid, `"version":1`, `"version":2`, 1), 0o600, false},
+		{"one source refused", strings.Replace(linking, `,
+  {"origin":"https://p124-caldav.icloud.com","collection":"/calendars/second/"}`, "", 1), 0o600, false},
+		{"duplicate source refused", strings.Replace(linking, `p124-caldav.icloud.com","collection":"/calendars/second/`, `p123-caldav.icloud.com","collection":"/calendars/first/`, 1), 0o600, false},
+		{"unrelated destination refused", strings.Replace(linking, "p124-caldav.icloud.com", "calendar.example.test", 1), 0o600, false},
+		{"apple suffix is exact", strings.Replace(linking, "p124-caldav.icloud.com", "p124-caldav.icloud.com.example.test", 1), 0o600, false},
+		{"v1 refuses personal settings", strings.Replace(linking, `"version":2`, `"version":1`, 1), 0o600, false},
+
 		{"missing explicit duration", strings.Replace(valid, `"leadMinutes":0,`, "", 1), 0o600, false},
 		{"unbounded duration", strings.Replace(valid, `"slotStepMinutes":30`, `"slotStepMinutes":999999999`, 1), 0o600, false},
 		{"unknown field", strings.Replace(valid, `"version":1`, `"version":1,"unexpected":true`, 1), 0o600, false},

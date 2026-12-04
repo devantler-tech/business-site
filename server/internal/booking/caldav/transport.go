@@ -25,6 +25,16 @@ type sourceNetwork struct {
 	roots   *x509.CertPool
 }
 
+func withPublicNetwork(client *Client) *Client {
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	return withSourceNetwork(client, sourceNetwork{
+		resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		},
+		dial: dialer.DialContext,
+	})
+}
+
 // withSourceNetwork binds private connection dependencies to a copied selection.
 // New does not install them; production composition remains separately closed.
 func withSourceNetwork(client *Client, network sourceNetwork) *Client {

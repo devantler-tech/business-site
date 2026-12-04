@@ -57,8 +57,11 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['caldav', 'ical', 'DisableKeepAlives', 'DTEND', 'DTSTAMP', 'DTSTART', 'EXDATE', 'EXRULE',
       'FBTYPE', 'FREEBUSY', 'PRODID', 'RDATE', 'RRULE', 'VCALENDAR', 'VFREEBUSY'],
   }, {
-    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar.go}',
+    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go}',
     words: ['caldav'],
+  }, {
+    filename: 'server/internal/booking/combined_busy.go',
+    words: ['errgroup'],
   }, {
     filename: 'server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}',
     words: ['JMAP'],
@@ -211,7 +214,14 @@ test('calendar protocol terms are accepted in the adapter and typos remain visib
   assert.equal(protocol.status, 0, protocol.output);
   const removal = check('caldav', join(root, 'server/internal/identity/appointment_calendar_removal.go'));
   assert.equal(removal.status, 0, removal.output);
-  for (const [word, file] of [['caldav', scopedFile], ['VFREEBUSY', scopedFile], ['VFREEBYSU', calendarFile]]) {
+  const runtime = join(root, 'server/internal/runtimeapp/appointment_calendar_test.go');
+  const aggregation = join(root, 'server/internal/booking/combined_busy.go');
+  const selectedHost = check('caldav', runtime);
+  assert.equal(selectedHost.status, 0, selectedHost.output);
+  const dependency = check('errgroup', aggregation);
+  assert.equal(dependency.status, 0, dependency.output);
+  for (const [word, file] of [['caldav', scopedFile], ['VFREEBUSY', scopedFile], ['VFREEBYSU', calendarFile],
+    ['errgroup', scopedFile], ['errgruop', aggregation]]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);

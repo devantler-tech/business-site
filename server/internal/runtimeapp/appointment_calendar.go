@@ -11,16 +11,26 @@ import (
 )
 
 type introductionCalendarProjection struct {
-	Version          int                    `json:"version"`
-	Origin           string                 `json:"origin"`
-	OwnedCalendar    string                 `json:"ownedCalendar"`
-	AccountID        string                 `json:"accountId"`
-	PrincipalID      string                 `json:"principalId"`
-	Username         string                 `json:"username"`
-	Password         string                 `json:"password"`
-	AccessProofStart time.Time              `json:"accessProofStart"`
-	AccessProofEnd   time.Time              `json:"accessProofEnd"`
-	Policy           introductionPolicyData `json:"policy"`
+	Version              int                             `json:"version"`
+	Origin               string                          `json:"origin"`
+	OwnedCalendar        string                          `json:"ownedCalendar"`
+	AccountID            string                          `json:"accountId"`
+	PrincipalID          string                          `json:"principalId"`
+	Username             string                          `json:"username"`
+	Password             string                          `json:"password"`
+	AccessProofStart     time.Time                       `json:"accessProofStart"`
+	AccessProofEnd       time.Time                       `json:"accessProofEnd"`
+	Policy               introductionPolicyData          `json:"policy"`
+	PersonalAvailability *personalAvailabilityProjection `json:"personalAvailability"`
+}
+
+type personalAvailabilityProjection struct {
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	Calendars []struct {
+		Origin     string `json:"origin"`
+		Collection string `json:"collection"`
+	} `json:"calendars"`
 }
 
 type introductionPolicyData struct {
@@ -45,8 +55,7 @@ func configureIntroductionCalendar(ctx context.Context, foundation *identity.Fou
 		return nil
 	}
 	var data introductionCalendarProjection
-	if !readPrivateJSONProjection(file, &data) || data.Version != 1 || data.Username == "" || data.Password == "" ||
-		strings.ContainsAny(data.Username, ":\t\r\n") || strings.ContainsAny(data.Password, "\r\n") || !data.AccessProofEnd.Before(time.Now()) {
+	if !readPrivateJSONProjection(file, &data) || !validCalendarCredential(data.Username, data.Password) || !data.AccessProofEnd.Before(time.Now()) {
 		return ErrConfig
 	}
 	policy, err := data.Policy.policy()
@@ -57,10 +66,52 @@ func configureIntroductionCalendar(ctx context.Context, foundation *identity.Fou
 		Origin: data.Origin, OwnedCalendar: data.OwnedCalendar, AccountID: data.AccountID, PrincipalID: data.PrincipalID,
 		AccessProof: booking.Interval{Start: data.AccessProofStart, End: data.AccessProofEnd},
 	}, func(context.Context) (string, string, error) { return data.Username, data.Password, nil })
-	if err != nil || foundation.LinkIntroductionCalendar(ctx, policy, client) != nil {
+	if err != nil {
+		return ErrConfig
+	}
+	var availability booking.BusyProvider = client
+	switch data.Version {
+	case 1:
+		if data.PersonalAvailability != nil {
+			return ErrConfig
+		}
+	case 2:
+		availability, err = data.PersonalAvailability.combineWith(client)
+		if err != nil {
+			return ErrConfig
+		}
+	default:
+		return ErrConfig
+	}
+	if foundation.LinkIntroductionCalendar(ctx, policy, client, availability) != nil {
 		return ErrConfig
 	}
 	return nil
+}
+
+func validCalendarCredential(username, password string) bool {
+	return username != "" && password != "" && !strings.ContainsAny(username, ":\t\r\n") && !strings.ContainsAny(password, "\r\n")
+}
+
+func (p *personalAvailabilityProjection) combineWith(stalwart booking.BusyProvider) (booking.BusyProvider, error) {
+	if p == nil || len(p.Calendars) != 2 || !validCalendarCredential(p.Username, p.Password) {
+		return nil, ErrConfig
+	}
+	first, second := p.Calendars[0], p.Calendars[1]
+	if strings.EqualFold(strings.TrimSuffix(first.Origin, "/"), strings.TrimSuffix(second.Origin, "/")) && first.Collection == second.Collection {
+		return nil, ErrConfig
+	}
+	sources := []booking.BusyProvider{stalwart}
+	for _, calendar := range p.Calendars {
+		source, err := caldav.NewICloudBusy(calendar.Origin, calendar.Collection, func(context.Context) (string, string, error) {
+			return p.Username, p.Password, nil
+		})
+		if err != nil {
+			return nil, ErrConfig
+		}
+		sources = append(sources, source)
+	}
+	return booking.CombineBusy(sources...), nil
 }
 
 func (d introductionPolicyData) policy() (booking.Policy, error) {
