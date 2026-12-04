@@ -27,6 +27,34 @@ for (const field of document.querySelectorAll('[data-character-limit]')) {
   check();
 }
 
+const requestOptions = document.querySelector('[data-request-options]');
+if (requestOptions) {
+  const form = requestOptions.closest('form');
+  const { product, project_order: project, request_hosting: hosting, request_pace: pace } = form.elements;
+  const features = requestOptions.querySelector('.request-features');
+  const choices = [...features.querySelectorAll('[data-request-products]')];
+  const assessment = form.querySelector('#request-assessment');
+  const refreshOptions = () => {
+    const showAssessment = product.value === 'other';
+    const forNewProject = !project?.value && !showAssessment;
+    assessment.hidden = !showAssessment;
+    if (showAssessment) product.setAttribute('aria-describedby', assessment.id);
+    else product.removeAttribute('aria-describedby');
+    requestOptions.hidden = !forNewProject;
+    hosting.disabled = !forNewProject;
+    pace.disabled = !forNewProject || hosting.value !== 'include';
+    pace.closest('.request-pace').hidden = pace.disabled;
+    for (const choice of choices) {
+      choice.hidden = !forNewProject || !choice.dataset.requestProducts.split(' ').includes(product.value);
+      choice.querySelector('input').disabled = choice.hidden;
+    }
+    features.hidden = choices.every((choice) => choice.hidden);
+  };
+  for (const field of [product, project, hosting]) field?.addEventListener('change', refreshOptions);
+  window.addEventListener('pageshow', refreshOptions);
+  refreshOptions();
+}
+
 const workspaceCreate = document.querySelector('[data-workspace-create]');
 const workspaceDialog = document.querySelector('#create-workspace-dialog');
 if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
