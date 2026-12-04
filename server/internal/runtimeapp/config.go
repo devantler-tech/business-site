@@ -33,6 +33,7 @@ type Config struct {
 	billing                                        billingConfig
 	cards                                          cardConfig
 	mail                                           mailConfig
+	calendarFile                                   string
 	// endSession and endSessionClient are the optional upstream logout; both or neither.
 	endSession, endSessionClient string
 	// operators are the optional exact customer Dex operator subjects.
@@ -171,6 +172,12 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 			count++
 		}
 	}
+	if file := getenv("PORTAL_STALWART_BOOKING_PROJECTION_FILE"); file != "" {
+		if count != 5 || profile != "production" || !filepath.IsAbs(file) {
+			return Config{}, ErrConfig
+		}
+		c.calendarFile = file
+	}
 	billing, err := readBillingConfig(getenv)
 	if err != nil || (count == 0 && billing != (billingConfig{})) {
 		return Config{}, ErrConfig
@@ -279,6 +286,10 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
+	if err := configureIntroductionCalendar(startup, foundation, c.calendarFile); err != nil {
+		pool.Close()
+		return nil, closed, err
+	}
 	foundation.LinkReleaseVersion(c.releaseVersion)
 	if c.orderTerms != (webapp.TermsSnapshot{}) {
 		if err := foundation.LinkOrderTerms(c.orderTerms.Text[0], c.orderTerms.Text[1], c.orderTerms.PaceOffer); err != nil {
@@ -355,7 +366,8 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	serving = true
-	return handler, func() { stopMail(); stopBilling(); stopPreview(); pool.Close() }, nil
+	stopCalendar := startIntroductionCalendar(ctx, foundation, c.calendarFile)
+	return handler, func() { stopCalendar(); stopMail(); stopBilling(); stopPreview(); pool.Close() }, nil
 }
 
 // linkUnifiedPreview connects the operator's customer view. It has no settings of its

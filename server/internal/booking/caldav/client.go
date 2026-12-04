@@ -1,5 +1,5 @@
-// Package caldav defines private operator-selected calendar observations.
-// It grants no booking authority and has no runtime composition.
+// Package caldav defines private operator-selected calendar observations and
+// confined updates to events owned by the portal.
 package caldav
 
 import (
@@ -11,8 +11,8 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/booking"
 )
 
-// Client admits a private source selection but has no runtime composition.
-// Provider operations stay closed until connection confinement is proved.
+// Client admits a private source selection. Provider operations stay closed
+// until connection confinement is configured.
 type Client struct {
 	origin        *url.URL
 	calendars     []string
@@ -20,6 +20,7 @@ type Client struct {
 	ownedBinding  string
 	httpClient    *http.Client
 	network       *sourceNetwork
+	stalwart      *stalwartAvailability
 	credentials   func(context.Context) (string, string, error)
 	now           func() time.Time
 }

@@ -25,7 +25,9 @@ func checkClientHomeTrustpilotLink(markup, lang string) (string, error) {
 			badge = node
 		}
 	}
-	if badge == nil || badge.Parent == nil || badge.Parent.Data != "footer" {
+	if badge == nil || badge.Parent == nil || badge.Parent.Data != "nav" ||
+		linkAttribute(badge.Parent, "class") != "portal-footer-links" ||
+		badge.Parent.Parent == nil || badge.Parent.Parent.Data != "footer" || !maintenanceRendered(badge) {
 		return "", errors.New("Trustpilot link must be in the client home footer")
 	}
 	label := "Reviews on"

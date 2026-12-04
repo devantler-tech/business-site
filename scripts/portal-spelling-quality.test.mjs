@@ -57,8 +57,11 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['caldav', 'ical', 'DisableKeepAlives', 'DTEND', 'DTSTAMP', 'DTSTART', 'EXDATE', 'EXRULE',
       'FBTYPE', 'FREEBUSY', 'PRODID', 'RDATE', 'RRULE', 'VCALENDAR', 'VFREEBUSY'],
   }, {
-    filename: 'server/internal/identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go}',
+    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar.go}',
     words: ['caldav'],
+  }, {
+    filename: 'server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}',
+    words: ['JMAP'],
   }, {
     filename: 'server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
@@ -111,11 +114,20 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/proposal_update_terms_test.go',
     words: ['lovpligtige', 'opdateringer'],
   }, {
+    filename: 'server/internal/identity/{appointment_booking_page.go,appointment_history.go,web/portal.html}',
+    words: ['kalenderen', 'kontrollerer', 'ledige', 'reservér', 'reserveres', 'tiden', 'tider', 'tiderne'],
+  }, {
     filename: 'server/internal/identity/{other_requests_reference_test.go,request_preferences.go,web/requests.html}',
     words: ['administreret', 'engangspriser', 'kapacitet', 'tager', 'vælge'],
   }, {
     filename: 'server/internal/{identity/portal_mail_test.go,webapp/order_terms.go,webapp/order_terms_test.go}',
     words: ['Telefon'],
+  }, {
+    filename: 'server/internal/identity/{operator_audit_labels.go,operator_api_test.go}',
+    words: ['aktivitet', 'beskrivelse', 'Gendan', 'invitationsformular', 'kundekonti', 'kundekonto', 'Omdøb', 'revisionshændelser', 'supportanmodning', 'tilgængeligt'],
+  }, {
+    filename: 'server/internal/identity/operator_audit_search_test.go',
+    words: ['Omdøb'],
   }]);
 });
 

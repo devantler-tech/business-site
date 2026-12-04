@@ -1,12 +1,27 @@
 package runtimeapp
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"syscall"
 )
+
+func readPrivateJSONProjection(filename string, into any) bool {
+	if !filepath.IsAbs(filename) || os.Geteuid() <= 0 || os.Getegid() <= 0 {
+		return false
+	}
+	data, err := projectionBytes(filename)
+	if err != nil {
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(into) == nil && decoder.Decode(new(json.RawMessage)) == io.EOF
+}
 
 // ErrCompanyProjection is the entire diagnostic; private paths and bytes stay private.
 var ErrCompanyProjection = errors.New("company disclosure projection is unavailable")

@@ -142,6 +142,9 @@ type Foundation struct {
 	customerDeletionJournal CustomerAccountDeletionJournal
 	// agents is immutable policy and a distinct verifier, installed at startup.
 	agents *agentAccess
+	// Introductory booking requires an explicitly configured private calendar.
+	introBooking  *appointmentHoldPolicy
+	introCalendar appointmentCalendarProvider
 }
 
 // LinkReleaseVersion configures the shared footer before Browser builds its templates.

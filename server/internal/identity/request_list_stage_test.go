@@ -11,13 +11,41 @@ func TestRequestListStagesHonorRequestAvailability(t *testing.T) {
 	b := acceptanceFixture(t)
 	requests := []projectRequest{{ID: proposalRequestID}}
 	acceptanceFlags(t, b, true, false, true, true, false, false)
-	stages, err := b.svc.readRequestListStages(t.Context(), "private-client-key", requests)
+	stages, err := b.svc.readRequestStages(t.Context(), "private-client-key", requests)
 	if !errors.Is(err, ErrDenied) || stages != nil {
 		t.Fatal("closed requests gate released list stages")
 	}
 }
 
 func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
+	t.Run("declined offer", func(t *testing.T) {
+		b := acceptanceFixture(t)
+		form := acceptanceForm(t, b)
+		path := "/portal/requests/" + proposalRequestID + "/proposal-decline"
+		if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("decline returned %d", status)
+		}
+		assertRequestListStage(t, b, "en", "Offer declined")
+		assertRequestListStage(t, b, "da", "Tilbud afvist")
+
+		customer := b.client
+		triageSignIn(t, b, "request-stage-operator", "operator-workspace", "operator")
+		saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+		operator := b.client
+		b.client = customer
+		assertRequestListStage(t, b, "en", "Offer withdrawn")
+		assertRequestListStage(t, b, "da", "Tilbud trukket tilbage")
+		details := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en")
+		if !strings.Contains(details, "<h2>Offer withdrawn</h2>") {
+			t.Fatal("the request details did not show the withdrawn offer")
+		}
+
+		b.client = operator
+		saveFixtureProposal(t, b, proposalForm(t, b))
+		saveVisibility(t, b, visibilityForm(t, b, "2", "2", "2", "share"))
+		b.client = customer
+		assertRequestListStage(t, b, "en", "Proposal ready for review")
+	})
 	t.Run("proposal", func(t *testing.T) {
 		b := acceptanceFixture(t)
 		assertRequestListStage(t, b, "en", "Proposal ready for review")

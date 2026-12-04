@@ -29,6 +29,7 @@ type projectRequest struct {
 	ByCustomer                     bool // the customer closed it, so it is cancelled
 	Ordered                        bool
 	Preferences                    requestPreferences
+	DeclinedVersions               []int32
 }
 
 // Cancelled is when the customer cancelled the request, if they did.
@@ -282,6 +283,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			b.triageError(w, r, err)
 			return
 		}
+		page.CanDecline = page.CanAccept
 		page.DeliveryMissing = requireDeliveryWindow && page.SharedProposal != nil && page.SharedProposal.MissingDeliveryWindow() && !receipt.Ordered
 		page.UpdateTermsHold = page.SharedProposal != nil && updateTermsBlocked(*page.SharedProposal) && !receipt.Ordered
 		if page.DeliveryMissing || page.UpdateTermsHold {
@@ -338,8 +340,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	// the last release check waited receives none of it.
 	p := b.principal(ctx)
 	client, err := b.foundation.requestClient(ctx, p)
-	if err == nil && id == "" && len(rows) > 0 {
-		page.ListStages, err = b.foundation.readRequestListStages(ctx, client, rows)
+	if err == nil && len(rows) > 0 && (id == "" || sharing && page.SharedProposal == nil) {
+		page.RecordedStages, err = b.foundation.readRequestStages(ctx, client, rows)
 		if err != nil {
 			b.triageError(w, r, err)
 			return
@@ -422,12 +424,14 @@ type requestPageData struct {
 	View, FormError   string
 	Request           projectRequest
 	Requests          []projectRequest
-	ListStages        map[string]requestStage
+	RecordedStages    map[string]requestStage
 	ProjectOptions    []paceProjectOption
 	SharedProposal    *projectProposal
 	Review            *proposalReview
 	Acceptances       []proposalAcceptance
 	CanAccept         bool
+	CanDecline        bool
+	AcceptanceHeld    bool
 	AcceptanceEnabled bool
 	DeliveryMissing   bool
 	UpdateTermsHold   bool
@@ -504,7 +508,7 @@ func (p requestPageData) CancelledRequests() []projectRequest { return p.request
 func (p requestPageData) requests(cancelled bool) []projectRequest {
 	var result []projectRequest
 	for _, d := range p.Requests {
-		isCancelled := d.Cancelled() != nil || p.ListStages[d.ID] == "request-cancelled"
+		isCancelled := d.Cancelled() != nil || p.RecordedStages[d.ID] == "request-cancelled"
 		if isCancelled == cancelled {
 			result = append(result, d)
 		}
@@ -527,8 +531,12 @@ func (p requestPageData) ReceiptStage() string {
 		stage = "order-recorded"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
 		stage = "proposal-accepted"
+	case p.SharedProposal != nil && slices.Contains(p.Request.DeclinedVersions, int32(p.SharedProposal.Version)):
+		stage = "proposal-declined"
 	case p.SharedProposal != nil:
 		stage = "proposal-ready"
+	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":
+		stage = "proposal-withdrawn"
 	}
 	return stage.Label(p.Lang)
 }
@@ -615,7 +623,7 @@ func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status 
 
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {
 	page := requestPageData{pageData: b.data(r, "requests", "", nosurf.Token(r)), View: view, FormError: problem, Request: d, Requests: rows}
-	if view == "review" || view == "acceptance-conflict" {
+	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" {
 		other := "da"
 		if page.Lang == "da" {
 			other = "en"

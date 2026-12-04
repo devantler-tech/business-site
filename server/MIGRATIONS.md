@@ -538,3 +538,8 @@ v68 records optional hosting, Pace and one-time add-on preferences on project
 requests. Existing requests keep empty preferences and the request keeps its
 original submission key. The options do not change offers, orders or payment.
 Apply it to the live and practice stores before deploying the new intake.
+
+v69 stores declined offers by version alongside the existing acceptance
+records. The migration prevents old and new application revisions from
+recording both decisions for the same version during rollout. It preserves
+existing acceptances. Migrate the live and practice stores before rollout.

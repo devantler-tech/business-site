@@ -22,6 +22,10 @@ func (s requestStage) Label(lang string) string {
 		en, da = "Order recorded", "Bestilling registreret"
 	case "proposal-accepted":
 		en, da = "Proposal accepted", "Tilbud accepteret"
+	case "proposal-declined":
+		en, da = "Offer declined", "Tilbud afvist"
+	case "proposal-withdrawn":
+		en, da = "Offer withdrawn", "Tilbud trukket tilbage"
 	case "proposal-ready":
 		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
 	default:
@@ -33,9 +37,9 @@ func (s requestStage) Label(lang string) string {
 	return en
 }
 
-// readRequestListStages exposes only the customer-visible stage of the
+// readRequestStages exposes only the customer-visible stage of the
 // already selected requests. Its caller owns the final session checkpoint.
-func (s *Foundation) readRequestListStages(ctx context.Context, client string, requests []projectRequest) (map[string]requestStage, error) {
+func (s *Foundation) readRequestStages(ctx context.Context, client string, requests []projectRequest) (map[string]requestStage, error) {
 	sharing := s.sharingReady(ctx)
 	acceptance := sharing && s.acceptanceReady(ctx)
 	billing := acceptance && s.orderReady(ctx)
@@ -54,7 +58,11 @@ func (s *Foundation) readRequestListStages(ctx context.Context, client string, r
   AND EXISTS(SELECT 1 FROM portal_proposal_acceptances a
   WHERE (a.request_id,a.client_id,a.visibility_event,a.proposal_version)=(q.id,q.client_id,v.event,v.proposal_version))
   THEN 'proposal-accepted'
+ WHEN v.action='share' AND EXISTS(SELECT 1 FROM portal_proposal_declines d
+  WHERE (d.request_id,d.client_id,d.proposal_version)=(q.id,q.client_id,v.proposal_version))
+  THEN 'proposal-declined'
  WHEN v.action='share' THEN 'proposal-ready'
+ WHEN v.action='withdraw' THEN 'proposal-withdrawn'
  ELSE 'request-received' END
  FROM portal_requests q
  LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)

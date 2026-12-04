@@ -28,6 +28,7 @@ var operatorOpenAPI []byte
 
 // auditLimit bounds one read of the audit log.
 const auditLimit = 100
+const auditAttemptSuffix = ".attempt"
 
 // operatorListLimit bounds inventory reads. Oversized results fail rather than
 // silently hiding pending invitations or workspace members.
@@ -191,7 +192,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 // provider or database effect. A separate normal action row records completion;
 // an attempt without completion remains visible when later recording fails.
 func (b *browser) beginOperatorWrite(ctx context.Context, bound *operatorAuthority) bool {
-	return b.foundation.audit(ctx, bound.principal, bound.kind, bound.action+".attempt", "", "allowed") == nil && b.operatorMutationAllowed(ctx, b.foundation.pool)
+	return b.foundation.audit(ctx, bound.principal, bound.kind, bound.action+auditAttemptSuffix, "", "allowed") == nil && b.operatorMutationAllowed(ctx, b.foundation.pool)
 }
 
 // operatorAPI answers one route as JSON.

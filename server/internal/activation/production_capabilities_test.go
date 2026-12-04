@@ -33,6 +33,10 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-work-queue", "PORTAL_WORK_QUEUE_FLAG"},
 	{"portal-pace-work", "PORTAL_PACE_WORK_FLAG"},
 	{"portal-pace-unattended", "PORTAL_PACE_UNATTENDED_FLAG"},
+	{"portal-appointment-history", "PORTAL_APPOINTMENT_HISTORY_FLAG"},
+	{"portal-appointment-booking", "PORTAL_APPOINTMENT_BOOKING_FLAG"},
+	{"portal-appointment-cancellation", "PORTAL_APPOINTMENT_CANCELLATION_FLAG"},
+	{"portal-calendar-conflicts", "PORTAL_CALENDAR_CONFLICTS_FLAG"},
 }
 
 const off = "{\"defaultVariant\":\"off\",\"variants\":[{\"name\":\"off\",\"value\":false}]}"
