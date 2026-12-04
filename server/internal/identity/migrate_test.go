@@ -105,7 +105,6 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	restoreFixtureFunction(t, pool, workQueueCallsSchema, "public.portal_current_work")
 	fixtureExec(t, pool, `DROP TRIGGER portal_offered_request_revision ON portal_proposal_visibility;
  DROP FUNCTION portal_guard_offered_request_revision();
  ALTER TABLE portal_proposals DROP COLUMN request_revision;
