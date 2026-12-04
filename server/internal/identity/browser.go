@@ -817,7 +817,6 @@ type pageData struct {
 	WorkspacePicker                                                                                                                  bool
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
-	Audit                                                                                                                            []auditEntry
 }
 
 type clientTaskNavigation struct {
