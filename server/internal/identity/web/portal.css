@@ -641,6 +641,37 @@ main:has(.request-composer) {
   }
 }
 
+.booking-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-block-end: 1.25rem;
+}
+
+main:has(.booking-calendar) {
+  max-inline-size: 58rem;
+}
+
+main:has(.booking-calendar) h1 {
+  font-size: clamp(1.85rem, 5vw, 3.25rem);
+}
+
+.booking-date label {
+  display: block;
+  margin-block-end: 0.35rem;
+  font-weight: 650;
+}
+
+.booking-date input[type="date"] {
+  padding-inline: 0.65rem;
+}
+
+.booking-date button {
+  min-block-size: 3.25rem;
+  padding-inline: 0.65rem;
+}
+
 .booking-weeks {
   display: flex;
   justify-content: space-between;
@@ -648,8 +679,7 @@ main:has(.request-composer) {
   margin-block-end: 1.5rem;
 }
 
-.booking-slots,
-.booking-day {
+.booking-slots {
   margin: 0;
   padding: 0;
   border: 0;
@@ -662,13 +692,74 @@ main:has(.request-composer) {
   margin-block-end: 1rem;
 }
 
-.booking-day {
-  padding-block-end: 1.2rem;
+.booking-calendar {
+  display: grid;
+  gap: 0.6rem;
+  margin-block-end: 1.25rem;
 }
 
-.booking-day > legend {
-  font-weight: 650;
-  margin-block-end: 0.55rem;
+.booking-day-navigation {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
+  gap: 0.4rem;
+  margin-block-end: 0.8rem;
+}
+
+.booking-day-navigation :is(a, span) {
+  display: grid;
+  place-items: center;
+  min-block-size: 44px;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.booking-day-navigation span {
+  color: var(--muted);
+}
+
+.booking-day-navigation a[data-selected="true"] {
+  border-color: var(--accent);
+}
+
+.booking-day {
+  min-inline-size: 0;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.booking-day[data-selected="true"] {
+  border-color: var(--accent);
+}
+
+.booking-day h2 {
+  margin: 0 0 0.55rem;
+  font-size: 0.95rem;
+  scroll-margin-block-start: 1.25rem;
+}
+
+.booking-day h2 span {
+  font-weight: 700;
+}
+
+.booking-day-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.booking-action {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  padding-block: 0.65rem;
+  border-block-start: 1px solid var(--line);
+  background: var(--bg);
 }
 
 .booking-slot-times {
@@ -693,10 +784,36 @@ main:has(.request-composer) {
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
 }
 
+@media (min-width: 52rem) {
+  .booking-day-navigation {
+    display: none;
+  }
+
+  .booking-calendar {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .booking-day h2 span {
+    display: block;
+  }
+
+  .booking-slot-times {
+    display: grid;
+  }
+
+  .booking-slot-times label:has(input[type="radio"]) {
+    justify-content: center;
+    gap: 0.35rem;
+    padding-inline: 0.35rem;
+  }
+}
+
 .booking-slot-times input[type="radio"] {
   width: 1rem;
   margin: 0;
   padding: 0;
+  scroll-margin-block-end: 5rem;
   accent-color: var(--accent);
 }
 

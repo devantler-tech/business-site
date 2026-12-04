@@ -5,12 +5,15 @@ PostgreSQL and verifies the event in a dedicated Stalwart calendar. An explicit 
 configuration and independent feature settings are required. The booking keeps its own place in the
 client portal, separate from project requests and offers.
 
+The picker shows a Monday-to-Sunday calendar with the available start times
+for each day. The date field jumps to the week containing that date.
+
 ## Operator policy
 
-The confirmed ordinary window is Monday–Friday, 16:30–19:00 **Europe/Copenhagen**. A meeting
-must finish inside its window. A free calendar gap does not open another time. A dated operator
-opening replaces that date's ordinary window; a dated closure takes precedence over both.
-This supports explicit longer openings without deciding what a full-day product means or costs.
+The booking window is Monday–Friday, 16:30–21:00, and Saturday–Sunday, 09:00–21:00,
+in **Europe/Copenhagen**. The entire appointment must fit inside the window and
+be free in Stalwart. Dated openings can narrow the window. Dated closures take
+precedence over both the ordinary window and dated openings.
 
 The policy is disabled by default. Slot spacing, lead time, before/after buffers, weekly meeting-time
 capacity and cancellation terms come from the operator. The operator must supply
@@ -30,8 +33,8 @@ Searches are bounded to 31 elapsed days, with at most 4,096 calendar intervals a
 commitments. Explicit openings and closures are each bounded to 366 dates. These are resource
 bounds, not a promise to offer that much work. Missing zone information denies availability;
 the package embeds Go's timezone data for restricted runtime images. Boundaries in a missing or
-repeated DST hour close that date rather than silently choosing an offset. An explicit window
-whose boundaries are unambiguous can span a DST transition; its slots retain distinct UTC instants.
+repeated DST hour close that date rather than silently choosing an offset. The weekly windows
+follow local wall time through daylight-saving changes.
 
 ## Availability inputs and privacy
 
@@ -134,7 +137,7 @@ past and last between one and 30 minutes.
 
 Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMinutes`,
 `bufferBeforeMinutes`, `bufferAfterMinutes`, `cancellationMinutes` and `cancellationTermsVersion`.
-`policy.closedDates` and `policy.openings` are optional local-date overrides. An opening has
+`policy.closedDates` and `policy.openings` are optional local-date restrictions. An opening has
 `date`, `startMinute` and `endMinute`, with the minutes counted from midnight in Copenhagen.
 Restart the portal to rotate the projection. Before activation, verify a known busy interval,
 proper refusal after revocation, and a create and cancellation in the dedicated calendar.

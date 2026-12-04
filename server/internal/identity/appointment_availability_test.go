@@ -56,14 +56,21 @@ func TestCustomerAppointmentSlotsCombineCalendarAndDurableHolds(t *testing.T) {
 func TestCustomerAppointmentSlotDaysUseCopenhagenDates(t *testing.T) {
 	first := time.Date(2026, 3, 29, 21, 45, 0, 0, time.UTC)
 	second := first.Add(30 * time.Minute)
-	days := groupAppointmentSlots([]booking.Interval{
+	week := booking.Interval{
+		Start: time.Date(2026, 3, 29, 0, 0, 0, 0, copenhagen),
+		End:   time.Date(2026, 4, 1, 0, 0, 0, 0, copenhagen),
+	}
+	days := groupAppointmentSlots(week, []booking.Interval{
 		{Start: first, End: first.Add(introductionDuration)},
 		{Start: second, End: second.Add(introductionDuration)},
 	}, "en")
-	if len(days) != 2 || days[0].Date != "2026-03-29" || days[1].Date != "2026-03-30" {
+	if len(days) != 3 || days[0].Date != "2026-03-29" || days[1].Date != "2026-03-30" {
 		t.Fatal("late local slots crossed the wrong date boundary")
 	}
 	if days[1].Slots[0].Label != "00:15" || days[1].Slots[0].Start != second.Format(time.RFC3339) {
 		t.Fatal("booking input or displayed time lost the original instant")
+	}
+	if days[2].Date != "2026-03-31" || len(days[2].Slots) != 0 {
+		t.Fatal("a day without availability was omitted or given a selectable slot")
 	}
 }

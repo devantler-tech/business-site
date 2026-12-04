@@ -52,31 +52,38 @@ func TestAvailabilityRequiresExplicitPolicy(t *testing.T) {
 func TestAvailabilityCopenhagenWindows(t *testing.T) {
 	for _, tc := range []struct {
 		day, first, last string
+		count            int
 	}{
-		{"2026-03-27", "2026-03-27T15:30:00Z", "2026-03-27T17:00:00Z"},
-		{"2026-03-30", "2026-03-30T14:30:00Z", "2026-03-30T16:00:00Z"},
-		{"2026-10-23", "2026-10-23T14:30:00Z", "2026-10-23T16:00:00Z"},
-		{"2026-10-26", "2026-10-26T15:30:00Z", "2026-10-26T17:00:00Z"},
+		{"2026-03-27", "2026-03-27T15:30:00Z", "2026-03-27T19:30:00Z", 9},
+		{"2026-03-30", "2026-03-30T14:30:00Z", "2026-03-30T18:30:00Z", 9},
+		{"2026-10-23", "2026-10-23T14:30:00Z", "2026-10-23T18:30:00Z", 9},
+		{"2026-10-26", "2026-10-26T15:30:00Z", "2026-10-26T19:30:00Z", 9},
+		{"2026-03-28", "2026-03-28T08:00:00Z", "2026-03-28T19:30:00Z", 24},
+		{"2026-03-29", "2026-03-29T07:00:00Z", "2026-03-29T18:30:00Z", 24},
+		{"2026-10-24", "2026-10-24T07:00:00Z", "2026-10-24T18:30:00Z", 24},
+		{"2026-10-25", "2026-10-25T08:00:00Z", "2026-10-25T19:30:00Z", 24},
 	} {
 		t.Run(tc.day, func(t *testing.T) {
 			p, in := fixture(t, tc.day)
-			in.Duration = time.Hour
 			got, err := Available(p, in)
-			if err != nil || len(got) != 4 {
-				t.Fatalf("want four one-hour slots, got %d, err=%v", len(got), err)
+			if err != nil || len(got) != tc.count {
+				t.Fatalf("want %d half-hour slots, got %d, err=%v", tc.count, len(got), err)
 			}
-			if !got[0].Start.Equal(instant(tc.first)) || !got[3].Start.Equal(instant(tc.last)) || !got[3].End.Equal(instant(tc.last).Add(time.Hour)) {
+			last := got[len(got)-1]
+			if !got[0].Start.Equal(instant(tc.first)) || !last.Start.Equal(instant(tc.last)) || !last.End.Equal(instant(tc.last).Add(30*time.Minute)) {
 				t.Fatalf("wrong UTC bounds: %v", got)
 			}
 		})
 	}
 }
 
-func TestAvailabilityRequiresExplicitDateOpening(t *testing.T) {
-	p, in := fixture(t, "2026-11-21") // Saturday, even a fully free calendar is closed.
+func TestAvailabilityDateOpeningCanOnlyNarrowTheNormalWindow(t *testing.T) {
+	p, in := fixture(t, "2026-11-21")
+	p.Openings = []Opening{{Date: "2026-11-21", Start: 6 * time.Hour, End: 23 * time.Hour}}
 	got, err := Available(p, in)
-	if err != nil || len(got) != 0 {
-		t.Fatalf("weekend opened without operator choice: %v %v", got, err)
+	if err != nil || len(got) != 24 || !got[0].Start.Equal(instant("2026-11-21T08:00:00Z")) ||
+		!got[len(got)-1].End.Equal(instant("2026-11-21T20:00:00Z")) {
+		t.Fatalf("a dated opening extended the weekend window: %v %v", got, err)
 	}
 	p.Openings = []Opening{{Date: "2026-11-21", Start: 9 * time.Hour, End: 12 * time.Hour}}
 	in.Duration = 2 * time.Hour
@@ -98,6 +105,7 @@ func TestAvailabilityRequiresExplicitDateOpening(t *testing.T) {
 
 func TestAvailabilityBusyBuffersAndHalfOpenBoundaries(t *testing.T) {
 	p, in := fixture(t, "2026-11-16")
+	in.Search.End = instant("2026-11-16T18:00:00Z")
 	in.Calendar.Busy = []Interval{{instant("2026-11-16T16:00:00Z"), instant("2026-11-16T17:00:00Z")}}
 	got, err := Available(p, in)
 	want := []Interval{
@@ -118,6 +126,7 @@ func TestAvailabilityBusyBuffersAndHalfOpenBoundaries(t *testing.T) {
 
 func TestAvailabilityLeadTimeAndCommitments(t *testing.T) {
 	p, in := fixture(t, "2026-11-16")
+	in.Search.End = instant("2026-11-16T18:00:00Z")
 	in.Now = instant("2026-11-16T15:00:00Z")
 	in.Calendar.ObservedAt = in.Now
 	p.LeadTime = duration(time.Hour)
@@ -140,7 +149,7 @@ func TestAvailabilityWeeklyCapacityUsesCopenhagenMonday(t *testing.T) {
 		{instant("2026-11-15T22:30:00Z"), instant("2026-11-15T23:30:00Z")}, // half an hour this week
 	}
 	got, err := Available(p, in)
-	if err != nil || len(got) != 5 {
+	if err != nil || len(got) != 9 {
 		t.Fatalf("week clipping wrong: %v %v", got, err)
 	}
 	in.Commitments = append(in.Commitments, Interval{instant("2026-11-17T08:00:00Z"), instant("2026-11-17T08:01:00Z")})
@@ -222,25 +231,14 @@ func TestAvailabilityRejectsPartialWeeklyCommitments(t *testing.T) {
 	}
 }
 
-func TestAvailabilityExplicitOpeningsAcrossDST(t *testing.T) {
-	for _, tc := range []struct {
-		day, first, last string
-		count            int
-	}{
-		{"2026-03-29", "2026-03-29T00:00:00Z", "2026-03-29T01:30:00Z", 4},
-		{"2026-10-25", "2026-10-24T23:00:00Z", "2026-10-25T02:30:00Z", 8},
-	} {
-		t.Run(tc.day, func(t *testing.T) {
-			p, in := fixture(t, tc.day)
-			p.Openings = []Opening{{Date: tc.day, Start: time.Hour, End: 4 * time.Hour}}
+func TestAvailabilityNeverReopensEarlyHoursAcrossDST(t *testing.T) {
+	for _, day := range []string{"2026-03-29", "2026-10-25"} {
+		t.Run(day, func(t *testing.T) {
+			p, in := fixture(t, day)
+			p.Openings = []Opening{{Date: day, Start: time.Hour, End: 4 * time.Hour}}
 			got, err := Available(p, in)
-			if err != nil || len(got) != tc.count || !got[0].Start.Equal(instant(tc.first)) || !got[len(got)-1].Start.Equal(instant(tc.last)) {
-				t.Fatalf("wrong DST instants: %v %v", got, err)
-			}
-			p.Openings[0].Start = 2*time.Hour + 30*time.Minute
-			got, err = Available(p, in)
 			if err != nil || len(got) != 0 {
-				t.Fatalf("ambiguous/missing wall-clock opening shifted: %v %v", got, err)
+				t.Fatalf("a dated opening exposed hours outside the weekend window: %v %v", got, err)
 			}
 		})
 	}
@@ -267,6 +265,7 @@ func TestAvailabilityBoundsBookingHorizonInCopenhagen(t *testing.T) {
 
 func TestAvailabilityAllDayAndUnsortedBusyIntervals(t *testing.T) {
 	p, in := fixture(t, "2026-11-16")
+	in.Search.End = instant("2026-11-16T18:00:00Z")
 	in.Calendar.Busy = []Interval{in.Search}
 	got, err := Available(p, in)
 	if err != nil || len(got) != 0 {
