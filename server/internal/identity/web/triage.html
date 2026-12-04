@@ -6,7 +6,10 @@
   <div class="operator-content">
     {{if .Detail}}<a class="operator-request-back" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
     <div class="operator-heading">
-      <div><h1>{{.Title}}</h1>{{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
+      <div>
+        <h1>{{.Title}}</h1>
+        {{if .Intro}}<p>{{.Intro}}</p>{{end}}
+      </div>
       {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>{{end}}
     </div>
 <section aria-label="{{.Title}}">
@@ -41,6 +44,7 @@
 {{if .CanEditOffer}}
 {{template "offer-editor" .}}
 {{else if and .ProposalsEnabled (not .Cancelled)}}<p>{{if eq .Lang `da`}}Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret.{{else}}History is full at 50 versions. No earlier draft has changed.{{end}}</p>{{end}}
+<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>
 {{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
 {{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
 {{- if or .Progress.Key .Progress.Updates}}

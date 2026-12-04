@@ -99,6 +99,14 @@ body capture those changes. The other main-body references still check the same
 content. The footer and sidebar tests also check their bilingual labels,
 destinations and selected navigation state.
 
+### Request details and offer editor (2026-12-04, #1026)
+
+The detail title names the request in the page and browser tab. The operator
+can jump to the offer editor after reading the brief. The read-only and
+full-history states omit that action. The 24 triage references record these
+layouts in both languages and retain the independent form and navigation
+checks. The inbox frame and the other screens keep their existing references.
+
 ### Localized public navigation (2026-11-16, #652)
 
 The ordinary references now record the Danish brand link to `/da/` in all
