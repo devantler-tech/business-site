@@ -55,8 +55,9 @@ func TestWorkspaceInvitationCleanupRechecksExactSelection(t *testing.T) {
 	b.invite("expired-one", "north-lab", "client")
 	b.invite("still-pending", "north-lab", "client")
 	b.invite("expired-other", "south-lab", "client")
-	if _, err := b.pool.Exec(t.Context(), `UPDATE portal_invitations SET expires_at=now()-interval '1 hour'
- WHERE subject LIKE 'expired-%'`); err != nil {
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_workspaces(id) VALUES ('north-lab') ON CONFLICT DO NOTHING;
+ INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES ('north-lab','North Studio');
+ UPDATE portal_invitations SET expires_at=now()-interval '1 hour' WHERE subject LIKE 'expired-%'`); err != nil {
 		t.Fatal(err)
 	}
 	path := "/portal/operator/customers?view=cleanup-confirm&workspace=north-lab"
@@ -93,6 +94,11 @@ func TestWorkspaceInvitationCleanupRechecksExactSelection(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT FROM portal_invitations WHERE subject='still-pending')
  AND EXISTS(SELECT FROM portal_invitations WHERE subject='expired-other')`).Scan(&kept); err != nil || !kept {
 		t.Fatalf("cleanup selected the wrong invitations: %v", err)
+	}
+	status, body, _ = b.request("GET", "/portal/operator/audit?lang=en&q=North+Studio&outcome=allowed", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "<strong>Clear expired invitations</strong>") ||
+		!strings.Contains(body, "North Studio") || strings.Contains(body, "north-lab") {
+		t.Fatalf("audit search did not identify which workspace was cleaned up: %d", status)
 	}
 }
 
