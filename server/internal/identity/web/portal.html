@@ -5,6 +5,7 @@
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
+{{if .AppointmentBookingEnabled}}<p><a class="button" href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Book en indledende samtale{{else}}Book an introduction{{end}}</a></p>{{end -}}
 {{if .Appointments}}
 <ol class="request-list" role="list">
 {{range .Appointments}}<li>
@@ -29,6 +30,32 @@
 {{if .AppointmentsLimited}}<p>{{if eq .Lang `da`}}Viser 20 aftaler.{{else}}Showing 20 appointments.{{end}}</p>{{end}}
 {{else}}<p>{{if eq .Lang `da`}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>{{end}}
 <p><a href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a></p>
+{{else if eq .Kind `appointment-booking`}}
+<nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
+{{with .AppointmentPreviousDay}}<a href="{{root}}/appointments/new?date={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
+{{with .AppointmentNextDay}}<a href="{{root}}/appointments/new?date={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
+</nav>
+{{if .AppointmentSlotDays}}
+<form method="post" action="{{root}}/appointments/new">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <input type="hidden" name="reservation" value="{{.RequestID}}">
+  <fieldset class="booking-slots">
+    <legend>{{if eq .Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
+    {{range .AppointmentSlotDays}}
+    <fieldset class="booking-day">
+      <legend>{{.Label}}</legend>
+      <div class="booking-slot-times">{{range .Slots}}<label><input type="radio" name="start" value="{{.Start}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>{{end}}</div>
+    </fieldset>
+    {{end}}
+  </fieldset>
+  <button type="submit">{{if eq .Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
+</form>
+{{else}}<p>{{if eq .Lang `da`}}Der er ingen ledige tider i denne uge.{{else}}There are no available times this week.{{end}}</p>{{end}}
+<p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
+{{else if eq .Kind `appointment-booking-error`}}
+<p role="alert">{{if eq .Lang `da`}}Tiden kunne ikke reserveres. Se de ledige tider, og prøv igen.{{else}}We could not reserve that time. Check available times and try again.{{end}}</p>
+<p><a href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Se ledige tider{{else}}See available times{{end}}</a></p>
 {{else if eq .Kind `appointment-cancellation-error`}}
 <p role="alert">{{if eq .Lang `da`}}Aftalen kan ikke aflyses her. Gå tilbage til dine aftaler for at se den aktuelle status.{{else}}This appointment cannot be cancelled here. Return to your appointments to check its current status.{{end}}</p>
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
