@@ -183,7 +183,7 @@ func TestBrowserSignInPage(t *testing.T) {
 	}
 }
 
-func TestTrustpilotLinkIsConfinedToClientHome(t *testing.T) {
+func TestSharedPortalFooterHasOneDirectTrustpilotLink(t *testing.T) {
 	b := &browser{foundation: &Foundation{}}
 	const profile = "/trustpilot/"
 	for _, kind := range []string{"home", "operator", "no-access"} {
@@ -196,15 +196,12 @@ func TestTrustpilotLinkIsConfinedToClientHome(t *testing.T) {
 			if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'none'" {
 				t.Errorf("%s %s CSP = %q", kind, lang, got)
 			}
-			if kind != "home" {
-				if strings.Contains(body, profile) {
-					t.Fatalf("%s %s exposes a customer footer link", kind, lang)
-				}
-				continue
-			}
 			if strings.Count(body, profile) != 1 || !strings.Contains(body, `href="`+profile+`" rel="noreferrer"`) ||
 				strings.Contains(body, "<iframe") || strings.Contains(body, "data-review-consent") {
-				t.Errorf("%s client home must render one profile link", lang)
+				t.Errorf("%s %s must render one direct profile link", kind, lang)
+			}
+			if _, err := checkClientHomeTrustpilotLink(body, lang); err != nil {
+				t.Errorf("%s %s Trustpilot footer placement: %v", kind, lang, err)
 			}
 		}
 	}
