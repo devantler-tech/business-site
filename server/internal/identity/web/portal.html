@@ -34,7 +34,7 @@
 <form class="booking-date" method="get">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <div>
-    <label for="booking-date">{{if eq .Lang `da`}}Dato{{else}}Date{{end}}</label>
+    <label class="booking-date-label" for="booking-date">{{if eq .Lang `da`}}Dato{{else}}Date{{end}}</label>
     <input id="booking-date" name="date" type="date" value="{{.AppointmentDate}}" min="{{.AppointmentFirstDate}}" max="{{.AppointmentLastDate}}" required>
   </div>
   <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis uge{{else}}Show week{{end}}</button>
@@ -195,9 +195,9 @@
   </div>
   {{end}}
 </div>
-{{end}}
+{{end -}}
 
-{{define "appointment-day-label"}}<time datetime="{{.Date}}"><span>{{.Weekday}}</span> {{.Label}}</time>{{end}}
+{{define "appointment-day-label"}}<time datetime="{{.Date}}"><span class="booking-weekday">{{.Weekday}}</span> {{.Label}}</time>{{end -}}
 
 {{define "portal-header"}}<a class="skip" href="#main">{{if eq .Lang `da`}}Gå til indhold{{else}}Skip to content{{end}}</a>
 <header><a class="brand" href="{{public .Lang}}" aria-label="Devantler Tech"><img class="brand-logo brand-on-dark" src="{{root}}/assets/logo-dark.svg" alt="" width="191" height="36"><img class="brand-logo brand-on-light" src="{{root}}/assets/logo-light.svg" alt="" width="191" height="36"></a><nav aria-label="{{if eq .Lang `da`}}Indstillinger{{else}}Preferences{{end}}"><a href="{{if eq .Kind `contact`}}?lang={{if eq .Lang `da`}}en{{else}}da{{end}}{{else}}{{.LanguageURL}}{{end}}" lang="{{if eq .Lang `da`}}en{{else}}da{{end}}">{{if eq .Lang `da`}}English{{else}}Dansk{{end}}</a><label>{{.Theme}}<select id="theme"><option value="auto">{{.System}}</option><option value="light">{{.Light}}</option><option value="dark">{{.Dark}}</option></select></label></nav></header>{{if .ClientPreview}}

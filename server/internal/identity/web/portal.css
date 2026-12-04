@@ -670,11 +670,11 @@ main:has(.booking-calendar) {
   max-inline-size: 58rem;
 }
 
-main:has(.booking-calendar) h1 {
+main:has(.booking-calendar) :where(h1) {
   font-size: clamp(1.85rem, 5vw, 3.25rem);
 }
 
-.booking-date label {
+.booking-date-label {
   display: block;
   margin-block-end: 0.35rem;
   font-weight: 650;
@@ -758,7 +758,7 @@ main:has(.booking-calendar) h1 {
   scroll-margin-block-start: 1.25rem;
 }
 
-.booking-day h2 span {
+.booking-weekday {
   font-weight: 700;
 }
 
