@@ -1,9 +1,9 @@
 # Private appointment availability
 
-The booking work continues [monorepo#3981](https://github.com/devantler-tech/monorepo/issues/3981)
-within the unified portal programme. The internal `booking` package computes candidate time
-intervals. It is not registered with the browser or runtime and cannot reserve, confirm or cancel
-an appointment. No calendar account, payment route or public booking link is activated.
+The portal calculates availability for a free 30-minute introduction, records the reservation in
+PostgreSQL and verifies the event in a dedicated Stalwart calendar. An explicit production
+configuration and independent feature settings are required. The booking keeps its own place in the
+client portal, separate from project requests and offers.
 
 ## Operator policy
 
@@ -12,8 +12,8 @@ must finish inside its window. A free calendar gap does not open another time. A
 opening replaces that date's ordinary window; a dated closure takes precedence over both.
 This supports explicit longer openings without deciding what a full-day product means or costs.
 
-The policy is disabled by default. There are no defaults for duration, slot spacing, lead time,
-before/after buffers, weekly meeting-time capacity or cancellation terms. The operator must supply
+The policy is disabled by default. Slot spacing, lead time, before/after buffers, weekly meeting-time
+capacity and cancellation terms come from the operator. The operator must supply
 the policy, including a cancellation-terms version. Optional-duration pointers distinguish an
 explicit zero from a missing choice. Durations use whole minutes. The caller must supply the
 meeting duration authorized for the particular introduction or accepted fixed quote. Synthetic
@@ -36,10 +36,9 @@ whose boundaries are unambiguous can span a DST transition; its slots retain dis
 ## Availability inputs and privacy
 
 `BusyProvider` is deliberately limited to a bounded interval query returning busy intervals and
-coverage/completeness/freshness evidence. It has no event title, location, description, attendee or
-account field. The future adapter must consume only explicitly selected calendars and preserve
-recurrence, all-day and timezone semantics before attesting complete coverage. Adapter failure
-must return a generic unavailable result, never a raw provider response.
+coverage, completeness and freshness evidence. Stalwart expands the selected principal's events
+through `Principal/getAvailability` with `showDetails` disabled. The portal accepts only intervals.
+Provider and permission failures return a generic unavailable result. [JMAP calendar availability](https://datatracker.ietf.org/doc/html/draft-ietf-jmap-calendars-36#section-2.2)
 
 `Available` requires a complete calendar snapshot covering the search and candidate buffers,
 observed no more than 30 seconds ago and never in the future. It also requires complete durable
@@ -61,7 +60,7 @@ The policy's enabled field alone grants neither of those authorities.
 |--------------------------------------------------------------------|-------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [#656](https://github.com/devantler-tech/business-site/issues/656) | Internal policy and availability                      | Focused real policy tests, default-off/incomplete-state refusals and DST/buffer/capacity controls                                                                            |
 | [#657](https://github.com/devantler-tech/business-site/issues/657) | Durable reservations and introductory entitlement     | Real PostgreSQL overlap races, expiry/retry/restart, stable client IDs, one free entitlement, final conflict checks and current paid-service authority                       |
-| [#658](https://github.com/devantler-tech/business-site/issues/658) | Private CalDAV adapter and owned-event reconciliation | Actual library contract tests, recurring/all-day intervals, conditional writes, ambiguous failures and owned-only cancellation/rescheduling; later private iCloud acceptance |
+| [#658](https://github.com/devantler-tech/business-site/issues/658) | Private Stalwart availability and owned-event reconciliation | Native provider proof, interval-only reads, conditional writes, ambiguous failures and owned-only cancellation |
 | [#659](https://github.com/devantler-tech/business-site/issues/659) | Native EN/DA customer/operator journeys               | Session/CSRF/current-membership isolation, honest states, mobile/keyboard/appearance, two synthetic clients, deployment and recovery                                         |
 
 The selected direction builds the small portal-specific policy and state machine in the existing
@@ -74,10 +73,8 @@ one provisional hold. The booking service must also apply provider availability,
 buffers, weekly capacity and current authority before confirming an appointment.
 A second booking application would introduce another identity, business-state and presentation
 boundary. No new service, subscription or paid enrollment is selected. The maintained MIT
-[go-webdav CalDAV package](https://pkg.go.dev/github.com/emersion/go-webdav/caldav) is the adapter
-candidate; its documentation includes bounded recurrence expansion and conditional object writes.
-That API inventory is not proof that iCloud supplies every required behavior. The adapter child
-must verify the actual protocol behavior before a compatibility claim or dependency addition.
+[go-webdav CalDAV package](https://pkg.go.dev/github.com/emersion/go-webdav/caldav) supplies the
+conditional event writes. Stalwart supplies availability and recurrence expansion through JMAP.
 
 Owned-event observation uses a dedicated collection selected from the configured calendars.
 It reads one resource using a server-generated key and checks the event's identity, stored
@@ -105,9 +102,10 @@ event supplies the version for conditional removal. A conflict is recorded
 without removal. Absence after an unconfirmed write or an unavailable provider
 leaves cleanup pending.
 Workers hold a per-reservation lock from the first check through the provider
-call and observation commit. A second worker checks for a saved result before
-contacting the provider. The database transaction ends before the provider call
-starts. A lost connection can leave a write unresolved. Cleanup still needs to
+call and observation commit. Before a first write, the worker takes a fresh
+availability reading and records a conflict if the slot became busy. A transient
+read failure leaves the first write available for retry. Once prepared, the write
+happens outside the database transaction. A lost connection can leave a write unresolved. Cleanup still needs to
 account for that possibility before treating provider absence as final.
 Retries carry that same binding across restarts and later revisions. Moving the
 calendar or changing accounts requires operator resolution. Rotating the same
@@ -117,11 +115,29 @@ current credential. The binding and provider validator stay in private records.
 [HTTP entity tags](https://www.rfc-editor.org/rfc/rfc9110.html#name-etag)
 [Pinned CalDAV client](https://pkg.go.dev/github.com/emersion/go-webdav@v0.8.0/caldav)
 
-The human privately selects calendars and authorizes the connection/credential setup.
-[Apple's supported third-party access and revocation guidance](https://support.apple.com/en-us/121539)
-describes authorization and the app-specific-password alternative. An agent must not inspect live
-events or request credentials in chat. Real connection, revocation and calendar effects are held
-acceptance gates. No calendar credential is created or rotated by this implementation.
+## Stalwart connection
+
+Select a dedicated service account and give it free/busy access only to the operator's approved
+calendar. Use a collection owned by the service account for appointment events and subscribe the
+operator to that collection. Select a short busy marker in the past on the approved calendar, with
+no personal details in the marker. Stalwart can return an empty list after access is revoked, so
+the portal checks that marker in the same JMAP request as every availability read. Removing the
+marker or the grant closes availability until the connection is restored. The portal does not
+offer the marker as an appointment. [Stalwart availability implementation](https://github.com/stalwartlabs/stalwart/blob/v0.16.27/crates/jmap/src/principal/availability.rs)
+
+`PORTAL_STALWART_BOOKING_PROJECTION_FILE` names the confined production JSON projection. Keep the
+service account credential in that projection. `version` is `1`. `origin` is the Stalwart HTTPS
+origin, `ownedCalendar` is its dedicated CalDAV collection path, `accountId` and `principalId` are
+the distinct JMAP identifiers, and `username` and `password` are the service account credential.
+Set `accessProofStart` and `accessProofEnd` to the marker's UTC timestamps. The marker must be in the
+past and last between one and 30 minutes.
+
+Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMinutes`,
+`bufferBeforeMinutes`, `bufferAfterMinutes`, `cancellationMinutes` and `cancellationTermsVersion`.
+`policy.closedDates` and `policy.openings` are optional local-date overrides. An opening has
+`date`, `startMinute` and `endMinute`, with the minutes counted from midnight in Copenhagen.
+Restart the portal to rotate the projection. Before activation, verify a known busy interval,
+proper refusal after revocation, and a create and cancellation in the dedicated calendar.
 
 The internal paid appointment order binds the original client, accepted fixed quote and exact held
 revision. Its English or Danish agreement email includes the requested interval and the quoted
@@ -138,8 +154,8 @@ calls and recorded fixed-quote consultations for the signed-in customer's
 workspace. Consultations appear only after the exact held slot is committed
 as the appointment order's durable fulfillment. The history displays Copenhagen
 time and lists upcoming appointments before past or cancelled ones. The portal
-rechecks the original session before releasing the page. The independently default-off
-`portal-appointment-history` switch has no environment activation mapping.
+rechecks the original session before releasing the page. Production uses the independently
+default-off `PORTAL_APPOINTMENT_HISTORY_FLAG` and `PORTAL_APPOINTMENT_BOOKING_FLAG` settings.
 The separate `portal-appointment-cancellation` switch enables the client form
 for an active free introduction until its recorded cancellation deadline.
 The form confirms the exact reservation revision and returns to appointment
@@ -151,5 +167,4 @@ once. Paid consultation changes still need operator handling.
 The calendar conflicts page shows recorded conflicts with the scheduled time,
 appointment type and workspace display name. A current human operator session
 and a successful audit record are required. The
-`portal-calendar-conflicts` switch defaults off and has no environment
-activation mapping.
+production `PORTAL_CALENDAR_CONFLICTS_FLAG` defaults off.

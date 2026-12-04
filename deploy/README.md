@@ -151,6 +151,11 @@ broker connection and sign-in off. The accepted keys keep their existing meaning
 | `PORTAL_OPERATOR_SUBJECTS`             | optional: comma-separated operator subjects (below)     |
 | `PORTAL_AGENT_AUDIENCE`                | optional: dedicated machine JWT audience, paired below |
 | `PORTAL_AGENT_SUBJECTS`                | optional: JSON issuer/subject/grants list, paired below |
+| `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON |
+
+Appointment history, introductory booking, cancellation and operator calendar conflicts each have
+an independent production flag. Project the booking JSON separately from the settings file and
+verify the selected calendar before enabling booking. [Private appointment availability](../server/BOOKINGS.md#stalwart-connection)
 
 The database URI names host `business-site-portal-db-rw.business-site.svc`,
 port 5432, database `portal` and login `portal_web` with its password, and the query

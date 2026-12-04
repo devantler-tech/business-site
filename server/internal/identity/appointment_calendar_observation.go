@@ -43,6 +43,7 @@ func reconcileAppointmentCalendar(ctx context.Context, pool *pgxpool.Pool, reser
 	defer release()
 
 	var event caldav.OwnedEvent
+	var busyBeforeCreation bool
 	operation := provider.ReadOwnedEvent
 	err = pgx.BeginFunc(ctx, connection, func(tx pgx.Tx) error {
 		candidate, err := lockPendingCalendarCreation(ctx, tx, reservation)
@@ -50,6 +51,17 @@ func reconcileAppointmentCalendar(ctx context.Context, pool *pgxpool.Pool, reser
 			return err
 		}
 		event = candidate.event
+		if calendar, ok := provider.(booking.BusyProvider); ok {
+			busyBeforeCreation, err = checkPendingCalendarAvailability(ctx, tx, reservation, event.Slot, calendar)
+			if err != nil {
+				return err
+			}
+			if busyBeforeCreation {
+				_, err := tx.Exec(ctx, `INSERT INTO portal_appointment_calendar_observations(reservation_id,outcome)
+ VALUES($1,'conflict') ON CONFLICT (reservation_id) DO NOTHING`, reservation)
+				return err
+			}
+		}
 		var firstAttempt bool
 		// A replay may observe the exact event but cannot issue a second PUT
 		// when a prior worker could have left one in flight.
@@ -70,8 +82,14 @@ SELECT EXISTS(SELECT 1 FROM attempt) FROM timely`, reservation, event.Slot.Start
 	if errors.Is(err, pgx.ErrNoRows) {
 		return reconcileIntroductionCalendarRemoval(ctx, connection, reservation, provider)
 	}
+	if errors.Is(err, booking.ErrUnavailable) {
+		return booking.ErrUnavailable
+	}
 	if err != nil {
 		return creditWriteError(err)
+	}
+	if busyBeforeCreation {
+		return nil
 	}
 
 	observation, err := operation(ctx, event)
@@ -103,6 +121,32 @@ SELECT EXISTS(SELECT 1 FROM attempt) FROM timely`, reservation, event.Slot.Start
 		return err
 	})
 	return creditWriteError(err)
+}
+
+// Recheck before spending the one ambiguous-write-safe attempt. Once an
+// attempt exists, observation alone is allowed and could find our own event.
+func checkPendingCalendarAvailability(ctx context.Context, tx pgx.Tx, reservation string, slot booking.Interval, calendar booking.BusyProvider) (bool, error) {
+	var attempted bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_appointment_calendar_attempts WHERE reservation_id=$1)`, reservation).Scan(&attempted); err != nil || attempted {
+		return false, err
+	}
+	check, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	result, err := calendar.Busy(check, slot)
+	age := time.Since(result.ObservedAt)
+	if err != nil || !result.Complete || age < 0 || age > booking.MaxSnapshotAge || len(result.Busy) > booking.MaxIntervals ||
+		result.Coverage.Start.IsZero() || result.Coverage.Start.After(slot.Start) || result.Coverage.End.Before(slot.End) || ctx.Err() != nil {
+		return false, booking.ErrUnavailable
+	}
+	for _, period := range result.Busy {
+		if period.Start.IsZero() || !period.Start.Before(period.End) {
+			return false, booking.ErrUnavailable
+		}
+		if period.Start.Before(slot.End) && slot.Start.Before(period.End) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // lockPendingCalendarCreation uses the same request, calendar and charge lock

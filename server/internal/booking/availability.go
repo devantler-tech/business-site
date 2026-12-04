@@ -41,6 +41,14 @@ type Policy struct {
 	ClosedDates              []string
 }
 
+// Validate checks the operator's complete policy before the calendar is linked.
+func (p Policy) Validate() error {
+	if !validPolicy(p) {
+		return ErrUnavailable
+	}
+	return nil
+}
+
 // BusySnapshot contains no event title, location, attendee, UID or description.
 // A provider must preserve recurrence/all-day/timezone semantics before marking
 // coverage complete. Its adapter owns that verification and records ObservedAt
