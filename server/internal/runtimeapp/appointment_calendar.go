@@ -11,16 +11,20 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/identity"
 )
 
+type stalwartCalendarConnection struct {
+	Origin           string    `json:"origin"`
+	OwnedCalendar    string    `json:"ownedCalendar"`
+	AccountID        string    `json:"accountId"`
+	PrincipalID      string    `json:"principalId"`
+	Username         string    `json:"username"`
+	Password         string    `json:"password"`
+	AccessProofStart time.Time `json:"accessProofStart"`
+	AccessProofEnd   time.Time `json:"accessProofEnd"`
+}
+
 type introductionCalendarProjection struct {
+	stalwartCalendarConnection
 	Version              int                             `json:"version"`
-	Origin               string                          `json:"origin"`
-	OwnedCalendar        string                          `json:"ownedCalendar"`
-	AccountID            string                          `json:"accountId"`
-	PrincipalID          string                          `json:"principalId"`
-	Username             string                          `json:"username"`
-	Password             string                          `json:"password"`
-	AccessProofStart     time.Time                       `json:"accessProofStart"`
-	AccessProofEnd       time.Time                       `json:"accessProofEnd"`
 	Policy               introductionPolicyData          `json:"policy"`
 	PersonalAvailability *personalAvailabilityProjection `json:"personalAvailability"`
 	GoogleAvailability   *googleAvailabilityProjection   `json:"googleAvailability"`
@@ -64,17 +68,14 @@ func configureIntroductionCalendar(ctx context.Context, foundation *identity.Fou
 		return nil
 	}
 	var data introductionCalendarProjection
-	if !readPrivateJSONProjection(file, &data) || !validCalendarCredential(data.Username, data.Password) || !data.AccessProofEnd.Before(time.Now()) {
+	if !readPrivateJSONProjection(file, &data) {
 		return ErrConfig
 	}
 	policy, err := data.Policy.policy()
 	if err != nil {
 		return ErrConfig
 	}
-	client, err := caldav.NewStalwart(caldav.StalwartConfig{
-		Origin: data.Origin, OwnedCalendar: data.OwnedCalendar, AccountID: data.AccountID, PrincipalID: data.PrincipalID,
-		AccessProof: booking.Interval{Start: data.AccessProofStart, End: data.AccessProofEnd},
-	}, func(context.Context) (string, string, error) { return data.Username, data.Password, nil })
+	client, err := data.stalwartClient(time.Now())
 	if err != nil {
 		return ErrConfig
 	}
@@ -96,6 +97,20 @@ func configureIntroductionCalendar(ctx context.Context, foundation *identity.Fou
 		return ErrConfig
 	}
 	return nil
+}
+
+func (c stalwartCalendarConnection) accessProof() booking.Interval {
+	return booking.Interval{Start: c.AccessProofStart, End: c.AccessProofEnd}
+}
+
+func (c stalwartCalendarConnection) stalwartClient(now time.Time) (*caldav.Client, error) {
+	if !validCalendarCredential(c.Username, c.Password) || !c.AccessProofEnd.Before(now) {
+		return nil, ErrConfig
+	}
+	return caldav.NewStalwart(caldav.StalwartConfig{
+		Origin: c.Origin, OwnedCalendar: c.OwnedCalendar, AccountID: c.AccountID, PrincipalID: c.PrincipalID,
+		AccessProof: c.accessProof(),
+	}, func(context.Context) (string, string, error) { return c.Username, c.Password, nil })
 }
 
 func validCalendarCredential(username, password string) bool {

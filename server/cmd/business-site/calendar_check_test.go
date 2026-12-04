@@ -29,6 +29,7 @@ func TestCalendarVerificationRejectsOtherCommands(t *testing.T) {
 	}
 	const google = "--verify-google-calendar-projection"
 	const iCloud = "--verify-icloud-calendar-projection"
+	const stalwart = "--verify-stalwart-calendar-projection"
 	for _, provider := range []struct {
 		name string
 		flag string
@@ -36,6 +37,7 @@ func TestCalendarVerificationRejectsOtherCommands(t *testing.T) {
 	}{
 		{"Google", google, runtimeapp.ErrGoogleCalendarVerification},
 		{"iCloud", iCloud, runtimeapp.ErrICloudCalendarVerification},
+		{"Stalwart", stalwart, runtimeapp.ErrStalwartCalendarVerification},
 	} {
 		t.Run(provider.name, func(t *testing.T) {
 			assertRefused(t, provider.err, provider.flag, projection)
@@ -46,4 +48,5 @@ func TestCalendarVerificationRejectsOtherCommands(t *testing.T) {
 		})
 	}
 	assertRefused(t, runtimeapp.ErrGoogleCalendarVerification, google, projection, iCloud, projection)
+	assertRefused(t, runtimeapp.ErrICloudCalendarVerification, iCloud, projection, stalwart, projection)
 }

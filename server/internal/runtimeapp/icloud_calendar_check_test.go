@@ -99,7 +99,10 @@ func writeICloudFixture(t *testing.T, data iCloudVerificationProjection, mode os
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(file, contents, mode); err != nil {
+	if err := os.WriteFile(file, contents, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, mode); err != nil {
 		t.Fatal(err)
 	}
 	return file
