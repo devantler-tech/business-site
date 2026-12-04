@@ -326,6 +326,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
 	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
 	routes.handle(customerAudience, "GET /portal/appointments", b.appointmentHistory)
+	routes.handle(customerAudience, "GET /portal/appointments/new", b.appointmentBookingPage)
+	routes.handle(customerAudience, "POST /portal/appointments/new", b.bookIntroduction)
 	routes.handle(customerAudience, "POST "+introductionCancellationPath, b.cancelAppointmentIntroduction)
 	routes.handle(operatorAudience, "GET /portal/operator", b.operator)
 	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
@@ -805,6 +807,9 @@ type pageData struct {
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
 	Appointments                                                                                                                     []appointmentHistoryItem
+	AppointmentSlotDays                                                                                                              []appointmentSlotDay
+	AppointmentPreviousDay, AppointmentNextDay                                                                                       string
+	AppointmentBookingEnabled                                                                                                        bool
 	CalendarConflictsEnabled                                                                                                         bool
 	TriageEnabled                                                                                                                    bool
 	ClientPreview, PreviewAvailable                                                                                                  bool
@@ -879,6 +884,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "appointment-cancellation-error" {
 		path = "/portal/appointments"
 	}
+	if kind == "appointment-booking-error" {
+		path = "/portal/appointments/new"
+	}
 	if kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
 		path = "/portal/operator/requests"
 	}
@@ -917,6 +925,12 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Title, d.Intro = "Your appointments", ""
 		if d.Lang == "da" {
 			d.Title = "Dine aftaler"
+		}
+	}
+	if kind == "appointment-booking-error" {
+		d.Title, d.Intro = "Choose another time", ""
+		if d.Lang == "da" {
+			d.Title = "Vælg en anden tid"
 		}
 	}
 	return d
