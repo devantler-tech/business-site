@@ -14,6 +14,8 @@ func (s requestStage) Label(lang string) string {
 		en, da = "Request cancelled", "Forespørgsel annulleret"
 	case "request-closed":
 		en, da = "Request closed", "Forespørgsel afsluttet"
+	case "request-updated":
+		en, da = "Request updated", "Forespørgsel ændret"
 	case "feature-received":
 		en, da = "Feature request received", "Ændringsønske modtaget"
 	case "order-withdrawn":

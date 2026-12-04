@@ -141,10 +141,13 @@ func (b *browser) bindSupportMember(ctx context.Context, authority *operatorAuth
 // a request they cancelled has no quote. Free text, draft proposals and billing records
 // stay outside this query.
 func (b *browser) supportRequests(ctx context.Context, workspace string, sharing bool) ([]supportRequest, error) {
-	rows, err := b.foundation.pool.Query(ctx, `SELECT q.product,q.submitted_at,
- CASE WHEN $2 AND c.request_id IS NULL THEN COALESCE((SELECT v.action='share' FROM portal_proposal_visibility v
+	rows, err := b.foundation.pool.Query(ctx, `SELECT `+requestCurrentProduct+`,q.submitted_at,
+ CASE WHEN $2 AND c.request_id IS NULL THEN COALESCE((
+ SELECT v.action='share' AND p.request_revision=COALESCE(r.revision,0)
+ FROM portal_proposal_visibility v JOIN portal_proposals p
+  ON (p.request_id,p.client_id,p.version)=(v.request_id,v.client_id,v.proposal_version)
  WHERE v.client_id=q.client_id AND v.request_id=q.id ORDER BY v.event DESC LIMIT 1),false)
- ELSE false END,c.request_id IS NOT NULL FROM portal_requests q
+ ELSE false END,c.request_id IS NOT NULL FROM portal_requests q`+requestLatestRevision+`
  LEFT JOIN portal_request_closures c ON c.request_id=q.id AND c.client_id=q.client_id AND c.client_subject IS NOT NULL
  WHERE q.client_id=$1 ORDER BY q.submitted_at DESC,q.id LIMIT 20`, workspace, sharing)
 	if err != nil {

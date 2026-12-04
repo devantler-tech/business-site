@@ -164,6 +164,13 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 			return errTriageStorage
 		}
 		if d.Action == "share" {
+			revision, err := currentRequestRevision(ctx, tx, id, client)
+			if err != nil {
+				return err
+			}
+			if proposal.RequestRevision != revision {
+				return errProposalConflict
+			}
 			ready, err = s.proposalDeliveryGate(ctx, proposal, ready)
 			if err != nil {
 				return err
