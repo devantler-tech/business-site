@@ -148,3 +148,30 @@ func TestProposalEditorStartsFromTheCurrentRequestRevision(t *testing.T) {
 		t.Fatal("opening an old quote displaced the current draft")
 	}
 }
+
+func TestProposalEditorUsesTheRevisedBriefInTheSignedInJourney(t *testing.T) {
+	b := sharingFixture(t)
+	customerPath := "/portal/requests/" + proposalRequestID + "/edit"
+	triageSignIn(t, b, "revision-customer", "private-client-key", "client")
+	edit := revisionForm(t, b, customerPath)
+	if status, _, _ := b.request(http.MethodPost, customerPath, edit, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("customer could not revise the brief: %d", status)
+	}
+	b.signOut()
+	b.as("proposal-operator")
+	b.finish(b.start())
+	path := "/portal/operator/requests/" + proposalRequestID
+	status, body, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
+	form := workNativeForm(t, body, "proposals")
+	scope := regexp.MustCompile(`(?s)<textarea[^>]*name="scope"[^>]*>([^<]+)</textarea>`).FindStringSubmatch(body)
+	if status != http.StatusOK || len(scope) != 2 || !strings.Contains(scope[1], edit.Get("title")) ||
+		form.Get("request_revision") != "1" || form.Get("expected_version") != "1" {
+		t.Fatalf("editor does not start from the revised brief and current offer version: %d", status)
+	}
+	draft := proposalForm(t, b)
+	draft.Set("request_revision", form.Get("request_revision"))
+	draft.Set("scope", html.UnescapeString(scope[1]))
+	if status, _, _ := b.request(http.MethodPost, path+"/proposals", draft, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("operator could not save a new offer based on the revised brief: %d", status)
+	}
+}

@@ -161,8 +161,8 @@
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="submission_key" value="{{.ProposalKey}}">
-  <input type="hidden" name="expected_version" value="{{.ExpectedVersion}}">
-  {{with (index .Requests 0).Revision}}<input type="hidden" name="request_revision" value="{{.}}">{{end}}
+  <input type="hidden" name="expected_version" value="{{.ExpectedVersion}}">{{with (index .Requests 0).Revision}}
+  <input type="hidden" name="request_revision" value="{{.}}">{{end}}
   <input type="hidden" name="currency" value="DKK">
   <fieldset class="offer-section">
     <legend>{{if eq .Lang "da"}}Omfang{{else}}Scope{{end}}</legend>
