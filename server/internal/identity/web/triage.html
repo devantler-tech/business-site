@@ -4,11 +4,17 @@
 <main id="main" class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content">
-    <div class="operator-heading"><div><h1>{{.Title}}</h1>
-    {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div></div>
-<section aria-label="{{.Title}}"><p>{{.Boundary}}</p>
+    {{if .Detail}}<a class="operator-request-back" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+    <div class="operator-heading">
+      <div>
+        <h1>{{.Title}}</h1>
+        {{if .Intro}}<p>{{.Intro}}</p>{{end}}
+      </div>
+      {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>{{end}}
+    </div>
+<section aria-label="{{.Title}}">
 {{if .Detail}}
-{{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}{{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}{{range .Requests}}<h2>{{.Title}}</h2>
+{{range .Requests}}
 {{- with .ProjectTitle}}
 <p>{{if eq $.Lang `da`}}Ændringsønske til{{else}}Feature request for{{end}} <strong>{{.}}</strong></p>
 {{- end}}
@@ -20,10 +26,29 @@
 {{- with .Cancelled}}
 <p role="status">{{if eq $.Lang `da`}}Annulleret af kunden den{{else}}Cancelled by the customer on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC. {{if eq $.Lang `da`}}Den kan ikke længere tilbydes eller bestilles.{{else}}It can no longer be quoted or ordered.{{end}}</p>
 {{- end}}
-<dl class="request-receipt"><dt>{{if eq $.Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if eq $.Lang `da`}}Modtaget (UTC){{else}}Received (UTC){{end}}</dt><dd><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}} UTC</time></dd><dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Brief}}</dd></dl>{{end}}
+<dl class="request-receipt request-detail-summary">
+  <div>
+    <dt>{{if eq $.Lang `da`}}Type{{else}}Offering{{end}}</dt>
+    <dd>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd>
+  </div>
+  <div>
+    <dt>{{if eq $.Lang `da`}}Modtaget (UTC){{else}}Received (UTC){{end}}</dt>
+    <dd><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}}</time></dd>
+  </div>
+  <div class="request-detail-brief">
+    <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
+    <dd class="request-brief">{{.Brief}}</dd>
+  </div>
+</dl>{{end}}
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
+{{if .CanEditOffer}}
+{{template "offer-editor" .}}
+{{else if and .ProposalsEnabled (not .Cancelled)}}<p>{{if eq .Lang `da`}}Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret.{{else}}History is full at 50 versions. No earlier draft has changed.{{end}}</p>{{end}}
+<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>
+{{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
+{{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
 {{- if or .Progress.Key .Progress.Updates}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
@@ -141,9 +166,6 @@
 {{else}}<p>{{if eq .Lang `da`}}Kunden har ikke afgivet en ordre.{{else}}The client has not placed an order.{{end}}</p>{{end}}</aside>{{end}}
 {{end}}
 
-{{if .Cancelled}}{{else if lt .ExpectedVersion 50}}
-{{template "offer-editor" .}}
-{{else}}<p>{{if eq .Lang `da`}}Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret.{{else}}History is full at 50 versions. No earlier draft has changed.{{end}}</p>{{end}}
 <h2>{{if eq .Lang `da`}}Tidligere versioner{{else}}Saved versions{{end}}</h2>
 {{if .SharingEnabled}}<p>{{if eq .Lang `da`}}Kunden kan kun se den version, du udtrykkeligt deler. Nye udkast er private. Tilbagetrækning skjuler tilbuddet ved fremtidige sidevisninger, men fjerner ikke kopier, kunden allerede har set eller gemt.{{else}}The client can see only the version you explicitly share. New drafts stay private. Withdrawal hides the proposal on future page views, but cannot remove copies the client has already seen or saved.{{end}}</p>
 {{if .Visibility.Active}}<p>{{if eq .Lang `da`}}Delt version{{else}}Shared version{{end}}: {{.Visibility.Active}}</p><form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="submission_key" value="{{.SharingKey}}"><input type="hidden" name="expected_event" value="{{.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Visibility.Active}}"><input type="hidden" name="action" value="withdraw"><button type="submit">{{if eq .Lang `da`}}Træk delt tilbud tilbage{{else}}Withdraw shared proposal{{end}}</button></form>{{end}}{{end}}
@@ -154,10 +176,11 @@
 {{else}}<p>{{if .Cancelled}}{{if eq .Lang `da`}}Ingen gemte udkast.{{else}}No saved drafts.{{end}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
 {{end}}
 {{else}}
+<p>{{.Boundary}}</p>
 {{if .Requests}}<ul class="request-list">{{range .Requests}}<li><div><a href="{{root}}/operator/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><p class="field-limit">{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</p>{{if .Cancelled}}<p class="field-limit">{{if eq $.Lang `da`}}Annulleret af kunden{{else}}Cancelled by the customer{{end}}</p>{{end}}</div><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}} UTC</time></li>{{end}}</ul>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{if eq .Lang `da`}}Næste forespørgsler{{else}}Next requests{{end}}</a>{{end}}
 {{end}}
-</section>{{if .Detail}}<a class="back" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+</section>
   </div>
 </main>{{template "portal-footer" .}}
 {{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
@@ -175,7 +198,7 @@
 {{$statutory := and $draft $draft.Updates.StatutoryOnly -}}
 <form class="request-form operator-form offer-editor" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title">
   <div>
-    <h3 id="offer-editor-title">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h3>
+    <h2 id="offer-editor-title" tabindex="-1">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h2>
     {{if .UseAgentDraft}}
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i et forslag fra en agent. Gennemgå omfang, priser og vilkår, før du gemmer.{{else}}Starting from an agent draft. Review the scope, prices and terms before saving.{{end}}</p>
     <p><a href="?lang={{.Lang}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til det oprindelige udkast{{else}}Return to original draft{{end}}</a></p>
