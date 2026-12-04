@@ -198,7 +198,8 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 // monthly billing, bill monthly and not be withdrawn: the withdrawal's own,
 // earlier end must stand.
 func (s *Foundation) orderWrite(ctx context.Context, p Principal, id, orderID string, begin func(context.Context, Principal, string) (pgx.Tx, string, error), monthly bool) (pgx.Tx, projectOrder, error) {
-	if !s.orderReady(ctx) {
+	paidReady := s.orderReady(ctx)
+	if !paidReady && !s.internalOrderingReady(ctx) {
 		return nil, projectOrder{}, ErrDenied
 	}
 	tx, client, err := begin(ctx, p, id)
@@ -206,6 +207,9 @@ func (s *Foundation) orderWrite(ctx context.Context, p Principal, id, orderID st
 		return nil, projectOrder{}, err
 	}
 	o, err := readOrderTx(ctx, tx, id, client)
+	if err == nil && (o.Collection == "internal" && !s.internalOrderingReady(ctx) || o.Collection != "internal" && !paidReady) {
+		err = ErrDenied
+	}
 	if err == nil && (o.ID != orderID || (monthly && (o.MonthlyMinor == 0 || o.Withdrawn != nil))) {
 		err = errProposalConflict
 	}
