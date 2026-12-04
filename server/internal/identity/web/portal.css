@@ -1268,7 +1268,7 @@ main:has(> .client-home) {
   max-width: none;
   min-height: 44px;
   padding: 0.5rem 0.7rem;
-  border: 1px solid var(--line);
+  border: 1px solid light-dark(#7a9080, #628772);
   border-radius: 0.4rem;
   background: var(--bg);
   color: var(--ink);
