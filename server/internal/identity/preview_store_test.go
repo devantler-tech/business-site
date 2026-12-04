@@ -42,7 +42,7 @@ func TestPreviewKeepsItsStoreAndItsOperatorsAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	share := visibilityDecision{Proposal: 1, ExpectedProposal: 1, Action: "share", Key: secret()}
-	if err := b.svc.persistVisibility(ctx, operator, proposalRequestID, share); err != nil {
+	if err := b.svc.persistVisibilityChecked(ctx, operator, proposalRequestID, share, nil); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, _ := b.request(http.MethodPost, "/portal/preview", url.Values{"csrf_token": {b.csrf("/portal/operator")}}, b.site.URL); status != http.StatusSeeOther {

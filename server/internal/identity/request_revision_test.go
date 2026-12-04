@@ -189,7 +189,7 @@ func TestProposalSharingSerializesWithCustomerRevision(t *testing.T) {
 	})
 	calls.Go(func() {
 		d := visibilityDecision{Key: secret(), Proposal: 1, ExpectedProposal: 1, Action: "share"}
-		share = b.svc.persistVisibility(t.Context(), operator, proposalRequestID, d)
+		share = b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, d, nil)
 	})
 	calls.Wait()
 	if (edit != nil || !errors.Is(share, errProposalConflict)) && (share != nil || !errors.Is(edit, errRequestConflict)) {
@@ -255,14 +255,14 @@ func TestWorkLeaseReceivesLatestSavedRequestBrief(t *testing.T) {
 	if err := q.svc.persistProposal(ctx, q.operator, draft.ID, proposal); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.svc.persistVisibility(ctx, q.operator, draft.ID, visibilityDecision{ExpectedProposal: 1, Proposal: 1, Action: "share", Key: secret()}); err != nil {
+	if err := q.svc.persistVisibilityChecked(ctx, q.operator, draft.ID, visibilityDecision{ExpectedProposal: 1, Proposal: 1, Action: "share", Key: secret()}, nil); err != nil {
 		t.Fatal(err)
 	}
 	review, err := q.svc.prepareProposalReview(ctx, client, draft.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.svc.acceptProposal(ctx, client, draft.ID, review.Key); err != nil {
+	if _, err := q.svc.acceptProposalChecked(ctx, client, draft.ID, review.Key, nil); err != nil {
 		t.Fatal(err)
 	}
 	fundFixtureRequest(t, draft.ID)

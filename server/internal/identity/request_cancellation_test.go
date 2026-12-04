@@ -160,7 +160,7 @@ func TestRequestCancellationNeedsTheBoxAndTheShownText(t *testing.T) {
 	wantCancellations(t, 0)
 
 	// The quote is withdrawn while the page is open. The customer reads it again.
-	if err := b.svc.persistVisibility(t.Context(), operator, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}); err != nil {
+	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}, nil); err != nil {
 		t.Fatal(err)
 	}
 	body := b.cancel(t, form, http.StatusConflict)
@@ -214,7 +214,7 @@ func TestRequestCancellationFollowsTheSharedQuote(t *testing.T) {
 	decide := func(d visibilityDecision) {
 		t.Helper()
 		d.Key = secret()
-		if err := b.svc.persistVisibility(ctx, operator, proposalRequestID, d); err != nil {
+		if err := b.svc.persistVisibilityChecked(ctx, operator, proposalRequestID, d, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -244,7 +244,7 @@ func TestRequestCancellationFollowsTheSharedQuote(t *testing.T) {
 	decide(visibilityDecision{ExpectedEvent: 4, ExpectedProposal: 3, Proposal: 3, Action: "share"})
 	accepted, err := b.svc.prepareProposalReview(ctx, p, proposalRequestID)
 	if err == nil {
-		_, err = b.svc.acceptProposal(ctx, p, proposalRequestID, accepted.Key)
+		_, err = b.svc.acceptProposalChecked(ctx, p, proposalRequestID, accepted.Key, nil)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -303,16 +303,16 @@ func TestRequestCancellationEndsTheRequest(t *testing.T) {
 	if _, err := b.svc.prepareProposalReview(ctx, other, proposalRequestID); !errors.Is(err, errProposalConflict) {
 		t.Fatal("a review was not refused", err)
 	}
-	if _, err := b.svc.acceptProposal(ctx, other, proposalRequestID, review.Key); !errors.Is(err, errProposalConflict) {
+	if _, err := b.svc.acceptProposalChecked(ctx, other, proposalRequestID, review.Key, nil); !errors.Is(err, errProposalConflict) {
 		t.Fatal("an acceptance was not refused", err)
 	}
 	// Withdrawing a quote stays possible. Sharing one does not.
-	if err := b.svc.persistVisibility(ctx, operator, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}); err != nil {
+	if err := b.svc.persistVisibilityChecked(ctx, operator, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}, nil); err != nil {
 		t.Fatal("the quote can't be withdrawn", err)
 	}
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms)
  SELECT request_id,client_id,2,1,$1,operator_issuer,operator_subject,'Another scope of the operator',deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms FROM portal_proposals`, secret())
-	if err := b.svc.persistVisibility(ctx, operator, proposalRequestID, visibilityDecision{ExpectedEvent: 2, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}); !errors.Is(err, errProposalConflict) {
+	if err := b.svc.persistVisibilityChecked(ctx, operator, proposalRequestID, visibilityDecision{ExpectedEvent: 2, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}, nil); !errors.Is(err, errProposalConflict) {
 		t.Fatal("a quote was shared for a cancelled request", err)
 	}
 
@@ -549,7 +549,10 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					act = func() error { _, err := b.svc.acceptProposal(ctx, p, proposalRequestID, review.Key); return err }
+					act = func() error {
+						_, err := b.svc.acceptProposalChecked(ctx, p, proposalRequestID, review.Key, nil)
+						return err
+					}
 				case "order":
 					var acceptance string
 					if err := owner.QueryRow(ctx, `SELECT id FROM portal_proposal_acceptances`).Scan(&acceptance); err != nil {
@@ -565,7 +568,7 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 					act = func() error { return b.svc.persistProposal(ctx, operator, proposalRequestID, d) }
 				case "share":
 					d := secondQuote(t, b, operator)
-					act = func() error { return b.svc.persistVisibility(ctx, operator, proposalRequestID, d) }
+					act = func() error { return b.svc.persistVisibilityChecked(ctx, operator, proposalRequestID, d, nil) }
 				case "close":
 					act = func() error { return b.svc.closeRequest(ctx, operator, proposalRequestID) }
 				}
@@ -841,7 +844,7 @@ func TestRequestCancellationIsForOneRequest(t *testing.T) {
 func TestRequestCancellationLeavesTheOperatorsClosureAlone(t *testing.T) {
 	b, p, review := preparedConsentFixture(t, "closed-by-operator")
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) VALUES($1,'private-client-key','i','s')`, proposalRequestID)
-	if _, err := b.svc.acceptProposal(t.Context(), p, proposalRequestID, review.Key); err != nil {
+	if _, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, review.Key, nil); err != nil {
 		t.Fatal("the shared quote was refused", err)
 	}
 	if open := openClasses(t); open != "maintenance" {

@@ -82,7 +82,7 @@ func approvalFixture(t *testing.T) (*browserFixture, Principal) {
 	if err := b.svc.persistProposal(t.Context(), author, proposalRequestID, proposal); err != nil {
 		t.Fatal("fixture proposal unavailable", err)
 	}
-	if err := b.svc.persistVisibility(t.Context(), author, proposalRequestID, visibilityDecision{ExpectedProposal: 1, Proposal: 1, Action: "share", Key: secret()}); err != nil {
+	if err := b.svc.persistVisibilityChecked(t.Context(), author, proposalRequestID, visibilityDecision{ExpectedProposal: 1, Proposal: 1, Action: "share", Key: secret()}, nil); err != nil {
 		t.Fatal("fixture sharing unavailable", err)
 	}
 	client := enroll(t, b.svc, b.f, "credit-fixture-client", "private-client-key", "client")
@@ -90,7 +90,7 @@ func approvalFixture(t *testing.T) (*browserFixture, Principal) {
 	if err != nil {
 		t.Fatal("fixture consent review unavailable", err)
 	}
-	acceptance, err := b.svc.acceptProposal(t.Context(), client, proposalRequestID, review.Key)
+	acceptance, err := b.svc.acceptProposalChecked(t.Context(), client, proposalRequestID, review.Key, nil)
 	if err != nil {
 		t.Fatal("fixture consent unavailable", err)
 	}

@@ -65,7 +65,7 @@ func (q *queueFixture) project(t *testing.T, id, workspace string, sent time.Tim
 	if err := q.svc.persistProposal(ctx, q.operator, id, proposal); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.svc.persistVisibility(ctx, q.operator, id, visibilityDecision{ExpectedProposal: 1, Proposal: 1, Action: "share", Key: secret()}); err != nil {
+	if err := q.svc.persistVisibilityChecked(ctx, q.operator, id, visibilityDecision{ExpectedProposal: 1, Proposal: 1, Action: "share", Key: secret()}, nil); err != nil {
 		t.Fatal(err)
 	}
 	client := enroll(t, q.svc, q.f, "client-of-"+workspace, workspace, "client")
@@ -73,7 +73,7 @@ func (q *queueFixture) project(t *testing.T, id, workspace string, sent time.Tim
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.svc.acceptProposal(ctx, client, id, review.Key); err != nil {
+	if _, err := q.svc.acceptProposalChecked(ctx, client, id, review.Key, nil); err != nil {
 		t.Fatal(err)
 	}
 	fundFixtureRequest(t, id)

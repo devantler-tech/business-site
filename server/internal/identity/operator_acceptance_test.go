@@ -51,7 +51,7 @@ func TestOperatorAcceptanceDetail(t *testing.T) {
 func acceptedOperatorFixture(t *testing.T) (*browserFixture, Principal, proposalAcceptance) {
 	t.Helper()
 	b, client, review := preparedConsentFixture(t, "operator-receipt-client")
-	receipt, err := b.svc.acceptProposal(t.Context(), client, proposalRequestID, review.Key)
+	receipt, err := b.svc.acceptProposalChecked(t.Context(), client, proposalRequestID, review.Key, nil)
 	if err != nil {
 		t.Fatal("fictional client consent failed", err)
 	}
@@ -81,7 +81,7 @@ func TestOperatorAcceptanceHistory(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(first, historical) {
 		t.Fatal("unshared re-quote changed or reapplied the original acceptance", err)
 	}
-	if err := b.svc.persistVisibility(t.Context(), op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}); err != nil {
+	if err := b.svc.persistVisibilityChecked(t.Context(), op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}, nil); err != nil {
 		t.Fatal(err)
 	}
 	client := enroll(t, b.svc, b.f, "replacement-receipt-client", "private-client-key", "client")
@@ -89,14 +89,14 @@ func TestOperatorAcceptanceHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.svc.acceptProposal(t.Context(), client, proposalRequestID, review.Key); err != nil {
+	if _, err := b.svc.acceptProposalChecked(t.Context(), client, proposalRequestID, review.Key, nil); err != nil {
 		t.Fatal(err)
 	}
 	current, err := b.svc.readOperatorProposalAcceptances(t.Context(), op, proposalRequestID)
 	if err != nil || len(current) != 2 || !current[0].Current || current[1].Current || current[0].Event != 2 || current[0].Proposal.Version != 2 || !reflect.DeepEqual(current[1], first[0]) || current[0].Proposal.Scope != draft.Scope {
 		t.Fatal("replacement consent or bounded newest-first history is incorrect", err)
 	}
-	if err := b.svc.persistVisibility(t.Context(), op, proposalRequestID, visibilityDecision{ExpectedEvent: 2, ExpectedProposal: 2, Proposal: 2, Action: "withdraw", Key: secret()}); err != nil {
+	if err := b.svc.persistVisibilityChecked(t.Context(), op, proposalRequestID, visibilityDecision{ExpectedEvent: 2, ExpectedProposal: 2, Proposal: 2, Action: "withdraw", Key: secret()}, nil); err != nil {
 		t.Fatal(err)
 	}
 	current[0].Current = false

@@ -111,12 +111,8 @@ func (s *Foundation) readVisibility(ctx context.Context, p Principal, id string)
 	return v, nil
 }
 
-// persistVisibility shares the revision writer's per-request lock. Current
-// membership is locked through commit; retries are bound to content and actor.
-func (s *Foundation) persistVisibility(ctx context.Context, p Principal, id string, d visibilityDecision) error {
-	return s.persistVisibilityChecked(ctx, p, id, d, nil)
-}
-
+// persistVisibilityChecked shares the revision writer's per-request lock.
+// It holds the membership lock through commit and binds retries to content and actor.
 func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, id string, d visibilityDecision, check workResponseCheck) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

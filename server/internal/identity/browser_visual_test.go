@@ -45,7 +45,7 @@ func TestBrowserVisualFixture(t *testing.T) {
 	if err := b.svc.persistProposal(t.Context(), operator, requestID, proposal); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.svc.persistVisibility(t.Context(), operator, requestID, visibilityDecision{Key: secret(), ExpectedProposal: 1, Proposal: 1, Action: "share"}); err != nil {
+	if err := b.svc.persistVisibilityChecked(t.Context(), operator, requestID, visibilityDecision{Key: secret(), ExpectedProposal: 1, Proposal: 1, Action: "share"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	client := enroll(t, b.svc, b.f, "visual-consent", "client-a", "client")
@@ -53,7 +53,7 @@ func TestBrowserVisualFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	acceptance, err := b.svc.acceptProposal(t.Context(), client, requestID, review.Key)
+	acceptance, err := b.svc.acceptProposalChecked(t.Context(), client, requestID, review.Key, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
