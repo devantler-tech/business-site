@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -95,6 +96,30 @@ func TestOperatorAuditShowsPeopleAndUnavailableTargets(t *testing.T) {
 	status, body, _ = b.request("GET", "/portal/operator/audit?lang=en&q=remove+workspace+access", nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Nora Example") || strings.Contains(body, "Workspace unavailable") {
 		t.Error("search using the displayed action name did not filter audit entries")
+	}
+}
+
+func TestOperatorAuditSearchFindsAttemptsWithoutACompletion(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	if _, err := b.pool.Exec(t.Context(), `
+ INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ VALUES ($1,$2,'operator','workspaces.rename.attempt','','allowed'),
+        ($1,$2,'operator','workspaces.rename','','allowed'),
+        ($1,$2,'operator','invitations.revoke.attempt','','allowed')`, b.f.issuer, operatorSubject); err != nil {
+		t.Fatal(err)
+	}
+	for _, loc := range []struct{ lang, attempt, completed, other string }{
+		{"en", "Rename workspace (attempt)", "Rename workspace", "Revoke invitation (attempt)"},
+		{"da", "Omdøb arbejdsområde (forsøg)", "Omdøb arbejdsområde", "Træk invitation tilbage (forsøg)"},
+	} {
+		t.Run(loc.lang, func(t *testing.T) {
+			params := url.Values{"lang": {loc.lang}, "q": {loc.attempt}}
+			status, body, _ := b.request("GET", "/portal/operator/audit?"+params.Encode(), nil, "")
+			if status != http.StatusOK || !strings.Contains(body, "<strong>"+loc.attempt+"</strong>") ||
+				strings.Contains(body, "<strong>"+loc.completed+"</strong>") || strings.Contains(body, "<strong>"+loc.other+"</strong>") {
+				t.Fatalf("the localized attempt filter did not isolate the recorded rename attempt (%d)", status)
+			}
+		})
 	}
 }
 

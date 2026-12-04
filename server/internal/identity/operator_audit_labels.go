@@ -97,8 +97,13 @@ var auditActions = map[string][2]string{
 }
 
 func auditActionLabel(lang, action string) string {
-	if labels, ok := auditActions[action]; ok {
-		return auditLabel(lang, labels[0], labels[1])
+	base, attempt := strings.CutSuffix(action, auditAttemptSuffix)
+	if labels, ok := auditActions[base]; ok {
+		label := auditLabel(lang, labels[0], labels[1])
+		if attempt {
+			return label + auditLabel(lang, " (attempt)", " (forsøg)")
+		}
+		return label
 	}
 	return auditLabel(lang, "Recorded activity", "Registreret aktivitet")
 }
@@ -109,9 +114,12 @@ func matchedAuditActions(query string) []string {
 	}
 	query = strings.ToLower(query)
 	var matches []string
-	for action, labels := range auditActions {
-		if strings.Contains(strings.ToLower(labels[0]), query) || strings.Contains(strings.ToLower(labels[1]), query) {
-			matches = append(matches, action)
+	for action := range auditActions {
+		for _, candidate := range []string{action, action + auditAttemptSuffix} {
+			if strings.Contains(strings.ToLower(auditActionLabel("en", candidate)), query) ||
+				strings.Contains(strings.ToLower(auditActionLabel("da", candidate)), query) {
+				matches = append(matches, candidate)
+			}
 		}
 	}
 	return matches
