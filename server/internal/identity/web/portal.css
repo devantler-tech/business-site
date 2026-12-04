@@ -390,6 +390,12 @@ button:hover,
   border-color: var(--operator-control-line);
 }
 
+.offer-editor textarea {
+  min-block-size: 6.5rem;
+  max-block-size: 18rem;
+  field-sizing: content;
+}
+
 .offer-section {
   min-inline-size: 0;
   display: grid;
