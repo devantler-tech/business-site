@@ -257,6 +257,27 @@
         }
       }
     },
+    "/operator/api/offer-drafts/{id}": {
+      "get": {
+        "operationId": "offers.draft.read",
+        "summary": "Read an assigned request and its starting offer",
+        "description": "Requires current operator access or an exact machine grant for the request. The starting offer uses the catalogue. It carries no authority to publish an offer or take payment.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Z2-7]{26}$" } },
+          { "name": "lang", "in": "query", "schema": { "type": "string", "enum": ["en", "da"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current request brief, selected choices and optional starting offer",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OfferDraftBrief" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/OperatorsOnly" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/operator/api/audit": {
       "get": {
         "operationId": "audit.list",
@@ -416,6 +437,36 @@
       }
     },
     "schemas": {
+      "OfferDraftBrief": {
+        "type": "object",
+        "required": ["requestId", "revision", "product", "title", "brief", "hosting", "pace", "addons", "startingOffer"],
+        "additionalProperties": false,
+        "properties": {
+          "requestId": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
+          "revision": { "type": "integer", "minimum": 0 },
+          "product": { "type": "string" },
+          "title": { "type": "string" },
+          "brief": { "type": "string" },
+          "hosting": { "type": "string" },
+          "pace": { "type": "string" },
+          "addons": { "type": "array", "items": { "type": "string" } },
+          "startingOffer": { "oneOf": [{ "$ref": "#/components/schemas/OfferDraftStarting" }, { "type": "null" }] }
+        }
+      },
+      "OfferDraftStarting": {
+        "type": "object",
+        "required": ["scope", "deliverables", "currency", "oneTimeMinor", "monthlyMinor", "oneTimeTerms", "monthlyTerms"],
+        "additionalProperties": false,
+        "properties": {
+          "scope": { "type": "string" },
+          "deliverables": { "type": "string" },
+          "currency": { "type": "string", "enum": ["DKK"] },
+          "oneTimeMinor": { "type": "integer", "minimum": 0 },
+          "monthlyMinor": { "type": "integer", "minimum": 0 },
+          "oneTimeTerms": { "type": "string" },
+          "monthlyTerms": { "type": "string" }
+        }
+      },
       "DeleteCustomerAccount": {
         "type": "object",
         "additionalProperties": false,

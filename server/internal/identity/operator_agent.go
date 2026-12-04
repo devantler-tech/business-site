@@ -37,19 +37,21 @@ func (b *Broker) VerifyMachine(ctx context.Context, raw string) (Principal, erro
 }
 
 // agentActions is a closed catalogue, never a prefix or HTTP-method rule. Adding
-// an operation deliberately decides whether it is a read or an exact write grant.
+// an operation deliberately decides whether it is standard access or needs an exact grant.
 // Money movement and deletion have no grantable entry and cannot be configured.
 var agentActions = map[string]bool{
 	"invitations.list": false, "workspaces.list": false, "workspaces.members.list": false,
 	"audit.list": false, "openapi.read": false,
 	"invitations.create": true, "invitations.revoke": true, "workspaces.create": true,
 	"members.deactivate": true, "members.reactivate": true,
+	agentOfferDraftRead: true,
 }
 
 type agentSubject struct {
-	Issuer  string   `json:"issuer"`
-	Subject string   `json:"subject"`
-	Grants  []string `json:"grants"`
+	Issuer        string   `json:"issuer"`
+	Subject       string   `json:"subject"`
+	Grants        []string `json:"grants"`
+	OfferRequests []string `json:"offer_requests,omitempty"`
 }
 
 // UnmarshalJSON refuses duplicate properties as well as unknown ones: a policy
@@ -75,6 +77,8 @@ func (a *agentSubject) UnmarshalJSON(raw []byte) error {
 			err = decoder.Decode(&a.Subject)
 		case "grants":
 			err = decoder.Decode(&a.Grants)
+		case "offer_requests":
+			err = decoder.Decode(&a.OfferRequests)
 		default:
 			return ErrDenied
 		}
@@ -90,8 +94,13 @@ func (a *agentSubject) UnmarshalJSON(raw []byte) error {
 }
 
 type agentAccess struct {
-	broker   *Broker
-	subjects map[string]map[string]bool
+	broker *Broker
+	*agentPolicy
+}
+
+type agentPolicy struct {
+	subjects      map[string]map[string]bool
+	offerRequests map[string]map[string]bool
 }
 
 // LinkAgents installs only public policy and a verifier. Platform administration
@@ -101,23 +110,29 @@ func (s *Foundation) LinkAgents(ctx context.Context, audience, raw string) error
 	if s == nil || s.broker == nil || s.agents != nil {
 		return ErrDenied
 	}
-	subjects, err := parseAgents(s.broker.issuer, s.broker.clientID, audience, raw)
-	if err != nil || len(subjects) == 0 {
+	policy, err := parseAgents(s.broker.issuer, s.broker.clientID, audience, raw)
+	if err != nil || policy == nil {
 		return ErrDenied
 	}
 	broker, err := NewBroker(oidc.ClientContext(ctx, s.broker.client), s.broker.issuer, audience)
 	if err != nil {
 		return ErrDenied
 	}
-	s.agents = &agentAccess{broker, subjects}
+	s.agents = &agentAccess{broker, policy}
 	return nil
 }
 
-func (s *Foundation) agentAllowed(ctx context.Context, p Principal, action string) bool {
+func (s *Foundation) agentAllowed(ctx context.Context, p Principal, action, request string) bool {
 	if s == nil || s.agents == nil || s.flags == nil || s.flags.State() != openfeature.ReadyState || ctx.Err() != nil || p.issuer != s.agents.broker.issuer || p.audience != s.agents.broker.clientID || !time.Now().Before(p.expires) {
 		return false
 	}
 	grants, listed := s.agents.subjects[p.subject]
+	if action == agentOfferDraftRead {
+		return listed && grants[action] && s.agents.offerRequests[p.subject][request]
+	}
+	if scoped := s.agents.offerRequests[p.subject]; scoped != nil {
+		return listed && action == "openapi.read"
+	}
 	write, known := agentActions[action]
 	return listed && known && (!write || grants[action])
 }
@@ -186,10 +201,11 @@ func (b *browser) agentAuthorization(r *http.Request, action string) (*operatorA
 		return nil, http.StatusUnauthorized
 	}
 	bound := &operatorAuthority{principal: p, kind: "agent", action: action}
+	request := r.PathValue("id")
 	bound.current = func(ctx context.Context, _ privateResponseQuery) bool {
-		return b.foundation.agentAllowed(ctx, p, action)
+		return b.foundation.agentAllowed(ctx, p, action, request)
 	}
-	if !b.foundation.agentAllowed(r.Context(), p, action) {
+	if !b.foundation.agentAllowed(r.Context(), p, action, request) {
 		return bound, http.StatusForbidden
 	}
 	return bound, http.StatusOK
@@ -203,7 +219,7 @@ func ValidateAgents(issuer, browserAudience, audience, raw string) error {
 	return err
 }
 
-func parseAgents(issuer, browserAudience, audience, raw string) (map[string]map[string]bool, error) {
+func parseAgents(issuer, browserAudience, audience, raw string) (*agentPolicy, error) {
 	if audience == "" && raw == "" {
 		return nil, nil
 	}
@@ -216,9 +232,9 @@ func parseAgents(issuer, browserAudience, audience, raw string) (map[string]map[
 	if decoder.Decode(&entries) != nil || decoder.Decode(new(any)) != io.EOF || len(entries) == 0 || len(entries) > 10 {
 		return nil, ErrDenied
 	}
-	listed := make(map[string]map[string]bool, len(entries))
+	policy := &agentPolicy{subjects: make(map[string]map[string]bool, len(entries)), offerRequests: map[string]map[string]bool{}}
 	for _, entry := range entries {
-		if entry.Issuer != issuer || !machineSubject(entry.Subject) || listed[entry.Subject] != nil || len(entry.Grants) > len(agentActions) {
+		if entry.Issuer != issuer || !machineSubject(entry.Subject) || policy.subjects[entry.Subject] != nil || len(entry.Grants) > len(agentActions) {
 			return nil, ErrDenied
 		}
 		grants := make(map[string]bool, len(entry.Grants))
@@ -228,9 +244,30 @@ func parseAgents(issuer, browserAudience, audience, raw string) (map[string]map[
 			}
 			grants[action] = true
 		}
-		listed[entry.Subject] = grants
+		if grants[agentOfferDraftRead] || entry.OfferRequests != nil {
+			requests := scopedOfferRequests(entry.OfferRequests)
+			if requests == nil || !grants[agentOfferDraftRead] || len(grants) != 1 {
+				return nil, ErrDenied
+			}
+			policy.offerRequests[entry.Subject] = requests
+		}
+		policy.subjects[entry.Subject] = grants
 	}
-	return listed, nil
+	return policy, nil
+}
+
+func scopedOfferRequests(ids []string) map[string]bool {
+	if len(ids) == 0 || len(ids) > 20 {
+		return nil
+	}
+	requests := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !opaqueRequestID.MatchString(id) || requests[id] {
+			return nil
+		}
+		requests[id] = true
+	}
+	return requests
 }
 
 // machineSubject recognizes Dex's canonical client-credentials subject: a

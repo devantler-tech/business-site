@@ -46,6 +46,7 @@ var operatorRoutes = append([]operatorRoute{
 	{"POST", "/invitations", "invitations.create", (*browser).createCustomerInvitation},
 	{"GET", "/workspaces", "workspaces.list", operatorRead((*browser).workspaces)},
 	{"GET", "/work-eligibility", "work.eligibility.list", (*browser).workEligibility},
+	{"GET", "/offer-drafts/{id}", agentOfferDraftRead, (*browser).offerDraftBrief},
 	{"GET", "/audit", "audit.list", operatorRead((*browser).auditLog)},
 	{"GET", "/openapi.json", "openapi.read", func(*browser, context.Context, *http.Request) (any, error) {
 		return json.RawMessage(operatorOpenAPI), nil

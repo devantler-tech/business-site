@@ -374,6 +374,13 @@ still contain the retired `members.deactivate` grant, which returns a validation
 There is no wildcard, operator role, payment, refund or deletion grant. Unknown actions and
 money/deletion grants are refused at startup and at dispatch, even if policy is malformed.
 
+A machine dedicated to drafting offers has the single `offers.draft.read` grant and an
+`offer_requests` array of one to twenty distinct request IDs. It can read the brief, selected
+choices and starting catalogue offer at `GET /portal/operator/api/offer-drafts/{id}`. The
+same policy lets it read the API description. Neither an unassigned request nor general
+operator inventory is available under this policy. Closed requests and requests with accepted
+offers leave this drafting path.
+
 Machine calls do not create memberships or browser sessions and cannot open human pages.
 A bearer combined with the portal session cookie is refused, and an invalid bearer never
 falls back to human authority. Verified machine calls use `actorKind: agent` in the audit
