@@ -16,17 +16,22 @@ const introductionCalendarBatch = 8
 
 // LinkIntroductionCalendar binds only the portal's free introductory booking
 // and its durable calendar queue. Call before starting the portal handlers.
-func (s *Foundation) LinkIntroductionCalendar(ctx context.Context, policy booking.Policy, provider *caldav.Client) error {
-	if s == nil || s.introBooking != nil || provider == nil || policy.Validate() != nil {
+func (s *Foundation) LinkIntroductionCalendar(ctx context.Context, policy booking.Policy, provider *caldav.Client, availability booking.BusyProvider) error {
+	if s == nil || s.introBooking != nil || provider == nil || availability == nil || policy.Validate() != nil {
 		return booking.ErrUnavailable
 	}
 	binding, err := provider.OwnedCalendarBinding(ctx)
 	if err != nil {
 		return booking.ErrUnavailable
 	}
-	s.introBooking = &appointmentHoldPolicy{policy: policy, provider: provider, calendarBinding: binding}
-	s.introCalendar = provider
+	s.introBooking = &appointmentHoldPolicy{policy: policy, provider: availability, calendarBinding: binding}
+	s.introCalendar = introductionCalendar{appointmentCalendarProvider: provider, BusyProvider: availability}
 	return nil
+}
+
+type introductionCalendar struct {
+	appointmentCalendarProvider
+	booking.BusyProvider
 }
 
 // RunIntroductionCalendar reconciles committed introductory appointments even

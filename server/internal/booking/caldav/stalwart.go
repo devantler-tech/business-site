@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"mime"
-	"net"
 	"net/http"
-	"net/netip"
 	"regexp"
 	"time"
 
@@ -51,13 +49,7 @@ func NewStalwart(config StalwartConfig, credentials func(context.Context) (strin
 		return nil, err
 	}
 	client.stalwart = &stalwartAvailability{account: config.AccountID, principal: config.PrincipalID, proof: config.AccessProof}
-	dialer := net.Dialer{Timeout: 5 * time.Second}
-	return withSourceNetwork(client, sourceNetwork{
-		resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-		},
-		dial: dialer.DialContext,
-	}), nil
+	return withPublicNetwork(client), nil
 }
 
 func (c *Client) stalwartBusy(ctx context.Context, client *http.Client, coverage booking.Interval, observed time.Time) ([]booking.Interval, error) {

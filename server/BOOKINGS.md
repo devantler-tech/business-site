@@ -139,6 +139,32 @@ Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMi
 Restart the portal to rotate the projection. Before activation, verify a known busy interval,
 proper refusal after revocation, and a create and cancellation in the dedicated calendar.
 
+### Personal calendar availability
+
+Use version `2` when introductions must avoid two private iCloud calendars as
+well as the Stalwart calendar. The same private file includes a
+`personalAvailability` object with the delegated Apple Account's `username`
+and `password`, and exactly two distinct `calendars` entries. Each entry
+contains its CalDAV HTTPS `origin` and exact collection path `collection`.
+Only iCloud CalDAV hosts are accepted. Use a dedicated account with private
+read-only shares for the two approved calendars. Keep both shares private and
+keep the credential and collection paths in the protected projection.
+
+The portal requests only free/busy periods on those collections to prevent
+double-booking. It uses them in memory for the current calculation, discards
+them after the check and writes appointment events only to the dedicated
+Stalwart collection. Missing, stale, malformed or incomplete results from
+any source prevent booking. The same sources are checked again before the
+worker's first write to Stalwart. Customers get no calendar source labels or
+event data. [CalDAV free/busy report](https://www.rfc-editor.org/rfc/rfc4791#section-7.10)
+
+Before opening production booking with version `2`, verify the real
+delegated access and supported CalDAV free/busy behavior for both selected
+calendars. Check a known recurring busy interval, an all-day busy interval
+and refusal when either share is revoked. Confirm a slot stays closed after
+a new conflict appears and an unaffected check can write and cancel a
+test booking in Stalwart. Keep self-booking disabled until the checks pass.
+
 The operator's client preview uses the same slot picker. Its fictional calendar confirms
 the appointment in the same transaction as the reservation, in the separate preview store.
 
