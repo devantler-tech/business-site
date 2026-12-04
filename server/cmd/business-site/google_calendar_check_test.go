@@ -19,6 +19,7 @@ func TestGoogleCalendarVerificationRejectsOtherCommands(t *testing.T) {
 	for _, args := range [][]string{
 		{"--verify-google-calendar-projection", projection},
 		{"--verify-google-calendar-projection", projection, "--listen", "127.0.0.1:0"},
+		{"--verify-google-calendar-projection", projection, "--verify-icloud-calendar-projection", projection},
 		{"--verify-google-calendar-projection", projection, "--verify-google-calendar-projection", projection},
 		{"--verify-google-calendar-projection", projection, "--migrate"},
 		{"--verify-google-calendar-projection", "relative.json"},
