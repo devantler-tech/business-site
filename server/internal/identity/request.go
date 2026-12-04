@@ -567,28 +567,36 @@ func (p requestPageData) requests(cancelled bool) []projectRequest {
 // ReceiptStage describes the recorded commercial step using this page's
 // authorized records. Payment and delivery have separate evidence.
 func (p requestPageData) ReceiptStage() string {
-	var stage requestStage
+	return p.receiptStage().Label(p.Lang)
+}
+
+func (p requestPageData) LeadWithAcceptance() bool {
+	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
+}
+
+func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:
-		stage = "request-cancelled"
+		return "request-cancelled"
 	case p.Request.ProjectOrder != "":
-		stage = "feature-received"
+		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
-		stage = "order-withdrawn"
+		return "order-withdrawn"
 	case p.Order != nil:
-		stage = "order-recorded"
+		return "order-recorded"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
-		stage = "proposal-accepted"
+		return "proposal-accepted"
 	case p.SharedProposal != nil && slices.Contains(p.Request.DeclinedVersions, int32(p.SharedProposal.Version)):
-		stage = "proposal-declined"
+		return "proposal-declined"
 	case p.SharedProposal != nil:
-		stage = "proposal-ready"
+		return "proposal-ready"
 	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":
-		stage = "proposal-withdrawn"
+		return "proposal-withdrawn"
 	case p.Request.Revision > 0:
-		stage = "request-updated"
+		return "request-updated"
+	default:
+		return "request-received"
 	}
-	return stage.Label(p.Lang)
 }
 
 func (p requestPageData) ListStage(d projectRequest) string {
