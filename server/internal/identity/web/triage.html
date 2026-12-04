@@ -55,7 +55,7 @@
   {{if or .Progress.Updates .Progress.Handoff}}{{template "project-progress-entries" .}}{{end}}
   {{with .Progress.Confirmable}}
   <h3>{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
-  <p><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se pull request for leverancen{{else}}Review the delivery pull request{{end}}</a></p>
+  <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se pull request for leverancen{{else}}Review the delivery pull request{{end}}</a></p>
   <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/handoff">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="lang" value="{{$.Lang}}">
@@ -87,7 +87,7 @@
         {{range .Progress.Stages}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
       </select>
     </div>
-    <button type="submit">{{if eq .Lang `da`}}Del status{{else}}Publish update{{end}}</button>
+    <button type="submit"{{if .Progress.Confirmable}} class="operator-secondary"{{end}}>{{if eq .Lang `da`}}Del status{{else}}Publish update{{end}}</button>
   </form>
   {{end}}
 </section>{{end}}

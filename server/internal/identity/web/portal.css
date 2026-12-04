@@ -186,6 +186,14 @@
   max-inline-size: 26rem;
 }
 
+.project-handoff-evidence {
+  margin-block-end: 0.75rem;
+}
+
+.project-progress-form + #project-progress-visibility {
+  margin-block-start: 1.5rem;
+}
+
 .appointment-times {
   display: block;
 }
