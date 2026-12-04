@@ -301,6 +301,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			b.triageError(w, r, err)
 			return
 		}
+		page.CanDecline = page.CanAccept
 		page.DeliveryMissing = requireDeliveryWindow && page.SharedProposal != nil && page.SharedProposal.MissingDeliveryWindow() && !receipt.Ordered
 		page.UpdateTermsHold = page.SharedProposal != nil && updateTermsBlocked(*page.SharedProposal) && !receipt.Ordered
 		if page.DeliveryMissing || page.UpdateTermsHold {
@@ -440,6 +441,7 @@ type requestPageData struct {
 	Acceptances       []proposalAcceptance
 	CanAccept         bool
 	CanDecline        bool
+	AcceptanceHeld    bool
 	AcceptanceEnabled bool
 	DeliveryMissing   bool
 	UpdateTermsHold   bool
@@ -633,7 +635,7 @@ func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status 
 
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {
 	page := requestPageData{pageData: b.data(r, "requests", "", nosurf.Token(r)), View: view, FormError: problem, Request: d, Requests: rows}
-	if view == "review" || view == "acceptance-conflict" {
+	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" {
 		other := "da"
 		if page.Lang == "da" {
 			other = "en"
