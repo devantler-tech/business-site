@@ -111,7 +111,7 @@
 {{else if eq .View `acceptance-conflict`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Accept blev ikke registreret. Tilbuddet kan være ændret, trukket tilbage eller allerede accepteret, eller gennemgangen kan være udløbet. Åbn din forespørgsel og gennemgå det aktuelle tilbud.{{else}}Acceptance was not recorded. The proposal may have changed, been withdrawn or already accepted, or the review may have expired. Open your request and review the current proposal.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
 {{else if eq .View `decline-conflict`}}
-<p role="alert" class="form-error">{{if eq .Lang `da`}}Afvisningen blev ikke registreret. Åbn din forespørgsel, og se det aktuelle tilbud.{{else}}We could not record your decision. Open your request to see the current offer.{{end}}</p>
+<p role="alert" class="form-error">{{if eq .Lang `da`}}Dit svar blev ikke gemt. Åbn din forespørgsel, og se det aktuelle tilbud.{{else}}We could not record your decision. Open your request to see the current offer.{{end}}</p>
 <a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgsel{{else}}Open request{{end}}</a>
 {{else if eq .View `conflict`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Denne formular er allerede brugt til en anden forespørgsel. Den oprindelige er uændret. Åbn en ny formular for at sende et andet projekt.{{else}}This form was already used for different request content. The original is unchanged. Open a new form to send a different project.{{end}}</p><a href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
