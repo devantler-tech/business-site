@@ -82,6 +82,18 @@ func TestCustomerRequestRevisionFollowsTheOfferDecision(t *testing.T) {
 			if status, _, _ := b.request("GET", path+"/edit", nil, ""); status != trial.status {
 				t.Fatal("the editor did not reflect the recorded decision", status)
 			}
+			if trial.decision == "proposal-acceptance" {
+				b.signOut()
+				b.as("proposal-operator")
+				b.finish(b.start())
+				saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+				b.signOut()
+				b.as("consent-client")
+				b.finish(b.start())
+				if status, _, _ := b.request("GET", path+"/edit", nil, ""); status != http.StatusConflict {
+					t.Fatal("withdrawing an accepted offer reopened the request", status)
+				}
+			}
 		})
 	}
 }

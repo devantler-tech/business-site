@@ -541,7 +541,7 @@ func (p requestPageData) ReceiptStage() string {
 	case p.SharedProposal != nil && slices.Contains(p.Request.DeclinedVersions, int32(p.SharedProposal.Version)):
 		en, da = "Offer declined", "Tilbud afvist"
 	case p.Request.Revision > 0 && p.SharedProposal == nil:
-		en, da = "Request updated", "Forespørgsel opdateret"
+		en, da = "Request updated", "Forespørgsel ændret"
 	case p.SharedProposal != nil:
 		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
 	}
