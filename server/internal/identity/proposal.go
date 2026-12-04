@@ -274,10 +274,14 @@ func (b *browser) proposalPresentation(r *http.Request, page *triagePageData, ro
 }
 
 func (p triagePageData) DraftProposal() *projectProposal {
+	revision := 0
+	if len(p.Requests) > 0 {
+		revision = p.Requests[0].Revision
+	}
 	switch {
-	case p.Reissue != nil:
+	case p.Reissue != nil && p.Reissue.RequestRevision == revision:
 		return p.Reissue
-	case len(p.Proposals) > 0:
+	case len(p.Proposals) > 0 && p.Proposals[0].RequestRevision == revision:
 		return &p.Proposals[0]
 	case p.GeneratedOK:
 		return &p.Generated

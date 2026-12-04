@@ -131,3 +131,20 @@ func TestProposalEditorOmitsHostingWhenCustomerRequestsStandalone(t *testing.T) 
 		t.Fatalf("standalone offer included hosted pricing or terms: %d", status)
 	}
 }
+
+func TestProposalEditorStartsFromTheCurrentRequestRevision(t *testing.T) {
+	former := projectProposal{Version: 1, RequestRevision: 0, Scope: "Earlier scope"}
+	current := projectProposal{Version: 2, RequestRevision: 1, Scope: "Updated scope"}
+	page := triagePageData{
+		Requests: []projectRequest{{Revision: 1}}, Proposals: []projectProposal{former},
+		GeneratedOK: true, Generated: projectProposal{Scope: "New suggestion"},
+	}
+	if got := page.DraftProposal(); got == nil || got.Scope != "New suggestion" {
+		t.Fatal("an earlier draft displaced the current suggestion")
+	}
+	page.Reissue = &former
+	page.Proposals = []projectProposal{current, former}
+	if got := page.DraftProposal(); got == nil || got.Scope != current.Scope {
+		t.Fatal("opening an old quote displaced the current draft")
+	}
+}
