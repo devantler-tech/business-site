@@ -737,7 +737,7 @@ main:has(.booking-calendar) :where(h1) {
   color: var(--muted);
 }
 
-.booking-day-navigation a[data-selected="true"] {
+.booking-day-navigation a[aria-current="date"] {
   border-color: var(--accent);
 }
 
