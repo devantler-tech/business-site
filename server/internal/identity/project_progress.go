@@ -108,38 +108,39 @@ func readProjectProgress(ctx context.Context, db projectProgressReader, id, clie
 	return updates, nil
 }
 
+func (s *Foundation) beginProjectProgress(ctx context.Context, p Principal, id string) (*workReview, error) {
+	review, err := s.beginWorkReview(ctx, p, id, s.projectProgressReady)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireWorkViewer(review.ctx, review.tx, review.viewer); err != nil {
+		review.close()
+		return nil, err
+	}
+	return review, nil
+}
+
 func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, id string, check workResponseCheck) (projectProgressPage, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	tx, client, viewer, err := s.beginWorkRequest(ctx, p, id, s.projectProgressReady)
+	review, err := s.beginProjectProgress(ctx, p, id)
 	if err != nil {
 		return projectProgressPage{}, err
 	}
-	defer rollbackProposalWrite(ctx, tx)
-	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
-		return projectProgressPage{}, err
-	}
-	updates, err := readProjectProgress(ctx, tx, id, client)
+	defer review.close()
+	updates, err := readProjectProgress(review.ctx, review.tx, id, review.client)
 	if err != nil {
 		return projectProgressPage{}, err
 	}
-	if err := s.finishWorkResponse(ctx, p, tx, s.projectProgressReady, time.Time{}, viewer.Client, check); err != nil {
+	if err := s.finishWorkResponse(review.ctx, p, review.tx, s.projectProgressReady, time.Time{}, review.viewer.Client, check); err != nil {
 		return projectProgressPage{}, err
 	}
 	return projectProgressPage{Updates: updates}, nil
 }
 
 func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id string, page *triagePageData) error {
-	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
+	ctx, cancel, _, check, ok := b.captureProposalResponse(r, "operator")
 	defer cancel()
 	if !ok {
 		return ErrDenied
-	}
-	check := func(ctx context.Context, tx pgx.Tx, client string) error {
-		if !b.durableSnapshotAllowed(ctx, snapshot, client, "operator", tx) {
-			return ErrDenied
-		}
-		return nil
 	}
 	progress, err := b.foundation.operatorProjectProgress(ctx, p, id, check)
 	if err != nil {
@@ -159,16 +160,12 @@ type projectProgressInput struct {
 }
 
 func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id string, input projectProgressInput, check workResponseCheck) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	tx, client, viewer, err := s.beginWorkRequest(ctx, p, id, s.projectProgressReady)
+	review, err := s.beginProjectProgress(ctx, p, id)
 	if err != nil {
 		return err
 	}
-	defer rollbackProposalWrite(ctx, tx)
-	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
-		return err
-	}
+	defer review.close()
+	ctx, tx, client := review.ctx, review.tx, review.client
 	var same bool
 	err = tx.QueryRow(ctx, `SELECT revision=$4 AND stage=$5 AND operator_issuer=$6 AND operator_subject=$7
  FROM portal_project_progress WHERE (request_id,client_id,submission_key)=($1,$2,$3)`,
@@ -177,14 +174,14 @@ func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id
 	case err == nil && !same:
 		return errProposalConflict
 	case err == nil:
-		return s.finishWorkResponse(ctx, p, tx, s.projectProgressReady, time.Time{}, viewer.Client, check)
+		return s.finishWorkResponse(ctx, p, tx, s.projectProgressReady, time.Time{}, review.viewer.Client, check)
 	case !errors.Is(err, pgx.ErrNoRows):
 		return errTriageStorage
 	}
 	if err := appendProjectProgress(ctx, tx, p, id, client, input); err != nil {
 		return err
 	}
-	return s.finishWorkResponse(ctx, p, tx, s.projectProgressReady, time.Time{}, viewer.Client, check)
+	return s.finishWorkResponse(ctx, p, tx, s.projectProgressReady, time.Time{}, review.viewer.Client, check)
 }
 
 func appendProjectProgress(ctx context.Context, tx pgx.Tx, p Principal, id, client string, input projectProgressInput) error {
@@ -221,20 +218,14 @@ func (b *browser) submitProjectProgress(w http.ResponseWriter, r *http.Request) 
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
-	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
+	ctx, cancel, principal, check, ok := b.captureProposalResponse(r, "operator")
 	defer cancel()
 	if !ok {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	check := func(ctx context.Context, tx pgx.Tx, client string) error {
-		if !b.durableSnapshotAllowed(ctx, snapshot, client, "operator", tx) {
-			return ErrDenied
-		}
-		return nil
-	}
 	id := r.PathValue("id")
-	err := b.foundation.publishProjectProgress(ctx, b.principal(ctx), id, input, check)
+	err := b.foundation.publishProjectProgress(ctx, principal, id, input, check)
 	if errors.Is(err, errProposalConflict) {
 		page := b.data(r, "project-progress-conflict", "", "")
 		page.RequestID = id

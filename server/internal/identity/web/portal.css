@@ -186,13 +186,6 @@
   max-inline-size: 26rem;
 }
 
-.project-progress-form select {
-  inline-size: 100%;
-  min-block-size: 44px;
-  padding-inline: 0.65rem;
-  border-color: var(--operator-control-line);
-}
-
 .appointment-times {
   display: block;
 }
@@ -288,6 +281,13 @@ select {
   border-radius: 0.35rem;
   background: var(--bg);
   color: var(--ink);
+}
+
+.project-progress-form select {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 0.65rem;
+  border-color: var(--operator-control-line);
 }
 
 main {
