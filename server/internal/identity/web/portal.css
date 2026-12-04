@@ -481,6 +481,65 @@ main:has(.request-composer) {
   overflow-wrap: anywhere;
 }
 
+.booking-weeks {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 1.5rem;
+}
+
+.booking-slots,
+.booking-day {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.booking-slots > legend {
+  font-size: 1.2rem;
+  font-weight: 650;
+  margin-block-end: 1rem;
+}
+
+.booking-day {
+  padding-block-end: 1.2rem;
+}
+
+.booking-day > legend {
+  font-weight: 650;
+  margin-block-end: 0.55rem;
+}
+
+.booking-slot-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.booking-slot-times label:has(input[type="radio"]) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding-inline: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.booking-slot-times label:has(input[type="radio"]:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+
+.booking-slot-times input[type="radio"] {
+  width: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
 .back {
   display: inline-block;
   margin-top: 1rem;

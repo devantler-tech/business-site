@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -133,6 +134,8 @@ func newCustomerViews(t *testing.T) *customerViews {
 		v.shared[id] = true
 	}
 	begin, policy := appointmentHoldFixture(t)
+	policy.calendarBinding = strings.Repeat("a", 64)
+	b.svc.introBooking, b.svc.clientPreview.introBooking = &policy, &policy
 	for workspace, pool := range map[string]*pgxpool.Pool{"fixture-customer": b.pool, previewWorkspace: demo} {
 		seedAppointmentWorkspaces(t, pool, workspace)
 		addHistoryIntroduction(t, &browserFixture{pool: pool}, policy, workspace, begin, false)
@@ -408,6 +411,12 @@ func (v *customerViews) finish() {
 	v.open("/appointments?lang=en")
 	v.submit("/appointments/cancel", "", nil)
 	v.open("/appointments?lang=en")
+	start, _ := appointmentHoldFixture(v.t)
+	v.open("/appointments/new?lang=en&date=" + start.Format("2006-01-02"))
+	v.submit("/appointments/new", "", func(form url.Values) {
+		form.Set("start", start.Add(30*time.Minute).UTC().Format(time.RFC3339))
+	})
+	v.open("/appointments?lang=da")
 
 	// Nothing that was done in the view reached the portal's own records.
 	var mixed, orders int
