@@ -36,7 +36,7 @@ func (d *agentOfferDraftInput) valid() bool {
 		{&d.MonthlyTerms, 600, *d.MonthlyMinor == 0},
 	} {
 		*field.value = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(*field.value, "\r\n", "\n"), "\r", "\n"))
-		if !(field.optional && *field.value == "") && !validRequestText(*field.value, field.max, true) {
+		if (!field.optional || *field.value != "") && !validRequestText(*field.value, field.max, true) {
 			return false
 		}
 	}
