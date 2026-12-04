@@ -231,10 +231,11 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 		heldUntil = &hold.HeldUntil
 	}
-	// A new order's add-ons must exist for the request's offering; monthly ones
-	// need hosting.
+	// Validate against the same saved offering the customer saw at checkout.
+	// Monthly add-ons still require hosting.
 	var product string
-	if err = tx.QueryRow(ctx, `SELECT product FROM portal_requests WHERE id=$1 AND client_id=$2`, id, client).Scan(&product); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT `+requestCurrentProduct+` FROM portal_requests q`+requestLatestRevision+`
+ WHERE (q.id,q.client_id)=($1,$2)`, id, client).Scan(&product); err != nil {
 		return projectOrder{}, errTriageStorage
 	}
 	addons, valid := parseAddons(addonValues, product, current.Proposal.MonthlyMinor > 0)
