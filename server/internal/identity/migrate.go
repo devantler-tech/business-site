@@ -236,6 +236,9 @@ var projectProgressSchema string
 //go:embed internal-funding-workspaces.sql
 var internalFundingWorkspacesSchema string
 
+//go:embed pace-funded-time.sql
+var paceFundedTimeSchema string
+
 // v67 reinstalls the immutable v62 function with the payment method's month
 // in the order-end test. CREATE OR REPLACE preserves the function's grants.
 var paceFundingCutoffSchema = strings.NewReplacer(
@@ -299,7 +302,9 @@ var maintenanceFunctions = []string{
 
 // workQueueCalls are the client-work queue's functions that the web role executes. They
 // are the only writers of a lease or a work event.
-const workQueueCalls = "public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)"
+const workQueueCalls = "public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)," + paceFundedTimeFunction
+
+const paceFundedTimeFunction = "public.portal_pace_funded_time(text,text)"
 
 // workLeaseFunctions stay owner-only: the lease triggers and the queue's calls use them.
 var workLeaseFunctions = []string{
@@ -412,7 +417,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error 
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema, workQueueCallsSchema, requestCancellationsSchema, paceProjectRequestsSchema, paceFundingSchema, orderConfirmationSizeSchema, proposalDeliverySchema, quoteMonthlyTermsSchema, proposalUpdateTermsSchema, paceFundingCutoffSchema, requestPreferencesSchema, proposalDeclinesSchema, requestRevisionsSchema, proposalPriceFeedbackSchema, agentOfferDraftsSchema, agentOfferReviewSchema, projectProgressSchema, internalFundingWorkspacesSchema}
+	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema, workQueueCallsSchema, requestCancellationsSchema, paceProjectRequestsSchema, paceFundingSchema, orderConfirmationSizeSchema, proposalDeliverySchema, quoteMonthlyTermsSchema, proposalUpdateTermsSchema, paceFundingCutoffSchema, requestPreferencesSchema, proposalDeclinesSchema, requestRevisionsSchema, proposalPriceFeedbackSchema, agentOfferDraftsSchema, agentOfferReviewSchema, projectProgressSchema, internalFundingWorkspacesSchema, paceFundedTimeSchema}
 }
 
 // migrationChecksum is the ledger's record of one migration's exact bytes.

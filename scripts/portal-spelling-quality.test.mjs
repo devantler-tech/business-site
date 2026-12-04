@@ -70,7 +70,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['forbrug'],
   }, {
     filename: 'server/internal/identity/web/operator-workspaces.html',
-    words: ['Agenttid'],
+    words: ['Agenttid', 'arbejdstime'],
   }, {
     filename: 'server/internal/identity/web/portal.css',
     words: ['tabular-nums'],

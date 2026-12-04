@@ -10,7 +10,7 @@ import (
 func TestOperatorWorkspacePaceUsage(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	const workspace = "usage-workspace"
-	seedPaceUsageHistory(t, workspace)
+	seedPaceUsageHistory(t, workspace, "fictional-order")
 
 	detail := customerWorkspacePath + "?workspace=" + workspace
 	path := detail + "&view=pace-usage"
@@ -22,7 +22,7 @@ func TestOperatorWorkspacePaceUsage(t *testing.T) {
 		query, title, time string
 	}{
 		{"&month=2026-03&lang=en", "Pace usage", "<dd>25 min</dd>"},
-		{"&month=2026-04&lang=da", "Pace-forbrug", "<dd>1 t 10 min</dd>"},
+		{"&month=2026-04&lang=da", "Pace-forbrug", "<dd>1 t 20 min</dd>"},
 		{"&month=2026-05&lang=en", "Pace usage", "&lt;1 min"},
 		{"&month=2026-02&lang=en", "Pace usage", "No Pace work recorded for this month."},
 		{"&lang=en", "Pace usage", "No Pace work recorded for this month."},
@@ -50,7 +50,7 @@ func TestOperatorWorkspacePaceUsage(t *testing.T) {
 
 func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
 	b, _, order := paidPaceFixture(t)
-	seedPaceUsageHistory(t, "private-client-key")
+	seedPaceUsageHistory(t, "private-client-key", order)
 	paid := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	seedPaceSettlement(t, b, order, "2026-03", paid, 59_900)
 	seedPaceSettlement(t, b, order, "2026-04", paid.AddDate(0, 1, 0), 59_900)
@@ -64,10 +64,16 @@ func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
 	b.signOut()
 	configureOperatorBrowser(t, b)
 	path := customerWorkspacePath + "?workspace=private-client-key&view=pace-usage"
-	for lang, label := range map[string]string{"en": "Pace paid excluding VAT", "da": "Betalt Pace uden moms"} {
-		status, body, _ := b.request(http.MethodGet, path+"&month=2026-03&lang="+lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, label) || !strings.Contains(body, "400 DKK") || !strings.Contains(body, "960 DKK") {
-			t.Fatalf("%s report did not attribute only the settled Pace price: %d", lang, status)
+	// March funds 90 minutes across midnight and another 10 that start in
+	// April. The separate five-minute March lease has no matching settlement.
+	for _, report := range []struct{ lang, label, rate string }{
+		{"en", "Pace paid excluding VAT", "240 DKK"},
+		{"da", "Betalt Pace uden moms", "240 DKK"},
+	} {
+		status, body, _ := b.request(http.MethodGet, path+"&month=2026-03&lang="+report.lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, report.label) || !strings.Contains(body, "400 DKK") ||
+			!strings.Contains(body, "25 min") || !strings.Contains(body, report.rate) {
+			t.Fatalf("%s report did not match the settled Pace price with the work it financed: %d", report.lang, status)
 		}
 	}
 	for _, period := range []string{"2026-02", "2026-04", "2026-05", "2026-06"} {
@@ -82,7 +88,7 @@ func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
 	}
 }
 
-func seedPaceUsageHistory(t *testing.T, workspace string) {
+func seedPaceUsageHistory(t *testing.T, workspace, sponsor string) {
 	t.Helper()
 	tx := beginFixtureTransaction(t.Context(), t, migrationDB(t))
 	fixtureExec(t, tx, `INSERT INTO portal_workspaces(id) VALUES($1),('other-workspace') ON CONFLICT DO NOTHING`, workspace)
@@ -95,15 +101,17 @@ func seedPaceUsageHistory(t *testing.T, workspace string) {
 	fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_assign_work_lease_fence,
  DISABLE TRIGGER portal_admit_active_work_lease`)
 	insert := `INSERT INTO portal_work_leases(fence,turn,class,request_id,client_id,order_id,addon_id,charge_period,queue_revision,actor_key,submission_key,acquired_at,expires_at,released_at)
- VALUES($1,$1,'pace',$2,$3,'fictional-order','pace-slow','2026-03',0,repeat('a',64),$4,$5,$6,$7)`
+ VALUES($1,$1,'pace',$2,$3,$4,'pace-slow',$5,0,repeat('a',64),$6,$7,$8,$9)`
 	midnight := copenhagenAt(t, "2026-04-01 00:00:00")
 	started := midnight.Add(-20 * time.Minute)
-	fixtureExec(t, tx, insert, 1, proposalRequestID, workspace, secret(), started, midnight.Add(70*time.Minute), nil)
-	fixtureExec(t, tx, insert, 2, otherFixtureRequest, "other-workspace", secret(), started.Add(-30*time.Minute), started, started.Add(-17*time.Minute))
+	fixtureExec(t, tx, insert, 1, proposalRequestID, workspace, sponsor, "2026-03", secret(), started, midnight.Add(70*time.Minute), nil)
+	fixtureExec(t, tx, insert, 2, otherFixtureRequest, "other-workspace", "fictional-order", "2026-03", secret(), started.Add(-30*time.Minute), started, started.Add(-17*time.Minute))
 	released := started.Add(-time.Hour)
-	fixtureExec(t, tx, insert, 3, proposalRequestID, workspace, secret(), released, released.Add(30*time.Minute), released.Add(5*time.Minute))
+	fixtureExec(t, tx, insert, 3, proposalRequestID, workspace, "fictional-order", "2026-03", secret(), released, released.Add(30*time.Minute), released.Add(5*time.Minute))
 	short := midnight.AddDate(0, 1, 0)
-	fixtureExec(t, tx, insert, 4, proposalRequestID, workspace, secret(), short, short.Add(time.Minute), short.Add(30*time.Second))
+	fixtureExec(t, tx, insert, 4, proposalRequestID, workspace, sponsor, "2026-05", secret(), short, short.Add(time.Minute), short.Add(30*time.Second))
+	grace := midnight.AddDate(0, 0, 2)
+	fixtureExec(t, tx, insert, 5, proposalRequestID, workspace, sponsor, "2026-03", secret(), grace, grace.Add(10*time.Minute), nil)
 	fixtureExec(t, tx, `ALTER TABLE portal_work_leases ENABLE TRIGGER portal_validate_work_lease_selection,
  ENABLE TRIGGER portal_validate_work_lease_window, ENABLE TRIGGER portal_assign_work_lease_fence,
  ENABLE TRIGGER portal_admit_active_work_lease`)

@@ -73,7 +73,7 @@
     </div>
     {{if .PaceUsage.PerHour}}
     <div>
-      <dt>{{if eq .Lang "da"}}Betalt Pace pr. time{{else}}Pace paid per agent hour{{end}}</dt>
+      <dt>{{if eq .Lang "da"}}Betalt Pace pr. betalt arbejdstime{{else}}Pace paid per funded hour{{end}}</dt>
       <dd>{{.PaceUsage.PerHour}}</dd>
     </div>
     {{end}}
