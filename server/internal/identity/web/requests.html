@@ -44,7 +44,8 @@
 </div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
-{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$lead := .LeadWithAcceptance}}{{if not (and .Review .CanDecline)}}<h2>{{.ReceiptStage}}</h2>{{end}}{{if $lead}}{{template "recorded-acceptances" .}}{{end}}{{if or (and .Review .CanDecline) $lead}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if .Progress.Updates}}
+{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$lead := .LeadWithAcceptance}}{{if not (and .Review .CanDecline)}}<h2>{{.ReceiptStage}}</h2>
+{{- end}}{{if $lead}}{{template "recorded-acceptances" .}}{{end}}{{if or (and .Review .CanDecline) $lead}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if .Progress.Updates}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{template "project-progress-entries" .}}
