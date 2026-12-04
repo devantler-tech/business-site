@@ -59,7 +59,6 @@
   </div>
 </form>
 {{else}}
-{{template "appointment-week" .}}
 <p>{{if eq .Lang `da`}}Der er ingen ledige tider i denne uge.{{else}}There are no available times this week.{{end}}</p>
 {{end}}
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
@@ -164,7 +163,6 @@
 <body>{{end}}
 
 {{define "appointment-week"}}
-{{if .AppointmentHasSlots}}
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
@@ -174,7 +172,6 @@
   {{end}}
   {{end}}
 </nav>
-{{end}}
 <div class="booking-calendar">
   {{range $day := .AppointmentSlotDays}}
   <div class="booking-day" role="group" aria-label="{{.Weekday}} {{.Label}}" data-selected="{{eq .Date $.AppointmentDate}}">

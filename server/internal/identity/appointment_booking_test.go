@@ -94,6 +94,30 @@ func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
 	}
 }
 
+func TestIntroductionPickerShowsOneEmptyStateForAnUnavailableWeek(t *testing.T) {
+	first := time.Date(2026, 12, 7, 0, 0, 0, 0, copenhagen)
+	week := booking.Interval{Start: first, End: first.AddDate(0, 0, 7)}
+	for _, trial := range []struct{ lang, message string }{
+		{"en", "There are no available times this week."},
+		{"da", "Der er ingen ledige tider i denne uge."},
+	} {
+		page := pageData{
+			Kind: "appointment-booking", Lang: trial.lang,
+			AppointmentDate: first.Format(time.DateOnly), AppointmentNextDay: week.End.Format(time.DateOnly),
+			AppointmentSlotDays: groupAppointmentSlots(week, nil, trial.lang),
+		}
+		var rendered strings.Builder
+		if err := browserPage.ExecuteTemplate(&rendered, "portal.html", page); err != nil {
+			t.Fatal(err)
+		}
+		body := rendered.String()
+		if strings.Count(body, trial.message) != 1 || strings.Contains(body, `class="booking-day"`) ||
+			strings.Contains(body, `name="start"`) || !strings.Contains(body, "date=2026-12-14&amp;lang="+trial.lang) {
+			t.Errorf("%s unavailable week should show one message and keep week navigation", trial.lang)
+		}
+	}
+}
+
 func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url.Values {
 	t.Helper()
 	status, body, _ := b.request("GET", introductionPickerPath+"?lang=en&date="+start.Format(time.DateOnly), nil, "")
