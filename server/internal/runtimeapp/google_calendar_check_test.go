@@ -12,9 +12,9 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/booking"
 )
 
-type googleCalendarFixture func(context.Context, booking.Interval) (booking.BusySnapshot, error)
+type calendarAvailabilityFixture func(context.Context, booking.Interval) (booking.BusySnapshot, error)
 
-func (f googleCalendarFixture) Busy(ctx context.Context, window booking.Interval) (booking.BusySnapshot, error) {
+func (f calendarAvailabilityFixture) Busy(ctx context.Context, window booking.Interval) (booking.BusySnapshot, error) {
 	return f(ctx, window)
 }
 
@@ -38,7 +38,7 @@ func TestGoogleCalendarVerificationOnlyAcceptsCompleteAvailability(t *testing.T)
 				if selection.CalendarID != "fictional@example.invalid" || len(selection.ServiceAccount) == 0 {
 					t.Fatal("probe received the wrong selection")
 				}
-				return googleCalendarFixture(func(_ context.Context, window booking.Interval) (booking.BusySnapshot, error) {
+				return calendarAvailabilityFixture(func(_ context.Context, window booking.Interval) (booking.BusySnapshot, error) {
 					if !window.Start.Equal(now.Truncate(time.Minute)) || window.End.Sub(window.Start) != 15*time.Minute {
 						t.Fatal("probe requested a calendar range larger than needed")
 					}

@@ -32,12 +32,14 @@ type googleAvailabilityProjection struct {
 }
 
 type personalAvailabilityProjection struct {
-	Username  string `json:"username"`
-	Password  string `json:"password"`
-	Calendars []struct {
-		Origin     string `json:"origin"`
-		Collection string `json:"collection"`
-	} `json:"calendars"`
+	Username  string                       `json:"username"`
+	Password  string                       `json:"password"`
+	Calendars []personalCalendarProjection `json:"calendars"`
+}
+
+type personalCalendarProjection struct {
+	Origin     string `json:"origin"`
+	Collection string `json:"collection"`
 }
 
 type introductionPolicyData struct {
@@ -121,9 +123,7 @@ func (d introductionCalendarProjection) combinePersonalWith(stalwart booking.Bus
 	}
 	sources := []booking.BusyProvider{stalwart}
 	for _, calendar := range p.Calendars {
-		source, err := caldav.NewICloudBusy(calendar.Origin, calendar.Collection, func(context.Context) (string, string, error) {
-			return p.Username, p.Password, nil
-		})
+		source, err := p.iCloudSource(calendar)
 		if err != nil {
 			return nil, ErrConfig
 		}
@@ -137,6 +137,12 @@ func (d introductionCalendarProjection) combinePersonalWith(stalwart booking.Bus
 		sources = append(sources, source)
 	}
 	return booking.CombineBusy(sources...), nil
+}
+
+func (p personalAvailabilityProjection) iCloudSource(calendar personalCalendarProjection) (booking.BusyProvider, error) {
+	return caldav.NewICloudBusy(calendar.Origin, calendar.Collection, func(context.Context) (string, string, error) {
+		return p.Username, p.Password, nil
+	})
 }
 
 func (d introductionPolicyData) policy() (booking.Policy, error) {

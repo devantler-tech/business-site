@@ -179,6 +179,15 @@ only that option. The confined JSON contains `calendarId` and
 `googleAvailability` object. The command checks a fifteen-minute window and
 prints only a success receipt. Booking can stay closed during this check.
 
+For an initial iCloud access check, pass only
+`--verify-icloud-calendar-projection /path/to/icloud-calendar.json` to the signed runtime.
+In the confined file, use `personalAvailability` with exactly one calendar and add
+`busyStart` and `busyEnd` for a known past busy interval lasting 1 to 30 minutes.
+Supply both timestamps in RFC 3339 to the second. Use a marker with no personal
+details. The checker requests only free/busy around that interval and prints a
+generic success receipt only if the expected interval is present. Use the same
+collection and delegated account as the booking projection.
+
 Before opening production booking, verify delegated access and supported
 free/busy behavior for both selected personal calendars. Check a known
 recurring busy interval, an all-day busy interval

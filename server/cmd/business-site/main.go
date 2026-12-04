@@ -72,6 +72,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	grantProjection := options.String("customer-grant-guard-projection", "", "run only the private identity grant guard using this confined projection")
 	grantVerification := options.String("verify-customer-grant-guard-projection", "", "verify native customer grant guard registration from this confined projection")
 	calendarVerification := options.String("verify-google-calendar-projection", "", "verify Google Calendar free/busy access from a confined projection")
+	iCloudVerification := options.String("verify-icloud-calendar-projection", "", "verify iCloud Calendar free/busy access from a confined projection")
 	journalRegistration := options.String("register-customer-removal-journal-projection", "", "register the independent removal journal without serving requests")
 	replayRemovals := options.String("replay-customer-removals-projection", "", "reapply confirmed removals while the restored services are held offline")
 	identityPhase := registerIdentityPhaseOptions(options)
@@ -94,6 +95,16 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 			return err
 		}
 		_, err := fmt.Fprintln(output, "Google Calendar free/busy verified")
+		return err
+	}
+	if count := seen["verify-icloud-calendar-projection"]; count != 0 {
+		if count != 1 || len(seen) != 1 || !validPackageIdentity() || publicProfile != "production-template" {
+			return runtimeapp.ErrICloudCalendarVerification
+		}
+		if err := runtimeapp.VerifyICloudCalendar(ctx, *iCloudVerification); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintln(output, "iCloud Calendar free/busy verified")
 		return err
 	}
 	if seen["customer-grant-guard-projection"] != 0 {
