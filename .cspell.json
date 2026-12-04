@@ -1176,7 +1176,11 @@
     },
     {
       "filename": "server/internal/identity/web/operator-workspaces.html",
-      "words": ["Agenttid"]
+      "words": ["Agenttid", "arbejdstime"]
+    },
+    {
+      "filename": "server/internal/identity/web/portal.css",
+      "words": ["tabular-nums"]
     },
     {
       "filename": "server/internal/identity/offerings.json",

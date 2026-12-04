@@ -106,7 +106,9 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	fixtureExec(t, pool, paceFundingCutoffSchema)
-	fixtureExec(t, pool, `ALTER TABLE portal_work_approvals
+	fixtureExec(t, pool, `DROP FUNCTION public.portal_pace_funded_time(text,text);
+ DELETE FROM portal_schema_version WHERE version=76;
+ ALTER TABLE portal_work_approvals
  DROP CONSTRAINT portal_work_approval_internal_order,
  DROP CONSTRAINT portal_work_approval_one_binding,
  DROP CONSTRAINT portal_work_approval_funded_amount,
