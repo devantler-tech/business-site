@@ -177,9 +177,10 @@ func TestPrivateClientHostingStaysWithItsWorkspace(t *testing.T) {
 // Access or a session that ends after the page read its records shows none of
 // them, on the list, on a request and on its hosting.
 func TestPrivateClientRequestPagesRecheckAfterReading(t *testing.T) {
+	const clientRequestRead = "AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)"
 	for _, page := range []struct{ name, read, path string }{
-		{"list", "FROM portal_requests q JOIN portal_memberships m", "/portal/requests"},
-		{"request", "FROM portal_requests q JOIN portal_memberships m", "/portal/requests/" + proposalRequestID},
+		{"list", clientRequestRead, "/portal/requests"},
+		{"request", clientRequestRead, "/portal/requests/" + proposalRequestID},
 		{"hosting", clientHostingRead, "/portal/requests/" + proposalRequestID},
 	} {
 		for _, ended := range []string{"membership", "session", "hosting release", "task release"} {
@@ -203,7 +204,13 @@ func TestPrivateClientRequestPagesRecheckAfterReading(t *testing.T) {
 					defer close(done)
 					status, body, _ = b.request(http.MethodGet, page.path, nil, "")
 				}()
-				<-pause.blocked
+				select {
+				case <-pause.blocked:
+				case <-done:
+					t.Fatalf("the page returned %d before the private read checkpoint", status)
+				case <-time.After(5 * time.Second):
+					t.Fatal("the page did not reach the private read checkpoint")
+				}
 				switch ended {
 				case "membership":
 					revokeFixtureAccess(t.Context(), t, b.browserFixture, customer)
@@ -213,7 +220,11 @@ func TestPrivateClientRequestPagesRecheckAfterReading(t *testing.T) {
 					b.enable(t, ended == "task release", ended == "hosting release")
 				}
 				resume()
-				<-done
+				select {
+				case <-done:
+				case <-time.After(5 * time.Second):
+					t.Fatal("the page did not respond after access changed")
+				}
 				if status != http.StatusForbidden || strings.Contains(body, title) || strings.Contains(body, includedTask) {
 					t.Fatalf("the late page returned %d", status)
 				}

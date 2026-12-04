@@ -1253,6 +1253,10 @@
     {
       "filename": "server/internal/identity/operator_audit_search_test.go",
       "words": ["Omdøb"]
+    },
+    {
+      "filename": "server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}",
+      "words": ["ændringerne", "Rediger"]
     }
   ]
 }

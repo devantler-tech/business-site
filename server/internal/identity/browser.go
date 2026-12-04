@@ -160,8 +160,11 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
 			// A 1,200-character Unicode brief can expand under native form encoding.
-			// Keep the larger bound confined to the two endpoints that take one.
-			if r.URL.Path == "/portal/requests" || (strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
+			requestPath, requestPrefix := strings.CutPrefix(r.URL.Path, "/portal/requests/")
+			editID, editPath := strings.CutSuffix(requestPath, "/edit")
+			requestEdit := r.Method == http.MethodPost && requestPrefix && editPath && opaqueRequestID.MatchString(editID)
+			if r.URL.Path == "/portal/requests" || requestEdit ||
+				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
 				limit = 20000
 			}
 			if strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposals") {
@@ -378,6 +381,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "GET /portal/requests", b.requests)
 	routes.handle(customerAudience, "GET /portal/requests/new", b.newRequest)
 	routes.handle(customerAudience, "GET /portal/requests/{id}", b.requestReceipt)
+	routes.handle(customerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
 	routes.handle(customerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)
 	routes.handle(customerAudience, "GET /portal/requests/{id}/cancellation", b.cancellation)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/cancellation", b.cancellation)

@@ -336,12 +336,13 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 	return ordered, reading, err
 }
 
-// readWorkLease reads the worker's own open window, if it has one.
+// readWorkLease reads the worker's own open window and the latest brief for
+// that exact request and workspace in the same statement.
 func readWorkLease(ctx context.Context, query queryRower, worker string) (*workLease, error) {
 	var l workLease
-	err := query.QueryRow(ctx, `SELECT fence,class,request_id,client_id,COALESCE(authorization_id,''),expires_at,turn_ends_at,repository,latest_event,
- title,brief,COALESCE(kind,''),COALESCE(task,''),COALESCE(scope,''),COALESCE(deliverables,''),COALESCE(instruction,''),notes
- FROM public.portal_current_work($1)`, worker).Scan(&l.Fence, &l.Class, &l.Request, &l.Client, &l.Task, &l.Expires, &l.TurnEnds, &l.Repository, &l.Event,
+	err := query.QueryRow(ctx, `SELECT fence,class,q.id,client_id,COALESCE(authorization_id,''),expires_at,turn_ends_at,repository,latest_event,
+ `+requestCurrentTitle+`,`+requestCurrentBrief+`,COALESCE(kind,''),COALESCE(task,''),COALESCE(scope,''),COALESCE(deliverables,''),COALESCE(instruction,''),notes
+ FROM public.portal_current_work($1) q(fence,class,id)`+requestLatestRevision, worker).Scan(&l.Fence, &l.Class, &l.Request, &l.Client, &l.Task, &l.Expires, &l.TurnEnds, &l.Repository, &l.Event,
 		&l.Title, &l.Brief, &l.Kind, &l.Fix, &l.Scope, &l.Deliverables, &l.Instruction, &l.Notes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
