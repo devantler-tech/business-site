@@ -65,7 +65,7 @@
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
 {{else if eq .Kind `appointment-booking-error`}}
 <p role="alert">{{if eq .Lang `da`}}Tiden kunne ikke reserveres. Se de ledige tider, og prøv igen.{{else}}We could not reserve that time. Check available times and try again.{{end}}</p>
-<p><a href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Se ledige tider{{else}}See available times{{end}}</a></p>
+<p><a href="{{root}}/appointments/new?lang={{.Lang}}{{with .AppointmentDate}}&amp;date={{.}}{{end}}">{{if eq .Lang `da`}}Se ledige tider{{else}}See available times{{end}}</a></p>
 {{else if eq .Kind `appointment-cancellation-error`}}
 <p role="alert">{{if eq .Lang `da`}}Aftalen kan ikke aflyses her. Gå tilbage til dine aftaler for at se den aktuelle status.{{else}}This appointment cannot be cancelled here. Return to your appointments to check its current status.{{end}}</p>
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
@@ -168,15 +168,15 @@
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
-  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" data-selected="{{eq .Date $.AppointmentDate}}">{{.Weekday}} {{.Label}}</a>
+  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{.Weekday}} {{.Label}}</a>
   {{else}}
-  <span>{{.Weekday}} {{.Label}}</span>
+  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{.Weekday}} {{.Label}}</span>
   {{end}}
   {{end}}
 </nav>
 {{end}}
 <div class="booking-calendar">
-  {{range .AppointmentSlotDays}}
+  {{range $day := .AppointmentSlotDays}}
   <div class="booking-day" role="group" aria-label="{{.Weekday}} {{.Label}}" data-selected="{{eq .Date $.AppointmentDate}}">
     {{if eq .Date $.AppointmentDate}}
     <h2 id="booking-selected-day" tabindex="-1">{{template "appointment-day-label" .}}</h2>
@@ -186,7 +186,7 @@
     {{if .Slots}}
     <div class="booking-slot-times">
       {{range .Slots}}
-      <label><input type="radio" name="start" value="{{.Start}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
+      <label><input type="radio" name="start" value="{{.Start}}" aria-label="{{$day.Weekday}} {{$day.Label}}, {{.Label}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
       {{end}}
     </div>
     {{else}}

@@ -65,7 +65,10 @@ func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
 	b, start, policy := introductionBrowserFixture(t)
 	today := time.Now().In(copenhagen)
 	last := today.AddDate(0, 0, policy.policy.HorizonDays-1).Format(time.DateOnly)
-	for _, trial := range []struct{ lang, other, label string }{{"en", "da", "Show week"}, {"da", "en", "Vis uge"}} {
+	for _, trial := range []struct{ lang, other, label, slotDate string }{
+		{"en", "da", "Show week", start.Format("Mon 2 Jan")},
+		{"da", "en", "Vis uge", "Man " + start.Format("02.01")},
+	} {
 		selected := start.AddDate(0, 0, 2).Format(time.DateOnly)
 		path := introductionPickerPath + "?lang=" + trial.lang + "&date=" + selected
 		status, body, _ := b.request(http.MethodGet, path, nil, "")
@@ -78,6 +81,11 @@ func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
 			!strings.Contains(body, trial.label) || !strings.Contains(body, start.UTC().Format(time.RFC3339)) ||
 			strings.Count(body, `class="booking-day"`) != 7 {
 			t.Fatalf("%s date selection or its available times were missing: %d", trial.lang, status)
+		}
+		if !strings.Contains(body, `?date=`+selected+`&amp;lang=`+trial.lang+`#booking-selected-day" aria-current="date"`) ||
+			strings.Count(body, `aria-current="date"`) != 1 ||
+			!strings.Contains(body, `aria-label="`+trial.slotDate+`, 16:30"`) {
+			t.Errorf("%s booking options did not identify their date and the selected day", trial.lang)
 		}
 	}
 	after := today.AddDate(0, 0, policy.policy.HorizonDays).Format(time.DateOnly)
@@ -147,8 +155,16 @@ func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	}
 	competing := workNativeForm(t, body, "appointments/new")
 	competing.Set("start", occupied)
-	if status, _, _ = b.request("POST", path, competing, b.site.URL); status != http.StatusConflict {
-		t.Fatalf("direct submission of an occupied time: %d", status)
+	date := start.Format(time.DateOnly)
+	for _, lang := range []string{"en", "da"} {
+		competing.Set("lang", lang)
+		status, body, _ = b.request(http.MethodPost, path, competing, b.site.URL)
+		if status != http.StatusConflict {
+			t.Fatalf("direct submission of an occupied time: %d", status)
+		}
+		if !strings.Contains(body, `href="`+path+`?lang=`+lang+`&amp;date=`+date+`"`) {
+			t.Errorf("%s booking conflict did not return to the attempted date", lang)
+		}
 	}
 }
 
