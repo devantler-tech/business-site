@@ -29,6 +29,7 @@ type projectRequest struct {
 	ByCustomer                     bool // the customer closed it, so it is cancelled
 	Ordered                        bool
 	Preferences                    requestPreferences
+	DeclinedVersions               []int32
 }
 
 // Cancelled is when the customer cancelled the request, if they did.
@@ -282,6 +283,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			b.triageError(w, r, err)
 			return
 		}
+		page.CanDecline = page.CanAccept
 		page.DeliveryMissing = requireDeliveryWindow && page.SharedProposal != nil && page.SharedProposal.MissingDeliveryWindow() && !receipt.Ordered
 		page.UpdateTermsHold = page.SharedProposal != nil && updateTermsBlocked(*page.SharedProposal) && !receipt.Ordered
 		if page.DeliveryMissing || page.UpdateTermsHold {
@@ -420,6 +422,8 @@ type requestPageData struct {
 	Review            *proposalReview
 	Acceptances       []proposalAcceptance
 	CanAccept         bool
+	CanDecline        bool
+	AcceptanceHeld    bool
 	AcceptanceEnabled bool
 	DeliveryMissing   bool
 	UpdateTermsHold   bool
@@ -518,6 +522,8 @@ func (p requestPageData) ReceiptStage() string {
 		en, da = "Order recorded", "Bestilling registreret"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
 		en, da = "Proposal accepted", "Tilbud accepteret"
+	case p.SharedProposal != nil && slices.Contains(p.Request.DeclinedVersions, int32(p.SharedProposal.Version)):
+		en, da = "Offer declined", "Tilbud afvist"
 	case p.SharedProposal != nil:
 		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
 	}
@@ -609,7 +615,7 @@ func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status 
 
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {
 	page := requestPageData{pageData: b.data(r, "requests", "", nosurf.Token(r)), View: view, FormError: problem, Request: d, Requests: rows}
-	if view == "review" || view == "acceptance-conflict" {
+	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" {
 		other := "da"
 		if page.Lang == "da" {
 			other = "en"
