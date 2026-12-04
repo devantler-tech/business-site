@@ -70,50 +70,151 @@ func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 			status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
 			if status != http.StatusOK || strings.Contains(body, html.EscapeString(offerings.PaceHosting[lang])) != pace ||
 				strings.Contains(body, html.EscapeString(offerings.Hosting[lang])) == pace ||
-				!strings.Contains(body, "15000 DKK") || !strings.Contains(body, "800 DKK") {
+				!strings.Contains(body, `value="15000"`) || !strings.Contains(body, `value="800"`) {
 				t.Fatalf("%s generated proposal does not match the admitted offer (Pace=%t)", lang, pace)
 			}
 		}
 	}
 }
 
-// TestProposalGeneratedVersionSavesWithoutTyping submits the operator page's
-// own generated-draft form: no scope or price is typed, and the saved version
-// carries the published price for the request's offering.
-func TestProposalGeneratedVersionSavesWithoutTyping(t *testing.T) {
+func TestProposalEditorStartsWithEditableCatalogueOrSavedDraft(t *testing.T) {
 	b := proposalFixture(t)
-	section := regexp.MustCompile(`(?s)<section class="generated-proposal" data-proposal-source="generated".*?</section>`)
-	hidden := regexp.MustCompile(`<input type="hidden" name="([a-z_]+)" value="([^"]*)">`)
+	path := "/portal/operator/requests/" + proposalRequestID
 	for _, lang := range []string{"en", "da"} {
-		status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
-		block := section.FindString(body)
-		if status != 200 || block == "" || !strings.Contains(block, "15000 DKK") || !strings.Contains(block, "800 DKK") {
-			t.Fatalf("%s detail did not show the generated draft: %d", lang, status)
+		status, body, _ := b.request("GET", path+"?lang="+lang, nil, "")
+		want := map[string]string{"en": "15000", "da": "15200"}[lang]
+		price := regexp.MustCompile(`<input[^>]*name="one_time_dkk"[^>]*value="` + want + `"[^>]*>`)
+		if status != http.StatusOK || strings.Count(body, `action="`+path+`/proposals"`) != 1 || !price.MatchString(body) {
+			t.Fatalf("%s detail did not show one editable offer with the expected starting price: %d", lang, status)
 		}
-		f := url.Values{}
-		for _, m := range hidden.FindAllStringSubmatch(block, -1) {
-			f.Add(m[1], html.UnescapeString(m[2]))
+		if lang == "da" {
+			if !strings.Contains(body, "Adjusted deliverables for the first iteration") {
+				t.Fatal("the latest draft's edited deliverables were lost")
+			}
+			break
 		}
-		if len(f) != 11 || f.Get("scope") == "" || f.Get("one_time_dkk") != "15000" || f.Get("monthly_dkk") != "800" {
-			t.Fatalf("%s generated form is incomplete: %v", lang, len(f))
+		field := regexp.MustCompile(`(?s)<textarea[^>]*name="scope"[^>]*>([^<]+)</textarea>`).FindStringSubmatch(body)
+		if len(field) != 2 || !strings.Contains(field[1], "Fictional proposal request") {
+			t.Fatal("the request title did not prefill the editable scope")
 		}
-		if status, _, _ := b.request("POST", "/portal/operator/requests/"+proposalRequestID+"/proposals", f, b.site.URL); status != http.StatusSeeOther {
-			t.Fatalf("%s generated version was refused: %d", lang, status)
+		f := proposalForm(t, b)
+		f.Set("scope", html.UnescapeString(field[1]))
+		f.Set("deliverables", "Adjusted deliverables for the first iteration")
+		f.Set("one_time_dkk", "15200")
+		f.Set("monthly_dkk", "800")
+		f.Set("service_kind", "software")
+		if status, _, _ := b.request("POST", path+"/proposals", f, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("the adjusted draft was refused: %d", status)
 		}
-	}
-	var scope, deliverables, terms string
-	var setup, monthly int64
-	if err := b.pool.QueryRow(b.f.ctx, `SELECT scope,deliverables,one_time_terms,one_time_minor,monthly_minor FROM portal_proposals WHERE request_id=$1 AND version=2`, proposalRequestID).Scan(&scope, &deliverables, &terms, &setup, &monthly); err != nil {
-		t.Fatal(err)
-	}
-	if scope != "En webapp: Fictional proposal request\n\nErstat en tilbagevendende manuel opgave med et værktøj til din måde at arbejde på." || !strings.Contains(deliverables, "\n- ") || setup != 1500000 || monthly != 80000 || !strings.HasSuffix(terms, "Priserne er inkl. 25 % moms.") {
-		t.Fatalf("saved generated version differs: %q %d %d", scope, setup, monthly)
 	}
 	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief) VALUES('BBBBBBBBBBBBBBBBBBBBBBBBBB','private-client-key','BBBBBBBBBBBBBBBBBBBBBBBBBB','other','Fictional other request','Something else')`); err != nil {
 		t.Fatal(err)
 	}
 	status, body, _ := b.request("GET", "/portal/operator/requests/BBBBBBBBBBBBBBBBBBBBBBBBBB", nil, "")
-	if status != 200 || strings.Contains(body, "generated-proposal") || !strings.Contains(body, `name="one_time_dkk" type="number"`) {
+	price := regexp.MustCompile(`<input[^>]*name="one_time_dkk"[^>]*value=""[^>]*>`)
+	if status != http.StatusOK || !price.MatchString(body) {
 		t.Fatal("a request outside the published offerings was given a generated price")
 	}
+}
+
+func TestProposalEditorOmitsHostingWhenCustomerRequestsStandalone(t *testing.T) {
+	b := proposalFixture(t)
+	const requestID = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	if _, err := b.pool.Exec(t.Context(), `
+ INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,request_hosting)
+ VALUES($1,'private-client-key',$1,'app','Fictional standalone project','Synthetic brief','standalone')`, requestID); err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ := b.request("GET", "/portal/operator/requests/"+requestID+"?lang=en", nil, "")
+	monthly := regexp.MustCompile(`<input[^>]*name="monthly_dkk"[^>]*value="0"[^>]*>`)
+	if status != http.StatusOK || !monthly.MatchString(body) || strings.Contains(body, html.EscapeString(offerings.Hosting["en"])) {
+		t.Fatalf("standalone offer included hosted pricing or terms: %d", status)
+	}
+}
+
+func TestProposalEditorStartsFromTheCurrentRequestRevision(t *testing.T) {
+	former := projectProposal{Version: 1, RequestRevision: 0, Scope: "Earlier scope"}
+	current := projectProposal{Version: 2, RequestRevision: 1, Scope: "Updated scope"}
+	page := triagePageData{
+		Requests: []projectRequest{{Revision: 1}}, Proposals: []projectProposal{former},
+		GeneratedOK: true, Generated: projectProposal{Scope: "New suggestion"},
+	}
+	if got := page.DraftProposal(); got == nil || got.Scope != "New suggestion" {
+		t.Fatal("an earlier draft displaced the current suggestion")
+	}
+	page.Reissue = &former
+	page.Proposals = []projectProposal{current, former}
+	if got := page.DraftProposal(); got == nil || got.Scope != current.Scope {
+		t.Fatal("opening an old quote displaced the current draft")
+	}
+}
+
+func TestProposalEditorUsesTheRevisedBriefInTheSignedInJourney(t *testing.T) {
+	b := sharingFixture(t)
+	customerPath := "/portal/requests/" + proposalRequestID + "/edit"
+	triageSignIn(t, b, "revision-customer", "private-client-key", "client")
+	edit := revisionForm(t, b, customerPath)
+	if status, _, _ := b.request(http.MethodPost, customerPath, edit, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("customer could not revise the brief: %d", status)
+	}
+	b.signOut()
+	b.as("proposal-operator")
+	b.finish(b.start())
+	path := "/portal/operator/requests/" + proposalRequestID
+	status, body, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
+	form := workNativeForm(t, body, "proposals")
+	scope := regexp.MustCompile(`(?s)<textarea[^>]*name="scope"[^>]*>([^<]+)</textarea>`).FindStringSubmatch(body)
+	if status != http.StatusOK || len(scope) != 2 || !strings.Contains(scope[1], edit.Get("title")) ||
+		form.Get("request_revision") != "1" || form.Get("expected_version") != "1" {
+		t.Fatalf("editor does not start from the revised brief and current offer version: %d", status)
+	}
+	draft := proposalForm(t, b)
+	draft.Set("request_revision", form.Get("request_revision"))
+	draft.Set("scope", html.UnescapeString(scope[1]))
+	if status, _, _ := b.request(http.MethodPost, path+"/proposals", draft, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("operator could not save a new offer based on the revised brief: %d", status)
+	}
+}
+
+func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
+	b := proposalFixture(t)
+	request := "/portal/operator/requests/" + proposalRequestID
+	status, body, _ := b.request(http.MethodGet, request+"?lang=en", nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("operator offer editor returned %d", status)
+	}
+	suggestion := workNativeForm(t, body, "proposals").Get("catalogue_price_key")
+	if len(suggestion) != 64 {
+		t.Fatal("the starting price has no reference to the catalogue shown to the operator")
+	}
+	form := proposalForm(t, b)
+	form.Set("catalogue_price_key", strings.Repeat("a", 64))
+	if status, _, _ := b.request(http.MethodPost, request+"/proposals", form, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("an unrecognized starting price was accepted: %d", status)
+	}
+	form.Set("catalogue_price_key", suggestion)
+	form.Set("one_time_dkk", "15200")
+	form.Set("monthly_dkk", "850")
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, request+"/proposals", form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("saving or retrying the adjusted offer returned %d", status)
+		}
+	}
+	form.Del("catalogue_price_key")
+	if status, _, _ := b.request(http.MethodPost, request+"/proposals", form, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("retry could drop an already recorded starting price: %d", status)
+	}
+	var count int
+	var baselineOne, baselineMonthly, savedOne, savedMonthly int64
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*),max(catalogue_one_time_minor),max(catalogue_monthly_minor),max(one_time_minor),max(monthly_minor)
+ FROM portal_proposals WHERE request_id=$1`, proposalRequestID).Scan(&count, &baselineOne, &baselineMonthly, &savedOne, &savedMonthly); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || baselineOne != 1500000 || baselineMonthly != 80000 || savedOne != 1520000 || savedMonthly != 85000 {
+		t.Fatal("the offer ledger lost the catalogue baseline, the operator's adjustments, or retry identity")
+	}
+	sharingFlags(t, b, true, true, true, true, true)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	assertClientProposal(t, b, "15200 DKK", suggestion)
+	assertClientProposal(t, b, "850 DKK", "15000 DKK")
 }

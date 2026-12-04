@@ -3,7 +3,9 @@ package identity
 import (
 	"bytes"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -73,6 +75,7 @@ type offeringCatalogue struct {
 }
 
 var offerings = mustOfferings(offeringsJSON)
+var offeringCatalogueKey = hex.EncodeToString(digest(string(offeringsJSON)))
 
 func mustOfferings(raw []byte) offeringCatalogue {
 	var c offeringCatalogue
@@ -131,6 +134,23 @@ func generatedProposal(product, title, lang string, paceOffer bool) (projectProp
 		}, true
 	}
 	return projectProposal{}, false
+}
+
+func catalogueProposal(request projectRequest, lang string, paceOffer bool) (projectProposal, bool) {
+	draft, ok := generatedProposal(request.Product, request.Title, lang, paceOffer)
+	if !ok {
+		return projectProposal{}, false
+	}
+	if request.Preferences.Hosting == "standalone" {
+		draft.MonthlyMinor = 0
+		draft.MonthlyTerms = ""
+	}
+	// The price fingerprint is language-independent and cannot select a price.
+	// The save transaction independently rebuilds it for the same request.
+	snapshot := fmt.Sprintf("%s:%s:%d:%s:%t:%d:%d", offeringCatalogueKey, request.ID, request.Revision,
+		request.Product, paceOffer, draft.OneTimeMinor, draft.MonthlyMinor)
+	draft.CataloguePriceKey = hex.EncodeToString(digest(snapshot))
+	return draft, true
 }
 
 // validAddons admits only add-ons the portal can sell: unique lowercase ids,
