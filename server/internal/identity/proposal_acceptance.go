@@ -183,14 +183,6 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 	if err != nil {
 		return proposalReview{}, err
 	}
-	ready, err := s.proposalDeliveryGate(ctx, review.Proposal, s.acceptanceReady)
-	if err != nil {
-		return proposalReview{}, err
-	}
-	ready, err = s.proposalUpdateTermsGate(ctx, review.Proposal, ready)
-	if err != nil {
-		return proposalReview{}, err
-	}
 	var accepted bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`, id, client, review.Proposal.Version).Scan(&accepted); err != nil {
 		return proposalReview{}, errTriageStorage
@@ -216,7 +208,7 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 			return proposalReview{}, errTriageStorage
 		}
 	}
-	if err = s.finishProposalResponse(ctx, p, tx, ready, review.Expires, client, nil); err != nil {
+	if err = s.finishProposalResponse(ctx, p, tx, s.acceptanceReady, review.Expires, client, nil); err != nil {
 		return proposalReview{}, err
 	}
 	return review, nil
@@ -395,6 +387,8 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	// A new gate evaluation after that read could release a revoked client's data.
 	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
 	cardOption := b.foundation.cardBillingReady(r.Context())
+	_, deliveryErr := b.foundation.proposalDeliveryGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
+	_, updatesErr := b.foundation.proposalUpdateTermsGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	if !b.foundation.acceptanceReady(r.Context()) {
 		b.triageError(w, r, ErrDenied)
 		return
@@ -411,8 +405,11 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page := b.requestPage(r, "review", rows[0], nil, "")
 	page.AcceptanceEnabled = true
 	page.CanDecline = true
+	page.DeliveryMissing = errors.Is(deliveryErr, errDeliveryWindowRequired)
+	page.UpdateTermsHold = errors.Is(updatesErr, errUpdateTermsRequired)
+	page.AcceptanceHeld = deliveryErr != nil || updatesErr != nil
 	page.Review, page.SharedProposal = &review, &review.Proposal
-	if invoiceOption || cardOption {
+	if !page.AcceptanceHeld && (invoiceOption || cardOption) {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
 		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
 	}

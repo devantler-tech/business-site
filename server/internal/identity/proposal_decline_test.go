@@ -2,10 +2,45 @@ package identity
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
 )
+
+func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
+	b := acceptanceFixture(t)
+	enableRequiredDeliveryWindows(t, b)
+	request := "/portal/requests/" + proposalRequestID
+	page := mustPage(t, b, request+"?lang=en")
+	review := workNativeForm(t, page, "proposal-review")
+	status, body, _ := b.request(http.MethodPost, request+"/proposal-review", review, b.site.URL)
+	if status != http.StatusOK || strings.Contains(body, request+`/proposal-acceptance"`) || !strings.Contains(body, "Devantler Tech needs to update this quote") {
+		t.Fatalf("the held offer could not be reviewed for a decline alone: %d", status)
+	}
+	form := workNativeForm(t, body, "proposal-decline")
+	if status, _, _ := b.request(http.MethodPost, request+"/proposal-acceptance", form, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("a direct acceptance bypassed the delivery hold: %d", status)
+	}
+	if status, _, _ := b.request(http.MethodPost, request+"/proposal-decline", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("a customer could not decline the held offer: %d", status)
+	}
+}
+
+func TestCustomerDeclineConflictLanguageLinksBackToTheRequest(t *testing.T) {
+	b := acceptanceFixture(t)
+	form := acceptanceForm(t, b)
+	form.Set("context_key", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+	request := "/portal/requests/" + proposalRequestID
+	status, body, _ := b.request(http.MethodPost, request+"/proposal-decline", form, b.site.URL)
+	if status != http.StatusConflict || !strings.Contains(body, `href="`+request+`?lang=da"`) ||
+		strings.Contains(body, `href="`+request+`/proposal-decline?lang=da"`) {
+		t.Fatalf("the language link did not return to the request: %d", status)
+	}
+	if status, _, _ := b.request(http.MethodGet, request+"?lang=da", nil, ""); status != http.StatusOK {
+		t.Fatalf("the translated request failed: %d", status)
+	}
+}
 
 func TestCustomerCannotDeclineASupersededOffer(t *testing.T) {
 	b, client, review := preparedConsentFixture(t, "decline-stale-client")
