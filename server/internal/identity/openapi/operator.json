@@ -538,7 +538,7 @@
           "brief": { "type": "string" },
           "hosting": { "type": "string" },
           "pace": { "type": "string" },
-          "addons": { "type": "array", "items": { "type": "string" } },
+          "addons": { "type": "array", "maxItems": 6, "items": { "type": "string" } },
           "startingOffer": { "oneOf": [{ "$ref": "#/components/schemas/OfferDraftStarting" }, { "type": "null" }] }
         }
       },
