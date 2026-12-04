@@ -63,7 +63,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}',
     words: ['JMAP'],
   }, {
-    filename: 'server/internal/identity/{request.go,pace_request_test.go,web/triage.html}',
+    filename: 'server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
     filename: 'server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}',
