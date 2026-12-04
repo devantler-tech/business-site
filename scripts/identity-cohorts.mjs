@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
 const privateFamily = /^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
 const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
+const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */
@@ -50,7 +51,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "work", "private", "operator"];
+const families = ["core", "commerce", "work", "private", "operator"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -66,7 +67,8 @@ export function selectFamilies(requested) {
 function familyOf(test) {
   if (workFamily.test(test)) return "work";
   if (privateFamily.test(test)) return "private";
-  return operatorFamily.test(test) ? "operator" : "core";
+  if (operatorFamily.test(test)) return "operator";
+  return commerceFamily.test(test) ? "commerce" : "core";
 }
 
 /** Verify the selected real executions against the complete current compiled module inventory. */
@@ -83,7 +85,7 @@ export function checkCohorts(outputs, coverage, selected = families) {
   }
   const inventory = parse(outputs[0], true);
   const results = outputs.slice(1).map((output) => parse(output));
-  const counts = { core: 0, work: 0, private: 0, operator: 0 };
+  const counts = { core: 0, commerce: 0, work: 0, private: 0, operator: 0 };
   for (const [index, result] of results.entries()) {
     const cohort = selected[index];
     assert.deepEqual([...result.keys()].sort(), [...inventory.keys()].sort(), "every module package must be examined");
@@ -110,7 +112,7 @@ export function checkCohorts(outputs, coverage, selected = families) {
   );
   return {
     packages: inventory.size,
-    tests: counts.core + counts.work + counts.private + counts.operator,
+    tests: counts.core + counts.commerce + counts.work + counts.private + counts.operator,
     ...counts,
   };
 }
