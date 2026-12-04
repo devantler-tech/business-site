@@ -801,7 +801,7 @@ main:has(.booking-calendar) :where(h1) {
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
 }
 
-@media (min-width: 52rem) {
+@media (width >= 52rem) {
   .booking-day-navigation {
     display: none;
   }
