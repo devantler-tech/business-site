@@ -105,7 +105,16 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, pool, `ALTER TABLE portal_orders DROP COLUMN internal_funding_workspace,
+	fixtureExec(t, pool, `ALTER TABLE portal_work_approvals
+ DROP CONSTRAINT portal_work_approval_internal_order,
+ DROP CONSTRAINT portal_work_approval_one_binding,
+ DROP CONSTRAINT portal_work_approval_funded_amount,
+ DROP COLUMN internal_funding_workspace,
+ ADD CONSTRAINT portal_work_approvals_check CHECK (amount_minor BETWEEN 1 AND 1000000000 AND net_minor+vat_minor=amount_minor),
+ ADD CONSTRAINT portal_work_approval_one_binding CHECK (
+   (invoice_sequence IS NOT NULL AND order_id IS NULL AND charge_period IS NULL) OR
+   (invoice_sequence IS NULL AND order_id IS NOT NULL AND charge_period IS NOT NULL));
+ ALTER TABLE portal_orders DROP COLUMN internal_funding_workspace,
  DROP CONSTRAINT portal_orders_collection_check,
  ADD CONSTRAINT portal_orders_collection_check CHECK (collection IN ('invoice','card'));
  DROP TABLE portal_internal_funding_workspaces;

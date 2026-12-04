@@ -13,7 +13,7 @@ The in-transaction `inspectWorkEligibility` policy reuses
 It does not reproduce funding decisions in a route, query label or adapter.
 An eligible work observation requires the current accepted scope, its selected
 operator approval, current bound membership incarnations, the exact order and
-settled funding, no reversal or withdrawal, permitted early start and the
+its settled charge or protected internal funding, no reversal or withdrawal, permitted early start and the
 exclusive database approval deadline. Funding follows ADR 0030 and
 [portal billing](BILLING.md).
 

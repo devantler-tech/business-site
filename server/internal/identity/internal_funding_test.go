@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -92,6 +93,29 @@ func TestInternalOrderWithBillingDisabled(t *testing.T) {
     (SELECT count(*) FROM portal_numina_contacts) + (SELECT count(*) FROM portal_launch_places)`).Scan(&orders, &checkoutEffects); err != nil || orders != 1 || checkoutEffects != 0 {
 		t.Fatalf("internal order did not retain the agreed price independently of billing: orders=%d effects=%d err=%v", orders, checkoutEffects, err)
 	}
+	status, body, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "End monthly services") {
+		t.Fatalf("internal monthly order could not be ended from the receipt: %d", status)
+	}
+	var order string
+	if err := b.pool.QueryRow(t.Context(), "SELECT id FROM portal_orders WHERE request_id=$1", proposalRequestID).Scan(&order); err != nil {
+		t.Fatal(err)
+	}
+	end := url.Values{"lang": {"en"}, "csrf_token": {b.csrf(path)}, "order": {order}}
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, path+"/order-end", end, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("internal monthly end or retry returned %d", status)
+		}
+	}
+	status, body, _ = b.request(http.MethodGet, path+"?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "Monthly services end") || strings.Contains(body, "End monthly services") {
+		t.Fatalf("internal monthly end was not reflected on the receipt: %d", status)
+	}
+	var ends int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_order_ends
+ WHERE order_id=$1 AND source='client' AND NOT EXISTS (SELECT 1 FROM portal_order_charges WHERE order_id=$1)`, order).Scan(&ends); err != nil || ends != 1 {
+		t.Fatalf("internal ending should record one service end without a charge: count=%d err=%v", ends, err)
+	}
 }
 
 func TestCustomerCannotChooseInternalFunding(t *testing.T) {
@@ -167,6 +191,78 @@ func TestInternalOrderWithdrawalNeverOwesMoney(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/withdrawal-settlement", settlement, b.site.URL); status != http.StatusConflict {
 		t.Fatalf("operator could assign an amount owed to an internal order: %d", status)
 	}
+}
+
+func TestInternalOrderUsesNormalProjectQueue(t *testing.T) {
+	b := internalOrderFixture(t, "devantler-tech")
+	owner := migrationDB(t)
+	fixtureExec(t, owner, "INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES ('devantler-tech')")
+	clientPath := "/portal/requests/" + proposalRequestID
+	order, _ := orderFormFields(t, b, "en")
+	order.Set("collection", "internal")
+	if status, _, _ := b.request(http.MethodPost, clientPath+"/orders", order, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("internal order failed: %d", status)
+	}
+
+	setEligibilityFlags(t, b, queueFlags())
+	op := authenticateExistingMember(t, b, "internal-test-operator")
+	q := &queueFixture{b, owner, op, fixtureWorker(b, "fictional-worker")}
+	ctx := t.Context()
+	if _, err := q.svc.prepareWorkApproval(ctx, op, proposalRequestID); !errors.Is(err, errProposalConflict) {
+		t.Fatalf("internal funding bypassed the withdrawal period: %v", err)
+	}
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=clock_timestamp()-interval '16 days' WHERE request_id=$1`, proposalRequestID)
+	b.signOut()
+	b.as("internal-test-operator")
+	b.finish(b.start())
+	status, body, _ := b.request(http.MethodGet, workReviewPath+"?review=funding&lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, `data-work-funding="internal"`) ||
+		!strings.Contains(body, "Amount due from the customer") || strings.Contains(body, "Payment reference") {
+		t.Fatalf("the operator review did not describe internal funding: %d", status)
+	}
+
+	q.target(t, proposalRequestID, fixtureRepository)
+	q.idle(t, "an internal project without human approval")
+	q.approve(t, proposalRequestID)
+	q.idle(t, "an internal project without a delivered order confirmation")
+	fixtureExec(t, owner, `INSERT INTO portal_mail_deliveries(outbox_id)
+ SELECT m.id FROM portal_mail_outbox m JOIN portal_orders o ON o.id=m.order_id
+ WHERE o.request_id=$1 AND m.kind='order-confirmation'`, proposalRequestID)
+
+	q.project(t, otherFixtureRequest, "fictional-paying-customer", otherSent)
+	q.admit(t, otherFixtureRequest)
+	var invalid *pgconn.PgError
+	if _, err := owner.Exec(ctx, `UPDATE portal_work_approvals SET charge_period=NULL,amount_minor=0,net_minor=0,vat_minor=0 WHERE request_id=$1`,
+		otherFixtureRequest); !errors.As(err, &invalid) || invalid.ConstraintName != "portal_work_approval_internal_order" {
+		t.Fatalf("the database allowed a paid order to use the internal approval binding: %v", err)
+	}
+	paid := q.claims(t, otherFixtureRequest, "")
+	q.release(t, paid, "customer")
+	internal := q.claims(t, proposalRequestID, "")
+	if internal.Class != workProject || internal.Client != "devantler-tech" {
+		t.Fatalf("unexpected internal lease: %+v", internal)
+	}
+	q.release(t, internal, "ready")
+
+	var payable int64
+	var noCharge bool
+	var evidence []byte
+	if err := b.pool.QueryRow(ctx, `SELECT a.amount_minor, a.evidence, NOT EXISTS (
+ SELECT 1 FROM portal_order_charges c WHERE c.order_id=a.order_id)
+ FROM portal_work_approvals a WHERE a.request_id=$1`, proposalRequestID).Scan(&payable, &evidence, &noCharge); err != nil || payable != 0 || !noCharge {
+		t.Fatalf("internal approval recorded a payment: payable=%d noCharge=%v err=%v", payable, noCharge, err)
+	}
+	var proof struct {
+		Format  int
+		Funding internalWorkFundingEvidence
+	}
+	if err := json.Unmarshal(evidence, &proof); err != nil || proof.Format != 4 ||
+		proof.Funding != (internalWorkFundingEvidence{Workspace: "devantler-tech", PayableMinor: 0}) {
+		t.Fatalf("internal approval has the wrong funding evidence: %+v, %v", proof, err)
+	}
+	fixtureExec(t, owner, `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject)
+ SELECT id,client_issuer,client_subject FROM portal_orders WHERE request_id=$1`, proposalRequestID)
+	q.idle(t, "a withdrawn internal project")
 }
 
 func internalOrderFixture(t *testing.T, workspace string) *browserFixture {
