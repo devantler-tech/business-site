@@ -109,7 +109,9 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 	operatorPath := "/portal/operator/requests/" + proposalRequestID
 	customerPath := "/portal/requests/" + proposalRequestID + "/edit"
 	triageSignIn(t, b, "revision-customer", "private-client-key", "client")
-	if status, _, _ := b.request("POST", customerPath, revisionForm(t, b, customerPath), b.site.URL); status != http.StatusSeeOther {
+	revision := revisionForm(t, b, customerPath)
+	revision.Set("product", "website")
+	if status, _, _ := b.request("POST", customerPath, revision, b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("request before sharing was not editable", status)
 	}
 	b.signOut()
@@ -127,10 +129,48 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 	}
 	newOffer := proposalForm(t, b)
 	newOffer.Set("request_revision", "1")
+	newOffer.Set("deliverables", "A public website with booking tools")
 	if status, _, _ = b.request("POST", operatorPath+"/proposals", newOffer, b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("operator could not prepare an offer for the revised brief", status)
 	}
 	saveVisibility(t, b, visibilityForm(t, b, "0", "2", "2", "share"))
+
+	billingFlags(t, b, true)
+	confirmationFixture(t, b)
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,revision)
+ VALUES('private-client-key','Fictional Client','client@example.invalid',1)`); err != nil {
+		t.Fatal(err)
+	}
+	b.signOut()
+	b.as("revision-customer")
+	b.finish(b.start())
+	receipt := "/portal/requests/" + proposalRequestID
+	if status, _, _ := b.request("POST", receipt+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+		t.Fatal("the customer could not accept the revised offer", status)
+	}
+	status, body, _ = b.request("GET", receipt+"?lang=en&addon=news", nil, "")
+	addon := regexp.MustCompile(`name="addon" value="(news:1:2500)"`).FindStringSubmatch(body)
+	if len(addon) != 2 || !strings.Contains(body, "5495 DKK") {
+		t.Fatal("checkout did not show the revised offering and its total")
+	}
+	form := checkoutFormFields(t, status, body, "en")
+	form.Set("collection", "invoice")
+	form.Set("addon", "accounts:1:4000")
+	if status, _, _ := b.request("POST", receipt+"/orders", form, b.site.URL); status != http.StatusConflict {
+		t.Fatal("checkout accepted an add-on from the original offering", status)
+	}
+	form.Set("addon", addon[1])
+	for range 2 {
+		if status, _, _ := b.request("POST", receipt+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatal("checkout or its retry refused the revised offering", status)
+		}
+	}
+	var total int64
+	if err := b.pool.QueryRow(t.Context(), `SELECT o.one_time_minor FROM portal_orders o
+ JOIN portal_order_addons a ON a.order_id=o.id
+ WHERE o.request_id=$1 AND a.addon_id='news'`, proposalRequestID).Scan(&total); err != nil || total != 549500 {
+		t.Fatal("the stored order did not retain the reviewed add-on total", err)
+	}
 }
 
 func TestProposalSharingSerializesWithCustomerRevision(t *testing.T) {
