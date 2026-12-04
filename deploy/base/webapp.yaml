@@ -47,3 +47,5 @@ spec:
           path: smtp-password
         - key: portal-zitadel-token
           path: portal-zitadel-token
+        - key: portal-stalwart-booking
+          path: portal-stalwart-booking
