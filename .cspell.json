@@ -1159,8 +1159,12 @@
       ]
     },
     {
-      "filename": "server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar.go}",
+      "filename": "server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go}",
       "words": ["caldav"]
+    },
+    {
+      "filename": "server/internal/booking/combined_busy.go",
+      "words": ["errgroup"]
     },
     {
       "filename": "server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}",
