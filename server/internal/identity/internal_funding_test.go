@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -153,6 +154,48 @@ func TestCustomerCannotChooseInternalFunding(t *testing.T) {
 	}
 }
 
+func TestInternalOrderCanRecordAcceptedHostingWithoutCharges(t *testing.T) {
+	b := internalOrderWithProposal(t, "devantler-tech", func(t *testing.T, b *browserFixture) url.Values {
+		return serviceProposalForm(t, b, proposalServiceSoftware)
+	})
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES ('devantler-tech')`)
+	form, _ := orderFormFields(t, b, "en")
+	form.Set("collection", "internal")
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("internal hosting order returned %d", status)
+	}
+	b.signOut()
+	b.as("internal-test-operator")
+	b.finish(b.start())
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-hosting-periods", "portal-internal-ordering"), []any{true, true, true, true, true, true, true, true})
+	detail := "/portal/operator/requests/" + proposalRequestID
+	status, page, _ := b.request(http.MethodGet, detail+"?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(page, "Record hosting period") {
+		t.Fatalf("operator did not see the hosting action: %d", status)
+	}
+	var acceptance string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).Scan(&acceptance); err != nil {
+		t.Fatal(err)
+	}
+	start, end := time.Now().UTC().Add(-time.Hour), time.Now().UTC().Add(time.Hour)
+	period := url.Values{"csrf_token": {hostingFormField(t, page, "csrf_token")}, "period_id": {hostingFormField(t, page, "period_id")}, "acceptance_id": {acceptance},
+		"start_date": {start.Format(time.DateOnly)}, "start_time": {start.Format("15:04")},
+		"end_date": {end.Format(time.DateOnly)}, "end_time": {end.Format("15:04")}, "confirm": {"yes"}, "lang": {"en"}}
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, detail+"/hosting-periods", period, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("internal hosting period or identical retry returned %d", status)
+		}
+	}
+	var coverage int
+	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_hosting_period_revisions h
+ JOIN portal_orders o ON o.acceptance_id=h.acceptance_id AND o.client_id=h.client_id
+ WHERE h.request_id=$1 AND h.scope='Hosting and routine maintenance' AND o.collection='internal'
+ AND NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id)`, proposalRequestID).Scan(&coverage); err != nil || coverage != 1 {
+		t.Fatalf("expected one accepted internal hosting period without charges, got %d: %v", coverage, err)
+	}
+}
+
 func TestInternalOrderWithdrawalNeverOwesMoney(t *testing.T) {
 	b := internalOrderFixture(t, "devantler-tech")
 	if _, err := migrationDB(t).Exec(t.Context(), "INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES ('devantler-tech')"); err != nil {
@@ -269,6 +312,11 @@ func TestInternalOrderUsesNormalProjectQueue(t *testing.T) {
 
 func internalOrderFixture(t *testing.T, workspace string) *browserFixture {
 	t.Helper()
+	return internalOrderWithProposal(t, workspace, proposalForm)
+}
+
+func internalOrderWithProposal(t *testing.T, workspace string, form func(*testing.T, *browserFixture) url.Values) *browserFixture {
+	t.Helper()
 	b := newBrowserFixture(t)
 	internalOrderFlags(t, b, false)
 	triageSignIn(t, b, "internal-test-operator", "operator-workspace", "operator")
@@ -279,7 +327,7 @@ func internalOrderFixture(t *testing.T, workspace string) *browserFixture {
     VALUES($1,$2,$1,'app','Fictional order','A fictional project brief')`, proposalRequestID, workspace); err != nil {
 		t.Fatal(err)
 	}
-	saveFixtureProposal(t, b, proposalForm(t, b))
+	saveFixtureProposal(t, b, form(t, b))
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	triageSignIn(t, b, "internal-test-client", workspace, "client")
 	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
