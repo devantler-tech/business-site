@@ -658,19 +658,6 @@ var maintenanceTaskContactReferences = []string{
 	"2d3aeddf0f3b61ec643a7c4e69fd7aa441c7b4b4b7f1e7bae767bbcf651fc777",
 }
 
-func matchesMaintenanceFragment(node *html.Node, reference string) (bool, error) {
-	want, err := maintenanceMainDigest("<main>"+reference+"</main>", false)
-	if err != nil {
-		return false, err
-	}
-	var actual strings.Builder
-	if err := html.Render(&actual, node); err != nil {
-		return false, err
-	}
-	got, err := maintenanceMainDigest("<main>"+actual.String()+"</main>", false)
-	return err == nil && got == want, nil
-}
-
 // maintenanceMainDigest fingerprints the complete parsed main tree, including
 // text, option labels, namespaces, all attributes and child order. The raw HTML
 // and parsed tree are never rewritten. Only a strictly located, validated draft
@@ -813,24 +800,24 @@ var maintenanceReferenceDigests = map[string][]string{
 		"148780100fc472c799bc320fa9899cd9fbb3a5dc8b757ef330accbef83ab4c38",
 		"a11769e194a0a4fb274c35ec8fcf7e3708781e61ddf3c7d7d506cf763283b687",
 		"30b5a7f5de21d358544f197f3952c5b615b29482091aed86f8ec7f79aaf743a2",
-		"717f36eaf13ff6e31e877b0db79fac3448738fae884f411b22e82599c047ccfc",
-		"d1425bbdacfe1521f8fff48537203df10a212a4e6feef6d61c61cc16ed54b95b",
+		"28defa7bc34b9060f815fa54d9fd1eaa99e2f7bf1a7ff186ce8b9904ebe651b3",
+		"00105deb4d5e6cd3100be809b598d83952502856c56ba06f9c0a368105380028",
 		"3c38da9e0a5913427ea2f77859449fe91db429e97598e6427821052f605304a7",
-		"5c8981b5707dbee9ca0775b22a8577cf9baf05dd2445ac559c5f4b189c807d1d",
-		"9d089c781104c692717eefa67378aa922d7e0e65774a337818c32863698c7fd5",
-		"e033a3dea52b8294894c1b29e7ced151347cbd42d3e8c57acea9f58a42a8b956",
+		"940b43d828daa9ad3d3a7d14c2b730a9c36ec9c76a2bebe2c3849197d49d68de",
+		"b7203d424c35bcd4c2e323f98c24c28fa09fd6ad77325cee78132dd1c56b57c4",
+		"a8a3b9d4b0843adff1408ef1c8080413b59c0800647b27b5447019afc4636f5f",
 		"f2b1b8a92a60d2c6ceb1f9837d33a16b60f2bf54b221f6dc0a0013d4e09ed6f2",
 		"4d7adc50987c0fd83684fe608d3056ecea23107a71db11eb2f581a03e923abbe",
 		"a37caf0493a20524865c1c7e9d6675bd485fa6d8dedaf801793ec29886f3517e",
 		"efc670b3d1946c3db355793bf8050a8ca689bbc177d5cbfb5c37c67a69f2dd69",
 		"ca4dbb6e823053a55361ee63c454fca3446d4bd3ebc3051a9290afd85d23ffc2",
 		"642fa5a793f9cfd1c9a84b09ae66e390b87ac92e63a79a2f141fa7dd52d8aeb4",
-		"049da8cafe2d703aee2266c53c15185366912e026cd5cdf256680941bf65fe96",
-		"a639d7daeae53ef6e1c15e5aa79c6718055c08778285d2ad10939ab57218aa9c",
+		"fe5cc720a476984ed3dd2a8c8369ad46b44df95e99c04173b2d445d00fc93c4c",
+		"4b9a5cabd7865d97296f27ed3b6ccf4605aa1f448b79a28ed8b2c69ea2f8b353",
 		"bfee8d46967cf68e36a6cfc3dbbbaaa3800ba091b6da2dd16438d1bd1373742b",
-		"9856d8a65a205dc7a3049d3b66afc662d157ed3c31e9f71c66ca74a21b85680d",
-		"cef6a5db5501408d319c073f4798637137e01d22060caf42a91fcc51c9de2a0f",
-		"81167827e6a4720cde2dd7df768aa905566039b358ffa9e4f77e1de8b19f5f6d",
+		"00efd157a581b4784e06ee7d19091402ee50e99655f1de43379d749041c926a6",
+		"0c2f405b4f224f32039eb5b176c9c5f99da1a460eac37791a5c5304adc2c45ba",
+		"152d83edb4eb84b8bebbe7f915ab92a62aa217c443e93f34b9e13270ef1b6361",
 	},
 }
 

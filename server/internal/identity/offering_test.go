@@ -111,7 +111,8 @@ func TestProposalEditorStartsWithEditableCatalogueOrSavedDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, body, _ := b.request("GET", "/portal/operator/requests/BBBBBBBBBBBBBBBBBBBBBBBBBB", nil, "")
-	if status != 200 || strings.Contains(body, `data-proposal-source="catalogue"`) || !strings.Contains(body, `name="one_time_dkk" type="number"`) {
+	price := regexp.MustCompile(`<input[^>]*name="one_time_dkk"[^>]*value=""[^>]*>`)
+	if status != http.StatusOK || !price.MatchString(body) {
 		t.Fatal("a request outside the published offerings was given a generated price")
 	}
 }

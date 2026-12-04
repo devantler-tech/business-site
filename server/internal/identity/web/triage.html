@@ -137,8 +137,15 @@
 {{define "offer-editor"}}
 {{$draft := .DraftProposal}}
 {{$saved := and $draft $draft.Version}}
-{{$appointment := and $draft (eq $draft.Service.Kind "appointment")}}
-<form class="request-form operator-form offer-editor" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title"{{if and .GeneratedOK (not $saved)}} data-proposal-source="catalogue"{{end}}>
+{{$classified := and $draft (eq $draft.ContentFormat 2) -}}
+{{$appointment := and $classified (eq $draft.Service.Kind "appointment")}}
+{{$software := or (and (not $saved) .GeneratedOK) (and $classified (eq $draft.Service.Kind "software")) -}}
+{{$placeholder := not (or $software $appointment) -}}
+{{$expanded := or (not $draft) (and $draft (not $draft.OneTimeTerms)) $appointment -}}
+{{$updates := and $draft $draft.Updates.Kind -}}
+{{$included := and $draft (eq $draft.Updates.Kind "included") -}}
+{{$statutory := and $draft $draft.Updates.StatutoryOnly -}}
+<form class="request-form operator-form offer-editor" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title">
   <div>
     <h3 id="offer-editor-title">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h3>
     {{if $saved}}
@@ -176,7 +183,7 @@
       <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{with $draft}}{{with .Service.DeliveryDays}}{{.}}{{end}}{{end}}">
     </div>
   </fieldset>
-  <details class="offer-terms"{{if or (not $draft) (and $draft (not $draft.OneTimeTerms)) $appointment}} open{{end}}>
+  <details class="offer-terms" {{if $expanded}}open{{end}}>
     <summary>{{if eq .Lang "da"}}Vilkår og ydelsestype{{else}}Terms and service type{{end}}</summary>
     <div class="offer-section">
       <label for="one-time-terms">{{if eq .Lang "da"}}Vilkår for engangsydelsen{{else}}One-time terms{{end}}</label>
@@ -186,8 +193,9 @@
       <p id="monthly-terms-help" class="field-limit">{{if eq .Lang "da"}}Udfyld feltet ved en månedspris over 0 DKK.{{else}}Required if the monthly price is above 0 DKK.{{end}}</p>
       <label for="proposal-service-kind">{{if eq .Lang "da"}}Ydelsestype{{else}}Service type{{end}}</label>
       <select id="proposal-service-kind" name="service_kind" required>
-        <option value="software"{{if not $appointment}} selected{{end}}>{{if eq .Lang "da"}}Softwarearbejde{{else}}Software work{{end}}</option>
-        <option value="appointment"{{if $appointment}} selected{{end}}>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</option>
+        <option value="" {{if $placeholder}}selected{{end}}>{{if eq .Lang "da"}}Vælg en type{{else}}Choose a type{{end}}</option>
+        <option value="software" {{if $software}}selected{{end}}>{{if eq .Lang "da"}}Softwarearbejde{{else}}Software work{{end}}</option>
+        <option value="appointment" {{if $appointment}}selected{{end}}>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</option>
       </select>
       <fieldset class="offer-section" data-offer-appointment>
         <legend>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</legend>
@@ -201,14 +209,14 @@
     </div>
   </details>
   {{if .UpdateTermsEnabled}}
-  <details class="offer-terms" data-offer-updates{{if and $draft $draft.Updates.Kind}} open{{end}}>
+  <details class="offer-terms" data-offer-updates {{if $updates}}open{{end}}>
     <summary>{{if eq .Lang "da"}}Opdateringer til software uden hosting{{else}}Updates for software without hosting{{end}}</summary>
     <div class="offer-section">
       <label for="proposal-update-kind">{{if eq .Lang "da"}}Hvilke opdateringer følger med?{{else}}Which updates are included?{{end}}</label>
       <select id="proposal-update-kind" name="update_kind">
         <option value="">{{if eq .Lang "da"}}Vælg ved software uden hosting{{else}}Choose for software without hosting{{end}}</option>
-        <option value="included"{{if and $draft (eq $draft.Updates.Kind "included")}} selected{{end}}>{{if eq .Lang "da"}}Yderligere opdateringer inkluderet{{else}}Additional updates included{{end}}</option>
-        <option value="statutory"{{if and $draft $draft.Updates.StatutoryOnly}} selected{{end}}>{{if eq .Lang "da"}}Kun lovpligtige opdateringer{{else}}Statutory updates only{{end}}</option>
+        <option value="included" {{if $included}}selected{{end}}>{{if eq .Lang "da"}}Yderligere opdateringer inkluderet{{else}}Additional updates included{{end}}</option>
+        <option value="statutory" {{if $statutory}}selected{{end}}>{{if eq .Lang "da"}}Kun lovpligtige opdateringer{{else}}Statutory updates only{{end}}</option>
       </select>
       <label for="proposal-update-scope">{{if eq .Lang "da"}}Yderligere opdateringer{{else}}Additional updates{{end}}</label>
       <textarea id="proposal-update-scope" name="update_scope" rows="3" maxlength="1200" data-character-limit="600">{{with $draft}}{{.Updates.Scope}}{{end}}</textarea>
