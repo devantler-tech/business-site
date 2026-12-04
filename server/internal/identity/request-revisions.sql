@@ -47,39 +47,3 @@ CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
   AFTER INSERT OR UPDATE OR DELETE ON public.portal_request_revisions
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
   EXECUTE FUNCTION public.portal_record_work_queue_revision();
-
--- An owned window uses the latest saved customer brief while preserving its
--- existing scope, evidence and tenant boundaries.
-CREATE OR REPLACE FUNCTION public.portal_current_work(worker text)
-RETURNS TABLE(fence bigint, class text, request_id text, client_id text, authorization_id text,
-  expires_at timestamptz, turn_ends_at timestamptz, repository text, latest_event bigint, title text, brief text,
-  kind text, task text, scope text, deliverables text, instruction text, notes text[])
-LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
-WITH judged AS MATERIALIZED (SELECT clock_timestamp() AS at)
-SELECT l.fence,l.class,l.request_id,l.client_id,l.authorization_id::text,
-  l.expires_at,public.portal_work_turn_end(l.class,l.client_id,t.acquired_at),l.repository,
-  public.portal_work_latest_event(l.request_id,l.client_id,l.authorization_id),
-  coalesce(latest.title,q.title),coalesce(latest.brief,q.brief),
-  d.kind,d.task,coalesce(r.scope,p.scope),p.deliverables,
-  (SELECT e.note FROM public.portal_work_events e WHERE (e.request_id,e.client_id)=(l.request_id,l.client_id)
-    AND e.authorization_id IS NOT DISTINCT FROM l.authorization_id AND e.kind='resumed' ORDER BY e.seq DESC LIMIT 1),
-  ARRAY(SELECT own.note FROM (
-    SELECT e.seq,e.note FROM public.portal_work_events e WHERE (e.request_id,e.client_id)=(l.request_id,l.client_id)
-      AND e.authorization_id IS NOT DISTINCT FROM l.authorization_id AND e.fence IS NOT NULL AND e.note IS NOT NULL
-    ORDER BY e.seq DESC LIMIT 20) own ORDER BY own.seq)
-FROM judged CROSS JOIN public.portal_work_leases l
-JOIN public.portal_work_leases t ON t.fence=l.turn
-JOIN public.portal_requests q ON (q.id,q.client_id)=(l.request_id,l.client_id)
-LEFT JOIN LATERAL (
-  SELECT revision.title,revision.brief FROM public.portal_request_revisions revision
-  WHERE (revision.request_id,revision.client_id)=(q.id,q.client_id)
-  ORDER BY revision.revision DESC LIMIT 1
-) latest ON true
-LEFT JOIN public.portal_work_approvals a ON (a.id,a.request_id,a.client_id)=(l.approval_id,l.request_id,l.client_id)
-LEFT JOIN public.portal_proposals p ON (p.request_id,p.client_id,p.version)=(a.request_id,a.client_id,a.proposal_version)
-LEFT JOIN public.portal_maintenance_authorizations d
-  ON (d.request_id,d.client_id,d.authorization_id)=(l.request_id,l.client_id,l.authorization_id)
-LEFT JOIN public.portal_hosting_period_revisions r
-  ON (r.request_id,r.client_id,r.period_id,r.revision)=(d.request_id,d.client_id,d.period_id,d.revision)
-WHERE l.actor_key=worker AND judged.at<coalesce(l.released_at,l.expires_at)
-$$;
