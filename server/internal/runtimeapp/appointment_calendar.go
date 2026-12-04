@@ -2,11 +2,13 @@ package runtimeapp
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/booking"
 	"github.com/devantler-tech/business-site/server/internal/booking/caldav"
+	"github.com/devantler-tech/business-site/server/internal/booking/google"
 	"github.com/devantler-tech/business-site/server/internal/identity"
 )
 
@@ -22,6 +24,12 @@ type introductionCalendarProjection struct {
 	AccessProofEnd       time.Time                       `json:"accessProofEnd"`
 	Policy               introductionPolicyData          `json:"policy"`
 	PersonalAvailability *personalAvailabilityProjection `json:"personalAvailability"`
+	GoogleAvailability   *googleAvailabilityProjection   `json:"googleAvailability"`
+}
+
+type googleAvailabilityProjection struct {
+	CalendarID     string          `json:"calendarId"`
+	ServiceAccount json.RawMessage `json:"serviceAccount"`
 }
 
 type personalAvailabilityProjection struct {
@@ -72,11 +80,11 @@ func configureIntroductionCalendar(ctx context.Context, foundation *identity.Fou
 	var availability booking.BusyProvider = client
 	switch data.Version {
 	case 1:
-		if data.PersonalAvailability != nil {
+		if data.PersonalAvailability != nil || data.GoogleAvailability != nil {
 			return ErrConfig
 		}
-	case 2:
-		availability, err = data.PersonalAvailability.combineWith(client)
+	case 2, 3:
+		availability, err = data.combinePersonalWith(client)
 		if err != nil {
 			return ErrConfig
 		}
@@ -93,19 +101,37 @@ func validCalendarCredential(username, password string) bool {
 	return username != "" && password != "" && !strings.ContainsAny(username, ":\t\r\n") && !strings.ContainsAny(password, "\r\n")
 }
 
-func (p *personalAvailabilityProjection) combineWith(stalwart booking.BusyProvider) (booking.BusyProvider, error) {
-	if p == nil || len(p.Calendars) != 2 || !validCalendarCredential(p.Username, p.Password) {
+func (d introductionCalendarProjection) combinePersonalWith(stalwart booking.BusyProvider) (booking.BusyProvider, error) {
+	p, googleData := d.PersonalAvailability, d.GoogleAvailability
+	mixed := d.Version == 3
+	if mixed != (googleData != nil) || p == nil || !validCalendarCredential(p.Username, p.Password) {
 		return nil, ErrConfig
 	}
-	first, second := p.Calendars[0], p.Calendars[1]
-	if strings.EqualFold(strings.TrimSuffix(first.Origin, "/"), strings.TrimSuffix(second.Origin, "/")) && first.Collection == second.Collection {
+	expected := 2
+	if mixed {
+		expected = 1
+	}
+	if len(p.Calendars) != expected {
 		return nil, ErrConfig
+	}
+	if !mixed {
+		first, second := p.Calendars[0], p.Calendars[1]
+		if strings.EqualFold(strings.TrimSuffix(first.Origin, "/"), strings.TrimSuffix(second.Origin, "/")) && first.Collection == second.Collection {
+			return nil, ErrConfig
+		}
 	}
 	sources := []booking.BusyProvider{stalwart}
 	for _, calendar := range p.Calendars {
 		source, err := caldav.NewICloudBusy(calendar.Origin, calendar.Collection, func(context.Context) (string, string, error) {
 			return p.Username, p.Password, nil
 		})
+		if err != nil {
+			return nil, ErrConfig
+		}
+		sources = append(sources, source)
+	}
+	if mixed {
+		source, err := google.NewBusy(googleData.CalendarID, googleData.ServiceAccount)
 		if err != nil {
 			return nil, ErrConfig
 		}
