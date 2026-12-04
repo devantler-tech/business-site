@@ -258,13 +258,7 @@ func TestAgentDraftSaveRechecksProposalGateAfterWaiting(t *testing.T) {
  FOR EACH ROW EXECUTE FUNCTION portal_fixture_wait_for_draft()`); err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(func() {
-					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-					defer cancel()
-					if _, err := migrator.Exec(ctx, "DROP TRIGGER portal_fixture_draft_wait ON portal_agent_offer_drafts; DROP FUNCTION portal_fixture_wait_for_draft()"); err != nil {
-						t.Error(err)
-					}
-				})
+				cleanupFixtureDDL(t, migrator, "DROP TRIGGER portal_fixture_draft_wait ON portal_agent_offer_drafts; DROP FUNCTION portal_fixture_wait_for_draft()")
 			}
 			held := beginFixtureTransaction(ctx, t, migrator)
 			if _, err := held.Exec(ctx, "SELECT pg_advisory_xact_lock($1,hashtext($2))", lockClass, lockObject); err != nil {

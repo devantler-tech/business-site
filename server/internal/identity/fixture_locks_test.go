@@ -26,6 +26,17 @@ func beginFixtureTransaction(ctx context.Context, t *testing.T, pool *pgxpool.Po
 	return tx
 }
 
+func cleanupFixtureDDL(t *testing.T, pool *pgxpool.Pool, statement string) {
+	t.Helper()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 func lockFixtureRead(ctx context.Context, t *testing.T, pool *pgxpool.Pool, table string) (pgx.Tx, uint32) {
 	t.Helper()
 	var query string
