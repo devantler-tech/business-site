@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/booking"
-	"github.com/devantler-tech/business-site/server/internal/booking/caldav"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -170,21 +169,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 func (v *customerViews) reconcileFixtureCalendar() {
 	v.t.Helper()
 	if v.b.svc.introCalendar == nil {
-		events := map[string]caldav.OwnedEventObservation{}
-		v.b.svc.introCalendar = &introductionCalendarFixture{available: true, calendarCreationFixture: calendarCreationFixture{
-			create: func(_ context.Context, event caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {
-				observation := caldav.OwnedEventObservation{Exists: true, ETag: `"fixture-calendar"`}
-				events[event.Key] = observation
-				return observation, nil
-			},
-			read: func(_ context.Context, event caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {
-				return events[event.Key], nil
-			},
-			remove: func(_ context.Context, event caldav.OwnedEvent, _ string) error {
-				delete(events, event.Key)
-				return nil
-			},
-		}}
+		v.b.svc.introCalendar = newInMemoryIntroductionCalendar()
 	}
 	if _, err := v.b.svc.syncIntroductionCalendar(v.t.Context(), ""); err != nil {
 		v.t.Fatal("customer calendar did not reach provider confirmation", err)

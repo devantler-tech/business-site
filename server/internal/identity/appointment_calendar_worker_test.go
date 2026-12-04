@@ -19,6 +19,24 @@ type introductionCalendarFixture struct {
 	busy      booking.Interval
 }
 
+func newInMemoryIntroductionCalendar() *introductionCalendarFixture {
+	events := map[string]caldav.OwnedEventObservation{}
+	return &introductionCalendarFixture{available: true, calendarCreationFixture: calendarCreationFixture{
+		create: func(_ context.Context, event caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {
+			observation := caldav.OwnedEventObservation{Exists: true, ETag: `"fixture-calendar"`}
+			events[event.Key] = observation
+			return observation, nil
+		},
+		read: func(_ context.Context, event caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {
+			return events[event.Key], nil
+		},
+		remove: func(_ context.Context, event caldav.OwnedEvent, _ string) error {
+			delete(events, event.Key)
+			return nil
+		},
+	}}
+}
+
 func (p *introductionCalendarFixture) Busy(_ context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
 	if !p.available {
 		return booking.BusySnapshot{}, booking.ErrUnavailable
