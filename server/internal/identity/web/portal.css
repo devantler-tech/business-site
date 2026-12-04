@@ -148,6 +148,7 @@
   display: flex;
   justify-content: space-between;
   gap: 1rem;
+  overflow-wrap: anywhere;
 }
 
 .client-hosting-tasks {
@@ -164,6 +165,13 @@
 .request-list time {
   flex-shrink: 0;
   color: var(--muted);
+}
+
+.request-list-status {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .appointment-times {

@@ -439,7 +439,9 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			}
 			for _, rows := range [][]projectRequest{nil, {request}} {
 				if err := add("/portal/requests", func(w *httptest.ResponseRecorder, r *http.Request) error {
-					return templates.ExecuteTemplate(w, name, b.requestPage(r, "list", request, rows, ""))
+					page := b.requestPage(r, "list", request, rows, "")
+					page.RecordedStages = map[string]requestStage{request.ID: "proposal-ready"}
+					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {
 					return nil, err
 				}

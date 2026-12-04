@@ -38,7 +38,7 @@ type customerRemovalReplayProjection struct {
 // restore resources. It uses the mounted recovery reader and never serves HTTP.
 func ReplayRestoredCustomerRemovals(ctx context.Context, filename string) (string, error) {
 	var input customerRemovalReplayProjection
-	if !readRemovalProjection(filename, &input) || !input.Hold.valid() || !customerRestoreSHA.MatchString(input.JournalSHA256) {
+	if !readPrivateJSONProjection(filename, &input) || !input.Hold.valid() || !customerRestoreSHA.MatchString(input.JournalSHA256) {
 		return "", ErrConfig
 	}
 	paths := map[string]bool{filename: true}

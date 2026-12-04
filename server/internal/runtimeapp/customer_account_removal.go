@@ -1,14 +1,10 @@
 package runtimeapp
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
-	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -65,7 +61,7 @@ func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemo
 		ControlID string `json:"controlId"`
 		Token     string `json:"token"`
 	}
-	if !readRemovalProjection(c.writer, &inputs) || !validRemovalCredential(inputs.Token) {
+	if !readPrivateJSONProjection(c.writer, &inputs) || !validRemovalCredential(inputs.Token) {
 		return nil, ErrConfig
 	}
 	if client == nil {
@@ -98,7 +94,7 @@ func readCustomerRemovalJournal(filename, expectedScope string) (*journal.Journa
 		IndexKey    string `json:"indexKey"`
 		EnvelopeKey string `json:"envelopeKey"`
 	}
-	if !readRemovalProjection(filename, &inputs) || !validRemovalCredential(inputs.Access) || !validRemovalCredential(inputs.Secret) {
+	if !readPrivateJSONProjection(filename, &inputs) || !validRemovalCredential(inputs.Access) || !validRemovalCredential(inputs.Secret) {
 		return nil, ErrConfig
 	}
 	scope := sha256.Sum256([]byte(inputs.Account + "/" + inputs.Bucket + "/" + inputs.Namespace))
@@ -132,19 +128,6 @@ func RegisterCustomerRemovalJournal(ctx context.Context, filename string) error 
 		return ErrConfig
 	}
 	return nil
-}
-
-func readRemovalProjection(filename string, into any) bool {
-	if !filepath.IsAbs(filename) || os.Geteuid() <= 0 || os.Getegid() <= 0 {
-		return false
-	}
-	data, err := projectionBytes(filename)
-	if err != nil {
-		return false
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	return decoder.Decode(into) == nil && decoder.Decode(new(json.RawMessage)) == io.EOF
 }
 
 func validRemovalCredential(value string) bool {
