@@ -94,9 +94,9 @@ type workReview struct {
 	viewer workMember
 }
 
-func (s *Foundation) beginWorkReview(ctx context.Context, p Principal, id string) (*workReview, error) {
+func (s *Foundation) beginWorkReview(ctx context.Context, p Principal, id string, ready func(context.Context) bool) (*workReview, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	tx, client, viewer, err := s.beginWorkRequest(ctx, p, id, s.approvalsReady)
+	tx, client, viewer, err := s.beginWorkRequest(ctx, p, id, ready)
 	if err != nil {
 		cancel()
 		return nil, err
@@ -112,7 +112,7 @@ func (r *workReview) close() {
 // prepareWorkApproval supplies a content-bound comparison, not approval or a
 // mutable review context. It does not write a session, receipt or current pointer.
 func (s *Foundation) prepareWorkApproval(ctx context.Context, p Principal, id string) (workApprovalInput, error) {
-	r, err := s.beginWorkReview(ctx, p, id)
+	r, err := s.beginWorkReview(ctx, p, id, s.approvalsReady)
 	if err != nil {
 		return workApprovalInput{}, err
 	}
@@ -297,7 +297,7 @@ func (s *Foundation) revokeWorkApprovalChecked(ctx context.Context, p Principal,
 // currentWorkApproval never falls back to an older receipt. A historical retry
 // cannot revive a revoked, expired or superseded current selection.
 func (s *Foundation) currentWorkApproval(ctx context.Context, p Principal, id string) (workApprovalReceipt, bool, error) {
-	r, err := s.beginWorkReview(ctx, p, id)
+	r, err := s.beginWorkReview(ctx, p, id, s.approvalsReady)
 	if err != nil {
 		return workApprovalReceipt{}, false, err
 	}

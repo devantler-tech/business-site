@@ -1,0 +1,269 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"math"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
+)
+
+type projectProgressStage string
+
+const (
+	progressInProgress  projectProgressStage = "in-progress"
+	progressAwaitInput  projectProgressStage = "awaiting-input"
+	progressReadyReview projectProgressStage = "ready-for-review"
+)
+
+func (s projectProgressStage) Label(lang string) string {
+	var en, da string
+	switch s {
+	case progressInProgress:
+		en, da = "Work in progress", "Arbejdet er i gang"
+	case progressAwaitInput:
+		en, da = "Waiting for your input", "Vi afventer dit svar"
+	case progressReadyReview:
+		en, da = "Ready for review", "Klar til gennemgang"
+	}
+	if lang == "da" {
+		return da
+	}
+	return en
+}
+
+type projectProgressUpdate struct {
+	Revision int64
+	Stage    projectProgressStage
+	At       time.Time
+}
+
+func (u projectProgressUpdate) Date(lang string) string {
+	if lang == "da" {
+		return u.At.In(copenhagen).Format("02.01.2006")
+	}
+	return u.At.In(copenhagen).Format("2 Jan 2006")
+}
+
+type projectProgressPage struct {
+	Updates []projectProgressUpdate
+	Key     string
+}
+
+func (p projectProgressPage) Revision() int64 {
+	if len(p.Updates) == 0 {
+		return 0
+	}
+	return p.Updates[0].Revision
+}
+
+func (p projectProgressPage) Stages() []projectProgressStage {
+	var current projectProgressStage
+	if len(p.Updates) > 0 {
+		current = p.Updates[0].Stage
+	}
+	stages := make([]projectProgressStage, 0, 3)
+	for _, stage := range []projectProgressStage{progressInProgress, progressAwaitInput, progressReadyReview} {
+		if stage != current {
+			stages = append(stages, stage)
+		}
+	}
+	return stages
+}
+
+func (s *Foundation) projectProgressReady(ctx context.Context) bool {
+	if !s.requestsReady(ctx) {
+		return false
+	}
+	enabled, err := s.flags.BooleanValue(ctx, "portal-project-progress", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled && ctx.Err() == nil
+}
+
+func (s *Foundation) operatorProjectProgressReady(ctx context.Context) bool {
+	return s.projectProgressReady(ctx) && s.triageReady(ctx)
+}
+
+type projectProgressReader interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+func readProjectProgress(ctx context.Context, db projectProgressReader, id, client string) ([]projectProgressUpdate, error) {
+	rows, err := db.Query(ctx, `SELECT revision,stage,recorded_at FROM portal_project_progress
+ WHERE (request_id,client_id)=($1,$2) ORDER BY revision DESC LIMIT 10`, id, client)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	defer rows.Close()
+	var updates []projectProgressUpdate
+	for rows.Next() {
+		var update projectProgressUpdate
+		if err := rows.Scan(&update.Revision, &update.Stage, &update.At); err != nil || update.Stage.Label("en") == "" {
+			return nil, errTriageStorage
+		}
+		updates = append(updates, update)
+	}
+	if rows.Err() != nil {
+		return nil, errTriageStorage
+	}
+	return updates, nil
+}
+
+func (s *Foundation) beginProjectProgress(ctx context.Context, p Principal, id string) (*workReview, error) {
+	review, err := s.beginWorkReview(ctx, p, id, s.projectProgressReady)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireWorkViewer(review.ctx, review.tx, review.viewer); err != nil {
+		review.close()
+		return nil, err
+	}
+	return review, nil
+}
+
+func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, id string, check workResponseCheck) (projectProgressPage, error) {
+	review, err := s.beginProjectProgress(ctx, p, id)
+	if err != nil {
+		return projectProgressPage{}, err
+	}
+	defer review.close()
+	updates, err := readProjectProgress(review.ctx, review.tx, id, review.client)
+	if err != nil {
+		return projectProgressPage{}, err
+	}
+	if err := s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check); err != nil {
+		return projectProgressPage{}, err
+	}
+	return projectProgressPage{Updates: updates}, nil
+}
+
+func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id string, page *triagePageData) error {
+	ctx, cancel, _, check, ok := b.captureProposalResponse(r, "operator")
+	defer cancel()
+	if !ok {
+		return ErrDenied
+	}
+	progress, err := b.foundation.operatorProjectProgress(ctx, p, id, check)
+	if err != nil {
+		return err
+	}
+	if page.Requests[0].Closed == nil && page.Order.Withdrawn == nil && page.Order.Completed == nil {
+		progress.Key = secret()
+	}
+	page.Progress = progress
+	return nil
+}
+
+type projectProgressInput struct {
+	Key      string
+	Expected int64
+	Stage    projectProgressStage
+}
+
+func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id string, input projectProgressInput, check workResponseCheck) error {
+	review, err := s.beginProjectProgress(ctx, p, id)
+	if err != nil {
+		return err
+	}
+	defer review.close()
+	ctx, tx, client := review.ctx, review.tx, review.client
+	var same bool
+	err = tx.QueryRow(ctx, `SELECT revision=$4 AND stage=$5 AND operator_issuer=$6 AND operator_subject=$7
+ FROM portal_project_progress WHERE (request_id,client_id,submission_key)=($1,$2,$3)`,
+		id, client, input.Key, input.Expected+1, input.Stage, p.issuer, p.subject).Scan(&same)
+	switch {
+	case err == nil && !same:
+		return errProposalConflict
+	case err == nil:
+		return s.finishWorkResponse(ctx, p, tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check)
+	case !errors.Is(err, pgx.ErrNoRows):
+		return errTriageStorage
+	}
+	if err := appendProjectProgress(ctx, tx, p, id, client, input); err != nil {
+		return err
+	}
+	return s.finishWorkResponse(ctx, p, tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check)
+}
+
+func appendProjectProgress(ctx context.Context, tx pgx.Tx, p Principal, id, client string, input projectProgressInput) error {
+	tag, err := tx.Exec(ctx, `WITH previous AS (
+ SELECT revision,stage FROM portal_project_progress WHERE (request_id,client_id)=($1,$2) ORDER BY revision DESC LIMIT 1
+)
+INSERT INTO portal_project_progress (request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject)
+SELECT $1,$2,$4::bigint+1,$3,$5,$6,$7
+WHERE COALESCE((SELECT revision FROM previous),0)=$4
+ AND NOT EXISTS (SELECT 1 FROM previous WHERE stage=$5)
+ AND NOT EXISTS (SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
+ AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)
+ AND EXISTS (
+  SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=($1,$2)
+   AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+   AND NOT EXISTS (SELECT 1 FROM portal_order_completions c WHERE c.order_id=o.id)
+ )`, id, client, input.Key, input.Expected, input.Stage, p.issuer, p.subject)
+	if err != nil {
+		return errTriageStorage
+	}
+	if tag.RowsAffected() != 1 {
+		return errProposalConflict
+	}
+	return nil
+}
+
+func (b *browser) submitProjectProgress(w http.ResponseWriter, r *http.Request) {
+	if !b.foundation.projectProgressReady(r.Context()) {
+		http.NotFound(w, r)
+		return
+	}
+	input, valid := parseProjectProgress(r)
+	if !valid {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
+	ctx, cancel, principal, check, ok := b.captureProposalResponse(r, "operator")
+	defer cancel()
+	if !ok {
+		b.triageError(w, r, ErrDenied)
+		return
+	}
+	id := r.PathValue("id")
+	err := b.foundation.publishProjectProgress(ctx, principal, id, input, check)
+	if errors.Is(err, errProposalConflict) {
+		page := b.data(r, "project-progress-conflict", "", "")
+		page.RequestID = id
+		page.Title = "Update not published"
+		if page.Lang == "da" {
+			page.Title = "Status blev ikke delt"
+		}
+		b.renderPortalPage(w, http.StatusConflict, page)
+		return
+	}
+	if err != nil {
+		b.triageError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/portal/operator/requests/"+id+"?lang="+language(r)+"#project-progress", http.StatusSeeOther)
+}
+
+func parseProjectProgress(r *http.Request) (projectProgressInput, bool) {
+	if r.ParseForm() != nil {
+		return projectProgressInput{}, false
+	}
+	for name, values := range r.PostForm {
+		if len(values) != 1 {
+			return projectProgressInput{}, false
+		}
+		switch name {
+		case "csrf_token", "lang", "progress_key", "expected_revision", "stage":
+		default:
+			return projectProgressInput{}, false
+		}
+	}
+	key := r.PostForm.Get("progress_key")
+	stage := projectProgressStage(r.PostForm.Get("stage"))
+	revision, err := strconv.ParseInt(r.PostForm.Get("expected_revision"), 10, 64)
+	return projectProgressInput{Key: key, Expected: revision, Stage: stage},
+		err == nil && revision >= 0 && revision < math.MaxInt64 && opaqueRequestID.MatchString(key) && stage.Label("en") != ""
+}

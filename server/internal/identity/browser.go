@@ -368,6 +368,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-period-revisions", b.submitHostingRevision)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/proposals", b.submitProposal)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/proposal-visibility", b.submitVisibility)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/progress", b.submitProjectProgress)
 	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}/included-tasks", b.showIncludedTasks)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/included-tasks", b.submitIncludedTask)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/included-task-revocations", b.submitIncludedTaskRevocation)
