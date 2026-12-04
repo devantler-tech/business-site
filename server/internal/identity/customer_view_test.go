@@ -345,6 +345,20 @@ func (v *customerViews) begin() {
 	v.open("/requests/" + service + "?lang=en")
 	v.submit("/requests/{id}/proposal-review", service, nil)
 	v.submit("/requests/{id}/proposal-decline", service, nil)
+	v.open("/requests/" + service + "/edit?lang=en")
+	const revisedTitle = "Updated service request"
+	v.submit("/requests/{id}/edit", service, func(form url.Values) {
+		form.Set("product", "service")
+		form.Set("title", revisedTitle)
+		form.Set("brief", "The customer clarified the original request.")
+		form.Del("request_addon")
+	})
+	v.open("/requests/" + service + "?lang=da")
+	for _, page := range v.page {
+		if !strings.Contains(page, revisedTitle) || !strings.Contains(page, "Forespørgsel ændret") {
+			v.t.Fatal("the customer request did not reflect the saved revision")
+		}
+	}
 }
 
 // launchEnds takes every launch place in the portal. They are gone in the view, too.
