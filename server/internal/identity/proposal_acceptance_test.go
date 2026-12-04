@@ -468,14 +468,24 @@ func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 			t.Fatalf("acceptance/retry=%d", status)
 		}
 	}
-	for _, lang := range []string{"en", "da"} {
-		status, body, h := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+lang, nil, "")
-		want := "Acceptance recorded"
-		if lang == "da" {
-			want = "Accept registreret"
+	for _, trial := range []struct{ lang, heading, intake, waitingForAgreement string }{
+		{"en", "Acceptance recorded", "Tell us what you would like to build", "Scope and price must be agreed"},
+		{"da", "Accept registreret", "Fortæl os, hvad du gerne vil bygge", "En aftale om omfang og pris er nødvendig"},
+	} {
+		status, body, h := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+trial.lang, nil, "")
+		_, contents, hasMain := strings.Cut(body, `<main id="main">`)
+		contents, _, _ = strings.Cut(contents, "</main>")
+		receipt := strings.Index(contents, trial.heading+" — Version 1</h2>")
+		original := strings.Index(contents, `<details class="offer-original-request">`)
+		if status != 200 || !hasMain || receipt < 0 || !strings.Contains(contents, "A fictional first iteration") || h.Get("Cache-Control") != "no-store" {
+			t.Fatalf("durable %s receipt unavailable", trial.lang)
 		}
-		if status != 200 || !strings.Contains(body, want) || !strings.Contains(body, "A fictional first iteration") || h.Get("Cache-Control") != "no-store" {
-			t.Fatal("durable localized receipt unavailable")
+		projectHeading := strings.Contains(contents, "<h1>Fictional proposal request</h1>")
+		hasIntakeCopy := strings.Contains(contents, trial.intake)
+		hasWaitingCopy := strings.Contains(contents, trial.waitingForAgreement)
+		if !projectHeading || original <= receipt || hasIntakeCopy || hasWaitingCopy {
+			t.Fatalf("%s receipt layout: project heading %t, receipt at %d, original request at %d, intake copy %t, waiting copy %t",
+				trial.lang, projectHeading, receipt, original, hasIntakeCopy, hasWaitingCopy)
 		}
 	}
 	var count int
