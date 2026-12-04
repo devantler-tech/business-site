@@ -20,10 +20,13 @@ func TestGoContactHTTP(t *testing.T) {
 	b.finish(b.startInvited("client-a", "client-a", "client"))
 	for _, lang := range []string{"en", "da"} {
 		s, body, headers := b.request("GET", "/portal/contact?lang="+lang, nil, "")
-		for _, want := range []string{`<html lang="` + lang + `">`, `name="revision" value="0"`, `method="post" action="/portal/contact"`, `noindex,nofollow`, `<footer>Devantler Tech</footer>`} {
+		for _, want := range []string{`<html lang="` + lang + `">`, `name="revision" value="0"`, `method="post" action="/portal/contact"`, `noindex,nofollow`, `class="portal-footer-brand"`} {
 			if s != 200 || !strings.Contains(body, want) || headers.Get("Cache-Control") != "no-store" {
 				t.Fatalf("actual empty %s response missing %s (status=%d)", lang, want, s)
 			}
+		}
+		if err := checkMaintenanceDocument(body, lang, false, false); err != nil {
+			t.Fatalf("actual contact frame in %s: %v", lang, err)
 		}
 	}
 	token := b.csrf("/portal/contact")

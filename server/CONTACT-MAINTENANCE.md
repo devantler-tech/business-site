@@ -87,9 +87,17 @@ nothing inside `main`.
 Before recording, the rendered frames of every document were compared with the
 previous source's frames. Those two edits were the only differences. The new frame
 references were then recorded from the branding change's own rendered output, and
-the body references were not touched. This branding record and the separate
-navigation record below are the only exceptions to the original references.
-Any later frame change needs its own reviewed record here.
+the body references were not touched. Any later frame change needs its own
+reviewed record here.
+
+### Shared portal footer and project navigation (2026-12-04, #1007)
+
+The private frame includes a linked brand and footer navigation for contact,
+privacy, terms and reviews. The project inbox and request details use the
+operator’s shared navigation and content layout. The recorded frame and triage
+body capture those changes. The other main-body references still check the same
+content. The footer and sidebar tests also check their bilingual labels,
+destinations and selected navigation state.
 
 ### Localized public navigation (2026-11-16, #652)
 
