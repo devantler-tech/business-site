@@ -116,6 +116,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/{identity/portal_mail_test.go,webapp/order_terms.go,webapp/order_terms_test.go}',
     words: ['Telefon'],
+  }, {
+    filename: 'server/internal/identity/{operator_audit_labels.go,operator_api_test.go}',
+    words: ['aktivitet', 'beskrivelse', 'Gendan', 'invitationsformular', 'kundekonti', 'kundekonto', 'Omdøb', 'revisionshændelser', 'supportanmodning', 'tilgængeligt'],
   }]);
 });
 

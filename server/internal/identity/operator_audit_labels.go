@@ -84,6 +84,7 @@ var auditActions = map[string][2]string{
 	"members.deactivate":        {"Suspend workspace access", "Sæt adgang til arbejdsområde på pause"},
 	"members.reactivate":        {"Restore workspace access", "Gendan adgang til arbejdsområde"},
 	"members.remove":            {"Remove workspace access", "Fjern adgang til arbejdsområde"},
+	"openapi.read":              {"Read API description", "Læs API-beskrivelse"},
 	supportBasisAudit:           {"Record support request", "Registrer supportanmodning"},
 	supportViewAction:           {"View customer portal for support", "Se kundeportal for support"},
 	"work.eligibility.list":     {"View work eligibility", "Se godkendt arbejde"},
