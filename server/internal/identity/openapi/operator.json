@@ -315,7 +315,11 @@
             "description": "Up to twenty operator-reviewed versions, newest first",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "maxItems": 20, "items": { "$ref": "#/components/schemas/AgentOfferFeedback" } }
+                "schema": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": { "$ref": "#/components/schemas/AgentOfferFeedback" }
+                }
               }
             }
           },
@@ -514,7 +518,16 @@
       "AgentOfferFeedback": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["key", "revision", "offerVersion", "suggestedOneTimeMinor", "suggestedMonthlyMinor", "reviewedOneTimeMinor", "reviewedMonthlyMinor", "decision"],
+        "required": [
+          "key",
+          "revision",
+          "offerVersion",
+          "suggestedOneTimeMinor",
+          "suggestedMonthlyMinor",
+          "reviewedOneTimeMinor",
+          "reviewedMonthlyMinor",
+          "decision"
+        ],
         "properties": {
           "key": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
           "revision": { "type": "integer", "minimum": 0 },
@@ -528,7 +541,17 @@
       },
       "OfferDraftBrief": {
         "type": "object",
-        "required": ["requestId", "revision", "product", "title", "brief", "hosting", "pace", "addons", "startingOffer"],
+        "required": [
+          "requestId",
+          "revision",
+          "product",
+          "title",
+          "brief",
+          "hosting",
+          "pace",
+          "addons",
+          "startingOffer"
+        ],
         "additionalProperties": false,
         "properties": {
           "requestId": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
@@ -544,7 +567,15 @@
       },
       "OfferDraftStarting": {
         "type": "object",
-        "required": ["scope", "deliverables", "currency", "oneTimeMinor", "monthlyMinor", "oneTimeTerms", "monthlyTerms"],
+        "required": [
+          "scope",
+          "deliverables",
+          "currency",
+          "oneTimeMinor",
+          "monthlyMinor",
+          "oneTimeTerms",
+          "monthlyTerms"
+        ],
         "additionalProperties": false,
         "properties": {
           "scope": { "type": "string" },
