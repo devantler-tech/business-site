@@ -23,6 +23,7 @@ const (
 type workHistoryItem struct {
 	ID, Acceptance, Terminal string
 	Period                   string // the funding charge; empty for a legacy invoice binding
+	Internal                 bool
 	Invoice                  *int
 	Version                  int
 	Decided, Expires         time.Time
@@ -48,7 +49,8 @@ type workReviewData struct {
 // readWorkHistory is a bounded, descending keyset read. A storage/scan failure
 // never becomes an empty history; original database instants and IDs break ties.
 func readWorkHistory(ctx context.Context, tx pgx.Tx, id, client string, cursor triageCursor) ([]workHistoryItem, error) {
-	rows, err := tx.Query(ctx, `SELECT a.id,a.acceptance_id,COALESCE(a.charge_period,''),a.invoice_sequence,a.proposal_version,a.decided_at,a.expires_at,COALESCE(r.reason,''),r.recorded_at
+	rows, err := tx.Query(ctx, `SELECT a.id,a.acceptance_id,COALESCE(a.charge_period,''),a.internal_funding_workspace IS NOT NULL,
+ a.invoice_sequence,a.proposal_version,a.decided_at,a.expires_at,COALESCE(r.reason,''),r.recorded_at
  FROM portal_work_approvals a LEFT JOIN portal_work_revocations r ON r.approval_id=a.id AND r.request_id=a.request_id AND r.client_id=a.client_id
  WHERE a.request_id=$1 AND a.client_id=$2 AND ($3='' OR (a.decided_at,a.id COLLATE "C") < ($4::timestamptz,$3 COLLATE "C"))
  ORDER BY a.decided_at DESC,a.id COLLATE "C" DESC LIMIT 21`, id, client, cursor.ID, cursor.Submitted)
@@ -59,7 +61,7 @@ func readWorkHistory(ctx context.Context, tx pgx.Tx, id, client string, cursor t
 	var history []workHistoryItem
 	for rows.Next() {
 		var item workHistoryItem
-		if err := rows.Scan(&item.ID, &item.Acceptance, &item.Period, &item.Invoice, &item.Version, &item.Decided, &item.Expires, &item.Terminal, &item.Ended); err != nil {
+		if err := rows.Scan(&item.ID, &item.Acceptance, &item.Period, &item.Internal, &item.Invoice, &item.Version, &item.Decided, &item.Expires, &item.Terminal, &item.Ended); err != nil {
 			return nil, errTriageStorage
 		}
 		history = append(history, item)

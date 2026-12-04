@@ -98,10 +98,30 @@ func (s *Foundation) invoiceBillingReady(ctx context.Context) bool {
 	return err == nil && enabled && s.ready(ctx)
 }
 
-// orderReady opens the order functions when either collection path is on.
-// A new order also needs orderIntakeReady.
+// orderReady reports whether any paid order path is available.
 func (s *Foundation) orderReady(ctx context.Context) bool {
 	return s.invoiceBillingReady(ctx) || s.cardBillingReady(ctx)
+}
+
+func (s *Foundation) portalOrdersReady(ctx context.Context) bool {
+	return s.orderReady(ctx) || s.internalOrderingReady(ctx)
+}
+
+func (s *Foundation) internalOrderingReady(ctx context.Context) bool {
+	if !s.acceptanceReady(ctx) {
+		return false
+	}
+	enabled, err := s.flags.BooleanValue(ctx, "portal-internal-ordering", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled && s.ready(ctx) && ctx.Err() == nil
+}
+
+// The workspace must already be bound to the current session or request.
+func internalFundingAllowed(ctx context.Context, db queryRower, client string) (bool, error) {
+	var allowed bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_internal_funding_workspaces WHERE workspace_id=$1)`, client).Scan(&allowed); err != nil {
+		return false, errTriageStorage
+	}
+	return allowed, nil
 }
 
 // orderIntakeReady checks the operational pause without changing the existing
@@ -123,6 +143,8 @@ func (s *Foundation) collectionReady(ctx context.Context, collection string) boo
 		return s.invoiceBillingReady(ctx)
 	case "card":
 		return s.cardBillingReady(ctx)
+	case "internal":
+		return s.internalOrderingReady(ctx)
 	}
 	return false
 }
@@ -142,7 +164,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	appointment := selection != (appointmentOrderSelection{})
 	ready := s.pathReady(collection)
 	if appointment {
-		if !opaqueRequestID.MatchString(selection.Reservation) || selection.Revision < 1 || !s.paidAppointmentsReady(ctx) {
+		if collection == "internal" || !opaqueRequestID.MatchString(selection.Reservation) || selection.Revision < 1 || !s.paidAppointmentsReady(ctx) {
 			return projectOrder{}, ErrDenied
 		}
 		ready = func(ctx context.Context) bool {
@@ -154,6 +176,13 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, err
 	}
 	defer rollbackProposalWrite(ctx, tx)
+	internal, err := internalFundingAllowed(ctx, tx, client)
+	if err != nil {
+		return projectOrder{}, err
+	}
+	if internal != (collection == "internal") {
+		return projectOrder{}, ErrDenied
+	}
 	history, _, err := proposalAcceptanceHistory(ctx, tx, id, client)
 	if err != nil {
 		return projectOrder{}, err
@@ -246,7 +275,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	// the client was shown; if the last place went in between, the client
 	// sees the new price before ordering again.
 	var place *launchPlace
-	if !appointment {
+	if !appointment && !internal {
 		place, err = lockLaunchPlace(ctx, tx, client, current.Proposal.OneTimeMinor, current.Proposal.MonthlyMinor)
 		if err != nil {
 			return projectOrder{}, err
@@ -326,7 +355,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	when := projectOrder{Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
 	var monthlyNotice string
-	if monthly > 0 {
+	if monthly > 0 && !internal {
 		monthlyNotice = monthlyBillingNotice(mc.Lang, collection == "invoice", collection == "card", addons)
 	}
 	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
@@ -399,20 +428,20 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 
 // readClientOrder returns the client's own order, or nil when none is placed.
 func (s *Foundation) readClientOrder(ctx context.Context, p Principal, id string) (*projectOrder, error) {
-	if !s.orderReady(ctx) {
+	if !s.portalOrdersReady(ctx) {
 		return nil, ErrDenied
 	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {
 		return nil, err
 	}
-	return readOrderFor(ctx, tx, id, client, func() error { return s.commitOrder(ctx, p, tx, s.orderReady) })
+	return readOrderFor(ctx, tx, id, client, func() error { return s.commitOrder(ctx, p, tx, s.portalOrdersReady) })
 }
 
 // readOperatorOrder returns a request's order for a current operator, and the
 // client's pace with whether this request is finished.
 func (s *Foundation) readOperatorOrder(ctx context.Context, p Principal, id string) (*projectOrder, *featureState, error) {
-	if !s.orderReady(ctx) || s.proposalOperator(ctx, p) != nil {
+	if !s.portalOrdersReady(ctx) || s.proposalOperator(ctx, p) != nil {
 		return nil, nil, ErrDenied
 	}
 	tx, client, err := s.beginProposalWrite(ctx, p, id)
@@ -425,7 +454,7 @@ func (s *Foundation) readOperatorOrder(ctx context.Context, p Principal, id stri
 		if feature, err = readFeature(ctx, tx, client, id); err != nil {
 			return err
 		}
-		return commitProposalWrite(ctx, p, tx, s.orderReady)
+		return commitProposalWrite(ctx, p, tx, s.portalOrdersReady)
 	})
 	return o, feature, err
 }
@@ -515,7 +544,7 @@ func parseOrderForm(r *http.Request) (acceptance, collection string, earlyStart,
 
 // submitOrder places the client's order and returns to the receipt.
 func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
-	if !b.foundation.orderReady(r.Context()) {
+	if !b.foundation.portalOrdersReady(r.Context()) {
 		http.NotFound(w, r)
 		return
 	}

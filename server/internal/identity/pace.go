@@ -58,23 +58,20 @@ func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string) 
 
 // paceTriagePayment checks the original operator session after the final flag
 // evaluation before allowing the request detail to show payment evidence.
-func (b *browser) paceTriagePayment(r *http.Request, request projectRequest) (string, error) {
+func (b *browser) paceTriageFunding(r *http.Request, request projectRequest) (string, error) {
 	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
 	defer cancel()
 	if !ok {
 		return "", ErrDenied
 	}
 	s, p := b.foundation, snapshot.original.principal
-	payment := ""
+	funding := ""
 	if s.paceWorkEnabled(ctx) {
-		confirmed, err := s.confirmedPacePayment(ctx, p, request)
+		source, err := s.confirmedPaceFunding(ctx, p, request)
 		if err != nil {
 			return "", err
 		}
-		payment = "unconfirmed"
-		if confirmed {
-			payment = "confirmed"
-		}
+		funding = source
 	}
 	if !s.triageReady(ctx) {
 		return "", ErrDenied
@@ -86,29 +83,34 @@ func (b *browser) paceTriagePayment(r *http.Request, request projectRequest) (st
 	if role != "operator" || !b.durableSnapshotAllowed(ctx, snapshot, operator, "operator", s.pool) {
 		return "", ErrDenied
 	}
-	return payment, nil
+	return funding, nil
 }
 
-// confirmedPacePayment reads billing evidence for triage. The work queue
+// confirmedPaceFunding reads the sponsoring order for triage. The work queue
 // will apply its own admission checks to the same scoped funding function.
-func (s *Foundation) confirmedPacePayment(ctx context.Context, p Principal, request projectRequest) (bool, error) {
-	var confirmed bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
- SELECT 1 FROM public.portal_pace_funding(q.id,q.client_id,clock_timestamp()))
- FROM portal_requests q WHERE q.id=$1 AND q.project_order_id=$2
+func (s *Foundation) confirmedPaceFunding(ctx context.Context, p Principal, request projectRequest) (string, error) {
+	var funding string
+	err := s.pool.QueryRow(ctx, `SELECT CASE
+ WHEN sponsor.collection='internal' THEN 'internal'
+ WHEN sponsor.id IS NOT NULL THEN 'confirmed'
+ ELSE 'unconfirmed' END
+ FROM portal_requests q
+ LEFT JOIN LATERAL public.portal_pace_funding(q.id,q.client_id,clock_timestamp()) pace ON true
+ LEFT JOIN portal_orders sponsor ON (sponsor.id,sponsor.client_id)=(pace.payment_order,q.client_id)
+ WHERE q.id=$1 AND q.project_order_id=$2
  AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$3 AND m.subject=$4
  AND m.role='operator' AND NOT m.revoked AND ($5='' OR m.incarnation::text=$5))`,
-		request.ID, request.ProjectOrder, p.issuer, p.subject, p.membershipIncarnation).Scan(&confirmed)
+		request.ID, request.ProjectOrder, p.issuer, p.subject, p.membershipIncarnation).Scan(&funding)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, ErrDenied
+		return "", ErrDenied
 	}
 	if err != nil {
-		return false, errTriageStorage
+		return "", errTriageStorage
 	}
 	if !s.paceWorkEnabled(ctx) {
-		return false, ErrDenied
+		return "", ErrDenied
 	}
-	return confirmed, nil
+	return funding, nil
 }
 
 // monthlyOrderBeforeEnd compares the order's end with a supplied billing month.

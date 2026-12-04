@@ -201,7 +201,7 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 	f := evidence.Funding
 	row := tx.QueryRow(ctx, `WITH decision AS (SELECT clock_timestamp() AS at)
  INSERT INTO portal_work_approvals(id,request_id,client_id,submission_key,expected_generation,acceptance_id,order_id,charge_period,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation,operator_issuer,operator_subject,operator_client,operator_incarnation,evidence,evidence_hash,decided_at,expires_at)
- SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,at,at+interval '168 hours' FROM decision RETURNING `+workApprovalColumns,
+ SELECT $1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,at,at+interval '168 hours' FROM decision RETURNING `+workApprovalColumns,
 		secret(), id, client, input.Key, input.Expected, evidence.Acceptance, evidence.Order.ID, f.Period, evidence.Proposal.Version, evidence.Event, evidence.Hash, f.NetMinor, f.VATMinor, f.GrossMinor, evidence.Acceptor.Issuer, evidence.Acceptor.Subject, evidence.Acceptor.Incarnation, p.issuer, p.subject, evidence.Actor.Client, evidence.Actor.Incarnation, data, hash)
 	saved, err = scanWorkApproval(row)
 	if err != nil {
