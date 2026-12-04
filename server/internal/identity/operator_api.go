@@ -153,6 +153,16 @@ func (b *browser) operatorCall(r *http.Request, action string, run func(context.
 // authorizedOperatorCall is shared by human and machine calls. Every wait is
 // followed by the original authority check, including before a callback can write.
 func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAuthority, status int, run func(context.Context, string) ([]byte, error)) (int, []byte) {
+	switch bound.action {
+	case agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback:
+		if current := bound.current; current != nil {
+			// A paused proposal capability must also stop in-flight reads after
+			// their data query or audit insert, and writes before commit.
+			bound.current = func(ctx context.Context, query privateResponseQuery) bool {
+				return b.foundation.proposalsReady(ctx) && current(ctx, query)
+			}
+		}
+	}
 	ctx, cancel := context.WithDeadline(context.WithValue(ctx, operatorAuthorityKey{}, bound), bound.principal.expires)
 	defer cancel()
 	outcome := "refused"

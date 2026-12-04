@@ -41,7 +41,7 @@ type offerDraftStarting struct {
 // Contacts, account identifiers, saved drafts and payment details stay private.
 func (b *browser) offerDraftBrief(ctx context.Context, r *http.Request) (any, error) {
 	id := r.PathValue("id")
-	if !opaqueRequestID.MatchString(id) || !b.foundation.proposalsReady(ctx) {
+	if !opaqueRequestID.MatchString(id) {
 		return nil, errOperatorInput
 	}
 	draft, _, err := loadOfferDraftBrief(ctx, b.foundation.pool, id)
