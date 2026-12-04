@@ -41,7 +41,7 @@ type workOrder struct {
 	MonthlyFrom                time.Time
 }
 
-// workFunding records either the first settled, unreversed charge or the
+// workFunding records the first settled charge without a reversal, or the
 // protected workspace that funded the order internally.
 type workFunding struct {
 	Period, Reference              string
