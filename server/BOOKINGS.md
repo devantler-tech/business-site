@@ -144,26 +144,37 @@ proper refusal after revocation, and a create and cancellation in the dedicated 
 
 ### Personal calendar availability
 
-Use version `2` when introductions must avoid two private iCloud calendars as
-well as the Stalwart calendar. The same private file includes a
-`personalAvailability` object with the delegated Apple Account's `username`
-and `password`, and exactly two distinct `calendars` entries. Each entry
-contains its CalDAV HTTPS `origin` and exact collection path `collection`.
-Only iCloud CalDAV hosts are accepted. Use a dedicated account with private
-read-only shares for the two approved calendars. Keep both shares private and
-keep the credential and collection paths in the protected projection.
+Use version `3` for one iCloud calendar and one Google calendar alongside
+Stalwart. Use version `2` for two distinct iCloud calendars alongside Stalwart.
+The `personalAvailability` object contains the delegated Apple Account's
+`username` and `password`. Each entry in `calendars` contains its CalDAV HTTPS
+`origin` and exact collection path `collection`. Use a dedicated account with
+private read-only shares for the approved calendars.
 
-The portal requests only free/busy periods on those collections to prevent
+Version `3` also requires `googleAvailability.calendarId` and
+`googleAvailability.serviceAccount` (the JSON key object). Enable the Google
+Calendar API in the owner's Google Cloud project. Use a dedicated service
+account with no project roles or domain-wide delegation, and grant it
+**See only free/busy (hide details)** on the one selected calendar. Use the
+Calendar ID under **Integrate calendar**. Keep the calendar identifiers and
+credentials in private secret storage. The production portal reads them
+through its protected projection. Google requests use the availability
+scope and the fixed Google OAuth and Calendar API hosts.
+[Google Calendar sharing](https://developers.google.com/workspace/calendar/api/concepts/sharing)
+[Google Calendar API scopes](https://developers.google.com/workspace/calendar/api/auth)
+
+The portal requests only free/busy periods from the selected calendars to prevent
 double-booking. It uses them in memory for the current calculation, discards
 them after the check and writes appointment events only to the dedicated
 Stalwart collection. Missing, stale, malformed or incomplete results from
 any source prevent booking. The same sources are checked again before the
 worker's first write to Stalwart. Customers get no calendar source labels or
 event data. [CalDAV free/busy report](https://www.rfc-editor.org/rfc/rfc4791#section-7.10)
+[Google free/busy query](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query)
 
-Before opening production booking with version `2`, verify the real
-delegated access and supported CalDAV free/busy behavior for both selected
-calendars. Check a known recurring busy interval, an all-day busy interval
+Before opening production booking, verify delegated access and supported
+free/busy behavior for both selected personal calendars. Check a known
+recurring busy interval, an all-day busy interval
 and refusal when either share is revoked. Confirm a slot stays closed after
 a new conflict appears and an unaffected check can write and cancel a
 test booking in Stalwart. Keep self-booking disabled until the checks pass.
