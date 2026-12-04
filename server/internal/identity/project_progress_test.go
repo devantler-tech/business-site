@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestOperatorPublishesCustomerProgress(t *testing.T) {
@@ -129,5 +130,71 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	status, body, _ = b.request(http.MethodGet, clientPath+"?lang=da", nil, "")
 	if status != http.StatusOK || strings.Contains(body, "Arbejdet er i gang") {
 		t.Fatal("the release switch did not suppress the published timeline", status)
+	}
+}
+
+func TestOperatorProgressRechecksTriageAfterReadingOrWriting(t *testing.T) {
+	for _, trial := range []struct {
+		name, query string
+	}{
+		{"publish", "INSERT INTO portal_project_progress"},
+		{"retry", "SELECT revision=$4 AND stage=$5"},
+		{"history", "SELECT revision,stage,recorded_at FROM portal_project_progress"},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			b := billingFixture(t)
+			placeInvoiceOrder(t, b)
+			triageSignIn(t, b, "progress-operator", "operator-workspace", "operator")
+			setTriage := func(enabled bool) {
+				setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
+					[]any{true, true, enabled, true, true, true, true, true})
+			}
+			setTriage(true)
+			detail := "/portal/operator/requests/" + proposalRequestID
+			form := url.Values{"csrf_token": {b.csrf(detail)}, "progress_key": {secret()},
+				"expected_revision": {"0"}, "stage": {"in-progress"}, "lang": {"en"}}
+			method, path, input := http.MethodPost, detail+"/progress", form
+			published := 0
+			if trial.name != "publish" {
+				if status, _, _ := b.request(method, path, input, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("progress fixture returned %d", status)
+				}
+				published = 1
+			}
+			if trial.name == "history" {
+				method, path, input = http.MethodGet, detail+"?lang=en", nil
+			}
+			pause := installCompletedRead(t, b, trial.query)
+			release := onceRelease(pause.release)
+			result, _ := startBrowserRequest(t, b, method, path, input, b.site.URL, release)
+			select {
+			case <-pause.blocked:
+			case <-time.After(5 * time.Second):
+				t.Fatal("progress did not reach the database checkpoint")
+			}
+			setTriage(false)
+			release()
+			select {
+			case got := <-result:
+				if got.status != http.StatusForbidden || strings.Contains(got.body, "Work in progress") {
+					t.Fatalf("operator progress survived disabling triage: %d", got.status)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("progress did not finish after disabling triage")
+			}
+			var count int
+			if err := b.pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_project_progress").Scan(&count); err != nil || count != published {
+				t.Fatalf("expected %d published updates, got %d: %v", published, count, err)
+			}
+			if published != 0 {
+				b.signOut()
+				b.as("consent-client")
+				b.finish(b.start())
+				status, body, _ := b.request(http.MethodGet, "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
+				if status != http.StatusOK || !strings.Contains(body, "Work in progress") {
+					t.Fatalf("operator triage closed the customer's timeline: %d", status)
+				}
+			}
+		})
 	}
 }
