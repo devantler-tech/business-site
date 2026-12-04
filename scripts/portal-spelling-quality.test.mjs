@@ -57,10 +57,13 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['caldav', 'ical', 'DisableKeepAlives', 'DTEND', 'DTSTAMP', 'DTSTART', 'EXDATE', 'EXRULE',
       'FBTYPE', 'FREEBUSY', 'PRODID', 'RDATE', 'RRULE', 'VCALENDAR', 'VFREEBUSY'],
   }, {
-    filename: 'server/internal/identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go}',
+    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar.go}',
     words: ['caldav'],
   }, {
-    filename: 'server/internal/identity/{request.go,pace_request_test.go,web/triage.html}',
+    filename: 'server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}',
+    words: ['JMAP'],
+  }, {
+    filename: 'server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
     filename: 'server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}',

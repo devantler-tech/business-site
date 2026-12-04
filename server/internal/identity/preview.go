@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/booking"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justinas/nosurf"
@@ -58,8 +60,37 @@ func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, checkStore func(conte
 	preview.releaseVersion = s.releaseVersion
 	preview.endSession, preview.endSessionClient = s.endSession, s.endSessionClient
 	preview.previewStoreCheck = checkStore
+	if s.introBooking != nil {
+		preview.introBooking = &appointmentHoldPolicy{
+			policy: s.introBooking.policy, provider: previewAppointmentAvailability{},
+			calendarBinding:             hex.EncodeToString(digest("portal client preview calendar")),
+			recordLocalCalendarCreation: recordPreviewCalendarCreation,
+		}
+	}
 	s.clientPreview = preview
 	s.EnableClientPreviewSessions()
+	return nil
+}
+
+// The preview's own reservations occupy its fictional calendar.
+type previewAppointmentAvailability struct{}
+
+func (previewAppointmentAvailability) Busy(ctx context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return booking.BusySnapshot{}, err
+	}
+	return booking.BusySnapshot{Coverage: coverage, ObservedAt: time.Now(), Complete: true}, nil
+}
+
+// The fictional calendar lives in the same store as the reservation, so its
+// observation is committed with the exact reservation and destination.
+func recordPreviewCalendarCreation(ctx context.Context, tx pgx.Tx, reservation string, revision int, binding string) error {
+	result, err := tx.Exec(ctx, `INSERT INTO portal_appointment_calendar_observations(reservation_id,outcome,provider_tag)
+ SELECT reservation_id,'created','"preview"' FROM portal_appointment_calendar_intents
+ WHERE reservation_id=$1 AND revision=$2 AND calendar_binding=$3`, reservation, revision, binding)
+	if err != nil || result.RowsAffected() != 1 {
+		return errTriageStorage
+	}
 	return nil
 }
 
@@ -314,10 +345,12 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 	}
 	var reserved bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS (
- SELECT 1 FROM portal_workspaces WHERE id=$1
+ SELECT 1 FROM portal_workspaces WHERE id=$1 AND NOT ($4 AND EXISTS (
+  SELECT 1 FROM portal_memberships WHERE client_id=$1 AND issuer=$2 AND subject=$3 AND role='client' AND NOT revoked
+ ))
  UNION ALL SELECT 1 FROM portal_invitations WHERE client_id=$1
  UNION ALL SELECT 1 FROM portal_memberships WHERE client_id=$1 AND (issuer<>$2 OR subject<>$3)
- )`, previewWorkspace, operator.issuer, previewSubject).Scan(&reserved)
+ )`, previewWorkspace, operator.issuer, previewSubject, s.previewAuthority != nil).Scan(&reserved)
 	if err != nil {
 		return "", err
 	}
@@ -329,6 +362,12 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 		return "", err
 	}
 	if s.previewAuthority != nil {
+		if s.introBooking != nil {
+			// Appointment holds reference a workspace in this isolated store.
+			if _, err := tx.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, previewWorkspace); err != nil {
+				return "", err
+			}
+		}
 		withDelivery, flagErr := s.deliveryWindowSetting(ctx)
 		if flagErr != nil {
 			return "", ErrDenied
