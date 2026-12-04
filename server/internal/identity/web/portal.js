@@ -88,6 +88,40 @@ if (offerEditor) {
   refreshOffer();
 }
 
+const bookingForm = document.querySelector('.booking-calendar')?.closest('form');
+if (bookingForm) {
+  const compact = window.matchMedia('(width < 52rem)');
+  const days = [...bookingForm.querySelectorAll('.booking-day')].map((card) => ({
+    card, heading: card.querySelector('h2'), slots: [...card.querySelectorAll('input[name="start"]')],
+  }));
+  const selected = days.find((day) => day.card.dataset.selected === 'true');
+  const dayLinks = bookingForm.querySelectorAll('.booking-day-navigation > [aria-current]');
+  const reserve = bookingForm.querySelector('.booking-action');
+  const refreshCalendar = () => {
+    const active = compact.matches
+      ? days.find((day) => day.slots.some((slot) => slot.checked)) ?? selected
+      : selected;
+    for (const [index, day] of days.entries()) {
+      const current = day === active;
+      day.card.hidden = compact.matches && !current;
+      day.card.dataset.selected = String(current);
+      dayLinks[index].setAttribute('aria-current', current ? 'date' : 'false');
+      if (current) {
+        day.heading.id = 'booking-selected-day';
+        day.heading.tabIndex = -1;
+      } else {
+        day.heading.removeAttribute('id');
+        day.heading.removeAttribute('tabindex');
+      }
+      for (const slot of day.slots) slot.disabled = day.card.hidden;
+    }
+    reserve.hidden = compact.matches && active.slots.length === 0;
+  };
+  compact.addEventListener('change', refreshCalendar);
+  window.addEventListener('pageshow', refreshCalendar);
+  refreshCalendar();
+}
+
 const workspaceCreate = document.querySelector('[data-workspace-create]');
 const workspaceDialog = document.querySelector('#create-workspace-dialog');
 if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {

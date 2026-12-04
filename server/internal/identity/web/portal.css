@@ -779,6 +779,10 @@ main:has(.booking-calendar) :where(h1) {
   background: var(--bg);
 }
 
+.booking-action[hidden] {
+  display: none;
+}
+
 .booking-slot-times {
   display: flex;
   flex-wrap: wrap;
