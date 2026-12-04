@@ -83,7 +83,7 @@ func (s *Foundation) syncIntroductionCalendar(ctx context.Context, after string)
 				return failures
 			}
 			next = id
-			failures = errors.Join(failures, reconcileAppointmentCalendar(ctx, s.pool, id, s.introCalendar))
+			failures = errors.Join(failures, reconcileAppointmentCalendar(ctx, s.pool, id, s.introCalendar, &s.introBooking.policy))
 		}
 		if len(ids) < introductionCalendarBatch {
 			next = ""

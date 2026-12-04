@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/booking"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justinas/nosurf"
@@ -58,9 +60,26 @@ func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, checkStore func(conte
 	preview.releaseVersion = s.releaseVersion
 	preview.endSession, preview.endSessionClient = s.endSession, s.endSessionClient
 	preview.previewStoreCheck = checkStore
+	if s.introBooking != nil {
+		preview.introBooking = &appointmentHoldPolicy{
+			policy: s.introBooking.policy, provider: previewAppointmentAvailability{},
+			calendarBinding: hex.EncodeToString(digest("portal client preview calendar")),
+		}
+	}
 	s.clientPreview = preview
 	s.EnableClientPreviewSessions()
 	return nil
+}
+
+// The preview's own reservations occupy its fictional calendar. It never has
+// access to the production provider or its event reconciliation worker.
+type previewAppointmentAvailability struct{}
+
+func (previewAppointmentAvailability) Busy(ctx context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return booking.BusySnapshot{}, err
+	}
+	return booking.BusySnapshot{Coverage: coverage, ObservedAt: time.Now(), Complete: true}, nil
 }
 
 func (s *Foundation) verifyPreviewStore(ctx context.Context) error {

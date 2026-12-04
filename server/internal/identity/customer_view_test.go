@@ -12,9 +12,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/booking"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -71,8 +73,25 @@ func newCustomerViews(t *testing.T) *customerViews {
 	cardBillingFixture(t, b)
 	// Startup gives both views the same public origin before the preview is linked.
 	b.linkPublicSite()
+	begin, policy := appointmentHoldFixture(t)
+	policy.calendarBinding = strings.Repeat("a", 64)
+	var realCalendarReads atomic.Int32
+	available := policy.provider
+	policy.provider = appointmentBusyFunc(func(ctx context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
+		realCalendarReads.Add(1)
+		return available.Busy(ctx, coverage)
+	})
+	b.svc.introBooking = &policy
 	if err := b.svc.LinkClientPreview(demo, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
+	}
+	demoPolicy := b.svc.clientPreview.introBooking
+	if demoPolicy == nil || demoPolicy.calendarBinding == policy.calendarBinding || b.svc.clientPreview.introCalendar != nil {
+		t.Fatal("customer preview needs its own calendar binding and fictional availability")
+	}
+	sample, err := demoPolicy.provider.Busy(t.Context(), booking.Interval{Start: begin, End: begin.Add(introductionDuration)})
+	if err != nil || !sample.Complete || realCalendarReads.Load() != 0 {
+		t.Fatal("customer preview did not use independent availability")
 	}
 	// Serving attaches the confirmation worker after linking the preview.
 	confirmationFixture(t, b)
@@ -133,12 +152,13 @@ func newCustomerViews(t *testing.T) *customerViews {
 		v.requests[fixture.product] = id
 		v.shared[id] = true
 	}
-	begin, policy := appointmentHoldFixture(t)
-	policy.calendarBinding = strings.Repeat("a", 64)
-	b.svc.introBooking, b.svc.clientPreview.introBooking = &policy, &policy
 	for workspace, pool := range map[string]*pgxpool.Pool{"fixture-customer": b.pool, previewWorkspace: demo} {
 		seedAppointmentWorkspaces(t, pool, workspace)
-		addHistoryIntroduction(t, &browserFixture{pool: pool}, policy, workspace, begin, false)
+		bookingPolicy := &policy
+		if pool == demo {
+			bookingPolicy = demoPolicy
+		}
+		addHistoryIntroduction(t, &browserFixture{pool: pool}, *bookingPolicy, workspace, begin, false)
 	}
 	return v
 }

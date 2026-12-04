@@ -16,6 +16,7 @@ type introductionCalendarFixture struct {
 	calendarCreationFixture
 	available bool
 	occupied  bool
+	busy      booking.Interval
 }
 
 func (p *introductionCalendarFixture) Busy(_ context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
@@ -25,8 +26,48 @@ func (p *introductionCalendarFixture) Busy(_ context.Context, coverage booking.I
 	result := booking.BusySnapshot{Coverage: coverage, ObservedAt: time.Now(), Complete: true}
 	if p.occupied {
 		result.Busy = []booking.Interval{coverage}
+	} else if !p.busy.Start.IsZero() && p.busy.Start.Before(coverage.End) && coverage.Start.Before(p.busy.End) {
+		result.Busy = []booking.Interval{p.busy}
 	}
 	return result, nil
+}
+
+func TestIntroductionCalendarRechecksAppointmentBuffers(t *testing.T) {
+	for _, position := range []struct {
+		name       string
+		start, end time.Duration
+	}{
+		{"before", -10 * time.Minute, -5 * time.Minute},
+		{"after", 35 * time.Minute, 40 * time.Minute},
+	} {
+		t.Run(position.name, func(t *testing.T) {
+			b := newBrowserFixture(t)
+			reservation, _ := confirmedCalendarIntroduction(t, b.pool)
+			start, policy := appointmentHoldFixture(t)
+			buffer := 15 * time.Minute
+			policy.policy.BufferBefore, policy.policy.BufferAfter = &buffer, &buffer
+			policy.calendarBinding = fixtureCalendarDestination
+			b.svc.introBooking = &policy
+			b.svc.introCalendar = &introductionCalendarFixture{
+				available: true,
+				busy:      booking.Interval{Start: start.Add(position.start), End: start.Add(position.end)},
+				calendarCreationFixture: calendarCreationFixture{
+					create: func(context.Context, caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {
+						return caldav.OwnedEventObservation{Exists: true, ETag: `"fictional-version"`}, nil
+					},
+				},
+			}
+			setFixturePortalFlags(t, b, []string{"portal-identity", "portal-appointment-history"}, []any{true, true})
+			if _, err := b.svc.syncIntroductionCalendar(t.Context(), ""); err != nil {
+				t.Fatal("calendar reconciliation failed", err)
+			}
+			var conflict, attempted bool
+			if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM portal_appointment_calendar_observations WHERE reservation_id=$1 AND outcome='conflict'),
+ EXISTS (SELECT 1 FROM portal_appointment_calendar_attempts WHERE reservation_id=$1)`, reservation).Scan(&conflict, &attempted); err != nil || !conflict || attempted {
+				t.Fatalf("buffered conflict = %t, provider attempt = %t, error %v", conflict, attempted, err)
+			}
+		})
+	}
 }
 
 func TestIntroductionCalendarReportsNewConflictBeforeWriting(t *testing.T) {
@@ -38,7 +79,7 @@ func TestIntroductionCalendarReportsNewConflictBeforeWriting(t *testing.T) {
 			return caldav.OwnedEventObservation{}, booking.ErrUnavailable
 		},
 	}}
-	if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, provider); err != nil {
+	if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, provider, nil); err != nil {
 		t.Fatal("the new conflict was not recorded", err)
 	}
 	var conflict, attempted bool

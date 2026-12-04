@@ -27,7 +27,7 @@ type appointmentCalendarProvider interface {
 // after provider I/O. A cancelled introduction can use a saved creation
 // observation to remove its event. Unresolved creation keeps its attempt.
 func reconcileAppointmentCalendar(ctx context.Context, pool *pgxpool.Pool, reservation string,
-	provider appointmentCalendarProvider,
+	provider appointmentCalendarProvider, policy *booking.Policy,
 ) error {
 	if provider == nil {
 		return booking.ErrUnavailable
@@ -52,7 +52,7 @@ func reconcileAppointmentCalendar(ctx context.Context, pool *pgxpool.Pool, reser
 		}
 		event = candidate.event
 		if calendar, ok := provider.(booking.BusyProvider); ok {
-			busyBeforeCreation, err = checkPendingCalendarAvailability(ctx, tx, reservation, event.Slot, calendar)
+			busyBeforeCreation, err = checkPendingCalendarAvailability(ctx, tx, reservation, event.Slot, calendar, policy)
 			if err != nil {
 				return err
 			}
@@ -125,24 +125,32 @@ SELECT EXISTS(SELECT 1 FROM attempt) FROM timely`, reservation, event.Slot.Start
 
 // Recheck before spending the one ambiguous-write-safe attempt. Once an
 // attempt exists, observation alone is allowed and could find our own event.
-func checkPendingCalendarAvailability(ctx context.Context, tx pgx.Tx, reservation string, slot booking.Interval, calendar booking.BusyProvider) (bool, error) {
+func checkPendingCalendarAvailability(ctx context.Context, tx pgx.Tx, reservation string, slot booking.Interval, calendar booking.BusyProvider, policy *booking.Policy) (bool, error) {
 	var attempted bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_appointment_calendar_attempts WHERE reservation_id=$1)`, reservation).Scan(&attempted); err != nil || attempted {
 		return false, err
 	}
+	coverage := slot
+	if policy != nil {
+		var err error
+		coverage, _, err = booking.RequiredCoverage(*policy, time.Now(), slot)
+		if err != nil {
+			return false, err
+		}
+	}
 	check, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	result, err := calendar.Busy(check, slot)
+	result, err := calendar.Busy(check, coverage)
 	age := time.Since(result.ObservedAt)
 	if err != nil || !result.Complete || age < 0 || age > booking.MaxSnapshotAge || len(result.Busy) > booking.MaxIntervals ||
-		result.Coverage.Start.IsZero() || result.Coverage.Start.After(slot.Start) || result.Coverage.End.Before(slot.End) || ctx.Err() != nil {
+		result.Coverage.Start.IsZero() || result.Coverage.Start.After(coverage.Start) || result.Coverage.End.Before(coverage.End) || ctx.Err() != nil {
 		return false, booking.ErrUnavailable
 	}
 	for _, period := range result.Busy {
 		if period.Start.IsZero() || !period.Start.Before(period.End) {
 			return false, booking.ErrUnavailable
 		}
-		if period.Start.Before(slot.End) && slot.Start.Before(period.End) {
+		if period.Start.Before(coverage.End) && coverage.Start.Before(period.End) {
 			return true, nil
 		}
 	}
