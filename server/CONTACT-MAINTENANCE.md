@@ -151,10 +151,13 @@ Ordinary request validation retains all 38 states. The 12 new/invalid forms
 (three original categories in both languages) use the independently authored
 complete main-document expectation in `other_requests_reference_test.go`. It
 spells out the four options, selected value, case-by-case assessment, native
-form controls, text limits, privacy guidance and return links. The other 26
-unchanged bodies retain their original immutable references. No production
-renderer or reverse projection produces these expectations. Missing, truncated
-or malformed ordinary tables fail closed. Task mode always retains all
+form controls, text limits, privacy guidance and return links. The two
+ordinary current-acceptance references show the project title and accepted
+version above the original request. A before-and-after render confirmed those
+two bodies were the only differences across all 38 documents, with identical
+frames. The other 24 bodies retain their original references. Validation uses
+the recorded expectations. Missing, truncated or malformed ordinary tables
+fail closed. Task mode always retains all
 original body references and the current frame references, and rejects the
 newer ordinary forms.
 Mutation controls reject absent/incorrect options, selection, assessment text

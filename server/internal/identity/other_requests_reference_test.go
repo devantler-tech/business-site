@@ -128,7 +128,7 @@ func requestFeatureReference(lang string) string {
 var maintenanceOrdinaryRequestDigests = ordinaryRequestReferences()
 
 func ordinaryRequestReferences() []string {
-	// Explicit preservation of the 26 unchanged states is not a fallback: the
+	// Explicit preservation of the 24 unchanged states is not a fallback: the
 	// complete ordinary table is required by every inventory consumer.
 	original := maintenanceReferenceDigests["requests.html"]
 	if len(original) != 38 {
@@ -146,6 +146,10 @@ func ordinaryRequestReferences() []string {
 			}
 		}
 	}
+	// The ordinary accepted receipt leads with the agreement. Task mode keeps
+	// its historical layout through maintenanceReferenceDigests.
+	result[17] = "437e1a9f6d9b843a5c91b60366b08daec59eb22c5b2d6e345915f5ead5ba0735"
+	result[36] = "4aad02b0e93838229736cb7a1c0e4b1022c122126cce6c02201eda0141878d55"
 	return result
 }
 
