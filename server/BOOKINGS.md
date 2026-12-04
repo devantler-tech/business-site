@@ -172,6 +172,13 @@ worker's first write to Stalwart. Customers get no calendar source labels or
 event data. [CalDAV free/busy report](https://www.rfc-editor.org/rfc/rfc4791#section-7.10)
 [Google free/busy query](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query)
 
+For an initial Google access check, run the signed production runtime with
+`--verify-google-calendar-projection /path/to/google-calendar.json`. Provide
+only that option. The confined JSON contains `calendarId` and
+`serviceAccount`, the contents of the mixed booking projection's
+`googleAvailability` object. The command checks a fifteen-minute window and
+prints only a success receipt. Booking can stay closed during this check.
+
 Before opening production booking, verify delegated access and supported
 free/busy behavior for both selected personal calendars. Check a known
 recurring busy interval, an all-day busy interval

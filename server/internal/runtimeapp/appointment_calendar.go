@@ -8,7 +8,6 @@ import (
 
 	"github.com/devantler-tech/business-site/server/internal/booking"
 	"github.com/devantler-tech/business-site/server/internal/booking/caldav"
-	"github.com/devantler-tech/business-site/server/internal/booking/google"
 	"github.com/devantler-tech/business-site/server/internal/identity"
 )
 
@@ -131,7 +130,7 @@ func (d introductionCalendarProjection) combinePersonalWith(stalwart booking.Bus
 		sources = append(sources, source)
 	}
 	if mixed {
-		source, err := google.NewBusy(googleData.CalendarID, googleData.ServiceAccount)
+		source, err := googleCalendarSource(*googleData)
 		if err != nil {
 			return nil, ErrConfig
 		}
