@@ -5,9 +5,10 @@
 <p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive an offer.{{end}}{{else if .CanDecline}}{{if eq .Lang `da`}}Gennemgå tilbuddet, og vælg, om du vil acceptere det.{{else}}Review the offer and decide if it works for you.{{end}}{{else}}{{.Intro}}{{end}}</p></div>
 <section aria-label="{{.Title}}">
 {{if eq .FormError `invalid`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
-{{if eq .View `new`}}
-<form class="contact-form request-form" method="post" action="{{root}}/requests">
+{{if or (eq .View `new`) (eq .View `edit`)}}
+<form class="contact-form request-form" method="post" action="{{root}}/requests{{if eq .View `edit`}}/{{.Request.ID}}/edit{{end}}">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="submission_key" value="{{.Request.Key}}"><input type="hidden" name="lang" value="{{.Lang}}">
+{{- if eq .View `edit`}}<input type="hidden" name="request_revision" value="{{.Request.Revision}}">{{end}}
 <div class="request-composer">
 <div class="request-composer-brief">
 <h2>{{if eq .Lang `da`}}Dit projekt{{else}}Your project{{end}}</h2>
@@ -30,11 +31,16 @@
 <label for="request-brief">{{if eq .Lang `da`}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label><textarea id="request-brief" name="brief" rows="7" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy">{{.Request.Brief}}</textarea><p id="brief-limit" class="field-limit">{{if eq .Lang `da`}}Beskriv mål og behov kort (højst 1.200 tegn).{{else}}Describe the goal and needs briefly (up to 1,200 characters).{{end}}</p>
 <p id="request-privacy">{{if eq .Lang `da`}}Medtag ikke adgangskoder, betalingsoplysninger eller følsomme personoplysninger.{{else}}Do not include passwords, payment details or sensitive personal information.{{end}}</p>
 </div>
-{{template "request-options" .}}
+{{if or (eq .View `new`) (not .Request.ProjectOrder)}}{{template "request-options" .}}{{end}}
 </div>
 <div class="request-composer-submit">
+{{if eq .View `edit` -}}
+<button type="submit">{{if eq .Lang `da`}}Gem ændringer{{else}}Save changes{{end}}</button>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgslen{{else}}Back to request{{end}}</a>
+{{- else -}}
 <button type="submit">{{if eq .Lang `da`}}Send forespørgsel{{else}}Send request{{end}}</button>
 <p>{{if eq .Lang `da`}}Det er gratis at sende en forespørgsel.{{else}}Sending a request is free.{{end}}</p>
+{{- end}}
 </div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
@@ -96,9 +102,15 @@
 <p role="status">{{if eq .Lang `da`}}Betaling er midlertidigt utilgængelig. Prøv igen senere.{{else}}Payment is temporarily unavailable. Try again later.{{end}}</p>
 {{end}}{{end}}</div>{{end}}{{end}}</section>{{end}}
 {{- template "client-hosting" .}}
+{{- if and (eq .View `receipt`) .Request.Editable}}
+<p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
+{{end -}}
 {{- if .Cancellable}}
 <p><a class="danger-link" href="{{root}}/requests/{{.Request.ID}}/cancellation?lang={{.Lang}}">{{if eq .Lang `da`}}Annuller forespørgslen{{else}}Cancel this request{{end}}</a></p>
 {{end}}
+{{else if eq .View `edit-conflict`}}
+<p role="alert" class="form-error">{{if eq .Lang `da`}}Ændringerne blev ikke gemt. Åbn forespørgslen for at se dens aktuelle status.{{else}}Changes were not saved. Open your request to see its current status.{{end}}</p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
 {{else if eq .View `cancel`}}{{template "request-cancellation" .}}
 {{else if eq .View `cancel-refused`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen kan ikke annulleres her, fordi den er bestilt eller allerede afsluttet. Åbn den for at se, hvad du kan gøre.{{else}}This request can't be cancelled here, because it has been ordered or is already closed. Open it to see what you can do.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
