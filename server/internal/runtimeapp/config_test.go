@@ -25,11 +25,7 @@ func TestCalendarProjectionRequiresProductionPortal(t *testing.T) {
 	if _, err := ReadConfig(get); !errors.Is(err, ErrConfig) {
 		t.Fatal("calendar input was accepted without a portal")
 	}
-	values["PORTAL_DATABASE_URL"] = "postgres://runtime:private@db.example.invalid/app?sslmode=verify-full"
-	values["PORTAL_OIDC_ISSUER"] = "https://broker.example.invalid"
-	values["PORTAL_OIDC_CLIENT_ID"] = "portal"
-	values["PORTAL_CALLBACK_URL"] = "https://app.example.invalid/callback"
-	values["PORTAL_CLIENT_SECRET_PROJECTION_FILE"] = "/private/identity"
+	values = withPortal(values)
 	if _, err := ReadConfig(get); !errors.Is(err, ErrConfig) {
 		t.Fatal("calendar input was accepted for a staging lease")
 	}
