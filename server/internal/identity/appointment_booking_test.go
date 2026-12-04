@@ -47,4 +47,16 @@ func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	if status, _, _ = b.request("POST", path, url.Values{"start": {"arbitrary"}}, b.site.URL); status != http.StatusForbidden {
 		t.Fatalf("booking without CSRF token: %d", status)
 	}
+	triageSignIn(t, b, "competing-client", "competing-workspace", "client")
+	seedAppointmentWorkspaces(t, b.pool, "competing-workspace")
+	status, body, _ = b.request("GET", path+"?lang=en&date="+start.Format(time.DateOnly), nil, "")
+	occupied := start.UTC().Format(time.RFC3339)
+	if status != http.StatusOK || strings.Contains(body, occupied) {
+		t.Fatalf("already reserved time was offered to a second client: %d", status)
+	}
+	competing := workNativeForm(t, body, "appointments/new")
+	competing.Set("start", occupied)
+	if status, _, _ = b.request("POST", path, competing, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("direct submission of an occupied time: %d", status)
+	}
 }
