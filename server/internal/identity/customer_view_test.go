@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/booking"
+	"github.com/devantler-tech/business-site/server/internal/booking/caldav"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -160,7 +161,34 @@ func newCustomerViews(t *testing.T) *customerViews {
 		}
 		addHistoryIntroduction(t, &browserFixture{pool: pool}, *bookingPolicy, workspace, begin, false)
 	}
+	v.reconcileFixtureCalendar()
 	return v
+}
+
+// Compare the two views after each booking reaches the same provider state.
+// The customer fixture uses the real worker with a local stand-in for CalDAV.
+func (v *customerViews) reconcileFixtureCalendar() {
+	v.t.Helper()
+	if v.b.svc.introCalendar == nil {
+		events := map[string]caldav.OwnedEventObservation{}
+		v.b.svc.introCalendar = &introductionCalendarFixture{available: true, calendarCreationFixture: calendarCreationFixture{
+			create: func(_ context.Context, event caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {
+				observation := caldav.OwnedEventObservation{Exists: true, ETag: `"fixture-calendar"`}
+				events[event.Key] = observation
+				return observation, nil
+			},
+			read: func(_ context.Context, event caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {
+				return events[event.Key], nil
+			},
+			remove: func(_ context.Context, event caldav.OwnedEvent, _ string) error {
+				delete(events, event.Key)
+				return nil
+			},
+		}}
+	}
+	if _, err := v.b.svc.syncIntroductionCalendar(v.t.Context(), ""); err != nil {
+		v.t.Fatal("customer calendar did not reach provider confirmation", err)
+	}
 }
 
 // codeFlags are the switches the code asks about.
@@ -329,6 +357,9 @@ func (v *customerViews) submit(pattern, id string, change func(url.Values)) {
 	}
 	delete(v.todo, pattern)
 	if status == http.StatusSeeOther {
+		if path == "/appointments/new" {
+			v.reconcileFixtureCalendar()
+		}
 		if status := v.each(http.MethodGet, v.target, nil); status != http.StatusOK {
 			v.t.Fatalf("%s leads to %s: %d", path, v.target[0], status)
 		}

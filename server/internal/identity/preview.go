@@ -63,7 +63,8 @@ func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, checkStore func(conte
 	if s.introBooking != nil {
 		preview.introBooking = &appointmentHoldPolicy{
 			policy: s.introBooking.policy, provider: previewAppointmentAvailability{},
-			calendarBinding: hex.EncodeToString(digest("portal client preview calendar")),
+			calendarBinding:             hex.EncodeToString(digest("portal client preview calendar")),
+			recordLocalCalendarCreation: recordPreviewCalendarCreation,
 		}
 	}
 	s.clientPreview = preview
@@ -79,6 +80,18 @@ func (previewAppointmentAvailability) Busy(ctx context.Context, coverage booking
 		return booking.BusySnapshot{}, err
 	}
 	return booking.BusySnapshot{Coverage: coverage, ObservedAt: time.Now(), Complete: true}, nil
+}
+
+// The fictional calendar lives in the same store as the reservation, so its
+// observation is committed with the exact reservation and destination.
+func recordPreviewCalendarCreation(ctx context.Context, tx pgx.Tx, reservation string, revision int, binding string) error {
+	result, err := tx.Exec(ctx, `INSERT INTO portal_appointment_calendar_observations(reservation_id,outcome,provider_tag)
+ SELECT reservation_id,'created','"preview"' FROM portal_appointment_calendar_intents
+ WHERE reservation_id=$1 AND revision=$2 AND calendar_binding=$3`, reservation, revision, binding)
+	if err != nil || result.RowsAffected() != 1 {
+		return errTriageStorage
+	}
+	return nil
 }
 
 func (s *Foundation) verifyPreviewStore(ctx context.Context) error {
