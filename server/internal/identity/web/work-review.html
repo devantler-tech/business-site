@@ -1,8 +1,11 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main">{{if .TriageEnabled}}<div class="operator-workflow-navigation">{{template "operator-navigation" .}}</div>{{end}}<div class="intro"><h1>{{.Title}}</h1>
-<p>{{.Intro}}</p></div>
+<main id="main" class="operator-page">
+  {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
+  <div class="operator-content">
+    <div class="operator-heading"><div><h1>{{.Title}}</h1>
+    {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div></div>
 <p>{{if eq .Lang `da`}}En beslutning starter ikke en opgave, indkræver ikke betaling og opretter ikke et abonnement. Nye funktioner kræver en særskilt aftale; inkluderet vedligeholdelse ændres ikke.{{else}}Recording a decision does not start a job, collect payment or create a subscription. New features need a separate agreement; included maintenance is unchanged.{{end}}</p>
 <section aria-labelledby="work-current"><h2 id="work-current">{{if eq .Lang `da`}}Valgt beslutning{{else}}Selected decision{{end}}</h2>
 
@@ -32,4 +35,4 @@
 {{range .Work.History}}<article class="work-history-item"><h3><code>{{.ID}}</code></h3>
 <p>{{if eq .Terminal `revoked`}}{{if eq $.Lang `da`}}Tilbagekaldt{{else}}Revoked{{end}}{{else if eq .Terminal `superseded`}}{{if eq $.Lang `da`}}Erstattet{{else}}Superseded{{end}}{{else}}{{if eq $.Lang `da`}}Registreret beslutning — ikke en ny gyldighedsvurdering{{else}}Recorded decision — not a fresh validity assessment{{end}}{{end}}</p><p>Version {{.Version}} — {{if .Invoice}}{{if eq $.Lang `da`}}faktura{{else}}invoice{{end}} {{.Invoice}}{{else}}{{if eq $.Lang `da`}}finansiering{{else}}funding{{end}} {{.Period}}{{end}}</p><p><time datetime="{{.Decided.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Decided.UTC.Format `2006-01-02 15:04:05`}} UTC</time> — <time datetime="{{.Expires.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Expires.UTC.Format `2006-01-02 15:04:05`}} UTC</time></p>{{if .Ended}}<p>{{if eq $.Lang `da`}}Afsluttet (UTC){{else}}Ended (UTC){{end}}: <time datetime="{{.Ended.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Ended.UTC.Format `2006-01-02 15:04:05`}} UTC</time></p>{{end}}</article>{{else}}<p>{{if eq .Lang `da`}}Ingen registrerede beslutninger.{{else}}No recorded decisions.{{end}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{if eq .Lang `da`}}Ældre beslutninger{{else}}Older decisions{{end}}</a>{{end}}
-</section><a class="back" href="{{.Base}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgslen{{else}}Back to request{{end}}</a><br><a class="back" href="{{.Path}}?lang={{.Lang}}">{{if eq .Lang `da`}}Aktuel beslutning{{else}}Current decision{{end}}</a></main>{{template "portal-footer" .}}
+</section><a class="back" href="{{.Base}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgslen{{else}}Back to request{{end}}</a><br><a class="back" href="{{.Path}}?lang={{.Lang}}">{{if eq .Lang `da`}}Aktuel beslutning{{else}}Current decision{{end}}</a></div></main>{{template "portal-footer" .}}
