@@ -19,7 +19,7 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		{"/", "/operator", "page", "Operator workspace", "Workspaces"},
 		{"/operator/customers", "/operator/customers", "page", "Arbejdsområder", "Aktive arbejdsområder"},
 		{"/operator/invitations/new", "/operator/customers", "location", "Invite a customer", `aria-describedby="invite-workspace-help"`},
-		{"/operator/audit", "/operator/audit", "page", "Revisionslog", "customers.view"},
+		{"/operator/audit", "/operator/audit", "page", "Revisionslog", "Se arbejdsområder"},
 	} {
 		lang := "en"
 		if page.path == "/operator/customers" || page.path == "/operator/audit" {

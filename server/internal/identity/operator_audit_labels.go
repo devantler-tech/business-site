@@ -1,0 +1,133 @@
+package identity
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+)
+
+var auditWorkspaceActions = []string{
+	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
+	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
+}
+
+func auditHasCustomerTarget(action string) bool {
+	switch action {
+	case "members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "customers.accounts.delete", "customers.accounts.view":
+		return true
+	}
+	return false
+}
+
+func (e auditSearchEvent) display(lang string, viewer Principal, broker string, profiles map[string]customeridentity.Profile) auditDisplayEvent {
+	actor := auditLabel(lang, "Other actor", "Anden aktør")
+	switch e.Kind {
+	case "operator":
+		actor = auditLabel(lang, "Operator", "Operatør")
+		if e.Issuer == viewer.issuer && e.Subject == viewer.subject {
+			actor = auditLabel(lang, "You", "Dig")
+		} else if e.Issuer == broker {
+			actor = auditProfileName(profiles, e.Subject, actor)
+		}
+	case "agent":
+		actor = "Agent"
+	}
+	return auditDisplayEvent{At: e.At, Actor: actor, Action: auditActionLabel(lang, e.Action),
+		Target: e.displayTarget(lang, broker, profiles), Outcome: e.Outcome}
+}
+
+func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string]customeridentity.Profile) string {
+	if e.Target == "" {
+		return ""
+	}
+	switch {
+	case slices.Contains(auditWorkspaceActions, e.Action):
+		if e.WorkspaceName != "" {
+			return e.WorkspaceName
+		}
+		return auditLabel(lang, "Workspace unavailable", "Arbejdsområde ikke tilgængeligt")
+	case auditHasCustomerTarget(e.Action):
+		unavailable := auditLabel(lang, "Customer unavailable", "Kunde ikke tilgængelig")
+		if e.Issuer == broker && e.Outcome == "allowed" {
+			return auditProfileName(profiles, e.Target, unavailable)
+		}
+		return unavailable
+	case e.Action == supportViewAction || e.Action == supportBasisAudit:
+		if reference, _, ok := strings.Cut(e.Target, "/"); ok && supportCase.MatchString(reference) {
+			return reference
+		}
+	}
+	return ""
+}
+
+func auditProfileName(profiles map[string]customeridentity.Profile, subject, fallback string) string {
+	profile := profiles[customeridentity.DexUser(subject, customeridentity.ZitadelConnectorID)]
+	if profile.Name == "" || strings.EqualFold(profile.Name, profile.Email) {
+		return fallback
+	}
+	return profile.Name
+}
+
+var auditActions = map[string][2]string{
+	"audit.list":                {"Read audit events", "Læs revisionshændelser"},
+	"audit.view":                {"View audit log", "Se revisionslog"},
+	"calendar.conflicts.view":   {"Review calendar conflicts", "Se kalenderkonflikter"},
+	"customers.view":            {"View workspaces", "Se arbejdsområder"},
+	"customers.accounts.view":   {"View customer accounts", "Se kundekonti"},
+	"customers.accounts.delete": {"Delete customer account", "Slet kundekonto"},
+	"invitations.cleanup":       {"Clear expired invitations", "Ryd udløbne invitationer"},
+	"invitations.create":        {"Invite customer", "Inviter kunde"},
+	"invitations.list":          {"List invitations", "Vis invitationer"},
+	"invitations.revoke":        {"Revoke invitation", "Træk invitation tilbage"},
+	"invitations.view":          {"View invitation form", "Se invitationsformular"},
+	"members.deactivate":        {"Suspend workspace access", "Sæt adgang til arbejdsområde på pause"},
+	"members.reactivate":        {"Restore workspace access", "Gendan adgang til arbejdsområde"},
+	"members.remove":            {"Remove workspace access", "Fjern adgang til arbejdsområde"},
+	"openapi.read":              {"Read API description", "Læs API-beskrivelse"},
+	supportBasisAudit:           {"Record support request", "Registrer supportanmodning"},
+	supportViewAction:           {"View customer portal for support", "Se kundeportal for support"},
+	"work.eligibility.list":     {"View work eligibility", "Se godkendt arbejde"},
+	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
+	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
+	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},
+	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},
+	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},
+	"workspaces.rename":         {"Rename workspace", "Omdøb arbejdsområde"},
+}
+
+func auditActionLabel(lang, action string) string {
+	base, attempt := strings.CutSuffix(action, auditAttemptSuffix)
+	if labels, ok := auditActions[base]; ok {
+		label := auditLabel(lang, labels[0], labels[1])
+		if attempt {
+			return label + auditLabel(lang, " (attempt)", " (forsøg)")
+		}
+		return label
+	}
+	return auditLabel(lang, "Recorded activity", "Registreret aktivitet")
+}
+
+func matchedAuditActions(query string) []string {
+	if query == "" {
+		return nil
+	}
+	query = strings.ToLower(query)
+	var matches []string
+	for action := range auditActions {
+		for _, candidate := range []string{action, action + auditAttemptSuffix} {
+			if strings.Contains(strings.ToLower(auditActionLabel("en", candidate)), query) ||
+				strings.Contains(strings.ToLower(auditActionLabel("da", candidate)), query) {
+				matches = append(matches, candidate)
+			}
+		}
+	}
+	return matches
+}
+
+func auditLabel(lang, english, danish string) string {
+	if lang == "da" {
+		return danish
+	}
+	return english
+}

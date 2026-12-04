@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"html"
 	"net/http"
@@ -9,6 +10,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func revisionForm(t *testing.T, b *browserFixture, path string) url.Values {
@@ -36,6 +40,7 @@ func TestCustomerRevisesBriefWithoutReplacingOriginalReceipt(t *testing.T) {
 	receipt, _, _ := strings.Cut(reply.Get("Location"), "?")
 	path := receipt + "/edit"
 	first := revisionForm(t, b, path)
+	first.Set("brief", strings.Repeat("🌿", 1200))
 	stale := revisionForm(t, b, path)
 	for range 2 {
 		if status, _, _ = b.request("POST", path, first, b.site.URL); status != http.StatusSeeOther {
@@ -50,7 +55,8 @@ func TestCustomerRevisesBriefWithoutReplacingOriginalReceipt(t *testing.T) {
 		t.Fatal("editing changed how the original submission key retries", status)
 	}
 	status, body, _ := b.request("GET", receipt+"?lang=da", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, first.Get("title")) || !strings.Contains(body, "Rediger forespørgsel") {
+	if status != http.StatusOK || !strings.Contains(body, first.Get("title")) || !strings.Contains(body, first.Get("brief")) ||
+		!strings.Contains(body, "Rediger forespørgsel") {
 		t.Fatal("the customer could not read and edit the latest brief", status)
 	}
 	b.signOut()
@@ -155,5 +161,66 @@ func TestProposalWithdrawalReopensTheCustomerRequestEditor(t *testing.T) {
 	path := "/portal/requests/" + proposalRequestID + "/edit"
 	if status, _, _ := b.request("POST", path, revisionForm(t, b, path), b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("withdrawal did not allow a revised brief", status)
+	}
+}
+
+func TestRequestRevisionKeepsMembershipLockedUntilCommit(t *testing.T) {
+	b := sharingFixture(t)
+	client := enroll(t, b.svc, b.f, "revision-membership-customer", "private-client-key", "client")
+	owner := migrationDB(t)
+	draft := projectRequest{ID: proposalRequestID, Key: secret(), Product: "website", Title: "A revised website", Brief: "A new homepage."}
+	var checked bool
+	err := b.svc.persistRequestRevision(t.Context(), client, draft, func(ctx context.Context, _ pgx.Tx, workspace string) error {
+		checked = true
+		var saved string
+		err := owner.QueryRow(ctx, `SELECT subject FROM portal_memberships
+ WHERE issuer=$1 AND subject=$2 AND client_id=$3 FOR UPDATE NOWAIT`, client.issuer, client.subject, workspace).Scan(&saved)
+		var busy *pgconn.PgError
+		if !errors.As(err, &busy) || busy.Code != "55P03" {
+			t.Errorf("membership was available for another writer before commit: %v", err)
+		}
+		return nil
+	})
+	if err != nil || !checked {
+		t.Fatalf("the revision did not reach a successful commit: %v", err)
+	}
+}
+
+func TestWorkLeaseReceivesLatestSavedRequestBrief(t *testing.T) {
+	q := newQueueFixture(t)
+	ctx := t.Context()
+	q.release(t, q.claims(t, proposalRequestID, ""), "paused")
+	const workspace = "revision-workspace"
+	fixtureExec(t, q.owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+ VALUES($1,$2,$1,'website','Original title','Original brief',$3)`, otherFixtureRequest, workspace, otherSent)
+	client := enroll(t, q.svc, q.f, "revision-work-customer", workspace, "client")
+	draft := projectRequest{ID: otherFixtureRequest, Key: secret(), Product: "website", Title: "Revised title", Brief: "Earlier change."}
+	if err := q.svc.persistRequestRevision(ctx, client, draft, nil); err != nil {
+		t.Fatal(err)
+	}
+	draft.Key, draft.Revision, draft.Brief = secret(), 1, "The latest brief goes to the assigned worker."
+	if err := q.svc.persistRequestRevision(ctx, client, draft, nil); err != nil {
+		t.Fatal(err)
+	}
+	proposal := projectProposal{Key: secret(), RequestRevision: draft.Revision + 1, Scope: "Agreed scope", Deliverables: "Agreed deliverables", Currency: "DKK",
+		OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance"}
+	if err := q.svc.persistProposal(ctx, q.operator, draft.ID, proposal); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.svc.persistVisibility(ctx, q.operator, draft.ID, visibilityDecision{ExpectedProposal: 1, Proposal: 1, Action: "share", Key: secret()}); err != nil {
+		t.Fatal(err)
+	}
+	review, err := q.svc.prepareProposalReview(ctx, client, draft.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.svc.acceptProposal(ctx, client, draft.ID, review.Key); err != nil {
+		t.Fatal(err)
+	}
+	fundFixtureRequest(t, draft.ID)
+	q.admit(t, draft.ID)
+	lease := q.claims(t, draft.ID, "")
+	if lease.Title != draft.Title || lease.Brief != draft.Brief || lease.Scope != proposal.Scope {
+		t.Fatalf("the worker received a stale or unrelated brief: %+v", lease)
 	}
 }
