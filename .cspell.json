@@ -1159,7 +1159,7 @@
       ]
     },
     {
-      "filename": "server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go}",
+      "filename": "server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go,runtimeapp/stalwart_calendar_check{,_test}.go}",
       "words": ["caldav"]
     },
     {

@@ -142,6 +142,13 @@ Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMi
 Restart the portal to rotate the projection. Before activation, verify a known busy interval,
 proper refusal after revocation, and a create and cancellation in the dedicated calendar.
 
+Run the signed runtime with only `--verify-stalwart-calendar-projection /path/to/stalwart.json`
+for the initial connection check. The confined JSON contains the Stalwart connection fields
+from the booking projection, from `origin` through `accessProofEnd`. The check reads the
+known busy interval, creates one private test event for that past interval in the dedicated
+calendar, then removes the matching event and confirms its absence. Keep the connection and
+marker fixed until cleanup is confirmed. The command reports a generic result.
+
 ### Personal calendar availability
 
 Use version `3` for one iCloud calendar and one Google calendar alongside
