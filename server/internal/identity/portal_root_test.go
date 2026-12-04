@@ -42,6 +42,54 @@ func TestPortalFootersLinkTheDeployedRelease(t *testing.T) {
 				if !ok || !strings.Contains(footer, link) || strings.Count(output, link) != 1 {
 					t.Fatal("expected one link to the deployed release in the portal footer")
 				}
+				public := fixtureSite + "/"
+				if lang == "da" {
+					public += "da/"
+				}
+				for _, path := range []string{"", "#contact", "privacy/", "terms/"} {
+					if !strings.Contains(footer, `href="`+public+path+`"`) {
+						t.Errorf("footer did not link to the public %q destination", path)
+					}
+				}
+				if !strings.Contains(footer, `href="/trustpilot/"`) {
+					t.Error("footer did not link to Trustpilot")
+				}
+			})
+		}
+	}
+}
+
+func TestOperatorRequestWorkflowsUseTheSameSidebar(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		base := pageData{Lang: lang, Title: "Project requests", TriageEnabled: true, CSRF: "fictional-csrf"}
+		inbox := base
+		inbox.Kind = "triage"
+		review := base
+		review.Kind = "work-review"
+		maintenance := base
+		maintenance.Kind = "included-tasks"
+		for _, trial := range []struct {
+			template string
+			page     any
+		}{
+			{"triage.html", triagePageData{pageData: inbox}},
+			{"work-review.html", workPageData{pageData: review}},
+			{"included-tasks.html", includedTasksPageData{pageData: maintenance}},
+		} {
+			t.Run(lang+"/"+trial.template, func(t *testing.T) {
+				var output strings.Builder
+				if err := pages("", fixtureSite, webapp.ReleaseVersion{}).ExecuteTemplate(&output, trial.template, trial.page); err != nil {
+					t.Fatal(err)
+				}
+				markup := output.String()
+				if !strings.Contains(markup, `<main id="main" class="operator-page">`) ||
+					!strings.Contains(markup, `class="operator-content"`) ||
+					strings.Count(markup, `class="operator-navigation"`) != 1 {
+					t.Error("operator request workflow did not use the shared sidebar layout")
+				}
+				if !strings.Contains(markup, `href="/operator/requests?lang=`+lang+`" aria-current="location"`) {
+					t.Error("the sidebar did not keep project requests selected")
+				}
 			})
 		}
 	}
@@ -56,8 +104,12 @@ func TestRootPortalPagesMatchTheirSharedHostPages(t *testing.T) {
 	stripPrefix := strings.NewReplacer(
 		`href="/"`, `href="`+fixtureSite+`/"`,
 		`href="/da/"`, `href="`+fixtureSite+`/da/"`,
+		`href="/#contact"`, `href="`+fixtureSite+`/#contact"`,
+		`href="/da/#contact"`, `href="`+fixtureSite+`/da/#contact"`,
 		`href="/privacy/"`, `href="`+fixtureSite+`/privacy/"`,
 		`href="/da/privacy/"`, `href="`+fixtureSite+`/da/privacy/"`,
+		`href="/terms/"`, `href="`+fixtureSite+`/terms/"`,
+		`href="/da/terms/"`, `href="`+fixtureSite+`/da/terms/"`,
 		`="/portal/`, `="/`, `="/portal?`, `="/?`, `="/portal"`, `="/"`,
 	)
 	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html"} {
