@@ -285,6 +285,7 @@ func checkPreviewPaceRequest(t *testing.T, b *browserFixture, demo *pgxpool.Pool
 	}
 	form := workNativeForm(t, page, "requests")
 	form.Set("project_order", order)
+	form.Del("request_addon") // The existing-project choice disables these checkboxes in the browser.
 	form.Set("product", "app")
 	form.Set("title", "Add appointment reminders")
 	form.Set("brief", "Let a fictional customer choose a reminder before an appointment.")
