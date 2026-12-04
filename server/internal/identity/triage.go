@@ -226,6 +226,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	page.TriageEnabled = true
 	page.CSRF = nosurf.Token(r)
+	if page.Order != nil && b.foundation.projectProgressReady(r.Context()) {
+		if err := b.loadOperatorProjectProgress(r, p, id, &page); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if hostingEnabled {
 		b.showHostingReview(w, r, id, page)
 		return
@@ -280,6 +286,7 @@ func triageURL(cursor, lang string) string {
 
 type triagePageData struct {
 	pageData
+	Progress             projectProgressPage
 	PacePayment          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool

@@ -44,7 +44,11 @@
 </div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
-{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption)}}{{if and .Review .CanDecline}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{else}}<h2>{{.ReceiptStage}}</h2>{{end}}
+{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption)}}{{if and .Review .CanDecline}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{else}}<h2>{{.ReceiptStage}}</h2>{{end}}{{if .Progress.Updates}}
+<section id="project-progress" aria-labelledby="project-progress-title">
+  <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
+  {{template "project-progress-entries" .}}
+</section>{{end}}
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
 {{end -}}
 {{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
@@ -252,3 +256,11 @@
   {{end}}
 </section>
 {{end}}{{end -}}
+
+{{define "project-progress-entries" -}}
+<ol class="request-list">
+  {{range .Progress.Updates}}
+  <li><strong>{{.Stage.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time></li>
+  {{end}}
+</ol>
+{{- end -}}
