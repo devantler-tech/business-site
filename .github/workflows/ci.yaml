@@ -115,8 +115,6 @@ jobs:
         run: npm ci
       - name: Verify the Svelte frontend and independent business settings
         run: bash scripts/check-svelte-frontend.sh
-      - name: Verify the retained frontend decision samples
-        run: bash scripts/check-frontend-research.sh
       - name: Verify native content and publication refusals
         run: |
           node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs

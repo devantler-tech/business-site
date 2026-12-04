@@ -24,7 +24,7 @@ workload, not a claim of universal speed superiority. It provides native typed r
 server/client separation, static rendering, server rendering and progressively enhanced forms
 in one framework. Two existing portfolio websites already use this family. Astro remains a
 strong static-content baseline; its lack of default hydration is not a reason to replace it.
-The [retained samples and bounded results](../../research/frontend-4019/README.md) distinguish
+The [historical samples and bounded results](https://github.com/devantler-tech/business-site/blob/f3232131ef39e70c89823c8e8c226d2061334000/research/frontend-4019/README.md) distinguish
 measured behavior, documented capability, author errors and missing evidence.
 
 ## Security, ownership and deployment
