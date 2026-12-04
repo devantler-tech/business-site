@@ -44,7 +44,7 @@ var agentActions = map[string]bool{
 	"audit.list": false, "openapi.read": false,
 	"invitations.create": true, "invitations.revoke": true, "workspaces.create": true,
 	"members.deactivate": true, "members.reactivate": true,
-	agentOfferDraftRead: true,
+	agentOfferDraftRead: true, agentOfferDraftSave: true,
 }
 
 type agentSubject struct {
@@ -127,7 +127,7 @@ func (s *Foundation) agentAllowed(ctx context.Context, p Principal, action, requ
 		return false
 	}
 	grants, listed := s.agents.subjects[p.subject]
-	if action == agentOfferDraftRead {
+	if action == agentOfferDraftRead || action == agentOfferDraftSave {
 		return listed && grants[action] && s.agents.offerRequests[p.subject][request]
 	}
 	if scoped := s.agents.offerRequests[p.subject]; scoped != nil {
@@ -244,9 +244,13 @@ func parseAgents(issuer, browserAudience, audience, raw string) (*agentPolicy, e
 			}
 			grants[action] = true
 		}
-		if grants[agentOfferDraftRead] || entry.OfferRequests != nil {
+		if grants[agentOfferDraftRead] || grants[agentOfferDraftSave] || entry.OfferRequests != nil {
 			requests := scopedOfferRequests(entry.OfferRequests)
-			if requests == nil || !grants[agentOfferDraftRead] || len(grants) != 1 {
+			grantCount := 1
+			if grants[agentOfferDraftSave] {
+				grantCount++
+			}
+			if requests == nil || !grants[agentOfferDraftRead] || len(grants) != grantCount {
 				return nil, ErrDenied
 			}
 			policy.offerRequests[entry.Subject] = requests

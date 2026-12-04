@@ -46,7 +46,8 @@ var operatorRoutes = append([]operatorRoute{
 	{"POST", "/invitations", "invitations.create", (*browser).createCustomerInvitation},
 	{"GET", "/workspaces", "workspaces.list", operatorRead((*browser).workspaces)},
 	{"GET", "/work-eligibility", "work.eligibility.list", (*browser).workEligibility},
-	{"GET", "/offer-drafts/{id}", agentOfferDraftRead, (*browser).offerDraftBrief},
+	{"GET", agentOfferDraftPath, agentOfferDraftRead, (*browser).offerDraftBrief},
+	{"POST", agentOfferDraftPath, agentOfferDraftSave, (*browser).saveAgentOfferDraft},
 	{"GET", "/audit", "audit.list", operatorRead((*browser).auditLog)},
 	{"GET", "/openapi.json", "openapi.read", func(*browser, context.Context, *http.Request) (any, error) {
 		return json.RawMessage(operatorOpenAPI), nil
@@ -138,7 +139,7 @@ func (b *browser) operatorCall(r *http.Request, action string, run func(context.
 	}
 	bound := &operatorAuthority{principal: p, kind: "other", action: action, client: client, mutating: r.Method != "GET" && r.Method != "HEAD"}
 	status := http.StatusForbidden
-	if err == nil && role == "operator" {
+	if err == nil && role == "operator" && action != agentOfferDraftSave {
 		bound.kind, status = "operator", http.StatusOK
 		bound.current = func(ctx context.Context, query privateResponseQuery) bool {
 			return b.durableSnapshotAllowed(ctx, snapshot, client, "operator", query)
@@ -207,7 +208,7 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		})
 		// A native form uses the same action and audit record as JSON callers.
 		// The fixed return path cannot be supplied by the caller.
-		if r.Method == "POST" && strings.Contains(r.Header.Get("Accept"), "text/html") {
+		if r.Method == "POST" && route.action != agentOfferDraftSave && strings.Contains(r.Header.Get("Accept"), "text/html") {
 			switch status {
 			case http.StatusOK:
 				http.Redirect(w, r, b.operatorFormReturn(r, route.action, result), http.StatusSeeOther)

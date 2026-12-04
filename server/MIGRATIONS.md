@@ -556,3 +556,7 @@ operator's actual prices. Existing offers and manually priced drafts have
 empty baseline fields. The runtime keeps its existing SELECT and INSERT access
 to the append-only proposal ledger. Migrate the live and practice stores before
 serving the price review form.
+
+v72 stores private agent drafts against the current request revision. The runtime can select
+and insert drafts. The database removes them when an authorized workspace purge removes
+the request. Migrate the live and practice stores before serving this API.

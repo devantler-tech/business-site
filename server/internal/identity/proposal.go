@@ -308,6 +308,8 @@ func (p triagePageData) DraftProposal() *projectProposal {
 		revision = p.Requests[0].Revision
 	}
 	switch {
+	case p.UseAgentDraft:
+		return p.AgentDraft
 	case p.Reissue != nil && p.Reissue.RequestRevision == revision:
 		return p.Reissue
 	case len(p.Proposals) > 0 && p.Proposals[0].RequestRevision == revision:

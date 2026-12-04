@@ -2,6 +2,7 @@ package identity
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -69,6 +70,8 @@ func TestPrivateAgentOfferPolicyCannotCombineAccess(t *testing.T) {
 		valid  bool
 	}{
 		{"exact request", []string{agentOfferDraftRead}, []string{proposalRequestID}, true},
+		{"private save", []string{agentOfferDraftRead, agentOfferDraftSave}, []string{proposalRequestID}, true},
+		{"save without read", []string{agentOfferDraftSave}, []string{proposalRequestID}, false},
 		{"missing assignments", []string{agentOfferDraftRead}, nil, false},
 		{"same request twice", []string{agentOfferDraftRead}, []string{proposalRequestID, proposalRequestID}, false},
 		{"wildcard", []string{agentOfferDraftRead}, []string{"*"}, false},
@@ -85,5 +88,80 @@ func TestPrivateAgentOfferPolicyCannotCombineAccess(t *testing.T) {
 				t.Fatalf("policy admission = %t, want %t", allowed, policy.valid)
 			}
 		})
+	}
+}
+
+func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
+	b := proposalFixture(t)
+	subject := customeridentity.DexSubject(fixtureAgentAudience, "")
+	raw, err := json.Marshal([]agentSubject{{Issuer: b.f.issuer, Subject: subject,
+		Grants: []string{"offers.draft.read", "offers.draft.save"}, OfferRequests: []string{proposalRequestID}}})
+	if err != nil || b.svc.LinkAgents(t.Context(), fixtureAgentAudience, string(raw)) != nil {
+		t.Fatal("an assigned agent could not be granted draft saving")
+	}
+	key := secret()
+	input := map[string]any{"key": key, "revision": 0, "scope": "Booking integration", "deliverables": "A date picker and appointment overview",
+		"oneTimeMinor": 1520000, "monthlyMinor": 85000, "oneTimeTerms": "One scoped implementation", "monthlyTerms": "Hosting and maintenance"}
+	save := func(id string, body map[string]any) int {
+		t.Helper()
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+operatorAPIRoot+"/offer-drafts/"+id, strings.NewReader(string(encoded)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Authorization", "Bearer "+fixtureAgentToken(t, b, subject))
+		response, err := b.site.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(io.Discard, response.Body); err != nil {
+			t.Error(err)
+		}
+		if err := response.Body.Close(); err != nil {
+			t.Error(err)
+		}
+		return response.StatusCode
+	}
+	if status := save("BBBBBBBBBBBBBBBBBBBBBBBBBB", input); status != http.StatusForbidden {
+		t.Fatalf("unassigned request accepted an agent draft: %d", status)
+	}
+	for range 2 {
+		if status := save(proposalRequestID, input); status != http.StatusOK {
+			t.Fatalf("saving or retrying the agent draft returned %d", status)
+		}
+	}
+	detail := "/portal/operator/requests/" + proposalRequestID
+	status, body, _ := b.request("GET", detail+"?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "Review latest agent draft") || strings.Contains(body, "Booking integration") {
+		t.Fatal("the current offer editor must offer an explicit preview of the agent draft")
+	}
+	status, body, _ = b.request("GET", detail+"?lang=en&draft=agent", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "Starting from an agent draft") ||
+		!strings.Contains(body, "Booking integration") || !strings.Contains(body, `value="15200"`) {
+		t.Fatal("the operator could not load the agent suggestion into the editable offer form")
+	}
+	input["scope"] = "Changed scope using the same key"
+	if status := save(proposalRequestID, input); status != http.StatusBadRequest {
+		t.Fatalf("a retry with changed content returned %d", status)
+	}
+	input["key"], input["revision"] = secret(), 1
+	if status := save(proposalRequestID, input); status != http.StatusBadRequest {
+		t.Fatalf("saving against the wrong request revision returned %d", status)
+	}
+	var drafts, proposals, published, audited int
+	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_agent_offer_drafts),
+ (SELECT count(*) FROM portal_proposals),(SELECT count(*) FROM portal_proposal_visibility),
+ (SELECT count(*) FROM portal_operator_audit WHERE action='offers.draft.save' AND actor_kind='agent' AND outcome='allowed')`).
+		Scan(&drafts, &proposals, &published, &audited); err != nil || drafts != 1 || proposals != 0 || published != 0 || audited != 2 {
+		t.Fatalf("drafts=%d, proposals=%d, published=%d, audited=%d, error %v", drafts, proposals, published, audited, err)
+	}
+	// Reset removes the request via its real foreign key and must take drafts with it.
+	pool := fixtureDB(t)
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_agent_offer_drafts`).Scan(&drafts); err != nil || drafts != 0 {
+		t.Fatalf("request removal retained %d private drafts, error %v", drafts, err)
 	}
 }

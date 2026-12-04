@@ -8,7 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const agentOfferDraftRead = "offers.draft.read"
+const (
+	agentOfferDraftRead = "offers.draft.read"
+	agentOfferDraftSave = "offers.draft.save"
+	agentOfferDraftPath = "/offer-drafts/{id}"
+)
 
 type offerDraftBrief struct {
 	RequestID string              `json:"requestId"`
@@ -39,18 +43,9 @@ func (b *browser) offerDraftBrief(ctx context.Context, r *http.Request) (any, er
 	if !opaqueRequestID.MatchString(id) || !b.foundation.proposalsReady(ctx) {
 		return nil, errOperatorInput
 	}
-	draft := offerDraftBrief{RequestID: id}
-	err := b.foundation.pool.QueryRow(ctx, `SELECT `+requestCurrentHeading+`,`+requestCurrentBrief+`,COALESCE(r.revision,0),
- COALESCE(r.request_hosting,q.request_hosting),COALESCE(r.request_pace,q.request_pace),COALESCE(r.request_addons,q.request_addons)
- FROM portal_requests q `+requestLatestRevision+` WHERE q.id=$1 AND q.project_order_id IS NULL
-	 AND NOT EXISTS (SELECT 1 FROM portal_request_closures a WHERE (a.request_id,a.client_id)=(q.id,q.client_id))
- AND NOT EXISTS (SELECT 1 FROM portal_proposal_acceptances a WHERE (a.request_id,a.client_id)=(q.id,q.client_id))`, id).
-		Scan(&draft.Product, &draft.Title, &draft.Brief, &draft.Revision, &draft.Hosting, &draft.Pace, &draft.Addons)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errOperatorInput
-	}
+	draft, _, err := loadOfferDraftBrief(ctx, b.foundation.pool, id)
 	if err != nil {
-		return nil, errTriageStorage
+		return nil, err
 	}
 	request := projectRequest{ID: id, Revision: draft.Revision, Product: draft.Product, Title: draft.Title,
 		Preferences: requestPreferences{Hosting: draft.Hosting}}
@@ -63,4 +58,22 @@ func (b *browser) offerDraftBrief(ctx context.Context, r *http.Request) (any, er
 	}
 	setOperatorTarget(ctx, id)
 	return draft, nil
+}
+
+func loadOfferDraftBrief(ctx context.Context, query privateResponseQuery, id string) (offerDraftBrief, string, error) {
+	draft := offerDraftBrief{RequestID: id}
+	var client string
+	err := query.QueryRow(ctx, `SELECT q.client_id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,COALESCE(r.revision,0),
+ COALESCE(r.request_hosting,q.request_hosting),COALESCE(r.request_pace,q.request_pace),COALESCE(r.request_addons,q.request_addons)
+ FROM portal_requests q `+requestLatestRevision+` WHERE q.id=$1 AND q.project_order_id IS NULL
+	 AND NOT EXISTS (SELECT 1 FROM portal_request_closures a WHERE (a.request_id,a.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS (SELECT 1 FROM portal_proposal_acceptances a WHERE (a.request_id,a.client_id)=(q.id,q.client_id))`, id).
+		Scan(&client, &draft.Product, &draft.Title, &draft.Brief, &draft.Revision, &draft.Hosting, &draft.Pace, &draft.Addons)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return offerDraftBrief{}, "", errOperatorInput
+	}
+	if err != nil {
+		return offerDraftBrief{}, "", errTriageStorage
+	}
+	return draft, client, nil
 }

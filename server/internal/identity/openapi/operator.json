@@ -276,6 +276,29 @@
           "403": { "$ref": "#/components/responses/OperatorsOnly" },
           "503": { "$ref": "#/components/responses/Unavailable" }
         }
+      },
+      "post": {
+        "operationId": "offers.draft.save",
+        "summary": "Save a private draft for operator review",
+        "description": "Requires a machine's assigned request and both draft grants. The revision must still be current. At most ten drafts can be saved per revision. Repeating the same payload and key returns the original receipt.",
+        "security": [{ "agentBearer": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Z2-7]{26}$" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentOfferDraftInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Private draft receipt",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentOfferDraftReceipt" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/OperatorsOnly" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
       }
     },
     "/operator/api/audit": {
@@ -437,6 +460,32 @@
       }
     },
     "schemas": {
+      "AgentOfferDraftInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "revision", "scope", "deliverables", "oneTimeMinor", "monthlyMinor", "oneTimeTerms"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
+          "revision": { "type": "integer", "minimum": 0 },
+          "scope": { "type": "string", "minLength": 1, "maxLength": 1200 },
+          "deliverables": { "type": "string", "minLength": 1, "maxLength": 1200 },
+          "oneTimeMinor": { "type": "integer", "minimum": 0, "maximum": 1000000000, "multipleOf": 100 },
+          "monthlyMinor": { "type": "integer", "minimum": 0, "maximum": 1000000000, "multipleOf": 100 },
+          "oneTimeTerms": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "monthlyTerms": { "type": "string", "maxLength": 600 }
+        },
+        "if": { "properties": { "monthlyMinor": { "minimum": 100 } } },
+        "then": { "required": ["monthlyTerms"], "properties": { "monthlyTerms": { "minLength": 1 } } }
+      },
+      "AgentOfferDraftReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "revision"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
+          "revision": { "type": "integer", "minimum": 0 }
+        }
+      },
       "OfferDraftBrief": {
         "type": "object",
         "required": ["requestId", "revision", "product", "title", "brief", "hosting", "pace", "addons", "startingOffer"],
