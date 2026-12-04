@@ -36,7 +36,8 @@ func TestIntroductionPickerOnlyShowsTimesThatCanBeHeld(t *testing.T) {
 	}
 }
 
-func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
+func introductionBrowserFixture(t *testing.T) (*browserFixture, time.Time, appointmentHoldPolicy) {
+	t.Helper()
 	b := newBrowserFixture(t)
 	start, policy := appointmentHoldFixture(t)
 	policy.calendarBinding = strings.Repeat("a", 64)
@@ -45,13 +46,26 @@ func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	b.as("booking-client")
 	b.finish(b.startInvited("booking-client", "booking-workspace", "client"))
 	seedAppointmentWorkspaces(t, b.pool, "booking-workspace")
-	const path = "/portal/appointments/new"
-	status, body, _ := b.request("GET", path+"?lang=en&date="+start.Format(time.DateOnly), nil, "")
+	return b, start, policy
+}
+
+const introductionPickerPath = "/portal/appointments/new"
+
+func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url.Values {
+	t.Helper()
+	status, body, _ := b.request("GET", introductionPickerPath+"?lang=en&date="+start.Format(time.DateOnly), nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Book an introduction") {
 		t.Fatalf("available-time picker: %d", status)
 	}
 	form := workNativeForm(t, body, "appointments/new")
 	form.Set("start", start.UTC().Format(time.RFC3339))
+	return form
+}
+
+func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
+	b, start, _ := introductionBrowserFixture(t)
+	form := firstIntroductionForm(t, b, start)
+	const path = introductionPickerPath
 	for range 2 {
 		status, _, _ := b.request("POST", path, form, b.site.URL)
 		if status != http.StatusSeeOther {
@@ -64,7 +78,7 @@ func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	if err != nil || introductions != 1 || intents != 1 {
 		t.Fatalf("expected one introduction and one calendar intent, got %d and %d: %v", introductions, intents, err)
 	}
-	status, body, _ = b.request("GET", "/portal/appointments?lang=en", nil, "")
+	status, body, _ := b.request("GET", "/portal/appointments?lang=en", nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Calendar confirmation pending") ||
 		strings.Contains(body, `href="/portal/appointments/new?`) {
 		t.Errorf("a reserved introduction should show its status without offering a second booking: %d", status)

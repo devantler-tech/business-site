@@ -32,7 +32,7 @@ func (p *introductionCalendarFixture) Busy(_ context.Context, coverage booking.I
 	return result, nil
 }
 
-func TestIntroductionCalendarRechecksAppointmentBuffers(t *testing.T) {
+func TestPrivateIntroductionCalendarRechecksAppointmentBuffers(t *testing.T) {
 	for _, position := range []struct {
 		name       string
 		start, end time.Duration
@@ -90,22 +90,9 @@ func TestIntroductionCalendarReportsNewConflictBeforeWriting(t *testing.T) {
 }
 
 func TestIntroductionCalendarWorkerRecoversAfterAvailabilityOutage(t *testing.T) {
-	b := newBrowserFixture(t)
-	start, policy := appointmentHoldFixture(t)
-	policy.calendarBinding = strings.Repeat("a", 64)
-	b.svc.introBooking = &policy
-	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"}, []any{true, true, true})
-	b.as("booking-client")
-	b.finish(b.startInvited("booking-client", "booking-workspace", "client"))
-	seedAppointmentWorkspaces(t, b.pool, "booking-workspace")
-	const path = "/portal/appointments/new"
-	status, body, _ := b.request(http.MethodGet, path+"?lang=en&date="+start.Format(time.DateOnly), nil, "")
-	if status != http.StatusOK {
-		t.Fatalf("picker returned %d", status)
-	}
-	form := workNativeForm(t, body, "appointments/new")
-	form.Set("start", start.UTC().Format(time.RFC3339))
-	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+	b, start, policy := introductionBrowserFixture(t)
+	form := firstIntroductionForm(t, b, start)
+	if status, _, _ := b.request(http.MethodPost, introductionPickerPath, form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("booking returned %d", status)
 	}
 	writes := 0
@@ -132,7 +119,7 @@ func TestIntroductionCalendarWorkerRecoversAfterAvailabilityOutage(t *testing.T)
 			t.Fatal("the calendar write did not recover", err)
 		}
 	}
-	status, body, _ = b.request(http.MethodGet, "/portal/appointments?lang=en", nil, "")
+	status, body, _ := b.request(http.MethodGet, "/portal/appointments?lang=en", nil, "")
 	if writes != 1 || status != http.StatusOK || strings.Contains(body, "Calendar confirmation pending") {
 		t.Fatalf("the customer still sees a pending booking or writes were repeated: %d writes, status %d", writes, status)
 	}
