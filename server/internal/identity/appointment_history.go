@@ -126,12 +126,12 @@ func (s *Foundation) readAppointmentHistory(ctx context.Context, client, lang st
 			return appointmentHistoryItem{}, errTriageStorage
 		}
 		item := appointmentHistoryLabel(start.In(copenhagen), end.In(copenhagen), consultation, cancelled, lang)
-		if !cancelled && observation == "pending" {
+		if !consultation && !cancelled && observation == "pending" {
 			item.Status = "Calendar confirmation pending"
 			if lang == "da" {
 				item.Status = "Afventer bekræftelse i kalenderen"
 			}
-		} else if !cancelled && observation == "conflict" {
+		} else if !consultation && !cancelled && observation == "conflict" {
 			item.Status = "Devantler Tech is checking this time"
 			if lang == "da" {
 				item.Status = "Devantler Tech kontrollerer tidspunktet"

@@ -407,7 +407,7 @@ button:hover,
   gap: 0.55rem;
 }
 
-.booking-slot-times label {
+.booking-slot-times label:has(input[type="radio"]) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -416,7 +416,6 @@ button:hover,
   border: 1px solid var(--line);
   border-radius: 0.4rem;
   cursor: pointer;
-  font-variant-numeric: tabular-nums;
 }
 
 .booking-slot-times label:has(:checked) {
