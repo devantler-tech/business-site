@@ -194,6 +194,7 @@ func TestWorkLeaseReceivesLatestSavedRequestBrief(t *testing.T) {
 	fixtureExec(t, q.owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
  VALUES($1,$2,$1,'website','Original title','Original brief',$3)`, otherFixtureRequest, workspace, otherSent)
 	client := enroll(t, q.svc, q.f, "revision-work-customer", workspace, "client")
+	before := fixtureQueueRevision(ctx, t, q.pool)
 	draft := projectRequest{ID: otherFixtureRequest, Key: secret(), Product: "website", Title: "Revised title", Brief: "Earlier change."}
 	if err := q.svc.persistRequestRevision(ctx, client, draft, nil); err != nil {
 		t.Fatal(err)
@@ -201,6 +202,9 @@ func TestWorkLeaseReceivesLatestSavedRequestBrief(t *testing.T) {
 	draft.Key, draft.Revision, draft.Brief = secret(), 1, "The latest brief goes to the assigned worker."
 	if err := q.svc.persistRequestRevision(ctx, client, draft, nil); err != nil {
 		t.Fatal(err)
+	}
+	if after := fixtureQueueRevision(ctx, t, q.pool); after != before+2 {
+		t.Fatalf("the two brief edits advanced the work queue revision from %d to %d", before, after)
 	}
 	proposal := projectProposal{Key: secret(), RequestRevision: draft.Revision + 1, Scope: "Agreed scope", Deliverables: "Agreed deliverables", Currency: "DKK",
 		OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance"}

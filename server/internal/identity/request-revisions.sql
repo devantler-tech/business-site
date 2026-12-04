@@ -43,6 +43,11 @@ $$;
 CREATE TRIGGER portal_offered_request_revision BEFORE INSERT ON public.portal_proposal_visibility
   FOR EACH ROW EXECUTE FUNCTION public.portal_guard_offered_request_revision();
 
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+  AFTER INSERT OR UPDATE OR DELETE ON public.portal_request_revisions
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  EXECUTE FUNCTION public.portal_record_work_queue_revision();
+
 -- An owned window uses the latest saved customer brief while preserving its
 -- existing scope, evidence and tenant boundaries.
 CREATE OR REPLACE FUNCTION public.portal_current_work(worker text)
