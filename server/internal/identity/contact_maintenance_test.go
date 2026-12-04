@@ -269,8 +269,7 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return checkMaintenanceState(markup, maintenancePage(lang, view), task)
 	}
 	if name == "triage.html" {
-		markup, err = checkTriageProposalServiceFields(markup, lang, maintenanceDraftKey(name, index))
-		if err != nil {
+		if err := checkTriageOfferEditor(markup, maintenanceDraftKey(name, index)); err != nil {
 			return err
 		}
 	}

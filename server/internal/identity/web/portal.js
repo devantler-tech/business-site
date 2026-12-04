@@ -55,6 +55,39 @@ if (requestOptions) {
   refreshOptions();
 }
 
+const offerEditor = document.querySelector('.offer-editor');
+if (offerEditor) {
+  const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms } = offerEditor.elements;
+  const appointment = offerEditor.querySelector('[data-offer-appointment]');
+  const updates = offerEditor.querySelector('[data-offer-updates]');
+  const refreshOffer = () => {
+    const paidConsultation = service.value === 'appointment';
+    delivery.closest('[data-offer-delivery]').hidden = paidConsultation;
+    delivery.disabled = paidConsultation;
+    appointment.hidden = !paidConsultation;
+    appointment.disabled = !paidConsultation;
+    for (const field of appointment.querySelectorAll('input, textarea')) {
+      field.required = paidConsultation;
+    }
+    hostingTerms.required = monthly.valueAsNumber > 0;
+    if (updates) {
+      updates.hidden = paidConsultation || !(setup.valueAsNumber > 0 && monthly.valueAsNumber === 0);
+      for (const field of updates.querySelectorAll('input, select, textarea')) {
+        field.disabled = updates.hidden;
+      }
+    }
+  };
+  service.addEventListener('change', refreshOffer);
+  setup.addEventListener('input', refreshOffer);
+  monthly.addEventListener('input', refreshOffer);
+  window.addEventListener('pageshow', refreshOffer);
+  offerEditor.addEventListener('invalid', (event) => {
+    const terms = event.target.closest('details');
+    if (terms) terms.open = true;
+  }, true);
+  refreshOffer();
+}
+
 const workspaceCreate = document.querySelector('[data-workspace-create]');
 const workspaceDialog = document.querySelector('#create-workspace-dialog');
 if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {

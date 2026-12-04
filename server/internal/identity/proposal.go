@@ -259,3 +259,15 @@ func (b *browser) proposalPresentation(r *http.Request, page *triagePageData, ro
 		page.ExpectedVersion = rows[0].Version
 	}
 }
+
+func (p triagePageData) DraftProposal() *projectProposal {
+	switch {
+	case p.Reissue != nil:
+		return p.Reissue
+	case len(p.Proposals) > 0:
+		return &p.Proposals[0]
+	case p.GeneratedOK:
+		return &p.Generated
+	}
+	return nil
+}

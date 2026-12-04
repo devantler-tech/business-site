@@ -187,6 +187,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
 			page.Generated, page.GeneratedOK = generatedProposal(rows[0].Product, rows[0].Title, page.Lang, b.foundation.usesPaceOffer())
+			if rows[0].Preferences.Hosting == "standalone" {
+				page.Generated.MonthlyMinor = 0
+				page.Generated.MonthlyTerms = ""
+			}
 		}
 		if sharingEnabled {
 			page.Visibility, err = b.foundation.readVisibility(r.Context(), p, id)
