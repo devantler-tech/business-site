@@ -550,3 +550,9 @@ revision they were prepared for. The database refuses to share an older
 revision, including during a rolling deployment. Workspace purges remove
 request revisions with the original request. Apply v70 in the live and
 practice stores before serving the new editor.
+
+v71 records the verified catalogue prices behind a saved offer, alongside the
+operator's actual prices. Existing offers and manually priced drafts have
+empty baseline fields. The runtime keeps its existing SELECT and INSERT access
+to the append-only proposal ledger. Migrate the live and practice stores before
+serving the price review form.

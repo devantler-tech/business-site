@@ -163,7 +163,8 @@
   <input type="hidden" name="submission_key" value="{{.ProposalKey}}">
   <input type="hidden" name="expected_version" value="{{.ExpectedVersion}}">{{with (index .Requests 0).Revision}}
   <input type="hidden" name="request_revision" value="{{.}}">{{end}}
-  <input type="hidden" name="currency" value="DKK">
+  <input type="hidden" name="currency" value="DKK">{{if and $draft $draft.CataloguePriceKey}}
+  <input type="hidden" name="catalogue_price_key" value="{{$draft.CataloguePriceKey}}">{{end}}
   <fieldset class="offer-section">
     <legend>{{if eq .Lang "da"}}Omfang{{else}}Scope{{end}}</legend>
     <label for="scope">{{if eq .Lang "da"}}Hvad skal løses?{{else}}What will you do?{{end}}</label>

@@ -175,3 +175,46 @@ func TestProposalEditorUsesTheRevisedBriefInTheSignedInJourney(t *testing.T) {
 		t.Fatalf("operator could not save a new offer based on the revised brief: %d", status)
 	}
 }
+
+func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
+	b := proposalFixture(t)
+	request := "/portal/operator/requests/" + proposalRequestID
+	status, body, _ := b.request(http.MethodGet, request+"?lang=en", nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("operator offer editor returned %d", status)
+	}
+	suggestion := workNativeForm(t, body, "proposals").Get("catalogue_price_key")
+	if len(suggestion) != 64 {
+		t.Fatal("the starting price has no reference to the catalogue shown to the operator")
+	}
+	form := proposalForm(t, b)
+	form.Set("catalogue_price_key", strings.Repeat("a", 64))
+	if status, _, _ := b.request(http.MethodPost, request+"/proposals", form, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("an unrecognized starting price was accepted: %d", status)
+	}
+	form.Set("catalogue_price_key", suggestion)
+	form.Set("one_time_dkk", "15200")
+	form.Set("monthly_dkk", "850")
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, request+"/proposals", form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("saving or retrying the adjusted offer returned %d", status)
+		}
+	}
+	form.Del("catalogue_price_key")
+	if status, _, _ := b.request(http.MethodPost, request+"/proposals", form, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("retry could drop an already recorded starting price: %d", status)
+	}
+	var count int
+	var baselineOne, baselineMonthly, savedOne, savedMonthly int64
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*),max(catalogue_one_time_minor),max(catalogue_monthly_minor),max(one_time_minor),max(monthly_minor)
+ FROM portal_proposals WHERE request_id=$1`, proposalRequestID).Scan(&count, &baselineOne, &baselineMonthly, &savedOne, &savedMonthly); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || baselineOne != 1500000 || baselineMonthly != 80000 || savedOne != 1520000 || savedMonthly != 85000 {
+		t.Fatal("the offer ledger lost the catalogue baseline, the operator's adjustments, or retry identity")
+	}
+	sharingFlags(t, b, true, true, true, true, true)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	assertClientProposal(t, b, "15200 DKK", suggestion)
+	assertClientProposal(t, b, "850 DKK", "15000 DKK")
+}
