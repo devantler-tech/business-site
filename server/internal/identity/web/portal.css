@@ -1000,6 +1000,44 @@ main:has(> .client-home) {
   max-width: none;
 }
 
+.operator-pace-filter {
+  grid-template-columns: minmax(0, 15rem) auto;
+  align-items: end;
+  justify-content: start;
+  gap: 0.75rem;
+}
+
+.operator-pace-filter > button {
+  min-block-size: 3.125rem;
+}
+
+.operator-pace-summary {
+  margin: 1.25rem 0 0;
+}
+
+.operator-pace-summary > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+  border-block-start: 1px solid var(--operator-rule);
+}
+
+.operator-pace-summary dd {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.operator-pace-summary .operator-pace-empty {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .operator-panel h2 {
   margin: 0 0 0.9rem;
   font-size: 1.2rem;

@@ -3,11 +3,13 @@ package identity
 import (
 	"context"
 	"fmt"
+	"math/big"
+	"strings"
 	"time"
 )
 
 type paceUsageSummary struct {
-	Month, Worked string
+	Month, Worked, Paid, PerHour string
 }
 
 func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, months []string) error {
@@ -24,10 +26,9 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 	}
 	workspace := page.Detail.ID
 	setOperatorTarget(ctx, workspace)
-	var micros int64
-	if err := b.foundation.pool.QueryRow(ctx, `SELECT COALESCE((
- SELECT worked FROM public.portal_work_time($1) WHERE client_id=$2 AND class='pace'),0)`, month, workspace).Scan(&micros); err != nil {
-		return fmt.Errorf("read workspace Pace time: %w", err)
+	var micros, gross int64
+	if err := b.foundation.pool.QueryRow(ctx, paceUsageTotals, month, workspace, 100+vatPercent).Scan(&micros, &gross); err != nil {
+		return fmt.Errorf("read workspace Pace usage: %w", err)
 	}
 	page.Title, page.Intro = "Pace usage", page.Detail.Name
 	unit := "h"
@@ -35,6 +36,18 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 		page.Title, unit = "Pace-forbrug", "t"
 	}
 	page.PaceUsage.Month = month
+	if gross > 0 {
+		net, _, ok := splitVAT(gross)
+		if !ok {
+			return errTriageStorage
+		}
+		paid := new(big.Rat).SetFrac64(net, 100)
+		page.PaceUsage.Paid = paceAmount(paid, page.Lang)
+		if micros > 0 {
+			rate := new(big.Rat).SetFrac64(time.Hour.Microseconds(), micros)
+			page.PaceUsage.PerHour = paceAmount(rate.Mul(rate, paid), page.Lang)
+		}
+	}
 	if micros > 0 {
 		minutes := micros / time.Minute.Microseconds()
 		switch {
@@ -50,3 +63,35 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 	}
 	return nil
 }
+
+func paceAmount(amount *big.Rat, lang string) string {
+	formatted := strings.TrimSuffix(amount.FloatString(2), ".00")
+	if lang == "da" {
+		formatted = strings.Replace(formatted, ".", ",", 1)
+	}
+	return formatted + " DKK"
+}
+
+// Count Pace only within a settled charge that matches the whole accepted
+// monthly price, after add-ons ended before that period are removed.
+const paceUsageTotals = `WITH billing_month AS (SELECT ($1::text||'-01')::date AS starts),
+ priced AS (
+ SELECT c.gross_minor, c.net_minor, o.monthly_minor,
+   sum(a.unit_minor * a.quantity) FILTER (WHERE e.last_month < m.starts) AS ended,
+   sum(a.unit_minor) FILTER (
+     WHERE a.quantity=1 AND a.addon_id IN ('pace-fast','pace-medium','pace-slow')
+       AND (e.last_month IS NULL OR e.last_month >= m.starts)) AS pace
+ FROM portal_order_charges c
+ JOIN portal_orders o ON o.id=c.order_id
+ JOIN portal_order_addons a ON a.order_id=o.id AND a.kind='monthly'
+ LEFT JOIN portal_addon_ends e ON (e.order_id,e.addon_id)=(a.order_id,a.addon_id)
+ CROSS JOIN billing_month m
+ WHERE o.client_id=$2 AND o.collection IN ('invoice','card')
+   AND c.period=$1 AND c.state='settled' AND o.monthly_from <= m.starts
+   AND c.settled_at<=statement_timestamp() AND nullif(btrim(c.provider_ref),'') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals r WHERE (r.order_id,r.period)=(c.order_id,c.period))
+ GROUP BY c.order_id,c.period,c.gross_minor,c.net_minor,o.monthly_minor
+ )
+ SELECT COALESCE((SELECT worked FROM public.portal_work_time($1) WHERE client_id=$2 AND class='pace'),0),
+  COALESCE((SELECT sum(pace) FROM priced WHERE gross_minor=monthly_minor-COALESCE(ended,0)
+    AND gross_minor*100=net_minor*$3),0)`

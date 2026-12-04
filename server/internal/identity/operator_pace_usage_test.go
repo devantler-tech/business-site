@@ -48,13 +48,48 @@ func TestOperatorWorkspacePaceUsage(t *testing.T) {
 	}
 }
 
+func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
+	b, _, order := paidPaceFixture(t)
+	seedPaceUsageHistory(t, "private-client-key")
+	paid := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	seedPaceSettlement(t, b, order, "2026-03", paid, 59_900)
+	seedPaceSettlement(t, b, order, "2026-04", paid.AddDate(0, 1, 0), 59_900)
+	seedPaceSettlement(t, b, order, "2026-05", paid.AddDate(0, 2, 0), 60_000)
+	seedPaceSettlement(t, b, order, "2026-06", paid.AddDate(0, 3, 0), 59_900)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_charge_reversals(order_id,period,reason,reference)
+ VALUES($1,'2026-04','refunded','ch_fixture')`, order)
+	fixtureExec(t, owner, `INSERT INTO portal_addon_ends(order_id,addon_id,last_month,client_issuer,client_subject)
+ VALUES($1,'pace-slow','2026-05-01','https://fixture.invalid','fixture-customer')`, order)
+	b.signOut()
+	configureOperatorBrowser(t, b)
+	path := customerWorkspacePath + "?workspace=private-client-key&view=pace-usage"
+	for lang, label := range map[string]string{"en": "Pace paid excluding VAT", "da": "Betalt Pace uden moms"} {
+		status, body, _ := b.request(http.MethodGet, path+"&month=2026-03&lang="+lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, label) || !strings.Contains(body, "400 DKK") || !strings.Contains(body, "960 DKK") {
+			t.Fatalf("%s report did not attribute only the settled Pace price: %d", lang, status)
+		}
+	}
+	for _, period := range []string{"2026-02", "2026-04", "2026-05", "2026-06"} {
+		status, body, _ := b.request(http.MethodGet, path+"&month="+period+"&lang=en", nil, "")
+		if status != http.StatusOK || !strings.Contains(body, "No settled Pace payments for this month.") || strings.Contains(body, "400 DKK") {
+			t.Fatalf("report included absent, reversed, mismatched or ended Pace for %s: %d", period, status)
+		}
+	}
+	other := customerWorkspacePath + "?workspace=other-workspace&view=pace-usage&month=2026-03&lang=en"
+	if status, body, _ := b.request(http.MethodGet, other, nil, ""); status != http.StatusOK || strings.Contains(body, "400 DKK") {
+		t.Fatalf("another workspace's report included this payment: %d", status)
+	}
+}
+
 func seedPaceUsageHistory(t *testing.T, workspace string) {
 	t.Helper()
 	tx := beginFixtureTransaction(t.Context(), t, migrationDB(t))
 	fixtureExec(t, tx, `INSERT INTO portal_workspaces(id) VALUES($1),('other-workspace') ON CONFLICT DO NOTHING`, workspace)
 	fixtureExec(t, tx, `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES($1,'East Studio'),('other-workspace','West Studio')`, workspace)
 	fixtureExec(t, tx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
- VALUES($1,$2,$1,'website','East site','Fictional request',$4),($3,'other-workspace',$3,'website','West site','Fictional request',$4)`,
+ VALUES($1,$2,$1,'website','East site','Fictional request',$4),($3,'other-workspace',$3,'website','West site','Fictional request',$4)
+ ON CONFLICT(id) DO NOTHING`,
 		proposalRequestID, workspace, otherFixtureRequest, otherSent)
 	// Historical Pace windows are fictional. Leave the live admission triggers enabled.
 	fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_assign_work_lease_fence,

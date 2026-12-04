@@ -52,7 +52,7 @@
   <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Detail.ID}}">{{if eq .Lang "da"}}Tilbage til arbejdsområdet{{else}}Back to workspace{{end}}</a>
 </div>
 <section class="operator-panel" aria-label="{{.Title}}">
-  <form class="operator-form" method="get" action="{{root}}/operator/customers">
+  <form class="operator-form operator-pace-filter" method="get" action="{{root}}/operator/customers">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
     <input type="hidden" name="view" value="pace-usage">
@@ -60,16 +60,24 @@
       <label for="pace-month">{{if eq .Lang "da"}}Måned{{else}}Month{{end}}</label>
       <input id="pace-month" type="month" name="month" value="{{.PaceUsage.Month}}" placeholder="YYYY-MM" pattern="[0-9]{4}-[0-9]{2}" required>
     </div>
-    <div class="operator-actions"><button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Vis forbrug{{else}}Show usage{{end}}</button></div>
+    <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Vis forbrug{{else}}Show usage{{end}}</button>
   </form>
-  {{if .PaceUsage.Worked}}
-  <dl>
-    <dt>{{if eq .Lang "da"}}Agenttid{{else}}Agent time{{end}}</dt>
-    <dd>{{.PaceUsage.Worked}}</dd>
+  <dl class="operator-pace-summary">
+    <div>
+      <dt>{{if eq .Lang "da"}}Agenttid{{else}}Agent time{{end}}</dt>
+      <dd{{if not .PaceUsage.Worked}} class="operator-pace-empty"{{end}}>{{if .PaceUsage.Worked}}{{.PaceUsage.Worked}}{{else if eq .Lang "da"}}Der er ikke registreret Pace-arbejde for denne måned.{{else}}No Pace work recorded for this month.{{end}}</dd>
+    </div>
+    <div>
+      <dt>{{if eq .Lang "da"}}Betalt Pace uden moms{{else}}Pace paid excluding VAT{{end}}</dt>
+      <dd{{if not .PaceUsage.Paid}} class="operator-pace-empty"{{end}}>{{if .PaceUsage.Paid}}{{.PaceUsage.Paid}}{{else if eq .Lang "da"}}Ingen Pace-betalinger for denne måned.{{else}}No settled Pace payments for this month.{{end}}</dd>
+    </div>
+    {{if .PaceUsage.PerHour}}
+    <div>
+      <dt>{{if eq .Lang "da"}}Betalt Pace pr. time{{else}}Pace paid per agent hour{{end}}</dt>
+      <dd>{{.PaceUsage.PerHour}}</dd>
+    </div>
+    {{end}}
   </dl>
-  {{else}}
-  <p>{{if eq .Lang "da"}}Der er ikke registreret Pace-arbejde for denne måned.{{else}}No Pace work recorded for this month.{{end}}</p>
-  {{end}}
 </section>
 {{end}}
 
