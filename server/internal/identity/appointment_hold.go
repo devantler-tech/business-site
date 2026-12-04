@@ -146,7 +146,13 @@ func (holds appointmentHoldPolicy) checkSlot(ctx context.Context, tx pgx.Tx, res
 // The picker includes every reservation. An existing reservation can exclude
 // itself only when its scoped writer is checking the exact slot again.
 func (holds appointmentHoldPolicy) appointmentSlots(ctx context.Context, tx pgx.Tx, reservation string, search booking.Interval, duration time.Duration, now time.Time) ([]booking.Interval, time.Time, error) {
-	calendarRange, commitmentRange, err := booking.RequiredCoverage(holds.policy, now, search)
+	policy := holds.policy
+	// Every advertised start must leave time for the same hold the writer uses.
+	if lead := policy.LeadTime; lead != nil && *lead < appointmentHoldLifetime {
+		minimum := appointmentHoldLifetime
+		policy.LeadTime = &minimum
+	}
+	calendarRange, commitmentRange, err := booking.RequiredCoverage(policy, now, search)
 	if err != nil || holds.provider == nil {
 		return nil, time.Time{}, booking.ErrUnavailable
 	}
@@ -171,7 +177,7 @@ func (holds appointmentHoldPolicy) appointmentSlots(ctx context.Context, tx pgx.
 	if !calendar.ObservedAt.IsZero() {
 		calendar.ObservedAt = now.Add(-time.Since(calendar.ObservedAt))
 	}
-	available, err := booking.Available(holds.policy, booking.Input{
+	available, err := booking.Available(policy, booking.Input{
 		Now: now, Search: search, Duration: duration, Calendar: calendar, Commitments: commitments,
 		CommitmentsCoverage: commitmentRange, CommitmentsComplete: true,
 	})

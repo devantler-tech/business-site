@@ -6,7 +6,35 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/booking"
 )
+
+func TestIntroductionPickerOnlyShowsTimesThatCanBeHeld(t *testing.T) {
+	b := newBrowserFixture(t)
+	_, policy := appointmentHoldFixture(t)
+	policy.calendarBinding = strings.Repeat("a", 64)
+	zero := time.Duration(0)
+	policy.policy.LeadTime = &zero
+	near := time.Now().In(copenhagen).Truncate(time.Minute).Add(5 * time.Minute)
+	later := near.AddDate(0, 0, 1)
+	offset := time.Duration(near.Hour()*60+near.Minute()) * time.Minute
+	end := min(offset+time.Hour, 24*time.Hour)
+	policy.policy.Openings = []booking.Opening{
+		{Date: near.Format(time.DateOnly), Start: offset, End: end},
+		{Date: later.Format(time.DateOnly), Start: 9 * time.Hour, End: 10 * time.Hour},
+	}
+	b.svc.introBooking = &policy
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"}, []any{true, true, true})
+	b.as("booking-client")
+	b.finish(b.startInvited("booking-client", "booking-workspace", "client"))
+	const path = "/portal/appointments/new"
+	status, body, _ := b.request("GET", path+"?lang=en&date="+near.Format(time.DateOnly), nil, "")
+	nextDay := time.Date(later.Year(), later.Month(), later.Day(), 9, 0, 0, 0, copenhagen).UTC().Format(time.RFC3339)
+	if status != http.StatusOK || strings.Contains(body, near.UTC().Format(time.RFC3339)) || !strings.Contains(body, nextDay) {
+		t.Fatalf("picker offered a time before a hold could finish, or omitted a later time: %d", status)
+	}
+}
 
 func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	b := newBrowserFixture(t)
