@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -205,16 +206,27 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 		t.Fatalf("another assigned agent saw pricing feedback that was not its own: %d", status)
 	}
 	acceptanceFlags(t, b, true, true, true, true, true, true)
+	bearer := fixtureAgentToken(t, b, subject)
+	if status, _, _ := agentRequest(t, b, b.site.Client(), http.MethodPost, detail+"/proposal-visibility", bearer); status != http.StatusForbidden {
+		t.Fatalf("the agent that saved the draft could use the operator's share action: %d", status)
+	}
+	assertClientProposal(t, b, "", "Booking integration")
+	operator := b.client
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	triageSignIn(t, b, "agent-offer-customer", "private-client-key", "client")
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-decline", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+	customer := triageSignIn(t, b, "agent-offer-customer", "private-client-key", "client")
+	requestPath := "/portal/requests/" + proposalRequestID
+	if status, _, _ := b.request(http.MethodGet, requestPath+"/edit", nil, ""); status != http.StatusConflict {
+		t.Fatalf("the customer could edit while the first offer was open: %d", status)
+	}
+	firstReview := acceptanceForm(t, b)
+	if status, _, _ := b.request(http.MethodPost, requestPath+"/proposal-decline", firstReview, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("customer could not decline the shared offer: %d", status)
 	}
 	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath, fixtureAgentToken(t, b, subject))
 	if status != http.StatusOK || !strings.Contains(body, `"decision":"declined"`) {
 		t.Fatalf("feedback did not reflect the decision on the reviewed offer: %d", status)
 	}
-	editPath := "/portal/requests/" + proposalRequestID + "/edit"
+	editPath := requestPath + "/edit"
 	if status, _, _ := b.request(http.MethodPost, editPath, revisionForm(t, b, editPath), b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("customer could not revise the declined request: %d", status)
 	}
@@ -226,10 +238,71 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	if status := save(proposalRequestID, input); status != http.StatusBadRequest {
 		t.Fatalf("new draft for an old revision returned %d", status)
 	}
+	b.client = operator
+	enableRequiredDeliveryWindows(t, b)
+	shareOfferForRevisedRequest(t, b, detail)
+	b.client = customer
+	acceptRevisedOffer(t, b, requestPath, firstReview)
+
 	// Reset removes the request via its real foreign key and must take drafts with it.
 	pool := fixtureDB(t)
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_agent_offer_drafts`).Scan(&drafts); err != nil || drafts != 0 {
 		t.Fatalf("request removal retained %d private drafts, error %v", drafts, err)
+	}
+}
+
+func shareOfferForRevisedRequest(t *testing.T, b *browserFixture, path string) {
+	t.Helper()
+	page := mustPage(t, b, path+"?lang=en")
+	form := workNativeForm(t, page, "proposals")
+	if !strings.Contains(page, "Updated booking tools") || form.Get("request_revision") != "1" || form.Get("expected_version") != "1" {
+		t.Fatal("the operator's editor did not show the revised brief and offer history")
+	}
+	form.Set("scope", "Booking and rescheduling")
+	form.Set("deliverables", "Customer self-service rescheduling")
+	form.Set("one_time_dkk", "17500")
+	form.Set("monthly_dkk", "950")
+	form.Set("one_time_terms", "Booking and rescheduling implementation")
+	form.Set("monthly_terms", "Hosting and routine maintenance")
+	form.Set("service_kind", "software")
+	form.Set("delivery_days", "28")
+	saveFixtureProposal(t, b, form)
+	saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
+}
+
+func acceptRevisedOffer(t *testing.T, b *browserFixture, path string, firstReview url.Values) {
+	t.Helper()
+	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", firstReview, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("accepting the superseded review returned %d, want conflict", status)
+	}
+	revisedReview := acceptanceForm(t, b)
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", revisedReview, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("accepting the revised offer or retrying its receipt returned %d", status)
+		}
+	}
+	for _, trial := range []struct{ lang, heading, window string }{
+		{"en", "Acceptance recorded", "28 calendar days"},
+		{"da", "Accept registreret", "28 kalenderdage"},
+	} {
+		page := mustPage(t, b, path+"?lang="+trial.lang)
+		_, receipt, found := strings.Cut(page, trial.heading+" — Version 2</h2>")
+		receipt, _, _ = strings.Cut(receipt, "</section>")
+		if !found || !strings.Contains(receipt, trial.window) || !strings.Contains(receipt, "Customer self-service rescheduling") ||
+			!strings.Contains(receipt, "17500 DKK") || !strings.Contains(receipt, "950 DKK") || strings.Contains(receipt, "16000 DKK") {
+			t.Fatalf("the %s receipt did not show the exact revised agreement", trial.lang)
+		}
+	}
+	if status, _, _ := b.request(http.MethodGet, path+"/edit", nil, ""); status != http.StatusConflict {
+		t.Fatalf("the accepted offer did not lock request revision: %d", status)
+	}
+	var declined, accepted, versions int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT proposal_version FROM portal_proposal_declines WHERE request_id=$1),
+ (SELECT proposal_version FROM portal_proposal_acceptances WHERE request_id=$1),
+ (SELECT count(*) FROM portal_proposals WHERE request_id=$1)`, proposalRequestID).
+		Scan(&declined, &accepted, &versions); err != nil || declined != 1 || accepted != 2 || versions != 2 {
+		t.Fatalf("the original decline, revised acceptance or offer history was lost: %v", err)
 	}
 }
 
