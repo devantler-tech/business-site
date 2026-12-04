@@ -74,7 +74,7 @@ func (b *browser) saveAgentOfferDraft(ctx context.Context, r *http.Request) (any
 	var input agentOfferDraftInput
 	bound, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority)
 	id := r.PathValue("id")
-	if bound == nil || bound.kind != "agent" || !opaqueRequestID.MatchString(id) || !b.foundation.proposalsReady(ctx) ||
+	if bound == nil || bound.kind != "agent" || bound.current == nil || !opaqueRequestID.MatchString(id) || !b.foundation.proposalsReady(ctx) ||
 		decodeOperatorInput(r, &input, nil) != nil || !input.valid() {
 		return nil, errOperatorInput
 	}
@@ -86,7 +86,10 @@ func (b *browser) saveAgentOfferDraft(ctx context.Context, r *http.Request) (any
 	if err := lockProposalRequest(ctx, tx, id); err != nil {
 		return nil, err
 	}
-	if !b.operatorMutationAllowed(ctx, tx) {
+	ready := func(ctx context.Context) bool {
+		return b.foundation.proposalsReady(ctx) && bound.current(ctx, tx)
+	}
+	if !ready(ctx) {
 		return nil, ErrDenied
 	}
 	brief, client, err := loadOfferDraftBrief(ctx, tx, id)
@@ -94,17 +97,11 @@ func (b *browser) saveAgentOfferDraft(ctx context.Context, r *http.Request) (any
 		return nil, err
 	}
 	setOperatorTarget(ctx, id)
-	if brief.Revision != *input.Revision {
-		return nil, errOperatorInput
-	}
-	if err := appendAgentOfferDraft(ctx, tx, id, client, bound.principal, input); err != nil {
+	if err := appendAgentOfferDraft(ctx, tx, id, client, bound.principal, brief.Revision, input); err != nil {
 		return nil, err
 	}
-	if !b.operatorMutationAllowed(ctx, tx) {
-		return nil, ErrDenied
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, errTriageStorage
+	if err := commitProposalWrite(ctx, bound.principal, tx, ready); err != nil {
+		return nil, err
 	}
 	return struct {
 		Key      string `json:"key"`
@@ -112,7 +109,7 @@ func (b *browser) saveAgentOfferDraft(ctx context.Context, r *http.Request) (any
 	}{input.Key, *input.Revision}, nil
 }
 
-func appendAgentOfferDraft(ctx context.Context, tx pgx.Tx, id, client string, actor Principal, input agentOfferDraftInput) error {
+func appendAgentOfferDraft(ctx context.Context, tx pgx.Tx, id, client string, actor Principal, currentRevision int, input agentOfferDraftInput) error {
 	payload, err := json.Marshal(input)
 	if err != nil {
 		return errTriageStorage
@@ -128,6 +125,9 @@ func appendAgentOfferDraft(ctx context.Context, tx pgx.Tx, id, client string, ac
 		return errOperatorInput
 	case !errors.Is(err, pgx.ErrNoRows):
 		return errTriageStorage
+	}
+	if currentRevision != *input.Revision {
+		return errOperatorInput
 	}
 	inserted, err := tx.Exec(ctx, `INSERT INTO portal_agent_offer_drafts
  (request_id,client_id,actor_issuer,actor_subject,submission_key,request_revision,payload)

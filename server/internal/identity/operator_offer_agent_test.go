@@ -1,11 +1,13 @@
 package identity
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
@@ -212,9 +214,103 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, `"decision":"declined"`) {
 		t.Fatalf("feedback did not reflect the decision on the reviewed offer: %d", status)
 	}
+	editPath := "/portal/requests/" + proposalRequestID + "/edit"
+	if status, _, _ := b.request(http.MethodPost, editPath, revisionForm(t, b, editPath), b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("customer could not revise the declined request: %d", status)
+	}
+	input["key"], input["revision"], input["scope"] = key, 0, "Booking integration"
+	if status := save(proposalRequestID, input); status != http.StatusOK {
+		t.Fatalf("exact retry of an already stored draft returned %d after the revision", status)
+	}
+	input["key"] = secret()
+	if status := save(proposalRequestID, input); status != http.StatusBadRequest {
+		t.Fatalf("new draft for an old revision returned %d", status)
+	}
 	// Reset removes the request via its real foreign key and must take drafts with it.
 	pool := fixtureDB(t)
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_agent_offer_drafts`).Scan(&drafts); err != nil || drafts != 0 {
 		t.Fatalf("request removal retained %d private drafts, error %v", drafts, err)
+	}
+}
+
+func TestAgentDraftSaveRechecksProposalGateAfterWaiting(t *testing.T) {
+	for _, wait := range []string{"request lock", "draft insert"} {
+		t.Run(wait, func(t *testing.T) {
+			b := proposalFixture(t)
+			subject := customeridentity.DexSubject(fixtureAgentAudience, "")
+			policy, err := json.Marshal([]agentSubject{{
+				Issuer: b.f.issuer, Subject: subject, Grants: []string{"offers.draft.read", "offers.draft.save"}, OfferRequests: []string{proposalRequestID},
+			}})
+			if err != nil || b.svc.LinkAgents(t.Context(), fixtureAgentAudience, string(policy)) != nil {
+				t.Fatal("could not grant the fixture agent access")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			migrator := migrationDB(t)
+			lockClass := 1869820518
+			lockObject := proposalRequestID
+			if wait == "draft insert" {
+				lockClass = 19472231
+				lockObject = "agent-draft-insert"
+				if _, err := migrator.Exec(ctx, `CREATE FUNCTION portal_fixture_wait_for_draft() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN PERFORM pg_advisory_xact_lock(19472231,hashtext('agent-draft-insert')); RETURN NEW; END; $$;
+ CREATE TRIGGER portal_fixture_draft_wait BEFORE INSERT ON portal_agent_offer_drafts
+ FOR EACH ROW EXECUTE FUNCTION portal_fixture_wait_for_draft()`); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					defer cancel()
+					if _, err := migrator.Exec(ctx, "DROP TRIGGER portal_fixture_draft_wait ON portal_agent_offer_drafts; DROP FUNCTION portal_fixture_wait_for_draft()"); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			held := beginFixtureTransaction(ctx, t, migrator)
+			if _, err := held.Exec(ctx, "SELECT pg_advisory_xact_lock($1,hashtext($2))", lockClass, lockObject); err != nil {
+				t.Fatal(err)
+			}
+			input, err := json.Marshal(map[string]any{
+				"key": secret(), "revision": 0, "scope": "A booking website", "deliverables": "A booking page",
+				"oneTimeMinor": 1500000, "monthlyMinor": 0, "oneTimeTerms": "One scoped implementation", "monthlyTerms": "",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, b.site.URL+operatorAPIRoot+"/offer-drafts/"+proposalRequestID, strings.NewReader(string(input)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Authorization", "Bearer "+fixtureAgentToken(t, b, subject))
+			type outcome struct {
+				response *http.Response
+				err      error
+			}
+			result := make(chan outcome, 1)
+			go func() {
+				response, err := b.site.Client().Do(request)
+				result <- outcome{response, err}
+			}()
+			waitForFixtureDatabaseLock(ctx, t, migrator, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory'
+ AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid=$1::integer::oid
+ AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, lockClass, lockObject)
+			proposalFlags(t, b, true, true, true, false)
+			if err := held.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			resultAfter := <-result
+			if resultAfter.err != nil {
+				t.Fatal(resultAfter.err)
+			}
+			if err := resultAfter.response.Body.Close(); err != nil {
+				t.Fatal(err)
+			}
+			var count int
+			if err := b.pool.QueryRow(ctx, "SELECT count(*) FROM portal_agent_offer_drafts").Scan(&count); err != nil ||
+				resultAfter.response.StatusCode != http.StatusServiceUnavailable || count != 0 {
+				t.Fatalf("a closed proposal gate admitted the draft: status=%d count=%d err=%v", resultAfter.response.StatusCode, count, err)
+			}
+		})
 	}
 }
