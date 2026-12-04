@@ -49,7 +49,9 @@ func (s *Foundation) readRequestListStages(ctx context.Context, client string, r
  WHEN o.id IS NOT NULL THEN 'order-recorded'
  WHEN c.request_id IS NOT NULL THEN 'request-closed'
  WHEN q.project_order_id IS NOT NULL THEN 'feature-received'
- WHEN v.action='share' AND $5 AND EXISTS(SELECT 1 FROM portal_proposal_acceptances a
+ WHEN v.action='share' AND $5 AND NOT EXISTS(SELECT 1 FROM portal_proposals p
+  WHERE (p.request_id,p.client_id)=(q.id,q.client_id) AND p.version>v.proposal_version)
+  AND EXISTS(SELECT 1 FROM portal_proposal_acceptances a
   WHERE (a.request_id,a.client_id,a.visibility_event,a.proposal_version)=(q.id,q.client_id,v.event,v.proposal_version))
   THEN 'proposal-accepted'
  WHEN v.action='share' THEN 'proposal-ready'

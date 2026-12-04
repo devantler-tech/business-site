@@ -35,6 +35,12 @@ func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
 		draft := proposalForm(t, b)
 		draft.Set("scope", "Revised fictional scope")
 		saveFixtureProposal(t, b, draft)
+		operator := b.client
+		b.client = customer
+		assertRequestListStage(t, b, "en", "Proposal ready for review")
+		assertRequestListStage(t, b, "da", "Tilbud klar til gennemgang")
+
+		b.client = operator
 		saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
 
 		b.client = customer
