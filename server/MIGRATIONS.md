@@ -583,3 +583,13 @@ v76 adds a read-only aggregate of Pace time by the payment period recorded
 on each lease. The report uses only eligible settled payments and includes
 the work they financed during the following month. The existing calendar
 month total stays available. The runtime cannot read or change lease rows.
+
+## v77 checks the authority for a readiness report
+
+A readiness report requires a fresh check of the exact lease and the current
+queue revision. A project must retain its original approval and funding.
+Maintenance work must retain its authorization and hosting period. A supplied
+pull request must belong to the lease's repository. Pausing an open window
+still works after project authority ends. Replaying a recorded outcome does
+not add another event. The existing release function remains available to
+older runtimes for cleanup and replay.

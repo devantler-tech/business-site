@@ -380,7 +380,7 @@ func (s *Foundation) renewWork(ctx context.Context, p Principal, input workRenew
 	}
 	defer cancel()
 	return call.attempts(ctx, func(tx pgx.Tx) (*workLease, error) {
-		revision, err := call.inspectHeld(ctx, tx, input.Fence)
+		_, revision, err := call.inspectHeld(ctx, tx, input.Fence)
 		if err != nil {
 			return nil, err
 		}
@@ -394,47 +394,60 @@ func (s *Foundation) renewWork(ctx context.Context, p Principal, input workRenew
 // inspectHeld judges the item of the held window again and returns the revision it was
 // judged under. Without a revision a renewal only repeats an earlier answer or refuses,
 // so a window that the caller does not hold needs no judgement.
-func (c workCall) inspectHeld(ctx context.Context, tx pgx.Tx, fence int64) (*int64, error) {
+func (c workCall) inspectHeld(ctx context.Context, tx pgx.Tx, fence int64) (*workLease, *int64, error) {
 	held, err := readWorkLease(ctx, tx, c.worker)
 	if err != nil || held == nil || held.Fence != fence {
-		return nil, err
+		return nil, nil, err
 	}
 	if !c.workClassReady(ctx, held.Class) {
-		return nil, workStopped
+		return nil, nil, workStopped
 	}
 	var revision int64
 	if err := tx.QueryRow(ctx, `SELECT revision FROM portal_work_queue_revision WHERE singleton`).Scan(&revision); err != nil {
-		return nil, errTriageStorage
+		return nil, nil, errTriageStorage
 	}
 	if held.Class != workProject {
-		return &revision, nil
+		return held, &revision, nil
 	}
 	// The next window is for the approval of this one, and its triggers refuse any other.
 	_, eligible, err := inspectQueuedProject(ctx, tx, held.Request, held.Client)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !eligible {
-		return nil, workStopped
+		return nil, nil, workStopped
 	}
-	return &revision, nil
+	return held, &revision, nil
 }
 
 // releaseWork ends the caller's window and records what became of the item. It needs no
-// class, so closing one cannot trap a hold, and it waits for no evidence.
+// class when pausing, so closing one cannot trap a hold. A readiness report
+// requires the current authority for that window.
 func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRelease, check workCheck) error {
 	ctx, cancel, call, err := s.beginWork(ctx, p, check)
 	if err != nil {
 		return err
 	}
 	defer cancel()
-	_, err = call.attempt(ctx, func(tx pgx.Tx) (*workLease, error) {
+	_, err = call.attempts(ctx, func(tx pgx.Tx) (*workLease, error) {
+		var held *workLease
+		query := `SELECT public.portal_release_work($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''))`
+		args := []any{call.worker, input.Fence, input.Key, input.Event, input.Outcome, input.Note, input.Reference}
+		if input.Outcome == "ready" {
+			var revision *int64
+			var err error
+			held, revision, err = call.inspectHeld(ctx, tx, input.Fence)
+			if err != nil {
+				return nil, err
+			}
+			query = `SELECT public.portal_release_work_checked($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''),$8)`
+			args = append(args, revision)
+		}
 		var word string
-		if err := tx.QueryRow(ctx, `SELECT public.portal_release_work($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''))`,
-			call.worker, input.Fence, input.Key, input.Event, input.Outcome, input.Note, input.Reference).Scan(&word); err != nil {
+		if err := tx.QueryRow(ctx, query, args...).Scan(&word); err != nil {
 			return nil, errTriageStorage
 		}
-		return nil, workOutcome(word)
+		return held, workOutcome(word)
 	})
 	return err
 }
