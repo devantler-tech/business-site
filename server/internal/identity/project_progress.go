@@ -83,6 +83,10 @@ func (s *Foundation) projectProgressReady(ctx context.Context) bool {
 	return err == nil && enabled && ctx.Err() == nil
 }
 
+func (s *Foundation) operatorProjectProgressReady(ctx context.Context) bool {
+	return s.projectProgressReady(ctx) && s.triageReady(ctx)
+}
+
 type projectProgressReader interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
@@ -130,7 +134,7 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 	if err != nil {
 		return projectProgressPage{}, err
 	}
-	if err := s.finishWorkResponse(review.ctx, p, review.tx, s.projectProgressReady, time.Time{}, review.viewer.Client, check); err != nil {
+	if err := s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check); err != nil {
 		return projectProgressPage{}, err
 	}
 	return projectProgressPage{Updates: updates}, nil
@@ -174,14 +178,14 @@ func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id
 	case err == nil && !same:
 		return errProposalConflict
 	case err == nil:
-		return s.finishWorkResponse(ctx, p, tx, s.projectProgressReady, time.Time{}, review.viewer.Client, check)
+		return s.finishWorkResponse(ctx, p, tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check)
 	case !errors.Is(err, pgx.ErrNoRows):
 		return errTriageStorage
 	}
 	if err := appendProjectProgress(ctx, tx, p, id, client, input); err != nil {
 		return err
 	}
-	return s.finishWorkResponse(ctx, p, tx, s.projectProgressReady, time.Time{}, review.viewer.Client, check)
+	return s.finishWorkResponse(ctx, p, tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check)
 }
 
 func appendProjectProgress(ctx context.Context, tx pgx.Tx, p Principal, id, client string, input projectProgressInput) error {
