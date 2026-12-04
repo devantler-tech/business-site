@@ -52,7 +52,7 @@ func TestCalendarRemovalRecoversAnUnconfirmedCancelledIntroduction(t *testing.T)
 		t.Fatal(err)
 	}
 	defer restarted.Close()
-	if err := reconcileAppointmentCalendar(ctx, restarted, reservation, provider); err != nil {
+	if err := reconcileAppointmentCalendar(ctx, restarted, reservation, provider, nil); err != nil {
 		t.Fatal("reconcile a temporary absence", err)
 	}
 	if creates != 1 || reads != 1 || removals != 0 {
@@ -66,7 +66,7 @@ func TestCalendarRemovalRecoversAnUnconfirmedCancelledIntroduction(t *testing.T)
 
 	visible = true
 	for range 2 {
-		if err := reconcileAppointmentCalendar(ctx, restarted, reservation, provider); err != nil {
+		if err := reconcileAppointmentCalendar(ctx, restarted, reservation, provider, nil); err != nil {
 			t.Fatal("reconcile the late calendar event", err)
 		}
 	}
@@ -97,7 +97,7 @@ func TestCalendarRemovalRecordsConflictFromAnUnconfirmedCreation(t *testing.T) {
 	}
 	cancelUnconfirmedCalendarCreationFixture(t, pool, reservation, client, provider)
 	for range 2 {
-		if err := reconcileAppointmentCalendar(ctx, pool, reservation, provider); err != nil {
+		if err := reconcileAppointmentCalendar(ctx, pool, reservation, provider, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -110,7 +110,7 @@ func TestCalendarRemovalRecordsConflictFromAnUnconfirmedCreation(t *testing.T) {
 
 func cancelUnconfirmedCalendarCreationFixture(t *testing.T, pool *pgxpool.Pool, reservation, client string, provider calendarCreationFixture) {
 	t.Helper()
-	if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, provider); !errors.Is(err, booking.ErrUnavailable) {
+	if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, provider, nil); !errors.Is(err, booking.ErrUnavailable) {
 		t.Fatalf("the first creation should be unconfirmed: %v", err)
 	}
 	cancelCalendarRemovalFixture(t, pool, reservation, client)
@@ -144,7 +144,7 @@ func TestCalendarRemovalFollowsAnObservedCancelledIntroduction(t *testing.T) {
 				created = event
 				return caldav.OwnedEventObservation{Exists: true, ETag: tag}, nil
 			}}
-			err := reconcileAppointmentCalendar(ctx, pool, reservation, create)
+			err := reconcileAppointmentCalendar(ctx, pool, reservation, create, nil)
 			if test.created && err != nil || !test.created && !errors.Is(err, booking.ErrUnavailable) {
 				t.Fatalf("creation fixture failed: %v", err)
 			}
@@ -170,7 +170,7 @@ func TestCalendarRemovalFollowsAnObservedCancelledIntroduction(t *testing.T) {
 				},
 			}
 			for pass := range 2 {
-				err := reconcileAppointmentCalendar(ctx, pool, reservation, provider)
+				err := reconcileAppointmentCalendar(ctx, pool, reservation, provider, nil)
 				if pass == 0 && test.firstError == booking.ErrUnavailable {
 					if !errors.Is(err, booking.ErrUnavailable) {
 						t.Fatal("the provider outage did not leave cleanup pending")
@@ -198,7 +198,7 @@ func TestCalendarRemovalSerializesWithAnotherWorker(t *testing.T) {
 	provider := calendarCreationFixture{create: func(context.Context, caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {
 		return caldav.OwnedEventObservation{Exists: true, ETag: `"verified-version"`}, nil
 	}}
-	if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, provider); err != nil {
+	if err := reconcileAppointmentCalendar(t.Context(), pool, reservation, provider, nil); err != nil {
 		t.Fatal(err)
 	}
 	cancelCalendarRemovalFixture(t, pool, reservation, client)
@@ -221,7 +221,7 @@ func TestCalendarRemovalSerializesWithAnotherWorker(t *testing.T) {
 			return ctx.Err()
 		}
 	}
-	run := func() { results <- reconcileAppointmentCalendar(ctx, pool, reservation, provider) }
+	run := func() { results <- reconcileAppointmentCalendar(ctx, pool, reservation, provider, nil) }
 	workers.Go(run)
 	select {
 	case <-entered:

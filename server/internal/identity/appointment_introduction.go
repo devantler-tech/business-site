@@ -87,6 +87,11 @@ func (holds appointmentHoldPolicy) confirmIntroduction(ctx context.Context, tx p
 	if err := holds.queueCalendarCreation(ctx, tx, reservation, revision); err != nil {
 		return appointmentHold{}, err
 	}
+	if holds.recordLocalCalendarCreation != nil {
+		if err := holds.recordLocalCalendarCreation(ctx, tx, reservation, revision, holds.calendarBinding); err != nil {
+			return appointmentHold{}, err
+		}
+	}
 	hold.IntroductionConfirmed = true
 	return hold, nil
 }

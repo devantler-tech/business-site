@@ -276,6 +276,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	}
 	if name == "requests.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		if !task && state == "populated-list" {
+			markup, err = checkRequestListStage(markup, lang)
+			if err != nil {
+				return err
+			}
+		}
 		markup, err = checkRequestReceiptStageHeading(markup, lang, state)
 		if err != nil {
 			return err
@@ -308,6 +314,25 @@ func checkSignInRetryForm(markup, lang string) (string, error) {
 		return "", errors.New("sign-in retry form differs from its native contract")
 	}
 	return strings.Replace(markup, form, "", 1), nil
+}
+
+// Assert the new label and its placement before comparing the unchanged list
+// row with the independent frozen body.
+func checkRequestListStage(markup, lang string) (string, error) {
+	label := "Proposal ready for review"
+	if lang == "da" {
+		label = "Tilbud klar til gennemgang"
+	}
+	link := `<a href="/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=` + lang + `">Fictional request</a>`
+	date := `<time datetime="2026-10-01T12:00:00Z">2026-10-01</time>`
+	detail := "<div>\n      " + link + "\n      " +
+		`<span class="request-list-status">` + label + "</span>\n    </div>"
+	const list = `<ul class="request-list">`
+	updated := "\n" + list + "\n  <li>\n    " + detail + "\n    " + date + "\n  </li>\n</ul>\n"
+	if strings.Count(markup, updated) != 1 || strings.Count(markup, `class="request-list-status"`) != 1 {
+		return "", errors.New("request list label or placement differs from its independent reference")
+	}
+	return strings.Replace(markup, updated, list+"<li>"+link+date+"</li></ul>", 1), nil
 }
 
 // Verify the exact localized heading before restoring its original reference
@@ -787,8 +812,8 @@ var maintenanceReferenceDigests = map[string][]string{
 		"6b03e9dead29606199772c98ef12b8214d165e767ea0abb243166a66c49a3545",
 		"a3a0091b4ac5ab614a9f94b32cb9c4cc6c4f411a434e06fae8d58cb8a36cc6c1",
 		"a952dd2a8ec2000e4cd775a2b51fc7f608756cb533d738820e15449aec7da2bf",
-		"b90ff927c0e77d26d28930175f89139d210bb7f002368d2dc4eb1060d076a21f",
-		"1251ef71b4a258508bcd986bcc0866bb8cb5c207570cc0b7e65ac7685cc5bc11",
+		"71af1b24f1ba97d4d0d4490e1e8a8b38a5ba4ea02cf79ca0339ab2def2fb4852",
+		"0d30851182186ad325f71e5e6d40afca3e47e98c4e74f8c368a49e528fc51d78",
 		"6916eeae6164262f7d4a3afcafbe2b19942377c7db39d58af5f053457b9a3b74",
 		"69aa37c6716487c0b473544263a695d6325bd59e2716f2b041692ee6999f2236",
 		"e9c5d465df4fd8b9d8af9883a1dd78e594d176d05c1c02ce9496d4276b4c8683",
@@ -806,8 +831,8 @@ var maintenanceReferenceDigests = map[string][]string{
 		"04d45d2fdf3adfdd7960f3aa5a58ba64f4159999947d2cca6fc31abbad676421",
 		"802cb16f64ddc85931bcf3cdcde156fe922117338873d5fe5efa3056daa3ebfe",
 		"150e268b97c7c9e078bbd4e713053ac96a613f17b66a814fd84fa6c27124f541",
-		"fcec25678a5f5295c52ce5dfa9243a4e17f900b1d65e49267666c42e93c156d6",
-		"64d7079796e89999942ebab21002f366fae538049a39f715f2c935b88ccfce1c",
+		"4d9001432acb39a0c5f7ecadd5d273a40b3fb7d7195730bfe365e4ae408febe0",
+		"1fdd39cc23233dadfabd42591e62e60e73f6e2cf55d614d6ff452bb4787dab56",
 		"0766a418166b08aa1a9315069645f6ec4391514e011095b8276c9b3bfd1b2328",
 		"3ae42beb4b2c6e2833bbbd6952ee6f74a5ebda12e4b5962833f9994674ed7d36",
 		"265bb8fbfaa1b85c30be3ee9a5450ba77983ba35cfee1541266e13aaa934cd50",

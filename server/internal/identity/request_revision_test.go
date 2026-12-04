@@ -56,8 +56,12 @@ func TestCustomerRevisesBriefWithoutReplacingOriginalReceipt(t *testing.T) {
 	}
 	status, body, _ := b.request("GET", receipt+"?lang=da", nil, "")
 	if status != http.StatusOK || !strings.Contains(body, first.Get("title")) || !strings.Contains(body, first.Get("brief")) ||
-		!strings.Contains(body, "Rediger forespørgsel") {
+		!strings.Contains(body, "Rediger forespørgsel") || !strings.Contains(body, "Forespørgsel ændret") {
 		t.Fatal("the customer could not read and edit the latest brief", status)
+	}
+	status, body, _ = b.request("GET", "/portal/requests?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, first.Get("title")) || !strings.Contains(body, "Request updated") {
+		t.Fatal("the customer request list did not reflect the revision", status)
 	}
 	b.signOut()
 	b.as("client-b")
