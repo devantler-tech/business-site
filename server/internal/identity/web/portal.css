@@ -386,6 +386,10 @@ button:hover,
   margin: 0;
 }
 
+.offer-editor :is(input:not([type="hidden"]), select, textarea) {
+  border-color: var(--operator-control-line);
+}
+
 .offer-section {
   min-inline-size: 0;
   display: grid;
@@ -740,6 +744,8 @@ footer .trustpilot-link {
 }
 
 .operator-page {
+  --operator-control-line: light-dark(#7a9080, #628772);
+
   display: grid;
   grid-template-columns: minmax(9rem, 11rem) minmax(0, 1fr);
   align-items: start;
@@ -1268,7 +1274,7 @@ main:has(> .client-home) {
   max-width: none;
   min-height: 44px;
   padding: 0.5rem 0.7rem;
-  border: 1px solid light-dark(#7a9080, #628772);
+  border: 1px solid var(--operator-control-line);
   border-radius: 0.4rem;
   background: var(--bg);
   color: var(--ink);
