@@ -79,9 +79,14 @@ func TestHostedOrderKeepsTheProcessingAgreementShownAtCheckout(t *testing.T) {
 			if !strings.Contains(checkout, trial.firstTitle) {
 				t.Fatal("checkout omitted the processing agreement version")
 			}
-			terms := checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, false)
+			englishTerms := fixtureTermsEN + "\n" + strings.Repeat("Fictional order terms.\n", 1060)
+			danishTerms := fixtureTermsDA + "\n" + strings.Repeat("Handelsvilkår til test.\n", 1060)
+			terms := checkoutFixtureTerms(englishTerms, danishTerms, false)
 			terms.ProcessingAgreement = webapp.ProcessingAgreement{
-				Version: "fixture-2", Text: [2]string{"Second fictional processing agreement.", "Ny aftale til test."},
+				Version: "fixture-2", Text: [2]string{
+					"Second fictional processing agreement.\n" + strings.Repeat("Processing clause for a test.\n", 560),
+					"Ny aftale til test.\n" + strings.Repeat("Databehandlervilkår til test.\n", 560),
+				},
 			}
 			if err := b.svc.LinkOrderTerms(terms); err != nil {
 				t.Fatal(err)
@@ -107,6 +112,10 @@ func TestHostedOrderKeepsTheProcessingAgreementShownAtCheckout(t *testing.T) {
 			status, original, _ := b.request(http.MethodGet, path+"/agreement", nil, "")
 			if status != http.StatusOK || !strings.Contains(original, trial.nextTitle) || !strings.Contains(original, trial.nextText) {
 				t.Fatalf("archived order confirmation did not preserve the agreed processing terms: %d", status)
+			}
+			var length int
+			if err := b.pool.QueryRow(t.Context(), `SELECT char_length(body) FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&length); err != nil || length <= 32000 {
+				t.Fatalf("the archived agreement did not exceed the former confirmation limit: %d, %v", length, err)
 			}
 		})
 	}

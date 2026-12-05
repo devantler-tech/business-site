@@ -25,8 +25,10 @@ type mailer struct{ Mailer }
 // mailLock makes one replica send each pass; others skip the tick.
 const mailLock = 1869820521
 
-// Order confirmations may contain both complete language copies.
-const orderConfirmationMaxRunes = 32000
+// Order confirmations can contain two complete terms copies and a processing
+// agreement. Each source document is limited to 64 KiB before the order details.
+// This limit also applies to the immutable confirmation read back from the outbox.
+const orderConfirmationMaxRunes = 256 * 1024
 
 // EnableMail supplies the site's transactional mail sender.
 func (s *Foundation) EnableMail(m Mailer) error {
