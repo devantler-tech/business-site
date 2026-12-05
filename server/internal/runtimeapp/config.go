@@ -32,6 +32,8 @@ type Config struct {
 	previewDatabase, previewDatabaseCA             string
 	billing                                        billingConfig
 	cards                                          cardConfig
+	companyStripe                                  companyStripeConfig
+	companyStripeRequired                          bool
 	mail                                           mailConfig
 	calendarFile                                   string
 	// endSession and endSessionClient are the optional upstream logout; both or neither.
@@ -186,6 +188,10 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	if err != nil || (count == 0 && cards != (cardConfig{})) {
 		return Config{}, ErrConfig
 	}
+	companyStripe, err := readCompanyStripeConfig(getenv, cards)
+	if err != nil || (companyStripe != (companyStripeConfig{}) && (count != 5 || profile != "production")) {
+		return Config{}, ErrConfig
+	}
 	mailing, err := readMailConfig(getenv)
 	if err != nil || (count == 0 && mailing != (mailConfig{})) {
 		return Config{}, ErrConfig
@@ -220,6 +226,8 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, ErrConfig
 	}
 	c.billing, c.cards, c.mail = billing, cards, mailing
+	c.companyStripe = companyStripe
+	c.companyStripeRequired = profile == "production"
 	c.endSession, c.endSessionClient = endSession, endSessionClient
 	c.operators = operators
 	c.customers = customers
@@ -340,6 +348,12 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	if err := enableCardBilling(foundation, c.cards); err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig
+	}
+	if c.companyStripeRequired {
+		foundation.RequireCompanyStripeCheckout()
+	}
+	if err := enableCompanyStripeCheckout(foundation, c.companyStripe); err != nil {
+		slog.Warn("portal: company test checkout is unavailable")
 	}
 	stopPreview := func() {}
 	if c.previewDatabase != "" {

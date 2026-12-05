@@ -35,6 +35,7 @@ const integrationIdentifier = "devantler-portal-qmvhtkzr"
 type Client struct {
 	baseURL, key string
 	http         *http.Client
+	sandbox      bool
 }
 
 // New returns a client with bounded timeouts that never follows redirects.
@@ -51,6 +52,25 @@ func New(baseURL, key string, transport http.RoundTripper) (*Client, error) {
 		},
 	}}, nil
 }
+
+var sandboxKey = regexp.MustCompile(`^rk_test_[A-Za-z0-9_]+$`)
+var sandboxSessionID = regexp.MustCompile(`^cs_test_[A-Za-z0-9_]{1,250}$`)
+
+// NewSandbox fixes company checkout to Stripe's official API and restricted test keys.
+func NewSandbox(key string, transport http.RoundTripper) (*Client, error) {
+	if !sandboxKey.MatchString(key) {
+		return nil, errors.New("stripe: sandbox requires a restricted test key")
+	}
+	client, err := New(DefaultBaseURL, key, transport)
+	if err != nil {
+		return nil, err
+	}
+	client.sandbox = true
+	return client, nil
+}
+
+// IsSandbox reports whether the client admits only a Stripe test credential.
+func (c *Client) IsSandbox() bool { return c != nil && c.sandbox }
 
 // Error is a refused or failed call. Code is Stripe's error code, if any.
 type Error struct {
@@ -103,6 +123,7 @@ type Session struct {
 	ExpiresAt         int64  `json:"expires_at"`
 	ClientReferenceID string `json:"client_reference_id"`
 	Subscription      string `json:"subscription"`
+	LiveMode          *bool  `json:"livemode"`
 }
 
 func (c Checkout) form() (url.Values, error) {
@@ -188,7 +209,48 @@ func (c *Client) CreateCheckout(ctx context.Context, key string, checkout Checko
 	if s.ID == "" || !strings.HasPrefix(s.URL, "https://") {
 		return Session{}, errors.New("stripe: response malformed")
 	}
+	if c.sandbox {
+		destination, err := url.Parse(s.URL)
+		if err != nil || destination.Host != "checkout.stripe.com" || destination.User != nil ||
+			s.LiveMode == nil || *s.LiveMode || !sandboxSessionID.MatchString(s.ID) ||
+			s.Mode != checkout.Mode || s.ClientReferenceID != checkout.ClientReference {
+			return Session{}, errors.New("stripe: sandbox response did not match test checkout")
+		}
+	}
 	return s, nil
+}
+
+// CloseSandboxCheckout expires an open company Checkout or reports the
+// subscription attached to a Checkout that completed before the close.
+func (c *Client) CloseSandboxCheckout(ctx context.Context, id, order string) (Session, error) {
+	if !c.IsSandbox() || !sandboxSessionID.MatchString(id) || order == "" {
+		return Session{}, errors.New("stripe: invalid test checkout")
+	}
+	path := "/v1/checkout/sessions/" + id
+	matches := func(session Session) bool {
+		return session.ID == id && session.ClientReferenceID == order && session.LiveMode != nil && !*session.LiveMode
+	}
+	var current Session
+	if err := c.call(ctx, http.MethodGet, path, nil, "", &current); err != nil {
+		return Session{}, err
+	}
+	if !matches(current) {
+		return Session{}, errors.New("stripe: response malformed")
+	}
+	switch current.Status {
+	case "complete", "expired":
+		return current, nil
+	case "open":
+		var expired Session
+		err := c.call(ctx, http.MethodPost, path+"/expire", nil, "portal-company-expire-"+id, &expired)
+		if err != nil {
+			return Session{}, err
+		}
+		if matches(expired) && expired.Status == "expired" {
+			return expired, nil
+		}
+	}
+	return Session{}, errors.New("stripe: response malformed")
 }
 
 var (
@@ -246,11 +308,12 @@ func (c *Client) CancelSubscriptionNow(ctx context.Context, subscription string)
 	var s struct {
 		ID         string `json:"id"`
 		CanceledAt *int64 `json:"canceled_at"`
+		LiveMode   *bool  `json:"livemode"`
 	}
 	if err := c.call(ctx, http.MethodDelete, "/v1/subscriptions/"+subscription, url.Values{}, "", &s); err != nil {
 		return time.Time{}, err
 	}
-	if s.ID != subscription || s.CanceledAt == nil {
+	if s.ID != subscription || s.CanceledAt == nil || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {
 		return time.Time{}, errors.New("stripe: response malformed")
 	}
 	return time.Unix(*s.CanceledAt, 0), nil
@@ -298,12 +361,13 @@ func (c *Client) CancelSubscriptionAt(ctx context.Context, subscription string, 
 	var s struct {
 		ID       string `json:"id"`
 		CancelAt *int64 `json:"cancel_at"`
+		LiveMode *bool  `json:"livemode"`
 	}
 	form := url.Values{"cancel_at": {strconv.FormatInt(at.Unix(), 10)}, "proration_behavior": {"none"}}
 	if err := c.call(ctx, http.MethodPost, "/v1/subscriptions/"+subscription, form, "", &s); err != nil {
 		return time.Time{}, err
 	}
-	if s.ID != subscription || s.CancelAt == nil {
+	if s.ID != subscription || s.CancelAt == nil || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {
 		return time.Time{}, errors.New("stripe: response malformed")
 	}
 	return time.Unix(*s.CancelAt, 0), nil
@@ -416,11 +480,33 @@ func Sign(payload []byte, secret string, at time.Time) string {
 
 // Event is a webhook event with its object kept as raw JSON.
 type Event struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
-	Data struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	LiveMode *bool  `json:"livemode"`
+	Data     struct {
 		Object json.RawMessage `json:"object"`
 	} `json:"data"`
+}
+
+// VerifySandboxEvent verifies the signature for the dedicated endpoint and
+// requires Stripe to mark both the event and its object as test data.
+func VerifySandboxEvent(payload []byte, signature, signingSecret string, now time.Time) (Event, error) {
+	if err := VerifySignature(payload, signature, signingSecret, now); err != nil {
+		return Event{}, err
+	}
+	var event Event
+	if err := json.Unmarshal(payload, &event); err != nil || event.ID == "" || event.Type == "" ||
+		event.LiveMode == nil || *event.LiveMode {
+		return Event{}, errors.New("stripe: sandbox event is invalid")
+	}
+	var object struct {
+		ID       string `json:"id"`
+		LiveMode *bool  `json:"livemode"`
+	}
+	if err := json.Unmarshal(event.Data.Object, &object); err != nil || object.ID == "" || object.LiveMode == nil || *object.LiveMode {
+		return Event{}, errors.New("stripe: sandbox event object is invalid")
+	}
+	return event, nil
 }
 
 // Invoice is the subset of a subscription invoice the portal reads. Current
@@ -480,8 +566,9 @@ func (c *Client) RemoveSubscriptionAddon(ctx context.Context, subscription, addo
 		return errors.New("stripe: invalid subscription add-on")
 	}
 	var s struct {
-		ID    string `json:"id"`
-		Items struct {
+		ID       string `json:"id"`
+		LiveMode *bool  `json:"livemode"`
+		Items    struct {
 			HasMore bool `json:"has_more"`
 			Data    []struct {
 				ID    string `json:"id"`
@@ -496,7 +583,7 @@ func (c *Client) RemoveSubscriptionAddon(ctx context.Context, subscription, addo
 	if err := c.call(ctx, http.MethodGet, "/v1/subscriptions/"+subscription, url.Values{"expand[]": {"items.data.price.product"}}, "", &s); err != nil {
 		return err
 	}
-	if s.ID != subscription {
+	if s.ID != subscription || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {
 		return errors.New("stripe: response malformed")
 	}
 	if s.Items.HasMore {

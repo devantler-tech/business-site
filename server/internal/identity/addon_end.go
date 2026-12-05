@@ -34,10 +34,7 @@ func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID
 	case o.End != nil:
 		return errBillingEndChanged
 	case addon.LastMonth != nil:
-		if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil || o.Collection != "card" {
-			return err
-		}
-		return s.scheduleAddonRemovals(ctx, o.ID)
+		return s.commitAddonEnd(ctx, p, tx, o)
 	case o.Collection == "card" && !s.cardBillingReady(ctx):
 		// Never change a subscription the card path's own gate holds closed.
 		return ErrDenied
@@ -59,10 +56,20 @@ VALUES($1,$2,$3,$4,$5,$6)`, o.ID, addonID, last, p.issuer, p.subject, review.sta
 			return errTriageStorage
 		}
 	}
-	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil || o.Collection != "card" {
+	return s.commitAddonEnd(ctx, p, tx, o)
+}
+
+func (s *Foundation) commitAddonEnd(ctx context.Context, p Principal, tx pgx.Tx, o projectOrder) error {
+	if err := s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {
 		return err
 	}
-	return s.scheduleAddonRemovals(ctx, o.ID)
+	if o.CompanyTestCheckout {
+		return s.removeCompanySubscriptionAddons(ctx, o.ID)
+	}
+	if o.Collection == "card" {
+		return s.scheduleAddonRemovals(ctx, o.ID)
+	}
+	return nil
 }
 
 // scheduleAddonRemovals asks Stripe to remove every ended add-on of the order

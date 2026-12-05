@@ -49,3 +49,7 @@ spec:
           path: portal-zitadel-token
         - key: portal-stalwart-booking
           path: portal-stalwart-booking
+        - key: portal-company-stripe-key
+          path: portal-company-stripe-key
+        - key: portal-company-stripe-webhook-secret
+          path: portal-company-stripe-webhook-secret

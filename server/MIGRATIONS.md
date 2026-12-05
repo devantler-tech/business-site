@@ -696,3 +696,12 @@ fingerprint. The web role can insert and read reports. It cannot change or
 delete them. Signed-out problem reporting uses the default-off
 `PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
 gate. Apply v88 in the live and practice stores before serving this release.
+
+## v89 records company test checkout
+
+The order records whether the company uses Stripe test checkout. Test Checkout
+Sessions and subscription invoices reference that order and stay in separate
+tables. The web role can create checkout records and update provider state.
+Recorded test invoices allow inserts and reads. Pace requires a paid test invoice
+for the current cycle. Earlier internal orders retain their recorded funding.
+Apply v89 in the live and practice stores before serving this release.

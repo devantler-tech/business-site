@@ -303,7 +303,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		}
 		billing = invoiceOption || cardOption || internalOption
 	}
-	intakeOpen := billing && b.foundation.orderIntakeReady(ctx)
+	intakeOpen := billing && b.foundation.orderIntakeReady(ctx) &&
+		(!internalOption || b.foundation.companyOrderIntakeReady(ctx))
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
 	if sharing {
@@ -348,6 +349,23 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				}
 				for _, c := range page.Checkouts {
 					page.CheckoutRestart = page.CheckoutRestart || c.Replaceable()
+				}
+			}
+			if page.Order != nil && page.Order.CompanyTestCheckout && page.Order.Withdrawn == nil {
+				if cfg := b.foundation.companyStripe.Load(); cfg != nil && b.foundation.companyStripeEnabled(ctx) {
+					monthly := page.Order.MonthlyMinor
+					if page.Order.End != nil {
+						monthly = 0
+					}
+					for _, purpose := range cardPurposes(page.Order.OneTimeMinor, monthly) {
+						checkout, _, err := readLatestCompanyCheckout(ctx, b.foundation.pool, page.Order.ID, purpose, cfg.Now())
+						if err != nil {
+							b.triageError(w, r, errTriageStorage)
+							return
+						}
+						page.Checkouts = append(page.Checkouts, checkout)
+						page.CheckoutRestart = page.CheckoutRestart || checkout.Replaceable()
+					}
 				}
 			}
 			for _, a := range page.Acceptances {

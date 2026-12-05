@@ -173,6 +173,15 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/web/portal.html',
     words: ['almindelige', 'ordrer', 'projektkø', 'tilgængeligt'],
+  }, {
+    filename: 'server/internal/{identity/company_stripe_browser_test.go,stripe/sandbox_test.go,stripe/stripe.go}',
+    words: ['livemode'],
+  }, {
+    filename: 'server/internal/identity/runtime_role.go',
+    words: ['attnum'],
+  }, {
+    filename: 'server/internal/identity/web/{portal,requests}.html',
+    words: ['penge', 'testbetaling', 'testkort'],
   }]);
 });
 

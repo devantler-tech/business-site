@@ -2,9 +2,26 @@
 
 [ADR 0030](../docs/adr/0030-numina-first-billing.md) decides how the portal collects money:
 Numina, the registered bookkeeping system, issues invoices and matches bank payments, and
-Stripe only collects cards. This page describes what the source does today. Nothing here runs
-in production: the gates below remain false by default and require their own
+Stripe only collects cards. Customer payment gates default to off and require
 explicit production settings and the separate reviewed activation under #21.
+
+## Company test payments
+
+Operators enter the company workspace, submit requests and review offers with
+their ordinary login. New company orders on the production portal require Stripe
+test checkout. Pause checkout by leaving `PORTAL_COMPANY_STRIPE_TEST_FLAG` off.
+Company workspace access stays available.
+
+Use the company sandbox's restricted test API key, test-mode webhook signing
+secret, and inclusive 25% Danish VAT tax rate. The settings are
+`PORTAL_COMPANY_STRIPE_KEY_FILE`, `PORTAL_COMPANY_STRIPE_WEBHOOK_SECRET_FILE` and
+`PORTAL_COMPANY_STRIPE_TAX_RATE`. In Stripe Test mode, create a Snapshot webhook
+for Your account with API version `2026-11-18.endive`. The portal's
+`/stripe/company-test-webhook` endpoint receives `checkout.session.completed`,
+`checkout.session.expired`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed` and `invoice.paid`. One-time settlement
+and paid subscription cycles are recorded in the company test tables, outside
+customer billing and accounting.
 
 ## Orders: one collection path
 

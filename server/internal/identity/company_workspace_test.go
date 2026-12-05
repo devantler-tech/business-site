@@ -210,34 +210,7 @@ func grantCompanyWorkspaceFixture(t *testing.T) {
 
 func completeCompanyOrder(t *testing.T, b *browserFixture, receipt string) {
 	t.Helper()
-	detail := strings.Replace(receipt, "/portal/requests/", "/portal/operator/requests/", 1)
-	offer := workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "proposals")
-	for key, value := range map[string]string{
-		"scope": "A contact form", "deliverables": "A fictional site",
-		"currency": "DKK", "one_time_dkk": "2995", "one_time_terms": "One iteration",
-		"monthly_dkk": "0",
-	} {
-		offer.Set(key, value)
-	}
-	action := func(path string, form url.Values) {
-		t.Helper()
-		if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
-			t.Fatalf("POST %s returned %d", path, status)
-		}
-	}
-	action(detail+"/proposals", offer)
-	action(detail+"/proposal-visibility", workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "proposal-visibility"))
-	action("/portal/company/enter?lang=en", url.Values{"csrf_token": {b.csrf("/portal/operator?lang=en")}})
-
-	review := workNativeForm(t, mustPage(t, b, receipt+"?lang=en"), "proposal-review")
-	status, decision, _ := b.request(http.MethodPost, receipt+"/proposal-review", review, b.site.URL)
-	if status != http.StatusOK {
-		t.Fatalf("company offer review returned %d", status)
-	}
-	action(receipt+"/proposal-acceptance", workNativeForm(t, decision, "proposal-acceptance"))
-	confirmationFixture(t, b)
-	action("/portal/contact", contactForm(b.csrf("/portal/contact?lang=en"), "0", "Fictional Operator", "staff@example.invalid", "Company"))
-	checkout := mustPage(t, b, receipt+"?lang=en")
+	checkout, action := openCompanyOfferCheckout(t, b, receipt, "2995", "0")
 	if !strings.Contains(checkout, "0 DKK to pay") || !strings.Contains(checkout, "2995 DKK") {
 		t.Fatal("company checkout did not show the list price and zero payable amount")
 	}
@@ -266,6 +239,41 @@ func completeCompanyOrder(t *testing.T, b *browserFixture, receipt string) {
     (SELECT count(*) FROM portal_invoices) + (SELECT count(*) FROM portal_launch_places)`).Scan(&internalOrders, &billingEffects); err != nil || internalOrders != 1 || billingEffects != 0 {
 		t.Fatalf("company order or payment side effects were wrong: orders=%d billing=%d err=%v", internalOrders, billingEffects, err)
 	}
+}
+
+func openCompanyOfferCheckout(t *testing.T, b *browserFixture, receipt, oneTime, monthly string) (string, func(string, url.Values)) {
+	t.Helper()
+	detail := strings.Replace(receipt, "/portal/requests/", "/portal/operator/requests/", 1)
+	offer := workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "proposals")
+	for key, value := range map[string]string{
+		"scope": "A contact form", "deliverables": "A fictional site",
+		"currency": "DKK", "one_time_dkk": oneTime, "one_time_terms": "One iteration",
+		"monthly_dkk": monthly,
+	} {
+		offer.Set(key, value)
+	}
+	if monthly != "0" {
+		offer.Set("monthly_terms", "Hosting and routine maintenance")
+	}
+	action := func(path string, form url.Values) {
+		t.Helper()
+		if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("POST %s returned %d", path, status)
+		}
+	}
+	action(detail+"/proposals", offer)
+	action(detail+"/proposal-visibility", workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "proposal-visibility"))
+	action("/portal/company/enter?lang=en", url.Values{"csrf_token": {b.csrf("/portal/operator?lang=en")}})
+
+	review := workNativeForm(t, mustPage(t, b, receipt+"?lang=en"), "proposal-review")
+	status, decision, _ := b.request(http.MethodPost, receipt+"/proposal-review", review, b.site.URL)
+	if status != http.StatusOK {
+		t.Fatalf("company offer review returned %d", status)
+	}
+	action(receipt+"/proposal-acceptance", workNativeForm(t, decision, "proposal-acceptance"))
+	confirmationFixture(t, b)
+	action("/portal/contact", contactForm(b.csrf("/portal/contact?lang=en"), "0", "Fictional Operator", "staff@example.invalid", "Company"))
+	return mustPage(t, b, receipt+"?lang=en"), action
 }
 
 func TestCompanyGrantStaysLockedDuringAuthorizedRequests(t *testing.T) {

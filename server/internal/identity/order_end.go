@@ -190,6 +190,9 @@ VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p
 	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {
 		return err
 	}
+	if o.CompanyTestCheckout {
+		return s.endCompanyCheckouts(ctx, o.ID)
+	}
 	if o.Collection == "card" && s.scheduleCardEnd(ctx, o.ID) != nil {
 		// The end is recorded, so the client's form is gone; the operator's
 		// page offers to ask Stripe again until it confirms.
@@ -253,6 +256,9 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	if err = commitProposalWrite(ctx, p, tx, ready); err != nil {
 		return err
+	}
+	if o.CompanyTestCheckout {
+		return s.endCompanyCheckouts(ctx, o.ID)
 	}
 	if o.Collection == "card" {
 		return s.scheduleCardEnd(ctx, o.ID)
