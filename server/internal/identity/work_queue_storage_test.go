@@ -212,8 +212,8 @@ func TestWorkLeaseCallsAreLeastPrivilege(t *testing.T) {
 	if err := checkWorkspaceRole(ctx, runtime); err != nil {
 		t.Fatal("the ordinary grants were refused", err)
 	}
-	calls := workQueueCallNames()
-	if len(calls) != 8 {
+	calls := append(workQueueCallNames(), projectQueueStatusFunction)
+	if len(calls) != 9 {
 		t.Fatalf("the calls are %v", calls)
 	}
 	for _, call := range calls {

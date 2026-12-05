@@ -1,8 +1,8 @@
 <!doctype html>
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main"><div class="intro"><h1>{{if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>
-{{if and (not .LeadWithAcceptance) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive an offer.{{end}}{{else if and .Review .CanDecline}}{{if eq .Lang `da`}}Gennemgå tilbuddet, og vælg, om du vil acceptere det.{{else}}Review the offer and decide if it works for you.{{end}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
+{{$tracking := or .Progress.Handoff .Progress.Status}}<main id="main"><div class="intro"><h1>{{if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $tracking}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>
+{{if and (not (or .LeadWithAcceptance $tracking)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive an offer.{{end}}{{else if and .Review .CanDecline}}{{if eq .Lang `da`}}Gennemgå tilbuddet, og vælg, om du vil acceptere det.{{else}}Review the offer and decide if it works for you.{{end}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .FormError `invalid`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
 {{if or (eq .View `new`) (eq .View `edit`)}}
@@ -44,14 +44,14 @@
 </div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
-{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$lead := .LeadWithAcceptance}}{{if not (and .Review .CanDecline)}}<h2>{{.ReceiptStage}}</h2>
-{{- end}}{{if $lead}}{{template "recorded-acceptances" .}}{{end}}{{if .Progress.Handoff}}{{template "project-progress-section" .}}{{end}}{{if or (and .Review .CanDecline) $lead}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not .Progress.Handoff)}}{{template "project-progress-section" .}}{{end}}
+{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$lead := .LeadWithAcceptance}}{{if not (or (and .Review .CanDecline) $tracking)}}<h2>{{.ReceiptStage}}</h2>
+{{- end}}{{if $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $tracking}}{{template "project-progress-section" .}}{{end}}{{if or (and .Review .CanDecline) $lead}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
 {{end -}}
 {{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
 {{end}}{{with .Request.Cancelled}}<p role="status">{{if eq $.Lang `da`}}Du annullerede forespørgslen den{{else}}You cancelled this request on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $.Lang `da`}}Du skylder ikke noget for den.{{else}}You owe nothing for it.{{end}}</p>
 {{else -}}
-{{if and (not .Request.ProjectOrder) (not $lead) -}}
+{{if and (not .Request.ProjectOrder) (not (or $lead $tracking)) -}}
 <p>{{if eq .Lang `da`}}Gem dette link, eller find forespørgslen i dit arbejdsområde. En aftale om omfang og pris er nødvendig, før betalt arbejde kan begynde.{{else}}Keep this link, or find the request in your workspace. Scope and price must be agreed before paid work can begin.{{end}}</p>
 {{end -}}
 {{end -}}
@@ -263,6 +263,8 @@
 </section>{{end -}}
 
 {{define "project-progress-entries" -}}
+{{if .Progress.Status}}<p><strong>{{.Progress.Status.Label .Lang}}</strong></p>{{end -}}
+{{if or .Progress.Updates .Progress.Handoff -}}
 <ol class="request-list">
   {{with .Progress.Handoff}}
   <li><strong>{{.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time></li>
@@ -271,6 +273,7 @@
   <li><strong>{{.Stage.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time></li>
   {{end}}
 </ol>
+{{end -}}
 {{- end -}}
 {{define "recorded-acceptances"}}{{$lead := .LeadWithAcceptance}}{{range .Acceptances}}<section {{if $lead -}} class="proposal-summary" {{end}}aria-label="{{if eq $.Lang `da`}}Registreret accept{{else}}Recorded acceptance{{end}}"><h2>{{if eq $.Lang `da`}}Accept registreret{{else}}Acceptance recorded{{end}} — Version {{.Proposal.Version}}</h2>
 <p>{{if .Current}}{{if eq $.Lang `da`}}Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.{{else}}This is the currently shared proposal. This receipt does not approve work or payment.{{end}}{{else}}{{if eq $.Lang `da`}}Historisk kvittering. Tilbuddet er ændret eller trukket tilbage; denne accept gælder ikke nyt omfang.{{else}}Historical receipt. The proposal changed or was withdrawn; this acceptance does not cover new scope.{{end}}{{end}}</p><p>{{if eq $.Lang `da`}}Registreret (UTC){{else}}Recorded (UTC){{end}}: <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Recorded.UTC.Format `2006-01-02 15:04`}}</time></p><p class="request-brief">{{.Proposal.Scope}}</p><p class="request-brief">{{.Proposal.Deliverables}}</p><dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.Proposal.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.Proposal.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl></section>{{end}}{{end -}}
