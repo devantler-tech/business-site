@@ -38,6 +38,11 @@ func (answer projectFeedbackAnswer) Label(lang string) string {
 type projectFeedback struct {
 	Answer  projectFeedbackAnswer
 	Details string
+	At      time.Time
+}
+
+func (f projectFeedback) Date(lang string) string {
+	return (projectProgressUpdate{At: f.At}).Date(lang)
 }
 
 func (projectProgressPage) FeedbackChoices() [3]projectFeedbackAnswer {
