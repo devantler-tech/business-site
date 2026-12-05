@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 )
@@ -25,6 +26,10 @@ const DefaultAddr = "email-smtp.eu-central-1.amazonaws.com:587"
 
 // DefaultFrom is the only address the sender may use.
 const DefaultFrom = "no-reply@devantler.tech"
+
+// ErrDeliveryUnconfirmed means the server may have accepted the message.
+// Callers that need to avoid duplicates should reconcile before resending.
+var ErrDeliveryUnconfirmed = errors.New("mail: delivery unconfirmed")
 
 // Sender submits messages to one server with one credential.
 type Sender struct {
@@ -48,7 +53,8 @@ type Message struct {
 	ID, To, Subject, Body string
 }
 
-// Send delivers one message, or fails without having sent it.
+// Send submits one message and returns nil when the server confirms acceptance.
+// ErrDeliveryUnconfirmed means the final SMTP reply did not settle the outcome.
 func (s *Sender) Send(ctx context.Context, m Message) error {
 	to, err := mail.ParseAddress(m.To)
 	if err != nil || to.Name != "" || m.ID == "" || strings.ContainsAny(m.ID+m.Subject, "\r\n<>") || m.Subject == "" || m.Body == "" {
@@ -95,7 +101,12 @@ func (s *Sender) Send(ctx context.Context, m Message) error {
 		return errors.New("mail: message not sent")
 	}
 	if err = w.Close(); err != nil {
-		return errors.New("mail: message refused")
+		// Finishing DATA sends the terminator before reading the server's reply.
+		var reply *textproto.Error
+		if errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600 {
+			return errors.New("mail: message refused")
+		}
+		return ErrDeliveryUnconfirmed
 	}
 	_ = c.Quit()
 	return nil
