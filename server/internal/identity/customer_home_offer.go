@@ -13,6 +13,31 @@ type homeOfferAction struct {
 	ID, Title string
 }
 
+type homeRequestSummary struct {
+	ID, Title, Stage string
+}
+
+func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
+	const overviewLimit = 3
+	recent, err := s.readRequestRows(ctx, p, "", overviewLimit, true)
+	if err != nil {
+		return nil, err
+	}
+	if len(recent) == 0 {
+		return nil, nil
+	}
+	stages, err := s.readRequestStages(ctx, client, recent)
+	if err != nil {
+		return nil, err
+	}
+	summaries := make([]homeRequestSummary, 0, len(recent))
+	for _, request := range recent {
+		stage := stages[request.ID].forRevision(request.Revision).Label(lang)
+		summaries = append(summaries, homeRequestSummary{ID: request.ID, Title: request.Title, Stage: stage})
+	}
+	return summaries, nil
+}
+
 // nextCustomerOffer reads only the reference and title for the newest offer
 // awaiting a response in the workspace already selected by the browser session.
 func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client string) (*homeOfferAction, error) {
@@ -71,8 +96,12 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 			page.NextOffer = offer
 		}
 	}
+	if requests, err := b.foundation.recentCustomerRequests(ctx, b.principal(ctx), client, page.Lang); err == nil {
+		page.RecentRequests = requests
+	}
 	var body bytes.Buffer
 	if b.templates().ExecuteTemplate(&body, "portal.html", page) != nil ||
+		(len(page.RecentRequests) > 0 && !b.foundation.requestsReady(ctx)) ||
 		(page.NextOffer != nil && !b.foundation.acceptanceReady(ctx)) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
