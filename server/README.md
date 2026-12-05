@@ -436,11 +436,20 @@ Source checks do not establish deployed acceptance: #305 retains runtime deliver
 [Issue #302](https://github.com/devantler-tech/business-site/issues/302) owns live
 identity acceptance and #21 owns later intake/payment activation.
 
-### The operator's customer view
+### Company workspace and customer support
 
-"Open client preview" shows the operator the customer's portal. It is the same portal:
-the same routes, pages, texts and release gates, over a fictional store with its own
-database and web role. Nothing in it is listed a second time.
+**Open company workspace** opens the real Devantler Tech workspace for an active
+operator using their own identity. The workspace uses the customer portal and stays
+available when checkout is paused. Company requests reach the operator inbox.
+
+**View as customer** starts from a customer workspace. A human operator records the
+client’s support request, then sees the workspace’s access status, contact setup and
+recent request status in the customer layout. The view is read-only and audited.
+
+### Isolated practice fixture
+
+The test fixture exercises the same customer routes, templates and release gates
+over a fictional store with its own database and web role.
 
 - **Routes** are registered with an audience (`routes.go`). The view serves every
   customer route and no other.
