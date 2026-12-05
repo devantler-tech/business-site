@@ -479,7 +479,7 @@ button:hover,
   font-weight: 650;
 }
 
-.order-payment-methods label {
+.order-payment-choice {
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -490,7 +490,7 @@ button:hover,
   cursor: pointer;
 }
 
-.order-payment-methods label:has(input:checked) {
+.order-payment-choice:has(input:checked) {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--bg));
 }
