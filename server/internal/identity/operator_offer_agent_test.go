@@ -16,6 +16,11 @@ import (
 func TestPrivateAgentCanPrepareAnAssignedOfferOnly(t *testing.T) {
 	b := proposalFixture(t)
 	sharingFlags(t, b, true, true, true, true, true)
+	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_requests
+ SET request_hosting='include',request_pace='pace-slow',request_addons=ARRAY['contact-form']
+ WHERE id=$1`, proposalRequestID); err != nil {
+		t.Fatal(err)
+	}
 	const unassigned = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
 	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
  VALUES($1,'another-workspace',$1,'app','Unassigned project','Unassigned confidential brief')`, unassigned); err != nil {
@@ -34,8 +39,25 @@ func TestPrivateAgentCanPrepareAnAssignedOfferOnly(t *testing.T) {
 		operatorAPIRoot+"/offer-drafts/"+proposalRequestID, bearer)
 	if status != http.StatusOK || header.Get("Cache-Control") != "no-store" ||
 		!strings.Contains(body, "Fictional proposal request") || !strings.Contains(body, `"oneTimeMinor":1500000`) ||
-		!strings.Contains(body, `"addons":[]`) || strings.Contains(body, "private-client-key") || strings.Contains(body, "Unassigned") {
+		!strings.Contains(body, `"addons":["contact-form"]`) || !strings.Contains(body, `"monthlyMinor":80000`) ||
+		strings.Contains(body, "private-client-key") || strings.Contains(body, "Unassigned") {
 		t.Fatalf("assigned draft context was unavailable or disclosed unrelated data: %d", status)
+	}
+	var response struct {
+		Starting struct {
+			Options []struct {
+				ID, Kind  string
+				UnitMinor int64
+			} `json:"catalogueOptions"`
+		} `json:"startingOffer"`
+	}
+	if err := json.Unmarshal([]byte(body), &response); err != nil {
+		t.Fatal(err)
+	}
+	options := response.Starting.Options
+	if len(options) != 2 || options[0].ID != "pace-slow" || options[0].Kind != "monthly" || options[0].UnitMinor != 50000 ||
+		options[1].ID != "contact-form" || options[1].Kind != "one-time" || options[1].UnitMinor != 150000 {
+		t.Fatal("the agent did not receive eligible option prices separately from the base offer")
 	}
 	for _, path := range []string{"/offer-drafts/" + unassigned, "/audit", "/workspaces", "/invitations"} {
 		status, body, _ := agentRequest(t, b, b.site.Client(), http.MethodGet, operatorAPIRoot+path, bearer)

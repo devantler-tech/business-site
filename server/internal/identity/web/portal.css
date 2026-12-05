@@ -665,6 +665,37 @@ button:hover,
   gap: 0.75rem;
 }
 
+.offer-catalogue-options {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 0.35rem;
+  padding-block: 0.7rem 0.2rem;
+}
+
+.offer-catalogue-options :is(p, dl) {
+  margin: 0;
+}
+
+.offer-catalogue-options dl {
+  display: grid;
+  gap: 0.35rem;
+  margin-block: 0.45rem;
+}
+
+.offer-catalogue-options dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 0.75rem;
+}
+
+.offer-catalogue-options dd {
+  margin: 0;
+}
+
+.offer-catalogue-options p:last-child {
+  color: var(--muted);
+}
+
 .offer-terms {
   border-block-start: 1px solid var(--line);
 }
