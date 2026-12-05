@@ -436,6 +436,7 @@ an email with the shared sign-in link as it saves the invitation. The workspace
 shows the status of the portal notice. The worker makes up to three attempts
 for definite failures while the invitation remains valid. It holds an unconfirmed
 submission for review. Check delivery before contacting the customer again.
+The rollout also holds older workspace notices without a delivery receipt.
 The invited customer can still accept an active invitation by signing in.
 
 Use ZITADEL's native mail flow for account setup and recovery. Use the existing

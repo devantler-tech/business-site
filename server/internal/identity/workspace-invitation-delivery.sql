@@ -1,23 +1,25 @@
 ALTER TABLE public.portal_workspace_invitation_notices
   ADD COLUMN attempt_count smallint NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 3),
   ADD COLUMN submission_unconfirmed boolean NOT NULL DEFAULT false,
-  ADD CHECK (NOT submission_unconfirmed OR (attempt_count > 0 AND last_attempt_at IS NOT NULL));
+  ADD CHECK (attempt_count = 0 OR last_attempt_at IS NOT NULL);
 
--- An earlier worker did not record the outcome of an unsuccessful attempt.
+-- An earlier worker could submit the message before its attempt rolled back.
+-- A missing timestamp therefore cannot establish that the message was never sent.
 UPDATE public.portal_workspace_invitation_notices n
-SET attempt_count = 1, submission_unconfirmed = true
-WHERE NOT n.native_setup AND n.last_attempt_at IS NOT NULL
+SET attempt_count = CASE WHEN n.last_attempt_at IS NOT NULL THEN 1 ELSE 0 END,
+    submission_unconfirmed = true
+WHERE NOT n.native_setup
   AND NOT EXISTS (
     SELECT 1 FROM public.portal_workspace_invitation_deliveries d
     WHERE d.invitation_digest = n.invitation_digest
   );
 
--- An older worker can still be running during rollout. It updates this
--- timestamp before submitting, so reject its attempt on a held notice.
+-- During rollout, only the worker that reserves an attempt durably may send.
 CREATE FUNCTION public.portal_guard_workspace_invitation_attempt() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
-    IF OLD.submission_unconfirmed OR OLD.attempt_count >= 3 THEN
+    IF OLD.submission_unconfirmed OR OLD.attempt_count >= 3
+        OR NOT NEW.submission_unconfirmed OR NEW.attempt_count <> OLD.attempt_count + 1 THEN
         RAISE EXCEPTION 'workspace invitation delivery is not retryable' USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
