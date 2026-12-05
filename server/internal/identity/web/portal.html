@@ -139,8 +139,8 @@
 {{if .AppointmentsEnabled}}<p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</a></p>
 {{end}}{{if .TriageEnabled}}<p><a href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Læs projektforespørgsler{{else}}Review project requests{{end}}</a></p>{{end}}
 </section><a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}</main>{{template "portal-footer" .}}
-{{define "client-requests-label"}}{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}{{end}}
-{{define "client-home"}}<div class="client-home">
+{{- define "client-requests-label"}}{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}{{end}}
+{{- define "client-home"}}<div class="client-home">
   <h1>{{.Title}}</h1>
   {{template "client-workspace-name" .}}{{if .WorkspacePicker}}
   <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Mine arbejdsområder{{else}}My workspaces{{end}}</a></p>{{end}}
