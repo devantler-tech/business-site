@@ -433,7 +433,17 @@ profile and an enabled flag (see [the settings file](../deploy/README.md#portal-
 Open the customer's workspace in the operator portal and send the invitation there.
 ZITADEL sends account setup to new users. For an existing user, the portal queues
 an email with the shared sign-in link as it saves the invitation. The workspace
-shows whether the email is pending, retrying or accepted by the mail service.
+shows the status of the portal notice. The worker makes up to three attempts
+for definite failures while the invitation remains valid. It holds an unconfirmed
+submission for review. Check delivery before contacting the customer again.
+The rollout also holds older workspace notices without a delivery receipt.
+The invited customer can still accept an active invitation by signing in.
+
+Use ZITADEL's native mail flow for account setup and recovery. Use the existing
+server-side company sender for new portal message types. Each message type needs
+its own release control, recipient authorization from current server-owned
+records, and tests for a failed or unconfirmed submission. Keep credentials,
+message content and identity tokens out of logs.
 
 For manual provisioning:
 

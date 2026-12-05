@@ -343,6 +343,8 @@ func (b *browser) pendingInvitations(ctx context.Context) ([]pendingInvitation, 
 const pendingInvitationsSQL = `SELECT i.subject,i.client_id,i.role,i.expires_at,
  CASE WHEN n.invitation_digest IS NULL OR n.native_setup THEN ''
       WHEN d.delivered_at IS NOT NULL THEN 'sent'
+      WHEN n.submission_unconfirmed THEN 'unconfirmed'
+      WHEN n.attempt_count>=3 THEN 'failed'
       WHEN n.last_attempt_at IS NOT NULL THEN 'retrying' ELSE 'queued' END
  FROM portal_invitations i
  LEFT JOIN portal_workspace_invitation_notices n ON n.invitation_digest=i.token_digest

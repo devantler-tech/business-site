@@ -256,6 +256,8 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_invitation_notices','SELECT')
  AND has_table_privilege(current_user,'portal_workspace_invitation_notices','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_invitation_notices','last_attempt_at','UPDATE')
+ AND has_column_privilege(current_user,'portal_workspace_invitation_notices','attempt_count','UPDATE')
+ AND has_column_privilege(current_user,'portal_workspace_invitation_notices','submission_unconfirmed','UPDATE')
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles role WHERE (role.rolname=current_user OR pg_has_role(current_user,role.oid,'MEMBER')) AND (
    has_any_column_privilege(role.oid,'portal_workspace_invitation_notices','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')

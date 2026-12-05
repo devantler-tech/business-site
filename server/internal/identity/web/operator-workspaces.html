@@ -187,6 +187,8 @@
         <span>{{if eq $.Lang "da"}}Udløber{{else}}Expires{{end}} <time datetime="{{.Expires.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Expires.UTC.Format "2006-01-02"}}</time></span>
         {{if eq .Notice "queued"}}<div class="operator-help">{{if eq $.Lang "da"}}E-mail afventer{{else}}Email pending{{end}}</div>{{end}}
         {{if eq .Notice "retrying"}}<div class="operator-help">{{if eq $.Lang "da"}}Sender igen{{else}}Retrying email{{end}}</div>{{end}}
+        {{if eq .Notice "unconfirmed"}}<div class="operator-help">{{if eq $.Lang "da"}}Levering af e-mail er ubekræftet{{else}}Email delivery unconfirmed{{end}}</div>{{end}}
+        {{if eq .Notice "failed"}}<div class="operator-help">{{if eq $.Lang "da"}}E-mail kunne ikke sendes efter tre forsøg{{else}}Email failed after three attempts{{end}}</div>{{end}}
         {{if eq .Notice "sent"}}<div class="operator-help">{{if eq $.Lang "da"}}E-mail sendt{{else}}Email sent{{end}}</div>{{end}}
       </div>
       <form method="post" action="{{root}}/operator/api/invitations/revoke?lang={{$.Lang}}&amp;focus=workspace">
