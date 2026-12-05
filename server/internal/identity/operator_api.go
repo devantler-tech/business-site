@@ -58,6 +58,7 @@ var operatorRoutes = append([]operatorRoute{
 }, managementRoutes...)
 
 var errOperatorInput = errors.New("invalid or conflicting operator input")
+var errOperatorPageUnavailable = errors.New("operator page temporarily unavailable")
 
 // operatorRead keeps request input out of read-only inventory operations.
 func operatorRead[T any](run func(*browser, context.Context) (T, error)) func(*browser, context.Context, *http.Request) (any, error) {
@@ -194,6 +195,9 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 				status, outcome = http.StatusBadRequest, "refused"
 			case errors.Is(err, errWorkspaceStillBills):
 				status, outcome = http.StatusConflict, "refused"
+			case err == errOperatorPageUnavailable && bound.kind == "operator" && !bound.mutating:
+				// A read-only native error page still needs the audit and authority checks.
+				status, outcome, result = http.StatusServiceUnavailable, "failed", data
 			case err != nil:
 				status, outcome = http.StatusServiceUnavailable, "failed"
 			default:
@@ -206,7 +210,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 	}
 	// Recording can wait too. Bind the original session bytes and workspace once
 	// more after it, with no further SDK calls or response rendering afterward.
-	if status == http.StatusOK && !bound.current(ctx, b.foundation.pool) {
+	if (status == http.StatusOK || len(result) > 0) && !bound.current(ctx, b.foundation.pool) {
 		return http.StatusServiceUnavailable, nil
 	}
 	return status, result

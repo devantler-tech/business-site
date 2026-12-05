@@ -7,12 +7,85 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/devantler-tech/business-site/server/internal/zitadel"
 )
+
+func TestOperatorCustomerDirectoryKeepsNavigationWhenUnavailable(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	assertUnavailable := func(lang, heading, message, retry string) {
+		t.Helper()
+		status, body, headers := b.request(http.MethodGet, customerAccountsPath+"?lang="+lang, nil, "")
+		if status != http.StatusServiceUnavailable || !strings.Contains(headers.Get("Cache-Control"), "no-store") {
+			t.Fatalf("the directory failure returned the wrong response: %d", status)
+		}
+		for _, required := range []string{
+			"<h1>" + heading + "</h1>", message, retry, `class="operator-navigation"`,
+			`href="` + customerAccountsPath + "?lang=" + lang + `" aria-current="page"`,
+		} {
+			if !strings.Contains(body, required) {
+				t.Fatalf("the directory failure is missing %q in %s", required, lang)
+			}
+		}
+		if strings.Contains(body, "private fixture directory failure") || strings.Contains(body, `name="q"`) {
+			t.Fatal("the outage exposed provider details or presented a working search")
+		}
+	}
+	assertUnavailable("en", "Customers", "The customer directory is temporarily unavailable.", "Try again")
+
+	var recovered atomic.Bool
+	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !recovered.Load() {
+			http.Error(w, "private fixture directory failure", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, `{"result":[]}`)
+	}))
+	defer provider.Close()
+	directory, err := zitadel.New(provider.URL, "customers", func() (string, error) { return "fixture-token", nil }, provider.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.LinkCustomerDirectory(directory); err != nil {
+		t.Fatal(err)
+	}
+	assertUnavailable("da", "Kunder", "Kundelisten er midlertidigt utilgængelig.", "Prøv igen")
+	if !slices.Equal(b.auditRows(), []string{"operator customers.accounts.view failed", "operator customers.accounts.view failed"}) {
+		t.Fatal("unavailable directory reads were not recorded as failed operator actions")
+	}
+
+	recovered.Store(true)
+	status, body, _ := b.request(http.MethodGet, customerAccountsPath+"?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, `name="q"`) || !strings.Contains(body, "No customers on this page.") {
+		t.Fatalf("the directory did not recover its normal empty state: %d", status)
+	}
+}
+
+func TestOperatorCustomerDirectoryWithholdsUnauditedOrRevokedOutagePages(t *testing.T) {
+	assertWithheld := func(t *testing.T, status int, body string) {
+		t.Helper()
+		if status != http.StatusServiceUnavailable || strings.Contains(body, `class="operator-navigation"`) ||
+			strings.Contains(body, "The customer directory is temporarily unavailable.") {
+			t.Fatalf("the directory's outage page was released without final authority: %d", status)
+		}
+	}
+	t.Run("revoked after audit", func(t *testing.T) {
+		b := newOperatorBrowserFixture(t)
+		status, body := requestAfterReadRevocation(t, b, operatorAuditInsert, customerAccountsPath, operatorSubject)
+		assertWithheld(t, status, body)
+	})
+	t.Run("audit failed", func(t *testing.T) {
+		b := newOperatorBrowserFixture(t)
+		pauseOperatorAudit(t)
+		status, body, _ := b.request(http.MethodGet, customerAccountsPath, nil, "")
+		assertWithheld(t, status, body)
+	})
+}
 
 func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
