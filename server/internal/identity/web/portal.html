@@ -164,7 +164,7 @@
     </div>
     <ul class="request-list" role="list">
       {{range . -}}
-      <li><div><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><span class="request-list-status">{{.Stage}}</span></div></li>
+      <li><div><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">{{.Title}}</a><span class="request-list-status">{{.Stage}}</span></div></li>
       {{end -}}
     </ul>
     <a class="home-all-requests" href="{{root}}/requests?lang={{$.Lang}}">{{template "client-requests-label" $}}</a>
