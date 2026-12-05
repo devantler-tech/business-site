@@ -76,20 +76,24 @@ func encodeTriageCursor(d projectRequest) string {
 }
 
 type operatorInboxStatus struct {
-	Workspace string
-	Stage     requestStage
-	Draft     bool
+	Workspace     string
+	Stage         requestStage
+	Draft         bool
+	DecisionsOpen bool
 }
 
 func (s operatorInboxStatus) Label(lang string) string {
 	var en, da string
 	switch {
-	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined"):
+	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-ready" ||
+		s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined"):
 		en, da = "Draft offer", "Udkast til tilbud"
 	case s.Stage == "request-received":
 		en, da = "Needs an offer", "Mangler tilbud"
-	case s.Stage == "proposal-ready":
+	case s.Stage == "proposal-ready" && s.DecisionsOpen:
 		en, da = "Waiting for customer", "Afventer kunden"
+	case s.Stage == "proposal-ready":
+		en, da = "Offer shared", "Tilbud sendt"
 	case s.Stage == "proposal-accepted":
 		en, da = "Offer accepted", "Tilbud accepteret"
 	case s.Stage == "request-cancelled":
@@ -125,19 +129,24 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if p.issuer == previewQuoteIssuer {
 		scope = previewWorkspace
 	}
+	// A paused sharing gate also hides draft classification. Distinguishing
+	// private work from a shared version requires both offer records.
+	sharing := id == "" && s.sharingReady(ctx)
+	acceptance := sharing && s.acceptanceReady(ctx)
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
  CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- COALESCE(wsp.display_name,''),CASE WHEN $3='' THEN `+requestStageCase("true")+` ELSE '' END,
- CASE WHEN $3='' THEN `+operatorInboxDraft+` ELSE false END
- FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$3=''")+`
+ COALESCE(wsp.display_name,''),CASE WHEN $3='' THEN `+requestStageCase("$10")+` ELSE '' END,
+ CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END
+ FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
   AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7))
  AND ($3='' OR q.id=$3)
  AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
  AND ($8='' OR q.client_id=$8)
- ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation, scope)
+ ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
+		p.membershipIncarnation, scope, sharing, acceptance)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -146,8 +155,14 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if err != nil {
 		return nil, errTriageStorage
 	}
+	if sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx) {
+		return nil, ErrDenied
+	}
 	if err = s.triageOperator(ctx, p); err != nil {
 		return nil, err
+	}
+	for i := range result {
+		result[i].Inbox.DecisionsOpen = acceptance
 	}
 	return result, nil
 }

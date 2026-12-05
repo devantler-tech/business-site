@@ -51,7 +51,7 @@ func requestStageCase(acceptanceEnabled string) string {
   AND EXISTS(SELECT 1 FROM portal_proposal_acceptances a
   WHERE (a.request_id,a.client_id,a.visibility_event,a.proposal_version)=(q.id,q.client_id,v.event,v.proposal_version))
   THEN 'proposal-accepted'
- WHEN v.action='share' AND EXISTS(SELECT 1 FROM portal_proposal_declines d
+ WHEN v.action='share' AND ` + acceptanceEnabled + ` AND EXISTS(SELECT 1 FROM portal_proposal_declines d
   WHERE (d.request_id,d.client_id,d.proposal_version)=(q.id,q.client_id,v.proposal_version))
   THEN 'proposal-declined'
  WHEN v.action='share' THEN 'proposal-ready'

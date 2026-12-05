@@ -171,9 +171,15 @@ func TestOperatorInboxShowsWorkspaceAndRecordedOfferStatus(t *testing.T) {
 	}
 	expectStatus("en", "Draft offer")
 	expectStatus("da", "Udkast til tilbud")
+	acceptanceFlags(t, b, true, true, true, false, true, true)
+	expectStatus("en", "Needs an offer")
+	acceptanceFlags(t, b, true, true, true, true, true, true)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	expectStatus("en", "Waiting for customer")
 	expectStatus("da", "Afventer kunden")
+	acceptanceFlags(t, b, true, true, true, true, false, true)
+	expectStatus("en", "Needs an offer")
+	acceptanceFlags(t, b, true, true, true, true, true, true)
 
 	triageSignIn(t, b, "inbox-customer", "private-client-key", "client")
 	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
@@ -185,6 +191,22 @@ func TestOperatorInboxShowsWorkspaceAndRecordedOfferStatus(t *testing.T) {
 	b.client = operator
 	expectStatus("en", "Offer accepted")
 	expectStatus("da", "Tilbud accepteret")
+	acceptanceFlags(t, b, true, true, true, true, true, false)
+	expectStatus("en", "Offer shared")
+}
+
+func TestOperatorInboxShowsAVersionTheOperatorStillNeedsToShare(t *testing.T) {
+	b := sharingFixture(t)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	draft := proposalForm(t, b)
+	draft.Set("scope", "A new private offer draft for review")
+	saveFixtureProposal(t, b, draft)
+
+	page := mustPage(t, b, "/portal/operator/requests?lang=en")
+	if !strings.Contains(page, "Draft offer") || strings.Contains(page, "Waiting for customer") {
+		t.Fatal("the inbox told the operator to wait when a new version needed sharing")
+	}
 }
 
 func TestOperatorInboxStableBoundedPagination(t *testing.T) {
