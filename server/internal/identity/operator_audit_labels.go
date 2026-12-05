@@ -8,6 +8,7 @@ import (
 )
 
 var auditWorkspaceActions = []string{
+	"company.enter", "company.leave",
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
@@ -72,6 +73,8 @@ func auditProfileName(profiles map[string]customeridentity.Profile, subject, fal
 var auditActions = map[string][2]string{
 	"audit.list":                {"Read audit events", "Læs revisionshændelser"},
 	"audit.view":                {"View audit log", "Se revisionslog"},
+	"company.enter":             {"Open company workspace", "Åbn virksomhedens arbejdsområde"},
+	"company.leave":             {"Return from company workspace", "Forlad virksomhedens arbejdsområde"},
 	"calendar.conflicts.view":   {"Review calendar conflicts", "Se kalenderkonflikter"},
 	"customers.view":            {"View workspaces", "Se arbejdsområder"},
 	"customers.accounts.view":   {"View customer accounts", "Se kundekonti"},

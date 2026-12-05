@@ -152,7 +152,7 @@ func (b *browser) contact(w http.ResponseWriter, r *http.Request) {
 	authority := b.contactAuthority(r.Context(), client)
 	// Optional display evaluation precedes the read; the final response also
 	// rechecks original durable authority after any SDK wait.
-	verification := b.foundation.contactVerificationReady(r.Context())
+	verification := !b.companySession(r.Context()) && b.foundation.contactVerificationReady(r.Context())
 	d, scopedClient, err := b.foundation.readContactScoped(r.Context(), authority.principal)
 	if err == nil && scopedClient == client && d.Revision == 0 {
 		if suggested := b.foundation.suggestedContactEmail(r.Context(), authority.principal); suggested != "" {

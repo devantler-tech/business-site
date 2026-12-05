@@ -30,6 +30,9 @@ func (b *browser) writeOperatorActionPage(w http.ResponseWriter, r *http.Request
 func (b *browser) operatorData(r *http.Request, kind, client string) pageData {
 	d := b.data(r, kind, client, nosurf.Token(r))
 	d.PreviewAvailable = kind == "operator" && b.foundation.previewAvailable()
+	if kind == "operator" && b.foundation.companyWorkspaceReady(r.Context()) && b.foundation.companyOperatorAllowed(b.principal(r.Context())) {
+		d.CompanyAvailable, _ = internalFundingAllowed(r.Context(), b.foundation.pool, operatorWorkspace)
+	}
 	d.CalendarConflictsEnabled = b.foundation.calendarConflictReviewReady(r.Context())
 	d.Intro = ""
 	if kind != "operator" {

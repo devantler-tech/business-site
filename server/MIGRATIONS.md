@@ -630,3 +630,9 @@ An order confirmation can include both copies of the terms and the processing
 agreement accepted at checkout. The server applies the larger size limit to
 order confirmations only.
 Apply v81 in the live and practice stores before serving this release.
+
+## v82 checks access to the company workspace
+
+The runtime can hold the company workspace’s internal funding grant during a
+request. The operation reads the grant and holds it for the transaction.
+Apply v82 in the live and practice stores before serving this release.

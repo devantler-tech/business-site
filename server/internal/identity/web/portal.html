@@ -157,7 +157,7 @@
       <span>{{if eq .Lang `da`}}Opdater, hvordan Devantler Tech kan kontakte dig.{{else}}Update how Devantler Tech can reach you.{{end}}</span>
     </a></li>
   </ul>
-  {{if .Boundary -}}
+  {{if and .Boundary (not .CompanyClient) -}}
   <p>{{.Boundary}}</p>
   {{end -}}
   <div class="portal-account-actions">
@@ -215,6 +215,15 @@
   <form method="post" action="{{root}}/preview/leave?lang={{.Lang}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <button class="operator-secondary" type="submit">{{if eq .Lang `da`}}Tilbage til din operatørportal{{else}}Return to operator workspace{{end}}</button>
+  </form>
+</div>
+{{else if .CompanyClient}}
+<div class="preview-mode">
+  <strong>{{if eq .Lang "da"}}Virksomhedens arbejdsområde{{else}}Company workspace{{end}}</strong>
+  <span>{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}</span>
+  <form method="post" action="{{root}}/company/leave?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Tilbage til din operatørportal{{else}}Return to operator workspace{{end}}</button>
   </form>
 </div>
 {{end}}{{template "client-task-navigation" .}}{{end}}{{define "client-task-navigation"}}{{if .ClientTasks.Area}}<nav class="client-task-navigation" aria-label="{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}}">

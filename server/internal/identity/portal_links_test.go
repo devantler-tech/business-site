@@ -304,6 +304,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				err := add("/portal"+view.path, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.operatorData(r, view.kind, "fictional-operator")
 					d.CSRF, d.TriageEnabled = "fictional-csrf", view.triage
+					d.CompanyAvailable = view.kind == "operator" && view.triage
 					if view.kind == "operator-customers" {
 						return templates.ExecuteTemplate(w, name, managementPage{
 							pageData: d, SupportAvailable: true,
@@ -389,6 +390,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				err := add(uri, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.data(r, strings.TrimSuffix(kind, "-links"), "fictional-client", "fictional-csrf")
 					d.RequestsEnabled = kind == "home-links"
+					d.CompanyClient = d.RequestsEnabled
 					d.TriageEnabled = kind == "operator-links"
 					return templates.ExecuteTemplate(w, name, d)
 				})

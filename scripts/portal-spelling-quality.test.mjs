@@ -143,6 +143,15 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}',
     words: ['ændringerne', 'Rediger'],
+  }, {
+    filename: 'server/internal/identity/{operator_audit_labels.go,web/operator.html,web/portal.html}',
+    words: ['virksomhedens'],
+  }, {
+    filename: 'server/internal/identity/operator_audit_labels.go',
+    words: ['Forlad'],
+  }, {
+    filename: 'server/internal/identity/web/portal.html',
+    words: ['almindelige', 'ordrer', 'projektkø'],
   }]);
 });
 

@@ -25,6 +25,9 @@ var customerViewCode = map[string]string{
 	"browser.go Browser":                                  "authority",
 	"browser.go principal":                                "authority",
 	"browser.go sessionPrincipal":                         "authority",
+	"company_workspace.go companyOperatorAllowed":         "authority",
+	"company_workspace.go companyWorkspaceReady":          "authority",
+	"company_workspace.go switchCompanyWorkspace":         "authority",
 	"contact.go saveContact":                              "authority",
 	"contact.go updateContact":                            "authority",
 	"contact_response.go captureDurableResponse":          "authority",
@@ -145,6 +148,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		"cards": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
 		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
+		"companyTransactions": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
 	}
@@ -226,7 +230,8 @@ func TestOperatorCustomerViewServesNothingElse(t *testing.T) {
 	for pattern, audience := range portal.audiences {
 		method, path, _ := strings.Cut(pattern, " ")
 		request := httptest.NewRequest(method, strings.NewReplacer("{$}", "", "{id}", proposalRequestID).Replace(path), nil)
-		if _, found := view.Handler(request); (found == pattern) != (audience == customerAudience) {
+		customerRoute := audience == customerAudience || audience == companyCustomerAudience
+		if _, found := view.Handler(request); (found == pattern) != customerRoute {
 			t.Errorf("%s: the customer view serves it=%t", pattern, found == pattern)
 		}
 		served++

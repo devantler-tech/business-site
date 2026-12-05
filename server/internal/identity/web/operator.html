@@ -10,13 +10,19 @@
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
       {{$workspaceIndex := and (eq .Kind "operator-customers") (not .View)}}
-      {{if or $workspaceIndex .PreviewAvailable}}
+      {{if or $workspaceIndex .PreviewAvailable .CompanyAvailable}}
       <div class="operator-actions">
         {{if $workspaceIndex}}
         <form method="get" action="{{root}}/operator/customers">
           <input type="hidden" name="lang" value="{{.Lang}}">
           <input type="hidden" name="view" value="new">
           <button type="submit" data-workspace-create>{{template "operator-new-workspace-label" .}}</button>
+        </form>
+        {{end}}
+        {{if .CompanyAvailable}}
+        <form method="post" action="{{root}}/company/enter?lang={{.Lang}}">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Åbn virksomhedens arbejdsområde{{else}}Open company workspace{{end}}</button>
         </form>
         {{end}}
         {{if .PreviewAvailable}}

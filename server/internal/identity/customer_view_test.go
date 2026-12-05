@@ -105,7 +105,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 		t.Fatal(err)
 	}
 	for pattern, audience := range table.audiences {
-		if audience != customerAudience {
+		if !audience.availableInCustomerView() {
 			continue
 		}
 		method, path, _ := strings.Cut(pattern, " ")

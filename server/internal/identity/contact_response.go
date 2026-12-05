@@ -90,9 +90,11 @@ func (b *browser) captureDurableResponse(ctx context.Context, original contactAu
 	incarnation, incarnationOK := values["membership_incarnation"].(string)
 	storedPreview, previewPresent := values[previewSessionKey]
 	previewIncarnation, previewOK := storedPreview.(string)
-	principal := b.sessionPrincipal(issuer, subject, incarnation, expires, previewIncarnation)
+	storedCompany, companyPresent := values[companySessionKey]
+	companyIncarnation, companyOK := storedCompany.(string)
+	principal := b.sessionPrincipal(issuer, subject, incarnation, expires, previewIncarnation, companyIncarnation)
 	if err != nil || !issuerOK || !subjectOK || !expiresOK || !incarnationOK || incarnation == "" ||
-		(previewPresent && !previewOK) || principal != original.principal || !deadline.Equal(original.deadline) {
+		(previewPresent && !previewOK) || (companyPresent && !companyOK) || principal != original.principal || !deadline.Equal(original.deadline) {
 		return durableResponseSnapshot{}, false
 	}
 	return durableResponseSnapshot{original: original, key: key, data: data}, true
