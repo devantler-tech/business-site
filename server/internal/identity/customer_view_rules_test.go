@@ -42,6 +42,8 @@ var customerViewCode = map[string]string{
 	"runtime_role.go CheckPreviewReceiptRole":             "authority",
 	"service_start_request.go beginClientServiceRequest":  "authority",
 	"work_review_browser.go captureWorkResponse":          "authority",
+	"proposal_write.go lockProposalClient":                "authority",
+	"triage.go readTriage":                                "authority",
 	"migrate.go grantRuntime":                             "authority",
 	// The fictional workspace is not a customer, so the operator's own pages leave it out.
 	"customer_workspaces.go customerWorkspaces":                "operator",
@@ -56,6 +58,7 @@ var customerViewCode = map[string]string{
 	"operator_presentation.go operatorData":                    "operator",
 	"operator_support.go supportReady":                         "operator",
 	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
+	"triage.go triagePage":                                     "operator",
 	// What would leave the portal ends in the view, and what belongs to the portal as a
 	// whole is read from there. The comparison of the pages covers each of them.
 	"appointment_paid.go confirmPaidAppointment": "stand-in",

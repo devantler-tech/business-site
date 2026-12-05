@@ -47,6 +47,16 @@ func (b *browser) captureProposalDecisionSession(next http.Handler) http.Handler
 // any proposal SDK wait. Role is a server-selected handler constant.
 func (b *browser) captureProposalResponse(r *http.Request, role string) (context.Context, context.CancelFunc, Principal, workResponseCheck, bool) {
 	ctx, cancel := context.WithCancel(r.Context())
+	if b.practice {
+		p := b.principal(ctx)
+		check := func(ctx context.Context, tx pgx.Tx, client string) error {
+			if client != previewQuoteWorkspace {
+				return ErrDenied
+			}
+			return b.foundation.practiceQuoteAuthority(ctx, p, tx)
+		}
+		return ctx, cancel, p, check, role == "operator"
+	}
 	capture, captured := r.Context().Value(proposalResponseSnapshotKey{}).(proposalResponseCapture)
 	snapshot, ok := capture.snapshot, capture.ok
 	if !captured {
