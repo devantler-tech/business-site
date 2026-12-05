@@ -129,6 +129,12 @@
   <p class="client-workspace">{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>{{if .WorkspacePicker}}
   <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Mine arbejdsområder{{else}}My workspaces{{end}}</a></p>{{end}}
   <ul class="workspace-actions" role="list" aria-label="{{if eq .Lang `da`}}Dine opgaver{{else}}Your tasks{{end}}">
+    {{with .NextOffer -}}
+    <li class="workspace-primary-action"><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
+      <strong>{{if eq $.Lang `da`}}Gennemgå dit tilbud{{else}}Review your offer{{end}}</strong>
+      <span>{{.Title}}</span>
+    </a></li>
+    {{end -}}
     {{if .RequestsEnabled -}}
     <li><a href="{{root}}/requests?lang={{.Lang}}">
       <strong>{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}</strong>
