@@ -93,8 +93,8 @@ migrations and restricted startup. The bounded `portalvisual` fixture enables
 four gates only for fictional local interaction.
 
 Tax calculation, invoices, funds, worker claims,
-agent execution and API/MCP endpoints are absent. No client-orders repository is
-used. Business-site#19/#21 and monorepo#3936/#3939 retain real-data, privacy,
+agent execution and API/MCP endpoints are absent. Business-site#19/#21 and
+monorepo#3936/#3939 retain real-data, privacy,
 identity and deployment prerequisites. A source merge or container is not portal
 activation or legal compliance.
 
@@ -139,7 +139,7 @@ unshared history is returned to clients or allowed in public build artifacts.
 The synthetic `portalvisual` gateway enables all five gates for manual review;
 its fixed `/fixture/client` and `/fixture/operator` actor selectors are test-only,
 not authentication. This adds no real customer activation, payment,
-agent execution, API/MCP endpoint or client-orders repository.
+agent execution or API/MCP endpoint.
 
 ## Exact client review and acceptance
 
