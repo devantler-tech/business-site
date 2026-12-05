@@ -264,11 +264,9 @@ func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor 
 	if b.practice {
 		page.Title = "Practice requests"
 		page.Intro = "Share an offer here, then review it in Client Preview."
-		page.Boundary = "Practice request"
 		if page.Lang == "da" {
 			page.Title = "Forespørgsler fra kundevisningen"
 			page.Intro = "Del et tilbud her, og se det i kundevisningen."
-			page.Boundary = "Forespørgsel fra kundevisningen"
 		}
 	}
 	if len(rows) > triagePageSize {
