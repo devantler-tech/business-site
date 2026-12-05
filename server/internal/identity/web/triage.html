@@ -67,12 +67,10 @@
   {{end}}
   {{with .Progress.Confirmable}}
   <h3>{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
-  {{if .Closeout}}
-  <form class="operator-form project-progress-form project-handoff-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/closeout">
-  {{else}}
+  {{if not .Closeout}}
   <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se ændringer på GitHub{{else}}Review the delivery pull request{{end}}</a></p>
-  <form class="operator-form project-progress-form project-handoff-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/handoff">
   {{end}}
+  <form class="operator-form project-progress-form project-handoff-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/{{if .Closeout}}closeout{{else}}handoff{{end}}">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="lang" value="{{$.Lang}}">
     <input type="hidden" name="handoff_key" value="{{.Key}}">
