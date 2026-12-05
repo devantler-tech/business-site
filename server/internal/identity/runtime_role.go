@@ -178,6 +178,14 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_customer_deletions','SELECT')
  AND has_table_privilege(current_user,'portal_customer_deletions','INSERT')
  AND has_column_privilege(current_user,'portal_customer_deletions','confirmed_at','UPDATE')
+ AND has_table_privilege(current_user,'portal_review_invitation_opt_outs','SELECT')
+ AND has_table_privilege(current_user,'portal_review_invitation_opt_outs','INSERT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_any_column_privilege(r.oid,'portal_review_invitation_opt_outs','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_review_invitation_opt_outs','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_function_privilege(r.oid,'public.portal_remove_review_invitation_preference()','EXECUTE')))
  AND NOT EXISTS (SELECT 1 FROM pg_roles r
    WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
      EXISTS (SELECT 1 FROM information_schema.columns c

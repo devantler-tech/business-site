@@ -48,6 +48,8 @@ var customerViewCode = map[string]string{
 	"proposal_write.go lockProposalClient":                "authority",
 	"triage.go readTriage":                                "authority",
 	"migrate.go grantRuntime":                             "authority",
+	// Account settings use each view's own durable sign-in authority.
+	"review_invitation_preferences.go reviewPreferenceAuthority": "authority",
 	// The fictional workspace is not a customer, so the operator's own pages leave it out.
 	"customer_workspaces.go customerWorkspaces":                "operator",
 	"hosting_period_record.go writeHostingForm":                "operator",

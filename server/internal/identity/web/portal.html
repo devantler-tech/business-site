@@ -1,7 +1,7 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main">{{if eq .Kind `home`}}{{template "client-home" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
+<main id="main">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
@@ -81,11 +81,13 @@
   </li>
   {{end}}
 </ul>
+{{template "email-preferences-link" .}}
 <form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
 {{else if eq .Kind `no-workspaces`}}
 <h2>{{if eq .Lang `da`}}Ingen arbejdsområder endnu{{else}}No workspaces yet{{end}}</h2>
 <p>{{if eq .Lang `da`}}Du er logget ind. Kontakt Devantler Tech, hvis du har brug for adgang til et arbejdsområde.{{else}}You’re signed in. Contact Devantler Tech if you need access to a workspace.{{end}}</p>
 <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Se efter invitationer{{else}}Check for invitations{{end}}</a></p>
+{{template "email-preferences-link" .}}
 <form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
 {{else if eq .Kind `no-access`}}<p role="alert">{{if eq .Lang `da`}}Portalen kræver en invitation, og den konto, du loggede ind med, er ikke inviteret. Kontakt Devantler Tech, hvis du havde ventet adgang.{{else}}The portal is invitation-only, and the account you signed in with has not been invited. Contact Devantler Tech if you expected access.{{end}}</p>
 {{if .CSRF}}<form method="post" action="{{root}}/sign-in/retry?lang={{.Lang}}">
@@ -240,6 +242,26 @@
 </nav>{{end}}{{end}}
 
 {{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
+
+{{define "email-preferences"}}
+<div class="intro"><h1>{{.Title}}</h1>
+  <p>{{if eq .Lang "da"}}Indstillingen gælder for alle dine arbejdsområder. Du modtager stadig e-mails om dit arbejde og din konto.{{else}}This setting applies to all your workspaces. You’ll still receive emails about your work and account.{{end}}</p>
+</div>
+<section aria-labelledby="review-invitations">
+  <h2 id="review-invitations">{{if eq .Lang "da"}}E-mails om anmeldelser{{else}}Review emails{{end}}</h2>
+  {{if .ReviewInvitationsOptedOut}}
+  <p role="status">{{if eq .Lang "da"}}Du har fravalgt e-mails om anmeldelser.{{else}}You have opted out of review emails.{{end}}</p>
+  {{else}}
+  <form method="post" action="{{root}}/email-preferences">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">
+    <button type="submit">{{if eq .Lang "da"}}Fravælg e-mails om anmeldelser{{else}}Opt out of review emails{{end}}</button>
+  </form>
+  {{end}}
+</section>
+<a class="back" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til portalen{{else}}Back to the portal{{end}}</a>
+{{end}}{{define "email-preferences-link"}}{{if .ReviewPreferencesAvailable}}
+<p><a href="{{root}}/email-preferences?lang={{.Lang}}">{{if eq .Lang "da"}}E-mailindstillinger{{else}}Email preferences{{end}}</a></p>
+{{end}}{{end -}}
 
 {{define "portal-footer"}}
 <footer>

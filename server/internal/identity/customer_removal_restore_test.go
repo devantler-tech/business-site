@@ -18,6 +18,10 @@ func TestRestoredCustomerRemovalCommitsOnlyAfterProviderVerification(t *testing.
  VALUES ($1,$2,'client-a','client'),($1,$2,'client-b','client'),($1,$3,'client-a','client')`, b.f.issuer, subject, unrelated); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_review_invitation_opt_outs(issuer,subject)
+ VALUES ($1,$2),($1,$3)`, b.f.issuer, subject, unrelated); err != nil {
+		t.Fatal(err)
+	}
 	b.invite(subject, "client-c", "client")
 	provider := &fixtureAccountDeletion{current: target, journal: &fixtureDeletionJournal{target: target}, err: errors.New("fixture restore provider unavailable")}
 	held := func() bool { return true }
@@ -37,8 +41,10 @@ func TestRestoredCustomerRemovalCommitsOnlyAfterProviderVerification(t *testing.
 	if err := b.pool.QueryRow(t.Context(), `SELECT
  NOT EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2)
  AND NOT EXISTS (SELECT 1 FROM portal_invitations WHERE issuer=$1 AND subject=$2 AND NOT revoked)
- AND EXISTS (SELECT 1 FROM portal_customer_deletions WHERE issuer=$1 AND subject=$2 AND confirmed_at IS NOT NULL)`,
-		b.f.issuer, subject).Scan(&complete); err != nil || !complete || provider.effects != 1 || b.memberships(unrelated, "client") != 1 {
+ AND EXISTS (SELECT 1 FROM portal_customer_deletions WHERE issuer=$1 AND subject=$2 AND confirmed_at IS NOT NULL)
+ AND NOT EXISTS (SELECT 1 FROM portal_review_invitation_opt_outs WHERE issuer=$1 AND subject=$2)
+ AND EXISTS (SELECT 1 FROM portal_review_invitation_opt_outs WHERE issuer=$1 AND subject=$3)`,
+		b.f.issuer, subject, unrelated).Scan(&complete); err != nil || !complete || provider.effects != 1 || b.memberships(unrelated, "client") != 1 {
 		t.Fatalf("restored access was not reconciled for the exact account: %t, %v", complete, err)
 	}
 }

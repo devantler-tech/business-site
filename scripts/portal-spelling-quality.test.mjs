@@ -103,7 +103,13 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Projekter', 'tilbyder', 'vurdering'],
   }, {
     filename: 'server/internal/identity/web/portal.html',
-    words: ['hvilke', 'omfatter', 'opdateringer', 'yderligere'],
+    words: ['hvilke', 'Indstillingen', 'omfatter', 'opdateringer', 'yderligere'],
+  }, {
+    filename: 'server/internal/identity/{review_invitation_preferences.go,web/portal.html}',
+    words: ['mailindstillinger'],
+  }, {
+    filename: 'server/internal/identity/{review_invitation_preferences_test.go,web/portal.html}',
+    words: ['fravalgt', 'fravælg'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['afklare', 'engangsydelsen', 'fortsætter', 'listepris', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'opsigelsen', 'opsiger', 'rettigheder', 'ydelserne'],
