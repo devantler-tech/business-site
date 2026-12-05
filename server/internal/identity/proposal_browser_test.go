@@ -57,30 +57,34 @@ func TestProposalImmutableRevisionsAndDurableRetries(t *testing.T) {
 	path := "/portal/operator/requests/" + proposalRequestID + "/proposals"
 	for range 2 {
 		status, _, headers := b.request("POST", path, f, b.site.URL)
-		if status != 303 || headers.Get("Location") != "/portal/operator/requests/"+proposalRequestID+"?lang=en" {
-			t.Fatalf("save/retry=%d", status)
+		if status != 303 || headers.Get("Location") != "/portal/operator/requests/"+proposalRequestID+"?lang=en&review_version=1#review-offer-version" {
+			t.Fatalf("save/retry did not open the first version: %d %q", status, headers.Get("Location"))
 		}
 	}
 	second := proposalForm(t, b)
 	second.Set("scope", "A separately priced next iteration")
 	second.Set("one_time_dkk", "7995")
-	if status, _, _ := b.request("POST", path, second, b.site.URL); status != 303 {
-		t.Fatalf("revision=%d", status)
+	second.Set("lang", "da")
+	if status, _, h := b.request("POST", path, second, b.site.URL); status != 303 ||
+		h.Get("Location") != "/portal/operator/requests/"+proposalRequestID+"?lang=da&review_version=2#review-offer-version" {
+		t.Fatalf("revision did not open its Danish version: %d %q", status, h.Get("Location"))
 	}
 	b.reconnect(context.Background())
-	if status, _, _ := b.request("POST", path, f, b.site.URL); status != 303 {
+	if status, _, h := b.request("POST", path, f, b.site.URL); status != 303 ||
+		h.Get("Location") != "/portal/operator/requests/"+proposalRequestID+"?lang=en&review_version=1#review-offer-version" {
 		t.Fatal("reconnected old identical retry did not retain original version")
 	}
 	f.Set("monthly_dkk", "100")
 	if status, _, _ := b.request("POST", path, f, b.site.URL); status != 409 {
 		t.Fatal("content-changing retry overwrote history")
 	}
-	status, body, h := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=da", nil, "")
-	for _, want := range []string{"&lt;script&gt;fictional-private-scope&lt;/script&gt;", "A separately priced next iteration", "2995", "7995", "99", "godkender ikke arbejde"} {
+	status, body, h := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=da&review_version=1", nil, "")
+	for _, want := range []string{"&lt;script&gt;fictional-private-scope&lt;/script&gt;", "A separately priced next iteration", "2995", "7995", "99", "godkender ikke arbejde", `<h3>Version 2</h3>`} {
 		if status != 200 || !strings.Contains(body, want) {
 			t.Fatalf("durable Danish proposal history missing %q", want)
 		}
 	}
+	assertOfferReviewHeading(t, body, "Tilbud, version 1")
 	if strings.Contains(body, "<script>fictional") || strings.Contains(body, "private-client-key") || h.Get("Cache-Control") != "no-store" {
 		t.Fatal("proposal leaked identity, active text or cache authority")
 	}
@@ -91,6 +95,15 @@ func TestProposalImmutableRevisionsAndDurableRetries(t *testing.T) {
 	}
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT submitted_at FROM portal_requests WHERE id=$1`, proposalRequestID).Scan(&submitted); err != nil || !submitted.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) {
 		t.Fatal("proposal changed intake age", err)
+	}
+}
+
+func assertOfferReviewHeading(t *testing.T, body, title string) {
+	t.Helper()
+	_, heading, found := strings.Cut(body, `<h3 id="review-offer-version" `)
+	_, text, complete := strings.Cut(heading, ">")
+	if !found || !complete || !strings.HasPrefix(text, title+"</h3>") {
+		t.Fatalf("the review heading does not select %q", title)
 	}
 }
 

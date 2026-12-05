@@ -179,6 +179,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			return
 		}
 		b.proposalPresentation(r, &page, proposals)
+		page.ReviewVersion, _ = proposalNumber(q.Get("review_version"), 50)
 		page.DeliveryRequired = deliveryWindowRequired
 		page.UpdateTermsEnabled = updatesEnabled
 		if version, ok := proposalNumber(q.Get("reissue"), 50); ok && (deliveryWindowRequired || updatesEnabled) {
@@ -322,6 +323,7 @@ type triagePageData struct {
 	AgentDraft           *projectProposal
 	UseAgentDraft        bool
 	ExpectedVersion      int
+	ReviewVersion        int
 	ProposalKey          string
 	SharingEnabled       bool
 	SharingKey           string
