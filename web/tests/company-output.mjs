@@ -137,9 +137,23 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         ? ["Numina","Stripe","Cloudflare"]
         : (locale === "da" ? ["Forbrugerens underskrift","Bestilt den (*)/modtaget den (*)"] : ["Signature of consumer(s)","Ordered on (*)/received on (*)"]);
       for (const phrase of listed) assert.ok(items.some(item => item.includes(phrase)),`${kind} list is missing: ${phrase}`);
-      // The portal's privacy text is unreleased content behind its own default-off flag.
-      if (kind === "privacy") for (const phrase of ["accounts.devantler.tech", locale === "da" ? "30 dage" : "30 days", "GitHub"]) {
-        assert.equal(text(main).includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
+      if (kind === "privacy") {
+        for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
+          assert.equal(text(main).includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
+        }
+        const sections = walk(main).filter(node => node.tagName === "section");
+        /** @param {string} title */
+        const withHeading = (title) => sections.find(section =>
+          section.childNodes?.some(node => node.tagName === "h2" && text(node) === title));
+        const portal = withHeading(locale === "da" ? "Kundeportalen" : "The customer portal");
+        assert.equal(!!portal, portalPrivacy, `${locale} portal retention follows FEATURE_PORTAL_PRIVACY`);
+        const backupPeriod = locale === "da" ? "30 dage" : "30 days";
+        if (portal) assert.ok(text(portal).includes(backupPeriod), `${locale} portal backup retention is visible`);
+        const reports = withHeading(locale === "da" ? "Når du melder et problem" : "When you report a problem");
+        assert.ok(reports, `${locale} public reports have their own notice`);
+        for (const period of [locale === "da" ? "90 dage" : "90 days", backupPeriod]) {
+          assert.ok(text(reports).includes(period), `${locale} public reports disclose ${period}`);
+        }
       }
     }
     const path = join(candidate,`${prefix}company/index.html`);

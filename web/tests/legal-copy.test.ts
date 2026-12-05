@@ -58,6 +58,20 @@ test("the portal support notice states the purpose, basis, retention and right t
   }
 });
 
+test("the public problem reporting notice covers optional contact and separate retention in both languages", () => {
+  const cases = [
+    { locale: "en", title: "When you report a problem", details: [/investigate/, /email address is optional/, /legitimate interest/, /90 days/, /Backups.*30 days/] },
+    { locale: "da", title: "Når du melder et problem", details: [/undersøge/, /e-mailadresse er frivillig/, /legitime interesse/, /90 dage/, /Sikkerhedskopier.*30 dage/] },
+  ] as const;
+  for (const { locale, title, details } of cases) {
+    for (const portal of [false, true]) {
+      const notice = legalPage("privacy", locale, portal).sections.find(section => section.title === title);
+      assert.ok(notice, `${locale} report privacy notice must be available to everyone`);
+      for (const detail of details) assert.match(notice.blocks.join("\n"), detail);
+    }
+  }
+});
+
 test("the terms describe the portal agreement and follow-up in both languages", () => {
   const cases = [
     { locale: "en", title: "Proposal and agreement", initial: /by email or phone.*invite you to the client portal/s,
