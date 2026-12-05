@@ -24,8 +24,7 @@
           <input type="hidden" name="csrf_token" value="{{.CSRF}}">
           <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Åbn virksomhedens arbejdsområde{{else}}Open company workspace{{end}}</button>
         </form>
-        {{end}}
-        {{if .PreviewAvailable}}
+        {{else if .PreviewAvailable}}
         <form method="post" action="{{root}}/preview?lang={{.Lang}}">
           <input type="hidden" name="csrf_token" value="{{.CSRF}}">
           <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Se som kunde{{else}}Open client preview{{end}}</button>
