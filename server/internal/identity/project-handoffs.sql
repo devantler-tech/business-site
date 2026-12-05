@@ -52,9 +52,11 @@ BEGIN
       OR NOT coalesce(expected_ready > 0 AND expected_seen >= expected_ready, false) THEN
         RETURN 'conflict';
     END IF;
-    PERFORM 1 FROM public.portal_memberships m
-    WHERE (m.incarnation, m.issuer, m.subject, m.role) = (actor_incarnation, actor_issuer, actor_subject, 'operator')
-      AND NOT m.revoked FOR SHARE;
+    PERFORM m.incarnation
+    FROM public.portal_memberships m
+    WHERE m.incarnation = actor_incarnation AND m.issuer = actor_issuer AND m.subject = actor_subject
+      AND m.role = 'operator' AND NOT m.revoked
+    FOR SHARE OF m;
     IF NOT FOUND THEN RETURN 'denied'; END IF;
     IF NOT EXISTS (SELECT 1 FROM public.portal_requests q WHERE (q.id, q.client_id) = (project, workspace)) THEN
         RETURN 'missing';

@@ -983,7 +983,7 @@ footer .trustpilot-link {
 }
 
 .operator-secondary,
-.project-handoff-form ~ .project-progress-form button,
+:where(.project-handoff-form) ~ .project-progress-form button,
 .portal-account-actions button {
   padding: 0.55rem 0.8rem;
   border: 1px solid var(--line);

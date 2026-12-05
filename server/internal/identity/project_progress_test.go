@@ -83,10 +83,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 		t.Fatal("competing submissions did not publish exactly one new revision", outcomes)
 	}
 
-	b.signOut()
-	b.as("consent-client")
-	b.finish(b.start())
-	status, body, _ = b.request(http.MethodGet, clientPath+"?lang=da", nil, "")
+	status, body = signedInProjectCustomerView(b, clientPath)
 	if status != http.StatusOK || strings.Count(body, "Arbejdet er i gang") != 1 ||
 		strings.Count(body, "Vi afventer dit svar")+strings.Count(body, "Klar til gennemgang") != 1 ||
 		strings.Contains(body, "Publish update") {
@@ -131,6 +128,14 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	if status != http.StatusOK || strings.Contains(body, "Arbejdet er i gang") {
 		t.Fatal("the release switch did not suppress the published timeline", status)
 	}
+}
+
+func signedInProjectCustomerView(b *browserFixture, path string) (int, string) {
+	b.signOut()
+	b.as("consent-client")
+	b.finish(b.start())
+	status, body, _ := b.request(http.MethodGet, path+"?lang=da", nil, "")
+	return status, body
 }
 
 func TestOperatorProgressRechecksTriageAfterReadingOrWriting(t *testing.T) {
