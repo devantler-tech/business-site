@@ -877,6 +877,7 @@ type pageData struct {
 	Appointments                                                                                                                     []appointmentHistoryItem
 	AppointmentSlotDays                                                                                                              []appointmentSlotDay
 	AppointmentHasSlots                                                                                                              bool
+	AppointmentAvailabilityUnavailable                                                                                               bool
 	AppointmentDate, AppointmentFirstDate, AppointmentLastDate                                                                       string
 	AppointmentPreviousDay, AppointmentNextDay                                                                                       string
 	AppointmentBookingEnabled                                                                                                        bool
