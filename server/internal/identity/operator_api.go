@@ -162,6 +162,10 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.proposalsReady
 	case agentProjectFeedbackRead:
 		enabled = b.foundation.projectProgressReady
+	case hostingNoticeViewAction:
+		enabled = b.foundation.hostingNoticesReady
+	case issueReportViewAction:
+		enabled = b.foundation.issueReportsReady
 	}
 	if current := bound.current; current != nil && enabled != nil {
 		// A paused capability also stops in-flight reads after their query or

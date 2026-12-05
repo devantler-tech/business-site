@@ -64,6 +64,9 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       const actual = load(join(candidate,path));
       const footer = find(actual,"data-business-footer");
       assert.ok(footer, "real shared business footer is required");
+      assert.equal(links(footer).some(([label, href]) =>
+        label === (locale === "da" ? "Meld et problem" : "Report a problem") &&
+        href === `https://portal.devantler.tech/report-a-problem?lang=${locale}`), identity);
       for (const suffix of ["about/","projects/","#contact"]) assert.ok(links(footer).some(([,href])=>href===`/${prefix}${suffix}`), "localized footer journey is missing");
 
 
