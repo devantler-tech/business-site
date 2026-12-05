@@ -374,6 +374,10 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 		return "", err
 	}
 	if s.previewAuthority != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_numina_contacts(client_id,contact_id)
+VALUES($1,$2) ON CONFLICT(client_id) DO NOTHING`, previewWorkspace, previewBillingContactID); err != nil {
+			return "", err
+		}
 		if s.introBooking != nil {
 			// Appointment holds reference a workspace in this isolated store.
 			if _, err := tx.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, previewWorkspace); err != nil {

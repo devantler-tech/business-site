@@ -383,6 +383,9 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	// A new gate evaluation after that read could release a revoked client's data.
 	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
 	cardOption := b.foundation.cardBillingReady(r.Context())
+	cardCountryHold := cardOption && (review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0) &&
+		!b.foundation.customerCardCountryConfirmed(r.Context(), b.principal(r.Context()))
+	cardOption = cardOption && !cardCountryHold
 	_, deliveryErr := b.foundation.proposalDeliveryGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	_, updatesErr := b.foundation.proposalUpdateTermsGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	if !b.foundation.acceptanceReady(r.Context()) {
@@ -405,8 +408,9 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page.UpdateTermsHold = errors.Is(updatesErr, errUpdateTermsRequired)
 	page.AcceptanceHeld = deliveryErr != nil || updatesErr != nil
 	page.Review, page.SharedProposal = &review, &review.Proposal
-	if !page.AcceptanceHeld && (invoiceOption || cardOption) {
+	if !page.AcceptanceHeld && (invoiceOption || cardOption || cardCountryHold) {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
+		page.CardCountryHold = cardCountryHold
 		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), false)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

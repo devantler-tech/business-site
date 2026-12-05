@@ -74,6 +74,7 @@ func startInvoiceBilling(f *identity.Foundation, b billingConfig) (func(), error
 	if err != nil {
 		return nil, ErrConfig
 	}
+	f.LinkBillingContactReader(client)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {

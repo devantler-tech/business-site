@@ -77,6 +77,14 @@ and whether it was sent. Reminders (rykker) stay a Numina task.
 
 ## The card path (Stripe)
 
+Card payment requires a Numina contact already linked to the workspace with its country
+confirmed as `DK`. Without that confirmation, a new order offers invoice payment when
+enabled. The portal reads the same contact used by invoice billing when showing the choice,
+placing a card order and creating each Checkout Session. A missing contact or an unavailable
+lookup blocks those actions. The portal hides payable links and the retry action on an
+existing order while confirmation is unavailable, and continues processing signed events
+for sessions already issued.
+
 The client can pay by card or MobilePay. Stripe issues and emails a full VAT invoice for each
 payment. The Stripe invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
 owns reconciliation of Stripe sales, fees and payouts in Numina. The portal creates Numina

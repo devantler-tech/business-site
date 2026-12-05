@@ -13,10 +13,15 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// BillingContactReader reads the operator's billing contact from Numina.
+type BillingContactReader interface {
+	GetContact(context.Context, string) (numina.Contact, error)
+}
+
 // NuminaAPI is the part of the Numina client the invoice path uses.
 type NuminaAPI interface {
+	BillingContactReader
 	CreateContact(context.Context, numina.Contact) (numina.Contact, error)
-	GetContact(context.Context, string) (numina.Contact, error)
 	UpdateContact(ctx context.Context, id, name, email string) error
 	ListContacts(context.Context) ([]numina.Contact, error)
 	CreateInvoice(ctx context.Context, key string, invoice numina.NewInvoice) (numina.Invoice, error)
@@ -431,7 +436,7 @@ func memoInvoice(list []numina.Invoice, identity, skip string) (numina.Invoice, 
 // country as DK. Only then may an invoice carry Danish VAT automatically: the
 // portal profile has no country, and a customer elsewhere needs reverse charge
 // or another treatment.
-func danish(ctx context.Context, api NuminaAPI, contactID string) (bool, error) {
+func danish(ctx context.Context, api BillingContactReader, contactID string) (bool, error) {
 	if contactID == "" {
 		return false, nil
 	}
@@ -439,7 +444,7 @@ func danish(ctx context.Context, api NuminaAPI, contactID string) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	return contact.CountryCode == "DK", nil
+	return contact.ID == contactID && contact.CountryCode == "DK", nil
 }
 
 // invoiceLine is the first line of the accepted scope, bounded for the invoice.

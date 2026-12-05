@@ -236,6 +236,9 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if mc.TermsHash != termsHash {
 		return projectOrder{}, errProposalConflict
 	}
+	if collection == "card" && !s.cardCountryConfirmed(ctx, tx, client) {
+		return projectOrder{}, ErrDenied
+	}
 	proposalHash, err := proposalContentHash(current.Proposal)
 	if err != nil {
 		return projectOrder{}, err
