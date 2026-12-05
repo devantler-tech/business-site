@@ -1056,6 +1056,16 @@ a.operator-secondary:hover {
   text-decoration: none;
 }
 
+.workspace-actions .workspace-primary-action {
+  grid-column: 1 / -1;
+  max-width: none;
+}
+
+.workspace-primary-action a {
+  border-color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
 .workspace-actions strong {
   text-decoration: underline;
   text-underline-offset: 0.18em;
