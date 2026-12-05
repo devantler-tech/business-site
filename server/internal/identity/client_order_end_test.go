@@ -12,14 +12,19 @@ import (
 
 const clientEndPath = "/portal/requests/" + proposalRequestID + "/order-end"
 
-func TestClientOrderCancellationRequiresConfirmation(t *testing.T) {
+func billingFixtureWithStatistics(t *testing.T) *browserFixture {
+	t.Helper()
 	b := billingFixture(t)
 	order := orderForm(t, b, "en")
 	order["addon"] = []string{"statistics:1:75"}
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", order, b.site.URL); status != 303 {
 		t.Fatalf("order = %d", status)
 	}
+	return b
+}
 
+func TestClientOrderCancellationRequiresConfirmation(t *testing.T) {
+	b := billingFixtureWithStatistics(t)
 	for _, action := range []struct {
 		path, addon string
 	}{
@@ -41,12 +46,7 @@ func TestClientOrderCancellationRequiresConfirmation(t *testing.T) {
 }
 
 func TestClientOrderCancellationRechecksBothTabs(t *testing.T) {
-	b := billingFixture(t)
-	order := orderForm(t, b, "en")
-	order["addon"] = []string{"statistics:1:75"}
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", order, b.site.URL); status != 303 {
-		t.Fatalf("order = %d", status)
-	}
+	b := billingFixtureWithStatistics(t)
 	month := currentMonth(time.Now()).Format("2006-01")
 	stale := clientEndForm(t, b, "da", month)
 	addon, english := addonEndForm(t, b, "statistics")
