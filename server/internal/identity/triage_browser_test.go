@@ -146,6 +146,69 @@ func TestOperatorInboxFlagsAreIndependentAndFailClosed(t *testing.T) {
 	}
 }
 
+func TestOperatorInboxShowsWorkspaceAndRecordedOfferStatus(t *testing.T) {
+	b := sharingFixture(t)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_workspaces(id) VALUES('private-client-key') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES('private-client-key','North & Co')`); err != nil {
+		t.Fatal(err)
+	}
+	operator := b.client
+	expectStatus := func(lang, want string) {
+		t.Helper()
+		status, body, headers := b.request(http.MethodGet, "/portal/operator/requests?lang="+lang, nil, "")
+		_, after, found := strings.Cut(body, `href="/portal/operator/requests/`+proposalRequestID+"?lang="+lang+`"`)
+		row, _, closed := strings.Cut(after, "</li>")
+		if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" || !found || !closed {
+			t.Fatalf("private %s inbox row unavailable: %d", lang, status)
+		}
+		if !strings.Contains(row, "North &amp; Co") || !strings.Contains(row, want) ||
+			strings.Contains(row, "private-client-key") || strings.Contains(row, "A fictional first iteration") {
+			t.Errorf("%s inbox row lacks the workspace or current status %q", lang, want)
+		}
+	}
+	expectStatus("en", "Draft offer")
+	expectStatus("da", "Udkast til tilbud")
+	acceptanceFlags(t, b, true, true, true, false, true, true)
+	expectStatus("en", "Request received")
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	expectStatus("en", "Waiting for customer")
+	expectStatus("da", "Afventer kunden")
+	acceptanceFlags(t, b, true, true, true, true, false, true)
+	expectStatus("en", "Request received")
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+
+	triageSignIn(t, b, "inbox-customer", "private-client-key", "client")
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("offer acceptance returned %d", status)
+	}
+	if status, body, _ := b.request(http.MethodGet, "/portal/operator/requests", nil, ""); status != http.StatusForbidden || strings.Contains(body, "North &amp; Co") {
+		t.Fatalf("customer received operator inbox data: %d", status)
+	}
+	b.client = operator
+	expectStatus("en", "Offer accepted")
+	expectStatus("da", "Tilbud accepteret")
+	acceptanceFlags(t, b, true, true, true, true, true, false)
+	expectStatus("en", "Offer shared")
+}
+
+func TestOperatorInboxShowsAVersionTheOperatorStillNeedsToShare(t *testing.T) {
+	b := sharingFixture(t)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	draft := proposalForm(t, b)
+	draft.Set("scope", "A new private offer draft for review")
+	saveFixtureProposal(t, b, draft)
+
+	page := mustPage(t, b, "/portal/operator/requests?lang=en")
+	if !strings.Contains(page, "Draft offer") || strings.Contains(page, "Waiting for customer") {
+		t.Fatal("the inbox told the operator to wait when a new version needed sharing")
+	}
+}
+
 func TestOperatorInboxStableBoundedPagination(t *testing.T) {
 	b := newBrowserFixture(t)
 	triageFlags(t, b, true, true, true)
@@ -310,10 +373,10 @@ func TestOperatorInboxIndexMigrationPreservesRequests(t *testing.T) {
 // A real table lock pauses the data read after initial authorization. This
 // catches removing the final guard, unlike changing authority before a request.
 func TestOperatorInboxRejectsInFlightAuthorityClosure(t *testing.T) {
-	for _, change := range []string{"flag", "revocation", "downgrade", "expiry"} {
+	for _, change := range []string{"flag", "sharing", "acceptance", "revocation", "downgrade", "expiry"} {
 		t.Run(change, func(t *testing.T) {
 			b := newBrowserFixture(t)
-			triageFlags(t, b, true, true, true)
+			acceptanceFlags(t, b, true, true, true, true, true, true)
 			p := enroll(t, b.svc, b.f, "operator", "operator-workspace", "operator")
 			seedTriageRequest(t, b, "AAAAAAAAAAAAAAAAAAAAAAAAAA", "Private in-flight request", time.Now())
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -332,6 +395,10 @@ func TestOperatorInboxRejectsInFlightAuthorityClosure(t *testing.T) {
 			switch change {
 			case "flag":
 				triageFlags(t, b, true, true, false)
+			case "sharing":
+				acceptanceFlags(t, b, true, true, true, true, false, true)
+			case "acceptance":
+				acceptanceFlags(t, b, true, true, true, true, true, false)
 			case "revocation":
 				revokeFixtureAccess(ctx, t, b, "operator")
 			case "downgrade":
@@ -406,7 +473,7 @@ func TestOperatorInboxReadsBothClientsWithoutApprovingWork(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("operator inbox=%d want 200", status)
 	}
-	for _, text := range []string{"Fictional client-a request", "Fictional client-b request", "Not approved for work"} {
+	for _, text := range []string{"Fictional client-a request", "Fictional client-b request", "Request received", "Unnamed workspace"} {
 		if !strings.Contains(body, text) {
 			t.Errorf("inbox missing %q", text)
 		}

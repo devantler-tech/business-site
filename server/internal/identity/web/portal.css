@@ -212,6 +212,45 @@ main > section > #project-progress:first-child {
   margin: 0;
 }
 
+.operator-inbox-title {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  font-weight: 650;
+}
+
+.operator-inbox-workspace,
+.operator-inbox-state {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.operator-inbox-workspace span::before {
+  content: "·";
+  margin-inline: 0.4rem;
+}
+
+.operator-inbox-state {
+  display: grid;
+  align-content: start;
+  justify-items: end;
+  gap: 0.25rem;
+  text-align: end;
+}
+
+.operator-inbox-state strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+@media (width <= 540px) {
+  .operator-inbox-state {
+    justify-items: start;
+    text-align: start;
+  }
+}
+
 .project-progress-form + #project-progress-visibility {
   margin-block-start: 1.5rem;
 }

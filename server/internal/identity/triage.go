@@ -75,6 +75,44 @@ func encodeTriageCursor(d projectRequest) string {
 	return base64.RawURLEncoding.EncodeToString([]byte("1|" + d.Submitted.UTC().Format(time.RFC3339Nano) + "|" + d.ID))
 }
 
+type operatorInboxStatus struct {
+	Workspace     string
+	Stage         requestStage
+	Draft         bool
+	SharingOpen   bool
+	DecisionsOpen bool
+}
+
+func (s operatorInboxStatus) Label(lang string) string {
+	var en, da string
+	switch {
+	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-ready" ||
+		s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined"):
+		en, da = "Draft offer", "Udkast til tilbud"
+	case s.Stage == "request-received" && s.SharingOpen:
+		en, da = "Needs an offer", "Mangler tilbud"
+	case s.Stage == "proposal-ready" && s.DecisionsOpen:
+		en, da = "Waiting for customer", "Afventer kunden"
+	case s.Stage == "proposal-ready":
+		en, da = "Offer shared", "Tilbud sendt"
+	case s.Stage == "proposal-accepted":
+		en, da = "Offer accepted", "Tilbud accepteret"
+	case s.Stage == "request-cancelled":
+		en, da = "Cancelled by the customer", "Annulleret af kunden"
+	default:
+		return s.Stage.Label(lang)
+	}
+	if lang == "da" {
+		return da
+	}
+	return en
+}
+
+const operatorInboxDraft = `EXISTS(SELECT 1 FROM portal_proposals p
+ WHERE (p.request_id,p.client_id)=(q.id,q.client_id)
+ AND p.request_revision=COALESCE(r.revision,0)
+ AND p.version>COALESCE(v.proposal_version,0))`
+
 // Every data query independently requires the current operator role. The final
 // membership/flag read rejects revocation, expiry or gate changes during a read.
 func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cursor triageCursor) ([]projectRequest, error) {
@@ -92,17 +130,41 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if p.issuer == previewQuoteIssuer {
 		scope = previewWorkspace
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q`+requestLatestRevision+` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) AND ($8='' OR q.client_id=$8) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation, scope)
+	// A paused sharing gate also hides draft classification. Distinguishing
+	// private work from a shared version requires both offer records.
+	sharing := id == "" && s.sharingReady(ctx)
+	acceptance := sharing && s.acceptanceReady(ctx)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
+ CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
+ q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
+ COALESCE(wsp.display_name,''),CASE WHEN $3='' THEN `+requestStageCase("$10")+` ELSE '' END,
+ CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END
+ FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
+ LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
+ WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
+  AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7))
+ AND ($3='' OR q.id=$3)
+ AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
+ AND ($8='' OR q.client_id=$8)
+ ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
+		p.membershipIncarnation, scope, sharing, acceptance)
 	if err != nil {
 		return nil, errTriageStorage
 	}
 	defer rows.Close()
-	result, err := scanProjectRequests(rows)
+	result, err := scanProjectRequests(rows, true)
 	if err != nil {
 		return nil, errTriageStorage
 	}
+	if sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx) {
+		return nil, ErrDenied
+	}
 	if err = s.triageOperator(ctx, p); err != nil {
 		return nil, err
+	}
+	for i := range result {
+		result[i].Inbox.SharingOpen = sharing
+		result[i].Inbox.DecisionsOpen = acceptance
 	}
 	return result, nil
 }
@@ -255,11 +317,11 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor string) triagePageData {
 	page := triagePageData{pageData: b.data(r, "triage", "", ""), Requests: rows, Detail: id != ""}
 	page.Title = "Project request inbox"
-	page.Intro = "Review client briefs, oldest first. Reading a request does not approve work."
+	page.Intro = "Oldest requests first."
 	page.Boundary = "Not approved for work"
 	if page.Lang == "da" {
 		page.Title = "Projektforespørgsler"
-		page.Intro = "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
+		page.Intro = "Ældste forespørgsler først."
 		page.Boundary = "Ikke godkendt til arbejde"
 	}
 	if b.practice {
