@@ -39,6 +39,18 @@
     <dt>{{if eq $.Lang `da`}}Modtaget (UTC){{else}}Received (UTC){{end}}</dt>
     <dd><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}}</time></dd>
   </div>
+  {{- with $.OfferFollowUp}}
+  <div id="offer-follow-up">
+    <dt>{{if eq $.Lang `da`}}Status for tilbuddet{{else}}Offer follow-up{{end}}</dt>
+    <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} <time datetime="{{.Since.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Since.UTC.Format `2006-01-02 15:04`}}</time> UTC{{end}}</dd>
+  </div>
+  {{- end}}
+  {{- with $.FirstOfferTurnaround}}
+  <div>
+    <dt>{{if eq $.Lang `da`}}Tid til første delte tilbud{{else}}Time to first shared offer{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
   <div class="request-detail-brief">
     <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
     <dd class="request-brief">{{.Brief}}</dd>

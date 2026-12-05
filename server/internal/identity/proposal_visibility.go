@@ -18,6 +18,8 @@ type visibilityDecision struct {
 type proposalVisibility struct {
 	Event, Active int
 	Shared        map[int]bool
+	FirstShared   time.Time
+	Changed       time.Time
 }
 
 func (s *Foundation) sharingReady(ctx context.Context) bool {
@@ -66,7 +68,7 @@ func parseVisibility(r *http.Request) (visibilityDecision, bool) {
 func visibilityState(ctx context.Context, tx interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, id string, p Principal) (proposalVisibility, error) {
-	rows, err := tx.Query(ctx, `SELECT event,proposal_version,action FROM portal_proposal_visibility WHERE request_id=$1 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY event LIMIT 100`, id, p.issuer, p.subject, p.membershipIncarnation)
+	rows, err := tx.Query(ctx, `SELECT event,proposal_version,action,recorded_at FROM portal_proposal_visibility WHERE request_id=$1 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY event LIMIT 100`, id, p.issuer, p.subject, p.membershipIncarnation)
 	if err != nil {
 		return proposalVisibility{}, errTriageStorage
 	}
@@ -75,13 +77,16 @@ func visibilityState(ctx context.Context, tx interface {
 	for rows.Next() {
 		var version int
 		var action string
-		if err := rows.Scan(&v.Event, &version, &action); err != nil {
+		if err := rows.Scan(&v.Event, &version, &action, &v.Changed); err != nil {
 			return proposalVisibility{}, errTriageStorage
 		}
 		v.Active = 0
 		if action == "share" {
 			v.Shared[version] = true
 			v.Active = version
+			if v.FirstShared.IsZero() {
+				v.FirstShared = v.Changed
+			}
 		}
 	}
 	if rows.Err() != nil {

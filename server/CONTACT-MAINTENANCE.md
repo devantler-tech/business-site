@@ -107,6 +107,13 @@ full-history states omit that action. The 24 triage references record these
 layouts in both languages and retain the independent form and navigation
 checks. The inbox frame and the other screens keep their existing references.
 
+### Offer follow-up on request details
+
+The sharing case checks the exact localized draft status and its timestamp
+between the received date and brief. The validator then compares the rest of
+the request page against the existing frozen body. It rejects missing, hidden
+or duplicated follow-up entries.
+
 ### Localized public navigation (2026-11-16, #652)
 
 The ordinary references now record the Danish brand link to `/da/` in all
