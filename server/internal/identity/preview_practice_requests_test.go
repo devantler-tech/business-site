@@ -11,10 +11,10 @@ import (
 
 func TestPracticeRequestFollowsTheOperatorOfferFlow(t *testing.T) {
 	b := newBrowserFixture(t)
-	demo, _ := unifiedPreviewFixture(t, b.pool)
 	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
 		t.Fatal(err)
 	}
+	demo, _ := unifiedPreviewFixture(t, b.pool)
 	if err := b.svc.LinkClientPreview(demo, func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }); err != nil {
 		t.Fatal(err)
 	}
