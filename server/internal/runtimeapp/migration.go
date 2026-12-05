@@ -46,6 +46,29 @@ func MigrateDatabase(ctx context.Context, filename, runtimeRole string, projecte
 	return nil
 }
 
+// ErrCompanyWorkspaceGrant is the entire command diagnostic.
+var ErrCompanyWorkspaceGrant = errors.New("company workspace grant failed")
+
+// GrantCompanyWorkspace runs the company approval as an explicit migration-owner
+// operation after the current embedded schema has been applied.
+func GrantCompanyWorkspace(ctx context.Context, filename string, projected bool) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if ctx.Err() != nil || !filepath.IsAbs(filename) {
+		return ErrCompanyWorkspaceGrant
+	}
+	pool, _, err := openMigrationPool(ctx, filename, projected, "business-site-company-grant")
+	if err != nil {
+		return ErrCompanyWorkspaceGrant
+	}
+	defer pool.Close()
+	if !migrationRoleAllowed(ctx, pool, true) || identity.CheckSchemaCurrent(ctx, pool) != nil ||
+		identity.GrantCompanyWorkspace(ctx, pool) != nil {
+		return ErrCompanyWorkspaceGrant
+	}
+	return nil
+}
+
 // openMigrationPool opens one bounded connection as the migration role from its
 // confined connection file, or with projected its Kubernetes Secret projection,
 // and returns the role's name.

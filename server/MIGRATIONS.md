@@ -579,6 +579,13 @@ internal projects in the approved workspace until the agreed end date. Apply
 this migration to the live and practice stores before enabling internal checkout
 or work approval.
 
+The exclusive `--grant-company-workspace` command records this approval in a
+migrated store with a current operator in the open company workspace. Run it
+through a reviewed deployment job as the migration owner with exactly one
+`--migration-database-file` or `--migration-database-projection`. It can be
+retried safely. Runtime internal ordering is still subject to its separate
+feature setting.
+
 v76 adds a read-only aggregate of Pace time by the payment period recorded
 on each lease. The report uses only eligible settled payments and includes
 the work they financed during the following month. The existing calendar
