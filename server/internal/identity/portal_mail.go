@@ -30,6 +30,10 @@ const mailLock = 1869820521
 // This limit also applies to the immutable confirmation read back from the outbox.
 const orderConfirmationMaxRunes = 256 * 1024
 
+// The original confirmation content keeps its existing bound. The processing
+// agreement occupies the additional space available to hosted confirmations.
+const orderConfirmationBaseMaxRunes = 32000
+
 // EnableMail supplies the site's transactional mail sender.
 func (s *Foundation) EnableMail(m Mailer) error {
 	if m == nil {
@@ -58,7 +62,7 @@ type orderMail struct {
 	Launch                                                               *launchPlace
 	Portal, Terms                                                        string
 	Acceptance, ProposalHash, TermsText, TermsHash                       string
-	ProposalVersion, ProducerFormat                                      int
+	ProposalVersion, ProducerFormat, ProcessingSectionRunes              int
 	DeliveryWindow, UpdateCoverage                                       string
 	AppointmentStart, AppointmentEnd, AppointmentTerms                   string
 }
@@ -187,11 +191,13 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	if err := mailTemplates.ExecuteTemplate(&body, kind+"-"+lang, data); err != nil {
 		return err
 	}
-	if kind == "order-confirmation" && (s.sender() == nil || data.TermsText == "" || utf8.RuneCountInString(body.String()) > orderConfirmationMaxRunes) {
-		return errOrderConfirmation
-	}
 	var format, acceptance, version, proposalHash, termsHash, bodyHash any
 	if kind == "order-confirmation" {
+		length := utf8.RuneCountInString(body.String())
+		if s.sender() == nil || data.TermsText == "" || length > orderConfirmationMaxRunes ||
+			length-data.ProcessingSectionRunes > orderConfirmationBaseMaxRunes {
+			return errOrderConfirmation
+		}
 		termsDigest := sha256.Sum256([]byte(data.TermsText))
 		if data.ProducerFormat < 1 || data.ProducerFormat > 3 || data.TermsHash != hex.EncodeToString(termsDigest[:]) {
 			return errOrderConfirmation

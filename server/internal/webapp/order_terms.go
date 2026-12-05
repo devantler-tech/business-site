@@ -25,6 +25,7 @@ type ProcessingAgreement struct {
 
 var processingAgreementVersion = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,39}$`)
 
+// Valid checks the version and complete, bounded text in both languages.
 func (d ProcessingAgreement) Valid() bool {
 	if !processingAgreementVersion.MatchString(d.Version) {
 		return false

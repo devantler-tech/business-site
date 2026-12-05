@@ -79,13 +79,13 @@ func TestHostedOrderKeepsTheProcessingAgreementShownAtCheckout(t *testing.T) {
 			if !strings.Contains(checkout, trial.firstTitle) {
 				t.Fatal("checkout omitted the processing agreement version")
 			}
-			englishTerms := fixtureTermsEN + "\n" + strings.Repeat("Fictional order terms.\n", 1060)
-			danishTerms := fixtureTermsDA + "\n" + strings.Repeat("Aftale til test.\n", 1530)
+			englishTerms := fixtureTermsEN + "\n" + strings.Repeat("Fictional order terms.\n", 550)
+			danishTerms := fixtureTermsDA + "\n" + strings.Repeat("Aftale til test.\n", 750)
 			terms := checkoutFixtureTerms(englishTerms, danishTerms, false)
 			terms.ProcessingAgreement = webapp.ProcessingAgreement{
 				Version: "fixture-2", Text: [2]string{
-					"Second fictional processing agreement.\n" + strings.Repeat("Processing clause for a test.\n", 560),
-					"Ny aftale til test.\n" + strings.Repeat("Aftale til test.\n", 940),
+					"Second fictional processing agreement.\n" + strings.Repeat("Processing clause for a test.\n", 900),
+					"Ny aftale til test.\n" + strings.Repeat("Aftale til test.\n", 1300),
 				},
 			}
 			if err := b.svc.LinkOrderTerms(terms); err != nil {

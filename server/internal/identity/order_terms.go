@@ -26,10 +26,14 @@ func (t orderTermsCopy) body() string {
 	if t.Danish != "" {
 		body += "\n\nDanish terms and withdrawal form\n\n" + t.Danish
 	}
-	if t.ProcessingAgreement != "" {
-		body += "\n\n" + t.ProcessingTitle + "\n\n" + t.ProcessingAgreement
+	return body + t.processingSection()
+}
+
+func (t orderTermsCopy) processingSection() string {
+	if t.ProcessingAgreement == "" {
+		return ""
 	}
-	return body
+	return "\n\n" + t.ProcessingTitle + "\n\n" + t.ProcessingAgreement
 }
 
 // LinkOrderTerms installs complete EN/DA terms from the admitted serving snapshot.
