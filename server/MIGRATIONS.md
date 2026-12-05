@@ -697,11 +697,17 @@ delete them. Signed-out problem reporting uses the default-off
 `PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
 gate. Apply v88 in the live and practice stores before serving this release.
 
-## v89 records company test checkout
+## v89 tracks workspace invitation delivery
+
+The portal records mail attempts and holds invitations whose email submission
+could not be confirmed. Existing delivery records and native setup invitations
+remain intact. Apply v89 before starting a runtime that reads those attempts.
+
+## v90 records company test checkout
 
 The order records whether the company uses Stripe test checkout. Test Checkout
 Sessions and subscription invoices reference that order and stay in separate
 tables. The web role can create checkout records and update provider state.
 Recorded test invoices allow inserts and reads. Pace requires a paid test invoice
 for the current cycle. Earlier internal orders retain their recorded funding.
-Apply v89 in the live and practice stores before serving this release.
+Apply v90 in the live and practice stores before serving this release.

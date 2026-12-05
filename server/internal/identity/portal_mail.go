@@ -222,11 +222,10 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	return nil
 }
 
-// SendQueuedMail sends every queued email not yet delivered, oldest first, and
-// records each delivery once. It stops at the first failure and tries again
-// on the next pass; a message whose delivery record was lost may be sent
-// twice. It is a no-op without a sender, while another replica sends, or while
-// the portal's identity gate is closed: closing the portal stops delivery.
+// SendQueuedMail processes pending workspace invitations and order email.
+// Workspace invitations reserve each attempt and hold unconfirmed submissions.
+// Order email retries a failed or unrecorded submission on the next pass.
+// The portal identity gate and a shared lock control both dispatchers.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	m := s.sender()
 	if m == nil {

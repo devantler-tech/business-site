@@ -978,7 +978,9 @@ main:has(.booking-calendar) :where(h1) {
   inset-block-end: 0;
   z-index: 1;
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
   padding-block: 0.65rem;
   border-block-start: 1px solid var(--line);
   background: var(--bg);
@@ -986,6 +988,16 @@ main:has(.booking-calendar) :where(h1) {
 
 .booking-action[hidden] {
   display: none;
+}
+
+#booking-selected-time {
+  flex: 1 1 9rem;
+  margin: 0;
+  font-weight: 650;
+}
+
+.booking-action button {
+  margin-inline-start: auto;
 }
 
 .booking-slot-times {
@@ -1039,7 +1051,7 @@ main:has(.booking-calendar) :where(h1) {
   width: 1rem;
   margin: 0;
   padding: 0;
-  scroll-margin-block-end: 5rem;
+  scroll-margin-block-end: 8rem;
   accent-color: var(--accent);
 }
 

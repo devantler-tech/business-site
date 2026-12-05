@@ -97,6 +97,7 @@ if (bookingForm) {
   const selected = days.find((day) => day.card.dataset.selected === 'true');
   const dayLinks = bookingForm.querySelectorAll('.booking-day-navigation > [aria-current]');
   const reserve = bookingForm.querySelector('.booking-action');
+  const selection = bookingForm.querySelector('#booking-selected-time');
   const refreshCalendar = () => {
     const active = compact.matches
       ? days.find((day) => day.slots.some((slot) => slot.checked)) ?? selected
@@ -116,7 +117,11 @@ if (bookingForm) {
       for (const slot of day.slots) slot.disabled = day.card.hidden;
     }
     reserve.hidden = compact.matches && active.slots.length === 0;
+    const time = bookingForm.querySelector('input[name="start"]:checked');
+    selection.textContent = time?.getAttribute('aria-label') ?? '';
+    selection.hidden = selection.textContent === '';
   };
+  bookingForm.addEventListener('change', refreshCalendar);
   compact.addEventListener('change', refreshCalendar);
   window.addEventListener('pageshow', refreshCalendar);
   refreshCalendar();
