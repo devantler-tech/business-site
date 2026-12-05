@@ -16,7 +16,7 @@ func (b *browser) renderOperator(w http.ResponseWriter, r *http.Request, client 
 // writeOperatorActionPage releases the complete response of an audited action.
 // Callers select the statuses their native routes expose.
 func (b *browser) writeOperatorActionPage(w http.ResponseWriter, r *http.Request, status int, result []byte) {
-	if status != http.StatusOK {
+	if status != http.StatusOK && (status != http.StatusServiceUnavailable || len(result) == 0) {
 		b.render(w, r, status, "operator-action-error", "", "")
 		return
 	}

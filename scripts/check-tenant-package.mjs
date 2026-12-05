@@ -250,21 +250,18 @@ export function validateTenantPackage(input) {
               containers: [{
                 name: "bookkeeper",
                 securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
-                image: "ghcr.io/devantler-tech/bookkeeper@sha256:90904b258bed9c66b56d5c32b78d1b85f10c2bc2690a0210cc77f305059c6711",
+                image: "ghcr.io/devantler-tech/bookkeeper@sha256:2d5c3282c0859d6c8e2439c4ba41f89af09240436ebc60448e747f7063775cac",
                 args: [
                   "collect-vouchers",
                   "--mail-url=https://stalwart.platform.devantler.tech",
-                  "--mail-user=$(BOOKKEEPER_MAIL_USER)",
+                  "--mail-user-file=/run/secrets/bookkeeper/mail-user",
                   "--mail-password-file=/run/secrets/bookkeeper/mail-password",
                   "--numina-url=https://api.numina.app",
                   "--numina-token-file=/run/secrets/bookkeeper/numina-api-key",
                   "--folder=",
                   "--limit=100",
-                  "--since=$(BOOKKEEPER_SINCE)",
+                  "--since-file=/run/secrets/bookkeeper/since",
                 ],
-                env: [["BOOKKEEPER_MAIL_USER", "mail-user"], ["BOOKKEEPER_SINCE", "since"]].map(([name, key]) => ({
-                  name, valueFrom: { secretKeyRef: { name: "bookkeeper", key } },
-                })),
                 resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "200m", memory: "128Mi" } },
                 volumeMounts: [{ name: "credentials", mountPath: "/run/secrets/bookkeeper", readOnly: true }],
               }],
@@ -273,7 +270,7 @@ export function validateTenantPackage(input) {
                 secret: {
                   secretName: "bookkeeper",
                   defaultMode: 0o400,
-                  items: ["mail-password", "numina-api-key"].map((key) => ({ key, path: key })),
+                  items: ["mail-user", "mail-password", "numina-api-key", "since"].map((key) => ({ key, path: key })),
                 },
               }],
             },

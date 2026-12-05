@@ -7,9 +7,11 @@ const script = readFileSync(new URL('../server/internal/identity/web/portal.js',
 
 function bookingWeek({ compact, selected }) {
   const action = { hidden: false };
+  const selection = { textContent: '', hidden: true };
+  const slotLabels = ['Friday 11 December, 16:30', '', 'Sunday 13 December, 09:00'];
   const days = [true, false, true].map((available, index) => {
     const heading = { id: index === selected ? 'booking-selected-day' : '', removeAttribute(name) { delete this[name]; } };
-    const slots = available ? [{ checked: false, disabled: false }] : [];
+    const slots = available ? [{ checked: false, disabled: false, getAttribute: () => slotLabels[index] }] : [];
     return {
       heading, slots, dataset: { selected: String(index === selected) }, hidden: false,
       querySelector: () => heading, querySelectorAll: () => slots,
@@ -24,6 +26,8 @@ function bookingWeek({ compact, selected }) {
   const picker = {
     querySelector(selector) {
       if (selector === '.booking-action') return action;
+      if (selector === '#booking-selected-time') return selection;
+      if (selector === 'input[name="start"]:checked') return days.flatMap(day => day.slots).find(slot => slot.checked);
       assert.fail(`unexpected form selector ${selector}`);
     },
     querySelectorAll(selector) {
@@ -31,6 +35,7 @@ function bookingWeek({ compact, selected }) {
       if (selector === '.booking-day-navigation > [aria-current]') return buttons;
       assert.fail(`unexpected week selector ${selector}`);
     },
+    addEventListener(name, callback) { handlers.set(`form-${name}`, callback); },
   };
   vm.runInNewContext(script, {
     document: {
@@ -43,8 +48,15 @@ function bookingWeek({ compact, selected }) {
     },
   });
   return {
-    days, buttons, action,
+    days, buttons, action, selection,
     resize(matches) { media.matches = matches; handlers.get('change')(); },
+    choose(index) {
+      for (const [dayIndex, { slots }] of days.entries()) {
+        for (const slot of slots) slot.checked = dayIndex === index;
+      }
+      handlers.get('form-change')?.();
+    },
+    restore() { handlers.get('pageshow')(); },
   };
 }
 
@@ -77,4 +89,20 @@ test('changing viewport preserves the chosen time and restores all days on deskt
   assert.ok(week.days.every(day => !day.hidden));
   assert.equal(week.days[0].slots[0].disabled, false);
   assert.equal(week.days[2].slots[0].checked, true);
+});
+
+test('reserve action identifies the chosen day and time after changing or restoring a choice', () => {
+  const week = bookingWeek({ compact: false, selected: 0 });
+  assert.equal(week.selection.hidden, true);
+  week.choose(0);
+  assert.equal(week.selection.textContent, 'Friday 11 December, 16:30');
+  assert.equal(week.selection.hidden, false);
+  week.choose(2);
+  assert.equal(week.selection.textContent, 'Sunday 13 December, 09:00');
+  week.resize(true);
+  assert.equal(week.selection.textContent, 'Sunday 13 December, 09:00');
+  week.days[2].slots[0].checked = false;
+  week.restore();
+  assert.equal(week.selection.textContent, '');
+  assert.equal(week.selection.hidden, true);
 });
