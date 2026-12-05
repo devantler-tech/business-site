@@ -45,7 +45,10 @@
 {{with .AppointmentNextDay}}<a href="{{root}}/appointments/new?date={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
 </nav>
 {{end}}
-{{if .AppointmentHasSlots}}
+{{if .AppointmentAvailabilityUnavailable}}
+<p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
+<a class="operator-secondary" href="{{root}}/appointments/new?lang={{.Lang}}&amp;date={{.AppointmentDate}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
+{{else if .AppointmentHasSlots}}
 <form method="post" action="{{root}}/appointments/new">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
