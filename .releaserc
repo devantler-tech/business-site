@@ -6,6 +6,7 @@
       {
         "releaseRules": [
           { "type": "revert", "release": "patch" },
+          { "type": "docs", "scope": "privacy", "release": "patch" },
           { "breaking": true, "release": "major" }
         ],
         "parserOpts": { "breakingHeaderPattern": "^(\\w*)(?:\\((.*)\\))?!: (.*)$" }

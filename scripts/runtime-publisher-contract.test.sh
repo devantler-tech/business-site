@@ -148,6 +148,8 @@ done
 jq -e '.branches==["main"] and (.plugins|length)==3 and .plugins[0][0]=="@semantic-release/commit-analyzer" and
   .plugins[0][1].parserOpts.breakingHeaderPattern=="^(\\w*)(?:\\((.*)\\))?!: (.*)$" and
   .plugins[1][0]=="@semantic-release/release-notes-generator" and .plugins[2]=="@semantic-release/github"' "$root/.releaserc" >/dev/null || fail 'release must be main-only and GitHub-only'
+jq -e '[.plugins[0][1].releaseRules[] | select(.type=="docs")] ==
+  [{"type":"docs","scope":"privacy","release":"patch"}]' "$root/.releaserc" >/dev/null || fail 'published privacy notices must trigger a patch release'
 ci="$(yq -o=json '.' "$root/.github/workflows/ci.yaml")"
 # Require source CI and both always-run aggregates to include all three actual contract suites.
 ci_valid() {
