@@ -606,3 +606,11 @@ operator membership and bind the current work event. Only the confirmation
 function creates a record. Customers see the outcome and date for their own
 project. The pull request and worker notes stay private. Apply v78 in the live
 and practice stores before serving this release.
+
+## v79 reads the current project status
+
+The web role can call one read-only function to derive a project status from
+the current work event, lease, or order. The function checks the caller’s
+current membership and returns a fixed status. Worker notes, the reasons for
+internal holds and delivery references remain private. The migration adds
+no status history and creates no delivery records.

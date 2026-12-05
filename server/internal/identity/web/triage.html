@@ -49,10 +49,10 @@
 <p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>
 {{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
 {{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
-{{- if or .Progress.Key .Progress.Updates .Progress.Handoff .Progress.Confirmable}}
+{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
-  {{if or .Progress.Updates .Progress.Handoff}}{{template "project-progress-entries" .}}{{end}}
+  {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
   {{with .Progress.Confirmable}}
   <h3>{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
   <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se ændringer på GitHub{{else}}Review the delivery pull request{{end}}</a></p>
