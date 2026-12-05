@@ -24,6 +24,7 @@ import (
 type projectRequest struct {
 	ID, Key, Product, Title, Brief string
 	ProjectOrder, ProjectTitle     string
+	Inbox                          operatorInboxStatus
 	Submitted                      time.Time
 	Closed                         *time.Time
 	ByCustomer                     bool // the customer closed it, so it is cancelled
@@ -205,7 +206,7 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 		return nil, ErrDenied
 	}
 	defer rows.Close()
-	result, err := scanProjectRequests(rows)
+	result, err := scanProjectRequests(rows, false)
 	if err != nil || !s.requestsReady(ctx) || !time.Now().Before(p.expires) {
 		return nil, ErrDenied
 	}

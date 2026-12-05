@@ -146,6 +146,47 @@ func TestOperatorInboxFlagsAreIndependentAndFailClosed(t *testing.T) {
 	}
 }
 
+func TestOperatorInboxShowsWorkspaceAndRecordedOfferStatus(t *testing.T) {
+	b := sharingFixture(t)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_workspaces(id) VALUES('private-client-key') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES('private-client-key','North & Co')`); err != nil {
+		t.Fatal(err)
+	}
+	operator := b.client
+	expectStatus := func(lang, want string) {
+		t.Helper()
+		status, body, headers := b.request(http.MethodGet, "/portal/operator/requests?lang="+lang, nil, "")
+		_, after, found := strings.Cut(body, `href="/portal/operator/requests/`+proposalRequestID+"?lang="+lang+`"`)
+		row, _, closed := strings.Cut(after, "</li>")
+		if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" || !found || !closed {
+			t.Fatalf("private %s inbox row unavailable: %d", lang, status)
+		}
+		if !strings.Contains(row, "North &amp; Co") || !strings.Contains(row, want) ||
+			strings.Contains(row, "private-client-key") || strings.Contains(row, "A fictional first iteration") {
+			t.Errorf("%s inbox row lacks the workspace or current status %q", lang, want)
+		}
+	}
+	expectStatus("en", "Draft offer")
+	expectStatus("da", "Udkast til tilbud")
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	expectStatus("en", "Waiting for customer")
+	expectStatus("da", "Afventer kunden")
+
+	triageSignIn(t, b, "inbox-customer", "private-client-key", "client")
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("offer acceptance returned %d", status)
+	}
+	if status, body, _ := b.request(http.MethodGet, "/portal/operator/requests", nil, ""); status != http.StatusForbidden || strings.Contains(body, "North &amp; Co") {
+		t.Fatalf("customer received operator inbox data: %d", status)
+	}
+	b.client = operator
+	expectStatus("en", "Offer accepted")
+	expectStatus("da", "Tilbud accepteret")
+}
+
 func TestOperatorInboxStableBoundedPagination(t *testing.T) {
 	b := newBrowserFixture(t)
 	triageFlags(t, b, true, true, true)
@@ -406,7 +447,7 @@ func TestOperatorInboxReadsBothClientsWithoutApprovingWork(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("operator inbox=%d want 200", status)
 	}
-	for _, text := range []string{"Fictional client-a request", "Fictional client-b request", "Not approved for work"} {
+	for _, text := range []string{"Fictional client-a request", "Fictional client-b request", "Needs an offer", "Unnamed workspace"} {
 		if !strings.Contains(body, text) {
 			t.Errorf("inbox missing %q", text)
 		}
