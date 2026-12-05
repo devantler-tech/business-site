@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
 )
 
 type projectHandoff struct {
@@ -81,6 +82,14 @@ func parseProjectHandoff(r *http.Request) (projectHandoffInput, bool) {
 			readyErr == nil && seenErr == nil && ready > 0 && seen >= 0
 }
 
+func (s *Foundation) reviewInvitationQueueReady(ctx context.Context) bool {
+	if !s.reviewInvitationPreferencesReady(ctx) {
+		return false
+	}
+	on, err := s.flags.BooleanValue(ctx, "portal-review-invitations", false, openfeature.NewEvaluationContext("", nil))
+	return on && err == nil && s.reviewInvitationPreferencesReady(ctx)
+}
+
 func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id string, input projectHandoffInput, check workResponseCheck) error {
 	review, err := s.beginProjectProgress(ctx, p, id)
 	if err != nil {
@@ -88,14 +97,22 @@ func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id 
 	}
 	defer review.close()
 	actor := review.viewer
+	query := `SELECT public.portal_confirm_project_handoff($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`
+	ready := s.operatorProjectProgressReady
+	if s.reviewInvitationQueueReady(review.ctx) {
+		query = `SELECT public.portal_confirm_handoff_and_queue_review($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`
+		ready = func(ctx context.Context) bool {
+			return s.operatorProjectProgressReady(ctx) && s.reviewInvitationQueueReady(ctx)
+		}
+	}
 	var result string
-	if err := review.tx.QueryRow(review.ctx, `SELECT public.portal_confirm_project_handoff($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`,
+	if err := review.tx.QueryRow(review.ctx, query,
 		id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, input.Ready, input.Seen, input.Key, input.Outcome).Scan(&result); err != nil {
 		return errTriageStorage
 	}
 	switch result {
 	case "recorded":
-		return s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, actor.Client, check)
+		return s.finishWorkResponse(review.ctx, p, review.tx, ready, time.Time{}, actor.Client, check)
 	case "missing", "denied":
 		return ErrDenied
 	case "conflict":

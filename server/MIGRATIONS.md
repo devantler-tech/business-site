@@ -651,3 +651,17 @@ leaves this preference in place. The customer account deletion transaction
 removes it, including when a deletion is replayed after recovery. The web
 role can read and add preferences. Apply v84 in the live and practice stores
 before serving this release. `PORTAL_REVIEW_PREFERENCES_FLAG` defaults off.
+
+## v85 queues candidates for a review invitation from a verified delivery
+
+The queue binds an opaque reference and the verified delivery time to the
+ordering account. Only a new handoff can add an entry. Replaying a handoff
+preserves its original result, including when the invitation setting was off.
+The web role can record the handoff but has no direct queue access. The queue
+contains no email address, customer name, or deliverable contents.
+
+A workspace purge removes the evidence pointer and preserves the account's
+one-invitation limit. Customer account deletion removes the queue entry. Apply
+v85 to the live and practice stores before serving this release.
+`PORTAL_REVIEW_INVITATIONS_FLAG` defaults off and requires the review preference
+setting. This migration queues candidates for later dispatch approval.

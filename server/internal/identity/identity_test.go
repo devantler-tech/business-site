@@ -171,6 +171,7 @@ GRANT SELECT ON portal_project_handoffs TO portal_runtime;
 GRANT SELECT ON portal_project_feedback TO portal_runtime;
 GRANT SELECT,INSERT ON portal_review_invitation_opt_outs TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_handoff_candidate(text,text,text,text,uuid),public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_confirm_handoff_and_queue_review(text,text,text,text,uuid,bigint,bigint,text,text) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_queue_status(text,text,text,text,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text),public.portal_lock_company_workspace() TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE,TRUNCATE ON portal_proposal_reviews TO portal_runtime;
@@ -206,6 +207,7 @@ GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,
 REVOKE ALL ON portal_preview_receipts FROM portal_runtime;
 DELETE FROM portal_preview_receipts;
 DELETE FROM portal_operator_audit;
+DELETE FROM portal_review_invitation_queue;
 DELETE FROM portal_review_invitation_opt_outs;
 DELETE FROM portal_customer_deletions;
 DELETE FROM portal_service_consumers;
