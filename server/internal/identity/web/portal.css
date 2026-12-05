@@ -1063,6 +1063,7 @@ a.operator-secondary:hover {
 
 .workspace-primary-action a {
   border-color: var(--accent);
+  overflow-wrap: anywhere;
 }
 
 .workspace-actions strong {
