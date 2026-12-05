@@ -358,6 +358,9 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/customers/purge", b.operatorAPI(operatorRoute{
 		method: "POST", action: "workspaces.purge", run: (*browser).purgeClosedWorkspace,
 	}))
+	routes.handle(operatorAudience, "POST /portal/operator/customers/billing-contact", b.operatorAPI(operatorRoute{
+		method: "POST", action: linkBillingContactAction, run: (*browser).linkWorkspaceBillingContact,
+	}))
 	routes.handle(operatorAudience, "POST /portal/operator/support", b.operatorSupportPage)
 	routes.handle(operatorAudience, "GET /portal/operator/invitations/new", b.operatorInvitationPage)
 	if b.foundation.previewAvailable() {
@@ -956,7 +959,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "hosting-period-error" {
 		path = "/portal/operator/requests/" + r.PathValue("id")
 	}
-	if kind == "operator-action-error" || kind == "operator-workspace-billing-error" || kind == "operator-workspace-purge-error" || kind == "operator-support" {
+	if kind == "operator-action-error" || kind == "operator-workspace-billing-error" || kind == "operator-workspace-purge-error" ||
+		kind == "operator-billing-contact-error" || kind == "operator-support" {
 		path = "/portal/operator/customers"
 	}
 	if kind == "operator-invitation-error" {

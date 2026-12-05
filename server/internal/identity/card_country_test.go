@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -101,6 +102,87 @@ func TestCardCountryMustStillBeConfirmedWhenPlacingAnOrder(t *testing.T) {
 	}
 }
 
+func TestCardFirstOrderUsesTheOperatorLinkedBillingContact(t *testing.T) {
+	b, stripe := cardOrderWithoutCountryFixture(t, 375000, 0)
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing"),
+		[]any{true, true, true, true, true, true, false, true})
+	provider, billing := newFakeNumina(t)
+	provider.contacts["danish-fixture"] = numina.Contact{ID: "danish-fixture", Name: "Fictional Client", Email: "client@example.invalid", CountryCode: "DK"}
+	b.svc.LinkBillingContactReader(billing.Numina)
+
+	path := "/portal/requests/" + proposalRequestID
+	workspacePage := "/portal/operator/customers?lang=en&workspace=private-client-key"
+	link := "/portal/operator/customers/billing-contact?lang=en&focus=workspace"
+	form := url.Values{"workspace": {"private-client-key"}, "billing_email": {"client@example.invalid"}}
+	if page := mustPage(t, b, path); strings.Contains(page, `name="collection" value="card"`) {
+		t.Fatal("a provider record alone offered card before the operator linked it")
+	}
+	form.Set("csrf_token", b.csrf("/portal/"))
+	if status, _, _ := b.request(http.MethodPost, link, form, b.site.URL); status != http.StatusForbidden {
+		t.Fatalf("a customer could submit the operator billing link: %d", status)
+	}
+	b.signOut()
+	b.as("card-operator")
+	b.finish(b.start())
+	if page := mustPage(t, b, workspacePage); !strings.Contains(page, `name="billing_email"`) {
+		t.Error("workspace settings have no way to link an existing billing contact")
+	}
+	form.Set("csrf_token", b.csrf(workspacePage))
+	form.Set("billing_email", "stale@example.invalid")
+	if status, _ := managementNativeRequest(b, link, form); status != http.StatusBadRequest {
+		t.Fatalf("the link accepted a stale workspace email: %d", status)
+	}
+	form.Set("billing_email", "client@example.invalid")
+	provider.mu.Lock()
+	provider.contacts["ambiguous-fixture"] = numina.Contact{ID: "ambiguous-fixture", Name: "Other Contact", Email: "CLIENT@example.invalid", CountryCode: "SE"}
+	provider.mu.Unlock()
+	if status, _ := managementNativeRequest(b, link, form); status != http.StatusBadRequest {
+		t.Fatalf("the link selected one of two contacts with the same email: %d", status)
+	}
+	provider.mu.Lock()
+	delete(provider.contacts, "ambiguous-fixture")
+	provider.mu.Unlock()
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_numina_contacts(client_id,contact_id)
+VALUES('other-workspace','danish-fixture')`); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := managementNativeRequest(b, link, form); status != http.StatusBadRequest {
+		t.Fatalf("the link could reuse another workspace's contact: %d", status)
+	}
+	provider.mu.Lock()
+	delete(provider.contacts, "danish-fixture")
+	provider.contacts["new-danish-fixture"] = numina.Contact{ID: "new-danish-fixture", Name: "Fictional Client", Email: "client@example.invalid", CountryCode: "DK"}
+	provider.mu.Unlock()
+	if status, headers := managementNativeRequest(b, link, form); status != http.StatusSeeOther || headers.Get("Location") != workspacePage {
+		t.Fatalf("linking a contact before the first order returned %d", status)
+	}
+	if status, _ := managementNativeRequest(b, link, form); status != http.StatusSeeOther {
+		t.Fatalf("retrying the same link returned %d", status)
+	}
+	if page := mustPage(t, b, workspacePage); !strings.Contains(page, "Contact linked.") ||
+		strings.Contains(page, "new-danish-fixture") || strings.Contains(page, `name="billing_email"`) {
+		t.Fatal("the workspace did not show a linked contact without exposing the provider identifier")
+	}
+	var auditEntries int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_operator_audit
+WHERE action='workspaces.billing-contact.link' AND outcome='allowed' AND target='private-client-key'`).Scan(&auditEntries); err != nil || auditEntries != 2 {
+		t.Fatalf("billing contact link and retry left %d allowed audit entries: %v", auditEntries, err)
+	}
+	assertNoOrderIntakeEffects(t, b)
+
+	b.signOut()
+	b.as("card-client")
+	b.finish(b.start())
+	order, page := orderFormFields(t, b, "en")
+	if !strings.Contains(page, `name="collection" value="card"`) || strings.Contains(page, `name="collection" value="invoice"`) {
+		t.Fatal("the first confirmed Danish order did not offer card with invoicing disabled")
+	}
+	order.Set("collection", "card")
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", order, b.site.URL); status != http.StatusSeeOther || len(stripe.sessions()) != 1 {
+		t.Fatalf("the first card order did not create its one checkout: %d", status)
+	}
+}
+
 func TestCardCountryIsRecheckedBeforeCreatingAReplacementCheckout(t *testing.T) {
 	b, stripe := cardOrderFixture(t, 375000, 0)
 	placeCardOrder(t, b)
@@ -111,6 +193,9 @@ func TestCardCountryIsRecheckedBeforeCreatingAReplacementCheckout(t *testing.T) 
 	session := map[string]any{"id": "cs_test_1", "mode": "payment"}
 	if status := sendEvent(t, b, "evt_country_expiry", "checkout.session.expired", session, webhookSecret); status != http.StatusOK {
 		t.Fatalf("expiry of the existing session returned %d", status)
+	}
+	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "requires Denmark to be confirmed as your billing country") {
+		t.Fatal("the receipt offered a restart during the billing country hold")
 	}
 	order := orderID(t, b)
 	if err := b.svc.ensureCheckouts(t.Context(), order, b.site.URL+"/portal", "en"); !errors.Is(err, ErrDenied) || len(stripe.sessions()) != 1 {

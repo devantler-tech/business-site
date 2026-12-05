@@ -18,12 +18,16 @@ type BillingContactReader interface {
 	GetContact(context.Context, string) (numina.Contact, error)
 }
 
+type billingContactDirectory interface {
+	ListContacts(context.Context) ([]numina.Contact, error)
+}
+
 // NuminaAPI is the part of the Numina client the invoice path uses.
 type NuminaAPI interface {
 	BillingContactReader
+	billingContactDirectory
 	CreateContact(context.Context, numina.Contact) (numina.Contact, error)
 	UpdateContact(ctx context.Context, id, name, email string) error
-	ListContacts(context.Context) ([]numina.Contact, error)
 	CreateInvoice(ctx context.Context, key string, invoice numina.NewInvoice) (numina.Invoice, error)
 	BookInvoice(context.Context, string) (numina.Invoice, error)
 	SendInvoice(ctx context.Context, key, id string) error
@@ -492,15 +496,9 @@ func (s *Foundation) numinaContact(ctx context.Context, api NuminaAPI, client st
 	if err != nil {
 		return "", err
 	}
-	for _, contact := range all {
-		if contact.ID == "" || !strings.EqualFold(strings.TrimSpace(contact.Email), strings.TrimSpace(email)) {
-			continue
-		}
-		if contactID != "" {
-			// Two Numina contacts share the email; the operator decides which.
-			return "", errChargeHeld
-		}
-		contactID = contact.ID
+	contactID, err = uniqueBillingContactID(all, email)
+	if err != nil {
+		return "", err
 	}
 	if contactID == "" {
 		if !s.invoiceBillingReady(ctx) {
@@ -519,7 +517,26 @@ func (s *Foundation) numinaContact(ctx context.Context, api NuminaAPI, client st
 	if _, err := s.pool.Exec(ctx, `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES($1,$2) ON CONFLICT(client_id) DO NOTHING`, client, contactID); err != nil {
 		return "", errTriageStorage
 	}
+	// A workspace link can win while invoice preparation is talking to Numina.
+	// Keep the invoice on the recorded contact even if our insert lost that race.
+	if err = s.pool.QueryRow(ctx, `SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1`, client).Scan(&contactID); err != nil {
+		return "", errTriageStorage
+	}
 	return contactID, nil
+}
+
+func uniqueBillingContactID(contacts []numina.Contact, email string) (string, error) {
+	var id string
+	for _, contact := range contacts {
+		if contact.ID == "" || !strings.EqualFold(strings.TrimSpace(contact.Email), strings.TrimSpace(email)) {
+			continue
+		}
+		if id != "" {
+			return "", errChargeHeld
+		}
+		id = contact.ID
+	}
+	return id, nil
 }
 
 // invoiceItems are a charge's invoice lines: the order's own price, then one

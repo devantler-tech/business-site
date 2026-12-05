@@ -85,6 +85,13 @@ lookup blocks those actions. The portal hides payable links and the retry action
 existing order while confirmation is unavailable, and continues processing signed events
 for sessions already issued.
 
+For a first card order, confirm the customer's billing country in Numina. In the operator
+portal, open the workspace, compare its saved contact email with Numina, and choose
+**Link Numina contact** under **Workspace settings**. The portal links one existing match.
+It refuses an ambiguous address or a contact linked to another workspace. Linking works
+with invoice collection off and changes no provider record. The portal rechecks the
+country on the linked contact when the customer checks out.
+
 The client can pay by card or MobilePay. Stripe issues and emails a full VAT invoice for each
 payment. The Stripe invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
 owns reconciliation of Stripe sales, fees and payouts in Numina. The portal creates Numina
