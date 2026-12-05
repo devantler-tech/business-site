@@ -125,6 +125,51 @@ type projectProgressReader interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
+// customerHomeProgress returns only one customer-visible label for each visible
+// order, without fetching delivery evidence, notes, or feedback.
+func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, client, lang string, ids []string) (map[string]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT o.request_id,COALESCE(h.outcome,''),
+ CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(o.request_id,o.client_id,$3,$4,$5::uuid) ELSE '' END,
+ COALESCE(latest.stage,'')
+ FROM portal_orders o
+ JOIN portal_memberships m ON m.client_id=o.client_id AND m.issuer=$3 AND m.subject=$4
+   AND m.incarnation=$5::uuid AND m.role='client' AND NOT m.revoked
+ LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(o.request_id,o.client_id)
+ LEFT JOIN LATERAL (
+  SELECT stage FROM portal_project_progress WHERE (request_id,client_id)=(o.request_id,o.client_id)
+  ORDER BY revision DESC LIMIT 1
+ ) latest ON true
+ WHERE o.client_id=$1 AND o.request_id=ANY($2)
+ AND NOT EXISTS(SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+ AND NOT EXISTS(SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(o.request_id,o.client_id))`,
+		client, ids, p.issuer, p.subject, p.membershipIncarnation)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	defer rows.Close()
+	labels := make(map[string]string, len(ids))
+	for rows.Next() {
+		var id, handoff string
+		var status projectQueueStatus
+		var latest projectProgressStage
+		if err := rows.Scan(&id, &handoff, &status, &latest); err != nil {
+			return nil, errTriageStorage
+		}
+		switch {
+		case handoff == "complete" || handoff == "partial":
+			labels[id] = (projectHandoff{Outcome: handoff}).Label(lang)
+		case status != "":
+			labels[id] = status.Label(lang)
+		default:
+			labels[id] = latest.Label(lang)
+		}
+	}
+	if rows.Err() != nil {
+		return nil, errTriageStorage
+	}
+	return labels, nil
+}
+
 func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, client string, p Principal) (projectProgressPage, error) {
 	updates, err := readProjectProgress(ctx, db, id, client)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -15,6 +16,7 @@ type homeOfferAction struct {
 
 type homeRequestSummary struct {
 	ID, Title, Stage string
+	ProjectProgress  bool
 }
 
 func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
@@ -30,10 +32,23 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 	if err != nil {
 		return nil, err
 	}
+	var ordered []string
+	for _, request := range recent {
+		if stages[request.ID] == "order-recorded" {
+			ordered = append(ordered, request.ID)
+		}
+	}
+	var progress map[string]string
+	if len(ordered) > 0 && s.projectProgressReady(ctx) {
+		progress, _ = s.customerHomeProgress(ctx, p, client, lang, ordered)
+	}
 	summaries := make([]homeRequestSummary, 0, len(recent))
 	for _, request := range recent {
-		stage := stages[request.ID].forRevision(request.Revision).Label(lang)
-		summaries = append(summaries, homeRequestSummary{ID: request.ID, Title: request.Title, Stage: stage})
+		summary := homeRequestSummary{ID: request.ID, Title: request.Title, Stage: stages[request.ID].forRevision(request.Revision).Label(lang)}
+		if stage := progress[request.ID]; stage != "" {
+			summary.Stage, summary.ProjectProgress = stage, true
+		}
+		summaries = append(summaries, summary)
 	}
 	return summaries, nil
 }
@@ -99,9 +114,11 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 	if requests, err := b.foundation.recentCustomerRequests(ctx, b.principal(ctx), client, page.Lang); err == nil {
 		page.RecentRequests = requests
 	}
+	showsProgress := slices.ContainsFunc(page.RecentRequests, func(request homeRequestSummary) bool { return request.ProjectProgress })
 	var body bytes.Buffer
 	if b.templates().ExecuteTemplate(&body, "portal.html", page) != nil ||
 		(len(page.RecentRequests) > 0 && !b.foundation.requestsReady(ctx)) ||
+		(showsProgress && (!b.foundation.projectProgressReady(ctx) || !b.foundation.orderReady(ctx))) ||
 		(page.NextOffer != nil && !b.foundation.acceptanceReady(ctx)) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
