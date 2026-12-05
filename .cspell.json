@@ -1265,6 +1265,10 @@
       "words": ["Telefon"]
     },
     {
+      "filename": "server/internal/identity/{order_terms.go,processing_agreement_test.go,web/requests.html}",
+      "words": ["Databehandleraftale", "databehandleraftalen"]
+    },
+    {
       "filename": "server/internal/identity/{operator_audit_labels.go,operator_api_test.go}",
       "words": ["aktivitet", "beskrivelse", "Gendan", "invitationsformular", "kundekonti", "kundekonto", "Omdøb", "revisionshændelser", "supportanmodning", "tilgængeligt"]
     },

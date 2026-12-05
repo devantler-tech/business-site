@@ -62,7 +62,7 @@ func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 	b := proposalFixture(t)
 	for _, pace := range []bool{false, true} {
 		if pace {
-			if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, true); err != nil {
+			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 				t.Fatal(err)
 			}
 		}

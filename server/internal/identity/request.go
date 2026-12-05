@@ -335,7 +335,6 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
 			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
-			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
 			if page.Order != nil && page.Order.Collection == "card" && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
@@ -362,6 +361,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.ThisMonth = b.foundation.clientLastBilledMonth(page.Order.Collection).Format("2006-01")
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
+			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
+			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), hostedOrder)
+			page.ProcessingAgreementMissing = hostedOrder && intakeOpen && page.OrderTerms == nil
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
@@ -509,6 +511,8 @@ type requestPageData struct {
 	Hosting           *clientHosting
 	Cancellable       bool // nothing recorded here stands in the way of a cancellation
 	Cancellation      requestCancellation
+
+	ProcessingAgreementMissing bool
 }
 
 // checkoutAddons retains two selections: the draft shown in the editor and

@@ -13,6 +13,45 @@ func orderTermsFixture() fstest.MapFS {
 	return source
 }
 
+func TestOrderTermsReadOnlyCompleteVersionedProcessingAgreements(t *testing.T) {
+	const english = `<main data-processing-agreement="2027.1"><p>Fixture agreement in English.</p></main>`
+	const danish = `<main data-processing-agreement="2027.1"><p>Aftale til test.</p></main>`
+	for _, trial := range []struct {
+		name, en, da string
+		valid        bool
+	}{
+		{"bilingual", english, danish, true},
+		{"legacy release", "", "", false},
+		{"missing Danish", english, "", false},
+		{"different version", english, strings.Replace(danish, "2027.1", "2027.2", 1), false},
+		{"duplicate agreement", english + english, danish, false},
+		{"invalid version", strings.Replace(english, "2027.1", "2027 1", 1), strings.Replace(danish, "2027.1", "2027 1", 1), false},
+		{"empty content", `<main data-processing-agreement="2027.1"></main>`, danish, false},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			source := orderTermsFixture()
+			for route, document := range map[string]string{
+				"processing-agreement/index.html": trial.en, "da/processing-agreement/index.html": trial.da,
+			} {
+				if document != "" {
+					source[route] = &fstest.MapFile{Data: []byte(document)}
+				}
+			}
+			terms, err := disclosedOrderTerms(t, source)
+			if err != nil || terms.Text[0] == "" || terms.Text[1] == "" {
+				t.Fatalf("standalone terms unavailable: %v", err)
+			}
+			want := ProcessingAgreement{}
+			if trial.valid {
+				want = ProcessingAgreement{Version: "2027.1", Text: [2]string{"Fixture agreement in English.", "Aftale til test."}}
+			}
+			if terms.ProcessingAgreement != want {
+				t.Fatalf("processing agreement = %#v, want %#v", terms.ProcessingAgreement, want)
+			}
+		})
+	}
+}
+
 func disclosedOrderTerms(t *testing.T, source fstest.MapFS) (TermsSnapshot, error) {
 	t.Helper()
 	artifact, err := Load(source)

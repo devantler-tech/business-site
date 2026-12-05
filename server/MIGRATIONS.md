@@ -623,3 +623,10 @@ delivery event. An identical retry keeps the original response. The web role
 can read feedback and can write it only through the recording function.
 Purging the underlying delivery removes its feedback. Apply v80 in the live
 and practice stores before serving this release.
+
+## v81 retains complete hosted order confirmations
+
+An order confirmation can include both copies of the terms and the processing
+agreement accepted at checkout. The server applies the larger size limit to
+order confirmations only.
+Apply v81 in the live and practice stores before serving this release.

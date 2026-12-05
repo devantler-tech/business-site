@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -228,7 +229,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if current.Proposal.Updates.StatutoryOnly() != updateAcknowledged {
 		return projectOrder{}, errUpdateTermsAck
 	}
-	terms, termsHash := s.termsFor(mc.Lang)
+	terms, termsHash := s.termsFor(mc.Lang, !internal && current.Proposal.MonthlyMinor > 0)
 	if terms == nil || s.sender() == nil {
 		return projectOrder{}, errOrderConfirmation
 	}
@@ -360,7 +361,8 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
 		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms.body(), TermsHash: termsHash,
-		OneTimeTerms: current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
+		ProcessingSectionRunes: utf8.RuneCountInString(terms.processingSection()),
+		OneTimeTerms:           current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
 		CardPaymentMethods: cardPaymentMethods(mc.Lang, oneTime, monthly), OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place,
 		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,

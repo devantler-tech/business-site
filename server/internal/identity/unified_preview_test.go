@@ -53,7 +53,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatal(err)
 	}
 	confirmationFixture(t, b)
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, true); err != nil {
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
 	enableRequiredDeliveryWindows(t, b)

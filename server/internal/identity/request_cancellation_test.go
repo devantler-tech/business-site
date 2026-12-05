@@ -558,7 +558,7 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 					if err := owner.QueryRow(ctx, `SELECT id FROM portal_proposal_acceptances`).Scan(&acceptance); err != nil {
 						t.Fatal(err)
 					}
-					_, hash := b.svc.termsFor("en")
+					_, hash := b.svc.termsFor("en", true)
 					act = func() error {
 						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: hash, Portal: b.site.URL}, appointmentOrderSelection{})
 						return err

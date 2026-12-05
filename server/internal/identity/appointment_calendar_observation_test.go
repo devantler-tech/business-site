@@ -318,7 +318,7 @@ func confirmedCalendarConsultation(t *testing.T) (*browserFixture, string, booki
 		t.Fatal(err)
 	}
 	selection := appointmentOrderSelection{Reservation: reservation, Revision: 1}
-	_, terms := b.svc.termsFor("en")
+	_, terms := b.svc.termsFor("en", false)
 	if _, err := b.svc.placeOrder(ctx, principal, ref.Request, acceptance, "invoice", true, false, false, nil,
 		mailContext{Lang: "en", TermsHash: terms}, selection); err != nil {
 		t.Fatal(err)
