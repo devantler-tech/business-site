@@ -508,6 +508,11 @@ button:hover,
   scroll-margin-block-start: 1.25rem;
 }
 
+#review-offer-version {
+  inline-size: fit-content;
+  scroll-margin-block-start: 1.25rem;
+}
+
 .offer-editor :is(input:not([type="hidden"]), select, textarea) {
   border-color: var(--operator-control-line);
 }

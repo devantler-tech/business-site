@@ -300,8 +300,14 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := b.foundation.persistProposal(r.Context(), p, r.PathValue("id"), d)
-	b.proposalMutationResult(w, r, err, "proposal-conflict")
+	id := r.PathValue("id")
+	if err := b.foundation.persistProposal(r.Context(), p, id, d); err != nil {
+		b.proposalMutationResult(w, r, err, "proposal-conflict")
+		return
+	}
+	// A successful save, including an identical retry, identifies Expected+1.
+	location := b.requestInbox() + "/" + id + "?lang=" + language(r) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 
 func (b *browser) proposalPresentation(r *http.Request, page *triagePageData, rows []projectProposal) {

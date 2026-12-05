@@ -103,9 +103,11 @@ func TestPracticeRequestFollowsTheOperatorOfferFlow(t *testing.T) {
 	offer.Set("one_time_dkk", "2995")
 	offer.Set("one_time_terms", "One iteration")
 	offer.Set("monthly_dkk", "0")
-	if location := post(detail+"/proposals", offer); location != detail+"?lang=en" {
-		t.Fatalf("practice offer save redirected to %q", location)
+	savedOffer := post(detail+"/proposals", offer)
+	if savedOffer != detail+"?lang=en&review_version=1#review-offer-version" {
+		t.Fatalf("practice offer save redirected to %q", savedOffer)
 	}
+	assertOfferReviewHeading(t, mustPage(t, b, strings.TrimSuffix(savedOffer, "#review-offer-version")), "Offer version 1")
 	share := workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "proposal-visibility")
 	b.client.Jar = customer
 	share.Set("csrf_token", b.csrf("/?lang=en"))
