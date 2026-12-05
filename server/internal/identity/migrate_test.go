@@ -108,8 +108,10 @@ func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	restoreFixtureFunction(t, pool, workQueueCallsSchema, "public.portal_release_work")
 	fixtureExec(t, pool, paceFundingCutoffSchema)
 	fixtureExec(t, pool, orderConfirmationSizeSchema)
-	fixtureExec(t, pool, `DROP TABLE public.portal_review_invitation_queue;
- DROP FUNCTION public.portal_confirm_handoff_and_queue_review(text,text,text,text,uuid,bigint,bigint,text,text);
+	fixtureExec(t, pool, `DROP TRIGGER portal_queue_verified_review_invitation ON public.portal_project_handoffs;
+ DROP TABLE public.portal_review_invitation_queue;
+ DROP FUNCTION public.portal_queue_verified_review_invitation(),
+ public.portal_confirm_handoff_and_queue_review(text,text,text,text,uuid,bigint,bigint,text,text);
  DROP TABLE public.portal_project_feedback;
  DROP FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text),
  public.portal_project_queue_status(text,text,text,text,uuid),

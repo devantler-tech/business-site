@@ -15,7 +15,7 @@ var auditWorkspaceActions = []string{
 
 func auditHasCustomerTarget(action string) bool {
 	switch action {
-	case "members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "customers.accounts.delete", "customers.accounts.view":
+	case "members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "customers.accounts.delete", "customers.accounts.view", operatorReviewEmailOptOutAction:
 		return true
 	}
 	return false
@@ -98,6 +98,8 @@ var auditActions = map[string][2]string{
 	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},
 	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},
 	"workspaces.rename":         {"Rename workspace", "Omdøb arbejdsområde"},
+
+	operatorReviewEmailOptOutAction: {"Record review email opt-out", "Registrer fravalg af e-mails om anmeldelser"},
 }
 
 func auditActionLabel(lang, action string) string {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -25,6 +26,11 @@ func reviewInvitationOptedOut(ctx context.Context, db queryRower, p Principal) (
 	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_review_invitation_opt_outs WHERE issuer=$1 AND subject=$2)`,
 		p.issuer, p.subject).Scan(&optedOut)
 	return optedOut, err
+}
+
+func recordReviewInvitationOptOut(ctx context.Context, tx pgx.Tx, p Principal) error {
+	_, err := tx.Exec(ctx, `INSERT INTO portal_review_invitation_opt_outs(issuer,subject) VALUES($1,$2) ON CONFLICT DO NOTHING`, p.issuer, p.subject)
+	return err
 }
 
 // reviewPreferenceAuthority authorizes the sign-in account even when a client
@@ -112,7 +118,7 @@ func (b *browser) optOutOfReviewInvitations(w http.ResponseWriter, r *http.Reque
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO portal_review_invitation_opt_outs(issuer,subject) VALUES($1,$2) ON CONFLICT DO NOTHING`, p.issuer, p.subject); err != nil || tx.Commit(ctx) != nil {
+	if err := recordReviewInvitationOptOut(ctx, tx, p); err != nil || tx.Commit(ctx) != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}

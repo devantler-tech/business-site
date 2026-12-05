@@ -54,6 +54,7 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"public review preference removal", "GRANT EXECUTE ON FUNCTION portal_remove_review_invitation_preference() TO PUBLIC; SET ROLE portal_runtime", false},
 		{"readable invitation queue", "GRANT SELECT(subject) ON portal_review_invitation_queue TO portal_runtime; SET ROLE portal_runtime", false},
 		{"writable invitation queue", "GRANT INSERT ON portal_review_invitation_queue TO portal_runtime; SET ROLE portal_runtime", false},
+		{"public invitation queue trigger", "GRANT EXECUTE ON FUNCTION portal_queue_verified_review_invitation() TO PUBLIC; SET ROLE portal_runtime", false},
 		{"missing reviewed handoff queue function", "REVOKE EXECUTE ON FUNCTION " + reviewInvitationQueueFunction + " FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"public reviewed handoff queue function", "GRANT EXECUTE ON FUNCTION " + reviewInvitationQueueFunction + " TO PUBLIC; SET ROLE portal_runtime", false},
 		{"missing revision lock", "REVOKE EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) FROM portal_runtime; SET ROLE portal_runtime", false},

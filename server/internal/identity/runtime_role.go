@@ -188,6 +188,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_table_privilege(r.oid,'portal_review_invitation_opt_outs','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_any_column_privilege(r.oid,'portal_review_invitation_queue','SELECT,INSERT,UPDATE,REFERENCES')
    OR has_table_privilege(r.oid,'portal_review_invitation_queue','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_function_privilege(r.oid,'public.portal_queue_verified_review_invitation()','EXECUTE')
    OR has_function_privilege(r.oid,'public.portal_remove_review_invitation_preference()','EXECUTE')))
  AND NOT EXISTS (SELECT 1 FROM pg_roles r
    WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
