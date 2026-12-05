@@ -10,7 +10,7 @@
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
       {{$workspaceIndex := and (eq .Kind "operator-customers") (not .View)}}
-      {{if or $workspaceIndex .PreviewAvailable .CompanyAvailable}}
+      {{if or $workspaceIndex .CompanyAvailable}}
       <div class="operator-actions">
         {{if $workspaceIndex}}
         <form method="get" action="{{root}}/operator/customers">
@@ -25,12 +25,6 @@
           <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Åbn virksomhedens arbejdsområde{{else}}Open company workspace{{end}}</button>
         </form>
         {{end}}
-        {{if .PreviewAvailable}}
-        <form method="post" action="{{root}}/preview?lang={{.Lang}}">
-          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-          <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Se som kunde{{else}}Open client preview{{end}}</button>
-        </form>
-        {{end}}
       </div>
       {{end}}
     </div>
@@ -40,7 +34,6 @@
     {{else if eq .Kind "operator-audit"}}{{template "operator-activity" .}}
     {{else if eq .Kind "operator-calendar-conflicts"}}{{template "operator-calendar-conflicts" .}}
     {{else if eq .Kind "operator-issue-reports"}}{{template "operator-issue-reports" .}}
-    {{else if eq .Kind "operator-support"}}{{template "operator-support" .}}
     {{else}}{{template "operator-overview" .}}{{end}}
   </div>
 </main>
@@ -150,35 +143,6 @@
       <span>{{if eq .Lang "da"}}Se handlinger fra operatører og agenter.{{else}}See actions by operators and agents.{{end}}</span></a>
   </li>
 </ul>
-{{end}}
-
-{{define "operator-support"}}
-<section class="operator-panel" aria-labelledby="support-workspace">
-  <h2 id="support-workspace">{{.Client}}</h2>
-  <p>{{if eq .Lang "da"}}Du ser kundens portalstatus. Adgangen bliver logget under sag{{else}}You’re viewing the client’s portal status. This access is logged under case{{end}} <strong>{{.Case}}</strong>.</p>
-  <dl>
-    <dt>{{if eq .Lang "da"}}Portaladgang{{else}}Portal access{{end}}</dt>
-    <dd>{{if eq .Lang "da"}}Aktiv{{else}}Active{{end}}</dd>
-    <dt>{{if eq .Lang "da"}}Kontaktoplysninger{{else}}Contact details{{end}}</dt>
-    <dd>{{if .ContactSaved}}{{if eq .Lang "da"}}Gemt{{else}}Saved{{end}}{{else}}{{if eq .Lang "da"}}Mangler{{else}}Missing{{end}}{{end}}</dd>
-    <dt>{{template "operator-requests-label" .}}</dt>
-    <dd>{{if .RequestsEnabled}}{{if eq .Lang "da"}}Aktive{{else}}Available{{end}}{{else}}{{if eq .Lang "da"}}Ikke tilgængelige{{else}}Unavailable{{end}}{{end}}</dd>
-  </dl>
-  {{if .RequestsEnabled}}
-  <h3>{{if eq .Lang "da"}}Seneste forespørgsler{{else}}Recent requests{{end}}</h3>
-  <ul class="operator-events" role="list">
-    {{range .Requests}}
-    <li>
-      <strong>{{if eq .Product "website"}}{{if eq $.Lang "da"}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product "app"}}{{if eq $.Lang "da"}}Webapp{{else}}Web app{{end}}{{else if eq .Product "service"}}{{if eq $.Lang "da"}}Service eller integration{{else}}Service or integration{{end}}{{else}}{{if eq $.Lang "da"}}Andre opgaver{{else}}Other requests{{end}}{{end}}</strong>
-      {{if .Cancelled}}<span class="operator-status">{{if eq $.Lang "da"}}Annulleret af kunden{{else}}Cancelled by the client{{end}}</span>{{end}}
-      {{if and $.SharingOpen .ProposalShared}}<span class="operator-status">{{if eq $.Lang "da"}}Tilbud delt{{else}}Proposal shared{{end}}</span>{{end}}
-      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format "2006-01-02 15:04"}} UTC</time>
-    </li>
-    {{else}}<li>{{if eq $.Lang "da"}}Ingen forespørgsler endnu.{{else}}No requests yet.{{end}}</li>{{end}}
-  </ul>
-  {{end}}
-  <div class="operator-actions"><a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til kunder{{else}}Back to customers{{end}}</a></div>
-</section>
 {{end}}
 
 {{define "operator-person"}}

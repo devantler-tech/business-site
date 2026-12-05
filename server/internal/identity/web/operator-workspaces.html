@@ -147,7 +147,7 @@
 <div class="operator-detail-bar">
   {{template "operator-back-to-workspaces" .}}
   <div class="operator-actions">
-    {{if and .SupportAvailable .SupportMembers}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=support">{{if eq .Lang "da"}}Support{{else}}Support view{{end}}</a>{{end}}
+    {{if and .SupportAvailable .SupportMembers}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=support">{{if eq .Lang "da"}}Se som kunde{{else}}View as customer{{end}}</a>{{end}}
     {{if .Detail.Manageable}}
     <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=pace-usage">{{if eq .Lang "da"}}Pace-forbrug{{else}}Pace usage{{end}}</a>
     <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}&amp;workspace={{$workspace}}">{{if eq .Lang "da"}}Inviter kunde{{else}}Invite customer{{end}}</a>

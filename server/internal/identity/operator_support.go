@@ -23,6 +23,7 @@ var supportCase = regexp.MustCompile(`^CASE-[0-9]{4,10}$`)
 type supportPage struct {
 	pageData
 	Case         string
+	Workspace    string
 	ContactSaved bool
 	SharingOpen  bool
 	Requests     []supportRequest
@@ -80,7 +81,14 @@ func (b *browser) renderSupport(ctx context.Context, r *http.Request) ([]byte, e
 		customeridentity.DexUser(input.Subject, customeridentity.ZitadelConnectorID) == "" || !supportCase.MatchString(input.Case) {
 		return nil, errOperatorInput
 	}
-	page := supportPage{pageData: b.operatorData(r, "operator-support", input.Workspace), Case: input.Case}
+	page := supportPage{pageData: b.data(r, "operator-support", "", ""), Case: input.Case, Workspace: input.Workspace}
+	other := "da"
+	if page.Lang == "da" {
+		other = "en"
+	}
+	// A language change returns to the support form for this workspace. The
+	// documented request and current access are checked again on submission.
+	page.LanguageURL = b.visible("/portal/operator/customers") + "?lang=" + other + "&workspace=" + input.Workspace + "&view=support"
 	page.RequestsEnabled = b.foundation.requestsReady(ctx)
 	page.SharingOpen = page.RequestsEnabled && b.foundation.sharingReady(ctx)
 	if !b.operatorMutationAllowed(ctx, b.foundation.pool) {
@@ -113,7 +121,7 @@ func (b *browser) renderSupport(ctx context.Context, r *http.Request) ([]byte, e
 		}
 	}
 	var buffer bytes.Buffer
-	if err := b.templates().ExecuteTemplate(&buffer, "operator.html", page); err != nil {
+	if err := b.templates().ExecuteTemplate(&buffer, "portal.html", page); err != nil {
 		return nil, err
 	}
 	if !b.foundation.supportReady(ctx) {

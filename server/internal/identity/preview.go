@@ -109,8 +109,12 @@ func (s *Foundation) verifyPreviewStore(ctx context.Context) error {
 }
 
 func (s *Foundation) previewAvailable() bool {
-	return s != nil && (s.operatorOnly || s.clientPreview != nil)
+	return s != nil && !s.practiceEntryRetired && (s.operatorOnly || s.clientPreview != nil)
 }
+
+// RetirePracticeEntry closes entry to fictional work while preserving exit for
+// a browser that still holds an older practice session. Call before serving.
+func (s *Foundation) RetirePracticeEntry() { s.practiceEntryRetired = true }
 
 func (s *Foundation) canLeaveClientPreview() bool {
 	return s != nil && (s.operatorOnly || s.previewSessions)

@@ -292,13 +292,13 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			b.triageError(w, r, clientErr)
 			return
 		}
-		internal, fundingErr := internalFundingAllowed(ctx, b.foundation.pool, client)
-		if fundingErr != nil {
-			b.triageError(w, r, fundingErr)
-			return
-		}
-		if internal {
-			internalOption = internalOpen
+		if client == operatorWorkspace {
+			funded, fundingErr := internalFundingAllowed(ctx, b.foundation.pool, client)
+			if fundingErr != nil {
+				b.triageError(w, r, fundingErr)
+				return
+			}
+			internalOption = internalOpen && funded
 			invoiceOption, cardOption = false, false
 		}
 		billing = invoiceOption || cardOption || internalOption

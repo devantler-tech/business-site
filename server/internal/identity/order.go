@@ -177,12 +177,14 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	internal, err := internalFundingAllowed(ctx, tx, client)
-	if err != nil {
-		return projectOrder{}, err
-	}
+	internal := client == operatorWorkspace
 	if internal != (collection == "internal") {
 		return projectOrder{}, ErrDenied
+	}
+	if internal {
+		if err := lockInternalWorkspace(ctx, tx); err != nil {
+			return projectOrder{}, err
+		}
 	}
 	history, _, err := proposalAcceptanceHistory(ctx, tx, id, client)
 	if err != nil {

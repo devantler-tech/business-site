@@ -28,6 +28,7 @@ func companyClientSubject(owner string) string {
 func isCompanyClient(subject string) bool { return strings.HasPrefix(subject, companyClientPrefix) }
 
 type companySessionContextKey struct{}
+type companyFundingContextKey struct{}
 
 // Error pages also render before the session middleware has loaded SCS.
 func inCompanyWorkspace(ctx context.Context) bool {
@@ -47,8 +48,9 @@ func (b *browser) companyOperator(ctx context.Context) Principal {
 }
 
 func (s *Foundation) companyWorkspaceReady(ctx context.Context) bool {
+	// Filing and following real internal projects does not depend on checkout.
 	return s != nil && s.pool != nil && s.pool.Stat().MaxConns() >= 2 &&
-		!s.operatorOnly && !s.isCustomerView() && s.internalOrderingReady(ctx)
+		!s.operatorOnly && !s.isCustomerView() && s.ready(ctx)
 }
 
 func (s *Foundation) companyOperatorAllowed(p Principal) bool {
@@ -61,8 +63,9 @@ func (s *Foundation) lockCompanyOperator(ctx context.Context, tx pgx.Tx, p Princ
 		return ErrDenied
 	}
 	var incarnation string
-	err := tx.QueryRow(ctx, `SELECT incarnation::text FROM portal_memberships
- WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND role='operator' AND NOT revoked AND incarnation::text=$4 FOR SHARE`,
+	err := tx.QueryRow(ctx, `SELECT m.incarnation::text FROM portal_memberships m
+ JOIN portal_workspaces w ON w.id=m.client_id
+ WHERE m.issuer=$1 AND m.subject=$2 AND w.id=$3 AND m.role='operator' AND NOT m.revoked AND m.incarnation::text=$4 FOR SHARE OF m`,
 		p.issuer, p.subject, operatorWorkspace, p.membershipIncarnation).Scan(&incarnation)
 	if errors.Is(err, pgx.ErrNoRows) || ctx.Err() != nil || !time.Now().Before(p.expires) {
 		return ErrDenied
@@ -81,9 +84,8 @@ func lockInternalWorkspace(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-// Hold the company grant, the current operator and the exact durable session
-// across the customer's normal handler. Revoking or replacing any of them
-// then serializes with the resulting read or write.
+// Hold the current operator and the exact durable session across the normal
+// customer handler. Ordering locks the funding grant in its own transaction.
 func (b *browser) lockCompanyRequest(ctx context.Context) (context.Context, func(), error) {
 	noRelease := func() {}
 	if !b.foundation.companyWorkspaceReady(ctx) {
@@ -106,9 +108,7 @@ func (b *browser) lockCompanyRequest(ctx context.Context) (context.Context, func
 	if err != nil {
 		return ctx, release, err
 	}
-	if err = b.foundation.lockCompanyOperator(ctx, tx, owner); err == nil {
-		err = lockInternalWorkspace(ctx, tx)
-	}
+	err = b.foundation.lockCompanyOperator(ctx, tx, owner)
 	if err == nil && (lockBrowserSession(ctx, tx, snapshot).IsZero() || !b.foundation.companyWorkspaceReady(ctx)) {
 		err = ErrDenied
 	}
@@ -116,7 +116,12 @@ func (b *browser) lockCompanyRequest(ctx context.Context) (context.Context, func
 		release()
 		return ctx, noRelease, err
 	}
-	return ctx, release, nil
+	funded, err := internalFundingAllowed(ctx, tx, operatorWorkspace)
+	if err != nil {
+		release()
+		return ctx, noRelease, err
+	}
+	return context.WithValue(ctx, companyFundingContextKey{}, funded), release, nil
 }
 
 func (b *browser) withCompanyWorkspace(table *routeTable, secured http.Handler) http.Handler {
@@ -218,9 +223,6 @@ func (b *browser) switchCompanyWorkspace(ctx context.Context, w http.ResponseWri
 	action := "company.leave"
 	if enter {
 		action = "company.enter"
-		if err = lockInternalWorkspace(ctx, tx); err != nil {
-			return err
-		}
 		incarnation, err := companyClientMembership(ctx, tx, owner)
 		if err != nil {
 			return err
