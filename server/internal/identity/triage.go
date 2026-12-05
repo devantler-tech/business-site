@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
@@ -115,7 +117,7 @@ const operatorInboxDraft = `EXISTS(SELECT 1 FROM portal_proposals p
 
 // Every data query independently requires the current operator role. The final
 // membership/flag read rejects revocation, expiry or gate changes during a read.
-func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cursor triageCursor) ([]projectRequest, error) {
+func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cursor triageCursor, search string) ([]projectRequest, error) {
 	if err := s.triageOperator(ctx, p); err != nil {
 		return nil, err
 	}
@@ -146,8 +148,9 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  AND ($3='' OR q.id=$3)
  AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
  AND ($8='' OR q.client_id=$8)
+ AND ($3<>'' OR $11='' OR strpos(lower(`+requestCurrentTitle+`),lower($11))>0 OR strpos(lower(wsp.display_name),lower($11))>0)
  ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
-		p.membershipIncarnation, scope, sharing, acceptance)
+		p.membershipIncarnation, scope, sharing, acceptance, search)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -185,7 +188,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	var cursor triageCursor
-	valid := err == nil
+	search := q.Get("q")
+	valid := err == nil && len(q["q"]) <= 1 && validTriageSearch(search)
 	if values, present := q["cursor"]; present {
 		valid = valid && id == "" && len(values) == 1
 		if valid {
@@ -210,7 +214,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	workEnabled := !b.practice && id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := !b.practice && id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := !b.practice && id != "" && b.foundation.hostingCoverageReady(r.Context())
-	rows, err := b.foundation.readTriage(r.Context(), p, id, cursor)
+	rows, err := b.foundation.readTriage(r.Context(), p, id, cursor, strings.TrimSpace(search))
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
@@ -316,6 +320,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 // bounded data reads. The link contract uses the same cursor/language builder.
 func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor string) triagePageData {
 	page := triagePageData{pageData: b.data(r, "triage", "", ""), Requests: rows, Detail: id != ""}
+	page.Search = strings.TrimSpace(r.URL.Query().Get("q"))
 	page.Title = "Project request inbox"
 	page.Intro = "Oldest requests first."
 	page.Boundary = "Not approved for work"
@@ -334,15 +339,15 @@ func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor 
 	}
 	if len(rows) > triagePageSize {
 		page.Requests = rows[:triagePageSize]
-		page.Next = b.visible(triageURL(b.requestInbox(), encodeTriageCursor(rows[triagePageSize-1]), page.Lang))
+		page.Next = b.visible(triageURL(b.requestInbox(), encodeTriageCursor(rows[triagePageSize-1]), page.Lang, page.Search))
 	}
 	other := "da"
 	if page.Lang == "da" {
 		other = "en"
 	}
-	page.LanguageURL = b.visible(triageURL(b.requestInbox(), cursor, other))
+	page.LanguageURL = b.visible(triageURL(b.requestInbox(), cursor, other, page.Search))
 	if id != "" {
-		page.LanguageURL = b.visible(b.requestInbox() + "/" + id + "?lang=" + other)
+		page.LanguageURL = b.visible(triageURL(b.requestInbox()+"/"+id, "", other, page.Search))
 		page.Title = rows[0].Title
 		page.Intro = ""
 	}
@@ -357,16 +362,25 @@ func (b *browser) triageError(w http.ResponseWriter, r *http.Request, err error)
 	b.render(w, r, 503, "unavailable", "", "")
 }
 
-func triageURL(path, cursor, lang string) string {
+func validTriageSearch(value string) bool {
+	return len(value) <= 120*utf8.UTFMax && utf8.ValidString(value) &&
+		utf8.RuneCountInString(value) <= 120 && !strings.ContainsFunc(value, unicode.IsControl)
+}
+
+func triageURL(path, cursor, lang, search string) string {
 	q := url.Values{"lang": {lang}}
 	if cursor != "" {
 		q.Set("cursor", cursor)
+	}
+	if search != "" {
+		q.Set("q", search)
 	}
 	return path + "?" + q.Encode()
 }
 
 type triagePageData struct {
 	pageData
+	Search               string
 	Progress             projectProgressPage
 	PaceFunding          string
 	WorkReviewEnabled    bool

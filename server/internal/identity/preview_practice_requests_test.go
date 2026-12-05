@@ -84,6 +84,15 @@ func TestPracticeRequestFollowsTheOperatorOfferFlow(t *testing.T) {
 		!strings.Contains(practicePage, strings.Split(detail, "?")[0]) {
 		t.Fatal("practice inbox did not provide the practice request link")
 	}
+	if practiceMatch := mustPage(t, b, practice+"?lang=en&q=operator"); !strings.Contains(practiceMatch, practiceName) {
+		t.Fatal("practice search did not return its own request")
+	}
+	for _, path := range []string{practice + "?lang=en&q=live+inbox", inbox + "?lang=en&q=for+the+operator"} {
+		if noMatch := mustPage(t, b, path); !strings.Contains(noMatch, "No project requests match this search.") ||
+			strings.Contains(noMatch, practiceName) || strings.Contains(noMatch, customerName) {
+			t.Fatal("inbox search disclosed a request from a different scope")
+		}
+	}
 	detail = strings.Split(detail, "?")[0]
 	customerDetail := strings.Split(strings.Replace(customerReceipt, "/requests/", practice+"/", 1), "?")[0]
 	liveDetail := strings.Replace(detail, practice, inbox, 1)

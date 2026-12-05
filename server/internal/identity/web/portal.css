@@ -1530,7 +1530,7 @@ main:has(> .client-home) {
   margin-block-start: 1rem;
 }
 
-.operator-workspace-search {
+:is(.operator-workspace-search, .operator-request-search) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -1538,12 +1538,12 @@ main:has(> .client-home) {
   margin-block: 1.1rem;
 }
 
-.operator-workspace-search > label[for] {
+:is(.operator-workspace-search, .operator-request-search) > label[for] {
   grid-column: 1 / -1;
   color: var(--muted);
 }
 
-.operator-workspace-search > input[type="search"],
+:is(.operator-workspace-search, .operator-request-search) > input[type="search"],
 .operator-workspace-form select {
   width: 100%;
   min-width: 0;
@@ -1804,6 +1804,10 @@ main:has(> .client-home) {
 }
 
 @media (width <= 38rem) {
+  .operator-request-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .operator-workspace-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
