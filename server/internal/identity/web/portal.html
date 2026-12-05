@@ -135,23 +135,41 @@
   <button class="operator-secondary" type="submit">{{.Logout}}</button>
 </form>
 {{else}}<p role="alert">{{if eq .Kind `unavailable`}}{{.Unavailable}}{{else}}{{.Error}}{{end}}</p><a class="button" href="{{root}}/sign-in?lang={{.Lang}}">{{.Action}}</a>{{end}}
-{{if .RequestsEnabled}}<p><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}</a></p>{{end}}
+{{if .RequestsEnabled}}<p><a href="{{root}}/requests?lang={{.Lang}}">{{template "client-requests-label" .}}</a></p>{{end}}
 {{if .AppointmentsEnabled}}<p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</a></p>
 {{end}}{{if .TriageEnabled}}<p><a href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Læs projektforespørgsler{{else}}Review project requests{{end}}</a></p>{{end}}
-</section><a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}</main>{{template "portal-footer" .}}{{define "client-home"}}<div class="client-home">
+</section><a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}</main>{{template "portal-footer" .}}
+{{define "client-requests-label"}}{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}{{end}}
+{{define "client-home"}}<div class="client-home">
   <h1>{{.Title}}</h1>
   {{template "client-workspace-name" .}}{{if .WorkspacePicker}}
   <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Mine arbejdsområder{{else}}My workspaces{{end}}</a></p>{{end}}
-  <ul class="workspace-actions" role="list" aria-label="{{if eq .Lang `da`}}Dine opgaver{{else}}Your tasks{{end}}">
-    {{with .NextOffer -}}
+  {{with .NextOffer -}}
+  <ul class="workspace-actions" role="list" aria-label="{{if eq $.Lang `da`}}Næste handling{{else}}Next action{{end}}">
     <li class="workspace-primary-action"><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
       <strong>{{if eq $.Lang `da`}}Gennemgå dit tilbud{{else}}Review your offer{{end}}</strong>
       <span>{{.Title}}</span>
     </a></li>
-    {{end -}}
-    {{if .RequestsEnabled -}}
+  </ul>
+  {{end -}}
+  {{with .RecentRequests -}}
+  <section class="home-requests" aria-labelledby="home-requests-heading">
+    <div class="home-requests-heading">
+      <h2 id="home-requests-heading">{{if eq $.Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
+      <a class="button" href="{{root}}/requests/new?lang={{$.Lang}}">{{if eq $.Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
+    </div>
+    <ul class="request-list" role="list">
+      {{range . -}}
+      <li><div><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><span class="request-list-status">{{.Stage}}</span></div></li>
+      {{end -}}
+    </ul>
+    <a class="home-all-requests" href="{{root}}/requests?lang={{$.Lang}}">{{template "client-requests-label" $}}</a>
+  </section>
+  {{end -}}
+  <ul class="workspace-actions" role="list" aria-label="{{if eq .Lang `da`}}Dine opgaver{{else}}Your tasks{{end}}">
+    {{if and .RequestsEnabled (not .RecentRequests) -}}
     <li><a href="{{root}}/requests?lang={{.Lang}}">
-      <strong>{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}</strong>
+      <strong>{{template "client-requests-label" .}}</strong>
       <span>{{if eq .Lang `da`}}Opret en forespørgsel, eller se dem, du har sendt.{{else}}Start a request or check one you’ve sent.{{end}}</span>
     </a></li>
     {{end -}}

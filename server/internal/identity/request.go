@@ -620,10 +620,7 @@ func (p requestPageData) receiptStage() requestStage {
 }
 
 func (p requestPageData) ListStage(d projectRequest) string {
-	stage := p.RecordedStages[d.ID]
-	if stage == "request-received" && d.Revision > 0 {
-		stage = "request-updated"
-	}
+	stage := p.RecordedStages[d.ID].forRevision(d.Revision)
 	if stage == "" {
 		return ""
 	}
