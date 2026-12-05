@@ -55,7 +55,7 @@
   {{if or .Progress.Updates .Progress.Handoff}}{{template "project-progress-entries" .}}{{end}}
   {{with .Progress.Confirmable}}
   <h3>{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
-  <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se pull request for leverancen{{else}}Review the delivery pull request{{end}}</a></p>
+  <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se ændringer på GitHub{{else}}Review the delivery pull request{{end}}</a></p>
   <form class="operator-form project-progress-form project-handoff-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/handoff">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="lang" value="{{$.Lang}}">
@@ -65,12 +65,12 @@
     <div>
       <label for="handoff-outcome">{{if eq $.Lang `da`}}Hvad har kunden modtaget og kan bruge?{{else}}What has the customer received and can use?{{end}}</label>
       <select id="handoff-outcome" name="outcome" required>
-        <option value="">{{if eq $.Lang `da`}}Vælg en leverance{{else}}Choose an outcome{{end}}</option>
+        <option value="">{{if eq $.Lang `da`}}Vælg, hvad der er leveret{{else}}Choose an outcome{{end}}</option>
         {{if not $.Order.Withdrawn}}<option value="complete">{{if eq $.Lang `da`}}Hele arbejdet{{else}}All of the work{{end}}</option>{{end}}
         <option value="partial">{{if eq $.Lang `da`}}En del af arbejdet{{else}}Part of the work{{end}}</option>
       </select>
     </div>
-    <button type="submit">{{if eq $.Lang `da`}}Bekræft kundens leverance{{else}}Confirm customer handoff{{end}}</button>
+    <button type="submit">{{if eq $.Lang `da`}}Bekræft overdragelse{{else}}Confirm customer handoff{{end}}</button>
   </form>
   {{end}}
   {{if .Progress.Key}}
