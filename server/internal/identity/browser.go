@@ -241,7 +241,7 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.requestsReady(ctx)
 	case path == "/portal/contact/verify":
 		return s.contactVerificationReady(ctx)
-	case path == reviewInvitationPreferencesPath:
+	case path == reviewInvitationPreferencesPath || path == operatorReviewEmailOptOutPath:
 		return s.reviewInvitationPreferencesReady(ctx)
 	case path == "/portal/operator/requests" || strings.HasPrefix(path, "/portal/operator/requests/"):
 		if !s.triageReady(ctx) {
@@ -351,6 +351,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
+	routes.handle(operatorAudience, "POST "+operatorReviewEmailOptOutPath, b.recordRequestedReviewEmailOptOut)
 	routes.handle(operatorAudience, "POST /portal/operator/customers/cleanup", b.operatorAPI(operatorRoute{
 		method: "POST", action: "invitations.cleanup", run: (*browser).cleanupCustomerInvitations,
 	}))
