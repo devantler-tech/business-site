@@ -172,13 +172,13 @@ func TestOperatorInboxShowsWorkspaceAndRecordedOfferStatus(t *testing.T) {
 	expectStatus("en", "Draft offer")
 	expectStatus("da", "Udkast til tilbud")
 	acceptanceFlags(t, b, true, true, true, false, true, true)
-	expectStatus("en", "Needs an offer")
+	expectStatus("en", "Request received")
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	expectStatus("en", "Waiting for customer")
 	expectStatus("da", "Afventer kunden")
 	acceptanceFlags(t, b, true, true, true, true, false, true)
-	expectStatus("en", "Needs an offer")
+	expectStatus("en", "Request received")
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 
 	triageSignIn(t, b, "inbox-customer", "private-client-key", "client")
@@ -373,10 +373,10 @@ func TestOperatorInboxIndexMigrationPreservesRequests(t *testing.T) {
 // A real table lock pauses the data read after initial authorization. This
 // catches removing the final guard, unlike changing authority before a request.
 func TestOperatorInboxRejectsInFlightAuthorityClosure(t *testing.T) {
-	for _, change := range []string{"flag", "revocation", "downgrade", "expiry"} {
+	for _, change := range []string{"flag", "sharing", "acceptance", "revocation", "downgrade", "expiry"} {
 		t.Run(change, func(t *testing.T) {
 			b := newBrowserFixture(t)
-			triageFlags(t, b, true, true, true)
+			acceptanceFlags(t, b, true, true, true, true, true, true)
 			p := enroll(t, b.svc, b.f, "operator", "operator-workspace", "operator")
 			seedTriageRequest(t, b, "AAAAAAAAAAAAAAAAAAAAAAAAAA", "Private in-flight request", time.Now())
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -395,6 +395,10 @@ func TestOperatorInboxRejectsInFlightAuthorityClosure(t *testing.T) {
 			switch change {
 			case "flag":
 				triageFlags(t, b, true, true, false)
+			case "sharing":
+				acceptanceFlags(t, b, true, true, true, true, false, true)
+			case "acceptance":
+				acceptanceFlags(t, b, true, true, true, true, true, false)
 			case "revocation":
 				revokeFixtureAccess(ctx, t, b, "operator")
 			case "downgrade":
@@ -469,7 +473,7 @@ func TestOperatorInboxReadsBothClientsWithoutApprovingWork(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("operator inbox=%d want 200", status)
 	}
-	for _, text := range []string{"Fictional client-a request", "Fictional client-b request", "Needs an offer", "Unnamed workspace"} {
+	for _, text := range []string{"Fictional client-a request", "Fictional client-b request", "Request received", "Unnamed workspace"} {
 		if !strings.Contains(body, text) {
 			t.Errorf("inbox missing %q", text)
 		}

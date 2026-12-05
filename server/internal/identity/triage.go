@@ -79,6 +79,7 @@ type operatorInboxStatus struct {
 	Workspace     string
 	Stage         requestStage
 	Draft         bool
+	SharingOpen   bool
 	DecisionsOpen bool
 }
 
@@ -88,7 +89,7 @@ func (s operatorInboxStatus) Label(lang string) string {
 	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-ready" ||
 		s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined"):
 		en, da = "Draft offer", "Udkast til tilbud"
-	case s.Stage == "request-received":
+	case s.Stage == "request-received" && s.SharingOpen:
 		en, da = "Needs an offer", "Mangler tilbud"
 	case s.Stage == "proposal-ready" && s.DecisionsOpen:
 		en, da = "Waiting for customer", "Afventer kunden"
@@ -162,6 +163,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 		return nil, err
 	}
 	for i := range result {
+		result[i].Inbox.SharingOpen = sharing
 		result[i].Inbox.DecisionsOpen = acceptance
 	}
 	return result, nil
