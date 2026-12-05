@@ -105,6 +105,7 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	rewindWorkspaceInvitationDeliveryFixture(t, pool)
 	restoreFixtureFunction(t, pool, workQueueCallsSchema, "public.portal_release_work")
 	fixtureExec(t, pool, paceFundingCutoffSchema)
 	fixtureExec(t, pool, orderConfirmationSizeSchema)
@@ -771,6 +772,46 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	var oid, grant string
 	if err := owner.QueryRow(ctx, function, paceFundingFunction).Scan(&oid, &grant); err != nil || oid != oldOID || grant != oldGrant {
 		t.Fatalf("replacing the funding function changed its identity or grants: %v", err)
+	}
+}
+
+func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `DROP TRIGGER portal_guard_workspace_invitation_attempt ON portal_workspace_invitation_notices;
+ DROP FUNCTION portal_guard_workspace_invitation_attempt();
+ ALTER TABLE portal_workspace_invitation_notices DROP COLUMN attempt_count, DROP COLUMN submission_unconfirmed;
+ DELETE FROM portal_schema_version WHERE version=89;`)
+}
+
+func TestMigrationHoldsEarlierUnrecordedWorkspaceInvitationAttempts(t *testing.T) {
+	pool := fixtureDB(t)
+	owner := migrationDB(t)
+	rewindWorkspaceInvitationDeliveryFixture(t, owner)
+	fixtureExec(t, owner, `
+ INSERT INTO portal_workspaces(id) VALUES ('mail-fixture-workspace') ON CONFLICT DO NOTHING;
+ INSERT INTO portal_invitations(token_digest,issuer,subject,client_id,role,expires_at)
+ SELECT decode(repeat(testid,32),'hex'),'https://identity.example.test',testid,'mail-fixture-workspace','client',now()+interval '1 day'
+ FROM (VALUES ('01'),('02'),('03')) cases(testid);
+ INSERT INTO portal_workspace_invitation_notices(invitation_digest,native_setup,recipient,language,sign_in_url,last_attempt_at)
+ SELECT token_digest,false,'recipient@example.test','en','https://portal.example.test/portal/sign-in',
+        CASE WHEN subject<>'03' THEN now() END FROM portal_invitations;
+ INSERT INTO portal_workspace_invitation_deliveries(invitation_digest) VALUES (decode(repeat('02',32),'hex'));`)
+	if err := Migrate(t.Context(), owner); err != nil {
+		t.Fatal(err)
+	}
+	var held, sent, fresh bool
+	if err := pool.QueryRow(t.Context(), `SELECT
+    (SELECT n.submission_unconfirmed AND n.attempt_count=1 FROM portal_workspace_invitation_notices n
+      WHERE n.invitation_digest=decode(repeat('01',32),'hex')),
+    (SELECT NOT n.submission_unconfirmed AND n.attempt_count=0 FROM portal_workspace_invitation_notices n
+      JOIN portal_workspace_invitation_deliveries d USING (invitation_digest)
+      WHERE n.invitation_digest=decode(repeat('02',32),'hex')),
+    (SELECT NOT n.submission_unconfirmed AND n.attempt_count=0 AND n.last_attempt_at IS NULL
+      FROM portal_workspace_invitation_notices n WHERE n.invitation_digest=decode(repeat('03',32),'hex'))`).Scan(&held, &sent, &fresh); err != nil {
+		t.Fatal(err)
+	}
+	if !held || !sent || !fresh {
+		t.Fatalf("migration lost invitation delivery state: held=%v sent=%v fresh=%v", held, sent, fresh)
 	}
 }
 

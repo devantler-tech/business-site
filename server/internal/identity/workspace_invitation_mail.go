@@ -31,8 +31,11 @@ const pendingWorkspaceInvitationMail = `FROM portal_workspace_invitation_notices
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=i.client_id AND w.closed_at IS NOT NULL)
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_invitation_deliveries d WHERE d.invitation_digest=n.invitation_digest)`
 
+const retryableWorkspaceInvitationMail = pendingWorkspaceInvitationMail + `
+ AND NOT n.submission_unconfirmed AND n.attempt_count<3`
+
 func (s *Foundation) sendWorkspaceInvitationNotices(ctx context.Context, conn *pgx.Conn, m Mailer) error {
-	rows, err := conn.Query(ctx, `SELECT i.token_digest `+pendingWorkspaceInvitationMail+`
+	rows, err := conn.Query(ctx, `SELECT i.token_digest `+retryableWorkspaceInvitationMail+`
  ORDER BY n.last_attempt_at NULLS FIRST,i.expires_at,i.token_digest LIMIT 20`)
 	if err != nil {
 		return errTriageStorage
@@ -52,10 +55,24 @@ func (s *Foundation) sendWorkspaceInvitationNotices(ctx context.Context, conn *p
 }
 
 func sendWorkspaceInvitationNotice(ctx context.Context, conn *pgx.Conn, m Mailer, token []byte) error {
-	// A redemption or revocation must finish before this check or wait for the
-	// bounded delivery attempt. No mail is sent for an already invalid invite.
 	delivery, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
+	// Commit the attempt first, so losing the SMTP reply or the delivery
+	// transaction leaves this invitation held.
+	claim, err := conn.Exec(delivery, `WITH candidate AS (
+ SELECT i.token_digest `+retryableWorkspaceInvitationMail+` AND i.token_digest=$1 FOR UPDATE OF i
+ ) UPDATE portal_workspace_invitation_notices n
+ SET last_attempt_at=clock_timestamp(), attempt_count=n.attempt_count+1, submission_unconfirmed=true
+ FROM candidate WHERE n.invitation_digest=candidate.token_digest`, token)
+	if err != nil {
+		return errTriageStorage
+	}
+	if claim.RowsAffected() == 0 {
+		return nil
+	}
+
+	// A redemption or revocation must finish before this check or wait for the
+	// bounded delivery attempt. No mail is sent for an already invalid invite.
 	tx, err := conn.Begin(delivery)
 	if err != nil {
 		return errTriageStorage
@@ -63,22 +80,25 @@ func sendWorkspaceInvitationNotice(ctx context.Context, conn *pgx.Conn, m Mailer
 	defer func() { _ = tx.Rollback(ctx) }()
 	var notice workspaceInvitationNotice
 	err = tx.QueryRow(delivery, `SELECT n.recipient,n.language,n.sign_in_url `+pendingWorkspaceInvitationMail+`
- AND i.token_digest=$1 FOR UPDATE OF i`, token).Scan(&notice.recipient, &notice.lang, &notice.signIn)
+ AND i.token_digest=$1 AND n.submission_unconfirmed FOR UPDATE OF i`, token).Scan(&notice.recipient, &notice.lang, &notice.signIn)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return errTriageStorage
 	}
-	if _, err := tx.Exec(ctx, `UPDATE portal_workspace_invitation_notices SET last_attempt_at=clock_timestamp()
- WHERE invitation_digest=$1`, token); err != nil {
-		return errTriageStorage
-	}
 	sendErr := m.Send(delivery, notice.message(token))
+	if errors.Is(sendErr, mail.ErrDeliveryUnconfirmed) {
+		return sendErr
+	}
 	if sendErr == nil {
 		if _, err := tx.Exec(ctx, `INSERT INTO portal_workspace_invitation_deliveries(invitation_digest) VALUES($1)`, token); err != nil {
 			return errTriageStorage
 		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE portal_workspace_invitation_notices SET submission_unconfirmed=false
+ WHERE invitation_digest=$1`, token); err != nil {
+		return errTriageStorage
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return errTriageStorage
