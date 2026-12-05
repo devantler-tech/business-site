@@ -9,6 +9,8 @@
   --line: #365241;
   --accent: #7aff6e;
   --button-ink: #102415;
+  --request-composer-width: 67rem;
+  --booking-calendar-width: 58rem;
 
   font-family:
     system-ui,
@@ -676,12 +678,8 @@ button:hover,
   cursor: pointer;
 }
 
-main:has(.request-composer),
-.client-task-navigation:has(+ main .request-composer) {
-  max-width: 67rem;
-}
-
 main:has(.request-composer) {
+  max-width: var(--request-composer-width);
   margin-block-start: clamp(2.5rem, 5vw, 4.5rem);
 }
 
@@ -870,9 +868,8 @@ main:has(.request-composer) {
   margin-block-end: 1.25rem;
 }
 
-main:has(.booking-calendar),
-.client-task-navigation:has(+ main .booking-calendar) {
-  max-inline-size: 58rem;
+main:has(.booking-calendar) {
+  max-inline-size: var(--booking-calendar-width);
 }
 
 main:has(.booking-calendar) :where(h1) {
@@ -1307,6 +1304,14 @@ main:has(> .client-home) {
   max-width: 48rem;
   margin: 1rem auto 0;
   padding-inline: clamp(1.25rem, 4vw, 2rem);
+}
+
+.client-task-navigation:has(+ main .request-composer) {
+  max-width: var(--request-composer-width);
+}
+
+.client-task-navigation:has(+ main .booking-calendar) {
+  max-inline-size: var(--booking-calendar-width);
 }
 
 .client-task-link {
