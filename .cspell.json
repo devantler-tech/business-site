@@ -1237,6 +1237,10 @@
       "words": ["fravalgt", "fravælg"]
     },
     {
+      "filename": "server/internal/identity/review-invitation-queue.sql",
+      "words": ["hashtextextended"]
+    },
+    {
       "filename": "server/internal/identity/web/requests.html",
       "words": ["afklare", "engangsydelsen", "fortsætter", "listepris", "lovbestemte", "lovpligtige", "omfatter", "opdateringer", "opsigelsen", "opsiger", "rettigheder", "ydelserne"]
     },
