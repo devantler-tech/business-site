@@ -133,7 +133,7 @@ func (b *browser) endOrder(w http.ResponseWriter, r *http.Request) {
 	b.proposalMutationResult(w, r, err, "error")
 }
 
-// parseClientOrderForm admits exactly a client's end or withdrawal form: the order.
+// parseClientOrderForm admits exactly the order on a client's withdrawal form.
 func parseClientOrderForm(r *http.Request) (string, bool) {
 	if err := r.ParseForm(); err != nil {
 		return "", false
@@ -152,18 +152,15 @@ func parseClientOrderForm(r *http.Request) (string, bool) {
 	return order, opaqueRequestID.MatchString(order)
 }
 
-// clientOrderAction serves one of the client's own order forms on the
-// receipt: ending monthly billing where they ordered it (Consumer Contracts
-// Act, section 28 a), or confirming a withdrawal (section 20 a).
-func (b *browser) clientOrderAction(act func(context.Context, Principal, string, string, mailContext) error) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		order, valid := parseClientOrderForm(r)
-		if !valid {
-			b.render(w, r, 400, "error", "", "")
-			return
-		}
-		b.clientOrderResult(w, r, act(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, mailContext{Lang: language(r), Portal: b.origin + b.base()}))
+// withdrawClientOrder confirms the client's withdrawal from their own receipt.
+func (b *browser) withdrawClientOrder(w http.ResponseWriter, r *http.Request) {
+	order, valid := parseClientOrderForm(r)
+	if !valid {
+		b.render(w, r, 400, "error", "", "")
+		return
 	}
+	mail := mailContext{Lang: language(r), Portal: b.origin + b.base()}
+	b.clientOrderResult(w, r, b.foundation.withdrawOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, mail))
 }
 
 // clientEndMonthlyBilling ends the order's monthly billing after the current
@@ -171,7 +168,7 @@ func (b *browser) clientOrderAction(act func(context.Context, Principal, string,
 // billed changes. An end already recorded, by anyone, stands, so a retry
 // succeeds. A card order's subscription is then asked to end when it would
 // next renew.
-func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, id, orderID string, _ mailContext) error {
+func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, id, orderID string, confirmation billingEndConfirmation) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	tx, o, err := s.orderWrite(ctx, p, id, orderID, s.beginClientProposalWrite, true)
@@ -179,8 +176,16 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject) VALUES($1,$2,'client',$3,$4) ON CONFLICT(order_id) DO NOTHING`, o.ID, s.clientLastBilledMonth(o.Collection), p.issuer, p.subject); err != nil {
-		return errTriageStorage
+	if o.End == nil {
+		last := s.clientLastBilledMonth(o.Collection)
+		review := reviewBillingEnd(o, nil, last, confirmation.lang)
+		if !confirmation.matches(o.ID, review) {
+			return errBillingEndChanged
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject,client_confirmation)
+VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject, review.statement()); err != nil {
+			return errTriageStorage
+		}
 	}
 	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {
 		return err

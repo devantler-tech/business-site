@@ -358,7 +358,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
-				page.ThisMonth = b.foundation.clientLastBilledMonth(page.Order.Collection).Format("2006-01")
+				page.BillingEndChanged = r.URL.Query().Get("billing-end") == "changed"
+				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(page.Order.Collection))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
@@ -507,7 +508,8 @@ type requestPageData struct {
 	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	EditingAddons     bool          // show the add-on editor without the order action
-	ThisMonth         string        // YYYY-MM: last billed month when the customer ends this order or an add-on now.
+	BillingEndReviews []billingEndReview
+	BillingEndChanged bool
 	Hosting           *clientHosting
 	Cancellable       bool // nothing recorded here stands in the way of a cancellation
 	Cancellation      requestCancellation

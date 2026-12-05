@@ -14,11 +14,12 @@ func addonEndForm(t *testing.T, b *browserFixture, addon string) (url.Values, st
 	t.Helper()
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
 	csrf := csrfInput.FindStringSubmatch(body)
-	order := regexp.MustCompile(`name="order" value="([A-Z2-7]{26})"><input type="hidden" name="addon" value="` + addon + `"`).FindStringSubmatch(body)
-	if status != 200 || len(csrf) != 2 || len(order) != 2 {
+	order := regexp.MustCompile(`name="order" value="([A-Z2-7]{26})"><input type="hidden" name="addon" value="` + regexp.QuoteMeta(addon) + `">\s*<input type="hidden" name="billing_review" value="([0-9a-f]{64})"`).FindStringSubmatch(body)
+	if status != 200 || len(csrf) != 2 || len(order) != 3 {
 		t.Fatalf("the receipt offers no end of %s: %d", addon, status)
 	}
-	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}, "order": {order[1]}, "addon": {addon}}, body
+	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}, "order": {order[1]}, "addon": {addon},
+		"billing_review": {order[2]}, "confirmation": {"yes"}}, body
 }
 
 // TestAddonEndOnTheInvoicePath ends one monthly add-on where the client
@@ -42,7 +43,9 @@ func TestAddonEndOnTheInvoicePath(t *testing.T) {
 			t.Fatalf("add-on end/retry=%d", status)
 		}
 	}
-	bad := url.Values{"csrf_token": end["csrf_token"], "lang": {"en"}, "order": end["order"], "addon": {"seo"}}
+	bad := url.Values{}
+	copyForm(bad, end)
+	bad.Set("addon", "seo")
 	if status, _, _ := b.request("POST", path, bad, b.site.URL); status != 409 {
 		t.Fatalf("an add-on the order does not bill monthly was ended: %d", status)
 	}

@@ -106,7 +106,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['hvilke', 'omfatter', 'opdateringer', 'yderligere'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
-    words: ['afklare', 'engangsydelsen', 'fortsætter', 'listepris', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'opsiger', 'rettigheder', 'ydelserne'],
+    words: ['afklare', 'engangsydelsen', 'fortsætter', 'listepris', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'opsigelsen', 'opsiger', 'rettigheder', 'ydelserne'],
   }, {
     filename: 'server/internal/identity/web/work-review.html',
     words: ['finansieret'],
@@ -116,6 +116,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/{checkout_guidance_test.go,order_end.go}',
     words: ['enkelt', 'fortsætter', 'hvor', 'midnat', 'opsiger'],
+  }, {
+    filename: 'server/internal/identity/{billing_end_confirmation.go,client_order_end_test.go}',
+    words: ['fortsætter', 'Hjemmesidens', 'listepris', 'opkrævning', 'opsigelse', 'resterende'],
   }, {
     filename: 'server/internal/identity/proposal_update_terms.go',
     words: ['dækket', 'kalenderdag', 'kalenderdage', 'lovpligtige', 'omfatter', 'opdateringer', 'yderligere'],
@@ -159,7 +162,12 @@ test('Danish monthly cancellation wording is scoped and spelling errors still fa
   const notice = join(root, 'server/internal/identity/order_end.go');
   const valid = check('opsiger ved midnat', notice);
   assert.equal(valid.status, 0, valid.output);
-  for (const [word, file] of [['midnat', scopedFile], ['opsigerr', notice]]) {
+  const review = join(root, 'server/internal/identity/billing_end_confirmation.go');
+  const reviewCopy = check('opsigelse ved næste opkrævning', review);
+  assert.equal(reviewCopy.status, 0, reviewCopy.output);
+  for (const [word, file] of [
+    ['midnat', scopedFile], ['opsigerr', notice], ['opkrævning', scopedFile], ['opsigelsee', review],
+  ]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);

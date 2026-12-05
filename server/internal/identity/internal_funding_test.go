@@ -104,7 +104,7 @@ func TestInternalOrderWithBillingDisabled(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), "SELECT id FROM portal_orders WHERE request_id=$1", proposalRequestID).Scan(&order); err != nil {
 		t.Fatal(err)
 	}
-	end := url.Values{"lang": {"en"}, "csrf_token": {b.csrf(path)}, "order": {order}}
+	end := workNativeForm(t, body, "requests/"+proposalRequestID+"/order-end")
 	for range 2 {
 		if status, _, _ := b.request(http.MethodPost, path+"/order-end", end, b.site.URL); status != http.StatusSeeOther {
 			t.Fatalf("internal monthly end or retry returned %d", status)
