@@ -158,7 +158,7 @@
   <div class="operator-audit-query">
     <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
     <input id="audit-query" name="q" type="search" value="{{.Search.Query}}" maxlength="120" aria-describedby="audit-query-help">
-    <small id="audit-query-help">{{if eq .Lang "da"}}Søg efter handling eller arbejdsområde.{{else}}Search by action or workspace name.{{end}}</small>
+    <small id="audit-query-help">{{if eq .Lang "da"}}Søg efter handling, arbejdsområde eller titel på anmodning.{{else}}Search by action, workspace, or request title.{{end}}</small>
   </div>
   <div>
     <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktørtype{{else}}Actor type{{end}}</label>

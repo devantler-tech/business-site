@@ -36,7 +36,7 @@ type auditSearchPage struct {
 
 type auditSearchEvent struct {
 	auditEntry
-	ID, Issuer, WorkspaceName string
+	ID, Issuer, WorkspaceName, RequestTitle string
 }
 
 type auditDisplayEvent struct {
@@ -157,21 +157,26 @@ func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch) ([]aud
 		order = `AND ($7::uuid IS NULL OR (a.at,a.id)>($6::timestamptz,$7)) ORDER BY a.at,a.id`
 	}
 	rows, err := b.foundation.pool.Query(ctx, `
- SELECT a.id::text,at,actor_kind,actor_subject,action,target,outcome,actor_issuer,COALESCE(w.display_name,'')
+ SELECT a.id::text,at,actor_kind,actor_subject,action,target,outcome,actor_issuer,
+ COALESCE(w.display_name,''),COALESCE(`+requestCurrentTitle+`,'')
  FROM portal_operator_audit a
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.target AND a.action=ANY($9::text[])
+ LEFT JOIN portal_requests q ON q.id=a.target AND a.action=ANY($11::text[])
+   AND a.outcome='allowed' AND a.actor_kind IN ('operator','agent')
+ `+requestLatestRevision+`
  WHERE ($1='' OR strpos(lower(action),lower($1))>0 OR strpos(lower(target),lower($1))>0
- OR strpos(lower(actor_subject),lower($1))>0 OR strpos(lower(w.display_name),lower($1))>0 OR action=ANY($10::text[]))
+ OR strpos(lower(actor_subject),lower($1))>0 OR strpos(lower(w.display_name),lower($1))>0
+ OR strpos(lower(`+requestCurrentTitle+`),lower($1))>0 OR action=ANY($10::text[]))
  AND ($2='' OR actor_kind=$2) AND ($3='' OR outcome=$3)
  AND ($4::timestamptz IS NULL OR at>=$4) AND ($5::timestamptz IS NULL OR at<$5)
  `+order+` LIMIT $8`, f.Query, f.Actor, f.Outcome, f.Start, f.End, f.Cursor, f.ID, auditPageSize+1,
-		auditWorkspaceActions, matchedAuditActions(f.Query))
+		auditWorkspaceActions, matchedAuditActions(f.Query), auditRequestActions)
 	if err != nil {
 		return nil, false, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (auditSearchEvent, error) {
 		var e auditSearchEvent
-		err := row.Scan(&e.ID, &e.At, &e.Kind, &e.Subject, &e.Action, &e.Target, &e.Outcome, &e.Issuer, &e.WorkspaceName)
+		err := row.Scan(&e.ID, &e.At, &e.Kind, &e.Subject, &e.Action, &e.Target, &e.Outcome, &e.Issuer, &e.WorkspaceName, &e.RequestTitle)
 		return e, err
 	})
 	more := len(list) > auditPageSize
