@@ -54,6 +54,9 @@ func lockProposalClient(ctx context.Context, tx pgx.Tx, p Principal, id string) 
 		}
 		return "", errTriageStorage
 	}
+	if p.issuer == previewQuoteIssuer && client != previewWorkspace {
+		return "", pgx.ErrNoRows
+	}
 	return client, nil
 }
 
@@ -126,5 +129,5 @@ func (b *browser) proposalMutationResult(w http.ResponseWriter, r *http.Request,
 		b.triageError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/portal/operator/requests/"+r.PathValue("id")+"?lang="+language(r), http.StatusSeeOther)
+	http.Redirect(w, r, b.requestInbox()+"/"+r.PathValue("id")+"?lang="+language(r), http.StatusSeeOther)
 }

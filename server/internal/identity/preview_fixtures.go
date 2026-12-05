@@ -24,19 +24,26 @@ const (
 	previewQuoteWorkspace = "preview-quote-author"
 )
 
+func ensurePreviewQuoteAuthor(ctx context.Context, tx pgx.Tx) (workMember, error) {
+	actor := workMember{Issuer: previewQuoteIssuer, Subject: previewQuoteSubject, Client: previewQuoteWorkspace}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
+ VALUES($1,$2,$3,'operator') ON CONFLICT DO NOTHING`, actor.Issuer, actor.Subject, actor.Client); err != nil {
+		return workMember{}, err
+	}
+	err := tx.QueryRow(ctx, `SELECT incarnation::text FROM portal_memberships
+ WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND role='operator' AND NOT revoked FOR SHARE`,
+		actor.Issuer, actor.Subject, actor.Client).Scan(&actor.Incarnation)
+	return actor, err
+}
+
 func seedPreviewFixtures(ctx context.Context, tx pgx.Tx, client string, paceOffer, withDelivery bool) error {
 	actor := workMember{Issuer: previewQuoteIssuer, Subject: previewQuoteSubject}
 	if withDelivery {
 		// The reserved issuer attests fictional quotes in the verified practice
 		// store. The configured OIDC issuer remains the sole sign-in authority.
-		actor.Client = previewQuoteWorkspace
-		if _, err := tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
- VALUES($1,$2,$3,'operator') ON CONFLICT DO NOTHING`, actor.Issuer, actor.Subject, actor.Client); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(ctx, `SELECT incarnation::text FROM portal_memberships
- WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND role='operator' AND NOT revoked FOR SHARE`,
-			actor.Issuer, actor.Subject, actor.Client).Scan(&actor.Incarnation); err != nil {
+		var err error
+		actor, err = ensurePreviewQuoteAuthor(ctx, tx)
+		if err != nil {
 			return err
 		}
 	}

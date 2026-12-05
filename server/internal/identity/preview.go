@@ -31,6 +31,7 @@ type previewAuthorityKey struct{}
 type previewAuthority struct {
 	portal   *Foundation
 	operator Principal
+	practice Principal
 	session  durableResponseSnapshot
 	tx       pgx.Tx // the portal's own transaction, which holds the operator and the session
 }
