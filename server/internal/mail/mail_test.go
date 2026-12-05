@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/devantler-tech/business-site/server/internal/mail/testserver"
+	"github.com/devantler-tech/business-site/server/internal/mail/fixture"
 )
 
 func TestSendRequiresTLSAndAuthentication(t *testing.T) {
-	f := testserver.Start(t, true, "250 queued")
+	f := fixture.Start(t, true, "250 queued")
 	s, err := New(f.Addr, "user", "secret", DefaultFrom, f.Roots)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestSendDistinguishesUnconfirmedDeliveryFromRefusal(t *testing.T) {
 		{"permanent refusal", "554 provider diagnostic", "mail: message refused", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			f := testserver.Start(t, true, tt.reply)
+			f := fixture.Start(t, true, tt.reply)
 			sender, err := New(f.Addr, "user", "secret", DefaultFrom, f.Roots)
 			if err != nil {
 				t.Fatal(err)
@@ -87,12 +87,12 @@ func decodeQP(dst *strings.Builder, s string) (int64, error) {
 }
 
 func TestSendRefusesWithoutTLSOrWithAWrongCredential(t *testing.T) {
-	plain := testserver.Start(t, false, "250 queued")
+	plain := fixture.Start(t, false, "250 queued")
 	s, _ := New(plain.Addr, "user", "secret", DefaultFrom, plain.Roots)
 	if err := s.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "s", Body: "b"}); err == nil || plain.AuthenticationAttempted() {
 		t.Fatal("a server without STARTTLS received the credential")
 	}
-	secure := testserver.Start(t, true, "250 queued")
+	secure := fixture.Start(t, true, "250 queued")
 	wrong, _ := New(secure.Addr, "user", "wrong", DefaultFrom, secure.Roots)
 	if err := wrong.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "s", Body: "b"}); err == nil || strings.Contains(err.Error(), "wrong") {
 		t.Fatalf("a refused credential was not reported cleanly: %v", err)

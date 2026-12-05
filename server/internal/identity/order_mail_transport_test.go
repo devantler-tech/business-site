@@ -5,12 +5,12 @@ import (
 	"mime"
 	"mime/quotedprintable"
 	"net/http"
-	stdmail "net/mail"
+	"net/mail"
 	"strings"
 	"testing"
 
-	"github.com/devantler-tech/business-site/server/internal/mail"
-	"github.com/devantler-tech/business-site/server/internal/mail/testserver"
+	portalMail "github.com/devantler-tech/business-site/server/internal/mail"
+	"github.com/devantler-tech/business-site/server/internal/mail/fixture"
 )
 
 func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
@@ -22,8 +22,8 @@ func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
 	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			b := billingFixture(t)
-			receiver := testserver.Start(t, true, "250 queued")
-			sender, err := mail.New(receiver.Addr, testserver.Username, testserver.Password, mail.DefaultFrom, receiver.Roots)
+			receiver := fixture.Start(t, true, "250 queued")
+			sender, err := portalMail.New(receiver.Addr, fixture.Username, fixture.Password, portalMail.DefaultFrom, receiver.Roots)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -32,7 +32,7 @@ func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
 			}
 
 			// A line containing only a dot must survive SMTP DATA transparency.
-			danish := fixtureTermsDA + "\n.\nPrøvebilag."
+			danish := fixtureTermsDA + "\n.\nBeløb: 3750 DKK — inkl. moms"
 			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, danish, false)); err != nil {
 				t.Fatal(err)
 			}
@@ -91,10 +91,10 @@ func sendOrderMailTwice(t *testing.T, b *browserFixture) {
 	}
 }
 
-func checkOrderMailDelivery(t *testing.T, b *browserFixture, message testserver.Message, order, kind, expectedSubject string) string {
+func checkOrderMailDelivery(t *testing.T, b *browserFixture, message fixture.Message, order, kind, expectedSubject string) string {
 	t.Helper()
 	const recipient = "client@example.invalid"
-	if message.From != "MAIL FROM:<"+mail.DefaultFrom+">" || message.To != "RCPT TO:<"+recipient+">" {
+	if message.From != "MAIL FROM:<"+portalMail.DefaultFrom+">" || message.To != "RCPT TO:<"+recipient+">" {
 		t.Fatal("SMTP received an unexpected envelope")
 	}
 
@@ -105,7 +105,7 @@ WHERE m.order_id=$1 AND m.kind=$2`, order, kind).Scan(&id, &subject, &body)
 	if err != nil {
 		t.Fatalf("read durable %s delivery: %v", kind, err)
 	}
-	parsed, err := stdmail.ReadMessage(strings.NewReader(message.Data))
+	parsed, err := mail.ReadMessage(strings.NewReader(message.Data))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/devantler-tech/business-site/server/internal/mail/testserver"
+	"github.com/devantler-tech/business-site/server/internal/mail/fixture"
 )
 
 func TestSendReviewInvitationUsesDedicatedTrustpilotEnvelope(t *testing.T) {
-	fixture := testserver.Start(t, true, "250 queued")
-	sender, err := New(fixture.Addr, "user", "secret", DefaultFrom, fixture.Roots)
+	receiver := fixture.Start(t, true, "250 queued")
+	sender, err := New(receiver.Addr, "user", "secret", DefaultFrom, receiver.Roots)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,13 +26,13 @@ func TestSendReviewInvitationUsesDedicatedTrustpilotEnvelope(t *testing.T) {
 			t.Fatal("the review invitation accepted a destination outside the configured Trustpilot inbox")
 		}
 	}
-	if len(fixture.Messages()) != 0 {
+	if len(receiver.Messages()) != 0 {
 		t.Fatal("a refused review invitation sent an SMTP message")
 	}
 	if err := sender.SendReviewInvitation(t.Context(), destination, recipient, reference, "da-DK"); err != nil {
 		t.Fatal(err)
 	}
-	messages := fixture.Messages()
+	messages := receiver.Messages()
 	if len(messages) != 1 || messages[0].To != "RCPT TO:<"+destination+">" {
 		t.Fatal("Trustpilot is the only allowed SMTP recipient")
 	}

@@ -1,5 +1,5 @@
-// Package testserver provides a loopback SMTP receiver for tests.
-package testserver
+// Package fixture provides a loopback SMTP receiver for tests.
+package fixture
 
 import (
 	"bufio"
@@ -24,7 +24,7 @@ const (
 	Password = "secret"
 )
 
-// Message preserves the SMTP envelope and unstuffed DATA bytes.
+// Message captures the SMTP envelope and the original DATA body.
 type Message struct {
 	From, To, Data string
 }
