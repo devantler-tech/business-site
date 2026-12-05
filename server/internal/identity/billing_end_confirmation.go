@@ -76,9 +76,10 @@ func reviewBillingEnd(o projectOrder, addon *orderAddon, last time.Time, lang st
 		r.Price = fmt.Sprintf("%d DKK om måneden bortfalder efter %s.", amount, month)
 	}
 	if addon != nil {
-		r.Price += fmt.Sprintf(" The remaining monthly amount is %d DKK.", current-amount)
 		if lang == "da" {
 			r.Price += fmt.Sprintf(" Det resterende månedsbeløb er %d DKK.", current-amount)
+		} else {
+			r.Price += fmt.Sprintf(" The remaining monthly amount is %d DKK.", current-amount)
 		}
 	}
 	if o.Collection != "internal" && o.MonthlyFrom.After(last) {

@@ -25,17 +25,20 @@ func billingFixtureWithStatistics(t *testing.T) *browserFixture {
 
 func TestClientOrderCancellationRequiresConfirmation(t *testing.T) {
 	b := billingFixtureWithStatistics(t)
+	addonForm, _ := addonEndForm(t, b, "statistics")
+	orderForm := clientEndForm(t, b, "en", currentMonth(time.Now()).Format("2006-01"))
 	for _, action := range []struct {
-		path, addon string
+		path string
+		form url.Values
 	}{
-		{path: clientEndPath},
-		{path: "/portal/requests/" + proposalRequestID + "/addon-end", addon: "statistics"},
+		{path: clientEndPath, form: orderForm},
+		{path: "/portal/requests/" + proposalRequestID + "/addon-end", form: addonForm},
 	} {
-		_, form := receiptOrderForm(t, b, "en")
-		if action.addon != "" {
-			form.Set("addon", action.addon)
+		if !billingEndFingerprint.MatchString(action.form.Get("billing_review")) || action.form.Get("confirmation") != "yes" {
+			t.Fatalf("the receipt has no complete confirmation for %s", action.path)
 		}
-		if status, _, _ := b.request("POST", action.path, form, b.site.URL); status != 400 {
+		action.form.Del("confirmation")
+		if status, _, _ := b.request("POST", action.path, action.form, b.site.URL); status != 400 {
 			t.Fatalf("end without acknowledgment returned %d for %s", status, action.path)
 		}
 	}
@@ -49,7 +52,7 @@ func TestClientOrderCancellationRechecksBothTabs(t *testing.T) {
 	b := billingFixtureWithStatistics(t)
 	month := currentMonth(time.Now()).Format("2006-01")
 	stale := clientEndForm(t, b, "da", month)
-	addon, english := addonEndForm(t, b, "statistics")
+	_, english := addonEndForm(t, b, "statistics")
 	withdrawal := strings.Index(english, "Withdraw from contract</summary>")
 	review := strings.Index(english, "Review ending hosting</summary>")
 	if withdrawal < 0 || review <= withdrawal ||
@@ -57,6 +60,11 @@ func TestClientOrderCancellationRechecksBothTabs(t *testing.T) {
 		!strings.Contains(english, `type="checkbox" name="confirmation" value="yes" required>`) {
 		t.Fatal("the receipt does not offer withdrawal first and an unchecked cancellation review")
 	}
+	danish, _ := receiptOrderForm(t, b, "da")
+	if !strings.Contains(danish, "Det resterende månedsbeløb er 99 DKK.") || strings.Contains(danish, "The remaining monthly amount") {
+		t.Fatal("the Danish add-on review does not use a Danish remaining amount")
+	}
+	addon := workNativeForm(t, danish, "requests/"+proposalRequestID+"/addon-end")
 	if status, _, h := b.request("POST", "/portal/requests/"+proposalRequestID+"/addon-end", addon, b.site.URL); status != 303 || strings.Contains(h.Get("Location"), "changed") {
 		t.Fatalf("add-on end = %d, %s", status, h.Get("Location"))
 	}
@@ -82,7 +90,8 @@ func TestClientOrderCancellationRechecksBothTabs(t *testing.T) {
  (SELECT client_confirmation FROM portal_addon_ends WHERE addon_id='statistics')`).Scan(&hostingText, &addonText); err != nil ||
 		!strings.Contains(hostingText, "99 DKK om måneden") || strings.Contains(hostingText, "174 DKK") ||
 		!strings.Contains(hostingText, "Ved bekræftelse") || strings.Contains(hostingText, "Confirming ends billing") ||
-		!strings.Contains(addonText, "75 DKK per month stops") || !strings.Contains(addonText, "remaining monthly amount is 99 DKK") {
+		!strings.Contains(addonText, "75 DKK om måneden bortfalder") || !strings.Contains(addonText, "Det resterende månedsbeløb er 99 DKK.") ||
+		strings.Contains(addonText, "The remaining monthly amount") {
 		t.Fatalf("the stored confirmations differ from their reviewed amounts (%v)", err)
 	}
 }
