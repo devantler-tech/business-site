@@ -125,6 +125,12 @@
 {{else if eq .Kind `preview-refused`}}<p role="alert">{{if eq .Lang `da`}}Denne handling hører ikke til kundens portal.{{else}}This is not part of the customer’s portal.{{end}}</p>
 {{else if eq .Kind `preview-unavailable`}}<p role="alert">{{if eq .Lang `da`}}Kundevisningen er ikke tilgængelig. Prøv igen senere.{{else}}The customer view is temporarily unavailable.{{end}}</p>
 {{else if eq .Kind `preview-outside`}}<p>{{if eq .Lang `da`}}Her forlader kunden portalen, for eksempel for at betale eller bekræfte en e-mail. I kundevisningen sker der ikke mere.{{else}}Here the customer leaves the portal, for example to pay or to confirm an email address. Nothing more happens in the customer view.{{end}}</p><a class="button" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a>
+{{else if and .CompanyClient (or (eq .Kind `error`) (eq .Kind `unavailable`))}}
+<p role="alert">{{if eq .Lang `da`}}Virksomhedens arbejdsområde er ikke tilgængeligt.{{else}}The company workspace is unavailable.{{end}}</p>
+<form method="post" action="{{root}}/logout?lang={{.Lang}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <button class="operator-secondary" type="submit">{{.Logout}}</button>
+</form>
 {{else}}<p role="alert">{{if eq .Kind `unavailable`}}{{.Unavailable}}{{else}}{{.Error}}{{end}}</p><a class="button" href="{{root}}/sign-in?lang={{.Lang}}">{{.Action}}</a>{{end}}
 {{if .RequestsEnabled}}<p><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}</a></p>{{end}}
 {{if .AppointmentsEnabled}}<p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</a></p>
@@ -157,7 +163,7 @@
       <span>{{if eq .Lang `da`}}Opdater, hvordan Devantler Tech kan kontakte dig.{{else}}Update how Devantler Tech can reach you.{{end}}</span>
     </a></li>
   </ul>
-  {{if .Boundary -}}
+  {{if and .Boundary (not .CompanyClient) -}}
   <p>{{.Boundary}}</p>
   {{end -}}
   <div class="portal-account-actions">
@@ -215,6 +221,15 @@
   <form method="post" action="{{root}}/preview/leave?lang={{.Lang}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <button class="operator-secondary" type="submit">{{if eq .Lang `da`}}Tilbage til din operatørportal{{else}}Return to operator workspace{{end}}</button>
+  </form>
+</div>
+{{else if .CompanyClient}}
+<div class="preview-mode">
+  <strong>{{if eq .Lang "da"}}Virksomhedens arbejdsområde{{else}}Company workspace{{end}}</strong>
+  <span>{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}</span>
+  <form method="post" action="{{root}}/company/leave?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Tilbage til din operatørportal{{else}}Return to operator workspace{{end}}</button>
   </form>
 </div>
 {{end}}{{template "client-task-navigation" .}}{{end}}{{define "client-task-navigation"}}{{if .ClientTasks.Area}}<nav class="client-task-navigation" aria-label="{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}}">

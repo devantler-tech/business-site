@@ -104,9 +104,11 @@ const activeWorkspaceInventory = `SELECT id FROM portal_workspaces
  UNION SELECT client_id FROM portal_invitations
  WHERE issuer=$1 AND NOT revoked AND expires_at>now()`
 
+const operatorAuditInsert = `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome) VALUES($1,$2,$3,$4,$5,$6)`
+
 // audit records one operator action. A call that cannot be recorded is not answered.
 func (s *Foundation) audit(ctx context.Context, p Principal, kind, action, target, outcome string) error {
-	if _, err := s.pool.Exec(ctx, `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome) VALUES($1,$2,$3,$4,$5,$6)`, p.issuer, p.subject, kind, action, target, outcome); err != nil {
+	if _, err := s.pool.Exec(ctx, operatorAuditInsert, p.issuer, p.subject, kind, action, target, outcome); err != nil {
 		return fmt.Errorf("record operator action: %w", err)
 	}
 	return nil

@@ -132,17 +132,9 @@ func (b *browser) lockUnifiedPreview(ctx context.Context) (context.Context, func
 	if operator.expires.Before(deadline) {
 		deadline = operator.expires
 	}
-	ctx, cancel := context.WithDeadline(ctx, deadline)
-	tx, err := b.foundation.pool.Begin(ctx)
+	ctx, tx, release, err := b.beginSessionGuard(ctx, deadline)
 	if err != nil {
-		cancel()
-		return ctx, func() {}, err
-	}
-	release := func() {
-		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-		defer stop()
-		defer cancel()
-		_ = tx.Rollback(cleanup)
+		return ctx, release, err
 	}
 	if err = b.foundation.lockPreviewOperator(ctx, tx, operator); err != nil {
 		release()
@@ -154,6 +146,24 @@ func (b *browser) lockUnifiedPreview(ctx context.Context) (context.Context, func
 	}
 	grant := &previewAuthority{portal: b.foundation, operator: operator, session: snapshot, tx: tx}
 	return context.WithValue(ctx, previewAuthorityKey{}, grant), release, nil
+}
+
+// beginSessionGuard holds row locks until the private handler returns. Cleanup
+// remains bounded even if the request context has already expired.
+func (b *browser) beginSessionGuard(ctx context.Context, deadline time.Time) (context.Context, pgx.Tx, func(), error) {
+	request, cancel := context.WithDeadline(ctx, deadline)
+	tx, err := b.foundation.pool.Begin(request)
+	if err != nil {
+		cancel()
+		return ctx, nil, func() {}, err
+	}
+	release := func() {
+		defer cancel()
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(request), time.Second)
+		defer stop()
+		_ = tx.Rollback(cleanup)
+	}
+	return request, tx, release, nil
 }
 
 func lockBrowserSession(ctx context.Context, tx pgx.Tx, snapshot durableResponseSnapshot) time.Time {

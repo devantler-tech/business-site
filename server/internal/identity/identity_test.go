@@ -171,7 +171,7 @@ GRANT SELECT ON portal_project_handoffs TO portal_runtime;
 GRANT SELECT ON portal_project_feedback TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_handoff_candidate(text,text,text,text,uuid),public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_queue_status(text,text,text,text,uuid) TO portal_runtime;
-GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text),public.portal_lock_company_workspace() TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE,TRUNCATE ON portal_proposal_reviews TO portal_runtime;
 REVOKE TRUNCATE ON portal_memberships FROM portal_runtime;
 REVOKE ALL ON portal_membership_transitions FROM portal_runtime;

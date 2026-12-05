@@ -20,6 +20,9 @@ func (b *browser) identifyDirectoryPeople(ctx context.Context, page *managementP
 	for i := range page.Workspaces {
 		workspace := &page.Workspaces[i]
 		workspace.Members = slices.DeleteFunc(workspace.Members, func(member workspaceMember) bool {
+			if workspace.ID == operatorWorkspace && isCompanyClient(member.Subject) {
+				return true
+			}
 			return member.Role == "operator" && (member.Revoked ||
 				(customeridentity.DexConnector(member.Subject) != "" && !b.foundation.operators[member.Subject]))
 		})

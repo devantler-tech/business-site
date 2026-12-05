@@ -217,6 +217,15 @@ func preprocessLinkInput(source string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if renderedName == "portal.html" {
+		for _, lang := range []string{"en", "da"} {
+			page, err := renderedCompanyHomeLinkPage(lang)
+			if err != nil {
+				return nil, err
+			}
+			pages = append(pages, page)
+		}
+	}
 	var result strings.Builder
 	for _, page := range pages {
 		output, count, err := validateRenderedLinks(page)
@@ -226,6 +235,19 @@ func preprocessLinkInput(source string) ([]byte, error) {
 		fmt.Fprintf(&result, "<!-- method-aware link contract: %s targets=%d -->\n%s\n", name, count, output)
 	}
 	return []byte(result.String()), nil
+}
+
+// renderedCompanyHomeLinkPage adds the company departure form to the link
+// inventory while keeping the ordinary customer home fixture intact.
+func renderedCompanyHomeLinkPage(lang string) (linkPage, error) {
+	const root = "https://portal.example.invalid"
+	uri := "/portal/?lang=" + lang
+	r := httptest.NewRequest(http.MethodGet, root+uri, nil)
+	d := (&browser{}).data(r, "home", operatorWorkspace, "fictional-csrf")
+	d.CompanyClient, d.RequestsEnabled = true, true
+	var output strings.Builder
+	err := browserPage.ExecuteTemplate(&output, "portal.html", d)
+	return linkPage{uri: uri, markup: output.String()}, err
 }
 
 func renderedLinkPages(name string) ([]linkPage, error) {
@@ -304,6 +326,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				err := add("/portal"+view.path, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.operatorData(r, view.kind, "fictional-operator")
 					d.CSRF, d.TriageEnabled = "fictional-csrf", view.triage
+					d.CompanyAvailable = view.kind == "operator" && view.triage
 					if view.kind == "operator-customers" {
 						return templates.ExecuteTemplate(w, name, managementPage{
 							pageData: d, SupportAvailable: true,

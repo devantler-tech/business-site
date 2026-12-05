@@ -17,6 +17,8 @@ for template in portal operator operator-workspaces operator-customers contact r
   if grep -q '{{' "$scratch/$template.html"; then echo 'portal-links: unrendered template' >&2; exit 1; fi
 done
 grep -q 'data-route-checked-href="/trustpilot/"' "$scratch/portal.html"
+grep -q 'data-route-checked-action="/portal/company/leave?lang=en"' "$scratch/portal.html"
+grep -q 'data-route-checked-action="/portal/company/enter?lang=en"' "$scratch/operator.html"
 # Byte identity also preserves every normal public/document target for Lychee.
 bash "$root/scripts/portal-links-preprocess.sh" "$root/server/README.md" >"$scratch/README.md"
 cmp "$root/server/README.md" "$scratch/README.md"

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -82,7 +83,7 @@ func NewBroker(ctx context.Context, issuer, clientID string) (*Broker, error) {
 // explicitly; a valid token for a different relying party grants no access.
 func (b *Broker) Verify(ctx context.Context, raw, nonce string) (Principal, error) {
 	token, err := b.verifiedToken(ctx, raw, nonce)
-	if err != nil || machineSubject(token.Subject) {
+	if err != nil || machineSubject(token.Subject) || isCompanyClient(token.Subject) {
 		return Principal{}, ErrDenied
 	}
 	return Principal{issuer: b.issuer, subject: token.Subject, audience: b.clientID, expires: token.Expiry}, nil
@@ -128,6 +129,9 @@ type Foundation struct {
 	endSession, endSessionClient string
 	// operators lists the customer Dex subjects eligible for the operator role.
 	operators map[string]bool
+	// Company requests hold a guard transaction while ordinary customer handlers
+	// use the same pool. Admit one guarded operation per server to leave room for both.
+	companyTransactions sync.Mutex
 	// operatorOnly refuses external customer identities in the private preview.
 	operatorOnly bool
 	// The primary portal owns the browser session. A linked preview serves
@@ -241,7 +245,7 @@ func platformIdentity(subject string) bool {
 // out of customer invitations. The customer Dex cannot invite an operator.
 func (s *Foundation) canInvite(subject, role string) bool {
 	connector := customeridentity.DexConnector(subject)
-	return !s.operatorOnly && !s.operators[subject] && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
+	return !s.operatorOnly && !s.operators[subject] && !isCompanyClient(subject) && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
 }
 
 // enrollOperator gives a listed operator its operator membership on first sign-in.

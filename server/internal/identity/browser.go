@@ -138,6 +138,9 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			return nil, err
 		}
 	}
+	if !s.operatorOnly {
+		routes = b.withCompanyWorkspace(table, routes)
+	}
 	secured := sm.LoadAndSave(routes)
 	gated := func(w http.ResponseWriter, r *http.Request, next http.Handler) {
 		if !s.ready(r.Context()) {
@@ -332,7 +335,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(entryAudience, "GET /portal/operator/sign-in", b.operatorSignIn)
 	routes.handle(entryAudience, "GET /portal/signed-out", b.signedOut)
 	routes.handle(entryAudience, "GET /portal/callback", b.callback)
-	routes.handle(customerAudience, "GET /portal/{$}", b.home)
+	routes.handle(companyCustomerAudience, "GET /portal/{$}", b.home)
 	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
 	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
 	routes.handle(customerAudience, "GET /portal/appointments", b.appointmentHistory)
@@ -385,28 +388,30 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-end", b.endOrder)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-completion", b.completeOrder)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/finished", b.finishRequest)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/addon-end", b.endAddon)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/addon-end", b.endAddon)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/withdrawal-settlement", b.settleWithdrawal)
-	routes.handle(customerAudience, "GET /portal/contact", b.contact)
-	routes.handle(customerAudience, "POST /portal/contact", b.updateContact)
+	routes.handle(companyCustomerAudience, "GET /portal/contact", b.contact)
+	routes.handle(companyCustomerAudience, "POST /portal/contact", b.updateContact)
 	routes.handle(customerAudience, "POST /portal/contact/verify", b.beginContactVerification)
-	routes.handle(customerAudience, "GET /portal/requests", b.requests)
-	routes.handle(customerAudience, "GET /portal/requests/new", b.newRequest)
-	routes.handle(customerAudience, "GET /portal/requests/{id}", b.requestReceipt)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/feedback", b.submitProjectFeedback)
-	routes.handle(customerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
-	routes.handle(customerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)
-	routes.handle(customerAudience, "GET /portal/requests/{id}/cancellation", b.cancellation)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/cancellation", b.cancellation)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-review", b.reviewProposal)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
-	routes.handle(customerAudience, "POST /portal/requests/{id}/order-end", b.clientOrderAction(b.foundation.clientEndMonthlyBilling))
-	routes.handle(customerAudience, "POST /portal/requests/{id}/withdrawal", b.clientOrderAction(b.foundation.withdrawOrder))
-	routes.handle(customerAudience, "POST /portal/requests", b.submitRequest)
+	routes.handle(companyCustomerAudience, "GET /portal/requests", b.requests)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/new", b.newRequest)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/feedback", b.submitProjectFeedback)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/cancellation", b.cancellation)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/cancellation", b.cancellation)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-review", b.reviewProposal)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/order-end", b.clientOrderAction(b.foundation.clientEndMonthlyBilling))
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/withdrawal", b.clientOrderAction(b.foundation.withdrawOrder))
+	routes.handle(companyCustomerAudience, "POST /portal/requests", b.submitRequest)
+	routes.handle(operatorAudience, "POST "+companyEnterPath, b.enterCompanyWorkspace)
+	routes.handle(sharedAudience, "POST "+companyLeavePath, b.leaveCompanyWorkspace)
 	routes.handle(sharedAudience, "POST /portal/logout", b.logout)
 	for name, contentType := range presentationAssets {
 		data, err := browserFiles.ReadFile("web/" + name)
@@ -709,7 +714,7 @@ func (b *browser) principal(ctx context.Context) Principal {
 	return b.sessionPrincipal(
 		b.sessions.GetString(ctx, "issuer"), b.sessions.GetString(ctx, "subject"),
 		b.sessions.GetString(ctx, "membership_incarnation"), b.sessions.GetInt64(ctx, "expires"),
-		b.sessions.GetString(ctx, previewSessionKey),
+		b.sessions.GetString(ctx, previewSessionKey), b.sessions.GetString(ctx, companySessionKey),
 	)
 }
 
@@ -722,13 +727,19 @@ func (b *browser) signedInCustomer(ctx context.Context) bool {
 		b.foundation.isCustomerSignIn(b.sessions.GetString(ctx, "subject"))
 }
 
-func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry int64, previewIncarnation string) Principal {
+func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry int64, previewIncarnation, companyOperatorIncarnation string) Principal {
 	if incarnation == "" {
 		// Legacy authenticated payloads must sign in again; pre-authentication
 		// sessions remain anonymous and can complete their ordinary sign-in flow.
 		return Principal{}
 	}
 	p := Principal{issuer: issuer, subject: subject, audience: b.foundation.broker.clientID, expires: time.Unix(expiry, 0), membershipIncarnation: incarnation}
+	if companyOperatorIncarnation != "" {
+		if previewIncarnation != "" || b.foundation.operatorOnly || b.foundation.isCustomerView() {
+			return Principal{}
+		}
+		p.subject = companyClientSubject(subject)
+	}
 	if previewIncarnation != "" {
 		if !b.foundation.canLeaveClientPreview() {
 			return Principal{}
@@ -846,6 +857,7 @@ type pageData struct {
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
 	NextOffer                                                                                                                        *homeOfferAction
+	CompanyAvailable, CompanyClient                                                                                                  bool
 }
 
 type clientTaskNavigation struct {
@@ -860,7 +872,7 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 		Area:         area,
 		Current:      "page",
 		Requests:     area == "requests" || b.foundation.requestsReady(ctx),
-		Appointments: area == "appointments" || b.foundation.appointmentHistoryReady(ctx),
+		Appointments: !inCompanyWorkspace(ctx) && (area == "appointments" || b.foundation.appointmentHistoryReady(ctx)),
 	}
 }
 
@@ -888,11 +900,17 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 			}
 		}
 	}
-	if b.foundation.canLeaveClientPreview() && b.principal(r.Context()).isClientPreview() {
+	if kind != "sign-out-handoff" && inCompanyWorkspace(r.Context()) {
+		d.CompanyClient = true
 		if d.CSRF == "" {
 			d.CSRF = nosurf.Token(r)
 		}
-		d.ClientPreview = d.CSRF != ""
+	}
+	if b.foundation.canLeaveClientPreview() {
+		if d.CSRF == "" {
+			d.CSRF = nosurf.Token(r)
+		}
+		d.ClientPreview = d.CSRF != "" && b.principal(r.Context()).isClientPreview()
 	}
 	other, path := "da", r.URL.Path
 	if d.Lang == "da" {
@@ -938,7 +956,7 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	d.LanguageURL = b.visible(path) + "?lang=" + other
 	d.RequestsEnabled = kind == "home" && b.foundation.requestsReady(r.Context())
-	d.AppointmentsEnabled = kind == "home" && b.foundation.appointmentHistoryReady(r.Context())
+	d.AppointmentsEnabled = kind == "home" && !d.CompanyClient && b.foundation.appointmentHistoryReady(r.Context())
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())
 	if d.Lang == "da" {
 		d.Title = "Din kundeportal"
