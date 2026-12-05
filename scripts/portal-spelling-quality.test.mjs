@@ -123,6 +123,9 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/web/work-review.html',
     words: ['finansieret'],
   }, {
+    filename: 'server/internal/identity/review-invitation-dispatch.sql',
+    words: ['hashtextextended'],
+  }, {
     filename: 'server/internal/identity/review-invitation-queue.sql',
     words: ['hashtextextended'],
   }, {

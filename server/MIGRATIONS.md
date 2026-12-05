@@ -665,3 +665,18 @@ one-invitation limit. Customer account deletion removes the queue entry. Apply
 v85 to the live and practice stores before serving this release.
 `PORTAL_REVIEW_INVITATIONS_FLAG` defaults off and requires the review preference
 setting. This migration queues candidates for later dispatch approval.
+
+## v86 records review invitation submission attempts
+
+The worker checks the ordering account's current verified email and the
+latest objection before reserving an attempt. A definitive SMTP refusal can
+retry up to three attempts with a fifteen-minute delay. A submission with
+an unknown outcome stays held by its stable provider reference. When the
+directory cannot verify an address, the worker defers that candidate without
+spending an SMTP attempt so it can process deliveries for other customers.
+SMTP acceptance is recorded separately from delivery to the customer.
+
+Dispatch also needs an approved Trustpilot inbox in the projected
+`PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE` and the default-off
+`PORTAL_REVIEW_INVITATION_DISPATCH_FLAG`. Apply v86 in the live and practice
+stores before serving this release.

@@ -1253,6 +1253,10 @@
       "words": ["finansieret"]
     },
     {
+      "filename": "server/internal/identity/review-invitation-dispatch.sql",
+      "words": ["hashtextextended"]
+    },
+    {
       "filename": "server/internal/identity/review-invitation-queue.sql",
       "words": ["hashtextextended"]
     },

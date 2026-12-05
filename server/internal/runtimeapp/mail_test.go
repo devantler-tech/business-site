@@ -17,6 +17,7 @@ func TestMailConfigIsOptionalAndStrict(t *testing.T) {
 	if err != nil || c.addr != "email-smtp.eu-central-1.amazonaws.com:587" || c.from != "no-reply@devantler.tech" {
 		t.Fatalf("defaults differ: %+v %v", c, err)
 	}
+	const reviewFile = "/run/webapp-inputs/trustpilot-afs-address"
 	with := func(k, v string) map[string]string {
 		m := map[string]string{}
 		for key, value := range files {
@@ -24,6 +25,9 @@ func TestMailConfigIsOptionalAndStrict(t *testing.T) {
 		}
 		m[k] = v
 		return m
+	}
+	if c, err := readMailConfig(env(with("PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE", reviewFile))); err != nil || c.reviewAddressFile != reviewFile {
+		t.Fatal("the projected review address was not configured", err)
 	}
 	for name, values := range map[string]map[string]string{
 		"username without password": {"PORTAL_SMTP_USERNAME_FILE": "/u"},
@@ -34,6 +38,8 @@ func TestMailConfigIsOptionalAndStrict(t *testing.T) {
 		"server without port":       with("PORTAL_SMTP_ADDR", "email-smtp.eu-central-1.amazonaws.com"),
 		"named sender":              with("PORTAL_MAIL_FROM", "Devantler <no-reply@devantler.tech>"),
 		"not an address":            with("PORTAL_MAIL_FROM", "no-reply"),
+		"review address alone":      {"PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE": reviewFile},
+		"relative review file":      with("PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE", "trustpilot-afs-address"),
 	} {
 		if _, err := readMailConfig(env(values)); err == nil {
 			t.Errorf("%s was accepted", name)
