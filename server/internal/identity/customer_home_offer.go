@@ -1,0 +1,81 @@
+package identity
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type homeOfferAction struct {
+	ID, Title string
+}
+
+// nextCustomerOffer reads only the reference and title for the newest offer
+// awaiting a response in the workspace already selected by the browser session.
+func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client string) (*homeOfferAction, error) {
+	var offer homeOfferAction
+	err := s.pool.QueryRow(ctx, `SELECT q.id,coalesce(revision.title,q.title)
+ FROM portal_requests q
+ JOIN LATERAL (
+  SELECT event,proposal_version,action,recorded_at FROM portal_proposal_visibility
+  WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY event DESC LIMIT 1
+ ) visible ON visible.action='share'
+ JOIN portal_proposals p ON (p.request_id,p.client_id,p.version)=(q.id,q.client_id,visible.proposal_version)
+ LEFT JOIN LATERAL (
+  SELECT revision,title FROM portal_request_revisions
+  WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY revision DESC LIMIT 1
+ ) revision ON true
+ WHERE q.client_id=$1 AND p.request_revision=coalesce(revision.revision,0)
+ AND EXISTS(
+  SELECT 1 FROM portal_memberships m
+  WHERE (m.issuer,m.subject,m.client_id,m.incarnation::text)=($2,$3,q.client_id,$4)
+    AND m.role='client' AND NOT m.revoked
+ )
+ AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=q.client_id AND s.closed_at IS NOT NULL)
+ AND NOT EXISTS(SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS(SELECT 1 FROM portal_proposals newer
+  WHERE (newer.request_id,newer.client_id)=(q.id,q.client_id) AND newer.version>p.version)
+ AND NOT EXISTS(SELECT 1 FROM portal_proposal_declines d
+  WHERE (d.request_id,d.client_id,d.proposal_version)=(q.id,q.client_id,p.version))
+ AND NOT EXISTS(SELECT 1 FROM portal_proposal_acceptances a
+  WHERE (a.request_id,a.client_id,a.proposal_version,a.visibility_event)=(q.id,q.client_id,p.version,visible.event))
+ ORDER BY visible.recorded_at DESC,q.id COLLATE "C" LIMIT 1`,
+		client, p.issuer, p.subject, p.membershipIncarnation).Scan(&offer.ID, &offer.Title)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	return &offer, nil
+}
+
+func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page pageData, client string) {
+	if !page.RequestsEnabled {
+		b.renderPortalPage(w, http.StatusOK, page)
+		return
+	}
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current {
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	if b.foundation.acceptanceReady(ctx) {
+		offer, err := b.foundation.nextCustomerOffer(ctx, b.principal(ctx), client)
+		if err == nil {
+			page.NextOffer = offer
+		}
+	}
+	var body bytes.Buffer
+	if b.templates().ExecuteTemplate(&body, "portal.html", page) != nil ||
+		(page.NextOffer != nil && !b.foundation.acceptanceReady(ctx)) {
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	b.writeRequestDocument(w, r.WithContext(ctx), http.StatusOK, &body, snapshot, client)
+}

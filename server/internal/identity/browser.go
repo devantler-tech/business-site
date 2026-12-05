@@ -767,7 +767,7 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
-	b.renderPortalPage(w, http.StatusOK, page)
+	b.renderClientHome(w, r, page, client)
 }
 
 // operator requires the current database role, never token groups or form fields.
@@ -832,6 +832,7 @@ type pageData struct {
 	WorkspacePicker                                                                                                                  bool
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
+	NextOffer                                                                                                                        *homeOfferAction
 }
 
 type clientTaskNavigation struct {

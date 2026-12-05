@@ -165,8 +165,8 @@
     "da": "Med valgfri hosting kører dit projekt på Devantler Tech-platformen til en fast månedspris. Den dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får et fastpristilbud, før arbejdet begynder."
   },
   "paceHosting": {
-    "en": "Optional hosting covers hosting, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. Pace is a separate monthly add-on for developing new features of any size for a hosted project.",
-    "da": "Valgfri hosting dækker hosting, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris. Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt."
+    "en": "Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. Pace is a separate monthly add-on for developing new features of any size for a hosted project. Your tier helps determine priority. Individual features have no fixed delivery date.",
+    "da": "Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris. Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt. Dit tempo har betydning for prioriteringen. Der er ingen fast leveringsdato for den enkelte funktion."
   },
   "vat": {
     "en": "Prices include 25% Danish VAT.",
