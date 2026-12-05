@@ -189,8 +189,12 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, ErrConfig
 	}
 	companyStripe, err := readCompanyStripeConfig(getenv, cards)
-	if err != nil || (companyStripe != (companyStripeConfig{}) && (count != 5 || profile != "production")) {
+	if (err != nil || companyStripe != (companyStripeConfig{})) && (count != 5 || profile != "production") {
 		return Config{}, ErrConfig
+	}
+	if err != nil {
+		companyStripe = companyStripeConfig{}
+		slog.Warn("portal: company test checkout configuration is invalid")
 	}
 	mailing, err := readMailConfig(getenv)
 	if err != nil || (count == 0 && mailing != (mailConfig{})) {

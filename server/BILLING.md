@@ -10,7 +10,8 @@ explicit production settings and the separate reviewed activation under #21.
 Operators enter the company workspace, submit requests and review offers with
 their ordinary login. New company orders on the production portal require Stripe
 test checkout. Pause checkout by leaving `PORTAL_COMPANY_STRIPE_TEST_FLAG` off.
-Company workspace access stays available.
+Company workspace access stays available if checkout is paused or its sandbox
+settings are incomplete or invalid.
 
 Use the company sandbox's restricted test API key, test-mode webhook signing
 secret, and inclusive 25% Danish VAT tax rate. The settings are
