@@ -15,15 +15,16 @@ func TestCustomerHomeShowsRecentRequestsForTheCurrentWorkspace(t *testing.T) {
 	b := acceptanceFixture(t)
 	requestPath := "/portal/requests/" + proposalRequestID
 	for _, trial := range []struct {
-		lang, heading, stage string
+		lang, heading, stage, requests string
 	}{
-		{"en", "Recent requests", "Proposal ready for review"},
-		{"da", "Seneste forespørgsler", "Tilbud klar til gennemgang"},
+		{"en", "Recent requests", "Proposal ready for review", "Your project requests"},
+		{"da", "Seneste forespørgsler", "Tilbud klar til gennemgang", "Dine projektforespørgsler"},
 	} {
 		status, body, _ := b.request(http.MethodGet, "/portal/?lang="+trial.lang, nil, "")
 		if status != http.StatusOK || !strings.Contains(body, trial.heading) ||
 			!strings.Contains(body, trial.stage) || !strings.Contains(body, requestPath+"?lang="+trial.lang) ||
 			!strings.Contains(body, "/portal/requests/new?lang="+trial.lang) ||
+			!strings.Contains(body, `href="/portal/requests?lang=`+trial.lang+`">`+trial.requests+`</a>`) ||
 			strings.Contains(body, "A fictional first iteration") {
 			t.Fatalf("the overview did not give the workspace's request status and actions in %s: %d", trial.lang, status)
 		}
