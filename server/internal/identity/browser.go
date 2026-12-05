@@ -65,8 +65,9 @@ type browser struct {
 	origin     string
 	// atRoot serves the portal at the root of its own host: visitors see "/sign-in"
 	// for the internal "/portal/sign-in". Routes and gates stay on internal paths.
-	atRoot bool
-	page   *template.Template
+	atRoot   bool
+	page     *template.Template
+	practice bool
 }
 
 // Browser constructs the application HTTP surface, without starting a listener,
@@ -167,7 +168,8 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
 				limit = 20000
 			}
-			if strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/proposals") {
+			if (strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") || strings.HasPrefix(r.URL.Path, practiceRequestInbox+"/")) &&
+				strings.HasSuffix(r.URL.Path, "/proposals") {
 				// The six quote fields allow 7,600 runes that can use up to
 				// 12 URL-encoded bytes each, plus the form's other fields.
 				limit = 96 * 1024
@@ -364,6 +366,10 @@ func (b *browser) routes() (*routeTable, error) {
 	}
 	routes.handle(operatorAudience, "GET /portal/operator/requests", b.triageList)
 	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}", b.triageDetail)
+	routes.handle(operatorAudience, "GET "+practiceRequestInbox, b.practiceRequests((*browser).triageList))
+	routes.handle(operatorAudience, "GET "+practiceRequestInbox+"/{id}", b.practiceRequests((*browser).triageDetail))
+	routes.handle(operatorAudience, "POST "+practiceRequestInbox+"/{id}/proposals", b.practiceRequests((*browser).submitProposal))
+	routes.handle(operatorAudience, "POST "+practiceRequestInbox+"/{id}/proposal-visibility", b.practiceRequests((*browser).submitVisibility))
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-period-revisions", b.submitHostingRevision)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/proposals", b.submitProposal)
@@ -694,6 +700,12 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 
 // principal reconstructs identity only from the server-owned durable session.
 func (b *browser) principal(ctx context.Context) Principal {
+	if b.practice {
+		if grant, _ := ctx.Value(previewAuthorityKey{}).(*previewAuthority); grant != nil {
+			return grant.practice
+		}
+		return Principal{}
+	}
 	return b.sessionPrincipal(
 		b.sessions.GetString(ctx, "issuer"), b.sessions.GetString(ctx, "subject"),
 		b.sessions.GetString(ctx, "membership_incarnation"), b.sessions.GetInt64(ctx, "expires"),
@@ -812,6 +824,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 }
 
 type pageData struct {
+	PracticeRequests                                                                                                                 bool
 	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
 	LanguageURL                                                                                                                      string
@@ -904,8 +917,12 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "appointment-booking-error" {
 		path = "/portal/appointments/new"
 	}
-	if kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
-		path = "/portal/operator/requests"
+	d.PracticeRequests = b.practice
+	if kind == "triage-invalid" || kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
+		path = b.requestInbox()
+	}
+	if b.practice && (kind == "delivery-window-share" || kind == "delivery-window-invalid" || kind == "update-terms-share" || kind == "update-terms-invalid") {
+		path = b.requestInbox() + "/" + r.PathValue("id")
 	}
 	if kind == "included-task-error" {
 		path = "/portal/operator/requests/" + r.PathValue("id") + "/included-tasks"

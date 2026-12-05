@@ -554,25 +554,31 @@ func (v *customerViews) verifyContact() {
 func (v *customerViews) everyKind() []string {
 	v.t.Helper()
 	ids := []string{"AAAAAAAAAAAAAAAAAAAAAAAAAA", proposalRequestID, v.requests["website"], v.requests["app"], v.requests["service"]}
+	fresh := make([]string, len(previewFixtures))
+	for i := range fresh {
+		fresh[i] = secret()
+	}
+	actor := workMember{Issuer: previewQuoteIssuer, Subject: previewQuoteSubject}
 	for client, pool := range map[string]*pgxpool.Pool{"fixture-customer": v.b.pool, previewWorkspace: v.demo} {
 		if err := pgx.BeginFunc(v.t.Context(), pool, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(v.t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
  VALUES($1,$2,$1,'website','Not quoted yet','Fictional request.')`, proposalRequestID, client); err != nil {
 				return err
 			}
-			return seedPreviewFixtures(v.t.Context(), tx, client, false, false)
+			for i, fixture := range previewFixtures {
+				quote, offered := generatedProposal(fixture.product, fixture.title, "en", false)
+				if !offered {
+					return ErrDenied
+				}
+				if err := seedPreviewFixture(v.t.Context(), tx, client, fresh[i], fixture, quote, actor); err != nil {
+					return err
+				}
+			}
+			return nil
 		}); err != nil {
 			v.t.Fatal(err)
 		}
 		v.host(pool, v.requests["website"], client)
-	}
-	rows, err := v.demo.Query(v.t.Context(), `SELECT id FROM portal_requests WHERE title LIKE 'Demo %' AND NOT id=ANY($1) ORDER BY product`, ids)
-	if err != nil {
-		v.t.Fatal(err)
-	}
-	fresh, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(fresh) != len(previewFixtures) {
-		v.t.Fatalf("%d new quotes: %v", len(fresh), err)
 	}
 	v.open("/requests/" + v.requests["website"] + "?lang=en")
 	if !strings.Contains(v.page[0], "Fictional hosting") || !strings.Contains(v.page[0], "A fictional fix") {

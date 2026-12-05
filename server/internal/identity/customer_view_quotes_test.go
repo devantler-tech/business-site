@@ -9,9 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestOperatorCustomerViewQuotesWhatIsPublished keeps the fictional quotes in step with
-// the offers, instead of beside them.
-func TestOperatorCustomerViewQuotesWhatIsPublished(t *testing.T) {
+func TestOperatorCustomerViewSeedsPublishedQuotesOnce(t *testing.T) {
 	b := newBrowserFixture(t)
 	b.invite(customerSubject, "fixture-client", "client")
 	seed := func(want int) {
@@ -37,18 +35,16 @@ func TestOperatorCustomerViewQuotesWhatIsPublished(t *testing.T) {
 		}
 	}
 	seed(len(offerings.Offerings))
-	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_proposals SET monthly_minor=monthly_minor+100
- WHERE request_id=(SELECT id FROM portal_requests WHERE product='app')`); err != nil {
-		t.Fatal(err)
-	}
-	seed(len(offerings.Offerings) + 1)
-	seed(len(offerings.Offerings) + 1)
 	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_request_closures(request_id,client_id,client_issuer,client_subject,agreed_notice)
  SELECT id,client_id,$1,$2,'What cancelling means.' FROM portal_requests WHERE product='website'`, b.f.issuer, customerSubject); err != nil {
 		t.Fatal(err)
 	}
-	seed(len(offerings.Offerings) + 2)
-	seed(len(offerings.Offerings) + 2)
+	seed(len(offerings.Offerings))
+	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_proposals SET monthly_minor=monthly_minor+100
+ WHERE request_id=(SELECT id FROM portal_requests WHERE product='app')`); err != nil {
+		t.Fatal(err)
+	}
+	seed(len(offerings.Offerings))
 }
 
 // TestOperatorSupportViewShowsACancellationAsTheClientSeesIt: to the client, a request
