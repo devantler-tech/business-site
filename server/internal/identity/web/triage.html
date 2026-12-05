@@ -57,6 +57,10 @@
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
+  {{if .Progress.Feedback}}
+  <h3>{{if eq .Lang `da`}}Kundens feedback{{else}}Customer feedback{{end}}</h3>
+  {{template "recorded-project-feedback" .}}
+  {{end}}
   {{with .Progress.Confirmable}}
   <h3>{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
   <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se ændringer på GitHub{{else}}Review the delivery pull request{{end}}</a></p>

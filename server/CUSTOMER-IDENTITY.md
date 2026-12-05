@@ -390,6 +390,14 @@ on its own suggestions for an assigned request. It can compare suggested and rev
 prices and see whether the customer accepted or declined that version. Feedback does
 not include request text, customer identity or payment information.
 
+A machine dedicated to reading customer delivery feedback has the
+`projects.feedback.read` grant and a `feedback_requests` array of one to twenty
+distinct request IDs. It uses `GET /portal/operator/api/projects/{id}/feedback`
+and can read the API description. The response contains the customer's answer,
+optional details and receipt time for a verified delivery. A closed workspace
+or a project without feedback returns an empty result. The grant cannot reply
+to the customer, publish an offer, or authorize work.
+
 Machine calls do not create memberships or browser sessions and cannot open human pages.
 A bearer combined with the portal session cookie is refused, and an invalid bearer never
 falls back to human authority. Verified machine calls use `actorKind: agent` in the audit

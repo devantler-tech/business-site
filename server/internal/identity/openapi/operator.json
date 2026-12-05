@@ -330,6 +330,47 @@
         }
       }
     },
+    "/operator/api/projects/{id}/feedback": {
+      "get": {
+        "operationId": "projects.feedback.read",
+        "summary": "Read feedback on an assigned project's verified delivery",
+        "description": "Requires the dedicated machine grant and assignment to this request. Returns only the response, optional details and receipt time. This action cannot send a reply or authorize work.",
+        "security": [{ "agentBearer": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Z2-7]{26}$" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery feedback, or null when none is available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["feedback"],
+                  "properties": {
+                    "feedback": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "required": ["outcome", "details", "receivedAt"],
+                      "properties": {
+                        "outcome": { "enum": ["works", "problem", "question"] },
+                        "details": { "type": "string", "maxLength": 1000 },
+                        "receivedAt": { "type": "string", "format": "date-time" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/OperatorsOnly" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/operator/api/audit": {
       "get": {
         "operationId": "audit.list",

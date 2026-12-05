@@ -260,7 +260,38 @@
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{template "project-progress-entries" .}}
+  {{if .Progress.Handoff}}
+  <div id="project-feedback">
+    {{with .Progress.Feedback}}
+    <h3>{{if eq $.Lang `da`}}Din feedback er modtaget{{else}}Your feedback was received{{end}}</h3>
+    {{template "recorded-project-feedback" $}}
+    {{else}}
+    <h3>{{if eq .Lang `da`}}Giv feedback på leveringen{{else}}Give feedback on the delivery{{end}}</h3>
+    <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request.ID}}/feedback">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <input type="hidden" name="handoff_event" value="{{.Progress.Handoff.Event}}">
+      <label for="feedback-outcome">{{if eq .Lang `da`}}Hvordan fungerer det leverede?{{else}}How is the delivery working for you?{{end}}</label>
+      <select id="feedback-outcome" name="outcome" required>
+        <option value="">{{if eq .Lang `da`}}Vælg et svar{{else}}Choose an answer{{end}}</option>
+        {{range .Progress.FeedbackChoices}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
+      </select>
+      <label for="feedback-details">{{if eq .Lang `da`}}Hvad vil du fortælle os?{{else}}What would you like us to know?{{end}}</label>
+      <textarea id="feedback-details" name="details" maxlength="1000" rows="4" aria-describedby="feedback-help"></textarea>
+      <p id="feedback-help" class="field-limit">{{if eq .Lang `da`}}Beskriv kort dit problem eller spørgsmål.{{else}}Briefly describe any problem or question.{{end}}</p>
+      <button type="submit">Send feedback</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
 </section>{{end -}}
+
+{{define "recorded-project-feedback" -}}
+{{with .Progress.Feedback}}
+<p><strong>{{.Answer.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time></p>
+{{if .Details}}<p class="request-brief">{{.Details}}</p>{{end}}
+{{end}}
+{{- end -}}
 
 {{define "project-progress-entries" -}}
 {{if .Progress.Status}}<p><strong>{{.Progress.Status.Label .Lang}}</strong></p>{{end -}}
