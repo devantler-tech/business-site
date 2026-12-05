@@ -19,7 +19,7 @@ type homeRequestSummary struct {
 
 func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
 	const overviewLimit = 3
-	recent, err := s.readRequestRows(ctx, p, "", overviewLimit, true)
+	recent, err := s.readRequestRows(ctx, p, "", requestSelection{limit: overviewLimit, openOnly: true})
 	if err != nil {
 		return nil, err
 	}
