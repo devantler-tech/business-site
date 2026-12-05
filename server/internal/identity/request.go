@@ -194,10 +194,16 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 // readRequests scopes the query and rechecks current client access after reading
 // and evaluating its release gates. No private rows accompany an access denial.
 func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) ([]projectRequest, error) {
-	return s.readRequestRows(ctx, p, id, requestHistoryPosition{}, 50)
+	return s.readRequestRows(ctx, p, id, requestSelection{limit: 50})
 }
 
-func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string, position requestHistoryPosition, limit int) ([]projectRequest, error) {
+type requestSelection struct {
+	position requestHistoryPosition
+	limit    int
+	openOnly bool
+}
+
+func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string, selection requestSelection) ([]projectRequest, error) {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
 		return nil, ErrDenied
@@ -207,19 +213,22 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	}
 	order := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))
  ORDER BY q.submitted_at DESC,q.id`
+	position := selection.position
 	if position.Newer {
 		order = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))
  ORDER BY q.submitted_at,q.id DESC`
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
- EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+`
+ EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
+ `+requestProjectColumns+`
  FROM portal_requests q`+requestLatestRevision+`
  JOIN portal_memberships m ON m.client_id=q.client_id
  LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
- AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) `+order+` LIMIT $8`,
-		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, limit)
+ AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
+ AND (NOT $8::boolean OR c.request_id IS NULL) `+order+` LIMIT $9`,
+		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit)
 	if err != nil {
 		return nil, ErrDenied
 	}
@@ -293,7 +302,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
 	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
-	rows, err := b.foundation.readRequestRows(ctx, b.principal(ctx), id, position, limit)
+	rows, err := b.foundation.readRequestRows(ctx, b.principal(ctx), id, requestSelection{position: position, limit: limit})
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
@@ -669,10 +678,7 @@ func (p requestPageData) receiptStage() requestStage {
 }
 
 func (p requestPageData) ListStage(d projectRequest) string {
-	stage := p.RecordedStages[d.ID]
-	if stage == "request-received" && d.Revision > 0 {
-		stage = "request-updated"
-	}
+	stage := p.RecordedStages[d.ID].forRevision(d.Revision)
 	if stage == "" {
 		return ""
 	}
