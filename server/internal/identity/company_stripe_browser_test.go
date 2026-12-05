@@ -143,6 +143,7 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 
 func TestCompanyStripeWebhookAcceptsOnlyTheSandboxEndpointAndEvent(t *testing.T) {
 	b := newBrowserFixture(t)
+	b.atRoot()
 	const signingSecret = "whsec_internal_fixture"
 	now := time.Now().UTC()
 	client, err := stripe.NewSandbox("rk_test_fixture", nil)
@@ -157,7 +158,7 @@ func TestCompanyStripeWebhookAcceptsOnlyTheSandboxEndpointAndEvent(t *testing.T)
 	const event = `{"id":"evt_fixture","type":"checkout.session.completed","livemode":false,"data":{"object":{
  "id":"cs_test_fixture","livemode":false,"mode":"payment","payment_status":"paid","amount_total":299500,"currency":"dkk","client_reference_id":"company-order"}}}`
 	post := func(path, body, secret string) int { return postCompanyStripeEvent(t, b, path, body, secret, now) }
-	const path = "/portal/stripe/company-test-webhook"
+	const path = "/stripe/company-test-webhook"
 	if got := post(path, event, signingSecret); got != http.StatusNotFound {
 		t.Fatalf("the company webhook answered before activation: %d", got)
 	}
@@ -165,6 +166,9 @@ func TestCompanyStripeWebhookAcceptsOnlyTheSandboxEndpointAndEvent(t *testing.T)
 		"portal-identity", "portal-requests", "portal-proposals", "portal-proposal-sharing",
 		"portal-proposal-acceptance", "portal-internal-ordering", "portal-company-stripe-test",
 	}, []any{true, true, true, true, true, true, true})
+	if got := post("/portal"+path, event, signingSecret); got != http.StatusMethodNotAllowed {
+		t.Fatalf("the legacy prefixed path accepted the webhook: %d", got)
+	}
 	if got := post(path, event, "whsec_other_fixture"); got != http.StatusBadRequest {
 		t.Fatalf("the company webhook accepted another signature: %d", got)
 	}
