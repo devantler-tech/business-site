@@ -32,6 +32,11 @@ updates:
     # The publish-app action is an ordinary dependency: releases are signed by this
     # repository's own release workflow on its tag, whatever action revision runs
     # (devantler-tech/monorepo ADR 0017), so no platform approval gates its updates.
+    groups:
+      devantler-tech-actions:
+        patterns:
+          - devantler-tech/*
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /
     schedule:
