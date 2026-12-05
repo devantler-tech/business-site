@@ -107,8 +107,11 @@ func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	restoreFixtureFunction(t, pool, workQueueCallsSchema, "public.portal_release_work")
 	fixtureExec(t, pool, paceFundingCutoffSchema)
-	fixtureExec(t, pool, `DROP FUNCTION public.portal_pace_funded_time(text,text),public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint);
- DELETE FROM portal_schema_version WHERE version IN (76,77);
+	fixtureExec(t, pool, `DROP FUNCTION public.portal_project_handoff_candidate(text,text,text,text,uuid),
+ public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text);
+ DROP TABLE public.portal_project_handoffs;
+ DROP FUNCTION public.portal_pace_funded_time(text,text),public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint);
+ DELETE FROM portal_schema_version WHERE version IN (76,77,78);
  ALTER TABLE portal_work_approvals
  DROP CONSTRAINT portal_work_approval_internal_order,
  DROP CONSTRAINT portal_work_approval_one_binding,

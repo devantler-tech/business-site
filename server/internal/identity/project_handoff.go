@@ -1,0 +1,109 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type projectHandoff struct {
+	Outcome string
+	At      time.Time
+}
+
+func (d projectHandoff) Label(lang string) string {
+	if d.Outcome == "partial" {
+		if lang == "da" {
+			return "En del af arbejdet er leveret"
+		}
+		return "Part of the work was delivered"
+	}
+	if lang == "da" {
+		return "Leveret til dig"
+	}
+	return "Delivered to you"
+}
+
+func (d projectHandoff) Date(lang string) string {
+	return (projectProgressUpdate{At: d.At}).Date(lang)
+}
+
+type projectHandoffCandidate struct {
+	Key, Reference string
+	Ready, Seen    int64
+}
+
+func readProjectHandoffCandidate(review *workReview, id string) (*projectHandoffCandidate, error) {
+	var candidate projectHandoffCandidate
+	actor := review.viewer
+	err := review.tx.QueryRow(review.ctx, `SELECT ready_event,seen_event,reference
+ FROM public.portal_project_handoff_candidate($1,$2,$3,$4,$5::uuid)`,
+		id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&candidate.Ready, &candidate.Seen, &candidate.Reference)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	candidate.Key = secret()
+	return &candidate, nil
+}
+
+type projectHandoffInput struct {
+	Key, Outcome string
+	Ready, Seen  int64
+}
+
+func parseProjectHandoff(r *http.Request) (projectHandoffInput, bool) {
+	if r.ParseForm() != nil {
+		return projectHandoffInput{}, false
+	}
+	for name, values := range r.PostForm {
+		if len(values) != 1 {
+			return projectHandoffInput{}, false
+		}
+		switch name {
+		case "csrf_token", "lang", "handoff_key", "ready_event", "seen_event", "outcome":
+		default:
+			return projectHandoffInput{}, false
+		}
+	}
+	key, outcome := r.PostForm.Get("handoff_key"), r.PostForm.Get("outcome")
+	ready, readyErr := strconv.ParseInt(r.PostForm.Get("ready_event"), 10, 64)
+	seen, seenErr := strconv.ParseInt(r.PostForm.Get("seen_event"), 10, 64)
+	return projectHandoffInput{Key: key, Outcome: outcome, Ready: ready, Seen: seen},
+		opaqueRequestID.MatchString(key) && (outcome == "complete" || outcome == "partial") &&
+			readyErr == nil && seenErr == nil && ready > 0 && seen >= 0
+}
+
+func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id string, input projectHandoffInput, check workResponseCheck) error {
+	review, err := s.beginProjectProgress(ctx, p, id)
+	if err != nil {
+		return err
+	}
+	defer review.close()
+	actor := review.viewer
+	var result string
+	if err := review.tx.QueryRow(review.ctx, `SELECT public.portal_confirm_project_handoff($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`,
+		id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, input.Ready, input.Seen, input.Key, input.Outcome).Scan(&result); err != nil {
+		return errTriageStorage
+	}
+	switch result {
+	case "recorded":
+		return s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, actor.Client, check)
+	case "missing", "denied":
+		return ErrDenied
+	case "conflict":
+		return errProposalConflict
+	default:
+		return errTriageStorage
+	}
+}
+
+func (b *browser) submitProjectHandoff(w http.ResponseWriter, r *http.Request) {
+	runProjectProgressAction(b, w, r, parseProjectHandoff, b.foundation.confirmProjectHandoff)
+}
