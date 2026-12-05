@@ -158,6 +158,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		return
 	}
 	page := b.triagePage(r, rows, id, q.Get("cursor"))
+	page.PracticeAvailable = b.foundation.clientPreview != nil
 	if id != "" && rows[0].ProjectOrder != "" {
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
@@ -260,7 +261,6 @@ func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor 
 		page.Intro = "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		page.Boundary = "Ikke godkendt til arbejde"
 	}
-	page.PracticeAvailable = b.foundation.clientPreview != nil
 	if b.practice {
 		page.Title = "Practice requests"
 		page.Intro = "Share an offer here, then review it in Client Preview."

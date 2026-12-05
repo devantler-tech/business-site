@@ -58,7 +58,7 @@ var customerViewCode = map[string]string{
 	"operator_presentation.go operatorData":                    "operator",
 	"operator_support.go supportReady":                         "operator",
 	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
-	"triage.go triagePage":                                     "operator",
+	"triage.go showTriage":                                     "operator",
 	// What would leave the portal ends in the view, and what belongs to the portal as a
 	// whole is read from there. The comparison of the pages covers each of them.
 	"appointment_paid.go confirmPaidAppointment": "stand-in",
