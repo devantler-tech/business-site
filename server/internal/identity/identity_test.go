@@ -190,7 +190,7 @@ GRANT SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge
 GRANT SELECT,INSERT ON portal_operator_audit,portal_customer_deletions TO portal_runtime;
 GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries TO portal_runtime;
-GRANT UPDATE(last_attempt_at) ON portal_workspace_invitation_notices TO portal_runtime;
+GRANT UPDATE(last_attempt_at,attempt_count,submission_unconfirmed) ON portal_workspace_invitation_notices TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspaces TO portal_runtime;
 GRANT SELECT ON portal_internal_funding_workspaces TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(display_name,closed_at) ON portal_workspace_settings TO portal_runtime;
