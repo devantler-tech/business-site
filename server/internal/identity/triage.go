@@ -406,6 +406,13 @@ func (p triagePageData) CanEditOffer() bool {
 	return p.Detail && p.ProposalsEnabled && !p.Cancelled() && p.ExpectedVersion < 50
 }
 
+func (p triagePageData) CatalogueOptionPrices() []catalogueOptionPrice {
+	if !p.GeneratedOK || len(p.Requests) != 1 {
+		return nil
+	}
+	return requestedCatalogueOptions(p.Requests[0], p.Lang)
+}
+
 // Cancelled reports that the customer cancelled the request this page is about.
 func (p triagePageData) Cancelled() bool {
 	return p.Detail && len(p.Requests) == 1 && p.Requests[0].Cancelled() != nil

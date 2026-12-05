@@ -178,12 +178,30 @@ func TestProposalEditorUsesTheRevisedBriefInTheSignedInJourney(t *testing.T) {
 
 func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	b := proposalFixture(t)
+	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_requests
+ SET request_hosting='include',request_pace='pace-slow',request_addons=ARRAY['contact-form','news']
+ WHERE id=$1`, proposalRequestID); err != nil {
+		t.Fatal(err)
+	}
 	request := "/portal/operator/requests/" + proposalRequestID
 	status, body, _ := b.request(http.MethodGet, request+"?lang=en", nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("operator offer editor returned %d", status)
 	}
-	suggestion := workNativeForm(t, body, "proposals").Get("catalogue_price_key")
+	starting := workNativeForm(t, body, "proposals")
+	if !strings.Contains(body, "<dt>Contact form</dt><dd>1500 DKK once</dd>") ||
+		!strings.Contains(body, "<dt>Slow Pace</dt><dd>500 DKK per month</dd>") ||
+		strings.Contains(body, ">2500 DKK once</dd>") ||
+		!strings.Contains(body, `name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="15000"`) ||
+		!strings.Contains(body, `name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="800"`) {
+		t.Fatal("the editor did not show only eligible requested option prices beside unchanged starting totals")
+	}
+	if status, danish, _ := b.request(http.MethodGet, request+"?lang=da", nil, ""); status != http.StatusOK ||
+		!strings.Contains(danish, "<dt>Kontaktformular</dt><dd>1500 DKK i alt</dd>") ||
+		!strings.Contains(danish, "500 DKK pr. måned") {
+		t.Fatal("the option prices were not localized in the Danish editor")
+	}
+	suggestion := starting.Get("catalogue_price_key")
 	if len(suggestion) != 64 {
 		t.Fatal("the starting price has no reference to the catalogue shown to the operator")
 	}

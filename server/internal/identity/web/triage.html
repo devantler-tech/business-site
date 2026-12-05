@@ -308,6 +308,15 @@
         <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{if $draft}}{{$draft.MonthlyDKK}}{{else}}0{{end}}" required>
       </div>
     </div>
+    {{- with .CatalogueOptionPrices}}
+    <div class="offer-catalogue-options">
+      <p><strong>{{if eq $.Lang "da"}}Priser på tilvalg{{else}}Catalogue prices for requested options{{end}}</strong></p>
+      <dl>
+        {{range .}}<div class="offer-catalogue-option"><dt>{{.Title}}</dt><dd>{{.PriceDKK}} DKK {{if eq .Kind "monthly"}}{{if eq $.Lang "da"}}pr. måned{{else}}per month{{end}}{{else}}{{if eq $.Lang "da"}}i alt{{else}}once{{end}}{{end}}</dd></div>{{end}}
+      </dl>
+      <p class="offer-catalogue-note">{{if eq $.Lang "da"}}Tilvalg koster ekstra. Priserne er inkl. moms.{{else}}Options cost extra. Prices include VAT.{{end}}</p>
+    </div>
+    {{- end}}
     <div data-offer-delivery>
       <label for="proposal-delivery-days">{{if eq .Lang "da"}}Leveringsfrist for software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>
       <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{with $draft}}{{with .Service.DeliveryDays}}{{.}}{{end}}{{end}}">

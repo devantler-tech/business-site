@@ -376,9 +376,11 @@ money/deletion grants are refused at startup and at dispatch, even if policy is 
 
 A machine dedicated to drafting offers has the `offers.draft.read` grant and an
 `offer_requests` array of one to twenty distinct request IDs. It can read the brief, selected
-choices and starting catalogue offer at `GET /portal/operator/api/offer-drafts/{id}`. The
-same policy lets it read the API description. Neither an unassigned request nor general
-operator inventory is available under this policy. Closed requests and requests with accepted
+choices and starting catalogue offer at `GET /portal/operator/api/offer-drafts/{id}`.
+The optional `startingOffer.catalogueOptions` list shows the published VAT-inclusive unit
+prices for eligible requested options. The customer selects the options separately at
+checkout. The same policy lets the machine read the API description. Neither an unassigned
+request nor general operator inventory is available under this policy. Closed requests and requests with accepted
 offers leave this drafting path. Add `offers.draft.save` to let the same machine POST a private
 draft for the current request revision. Each revision holds up to ten drafts. An exact retry
 with the same key returns the original receipt. The operator can load the latest draft for
