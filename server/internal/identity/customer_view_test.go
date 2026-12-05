@@ -72,6 +72,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 		t.Fatal(err)
 	}
 	cardBillingFixture(t, b)
+	linkFixtureBillingContact(t, b, "fixture-customer")
 	// Startup gives both views the same public origin before the preview is linked.
 	b.linkPublicSite()
 	begin, policy := appointmentHoldFixture(t)

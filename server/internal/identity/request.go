@@ -335,10 +335,15 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
 			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
-			if page.Order != nil && page.Order.Collection == "card" && cardOption {
+			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
 					return
+				}
+				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
+				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p) {
+					page.CardCountryHold = true
+					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
 				}
 				for _, c := range page.Checkouts {
 					page.CheckoutRestart = page.CheckoutRestart || c.Replaceable()
@@ -362,6 +367,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(page.Order.Collection))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
+			if cardOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
+				page.CardOption = b.foundation.customerCardCountryConfirmed(ctx, p)
+				page.CardCountryHold = !page.CardOption
+			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), hostedOrder)
 			page.ProcessingAgreementMissing = hostedOrder && intakeOpen && page.OrderTerms == nil
@@ -493,6 +502,7 @@ type requestPageData struct {
 	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool
+	CardCountryHold   bool
 	Order             *projectOrder
 	OriginalAgreement bool
 	OrderAcceptance   string

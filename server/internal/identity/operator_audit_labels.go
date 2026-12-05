@@ -10,6 +10,7 @@ import (
 var auditWorkspaceActions = []string{
 	"company.enter", "company.leave",
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
+	linkBillingContactAction,
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
@@ -98,6 +99,7 @@ var auditActions = map[string][2]string{
 	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},
 	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},
 	"workspaces.rename":         {"Rename workspace", "Omdøb arbejdsområde"},
+	linkBillingContactAction:    {"Link billing contact", "Tilknyt fakturakontakt"},
 
 	operatorReviewEmailOptOutAction: {"Record review email opt-out", "Registrer fravalg af e-mails om anmeldelser"},
 }

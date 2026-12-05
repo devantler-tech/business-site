@@ -464,6 +464,46 @@ button:hover,
   margin: 0.16rem 0 0;
 }
 
+.order-payment-methods {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.order-payment-methods legend {
+  padding-inline: 0.25rem;
+  font-weight: 650;
+}
+
+.order-payment-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.order-payment-choice:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+.order-payment-methods input[type="radio"] {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
 .contact-form label:not(:first-of-type) {
   margin-top: 1.5rem;
 }

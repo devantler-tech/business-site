@@ -239,6 +239,8 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 					b.render(w, r, status, "operator-invitation-error", "", "")
 				case "workspaces.purge":
 					b.render(w, r, status, "operator-workspace-purge-error", "", "")
+				case linkBillingContactAction:
+					b.render(w, r, status, "operator-billing-contact-error", "", "")
 				default:
 					b.render(w, r, status, "operator-action-error", "", "")
 				}

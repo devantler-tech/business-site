@@ -44,6 +44,10 @@ type managementPage struct {
 	Purge            *closedCustomerWorkspace
 	Stale            []staleWorkspaceInvitations
 	PaceUsage        paceUsageSummary
+
+	BillingContactsAvailable bool
+	BillingContactLinked     bool
+	BillingContactEmail      string
 }
 
 func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +88,11 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 			data.SupportMembers = slices.ContainsFunc(data.Detail.Members, func(member workspaceMember) bool {
 				return member.Role == "client" && !member.Revoked
 			})
+			if data.View == "workspace" && data.Detail.Manageable {
+				if err := b.loadWorkspaceBillingContact(ctx, &data); err != nil {
+					return nil, err
+				}
+			}
 			if data.View == "support" && (!data.SupportAvailable || !data.SupportMembers) {
 				return nil, errOperatorInput
 			}

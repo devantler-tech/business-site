@@ -171,6 +171,13 @@ func (f *fakeStripe) sessions() []url.Values {
 // enables both collection paths, then signs the client in.
 func cardOrderFixture(t *testing.T, oneTime, monthly int64) (*browserFixture, *fakeStripe) {
 	t.Helper()
+	b, provider := cardOrderWithoutCountryFixture(t, oneTime, monthly)
+	linkFixtureBillingContact(t, b, "private-client-key")
+	return b, provider
+}
+
+func cardOrderWithoutCountryFixture(t *testing.T, oneTime, monthly int64) (*browserFixture, *fakeStripe) {
+	t.Helper()
 	b := newBrowserFixture(t)
 	confirmationFixture(t, b)
 	cardFlags(t, b, true)

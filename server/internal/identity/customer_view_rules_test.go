@@ -147,7 +147,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	const shared, standIn, own, notShown = "shared with the portal", "a stand-in", "the view's own", "nothing a customer is shown"
 	kinds := map[string]string{
 		"broker": shared, "flags": shared, "site": shared, "releaseVersion": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
-		"cards": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
+		"cards": standIn, "billingContacts": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
 		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
 		"companyTransactions": notShown,
@@ -190,8 +190,17 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	}
 	// The stand-ins are there when the portal has the link, whenever it was linked.
 	svc := b.svc.clientPreview
-	if svc.sender() != nil || svc.cardBilling() != nil || svc.previewContactEmail() != "" {
+	if svc.sender() != nil || svc.cardBilling() != nil || svc.billingContactReader() != nil || svc.previewContactEmail() != "" {
 		t.Error("the customer view offers what the portal doesn't have")
+	}
+	b.svc.LinkBillingContactReader(fixtureBillingContact{country: "SE"})
+	reader := svc.billingContactReader()
+	if reader == nil {
+		t.Fatal("the customer view has no isolated billing contact")
+	}
+	confirmed, err := danish(t.Context(), reader, previewBillingContactID)
+	if err != nil || !confirmed {
+		t.Fatal("the customer view did not use its own fictional confirmation")
 	}
 	if terms, _ := svc.termsFor("da", false); terms != nil {
 		t.Error("the customer view has terms that the portal doesn't have")

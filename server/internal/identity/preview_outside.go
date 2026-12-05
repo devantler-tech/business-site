@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
+	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/devantler-tech/business-site/server/internal/stripe"
 	"github.com/justinas/nosurf"
 )
@@ -42,6 +43,31 @@ func (s *Foundation) cardBilling() *CardBilling {
 		return nil
 	}
 	return &CardBilling{Stripe: outsideStripe{}, TaxRate: "txr_fictional", Now: time.Now}
+}
+
+// billingContactReader supplies an isolated contact for the practice workspace.
+func (s *Foundation) billingContactReader() BillingContactReader {
+	if s.isCustomerView() {
+		if s.previewAuthority.billingContactReader() == nil {
+			return nil
+		}
+		return outsideBillingContact{}
+	}
+	if reader := s.billingContacts.Load(); reader != nil {
+		return reader.BillingContactReader
+	}
+	return nil
+}
+
+const previewBillingContactID = "fictional-billing-contact"
+
+type outsideBillingContact struct{}
+
+func (outsideBillingContact) GetContact(_ context.Context, id string) (numina.Contact, error) {
+	if id != previewBillingContactID {
+		return numina.Contact{}, errOutside
+	}
+	return numina.Contact{ID: id, CountryCode: "DK"}, nil
 }
 
 // previewContactEmail stands in for the verified address of a customer's account.
