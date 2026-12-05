@@ -46,27 +46,28 @@ func TestOperatorCustomerViewIsTheCustomersPortal(t *testing.T) {
 
 // customerViews holds a customer's browser and an operator's in the customer view.
 type customerViews struct {
-	t        *testing.T
-	b        *browserFixture
-	demo     *pgxpool.Pool
-	customer http.CookieJar
-	operator http.CookieJar
-	flags    []string
-	gets     []string
-	posts    []string
-	todo     map[string]bool // the customer's actions that were not completed yet
-	requests map[string]string
-	asked    *askedProvider
-	page     [2]string // the last page of each, as it was served
-	target   [2]string // where that page led each
-	shared   map[string]bool
-	seen     [2]map[string]string
+	t         *testing.T
+	b         *browserFixture
+	demo      *pgxpool.Pool
+	demoOwner *pgxpool.Pool
+	customer  http.CookieJar
+	operator  http.CookieJar
+	flags     []string
+	gets      []string
+	posts     []string
+	todo      map[string]bool // the customer's actions that were not completed yet
+	requests  map[string]string
+	asked     *askedProvider
+	page      [2]string // the last page of each, as it was served
+	target    [2]string // where that page led each
+	shared    map[string]bool
+	seen      [2]map[string]string
 }
 
 func newCustomerViews(t *testing.T) *customerViews {
 	t.Helper()
 	b := newBrowserFixture(t)
-	demo, _ := unifiedPreviewFixture(t, b.pool)
+	demo, demoOwner := unifiedPreviewFixture(t, b.pool)
 	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 	// Serving attaches the confirmation worker after linking the preview.
 	confirmationFixture(t, b)
 	b.atRoot()
-	v := &customerViews{t: t, b: b, demo: demo, flags: codeFlags(t), todo: map[string]bool{}, requests: map[string]string{},
+	v := &customerViews{t: t, b: b, demo: demo, demoOwner: demoOwner, flags: codeFlags(t), todo: map[string]bool{}, requests: map[string]string{},
 		shared: map[string]bool{proposalRequestID: true}, seen: [2]map[string]string{{}, {}}}
 	v.set(v.flags)
 	table, err := (&browser{foundation: b.svc}).routes()
@@ -428,8 +429,16 @@ func (v *customerViews) finish() {
 	}
 	v.open("/requests/" + website + "?lang=en&addon=" + addon[1])
 	v.submit("/requests/{id}/orders", website, func(form url.Values) { form.Set("collection", "invoice") })
+	v.deliver(website)
 	v.open("/requests/" + website + "?lang=da")
 	v.open("/requests/" + website + "?lang=en")
+	v.submit("/requests/{id}/feedback", website, func(form url.Values) {
+		form.Set("outcome", "problem")
+		form.Set("details", "Fictional feedback for this delivery.")
+	})
+	if !strings.Contains(v.page[0], "Fictional feedback for this delivery.") {
+		v.t.Fatal("the customer could not read their recorded feedback")
+	}
 	v.submit("/requests/{id}/addon-end", website, nil)
 	v.submit("/requests/{id}/order-end", website, nil)
 
@@ -483,6 +492,34 @@ func (v *customerViews) finish() {
 	}
 }
 
+// Neither actor in the walk is acting as a business operator. Seed the same
+// already verified delivery in each owned, disposable database.
+func (v *customerViews) deliver(id string) {
+	v.t.Helper()
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		seedVerifiedDelivery(v.t, owner, id)
+	}
+}
+
+func seedVerifiedDelivery(t *testing.T, owner *pgxpool.Pool, id string) {
+	t.Helper()
+	tag, err := owner.Exec(t.Context(), `WITH delivered AS (
+ INSERT INTO portal_work_events(seq,request_id,client_id,submission_key,kind,operator_issuer,operator_subject)
+ OVERRIDING SYSTEM VALUE
+ SELECT e.seq,q.id,q.client_id,e.submission,e.kind,'fixture','operator'
+ FROM portal_requests q CROSS JOIN (VALUES
+   (1001,'AAAAAAAAAAAAAAAAAAAAAAAAAA','ready'), (1002,'BBBBBBBBBBBBBBBBBBBBBBBBBB','finished')
+ ) e(seq,submission,kind)
+ WHERE q.id=$1 RETURNING request_id,client_id,seq
+)
+INSERT INTO portal_project_handoffs(request_id,client_id,ready_event,finished_event,outcome,verified_at)
+SELECT request_id,client_id,min(seq),max(seq),'complete','2026-01-05T13:15:00Z'::timestamptz
+FROM delivered GROUP BY request_id,client_id`, id)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("could not seed a verified delivery", err)
+	}
+}
+
 func (v *customerViews) accept(id string) {
 	v.t.Helper()
 	v.submit("/requests/{id}/proposal-review", id, nil)
@@ -517,25 +554,31 @@ func (v *customerViews) verifyContact() {
 func (v *customerViews) everyKind() []string {
 	v.t.Helper()
 	ids := []string{"AAAAAAAAAAAAAAAAAAAAAAAAAA", proposalRequestID, v.requests["website"], v.requests["app"], v.requests["service"]}
+	fresh := make([]string, len(previewFixtures))
+	for i := range fresh {
+		fresh[i] = secret()
+	}
+	actor := workMember{Issuer: previewQuoteIssuer, Subject: previewQuoteSubject}
 	for client, pool := range map[string]*pgxpool.Pool{"fixture-customer": v.b.pool, previewWorkspace: v.demo} {
 		if err := pgx.BeginFunc(v.t.Context(), pool, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(v.t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
  VALUES($1,$2,$1,'website','Not quoted yet','Fictional request.')`, proposalRequestID, client); err != nil {
 				return err
 			}
-			return seedPreviewFixtures(v.t.Context(), tx, client, false, false)
+			for i, fixture := range previewFixtures {
+				quote, offered := generatedProposal(fixture.product, fixture.title, "en", false)
+				if !offered {
+					return ErrDenied
+				}
+				if err := seedPreviewFixture(v.t.Context(), tx, client, fresh[i], fixture, quote, actor); err != nil {
+					return err
+				}
+			}
+			return nil
 		}); err != nil {
 			v.t.Fatal(err)
 		}
 		v.host(pool, v.requests["website"], client)
-	}
-	rows, err := v.demo.Query(v.t.Context(), `SELECT id FROM portal_requests WHERE title LIKE 'Demo %' AND NOT id=ANY($1) ORDER BY product`, ids)
-	if err != nil {
-		v.t.Fatal(err)
-	}
-	fresh, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(fresh) != len(previewFixtures) {
-		v.t.Fatalf("%d new quotes: %v", len(fresh), err)
 	}
 	v.open("/requests/" + v.requests["website"] + "?lang=en")
 	if !strings.Contains(v.page[0], "Fictional hosting") || !strings.Contains(v.page[0], "A fictional fix") {

@@ -53,7 +53,37 @@ type projectProgressPage struct {
 	Updates     []projectProgressUpdate
 	Key         string
 	Handoff     *projectHandoff
+	Feedback    *projectFeedback
 	Confirmable *projectHandoffCandidate
+	Status      projectQueueStatus
+}
+
+type projectQueueStatus string
+
+func (s projectQueueStatus) Label(lang string) string {
+	var en, da string
+	switch s {
+	case "awaiting-payment":
+		en, da = "Waiting for payment", "Afventer betaling"
+	case "awaiting-start":
+		en, da = "Waiting to start", "Afventer opstart"
+	case "in-progress":
+		return progressInProgress.Label(lang)
+	case "awaiting-input":
+		return progressAwaitInput.Label(lang)
+	case "on-hold":
+		en, da = "Work is on hold", "Arbejdet er sat på pause"
+	case "under-review":
+		en, da = "We’re reviewing the work", "Arbejdet gennemgås"
+	}
+	if lang == "da" {
+		return da
+	}
+	return en
+}
+
+func (p projectProgressPage) HasActivity() bool {
+	return p.Handoff != nil || p.Status != "" || len(p.Updates) > 0
 }
 
 func (p projectProgressPage) Revision() int64 {
@@ -94,20 +124,31 @@ type projectProgressReader interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, client string) (projectProgressPage, error) {
+func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, client string, p Principal) (projectProgressPage, error) {
 	updates, err := readProjectProgress(ctx, db, id, client)
 	if err != nil {
 		return projectProgressPage{}, err
 	}
 	page := projectProgressPage{Updates: updates}
-	var handoff projectHandoff
-	err = db.QueryRow(ctx, `SELECT outcome,verified_at FROM portal_project_handoffs WHERE (request_id,client_id)=($1,$2)`,
-		id, client).Scan(&handoff.Outcome, &handoff.At)
-	switch {
-	case err == nil:
-		page.Handoff = &handoff
-	case !errors.Is(err, pgx.ErrNoRows):
+	var outcome *string
+	var verifiedAt *time.Time
+	var receivedAt *time.Time
+	var event *int64
+	var response, details *string
+	err = db.QueryRow(ctx, `SELECT h.outcome,h.verified_at,h.finished_event,f.outcome,f.details,f.received_at,
+ CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(p.id,p.client,$3,$4,$5::uuid) ELSE '' END
+ FROM (VALUES ($1::text,$2::text)) p(id,client)
+ LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(p.id,p.client)
+ LEFT JOIN portal_project_feedback f ON (f.request_id,f.client_id)=(h.request_id,h.client_id)`,
+		id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&outcome, &verifiedAt, &event, &response, &details, &receivedAt, &page.Status)
+	if err != nil || (page.Status != "" && page.Status.Label("en") == "") {
 		return projectProgressPage{}, errTriageStorage
+	}
+	if outcome != nil && verifiedAt != nil && event != nil {
+		page.Handoff = &projectHandoff{Outcome: *outcome, At: *verifiedAt, Event: *event}
+	}
+	if response != nil && details != nil && receivedAt != nil {
+		page.Feedback = &projectFeedback{Answer: projectFeedbackAnswer(*response), Details: *details, At: *receivedAt}
 	}
 	return page, nil
 }
@@ -151,7 +192,7 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 		return projectProgressPage{}, err
 	}
 	defer review.close()
-	page, err := readProjectProgressPage(review.ctx, review.tx, id, review.client)
+	page, err := readProjectProgressPage(review.ctx, review.tx, id, review.client, p)
 	if err != nil {
 		return projectProgressPage{}, err
 	}

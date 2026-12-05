@@ -79,7 +79,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['tabular-nums'],
   }, {
     filename: 'server/internal/identity/offerings.json',
-    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'databehandling', 'fejlrettelser', 'hostet', 'omfanget', 'oplyser', 'større', 'størrelser', 'udgifter', 'udvikling'],
+    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'betydning', 'databehandling', 'enkelte', 'fejlrettelser', 'hostet', 'leveringsdato', 'omfanget', 'oplyser', 'prioriteringen', 'større', 'størrelser', 'udgifter', 'udvikling'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],
@@ -200,9 +200,9 @@ test('the CSS numeric alignment keyword is scoped and still spellchecked', () =>
 
 test('Danish offer terms stay scoped to the catalogue and its typos remain visible', () => {
   const catalogue = join(root, 'server/internal/identity/offerings.json');
-  const terms = check('fejlrettelser og databehandling', catalogue);
+  const terms = check('fejlrettelser og databehandling. Der er ingen fast leveringsdato.', catalogue);
   assert.equal(terms.status, 0, terms.output);
-  for (const [word, file] of [['databehandling', scopedFile], ['databehandlng', catalogue]]) {
+  for (const [word, file] of [['databehandling', scopedFile], ['leveringsdato', scopedFile], ['databehandlng', catalogue], ['levringsdato', catalogue]]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);

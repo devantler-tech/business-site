@@ -207,16 +207,18 @@ const terms = (revisedOffer: boolean) => ({
         ] },
         '(*) Delete as appropriate.',
       ] },
-      { title: 'Hosting and ending it', blocks: [
+      { title: revisedOffer ? 'Hosting, Pace and cancellation' : 'Hosting and ending it', blocks: [
         ...(revisedOffer ? [
           paceHostingCopy.en,
-          `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your tier helps determine priority. Delivery timing depends on the work and available capacity.`,
+          `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your order confirmation shows the prices and when monthly billing starts.`,
           'If a request raises the hosting price, I show you the new total monthly price. I start work on the change and charge the higher price only after you accept it.',
+          'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts.',
+          'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.',
         ] : [
           'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
+          'Hosting is paid monthly and continues until it is ended. You can end it by email with one month’s notice to the end of a month, unless your proposal states a minimum period. Your proposal also states the notice I give if I end hosting.',
+          'As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately.',
         ]),
-        'Hosting is paid monthly and continues until it is ended. You can end it by email with one month’s notice to the end of a month, unless your proposal states a minimum period. Your proposal also states the notice I give if I end hosting.',
-        'As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately.',
         'When hosting ends, I hand over your content and code as described in your proposal.',
       ] },
       { title: 'Faults and complaints', blocks: [
@@ -281,16 +283,18 @@ const terms = (revisedOffer: boolean) => ({
         ] },
         '(*) Det ikke relevante udstreges.',
       ] },
-      { title: 'Hosting og opsigelse', blocks: [
+      { title: revisedOffer ? 'Hosting, Pace og opsigelse' : 'Hosting og opsigelse', blocks: [
         ...(revisedOffer ? [
           paceHostingCopy.da,
-          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Dit tempo har betydning for prioriteringen. Leveringstiden afhænger af arbejdet og den kapacitet, der er til rådighed.`,
+          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.`,
           'Hvis et ønske øger hostingprisen, får du oplyst den nye samlede månedspris. Jeg går først i gang med ændringen og opkræver den nye pris, når du har accepteret den.',
+          'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder.',
+          'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         ] : [
           'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
+          'Hosting betales månedligt og fortsætter, indtil den opsiges. Du kan opsige den på e-mail med en måneds varsel til udgangen af en måned, medmindre dit tilbud angiver en bindingsperiode. Dit tilbud oplyser også, med hvilket varsel jeg kan opsige hostingen.',
+          'Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         ]),
-        'Hosting betales månedligt og fortsætter, indtil den opsiges. Du kan opsige den på e-mail med en måneds varsel til udgangen af en måned, medmindre dit tilbud angiver en bindingsperiode. Dit tilbud oplyser også, med hvilket varsel jeg kan opsige hostingen.',
-        'Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         'Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud.',
       ] },
       { title: 'Fejl og klager', blocks: [

@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 78
+const migrationFixtureVersionCount = 80
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -709,9 +709,10 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
 		}
 	}
 	// Broader earlier grants converge back to the documented set on the next job.
-	if _, err := pool.Exec(t.Context(), `GRANT UPDATE ON portal_requests,portal_appointment_revisions,portal_work_queue_revision,portal_project_progress,portal_project_handoffs TO portal_runtime;
+	if _, err := pool.Exec(t.Context(), `GRANT UPDATE ON portal_requests,portal_appointment_revisions,portal_work_queue_revision,portal_project_progress,portal_project_handoffs,portal_project_feedback TO portal_runtime;
  GRANT EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_validate_work_lease_window() TO portal_runtime;
  GRANT TRUNCATE ON portal_sessions TO portal_runtime`); err != nil {
 		t.Fatal("broader grant fixture failed")
@@ -758,6 +759,10 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND NOT has_table_privilege('portal_runtime','portal_project_handoffs','INSERT,UPDATE,DELETE')
  AND has_function_privilege('portal_runtime','public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)','EXECUTE')
  AND NOT has_function_privilege('portal_runtime','public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)','EXECUTE WITH GRANT OPTION')
+ AND has_table_privilege('portal_runtime','portal_project_feedback','SELECT')
+ AND NOT has_table_privilege('portal_runtime','portal_project_feedback','INSERT,UPDATE,DELETE')
+ AND has_function_privilege('portal_runtime','public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)','EXECUTE')
+ AND NOT has_function_privilege('portal_runtime','public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)','EXECUTE WITH GRANT OPTION')
  AND NOT has_any_column_privilege('portal_runtime','portal_preview_receipts','SELECT,INSERT')
  AND (SELECT count(*) FROM portal_schema_version)=$1`, migrationFixtureVersionCount).Scan(&exact); err != nil || !exact {
 		t.Fatal("repeat migration retained privileges beyond the documented set")

@@ -160,13 +160,18 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	if err := b.svc.clientPreview.SendQueuedMail(ctx); err == nil {
 		t.Fatal("the customer view sent mail")
 	}
-	// The next quote takes the place of the one that was ordered.
+	// Repeated setup must preserve the purchased example and its original quote.
 	if err := pgx.BeginFunc(ctx, demo, func(tx pgx.Tx) error { return seedPreviewFixtures(ctx, tx, previewWorkspace, true, true) }); err != nil {
 		t.Fatal(err)
 	}
 	var quotes int
-	if err := demo.QueryRow(ctx, `SELECT count(*) FROM portal_requests WHERE product='website' AND client_id=$1`, previewWorkspace).Scan(&quotes); err != nil || quotes != 2 {
-		t.Fatalf("an ordered quote left %d to try: %v", quotes, err)
+	if err := demo.QueryRow(ctx, `SELECT count(*) FROM portal_requests WHERE product='website' AND client_id=$1`, previewWorkspace).Scan(&quotes); err != nil || quotes != 1 {
+		t.Fatalf("setup retained %d website examples, want the purchased one: %v", quotes, err)
+	}
+	if _, err := demo.Exec(ctx, `INSERT INTO portal_request_closures(request_id,client_id,client_issuer,client_subject,agreed_notice)
+ SELECT id,client_id,$2,$3,'Cancel the example request.' FROM portal_requests WHERE client_id=$1 AND title='Demo app'`,
+		previewWorkspace, b.f.issuer, previewSubject); err != nil {
+		t.Fatal(err)
 	}
 	checkPreviewPaceRequest(t, b, demo, id)
 	var previewRows int
@@ -206,6 +211,12 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	start.Set("csrf_token", b.csrf("/operator"))
 	if status, _, _ := b.request(http.MethodPost, "/preview", start, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("could not re-enter fictional workspace: %d", status)
+	}
+	var appTotal, appOpen int
+	if err := demo.QueryRow(ctx, `SELECT count(*), count(*) FILTER(WHERE c.request_id IS NULL)
+ FROM portal_requests q LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
+ WHERE q.client_id=$1 AND q.title='Demo app'`, previewWorkspace).Scan(&appTotal, &appOpen); err != nil || appTotal != 1 || appOpen != 0 {
+		t.Fatalf("re-entered preview has %d app examples and %d open: %v", appTotal, appOpen, err)
 	}
 	demo.Close()
 	status, page, _ = b.request(http.MethodGet, path+"?lang=en", nil, "")

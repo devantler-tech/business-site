@@ -35,6 +35,9 @@ func (s *Foundation) triageOperator(ctx context.Context, p Principal) error {
 	if !s.triageReady(ctx) {
 		return ErrDenied
 	}
+	if p.issuer == previewQuoteIssuer {
+		return s.practiceQuoteAuthority(ctx, p, s.pool)
+	}
 	_, role, err := s.membership(ctx, p)
 	if err != nil {
 		if errors.Is(err, ErrDenied) {
@@ -85,7 +88,11 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if id != "" {
 		limit = 1
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q`+requestLatestRevision+` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation)
+	scope := ""
+	if p.issuer == previewQuoteIssuer {
+		scope = previewWorkspace
+	}
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q`+requestLatestRevision+` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) AND ($8='' OR q.client_id=$8) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation, scope)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -137,10 +144,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
 	}
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
-	billingEnabled := acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
-	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
-	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
-	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
+	billingEnabled := !b.practice && acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
+	workEnabled := !b.practice && id != "" && b.foundation.workApprovalGate(r.Context())
+	includedEnabled := !b.practice && id != "" && b.foundation.includedTasksReady(r.Context())
+	hostingEnabled := !b.practice && id != "" && b.foundation.hostingCoverageReady(r.Context())
 	rows, err := b.foundation.readTriage(r.Context(), p, id, cursor)
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
@@ -151,10 +158,11 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		return
 	}
 	page := b.triagePage(r, rows, id, q.Get("cursor"))
+	page.PracticeAvailable = b.foundation.clientPreview != nil
 	if id != "" && rows[0].ProjectOrder != "" {
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
-		if rows[0].Closed == nil {
+		if !b.practice && rows[0].Closed == nil {
 			page.PaceFunding, err = b.paceTriageFunding(r, rows[0])
 			if err != nil {
 				b.triageError(w, r, err)
@@ -187,7 +195,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
 			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], page.Lang, b.foundation.usesPaceOffer())
-			if rows[0].Closed == nil && page.ExpectedVersion < 50 {
+			if !b.practice && rows[0].Closed == nil && page.ExpectedVersion < 50 {
 				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
 				if err != nil {
 					b.triageError(w, r, err)
@@ -253,17 +261,25 @@ func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor 
 		page.Intro = "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		page.Boundary = "Ikke godkendt til arbejde"
 	}
+	if b.practice {
+		page.Title = "Practice requests"
+		page.Intro = "Share an offer here, then review it in Client Preview."
+		if page.Lang == "da" {
+			page.Title = "Forespørgsler fra kundevisningen"
+			page.Intro = "Del et tilbud her, og se det i kundevisningen."
+		}
+	}
 	if len(rows) > triagePageSize {
 		page.Requests = rows[:triagePageSize]
-		page.Next = b.visible(triageURL(encodeTriageCursor(rows[triagePageSize-1]), page.Lang))
+		page.Next = b.visible(triageURL(b.requestInbox(), encodeTriageCursor(rows[triagePageSize-1]), page.Lang))
 	}
 	other := "da"
 	if page.Lang == "da" {
 		other = "en"
 	}
-	page.LanguageURL = b.visible(triageURL(cursor, other))
+	page.LanguageURL = b.visible(triageURL(b.requestInbox(), cursor, other))
 	if id != "" {
-		page.LanguageURL = b.visible("/portal/operator/requests/" + id + "?lang=" + other)
+		page.LanguageURL = b.visible(b.requestInbox() + "/" + id + "?lang=" + other)
 		page.Title = rows[0].Title
 		page.Intro = ""
 	}
@@ -278,12 +294,12 @@ func (b *browser) triageError(w http.ResponseWriter, r *http.Request, err error)
 	b.render(w, r, 503, "unavailable", "", "")
 }
 
-func triageURL(cursor, lang string) string {
+func triageURL(path, cursor, lang string) string {
 	q := url.Values{"lang": {lang}}
 	if cursor != "" {
 		q.Set("cursor", cursor)
 	}
-	return "/portal/operator/requests?" + q.Encode()
+	return path + "?" + q.Encode()
 }
 
 type triagePageData struct {
@@ -293,6 +309,7 @@ type triagePageData struct {
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
 	Requests             []projectRequest
+	PracticeAvailable    bool
 	Detail               bool
 	Next, LanguageURL    string
 	ProposalsEnabled     bool

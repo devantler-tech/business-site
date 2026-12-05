@@ -75,6 +75,40 @@ test('the revised homepage and terms show the same monthly Pace prices as the po
   }
 });
 
+test('the revised offer separates Pace delivery and cancellation from hosting', () => {
+  const revised = createBusinessCopy(true, true);
+  for (const [locale, delivery, cancellation, retainedHosting, lastMonth, legacyNotice] of [
+    [
+      'en',
+      'Individual features have no fixed delivery date.',
+      'Open your project request in the client portal to end Pace or all monthly services.',
+      'Your hosting continues if you end only Pace.',
+      'Monthly billing ends after the billing month in which you cancel.',
+      'You can end it by email with one month’s notice',
+    ],
+    [
+      'da',
+      'Der er ingen fast leveringsdato for den enkelte funktion.',
+      'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen.',
+      'Din hosting fortsætter, hvis du kun opsiger Pace.',
+      'Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger.',
+      'Du kan opsige den på e-mail med en måneds varsel',
+    ],
+  ]) {
+    const active = legalPage('terms', locale, true, true).sections.flatMap(section => section.blocks).join('\n');
+    const inactive = legalPage('terms', locale, true, false).sections.flatMap(section => section.blocks).join('\n');
+    for (const text of [revised[locale].hostingText, catalogue.paceHosting[locale], active]) {
+      assert.ok(text.includes(delivery), `${locale} revised offer omits its delivery terms`);
+    }
+    for (const clause of [cancellation, retainedHosting, lastMonth]) {
+      assert.ok(active.includes(clause), `${locale} revised terms omit ${clause}`);
+      assert.ok(!inactive.includes(clause), `${locale} published terms expose ${clause}`);
+    }
+    assert.ok(!active.includes(legacyNotice), `${locale} revised offer retains the old cancellation notice`);
+    assert.ok(inactive.includes(legacyNotice), `${locale} published offer lost its cancellation notice`);
+  }
+});
+
 test('the add-on drift check notices a changed add-on price', () => {
   const changed = structuredClone(catalogue);
   changed.addons[0].price += 1;
