@@ -681,7 +681,7 @@ button:hover,
   margin-block: 0.45rem;
 }
 
-.offer-catalogue-options dl div {
+.offer-catalogue-options .offer-catalogue-option {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -692,7 +692,7 @@ button:hover,
   margin: 0;
 }
 
-.offer-catalogue-options p:last-child {
+.offer-catalogue-options .offer-catalogue-note {
   color: var(--muted);
 }
 
