@@ -727,18 +727,18 @@ func (b *browser) signedInCustomer(ctx context.Context) bool {
 		b.foundation.isCustomerSignIn(b.sessions.GetString(ctx, "subject"))
 }
 
-func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry int64, previewIncarnation, companyIncarnation string) Principal {
+func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry int64, previewIncarnation, companyOperatorIncarnation string) Principal {
 	if incarnation == "" {
 		// Legacy authenticated payloads must sign in again; pre-authentication
 		// sessions remain anonymous and can complete their ordinary sign-in flow.
 		return Principal{}
 	}
 	p := Principal{issuer: issuer, subject: subject, audience: b.foundation.broker.clientID, expires: time.Unix(expiry, 0), membershipIncarnation: incarnation}
-	if companyIncarnation != "" {
+	if companyOperatorIncarnation != "" {
 		if previewIncarnation != "" || b.foundation.operatorOnly || b.foundation.isCustomerView() {
 			return Principal{}
 		}
-		p.subject, p.membershipIncarnation = companyClientSubject(subject), companyIncarnation
+		p.subject = companyClientSubject(subject)
 	}
 	if previewIncarnation != "" {
 		if !b.foundation.canLeaveClientPreview() {

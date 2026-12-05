@@ -1,13 +1,16 @@
 package identity
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/alexedwards/scs/v2"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -110,6 +113,7 @@ func TestCompanyRoleSwitchRefusesAnOldOperatorSession(t *testing.T) {
 	if status != http.StatusSeeOther {
 		t.Fatalf("company entry returned %d", status)
 	}
+	assertCompanySessionNeedsSignInAfterRollback(t, b)
 	companyJar := b.client.Jar
 	b.client.Jar, _ = cookiejar.New(nil)
 	origin, _ := url.Parse(b.site.URL)
@@ -126,6 +130,28 @@ func TestCompanyRoleSwitchRefusesAnOldOperatorSession(t *testing.T) {
 	status, _, _ = b.request(http.MethodPost, "/portal/company/leave?lang=en", url.Values{"csrf_token": {leaveToken}}, b.site.URL)
 	if status != http.StatusSeeOther {
 		t.Fatalf("the company session could not return after funding was removed: %d", status)
+	}
+}
+
+func assertCompanySessionNeedsSignInAfterRollback(t *testing.T, b *browserFixture) {
+	t.Helper()
+	key := base64.RawURLEncoding.EncodeToString(digest(b.cookie().Value))
+	var data []byte
+	if err := b.pool.QueryRow(t.Context(), "SELECT data FROM portal_sessions WHERE token=$1", key).Scan(&data); err != nil {
+		t.Fatal(err)
+	}
+	_, values, err := (scs.GobCodec{}).Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	incarnation, ok := values["membership_incarnation"].(string)
+	if !ok || incarnation == "" || values["subject"] != sharedOperator || values[companySessionKey] == incarnation {
+		t.Fatal("company SCS session did not retain separate operator and client incarnations")
+	}
+	ordinary := Principal{issuer: b.f.issuer, subject: sharedOperator, audience: b.svc.broker.clientID,
+		membershipIncarnation: incarnation, expires: time.Now().Add(time.Minute)}
+	if _, _, err := b.svc.membership(t.Context(), ordinary); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a release unaware of company sessions could restore operator access: %v", err)
 	}
 }
 

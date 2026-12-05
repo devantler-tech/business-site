@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	companySessionKey   = "company_membership_incarnation"
+	companySessionKey   = "company_operator_incarnation"
 	companyClientPrefix = "company-client:"
 	companyEnterPath    = "/portal/company/enter"
 	companyLeavePath    = "/portal/company/leave"
@@ -36,9 +36,13 @@ func inCompanyWorkspace(ctx context.Context) bool {
 }
 
 func (b *browser) companyOperator(ctx context.Context) Principal {
+	incarnation := b.sessions.GetString(ctx, "membership_incarnation")
+	if b.sessions.Exists(ctx, companySessionKey) {
+		incarnation = b.sessions.GetString(ctx, companySessionKey)
+	}
 	return b.sessionPrincipal(
-		b.sessions.GetString(ctx, "issuer"), b.sessions.GetString(ctx, "subject"),
-		b.sessions.GetString(ctx, "membership_incarnation"), b.sessions.GetInt64(ctx, "expires"), "", "",
+		b.sessions.GetString(ctx, "issuer"), b.sessions.GetString(ctx, "subject"), incarnation,
+		b.sessions.GetInt64(ctx, "expires"), "", "",
 	)
 }
 
@@ -229,8 +233,12 @@ func (b *browser) switchCompanyWorkspace(ctx context.Context, w http.ResponseWri
 		if err != nil {
 			return err
 		}
-		values[companySessionKey] = incarnation
+		// Older releases see a membership that does not match the operator subject.
+		// They require a new sign-in instead of reopening the operator workspace.
+		values["membership_incarnation"] = incarnation
+		values[companySessionKey] = owner.membershipIncarnation
 	} else {
+		values["membership_incarnation"] = owner.membershipIncarnation
 		delete(values, companySessionKey)
 	}
 	data, err := b.sessions.Codec.Encode(deadline, values)
