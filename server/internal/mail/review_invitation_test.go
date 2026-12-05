@@ -8,11 +8,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/devantler-tech/business-site/server/internal/mail/testserver"
 )
 
 func TestSendReviewInvitationUsesDedicatedTrustpilotEnvelope(t *testing.T) {
-	fixture := newFakeServer(t, true, "250 queued")
-	sender, err := New(fixture.addr, "user", "secret", DefaultFrom, fixture.roots)
+	fixture := testserver.Start(t, true, "250 queued")
+	sender, err := New(fixture.Addr, "user", "secret", DefaultFrom, fixture.Roots)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,21 +26,17 @@ func TestSendReviewInvitationUsesDedicatedTrustpilotEnvelope(t *testing.T) {
 			t.Fatal("the review invitation accepted a destination outside the configured Trustpilot inbox")
 		}
 	}
-	fixture.mu.Lock()
-	configFailureSent := fixture.data != ""
-	fixture.mu.Unlock()
-	if configFailureSent {
+	if len(fixture.Messages()) != 0 {
 		t.Fatal("a refused review invitation sent an SMTP message")
 	}
 	if err := sender.SendReviewInvitation(t.Context(), destination, recipient, reference, "da-DK"); err != nil {
 		t.Fatal(err)
 	}
-	fixture.mu.Lock()
-	defer fixture.mu.Unlock()
-	if fixture.to != "RCPT TO:<"+destination+">" {
+	messages := fixture.Messages()
+	if len(messages) != 1 || messages[0].To != "RCPT TO:<"+destination+">" {
 		t.Fatal("Trustpilot is the only allowed SMTP recipient")
 	}
-	message, err := mail.ReadMessage(strings.NewReader(fixture.data))
+	message, err := mail.ReadMessage(strings.NewReader(messages[0].Data))
 	if err != nil {
 		t.Fatal(err)
 	}
