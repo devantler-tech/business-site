@@ -111,6 +111,12 @@
   overflow-wrap: anywhere;
 }
 
+main > section > #project-progress:first-child {
+  margin-block-start: 0;
+  border-block-start: 0;
+  padding-block: 0 1.5rem;
+}
+
 .request-brief {
   white-space: pre-wrap;
   line-height: 1.7;
