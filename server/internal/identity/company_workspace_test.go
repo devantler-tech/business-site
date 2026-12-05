@@ -230,7 +230,12 @@ func TestCompanySessionRequiresCurrentOperatorMembership(t *testing.T) {
 	}
 	fixtureExec(t, migrationDB(t), "UPDATE portal_memberships SET revoked=true WHERE issuer=$1 AND subject=$2 AND role='operator'",
 		b.f.issuer, sharedOperator)
-	if status, _, _ := b.request(http.MethodGet, requests, nil, ""); status != http.StatusForbidden {
+	status, recovery, _ := b.request(http.MethodGet, requests, nil, "")
+	if status != http.StatusForbidden {
 		t.Fatalf("the company session survived revocation of its operator: %d", status)
+	}
+	signOut := workNativeForm(t, recovery, `logout\?lang=en`)
+	if status, _, _ = b.request(http.MethodPost, "/portal/logout?lang=en", signOut, b.site.URL); status != http.StatusOK {
+		t.Fatalf("the revoked operator could not sign out from the recovery page: %d", status)
 	}
 }

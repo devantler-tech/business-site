@@ -151,7 +151,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Forlad'],
   }, {
     filename: 'server/internal/identity/web/portal.html',
-    words: ['almindelige', 'ordrer', 'projektkø'],
+    words: ['almindelige', 'ordrer', 'projektkø', 'tilgængeligt'],
   }]);
 });
 
