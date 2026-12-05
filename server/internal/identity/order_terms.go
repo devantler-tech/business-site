@@ -6,33 +6,36 @@ import (
 	"errors"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 )
 
 var errOrderConfirmation = errors.New("order confirmation is unavailable")
 
-type agreementTerms struct {
-	text      [2]string
-	paceOffer bool
-}
-
 // orderTermsCopy is the approved set shown at checkout and frozen in the email.
 // English orders include Danish as well, since these services are marketed in Danish.
 type orderTermsCopy struct {
-	Primary string
-	Danish  string
+	Primary             string
+	Danish              string
+	ProcessingTitle     string
+	ProcessingAgreement string
 }
 
 func (t orderTermsCopy) body() string {
-	if t.Danish == "" {
-		return t.Primary
+	body := t.Primary
+	if t.Danish != "" {
+		body += "\n\nDanish terms and withdrawal form\n\n" + t.Danish
 	}
-	return t.Primary + "\n\nDanish terms and withdrawal form\n\n" + t.Danish
+	if t.ProcessingAgreement != "" {
+		body += "\n\n" + t.ProcessingTitle + "\n\n" + t.ProcessingAgreement
+	}
+	return body
 }
 
 // LinkOrderTerms installs complete EN/DA terms from the admitted serving snapshot.
 // It neither enables ordering nor sends mail; absent terms keep new orders closed.
-func (s *Foundation) LinkOrderTerms(en, da string, paceOffer bool) error {
-	for _, text := range []string{en, da} {
+func (s *Foundation) LinkOrderTerms(terms webapp.TermsSnapshot) error {
+	for _, text := range terms.Text {
 		if text == "" || len(text) > 65536 || !utf8.ValidString(text) {
 			return errOrderConfirmation
 		}
@@ -42,26 +45,41 @@ func (s *Foundation) LinkOrderTerms(en, da string, paceOffer bool) error {
 			}
 		}
 	}
-	s.orderTerms.Store(&agreementTerms{text: [2]string{en, da}, paceOffer: paceOffer})
+	if terms.ProcessingAgreement != (webapp.ProcessingAgreement{}) && !terms.ProcessingAgreement.Valid() {
+		return errOrderConfirmation
+	}
+	s.orderTerms.Store(&terms)
 	return nil
 }
 
 func (s *Foundation) usesPaceOffer() bool {
 	terms := s.orderTerms.Load()
-	return terms != nil && terms.paceOffer
+	return terms != nil && terms.PaceOffer
 }
 
-func (s *Foundation) termsFor(lang string) (*orderTermsCopy, string) {
+func (s *Foundation) termsFor(lang string, hosted bool) (*orderTermsCopy, string) {
 	if s.isCustomerView() {
-		return s.previewAuthority.termsFor(lang)
+		return s.previewAuthority.termsFor(lang, hosted)
 	}
 	terms := s.orderTerms.Load()
 	if terms == nil {
 		return nil, ""
 	}
-	document := &orderTermsCopy{Primary: terms.text[1]}
+	document := &orderTermsCopy{Primary: terms.Text[1]}
 	if lang != "da" {
-		document.Primary, document.Danish = terms.text[0], terms.text[1]
+		document.Primary, document.Danish = terms.Text[0], terms.Text[1]
+	}
+	if hosted {
+		processing := terms.ProcessingAgreement
+		if processing.Version == "" {
+			return nil, ""
+		}
+		document.ProcessingTitle = "Data processing agreement, version " + processing.Version
+		document.ProcessingAgreement = processing.Text[0]
+		if lang == "da" {
+			document.ProcessingTitle = "Databehandleraftale, version " + processing.Version
+			document.ProcessingAgreement = processing.Text[1]
+		}
 	}
 	sum := sha256.Sum256([]byte(document.body()))
 	return document, hex.EncodeToString(sum[:])

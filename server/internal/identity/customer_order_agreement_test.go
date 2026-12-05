@@ -29,7 +29,7 @@ func TestCustomerOrderAgreementKeepsFrozenTermsAvailableToTheBuyer(t *testing.T)
  WHERE kind='order-confirmation' AND order_id=$1`, orderID(t, b)).Scan(&original); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nNew terms", fixtureTermsDA+"\nNye vilkår", false); err != nil {
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN+"\nNew terms", fixtureTermsDA+"\nNye vilkår", false)); err != nil {
 		t.Fatal(err)
 	}
 	billingFlags(t, b, false)

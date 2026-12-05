@@ -407,7 +407,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page.Review, page.SharedProposal = &review, &review.Proposal
 	if !page.AcceptanceHeld && (invoiceOption || cardOption) {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
-		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
+		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), false)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)

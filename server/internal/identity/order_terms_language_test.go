@@ -23,7 +23,7 @@ func TestEnglishOrderShowsAndCopiesBothTerms(t *testing.T) {
 	}
 
 	newDanish := fixtureTermsDA + "\n\nVersion 2"
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN, newDanish, false); err != nil {
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, newDanish, false)); err != nil {
 		t.Fatal(err)
 	}
 	stale.Set("collection", "invoice")
@@ -44,7 +44,7 @@ func TestEnglishOrderShowsAndCopiesBothTerms(t *testing.T) {
 		t.Fatalf("the confirmation did not retain the exact terms reference: %v", err)
 	}
 
-	if err := b.svc.LinkOrderTerms("A later English copy", "A later Danish copy", false); err != nil {
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms("A later English copy", "A later Danish copy", false)); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
@@ -82,7 +82,7 @@ func TestBilingualOrderConfirmationFitsWithinItsBound(t *testing.T) {
 			b := billingFixture(t)
 			english := fixtureTermsEN + "\n\n" + strings.Repeat("English terms. ", trial.size/15)
 			danish := fixtureTermsDA + "\n\n" + strings.Repeat("Danske vilkår. ", trial.size/15)
-			if err := b.svc.LinkOrderTerms(english, danish, false); err != nil {
+			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(english, danish, false)); err != nil {
 				t.Fatal(err)
 			}
 			path := "/portal/requests/" + proposalRequestID

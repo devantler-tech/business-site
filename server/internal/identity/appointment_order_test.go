@@ -94,7 +94,7 @@ func TestPaidAppointmentOrderRollsBackWhenHoldExpiresDuringFinalEvaluation(t *te
 		Scan(&deadline); err != nil {
 		t.Fatal(err)
 	}
-	_, hash := b.svc.termsFor("en")
+	_, hash := b.svc.termsFor("en", false)
 	result := make(chan error, 1)
 	done := make(chan struct{})
 	go func() {
@@ -174,7 +174,7 @@ func TestPaidAppointmentOrderKeepsItsSelectedSlot(t *testing.T) {
 			hold(start, 0)
 			selectedStart := start.Add(time.Hour)
 			hold(selectedStart, 1)
-			_, hash := b.svc.termsFor(tt.lang)
+			_, hash := b.svc.termsFor(tt.lang, false)
 			place := func(slot appointmentOrderSelection) (projectOrder, error) {
 				return b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: tt.lang, TermsHash: hash}, slot)
 			}

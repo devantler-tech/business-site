@@ -128,7 +128,7 @@ func TestCustomerCannotChooseInternalFunding(t *testing.T) {
 	if status != http.StatusOK || strings.Contains(body, "0 DKK to pay") {
 		t.Fatalf("ordinary customer was offered internal ordering: %d", status)
 	}
-	_, termsHash := b.svc.termsFor("en")
+	_, termsHash := b.svc.termsFor("en", false)
 	var acceptance string
 	if err := b.pool.QueryRow(t.Context(), "SELECT id FROM portal_proposal_acceptances WHERE request_id=$1", proposalRequestID).Scan(&acceptance); err != nil {
 		t.Fatal(err)

@@ -12,8 +12,34 @@ import (
 
 // TermsSnapshot contains the complete bilingual terms and the offer they describe.
 type TermsSnapshot struct {
-	Text      [2]string
-	PaceOffer bool
+	Text                [2]string
+	PaceOffer           bool
+	ProcessingAgreement ProcessingAgreement
+}
+
+// ProcessingAgreement is the bilingual legal text for new hosted orders.
+type ProcessingAgreement struct {
+	Version string
+	Text    [2]string
+}
+
+var processingAgreementVersion = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,39}$`)
+
+func (d ProcessingAgreement) Valid() bool {
+	if !processingAgreementVersion.MatchString(d.Version) {
+		return false
+	}
+	for _, text := range d.Text {
+		if strings.TrimSpace(text) == "" || len(text) > 65536 || !utf8.ValidString(text) {
+			return false
+		}
+		for _, r := range text {
+			if (unicode.IsControl(r) && r != '\n') || unicode.Is(unicode.Cf, r) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // OrderTerms copies the complete EN/DA terms and offer profile from the admitted serving snapshot,
@@ -68,7 +94,32 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 			return TermsSnapshot{}, ErrArtifact
 		}
 	}
+	result.ProcessingAgreement = a.processingAgreement()
 	return result, nil
+}
+
+// Incomplete hosting terms leave standalone checkout available.
+func (a *Artifact) processingAgreement() ProcessingAgreement {
+	var agreement ProcessingAgreement
+	for i, path := range []string{"processing-agreement/index.html", "da/processing-agreement/index.html"} {
+		page, err := agreementPage(a.files[path])
+		if err != nil {
+			return ProcessingAgreement{}
+		}
+		main, version, err := agreementMarker(page, "data-processing-agreement")
+		if err != nil || main == nil || main.Data != "main" || (i != 0 && version != agreement.Version) {
+			return ProcessingAgreement{}
+		}
+		body, ok := documentText(main)
+		if !ok {
+			return ProcessingAgreement{}
+		}
+		agreement.Version, agreement.Text[i] = version, body
+	}
+	if !agreement.Valid() {
+		return ProcessingAgreement{}
+	}
+	return agreement
 }
 
 // Older packages have no profile marker and carry the original hosting terms.

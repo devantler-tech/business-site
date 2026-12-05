@@ -228,7 +228,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if current.Proposal.Updates.StatutoryOnly() != updateAcknowledged {
 		return projectOrder{}, errUpdateTermsAck
 	}
-	terms, termsHash := s.termsFor(mc.Lang)
+	terms, termsHash := s.termsFor(mc.Lang, !internal && current.Proposal.MonthlyMinor > 0)
 	if terms == nil || s.sender() == nil {
 		return projectOrder{}, errOrderConfirmation
 	}

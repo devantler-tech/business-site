@@ -89,7 +89,7 @@ func TestPreviewKeepsItsStoreAndItsOperatorsAuthority(t *testing.T) {
 	if err := b.pool.QueryRow(ctx, `SELECT id FROM portal_proposal_acceptances`).Scan(&acceptance); err != nil {
 		t.Fatal(err)
 	}
-	_, terms := b.svc.termsFor("en")
+	_, terms := b.svc.termsFor("en", false)
 	if _, err := b.svc.placeOrder(ctx, preview, proposalRequestID, acceptance, "invoice", false, false, false, nil, mailContext{Lang: "en", TermsHash: terms}, appointmentOrderSelection{}); !errors.Is(err, ErrDenied) {
 		t.Fatalf("a preview on the portal's own store placed an order: %v", err)
 	}

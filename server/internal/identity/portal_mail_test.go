@@ -22,6 +22,16 @@ import (
 const fixtureTermsEN = "Project terms\n\nWithdrawal form\nTo: Devantler Tech, Example Road 1, 1234 Exampletown, ned@devantler.tech\nI/We withdraw from the following service:"
 const fixtureTermsDA = "Handelsbetingelser\n\nStandardfortrydelsesformular\nTil: Devantler Tech, Example Road 1, 1234 Exampletown, ned@devantler.tech\nJeg/vi ønsker at fortryde følgende tjenesteydelse:"
 
+func checkoutFixtureTerms(english, danish string, pace bool) webapp.TermsSnapshot {
+	return webapp.TermsSnapshot{
+		Text: [2]string{english, danish}, PaceOffer: pace,
+		ProcessingAgreement: webapp.ProcessingAgreement{
+			Version: "fixture-1",
+			Text:    [2]string{"Fictional processing agreement.", "Aftale til test."},
+		},
+	}
+}
+
 // fakeMailer records what the portal sends and can refuse it.
 type fakeMailer struct {
 	mu   sync.Mutex
@@ -56,7 +66,7 @@ func mailFixture(t *testing.T, b *browserFixture) *fakeMailer {
 
 func confirmationFixture(t *testing.T, b *browserFixture) {
 	t.Helper()
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, false); err != nil {
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, false)); err != nil {
 		t.Fatal(err)
 	}
 	mailFixture(t, b)
@@ -237,7 +247,7 @@ func TestOrderConfirmationRetainsOriginalAgreementOnRetry(t *testing.T) {
 			t.Error("confirmation omitted its frozen agreement or acceptance identity")
 		}
 	}
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReplacement terms", fixtureTermsDA, false); err != nil {
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN+"\nReplacement terms", fixtureTermsDA, false)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := migrationDB(t).Exec(t.Context(), `DELETE FROM portal_contacts`); err != nil {
@@ -285,7 +295,7 @@ func TestOrderConfirmationRetainsThePublishedCompanyPhone(t *testing.T) {
 		t.Run(tc.lang, func(t *testing.T) {
 			b := billingFixture(t)
 			m := mailFixture(t, b)
-			if err := b.svc.LinkOrderTerms(terms.Text[0], terms.Text[1], terms.PaceOffer); err != nil {
+			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(terms.Text[0], terms.Text[1], terms.PaceOffer)); err != nil {
 				t.Fatal(err)
 			}
 			form, checkout := orderFormFields(t, b, tc.lang)
@@ -297,7 +307,7 @@ func TestOrderConfirmationRetainsThePublishedCompanyPhone(t *testing.T) {
 			if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
 				t.Fatalf("placing the order returned %d", status)
 			}
-			if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, false); err != nil {
+			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, false)); err != nil {
 				t.Fatal(err)
 			}
 			if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
@@ -343,7 +353,7 @@ func TestNewOrderRequiresTheTermsShownToTheClient(t *testing.T) {
 		}
 	}
 	f.Set("terms_hash", originalHash)
-	if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nReviewed replacement terms", fixtureTermsDA, false); err != nil {
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN+"\nReviewed replacement terms", fixtureTermsDA, false)); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, _ := b.request("POST", path, f, b.site.URL); status != 409 {
