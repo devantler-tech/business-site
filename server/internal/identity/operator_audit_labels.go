@@ -88,6 +88,7 @@ var auditActions = map[string][2]string{
 	supportBasisAudit:           {"Record support request", "Registrer supportanmodning"},
 	supportViewAction:           {"View customer portal for support", "Se kundeportal for support"},
 	"work.eligibility.list":     {"View work eligibility", "Se godkendt arbejde"},
+	agentProjectFeedbackRead:    {"Read delivery feedback", "Læs feedback på leveringen"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
 	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},

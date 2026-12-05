@@ -497,7 +497,13 @@ func (v *customerViews) finish() {
 func (v *customerViews) deliver(id string) {
 	v.t.Helper()
 	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
-		tag, err := owner.Exec(v.t.Context(), `WITH delivered AS (
+		seedVerifiedDelivery(v.t, owner, id)
+	}
+}
+
+func seedVerifiedDelivery(t *testing.T, owner *pgxpool.Pool, id string) {
+	t.Helper()
+	tag, err := owner.Exec(t.Context(), `WITH delivered AS (
  INSERT INTO portal_work_events(seq,request_id,client_id,submission_key,kind,operator_issuer,operator_subject)
  OVERRIDING SYSTEM VALUE
  SELECT e.seq,q.id,q.client_id,e.submission,e.kind,'fixture','operator'
@@ -509,9 +515,8 @@ func (v *customerViews) deliver(id string) {
 INSERT INTO portal_project_handoffs(request_id,client_id,ready_event,finished_event,outcome,verified_at)
 SELECT request_id,client_id,min(seq),max(seq),'complete','2026-01-05T13:15:00Z'::timestamptz
 FROM delivered GROUP BY request_id,client_id`, id)
-		if err != nil || tag.RowsAffected() != 1 {
-			v.t.Fatal("could not seed identical verified deliveries", err)
-		}
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("could not seed a verified delivery", err)
 	}
 }
 

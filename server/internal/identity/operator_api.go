@@ -50,6 +50,7 @@ var operatorRoutes = append([]operatorRoute{
 	{"GET", agentOfferDraftPath, agentOfferDraftRead, (*browser).offerDraftBrief},
 	{"POST", agentOfferDraftPath, agentOfferDraftSave, (*browser).saveAgentOfferDraft},
 	{"GET", agentOfferDraftPath + "/feedback", agentOfferFeedback, (*browser).readAgentOfferFeedback},
+	{"GET", "/projects/{id}/feedback", agentProjectFeedbackRead, (*browser).readAgentProjectFeedback},
 	{"GET", "/audit", "audit.list", operatorRead((*browser).auditLog)},
 	{"GET", "/openapi.json", "openapi.read", func(*browser, context.Context, *http.Request) (any, error) {
 		return json.RawMessage(operatorOpenAPI), nil
@@ -141,7 +142,7 @@ func (b *browser) operatorCall(r *http.Request, action string, run func(context.
 	}
 	bound := &operatorAuthority{principal: p, kind: "other", action: action, client: client, mutating: r.Method != "GET" && r.Method != "HEAD"}
 	status := http.StatusForbidden
-	if err == nil && role == "operator" && action != agentOfferDraftSave && action != agentOfferFeedback {
+	if err == nil && role == "operator" && action != agentOfferDraftSave && action != agentOfferFeedback && action != agentProjectFeedbackRead {
 		bound.kind, status = "operator", http.StatusOK
 		bound.current = func(ctx context.Context, query privateResponseQuery) bool {
 			return b.durableSnapshotAllowed(ctx, snapshot, client, "operator", query)
@@ -153,14 +154,18 @@ func (b *browser) operatorCall(r *http.Request, action string, run func(context.
 // authorizedOperatorCall is shared by human and machine calls. Every wait is
 // followed by the original authority check, including before a callback can write.
 func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAuthority, status int, run func(context.Context, string) ([]byte, error)) (int, []byte) {
+	var enabled func(context.Context) bool
 	switch bound.action {
 	case agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback:
-		if current := bound.current; current != nil {
-			// A paused proposal capability must also stop in-flight reads after
-			// their data query or audit insert, and writes before commit.
-			bound.current = func(ctx context.Context, query privateResponseQuery) bool {
-				return b.foundation.proposalsReady(ctx) && current(ctx, query)
-			}
+		enabled = b.foundation.proposalsReady
+	case agentProjectFeedbackRead:
+		enabled = b.foundation.projectProgressReady
+	}
+	if current := bound.current; current != nil && enabled != nil {
+		// A paused capability also stops in-flight reads after their query or
+		// audit insert, and writes before commit.
+		bound.current = func(ctx context.Context, query privateResponseQuery) bool {
+			return enabled(ctx) && current(ctx, query)
 		}
 	}
 	ctx, cancel := context.WithDeadline(context.WithValue(ctx, operatorAuthorityKey{}, bound), bound.principal.expires)
