@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strings"
 	"testing"
@@ -72,9 +73,10 @@ func TestBrowserVisualFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	origin := "http://localhost:" + fmt.Sprint(listener.Addr().(*net.TCPAddr).Port)
-	// Configure the shared clients before concurrent page and asset requests begin.
-	siteClient, brokerClient := b.site.Client(), b.broker.Client()
-	for _, client := range []*http.Client{siteClient, brokerClient} {
+	// Keep the fixture TLS transport, but forward cookies only from each browser.
+	siteClient, brokerClient := *b.site.Client(), *b.broker.Client()
+	for _, client := range []*http.Client{&siteClient, &brokerClient} {
+		client.Jar = nil
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -99,9 +101,9 @@ func TestBrowserVisualFixture(t *testing.T) {
 			http.Redirect(w, r, "/portal/sign-in", http.StatusSeeOther)
 			return
 		}
-		base, client, path := b.site.URL, siteClient, r.URL.RequestURI()
+		base, client, path := b.site.URL, &siteClient, r.URL.RequestURI()
 		if strings.HasPrefix(r.URL.Path, "/fixture/broker/") {
-			base, client, path = b.broker.URL, brokerClient, strings.TrimPrefix(r.URL.RequestURI(), "/fixture/broker")
+			base, client, path = b.broker.URL, &brokerClient, strings.TrimPrefix(r.URL.RequestURI(), "/fixture/broker")
 		}
 		req, err := http.NewRequestWithContext(r.Context(), r.Method, base+path, r.Body)
 		if err != nil {
@@ -197,12 +199,33 @@ func TestBrowserVisualFixture(t *testing.T) {
 	}) {
 		return
 	}
-	if !t.Run("PreparedOperatorSignIn", func(t *testing.T) {
-		b.finish(b.start())
-		status, body, _ := b.request("GET", "/portal/?lang=en", nil, "")
-		if status != http.StatusOK || !strings.Contains(body, "fictional-operator") {
-			t.Fatal("prepared operator cannot sign in to its own workspace")
+	if !t.Run("SeparateBrowserSessions", func(t *testing.T) {
+		operator, client := newVisualBrowser(t), newVisualBrowser(t)
+		visit := func(browser *http.Client, path, want, other string) {
+			t.Helper()
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, origin+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := browser.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, readErr := io.ReadAll(res.Body)
+			closeErr := res.Body.Close()
+			if readErr != nil || closeErr != nil {
+				t.Fatal("read browser fixture response", readErr, closeErr)
+			}
+			page := string(body)
+			if res.StatusCode != http.StatusOK || !strings.Contains(page, want) ||
+				(other != "" && strings.Contains(page, other)) {
+				t.Errorf("%s did not show the expected fictional workspace: %d", path, res.StatusCode)
+			}
 		}
+		visit(operator, "/fixture/operator", "fictional-operator", "")
+		visit(client, "/fixture/client", "Your client portal", "fictional-operator")
+		visit(client, "/portal/requests", "Fictional client-a project", "Fictional client-b project")
+		visit(operator, "/portal/operator/requests", "Fictional client-b project", "")
 	}) {
 		return
 	}
@@ -216,4 +239,13 @@ func TestBrowserVisualFixture(t *testing.T) {
 	case <-t.Context().Done():
 	case <-time.After(10 * time.Minute):
 	}
+}
+
+func newVisualBrowser(t *testing.T) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Client{Timeout: 5 * time.Second, Jar: jar}
 }
