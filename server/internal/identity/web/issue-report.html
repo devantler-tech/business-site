@@ -1,0 +1,113 @@
+<!doctype html>
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main">
+  <div class="intro">
+    <h1>{{.Title}}</h1>
+    {{if .Receipt}}
+      <p>{{if eq .Lang "da"}}Gem denne reference, hvis du vil skrive til os om indberetningen.{{else}}Keep this reference if you contact us about your report.{{end}}</p>
+      <p><strong>{{.Receipt}}</strong></p>
+    {{else if not .IsProblem}}
+      <p>{{if eq .Lang "da"}}Brug formularen til at indberette indhold på et websted, som Devantler Tech hoster.{{else}}Use this form to report content on a site hosted by Devantler Tech.{{end}}</p>
+    {{end}}
+  </div>
+  <section aria-label="{{.Title}}">
+    {{if .Problem}}
+      <p role="alert">
+        {{if eq .Problem "invalid"}}
+          {{if .IsProblem}}{{if eq .Lang "da"}}Beskriv problemet, og kontrollér den e-mailadresse, du eventuelt har angivet.{{else}}Describe the problem and check your email address if you entered one.{{end}}
+          {{else}}{{if eq .Lang "da"}}Kontrollér oplysningerne. Brug den præcise webadresse, forklar, hvorfor indholdet er ulovligt, og bekræft indberetningen.{{else}}Check the details. Include the exact web address, explain why the content is illegal, and confirm the report.{{end}}{{end}}
+        {{else if eq .Problem "conflict"}}
+          {{if eq .Lang "da"}}Den tidligere indberetning er allerede modtaget. Send igen for at oprette en ny.{{else}}We already received the earlier report. Submit again to create a new report.{{end}}
+        {{else}}
+          {{if eq .Lang "da"}}Indberetningen kunne ikke sendes. Prøv igen, eller skriv til ned@devantler.tech.{{else}}We couldn't receive the report. Try again or email ned@devantler.tech.{{end}}
+        {{end}}
+      </p>
+    {{end}}
+    {{if and .EmailOnly (not .Receipt)}}
+    <p>{{if eq .Lang "da"}}Beskriv, hvad der skete, i en e-mail til{{else}}Tell us what happened by emailing{{end}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.</p>
+    {{else if not .Receipt}}
+    <form class="operator-form issue-report-form" method="post" action="{{root}}{{if .IsProblem}}/report-a-problem{{else}}/hosting/report{{end}}">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <input type="hidden" name="submission_key" value="{{.Form.Key}}">
+      {{if .IsProblem}}
+      <div>
+        <label for="issue-report-category">{{if eq .Lang "da"}}Hvad drejer det sig om?{{else}}What kind of problem is it?{{end}}</label>
+        <select id="issue-report-category" name="category">
+          {{range .ProblemCategories}}
+          {{if eq $.Form.Category .}}<option value="{{.}}" selected>{{.Label $.Lang true}}</option>
+          {{else}}<option value="{{.}}">{{.Label $.Lang true}}</option>{{end}}
+          {{end}}
+        </select>
+      </div>
+      <div>
+        <label for="issue-report-reason">{{if eq .Lang "da"}}Hvad skete der?{{else}}What happened?{{end}}</label>
+        <p id="issue-report-reason-help" class="issue-report-hint">{{if eq .Lang "da"}}Beskriv, hvad du prøvede, og hvad du forventede. Undlad adgangskoder og betalingsoplysninger.{{else}}Tell us what you tried and what you expected to happen. Leave out passwords and payment details.{{end}}</p>
+        <textarea id="issue-report-reason" name="reason" rows="5" maxlength="2000" aria-describedby="issue-report-reason-help" required>{{.Form.Reason}}</textarea>
+      </div>
+      <div>
+        <label for="issue-report-location">{{if eq .Lang "da"}}Side eller skærm (valgfrit){{else}}Page or screen (optional){{end}}</label>
+        <input id="issue-report-location" type="text" name="location" value="{{.Form.Location}}" maxlength="160">
+      </div>
+      <div>
+        <label for="issue-report-email">{{if eq .Lang "da"}}E-mail til svar (valgfrit){{else}}Reply email (optional){{end}}</label>
+        <input id="issue-report-email" type="email" name="reporter_email" autocomplete="email" value="{{.Form.Email}}" maxlength="254">
+      </div>
+      <p class="issue-report-privacy">
+        {{if eq .Lang "da"}}Devantler Tech bruger din indberetning til at undersøge problemet og eventuelt svare dig. Den slettes efter 90 dage. <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>
+        {{else}}Devantler Tech uses your report to investigate and reply. It is deleted after 90 days. <a href="{{public .Lang}}privacy/">Privacy and cookies</a>{{end}}
+      </p>
+      {{else}}
+      <div>
+        <label for="hosting-notice-location">{{if eq .Lang "da"}}Indholdets præcise webadresse{{else}}Exact web address of the content{{end}}</label>
+        <input id="hosting-notice-location" type="url" name="location" value="{{.Form.Location}}" maxlength="2048" required>
+      </div>
+      <div>
+        <label for="hosting-notice-reason">{{if eq .Lang "da"}}Hvorfor mener du, at indholdet er ulovligt?{{else}}Why do you believe the content is illegal?{{end}}</label>
+        <textarea id="hosting-notice-reason" name="reason" rows="5" maxlength="2000" required>{{.Form.Reason}}</textarea>
+      </div>
+      <div>
+        <label for="hosting-notice-category">{{if eq .Lang "da"}}Type af indhold{{else}}Type of content{{end}}</label>
+        <select id="hosting-notice-category" name="category" aria-describedby="hosting-notice-contact-help">
+          {{if eq .Form.Category "child-safety"}}
+          <option value="other">{{template "hosting-notice-other" .}}</option>
+          <option value="child-safety" selected>{{template "hosting-notice-child-safety" .}}</option>
+          {{else}}
+          <option value="other" selected>{{template "hosting-notice-other" .}}</option>
+          <option value="child-safety">{{template "hosting-notice-child-safety" .}}</option>
+          {{end}}
+        </select>
+      </div>
+      <fieldset aria-describedby="hosting-notice-contact-help">
+        <legend>{{if eq .Lang "da"}}Dine kontaktoplysninger{{else}}Your contact details{{end}}</legend>
+        <p id="hosting-notice-contact-help">{{if eq .Lang "da"}}Angiv dit navn og din e-mail. Ved indberetning om seksuelle overgreb mod børn er begge felter valgfrie.{{else}}Enter your name and email address. Both fields are optional when reporting child sexual abuse or exploitation.{{end}}</p>
+        <div>
+          <label for="hosting-notice-name">{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</label>
+          <input id="hosting-notice-name" type="text" name="reporter_name" autocomplete="name" value="{{.Form.Name}}" maxlength="120">
+        </div>
+        <div>
+          <label for="hosting-notice-email">{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</label>
+          <input id="hosting-notice-email" type="email" name="reporter_email" autocomplete="email" value="{{.Form.Email}}" maxlength="254">
+        </div>
+      </fieldset>
+      <label class="hosting-report-confirm"><input type="checkbox" name="confirmed" value="yes" required>
+        <span>{{if eq .Lang "da"}}Jeg mener i god tro, at oplysningerne i min indberetning er korrekte og fuldstændige.{{else}}I believe in good faith that the information in this report is accurate and complete.{{end}}</span>
+      </label>
+      {{end}}
+      <button type="submit">{{if eq .Lang "da"}}Send indberetning{{else}}Send report{{end}}</button>
+    </form>
+    {{end}}
+    {{if .IsProblem}}
+      {{if .HostingNoticesEnabled}}<p><a href="{{root}}/hosting/report?lang={{.Lang}}">{{if eq .Lang "da"}}Indberet ulovligt indhold på et websted, vi hoster{{else}}Report illegal content on a site we host{{end}}</a></p>{{end}}
+    {{else}}
+    <div class="hosting-report-contact">
+      <h2>{{if eq .Lang "da"}}Kontaktpunkt{{else}}Contact point{{end}}</h2>
+      <p>{{if eq .Lang "da"}}Brugere og myndigheder kan skrive på dansk eller engelsk til{{else}}Users and authorities can write in Danish or English to{{end}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.</p>
+    </div>
+    {{end}}
+  </section>
+</main>
+{{template "portal-footer" .}}
+{{define "hosting-notice-other"}}{{if eq .Lang "da"}}Andet ulovligt indhold{{else}}Other illegal content{{end}}{{end}}
+{{define "hosting-notice-child-safety"}}{{if eq .Lang "da"}}Seksuelle overgreb mod børn{{else}}Child sexual abuse or exploitation{{end}}{{end}}

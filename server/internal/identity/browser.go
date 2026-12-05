@@ -51,7 +51,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -171,6 +171,10 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
 				limit = 20000
 			}
+			if r.URL.Path == hostingNoticePath || r.URL.Path == issueReportPath {
+				// The explanation and the exact address may contain encoded Unicode.
+				limit = 54 * 1024
+			}
 			if (strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") || strings.HasPrefix(r.URL.Path, practiceRequestInbox+"/")) &&
 				strings.HasSuffix(r.URL.Path, "/proposals") {
 				// The six quote fields allow 7,600 runes that can use up to
@@ -235,6 +239,12 @@ func (b *browser) withCSRF(handler http.Handler) http.Handler {
 func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
+	case path == hostingNoticePath || path == hostingNoticeInbox:
+		return s.hostingNoticesReady(ctx)
+	case path == issueReportPath:
+		return r.Method == http.MethodGet || r.Method == http.MethodHead || s.issueReportsReady(ctx)
+	case path == issueReportInbox:
+		return s.issueReportsReady(ctx)
 	case path == introductionCancellationPath:
 		return s.appointmentCancellationReady(ctx)
 	case path == "/portal/requests" || strings.HasPrefix(path, "/portal/requests/"):
@@ -337,6 +347,11 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(entryAudience, "GET /portal/operator/sign-in", b.operatorSignIn)
 	routes.handle(entryAudience, "GET /portal/signed-out", b.signedOut)
 	routes.handle(entryAudience, "GET /portal/callback", b.callback)
+	// Public feedback is available across sign-in, customer and practice pages.
+	routes.handle(sharedAudience, "GET "+hostingNoticePath, b.issueReportPageHandler)
+	routes.handle(sharedAudience, "POST "+hostingNoticePath, b.submitIssueReport)
+	routes.handle(sharedAudience, "GET "+issueReportPath, b.issueReportPageHandler)
+	routes.handle(sharedAudience, "POST "+issueReportPath, b.submitIssueReport)
 	routes.handle(companyCustomerAudience, "GET /portal/{$}", b.home)
 	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
 	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
@@ -349,6 +364,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET /portal/operator", b.operator)
 	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
 	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
+	routes.handle(operatorAudience, "GET "+hostingNoticeInbox, b.operatorIssueReports)
+	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
 	routes.handle(operatorAudience, "POST "+operatorReviewEmailOptOutPath, b.recordRequestedReviewEmailOptOut)
@@ -844,6 +861,8 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 }
 
 type pageData struct {
+	HostingNoticesEnabled, IssueReportsEnabled bool
+
 	ReviewPreferencesAvailable                                                                                                       bool
 	ReviewInvitationsOptedOut                                                                                                        bool
 	PracticeRequests                                                                                                                 bool
@@ -970,6 +989,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	d.RequestsEnabled = kind == "home" && b.foundation.requestsReady(r.Context())
 	d.AppointmentsEnabled = kind == "home" && !d.CompanyClient && b.foundation.appointmentHistoryReady(r.Context())
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())
+	d.HostingNoticesEnabled = b.foundation.hostingNoticesReady(r.Context())
+	d.IssueReportsEnabled = b.foundation.issueReportsReady(r.Context())
 	if d.Lang == "da" {
 		d.Title = "Din kundeportal"
 		d.Intro = "Et privat sted for dit samarbejde med Devantler Tech."

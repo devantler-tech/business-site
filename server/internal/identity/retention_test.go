@@ -31,6 +31,28 @@ func TestRetentionPurgesSupportAuditAfterNinetyDays(t *testing.T) {
 	}
 }
 
+func TestRetentionPurgesOnlyExpiredProblemReports(t *testing.T) {
+	_ = fixtureDB(t)
+	migrator := migrationDB(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	if _, err := migrator.Exec(t.Context(), `INSERT INTO portal_issue_reports
+ (id, received_at, kind, locale, category, location, reason, reporter_name, reporter_email, input_hash)
+ VALUES ($1,$4,'problem','en','display','','Expired report','','',decode(repeat('00',32),'hex')),
+        ($2,$5,'problem','en','other','','Current report','','',decode(repeat('00',32),'hex')),
+        ($3,$4,'hosting','en','child-safety','https://fixture.invalid','Hosted content report','','',decode(repeat('00',32),'hex'))`,
+		secret(), secret(), secret(), now.AddDate(0, 0, -90), now.AddDate(0, 0, -89)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PurgeExpiredClients(t.Context(), migrator, now); err != nil {
+		t.Fatal(err)
+	}
+	var problems, notices int
+	if err := migrator.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE kind='problem'),count(*) FILTER (WHERE kind='hosting')
+ FROM portal_issue_reports`).Scan(&problems, &notices); err != nil || problems != 1 || notices != 1 {
+		t.Fatalf("retention left %d everyday reports and %d hosted content reports: %v", problems, notices, err)
+	}
+}
+
 // TestRetentionPurgesFormerClientsAfterThreeYears deletes every portal record
 // of a client whose memberships all ended more than three years ago, and
 // nothing of a client who is still a member, an operator workspace or a

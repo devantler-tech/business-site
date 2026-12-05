@@ -86,7 +86,8 @@
 }
 
 .request-form textarea,
-.project-handoff-form textarea {
+.project-handoff-form textarea,
+.issue-report-form textarea {
   display: block;
   width: 100%;
   border: 1px solid var(--line);
@@ -551,7 +552,8 @@ button:hover,
   margin-top: 0.5rem;
 }
 
-.request-form select {
+.request-form select,
+.issue-report-form select {
   width: 100%;
   min-height: 44px;
 }
@@ -1335,6 +1337,60 @@ main:has(> .client-home) {
 
 .operator-form input:not([type="hidden"]) {
   max-width: none;
+}
+
+.issue-report-form fieldset {
+  display: grid;
+  min-inline-size: 0;
+  gap: 1rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.issue-report-form legend {
+  padding-inline: 0.4rem;
+  font-weight: 650;
+}
+
+.issue-report-form fieldset p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.issue-report-form .hosting-report-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-block-end: 0;
+}
+
+.hosting-report-confirm input[type="checkbox"] {
+  flex-shrink: 0;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--accent);
+}
+
+.hosting-report-contact {
+  margin-block-start: 2rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.operator-report-nav {
+  margin-block-end: 0.8rem;
+}
+
+.operator-report-list .appointment-times {
+  margin-block-start: 0.4rem;
+}
+
+.issue-report-hint,
+.issue-report-privacy {
+  margin-block: 0.3rem 0.6rem;
 }
 
 .operator-review-preferences {

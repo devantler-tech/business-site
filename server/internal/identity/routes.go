@@ -13,7 +13,7 @@ const (
 	customerAudience
 	// companyCustomerAudience is available to an approved company session as well.
 	companyCustomerAudience
-	// entryAudience is signing in, which is over before a workspace opens.
+	// entryAudience is available before a workspace opens.
 	entryAudience
 	// sharedAudience acts on the session itself or serves an asset, in every view alike.
 	sharedAudience
