@@ -15,7 +15,8 @@ separate development package with `kubectl kustomize deploy/bookkeeper/dev`. Job
 
 The CronJob requires a namespace-local Secret named `bookkeeper`. The opt-in
 `credentials/` and `dev/credentials/` overlays synchronize only the four entries
-below. Each environment selects its overlay after its private inputs are confirmed.
+below. Bookkeeper reads each setting from a read-only mounted file. Each
+environment selects its overlay after its private inputs are confirmed.
 
 | Field | Required value |
 | --- | --- |
