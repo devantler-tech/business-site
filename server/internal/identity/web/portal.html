@@ -280,7 +280,7 @@
 {{end}}{{template "client-task-navigation" .}}{{end}}{{define "client-task-navigation"}}{{if .ClientTasks.Area}}<nav class="client-task-navigation" aria-label="{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}}">
   <a class="client-task-link" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Oversigt{{else}}Overview{{end}}</a>
   {{if .ClientTasks.Requests}}<a class="client-task-link" href="{{root}}/requests?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `requests`}}{{.ClientTasks.Current}}{{else}}false{{end}}">{{if eq .Lang `da`}}Forespørgsler{{else}}Requests{{end}}</a>{{end}}
-  {{if .ClientTasks.Appointments}}<a class="client-task-link" href="{{root}}/appointments?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `appointments`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Aftaler{{else}}Appointments{{end}}</a>{{end}}
+  {{if .ClientTasks.Appointments}}<a class="client-task-link" href="{{root}}/appointments?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `appointments`}}{{.ClientTasks.Current}}{{else}}false{{end}}">{{if eq .Lang `da`}}Aftaler{{else}}Appointments{{end}}</a>{{end}}
   <a class="client-task-link" href="{{root}}/contact?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `contact`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Kontaktoplysninger{{else}}Contact details{{end}}</a>
 </nav>{{end}}{{end}}
 

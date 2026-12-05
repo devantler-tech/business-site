@@ -676,8 +676,12 @@ button:hover,
   cursor: pointer;
 }
 
-main:has(.request-composer) {
+main:has(.request-composer),
+.client-task-navigation:has(+ main .request-composer) {
   max-width: 67rem;
+}
+
+main:has(.request-composer) {
   margin-block-start: clamp(2.5rem, 5vw, 4.5rem);
 }
 
@@ -866,7 +870,8 @@ main:has(.request-composer) {
   margin-block-end: 1.25rem;
 }
 
-main:has(.booking-calendar) {
+main:has(.booking-calendar),
+.client-task-navigation:has(+ main .booking-calendar) {
   max-inline-size: 58rem;
 }
 

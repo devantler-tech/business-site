@@ -671,6 +671,8 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	r = r.WithContext(ctx)
+	tasks := b.clientTasks(ctx, "requests")
+	tasks.Current = "location"
 	enabled := b.foundation.paceWorkEnabled(ctx)
 	client, err := b.foundation.requestClient(ctx, b.principal(ctx))
 	if err != nil {
@@ -678,6 +680,7 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	page := b.requestPage(r, "new", draft, nil, problem)
+	page.ClientTasks = tasks
 	if enabled {
 		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client)
 		if err != nil {
