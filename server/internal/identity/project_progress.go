@@ -274,11 +274,18 @@ WHERE COALESCE((SELECT revision FROM previous),0)=$4
 }
 
 func (b *browser) submitProjectProgress(w http.ResponseWriter, r *http.Request) {
+	runProjectProgressAction(b, w, r, parseProjectProgress, b.foundation.publishProjectProgress)
+}
+
+func runProjectProgressAction[Input any](b *browser, w http.ResponseWriter, r *http.Request,
+	parse func(*http.Request) (Input, bool),
+	apply func(context.Context, Principal, string, Input, workResponseCheck) error,
+) {
 	if !b.foundation.projectProgressReady(r.Context()) {
 		http.NotFound(w, r)
 		return
 	}
-	input, valid := parseProjectProgress(r)
+	input, valid := parse(r)
 	if !valid {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
@@ -290,7 +297,7 @@ func (b *browser) submitProjectProgress(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := r.PathValue("id")
-	b.projectProgressResult(w, r, id, b.foundation.publishProjectProgress(ctx, principal, id, input, check))
+	b.projectProgressResult(w, r, id, apply(ctx, principal, id, input, check))
 }
 
 func (b *browser) projectProgressResult(w http.ResponseWriter, r *http.Request, id string, err error) {
