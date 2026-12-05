@@ -35,7 +35,9 @@ func TestOperatorCanSubmitCompanyWorkWithTheSameSignIn(t *testing.T) {
 	if strings.Contains(page, "/portal/company/enter") {
 		t.Fatal("company workspace entry was visible before the internal grant")
 	}
-	grantCompanyWorkspaceFixture(t)
+	if err := GrantCompanyWorkspace(t.Context(), migrationDB(t)); err != nil {
+		t.Fatal(err)
+	}
 	operatorCookie := b.cookie()
 	entryPage := mustPage(t, b, operatorPage)
 	if !strings.Contains(entryPage, "Open company workspace") {
