@@ -18,19 +18,10 @@ type homeRequestSummary struct {
 }
 
 func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
-	requests, err := s.readRequests(ctx, p, "")
+	const overviewLimit = 3
+	recent, err := s.readRequestRows(ctx, p, "", overviewLimit, true)
 	if err != nil {
 		return nil, err
-	}
-	const overviewLimit = 3
-	recent := make([]projectRequest, 0, overviewLimit)
-	for _, request := range requests {
-		if request.Closed == nil {
-			recent = append(recent, request)
-		}
-		if len(recent) == overviewLimit {
-			break
-		}
 	}
 	if len(recent) == 0 {
 		return nil, nil

@@ -194,6 +194,10 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 // readRequests scopes the query and rechecks current client access after reading
 // and evaluating its release gates. No private rows accompany an access denial.
 func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) ([]projectRequest, error) {
+	return s.readRequestRows(ctx, p, id, 50, false)
+}
+
+func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string, limit int, openOnly bool) ([]projectRequest, error) {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
 		return nil, ErrDenied
@@ -201,7 +205,17 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q`+requestLatestRevision+` JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,
+ q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
+ EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
+ `+requestProjectColumns+`
+ FROM portal_requests q`+requestLatestRevision+`
+ JOIN portal_memberships m ON m.client_id=q.client_id
+ LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
+ WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
+ AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
+ AND (NOT $7::boolean OR c.request_id IS NULL)
+ ORDER BY q.submitted_at DESC,q.id LIMIT $6`, client, p.issuer, p.subject, id, p.membershipIncarnation, limit, openOnly)
 	if err != nil {
 		return nil, ErrDenied
 	}

@@ -66,8 +66,22 @@ func TestCustomerHomeLimitsTheSummaryToRecentOpenRequests(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, cancelPath, cancellationForm(t, body), b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("the customer could not cancel the newest request", status)
 	}
+	fixtureExec(t, b.pool, `WITH new_closed AS (
+  INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+  SELECT request_id,'private-client-key',request_id,'app','Newer closed work','Fictional request',
+    clock_timestamp() + interval '1 minute'
+  FROM (
+    SELECT repeat('G',24) || substr('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',1+i/32,1) ||
+      substr('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',1+i%32,1) AS request_id
+    FROM generate_series(0,51) i
+  ) ids
+  RETURNING id,client_id
+ )
+ INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
+ SELECT id,client_id,'fixture-issuer','fixture-operator' FROM new_closed`)
 	status, body, _ = b.request(http.MethodGet, "/portal/?lang=en", nil, "")
-	if status != http.StatusOK || strings.Contains(body, titles[0]) || strings.Contains(body, titles[4]) {
+	if status != http.StatusOK || strings.Contains(body, titles[0]) || strings.Contains(body, titles[4]) ||
+		strings.Contains(body, "Newer closed work") {
 		t.Fatal("the overview exposed an older or cancelled request", status)
 	}
 	first, second, third := strings.Index(body, titles[1]), strings.Index(body, titles[2]), strings.Index(body, titles[3])
