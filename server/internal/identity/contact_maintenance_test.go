@@ -325,11 +325,26 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	intro, previous := "Oldest requests first.", "Review client briefs, oldest first. Reading a request does not approve work."
 	workspace, stage, service := "Unnamed workspace", "Request received", "Website"
 	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
+	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Search"
 	if lang == "da" {
 		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
 		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
+		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Søg"
 	}
+	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
+  <input type="hidden" name="lang" value="` + lang + `">
+  <label for="request-query">` + searchLabel + `</label>
+  <input id="request-query" name="q" type="search" value="" maxlength="120">
+  <div class="operator-actions">
+    <button type="submit" class="operator-secondary">` + searchButton + `</button>
+  </div>
+</form>
+`
+	if strings.Count(markup, form) != 1 || !strings.Contains(markup, `<section aria-label="`+heading+`">`+"\n\n"+form) {
+		return "", errors.New("wrong operator inbox search form or placement")
+	}
+	markup = strings.Replace(markup, form, "", 1)
 	current := [2]string{
 		`<meta name="description" content="` + intro + `">`,
 		"<p>" + intro + "</p>",
