@@ -123,6 +123,9 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/web/work-review.html',
     words: ['finansieret'],
   }, {
+    filename: 'server/internal/identity/review-invitation-queue.sql',
+    words: ['hashtextextended'],
+  }, {
     filename: 'server/internal/identity/web/triage.html',
     words: ['dækning', 'engangsydelsen', 'forslag', 'hvilke', 'katalogets', 'konsultation', 'Konsultationsvilkår', 'lovpligtige', 'løses', 'omfatter', 'opdateringer', 'Rediger', 'softwareopdateringer', 'tager', 'Tilpas', 'udfyldt', 'udgangspunkt', 'yderligere'],
   }, {

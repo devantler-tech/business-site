@@ -135,7 +135,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')
- AND (SELECT count(*)=25
+ AND (SELECT count(*)=26
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -158,6 +158,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_pace_funded_time(text,text)'::regprocedure,
                  'public.portal_project_handoff_candidate(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)'::regprocedure,
+                 'public.portal_confirm_handoff_and_queue_review(text,text,text,text,uuid,bigint,bigint,text,text)'::regprocedure,
                  'public.portal_project_queue_status(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
                  'public.portal_lock_company_workspace()'::regprocedure,
@@ -185,6 +186,9 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
   WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
    has_any_column_privilege(r.oid,'portal_review_invitation_opt_outs','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_review_invitation_opt_outs','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_any_column_privilege(r.oid,'portal_review_invitation_queue','SELECT,INSERT,UPDATE,REFERENCES')
+   OR has_table_privilege(r.oid,'portal_review_invitation_queue','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_function_privilege(r.oid,'public.portal_queue_verified_review_invitation()','EXECUTE')
    OR has_function_privilege(r.oid,'public.portal_remove_review_invitation_preference()','EXECUTE')))
  AND NOT EXISTS (SELECT 1 FROM pg_roles r
    WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
