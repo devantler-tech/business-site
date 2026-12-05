@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"errors"
 	"io"
 	"math/big"
 	"mime"
@@ -23,16 +24,17 @@ import (
 // fakeServer is a minimal SMTP submission server: STARTTLS first, then AUTH
 // PLAIN, one message per session.
 type fakeServer struct {
-	addr     string
-	roots    *x509.CertPool
-	tls      bool // offer STARTTLS
-	mu       sync.Mutex
-	auth     string
-	from, to string
-	data     string
+	addr      string
+	roots     *x509.CertPool
+	tls       bool // offer STARTTLS
+	dataReply string
+	mu        sync.Mutex
+	auth      string
+	from, to  string
+	data      string
 }
 
-func newFakeServer(t *testing.T, offerTLS bool) *fakeServer {
+func newFakeServer(t *testing.T, offerTLS bool, dataReply string) *fakeServer {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -53,7 +55,7 @@ func newFakeServer(t *testing.T, offerTLS bool) *fakeServer {
 	}
 	t.Cleanup(func() { _ = listener.Close() })
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
-	f := &fakeServer{addr: "localhost:" + port, roots: roots, tls: offerTLS}
+	f := &fakeServer{addr: "localhost:" + port, roots: roots, tls: offerTLS, dataReply: dataReply}
 	config := &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
 	go func() {
 		for {
@@ -116,7 +118,10 @@ func (f *fakeServer) serve(conn net.Conn, config *tls.Config) {
 			var b strings.Builder
 			for {
 				l, err := r.ReadString('\n')
-				if err != nil || l == ".\r\n" {
+				if err != nil {
+					return
+				}
+				if l == ".\r\n" {
 					break
 				}
 				b.WriteString(l)
@@ -124,7 +129,10 @@ func (f *fakeServer) serve(conn net.Conn, config *tls.Config) {
 			f.mu.Lock()
 			f.data = b.String()
 			f.mu.Unlock()
-			reply("250 queued")
+			if f.dataReply == "" {
+				return
+			}
+			reply(f.dataReply)
 		case verb == "QUIT":
 			reply("221 bye")
 			return
@@ -135,7 +143,7 @@ func (f *fakeServer) serve(conn net.Conn, config *tls.Config) {
 }
 
 func TestSendRequiresTLSAndAuthentication(t *testing.T) {
-	f := newFakeServer(t, true)
+	f := newFakeServer(t, true, "250 queued")
 	s, err := New(f.addr, "user", "secret", DefaultFrom, f.roots)
 	if err != nil {
 		t.Fatal(err)
@@ -170,17 +178,49 @@ func TestSendRequiresTLSAndAuthentication(t *testing.T) {
 	}
 }
 
+func TestSendDistinguishesUnconfirmedDeliveryFromRefusal(t *testing.T) {
+	for _, tt := range []struct {
+		name, reply, wantError string
+		unconfirmed            bool
+	}{
+		{"connection closed", "", "mail: delivery unconfirmed", true},
+		{"temporary refusal", "451 provider diagnostic", "mail: message refused", false},
+		{"permanent refusal", "554 provider diagnostic", "mail: message refused", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeServer(t, true, tt.reply)
+			sender, err := New(f.addr, "user", "secret", DefaultFrom, f.roots)
+			if err != nil {
+				t.Fatal(err)
+			}
+			message := Message{ID: "test-delivery", To: "client@example.invalid", Subject: "Test", Body: "Delivered content"}
+			err = sender.Send(t.Context(), message)
+			if err == nil || err.Error() != tt.wantError {
+				t.Fatalf("Send returned %v, want %q", err, tt.wantError)
+			}
+			if errors.Is(err, ErrDeliveryUnconfirmed) != tt.unconfirmed {
+				t.Fatalf("Send returned %v, want unconfirmed delivery to be %t", err, tt.unconfirmed)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if !strings.HasSuffix(f.data, "\r\n\r\nDelivered content\r\n") {
+				t.Fatal("SMTP server did not receive the complete message")
+			}
+		})
+	}
+}
+
 func decodeQP(dst *strings.Builder, s string) (int64, error) {
 	return io.Copy(dst, quotedprintable.NewReader(strings.NewReader(s)))
 }
 
 func TestSendRefusesWithoutTLSOrWithAWrongCredential(t *testing.T) {
-	plain := newFakeServer(t, false)
+	plain := newFakeServer(t, false, "250 queued")
 	s, _ := New(plain.addr, "user", "secret", DefaultFrom, plain.roots)
 	if err := s.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "s", Body: "b"}); err == nil || plain.auth != "" {
 		t.Fatal("a server without STARTTLS received the credential")
 	}
-	secure := newFakeServer(t, true)
+	secure := newFakeServer(t, true, "250 queued")
 	wrong, _ := New(secure.addr, "user", "wrong", DefaultFrom, secure.roots)
 	if err := wrong.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "s", Body: "b"}); err == nil || strings.Contains(err.Error(), "wrong") {
 		t.Fatalf("a refused credential was not reported cleanly: %v", err)
