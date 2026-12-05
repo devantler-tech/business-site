@@ -643,3 +643,11 @@ Apply v81 in the live and practice stores before serving this release.
 The runtime can hold the company workspace’s internal funding grant during a
 request. The operation reads the grant and holds it for the transaction.
 Apply v82 in the live and practice stores before serving this release.
+
+## v84 records account-wide review email opt-outs
+
+The preference stores the sign-in issuer and subject. Removing a workspace
+leaves this preference in place. The customer account deletion transaction
+removes it, including when a deletion is replayed after recovery. The web
+role can read and add preferences. Apply v84 in the live and practice stores
+before serving this release. `PORTAL_REVIEW_PREFERENCES_FLAG` defaults off.

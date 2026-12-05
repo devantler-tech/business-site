@@ -367,6 +367,7 @@ func (v *customerViews) begin() {
 		form.Set("company", "")
 	})
 	v.open("/contact?lang=da")
+	v.optOutOfReviewEmails()
 	v.open("/requests/new?lang=en")
 	v.submit("/requests", "", func(form url.Values) {
 		form.Set("product", "website")
@@ -397,6 +398,27 @@ func (v *customerViews) begin() {
 	for _, page := range v.page {
 		if !strings.Contains(page, revisedTitle) || !strings.Contains(page, "Forespørgsel ændret") {
 			v.t.Fatal("the customer request did not reflect the saved revision")
+		}
+	}
+}
+
+func (v *customerViews) optOutOfReviewEmails() {
+	v.t.Helper()
+	const path = "/email-preferences"
+	if !strings.Contains(v.page[0], path+"?lang=da") {
+		v.t.Fatal("contact details did not link to email preferences")
+	}
+	v.open(path + "?lang=da")
+	v.submit(path, "", nil)
+	if !strings.Contains(v.page[0], `role="status"`) || strings.Contains(v.page[0], `action="`+path+`"`) {
+		v.t.Fatal("the customer did not see a confirmed preference")
+	}
+	for subject, store := range map[string]*pgxpool.Pool{customerSubject: v.b.pool, previewSubject: v.demo} {
+		var count, matching int
+		err := store.QueryRow(v.t.Context(), `SELECT count(*), count(*) FILTER(WHERE issuer=$1 AND subject=$2)
+FROM portal_review_invitation_opt_outs`, v.b.f.issuer, subject).Scan(&count, &matching)
+		if err != nil || count != 1 || matching != 1 {
+			v.t.Fatalf("the preference was not confined to the active account and its own store: %d/%d, %v", matching, count, err)
 		}
 	}
 }

@@ -241,6 +241,8 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.requestsReady(ctx)
 	case path == "/portal/contact/verify":
 		return s.contactVerificationReady(ctx)
+	case path == reviewInvitationPreferencesPath:
+		return s.reviewInvitationPreferencesReady(ctx)
 	case path == "/portal/operator/requests" || strings.HasPrefix(path, "/portal/operator/requests/"):
 		if !s.triageReady(ctx) {
 			return false
@@ -338,6 +340,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/{$}", b.home)
 	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
 	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
+	routes.handle(customerAudience, "GET "+reviewInvitationPreferencesPath, b.reviewInvitationPreferences)
+	routes.handle(customerAudience, "POST "+reviewInvitationPreferencesPath, b.optOutOfReviewInvitations)
 	routes.handle(customerAudience, "GET /portal/appointments", b.appointmentHistory)
 	routes.handle(customerAudience, "GET /portal/appointments/new", b.appointmentBookingPage)
 	routes.handle(customerAudience, "POST /portal/appointments/new", b.bookIntroduction)
@@ -835,6 +839,8 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 }
 
 type pageData struct {
+	ReviewPreferencesAvailable                                                                                                       bool
+	ReviewInvitationsOptedOut                                                                                                        bool
 	PracticeRequests                                                                                                                 bool
 	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
