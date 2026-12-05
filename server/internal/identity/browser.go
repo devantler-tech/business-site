@@ -913,7 +913,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if kind != "sign-out-handoff" && inCompanyWorkspace(r.Context()) {
 		d.CompanyClient = true
-		d.CompanyOrderingEnabled = b.foundation.internalOrderingReady(r.Context())
+		funded, _ := r.Context().Value(companyFundingContextKey{}).(bool)
+		d.CompanyOrderingEnabled = funded && b.foundation.internalOrderingReady(r.Context()) && b.foundation.orderIntakeReady(r.Context())
 		if d.CSRF == "" {
 			d.CSRF = nosurf.Token(r)
 		}

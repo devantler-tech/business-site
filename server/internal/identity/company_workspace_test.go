@@ -125,8 +125,9 @@ func TestCompanyRoleSwitchRefusesAnOldOperatorSession(t *testing.T) {
 	b.client.Jar = companyJar
 	leaveToken := b.csrf("/portal/?lang=en")
 	fixtureExec(t, migrationDB(t), "DELETE FROM portal_internal_funding_workspaces WHERE workspace_id=$1", operatorWorkspace)
-	if status, _, _ := b.request(http.MethodGet, "/portal/requests", nil, ""); status != http.StatusForbidden {
-		t.Fatalf("removed company funding kept the client session active: %d", status)
+	if status, body, _ := b.request(http.MethodGet, "/portal/requests?lang=en", nil, ""); status != http.StatusOK ||
+		!strings.Contains(body, "You can still submit requests while ordering is paused.") {
+		t.Fatalf("removing funding affected company access or left ordering enabled: %d", status)
 	}
 	status, _, _ = b.request(http.MethodPost, "/portal/company/leave?lang=en", url.Values{"csrf_token": {leaveToken}}, b.site.URL)
 	if status != http.StatusSeeOther {
@@ -153,6 +154,28 @@ func TestCompanyWorkspaceStaysOpenWhileOrderingIsOff(t *testing.T) {
 	}
 	if status, _, _ := b.request(http.MethodGet, "/portal/requests/new?lang=en", nil, ""); status != http.StatusOK {
 		t.Fatalf("the company could not open a project request while ordering was off: %d", status)
+	}
+}
+
+func TestCompanyWorkspaceStaysOpenWithoutFundingGrant(t *testing.T) {
+	b := newCompanyOperatorFixture(t)
+	fixtureExec(t, migrationDB(t), "INSERT INTO portal_workspaces(id) VALUES ('devantler-tech')")
+	flags := append(acceptanceFlagNames(), "portal-internal-ordering", "portal-invoice-billing")
+	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, true})
+
+	const overview = "/portal/operator?lang=en"
+	if !strings.Contains(mustPage(t, b, overview), "Open company workspace") {
+		t.Fatal("billing configuration hid the company workspace")
+	}
+	if status, _, _ := b.request(http.MethodPost, "/portal/company/enter?lang=en", url.Values{"csrf_token": {b.csrf(overview)}}, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the operator could not enter an unfunded company workspace: %d", status)
+	}
+	page := mustPage(t, b, "/portal/?lang=en")
+	if !strings.Contains(page, "You can still submit requests while ordering is paused.") {
+		t.Fatal("the company view offered ordering without funding")
+	}
+	if status, _, _ := b.request(http.MethodGet, "/portal/requests/new?lang=en", nil, ""); status != http.StatusOK {
+		t.Fatalf("project intake depended on the company funding grant: %d", status)
 	}
 }
 
@@ -219,11 +242,22 @@ func completeCompanyOrder(t *testing.T, b *browserFixture, receipt string) {
 		t.Fatal("company checkout did not show the list price and zero payable amount")
 	}
 	order := workNativeForm(t, checkout, "orders")
+	fixtureExec(t, migrationDB(t), "DELETE FROM portal_internal_funding_workspaces WHERE workspace_id=$1", operatorWorkspace)
+	paused := mustPage(t, b, receipt+"?lang=en")
+	if strings.Contains(paused, "Place internal order") || !strings.Contains(paused, "You can still submit requests while ordering is paused.") {
+		t.Fatal("company checkout stayed available after funding was removed")
+	}
 	order.Set("collection", "invoice")
 	if status, _, _ := b.request(http.MethodPost, receipt+"/orders", order, b.site.URL); status != http.StatusForbidden {
-		t.Fatalf("company session accepted a paid order: %d", status)
+		t.Fatalf("company checkout used invoice billing when its own funding was removed: %d", status)
 	}
 	order.Set("collection", "internal")
+	if status, _, _ := b.request(http.MethodPost, receipt+"/orders", order, b.site.URL); status != http.StatusForbidden {
+		t.Fatalf("a stale checkout placed a company order without funding: %d", status)
+	}
+	if err := GrantCompanyWorkspace(t.Context(), migrationDB(t)); err != nil {
+		t.Fatal(err)
+	}
 	action(receipt+"/orders", order)
 	var internalOrders, billingEffects int
 	if err := b.pool.QueryRow(t.Context(), `SELECT

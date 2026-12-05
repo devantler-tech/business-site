@@ -30,7 +30,7 @@ func (b *browser) writeOperatorActionPage(w http.ResponseWriter, r *http.Request
 func (b *browser) operatorData(r *http.Request, kind, client string) pageData {
 	d := b.data(r, kind, client, nosurf.Token(r))
 	if kind == "operator" && b.foundation.companyWorkspaceReady(r.Context()) && b.foundation.companyOperatorAllowed(b.principal(r.Context())) {
-		d.CompanyAvailable, _ = internalFundingAllowed(r.Context(), b.foundation.pool, operatorWorkspace)
+		_ = b.foundation.pool.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM portal_workspaces WHERE id=$1)", operatorWorkspace).Scan(&d.CompanyAvailable)
 	}
 	d.CalendarConflictsEnabled = b.foundation.calendarConflictReviewReady(r.Context())
 	d.Intro = ""
