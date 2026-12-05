@@ -215,6 +215,14 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 			target.Set("view", "remove")
 			target.Set("workspace", data.Remove.ID)
 		case "":
+			if b.foundation.reviewInvitationPreferencesReady(ctx) {
+				data.ReviewPreferencesAvailable = true
+				account := Principal{issuer: b.foundation.broker.issuer, subject: subject}
+				data.ReviewInvitationsOptedOut, err = reviewInvitationOptedOut(ctx, b.foundation.pool, account)
+				if err != nil {
+					return err
+				}
+			}
 			if canDelete {
 				target.Set("view", "delete-account")
 				data.DeleteURL = base + target.Encode()
