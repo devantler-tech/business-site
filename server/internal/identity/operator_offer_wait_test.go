@@ -1,11 +1,57 @@
 package identity
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
+
+// Check the added draft status in its exact position before using the frozen
+// body reference for the rest of the request page.
+func checkTriageOfferFollowUp(markup, lang string, expected bool) (string, error) {
+	const id = `id="offer-follow-up"`
+	if !expected {
+		if strings.Contains(markup, id) {
+			return "", errors.New("unexpected offer follow-up in the triage inventory")
+		}
+		return markup, nil
+	}
+	label, action, since := "Offer follow-up", "Share the current draft", "Since"
+	if lang == "da" {
+		label, action, since = "Status for tilbuddet", "Del det aktuelle udkast", "Siden"
+	}
+	const received = "    <dd><time datetime=\"2026-10-01T12:00:00.000123Z\">2026-10-01 12:00</time></dd>\n  </div>"
+	const brief = "\n  <div class=\"request-detail-brief\">"
+	const shareTime = `<time datetime="2026-10-01T12:00:00Z">2026-10-01 12:00</time> UTC`
+	followUp := "\n  <div " + id + ">\n    <dt>" + label + "</dt>\n    <dd>" + action +
+		"<br> " + since + " " + shareTime + "</dd>\n  </div>"
+	insert := received + followUp + brief
+	if strings.Count(markup, id) != 1 || strings.Count(markup, insert) != 1 {
+		return "", errors.New("offer follow-up differs from its independent reference")
+	}
+	return strings.Replace(markup, insert, received+brief, 1), nil
+}
+
+func TestContactMaintenanceRejectsAlteredOfferFollowUp(t *testing.T) {
+	pages, err := renderedMaintenancePages("triage.html")
+	states := maintenanceCases["triage.html"]
+	if err != nil || len(pages) != 2*len(states) {
+		t.Fatal("actual triage inventory unavailable", err)
+	}
+	for i, page := range pages {
+		if states[i%len(states)] != "sharing" {
+			continue
+		}
+		for _, replacement := range []string{`id="wrong-status"`, `id="offer-follow-up" hidden`, `id="offer-follow-up" id="offer-follow-up"`} {
+			bad := strings.Replace(page.markup, `id="offer-follow-up"`, replacement, 1)
+			if bad == page.markup || checkMaintenanceInventoryPage("triage.html", i, bad, *maintenanceTask) == nil {
+				t.Fatal("the complete page accepted altered offer follow-up")
+			}
+		}
+	}
+}
 
 func TestOperatorSeesAnUnansweredOfferAndItsShareTime(t *testing.T) {
 	b := acceptanceFixture(t)

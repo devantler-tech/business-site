@@ -272,6 +272,10 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		if err := checkTriageOfferEditor(markup, maintenanceDraftKey(name, index)); err != nil {
 			return err
 		}
+		markup, err = checkTriageOfferFollowUp(markup, lang, maintenanceCases[name][index%len(maintenanceCases[name])] == "sharing")
+		if err != nil {
+			return err
+		}
 	}
 	if name == "requests.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
