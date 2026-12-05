@@ -84,21 +84,32 @@ func readCustomerRemovalWriter(directory customerDirectoryConfig, c customerRemo
 	return remover, nil
 }
 
+type customerRemovalJournalProjection struct {
+	Account     string `json:"account"`
+	Bucket      string `json:"bucket"`
+	Namespace   string `json:"namespace"`
+	Access      string `json:"accessKeyId"`
+	Secret      string `json:"secretAccessKey"`
+	IndexKey    string `json:"indexKey"`
+	EnvelopeKey string `json:"envelopeKey"`
+}
+
 func readCustomerRemovalJournal(filename, expectedScope string) (*journal.Journal, error) {
-	var inputs struct {
-		Account     string `json:"account"`
-		Bucket      string `json:"bucket"`
-		Namespace   string `json:"namespace"`
-		Access      string `json:"accessKeyId"`
-		Secret      string `json:"secretAccessKey"`
-		IndexKey    string `json:"indexKey"`
-		EnvelopeKey string `json:"envelopeKey"`
-	}
-	if !readPrivateJSONProjection(filename, &inputs) || !validRemovalCredential(inputs.Access) || !validRemovalCredential(inputs.Secret) {
+	var inputs customerRemovalJournalProjection
+	if !readPrivateJSONProjection(filename, &inputs) {
 		return nil, ErrConfig
 	}
+	return inputs.open(expectedScope)
+}
+
+func (inputs customerRemovalJournalProjection) scope() string {
 	scope := sha256.Sum256([]byte(inputs.Account + "/" + inputs.Bucket + "/" + inputs.Namespace))
-	if expectedScope != "" && hex.EncodeToString(scope[:]) != expectedScope {
+	return hex.EncodeToString(scope[:])
+}
+
+func (inputs customerRemovalJournalProjection) open(expectedScope string) (*journal.Journal, error) {
+	if !validRemovalCredential(inputs.Access) || !validRemovalCredential(inputs.Secret) ||
+		(expectedScope != "" && inputs.scope() != expectedScope) {
 		return nil, ErrConfig
 	}
 	var index, envelope [32]byte
