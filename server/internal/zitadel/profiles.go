@@ -113,5 +113,5 @@ func (c *Client) SearchAccounts(ctx context.Context, nameOrEmail string, offset 
 }
 
 func accountFor(account user) customeridentity.Account {
-	return customeridentity.Account{ID: account.ID, Profile: profileFor(account)}
+	return customeridentity.Account{ID: account.ID, PreferredLanguage: account.Human.Profile.PreferredLanguage, Profile: profileFor(account)}
 }

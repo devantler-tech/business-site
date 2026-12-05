@@ -12,6 +12,7 @@ const AccountPageSize = 25
 
 // Account pairs a provider identity with the directory label shown to operators.
 type Account struct {
-	ID string
+	ID                string
+	PreferredLanguage string
 	Profile
 }

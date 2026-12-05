@@ -52,7 +52,8 @@ type user struct {
 	} `json:"details"`
 	Human *struct {
 		Profile struct {
-			DisplayName string `json:"displayName"`
+			DisplayName       string `json:"displayName"`
+			PreferredLanguage string `json:"preferredLanguage"`
 		} `json:"profile"`
 		Email struct {
 			Address  string `json:"email"`
