@@ -286,6 +286,9 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
+	if !c.preview {
+		foundation.RetirePracticeEntry()
+	}
 	if err := configureIntroductionCalendar(startup, foundation, c.calendarFile); err != nil {
 		pool.Close()
 		return nil, closed, err

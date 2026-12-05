@@ -134,6 +134,28 @@ func TestCompanyRoleSwitchRefusesAnOldOperatorSession(t *testing.T) {
 	}
 }
 
+func TestCompanyWorkspaceStaysOpenWhileOrderingIsOff(t *testing.T) {
+	b := newCompanyOperatorFixture(t)
+	grantCompanyWorkspaceFixture(t)
+	flags := append(acceptanceFlagNames(), "portal-internal-ordering")
+	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, false})
+
+	const overview = "/portal/operator?lang=en"
+	if !strings.Contains(mustPage(t, b, overview), "Open company workspace") {
+		t.Fatal("pausing company ordering hid the company workspace")
+	}
+	if status, _, _ := b.request(http.MethodPost, "/portal/company/enter?lang=en", url.Values{"csrf_token": {b.csrf(overview)}}, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the operator could not enter while ordering was off: %d", status)
+	}
+	page := mustPage(t, b, "/portal/?lang=en")
+	if !strings.Contains(page, "devantler-tech") || !strings.Contains(page, "You can still submit requests while ordering is paused.") {
+		t.Fatal("the company view did not reflect the paused checkout")
+	}
+	if status, _, _ := b.request(http.MethodGet, "/portal/requests/new?lang=en", nil, ""); status != http.StatusOK {
+		t.Fatalf("the company could not open a project request while ordering was off: %d", status)
+	}
+}
+
 func assertCompanySessionNeedsSignInAfterRollback(t *testing.T, b *browserFixture) {
 	t.Helper()
 	key := base64.RawURLEncoding.EncodeToString(digest(b.cookie().Value))

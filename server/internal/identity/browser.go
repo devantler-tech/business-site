@@ -863,12 +863,12 @@ type pageData struct {
 	AppointmentBookingEnabled                                                                                                        bool
 	CalendarConflictsEnabled                                                                                                         bool
 	TriageEnabled                                                                                                                    bool
-	ClientPreview, PreviewAvailable                                                                                                  bool
+	ClientPreview                                                                                                                    bool
 	WorkspacePicker                                                                                                                  bool
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
 	NextOffer                                                                                                                        *homeOfferAction
-	CompanyAvailable, CompanyClient                                                                                                  bool
+	CompanyAvailable, CompanyClient, CompanyOrderingEnabled                                                                          bool
 }
 
 type clientTaskNavigation struct {
@@ -913,6 +913,7 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if kind != "sign-out-handoff" && inCompanyWorkspace(r.Context()) {
 		d.CompanyClient = true
+		d.CompanyOrderingEnabled = b.foundation.internalOrderingReady(r.Context())
 		if d.CSRF == "" {
 			d.CSRF = nosurf.Token(r)
 		}

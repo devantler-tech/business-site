@@ -37,13 +37,18 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 	if err := b.flags.SetProviderAndWait(t.Context(), memprovider.NewInMemoryProvider(supportFlags)); err != nil {
 		t.Fatal(err)
 	}
+	if status, body, _ := b.request("GET", "/portal/operator/customers?lang=en&workspace=fixture-client", nil, ""); status != http.StatusOK ||
+		!strings.Contains(body, "View as customer") || !strings.Contains(body, "view=support") {
+		t.Fatalf("the real customer workspace did not offer documented support access: %d", status)
+	}
 	form.Del("confirmed")
 	if status, body := openSupport(); status < 400 || strings.Contains(body, "2026-10-18 12:00") {
 		t.Fatal("support was granted without recording the client's request")
 	}
 	form.Set("confirmed", "yes")
 	status, body := openSupport()
-	if status != http.StatusOK || !strings.Contains(body, "Read-only support view") || !strings.Contains(body, "2026-10-18 12:00") {
+	if status != http.StatusOK || !strings.Contains(body, "Read-only support view") || !strings.Contains(body, "2026-10-18 12:00") ||
+		!strings.Contains(body, `href="/portal/operator/customers?lang=en&amp;workspace=fixture-client"`) {
 		t.Fatalf("support did not show the selected workspace state: %d %s", status, body)
 	}
 	if !strings.Contains(body, "<strong>Other requests</strong>") {

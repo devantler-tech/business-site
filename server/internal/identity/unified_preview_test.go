@@ -21,19 +21,18 @@ func TestOperatorCanStartAnInvitationWithoutClientPreview(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	b.invite("pending-customer", "fixture-customer", "client")
 	b.atRoot()
-	checkOperatorWorkspaceActions(t, b, false)
+	checkOperatorWorkspaceActions(t, b)
 }
 
-func checkOperatorWorkspaceActions(t *testing.T, b *browserFixture, previewAvailable bool) {
+func checkOperatorWorkspaceActions(t *testing.T, b *browserFixture) {
 	t.Helper()
 	for _, lang := range []string{"en", "da"} {
 		invitePath := "/operator/invitations/new?lang=" + lang
 		previewForm := `method="post" action="/preview?lang=` + lang + `"`
 		for _, path := range []string{"/operator", "/operator/customers"} {
 			status, page, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
-			expectPreview := previewAvailable && path == "/operator"
 			if status != http.StatusOK || !strings.Contains(page, `href="/operator/customers?lang=`+lang+`"`) ||
-				strings.Contains(page, invitePath) || strings.Contains(page, previewForm) != expectPreview {
+				strings.Contains(page, invitePath) || strings.Contains(page, previewForm) {
 				t.Fatalf("%s (%s): workspace navigation or preview does not match, status=%d", path, lang, status)
 			}
 		}
@@ -89,7 +88,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatal(err)
 	}
 	signIn(sharedOperator)
-	checkOperatorWorkspaceActions(t, b, true)
+	checkOperatorWorkspaceActions(t, b)
 	start := url.Values{"csrf_token": {b.csrf("/operator")}, "lang": {"en"}}
 	if status, _, _ := b.request(http.MethodPost, "/preview", start, b.site.URL); status != http.StatusServiceUnavailable {
 		t.Fatalf("preview accepted a session before the practice schema was current: %d", status)

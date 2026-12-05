@@ -23,6 +23,7 @@ var supportCase = regexp.MustCompile(`^CASE-[0-9]{4,10}$`)
 type supportPage struct {
 	pageData
 	Case         string
+	Workspace    string
 	ContactSaved bool
 	SharingOpen  bool
 	Requests     []supportRequest
@@ -80,7 +81,7 @@ func (b *browser) renderSupport(ctx context.Context, r *http.Request) ([]byte, e
 		customeridentity.DexUser(input.Subject, customeridentity.ZitadelConnectorID) == "" || !supportCase.MatchString(input.Case) {
 		return nil, errOperatorInput
 	}
-	page := supportPage{pageData: b.operatorData(r, "operator-support", input.Workspace), Case: input.Case}
+	page := supportPage{pageData: b.operatorData(r, "operator-support", input.Workspace), Case: input.Case, Workspace: input.Workspace}
 	page.RequestsEnabled = b.foundation.requestsReady(ctx)
 	page.SharingOpen = page.RequestsEnabled && b.foundation.sharingReady(ctx)
 	if !b.operatorMutationAllowed(ctx, b.foundation.pool) {
