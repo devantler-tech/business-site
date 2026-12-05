@@ -891,6 +891,7 @@ type pageData struct {
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
 	NextOffer                                                                                                                        *homeOfferAction
+	RecentRequests                                                                                                                   []homeRequestSummary
 	CompanyAvailable, CompanyClient, CompanyOrderingEnabled, CompanyTestMode                                                         bool
 }
 

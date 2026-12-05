@@ -9,6 +9,8 @@
   --line: #365241;
   --accent: #7aff6e;
   --button-ink: #102415;
+  --request-composer-width: 67rem;
+  --booking-calendar-width: 58rem;
 
   font-family:
     system-ui,
@@ -670,6 +672,37 @@ button:hover,
   gap: 0.75rem;
 }
 
+.offer-catalogue-options {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 0.35rem;
+  padding-block: 0.7rem 0.2rem;
+}
+
+.offer-catalogue-options :is(p, dl) {
+  margin: 0;
+}
+
+.offer-catalogue-options dl {
+  display: grid;
+  gap: 0.35rem;
+  margin-block: 0.45rem;
+}
+
+.offer-catalogue-options .offer-catalogue-option {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 0.75rem;
+}
+
+.offer-catalogue-options dd {
+  margin: 0;
+}
+
+.offer-catalogue-options .offer-catalogue-note {
+  color: var(--muted);
+}
+
 .offer-terms {
   border-block-start: 1px solid var(--line);
 }
@@ -682,7 +715,7 @@ button:hover,
 }
 
 main:has(.request-composer) {
-  max-width: 67rem;
+  max-width: var(--request-composer-width);
   margin-block-start: clamp(2.5rem, 5vw, 4.5rem);
 }
 
@@ -872,7 +905,7 @@ main:has(.request-composer) {
 }
 
 main:has(.booking-calendar) {
-  max-inline-size: 58rem;
+  max-inline-size: var(--booking-calendar-width);
 }
 
 main:has(.booking-calendar) :where(h1) {
@@ -1309,6 +1342,14 @@ main:has(> .client-home) {
   padding-inline: clamp(1.25rem, 4vw, 2rem);
 }
 
+.client-task-navigation:has(+ main .request-composer) {
+  max-width: var(--request-composer-width);
+}
+
+.client-task-navigation:has(+ main .booking-calendar) {
+  max-inline-size: var(--booking-calendar-width);
+}
+
 .client-task-link {
   display: inline-flex;
   align-items: center;
@@ -1351,6 +1392,32 @@ main:has(> .client-home) {
 .client-workspace strong {
   margin-inline-start: 0.25rem;
   color: var(--ink);
+}
+
+.home-requests {
+  margin-block: 1.5rem;
+}
+
+.home-requests-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.home-requests-heading h2 {
+  margin: 0;
+}
+
+.home-requests .request-list {
+  margin-block: 0.75rem 0.25rem;
+}
+
+.home-all-requests {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 :where(.client-home) .workspace-actions li {
@@ -1547,7 +1614,7 @@ main:has(> .client-home) {
   margin-block-start: 1rem;
 }
 
-.operator-workspace-search {
+:is(.operator-workspace-search, .operator-request-search) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -1555,12 +1622,12 @@ main:has(> .client-home) {
   margin-block: 1.1rem;
 }
 
-.operator-workspace-search > label[for] {
+:is(.operator-workspace-search, .operator-request-search) > label[for] {
   grid-column: 1 / -1;
   color: var(--muted);
 }
 
-.operator-workspace-search > input[type="search"],
+:is(.operator-workspace-search, .operator-request-search) > input[type="search"],
 .operator-workspace-form select {
   width: 100%;
   min-width: 0;
@@ -1821,6 +1888,10 @@ main:has(> .client-home) {
 }
 
 @media (width <= 38rem) {
+  .operator-request-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .operator-workspace-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }

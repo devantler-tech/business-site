@@ -33,6 +33,8 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	page := b.data(r, "appointment-booking", "", nosurf.Token(r))
+	page.ClientTasks = b.clientTasks(ctx, "appointments")
+	page.ClientTasks.Current = "location"
 	page.Title, page.Intro = "Book an introduction", "Choose a time for a free 30-minute call. Times are shown in Copenhagen time."
 	if page.Lang == "da" {
 		page.Title, page.Intro = "Book en indledende samtale", "Vælg et tidspunkt til en gratis samtale på 30 minutter. Tiderne vises i dansk tid."

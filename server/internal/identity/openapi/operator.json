@@ -625,7 +625,25 @@
           "oneTimeMinor": { "type": "integer", "minimum": 0 },
           "monthlyMinor": { "type": "integer", "minimum": 0 },
           "oneTimeTerms": { "type": "string" },
-          "monthlyTerms": { "type": "string" }
+          "monthlyTerms": { "type": "string" },
+          "catalogueOptions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 7,
+            "description": "VAT-inclusive published option prices, separate from the base offer totals.",
+            "items": { "$ref": "#/components/schemas/OfferCatalogueOption" }
+          }
+        }
+      },
+      "OfferCatalogueOption": {
+        "type": "object",
+        "required": ["id", "title", "kind", "unitMinor"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z-]{1,30}$" },
+          "title": { "type": "string" },
+          "kind": { "type": "string", "enum": ["one-time", "monthly"] },
+          "unitMinor": { "type": "integer", "minimum": 100 }
         }
       },
       "DeleteCustomerAccount": {

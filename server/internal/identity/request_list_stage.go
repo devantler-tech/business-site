@@ -7,6 +7,13 @@ import (
 
 type requestStage string
 
+func (s requestStage) forRevision(revision int) requestStage {
+	if s == "request-received" && revision > 0 {
+		return "request-updated"
+	}
+	return s
+}
+
 func (s requestStage) Label(lang string) string {
 	var en, da string
 	switch s {

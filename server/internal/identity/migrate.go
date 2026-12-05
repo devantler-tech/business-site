@@ -277,17 +277,30 @@ var internalFundingWorkspacesSchema string
 
 // Test subscriptions fund Pace for a paid billing month, while existing
 // company orders retain their recorded internal funding.
-var companyStripeSchema = companyStripeTablesSchema + strings.NewReplacer(
-	"o.id, o.internal_funding_workspace, o.monthly_minor", "o.id, o.internal_funding_workspace, o.company_test_checkout, o.monthly_minor",
-	"WHEN o.collection='card' THEN 'UTC'", "WHEN o.collection='card' OR o.company_test_checkout THEN 'UTC'",
-	"WHERE o.monthly_from<=o.month AND NOT EXISTS (", `WHERE o.monthly_from<=o.month AND (
+var companyStripeSchema = buildCompanyStripeSchema()
+
+func buildCompanyStripeSchema() string {
+	const fundingRoutine = "CREATE OR REPLACE FUNCTION public.portal_pace_funding("
+	const columns = "o.id, o.internal_funding_workspace, o.monthly_minor"
+	const cardMonth = "WHEN o.collection='card' THEN 'UTC'"
+	const eligible = "WHERE o.monthly_from<=o.month AND NOT EXISTS ("
+	_, body, found := strings.Cut(internalFundingWorkspacesSchema, fundingRoutine)
+	if !found || strings.Contains(body, fundingRoutine) || strings.Count(body, columns) != 1 ||
+		strings.Count(body, cardMonth) != 1 || strings.Count(body, eligible) != 1 {
+		panic("company checkout funding migration source changed")
+	}
+	return companyStripeTablesSchema + fundingRoutine + strings.NewReplacer(
+		columns, "o.id, o.internal_funding_workspace, o.company_test_checkout, o.monthly_minor",
+		cardMonth, "WHEN o.collection='card' OR o.company_test_checkout THEN 'UTC'",
+		eligible, `WHERE o.monthly_from<=o.month AND (
       NOT o.company_test_checkout OR EXISTS (
         SELECT 1 FROM public.portal_company_stripe_checkouts c
         JOIN public.portal_company_stripe_invoices i ON i.session_id=c.session_id AND i.billing_month=o.month
         WHERE c.order_id=o.id AND c.purpose='monthly' AND c.state='paid' AND i.paid_at<=at_time
       )
     ) AND NOT EXISTS (`,
-).Replace(internalFundingWorkspacesSchema[strings.Index(internalFundingWorkspacesSchema, "CREATE OR REPLACE FUNCTION public.portal_pace_funding("):])
+	).Replace(body)
+}
 
 //go:embed pace-funded-time.sql
 var paceFundedTimeSchema string

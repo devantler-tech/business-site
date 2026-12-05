@@ -4,7 +4,7 @@
 <main id="main" class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content">
-    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}?lang={{.Lang}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}">{{if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
@@ -231,12 +231,23 @@
 {{else}}<p>{{if .Cancelled}}{{if eq .Lang `da`}}Ingen gemte udkast.{{else}}No saved drafts.{{end}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
 {{end}}
 {{else}}
+<form class="operator-request-search" role="search" method="get" action="{{template `request-inbox` .}}">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <label for="request-query">{{if eq .Lang `da`}}Søg efter titel eller arbejdsområde{{else}}Search by request title or workspace{{end}}</label>
+  <input id="request-query" name="q" type="search" value="{{.Search}}" maxlength="120">
+  <div class="operator-actions">
+    <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Søg{{else}}Search{{end}}</button>
+    {{- if .Search}}
+    <a href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Ryd søgning{{else}}Clear search{{end}}</a>
+    {{- end}}
+  </div>
+</form>
 {{if .Requests}}
 <ul class="request-list" role="list">
   {{range .Requests}}
   <li>
     <div>
-      <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a>
+      <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}{{if $.Search}}&amp;q={{urlquery $.Search}}{{end}}">{{.Title}}</a>
       <p class="operator-inbox-workspace">
         {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{if eq $.Lang `da`}}Kundevisning{{else}}Client Preview{{end}}{{else}}{{if eq $.Lang `da`}}Arbejdsområde uden navn{{else}}Unnamed workspace{{end}}{{end}}
         <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>
@@ -249,6 +260,7 @@
   </li>
   {{end}}
 </ul>
+{{else if .Search}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher din søgning.{{else}}No project requests match this search.{{end}}</p>
 {{else if .PracticeRequests}}<p>{{if eq .Lang `da`}}Ingen forespørgsler endnu.{{else}}No practice requests yet.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{if eq .Lang `da`}}Næste forespørgsler{{else}}Next requests{{end}}</a>{{end}}
 {{end}}
@@ -308,6 +320,15 @@
         <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{if $draft}}{{$draft.MonthlyDKK}}{{else}}0{{end}}" required>
       </div>
     </div>
+    {{- with .CatalogueOptionPrices}}
+    <div class="offer-catalogue-options">
+      <p><strong>{{if eq $.Lang "da"}}Priser på tilvalg{{else}}Catalogue prices for requested options{{end}}</strong></p>
+      <dl>
+        {{range .}}<div class="offer-catalogue-option"><dt>{{.Title}}</dt><dd>{{.PriceDKK}} DKK {{if eq .Kind "monthly"}}{{if eq $.Lang "da"}}pr. måned{{else}}per month{{end}}{{else}}{{if eq $.Lang "da"}}i alt{{else}}once{{end}}{{end}}</dd></div>{{end}}
+      </dl>
+      <p class="offer-catalogue-note">{{if eq $.Lang "da"}}Tilvalg koster ekstra. Priserne er inkl. moms.{{else}}Options cost extra. Prices include VAT.{{end}}</p>
+    </div>
+    {{- end}}
     <div data-offer-delivery>
       <label for="proposal-delivery-days">{{if eq .Lang "da"}}Leveringsfrist for software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>
       <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{with $draft}}{{with .Service.DeliveryDays}}{{.}}{{end}}{{end}}">

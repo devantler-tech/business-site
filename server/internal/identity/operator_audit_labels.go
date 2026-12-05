@@ -14,6 +14,10 @@ var auditWorkspaceActions = []string{
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
+var auditRequestActions = []string{
+	agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
+}
+
 func auditHasCustomerTarget(action string) bool {
 	switch action {
 	case "members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "customers.accounts.delete", "customers.accounts.view", operatorReviewEmailOptOutAction:
@@ -49,6 +53,11 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 			return e.WorkspaceName
 		}
 		return auditLabel(lang, "Workspace unavailable", "Arbejdsområde ikke tilgængeligt")
+	case slices.Contains(auditRequestActions, e.Action) && e.Outcome == "allowed" && (e.Kind == "operator" || e.Kind == "agent"):
+		if e.RequestTitle != "" {
+			return e.RequestTitle
+		}
+		return auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
 	case auditHasCustomerTarget(e.Action):
 		unavailable := auditLabel(lang, "Customer unavailable", "Kunde ikke tilgængelig")
 		if e.Issuer == broker && e.Outcome == "allowed" {
@@ -98,6 +107,9 @@ var auditActions = map[string][2]string{
 	supportBasisAudit:           {"Record support request", "Registrer supportanmodning"},
 	supportViewAction:           {"View customer portal for support", "Se kundeportal for support"},
 	"work.eligibility.list":     {"View work eligibility", "Se godkendt arbejde"},
+	agentOfferDraftRead:         {"Read offer draft brief", "Læs grundlag for tilbud"},
+	agentOfferDraftSave:         {"Save private offer draft", "Gem privat udkast til tilbud"},
+	agentOfferFeedback:          {"Read offer feedback", "Læs feedback på tilbud"},
 	agentProjectFeedbackRead:    {"Read delivery feedback", "Læs feedback på leveringen"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
 	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
