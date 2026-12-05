@@ -96,10 +96,7 @@ func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 		t.Fatal("handoff retry changed the verified outcome", status)
 	}
 
-	b.signOut()
-	b.as("consent-client")
-	b.finish(b.start())
-	status, body, _ = b.request(http.MethodGet, clientPath+"?lang=da", nil, "")
+	status, body = signedInProjectCustomerView(b, clientPath)
 	if status != http.StatusOK || !strings.Contains(body, "Leveret til dig") ||
 		strings.Contains(body, handoffReference) || strings.Contains(body, handoffNote) || strings.Contains(body, "/handoff") {
 		t.Fatal("customer could not see the handoff status without private evidence", status)

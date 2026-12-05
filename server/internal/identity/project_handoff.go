@@ -105,21 +105,5 @@ func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id 
 }
 
 func (b *browser) submitProjectHandoff(w http.ResponseWriter, r *http.Request) {
-	if !b.foundation.projectProgressReady(r.Context()) {
-		http.NotFound(w, r)
-		return
-	}
-	input, valid := parseProjectHandoff(r)
-	if !valid {
-		b.render(w, r, http.StatusBadRequest, "error", "", "")
-		return
-	}
-	ctx, cancel, principal, check, ok := b.captureProposalResponse(r, "operator")
-	defer cancel()
-	if !ok {
-		b.triageError(w, r, ErrDenied)
-		return
-	}
-	id := r.PathValue("id")
-	b.projectProgressResult(w, r, id, b.foundation.confirmProjectHandoff(ctx, principal, id, input, check))
+	runProjectProgressAction(b, w, r, parseProjectHandoff, b.foundation.confirmProjectHandoff)
 }
