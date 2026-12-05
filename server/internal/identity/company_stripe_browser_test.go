@@ -130,8 +130,14 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 		}
 	}
 	checkFunding(true)
-	if !strings.Contains(mustPage(t, b, receipt+"?lang=en"), "Test payment complete") {
-		t.Fatal("the customer receipt did not confirm the test payment")
+	for _, localized := range []struct{ lang, paid, legacy string }{
+		{"en", "Test payment complete", "0 DKK to pay"},
+		{"da", "Testbetaling gennemført", "0 DKK at betale"},
+	} {
+		page := mustPage(t, b, receipt+"?lang="+localized.lang)
+		if !strings.Contains(page, localized.paid) || strings.Contains(page, localized.legacy) {
+			t.Errorf("%s receipt must show the test payment without the legacy zero-price wording", localized.lang)
+		}
 	}
 	var effects int
 	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_order_charges) +

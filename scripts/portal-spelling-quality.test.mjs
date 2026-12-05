@@ -185,6 +185,12 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/web/{portal,requests}.html',
     words: ['penge', 'testbetaling', 'testkort'],
+  }, {
+    filename: 'server/internal/identity/web/requests.html',
+    words: ['foregår', 'testmiljø'],
+  }, {
+    filename: 'server/internal/identity/company_stripe_browser_test.go',
+    words: ['testbetaling'],
   }]);
 });
 
