@@ -19,6 +19,7 @@ import (
 	"time"
 )
 
+// Username and Password are the fictional SMTP credentials accepted by the receiver.
 const (
 	Username = "user"
 	Password = "secret"
@@ -29,6 +30,7 @@ type Message struct {
 	From, To, Data string
 }
 
+// Server is a loopback receiver with a certificate trusted only by the fixture.
 type Server struct {
 	Addr  string
 	Roots *x509.CertPool
@@ -40,6 +42,8 @@ type Server struct {
 	messages  []Message
 }
 
+// Start runs a receiver until the test ends. An empty reply closes the
+// connection after DATA without confirming delivery.
 func Start(t *testing.T, offerTLS bool, dataReply string) *Server {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -92,12 +96,14 @@ func Start(t *testing.T, offerTLS bool, dataReply string) *Server {
 	return server
 }
 
+// Messages returns a snapshot of all complete messages written to DATA.
 func (s *Server) Messages() []Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Message(nil), s.messages...)
 }
 
+// AuthenticationAttempted reports whether the sender issued an AUTH command.
 func (s *Server) AuthenticationAttempted() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
