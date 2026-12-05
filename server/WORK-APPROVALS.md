@@ -10,8 +10,8 @@ form, worker, queue or MCP adapter. The human-only
 granting execution. This foundation does not activate the portal,
 start work, collect money or create a monthly entitlement. Operator review is
 tracked in [#267](https://github.com/devantler-tech/business-site/issues/267)
-under [#138](https://github.com/devantler-tech/business-site/issues/138);
-the portal-owned work queue remains under #20, not a client-orders repository.
+under [#138](https://github.com/devantler-tech/business-site/issues/138).
+The portal-owned work queue is tracked in [#20](https://github.com/devantler-tech/business-site/issues/20).
 
 ## Exact evidence and lifetime
 
