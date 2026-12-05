@@ -26,6 +26,7 @@ type CompanyStripeCheckout struct {
 	Now           func() time.Time
 }
 
+// EnableCompanyStripeCheckout registers the separate Test mode credentials for company orders.
 func (s *Foundation) EnableCompanyStripeCheckout(cfg CompanyStripeCheckout) error {
 	if !cfg.Client.IsSandbox() || !strings.HasPrefix(cfg.SigningSecret, "whsec_") ||
 		len(cfg.SigningSecret) <= len("whsec_") || !strings.HasPrefix(cfg.TaxRate, "txr_") || cfg.Now == nil {
