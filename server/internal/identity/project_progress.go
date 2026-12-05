@@ -50,12 +50,13 @@ func (u projectProgressUpdate) Date(lang string) string {
 }
 
 type projectProgressPage struct {
-	Updates     []projectProgressUpdate
-	Key         string
-	Handoff     *projectHandoff
-	Feedback    *projectFeedback
-	Confirmable *projectHandoffCandidate
-	Status      projectQueueStatus
+	CloseoutNote string
+	Updates      []projectProgressUpdate
+	Key          string
+	Handoff      *projectHandoff
+	Feedback     *projectFeedback
+	Confirmable  *projectHandoffCandidate
+	Status       projectQueueStatus
 }
 
 type projectQueueStatus string
@@ -200,6 +201,19 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 		page.Confirmable, err = readProjectHandoffCandidate(review, id)
 		if err != nil {
 			return projectProgressPage{}, err
+		}
+		if page.Confirmable == nil {
+			page.Confirmable, err = readProjectCloseoutCandidate(review, id)
+			if err != nil {
+				return projectProgressPage{}, err
+			}
+		}
+	} else {
+		actor := review.viewer
+		err = review.tx.QueryRow(review.ctx, `SELECT public.portal_project_closeout_note($1,$2,$3,$4,$5::uuid)`,
+			id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.CloseoutNote)
+		if err != nil {
+			return projectProgressPage{}, errTriageStorage
 		}
 	}
 	if err := s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check); err != nil {

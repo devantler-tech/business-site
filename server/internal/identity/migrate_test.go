@@ -110,6 +110,9 @@ func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	fixtureExec(t, pool, orderConfirmationSizeSchema)
 	fixtureExec(t, pool, `DROP TRIGGER portal_lock_review_invitation_objection ON public.portal_review_invitation_opt_outs;
  DROP TRIGGER portal_queue_verified_review_invitation ON public.portal_project_handoffs;
+ DROP FUNCTION public.portal_project_closeout_candidate(text,text,text,text,uuid),
+ public.portal_project_closeout_note(text,text,text,text,uuid),
+ public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean);
  DROP FUNCTION public.portal_lock_review_invitation_objection(),
  public.portal_review_invitation_candidates(text),public.portal_prepare_review_invitation(uuid,text,text,boolean),
  public.portal_finish_review_invitation(uuid,integer,boolean),public.portal_review_invitation_pending(public.portal_review_invitation_queue);
@@ -129,7 +132,7 @@ func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
  DROP TRIGGER portal_remove_review_invitation_preference ON public.portal_customer_deletions;
  DROP FUNCTION public.portal_remove_review_invitation_preference();
  DROP TABLE public.portal_review_invitation_opt_outs;
- DELETE FROM portal_schema_version WHERE version IN (76,77,78,79,80,81,82,83,84,85,86);
+ DELETE FROM portal_schema_version WHERE version IN (76,77,78,79,80,81,82,83,84,85,86,87);
  ALTER TABLE portal_work_approvals
  DROP CONSTRAINT portal_work_approval_internal_order,
  DROP CONSTRAINT portal_work_approval_one_binding,
