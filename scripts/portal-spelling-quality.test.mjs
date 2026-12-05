@@ -117,6 +117,9 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/web/operator-customers.html',
     words: ['bedt', 'fravalgt', 'fravælge'],
   }, {
+    filename: 'server/internal/identity/{operator_customer_accounts_test.go,web/operator-customers.html}',
+    words: ['Kundelisten', 'midlertidigt', 'utilgængelig'],
+  }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['afklare', 'engangsydelsen', 'fortsætter', 'listepris', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'opsigelsen', 'opsiger', 'rettigheder', 'ydelserne'],
   }, {

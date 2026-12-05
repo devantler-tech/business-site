@@ -1,6 +1,11 @@
 <!doctype html>
 {{define "operator-customer-accounts"}}
-  {{if .ShowPendingDeletions}}{{template "pending-customer-deletions" .}}{{else if .Account}}{{template "operator-customer-account" .}}{{else}}
+  {{if .DirectoryUnavailable}}
+  <section class="operator-panel">
+    <p role="status">{{if eq .Lang "da"}}Kundelisten er midlertidigt utilgængelig.{{else}}The customer directory is temporarily unavailable.{{end}}</p>
+    <div class="operator-actions"><a class="operator-secondary" href="{{root}}/operator/customer-accounts?lang={{.Lang}}">{{if eq .Lang "da"}}Prøv igen{{else}}Try again{{end}}</a></div>
+  </section>
+  {{else if .ShowPendingDeletions}}{{template "pending-customer-deletions" .}}{{else if .Account}}{{template "operator-customer-account" .}}{{else}}
   <section class="operator-panel operator-workspace-directory">
     <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customer-accounts">
       <input type="hidden" name="lang" value="{{.Lang}}">
