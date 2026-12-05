@@ -127,8 +127,6 @@ export function validateTenantPackage(input) {
       { key: "smtp-password", path: "smtp-password" },
       { key: "portal-zitadel-token", path: "portal-zitadel-token" },
       { key: "portal-stalwart-booking", path: "portal-stalwart-booking" },
-      { key: "portal-company-stripe-key", path: "portal-company-stripe-key" },
-      { key: "portal-company-stripe-webhook-secret", path: "portal-company-stripe-webhook-secret" },
     ],
   }]);
   // Both migration Jobs run this release's image. Each has one database login
