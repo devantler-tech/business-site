@@ -680,3 +680,11 @@ Dispatch also needs an approved Trustpilot inbox in the projected
 `PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE` and the default-off
 `PORTAL_REVIEW_INVITATION_DISPATCH_FLAG`. Apply v86 in the live and practice
 stores before serving this release.
+
+## v87 records verified delivery outside the work queue
+
+Operators can record what a customer received even when there is no GitHub
+handoff. The delivery note stays in the private work history, and the customer
+sees the outcome and date. The same verified delivery record drives the
+invitation queue when enabled. Apply v87 in the live and practice stores before
+serving this release.

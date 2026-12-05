@@ -85,7 +85,8 @@
   color: var(--muted);
 }
 
-.request-form textarea {
+.request-form textarea,
+.project-handoff-form textarea {
   display: block;
   width: 100%;
   border: 1px solid var(--line);

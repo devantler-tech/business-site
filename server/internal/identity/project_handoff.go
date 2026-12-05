@@ -37,6 +37,8 @@ func (d projectHandoff) Date(lang string) string {
 type projectHandoffCandidate struct {
 	Key, Reference string
 	Ready, Seen    int64
+	Closeout       bool
+	Withdrawn      bool
 }
 
 func readProjectHandoffCandidate(review *workReview, id string) (*projectHandoffCandidate, error) {
@@ -98,21 +100,25 @@ func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id 
 	defer review.close()
 	actor := review.viewer
 	query := `SELECT public.portal_confirm_project_handoff($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`
-	ready := s.operatorProjectProgressReady
-	if s.reviewInvitationQueueReady(review.ctx) {
+	queueReview := s.reviewInvitationQueueReady(review.ctx)
+	if queueReview {
 		query = `SELECT public.portal_confirm_handoff_and_queue_review($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`
-		ready = func(ctx context.Context) bool {
-			return s.operatorProjectProgressReady(ctx) && s.reviewInvitationQueueReady(ctx)
-		}
 	}
 	var result string
 	if err := review.tx.QueryRow(review.ctx, query,
 		id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, input.Ready, input.Seen, input.Key, input.Outcome).Scan(&result); err != nil {
 		return errTriageStorage
 	}
+	return s.finishProjectDelivery(review, p, queueReview, result, check)
+}
+
+func (s *Foundation) finishProjectDelivery(review *workReview, p Principal, queueReview bool, result string, check workResponseCheck) error {
 	switch result {
 	case "recorded":
-		return s.finishWorkResponse(review.ctx, p, review.tx, ready, time.Time{}, actor.Client, check)
+		ready := func(ctx context.Context) bool {
+			return s.operatorProjectProgressReady(ctx) && (!queueReview || s.reviewInvitationQueueReady(ctx))
+		}
+		return s.finishWorkResponse(review.ctx, p, review.tx, ready, time.Time{}, review.viewer.Client, check)
 	case "missing", "denied":
 		return ErrDenied
 	case "conflict":
