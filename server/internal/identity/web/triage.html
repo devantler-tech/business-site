@@ -11,10 +11,10 @@
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
       {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>{{end}}
-      {{if not .Detail}}
+      {{- if and (not .Detail) (or .PracticeRequests .PracticeAvailable)}}
         {{if .PracticeRequests}}<a class="operator-secondary" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kunder{{else}}Customer requests{{end}}</a>
         {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
-      {{end}}
+      {{- end}}
     </div>
 <section aria-label="{{.Title}}">
 {{if .Detail}}
@@ -313,4 +313,4 @@
 </form>
 {{end -}}
 
-{{define "request-inbox"}}{{if .PracticeRequests}}{{root}}/operator/practice/requests{{else}}{{root}}/operator/requests{{end}}{{end}}
+{{define "request-inbox"}}{{if .PracticeRequests}}{{root}}/operator/practice/requests{{else}}{{root}}/operator/requests{{end}}{{end -}}
