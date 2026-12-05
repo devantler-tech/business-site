@@ -85,11 +85,6 @@
   border-radius: 0.65rem;
 }
 
-.support-mode p {
-  margin: 0.3rem 0 0;
-  color: var(--muted);
-}
-
 .support-case {
   white-space: nowrap;
 }
@@ -421,6 +416,10 @@ p {
   line-height: 1.7;
   max-width: 60ch;
   color: var(--muted);
+}
+
+.support-mode p {
+  margin: 0.3rem 0 0;
 }
 
 section {

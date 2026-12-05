@@ -176,11 +176,7 @@
       <button type="submit">{{.Logout}}</button>
     </form>
   </div>
-</div>{{end}}
-
-{{define "client-workspace-name"}}<p class="client-workspace">{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>{{end}}
-
-{{define "operator-support"}}
+</div>{{end}}{{define "client-workspace-name"}}<p class="client-workspace">{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>{{end}}{{define "operator-support"}}
 <div class="client-home">
   <h1>{{.Title}}</h1>
   {{template "client-workspace-name" .}}

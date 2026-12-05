@@ -60,7 +60,6 @@ var customerViewCode = map[string]string{
 	"operator_customer_accounts.go customerAccountAccess":      "operator",
 	"operator_customer_accounts.go loadCustomerAccounts":       "operator",
 	"operator_invitation.go validCustomerWorkspace":            "operator",
-	"operator_presentation.go operatorData":                    "operator",
 	"operator_support.go supportReady":                         "operator",
 	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
 	"triage.go showTriage":                                     "operator",
@@ -150,7 +149,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		"cards": standIn, "billingContacts": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
 		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
-		"companyTransactions": notShown,
+		"companyTransactions": notShown, "practiceEntryRetired": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
 	}
