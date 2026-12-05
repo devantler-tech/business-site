@@ -120,7 +120,8 @@ func TestMissingDeliveryWindowPreventsSharingAndOrdering(t *testing.T) {
 			t.Errorf("missing delivery window left %d sharing events: %v", count, err)
 		}
 		body := mustPage(t, b, path+"?lang=en")
-		if !strings.Contains(body, "reissue=1#proposal-delivery-days") || strings.Contains(body, "Share version 1 for review") {
+		if !strings.Contains(body, "reissue=1#proposal-delivery-days") || strings.Contains(body, "Share version 1 for review") ||
+			!strings.Contains(body, "Update the offer") || strings.Contains(body, "Share the current draft") {
 			t.Fatal("an incomplete draft did not offer to prepare a new version")
 		}
 		body = mustPage(t, b, path+"?lang=en&reissue=1")

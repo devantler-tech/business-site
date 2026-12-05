@@ -56,6 +56,13 @@ func TestLaunchStandaloneSoftwareQuoteRequiresUpdateTerms(t *testing.T) {
 						if !regexp.MustCompile(`<input[^>]+name="delivery_days"[^>]+value="21"[^>]*>`).MatchString(page) {
 							t.Error("reissuing a quote for missing update terms lost its existing delivery window")
 						}
+						want := "Update the offer"
+						if lang == "da" {
+							want = "Opdater tilbuddet"
+						}
+						if !strings.Contains(page, want) {
+							t.Error("a draft with missing update terms did not say to update the offer")
+						}
 					}
 				})
 			}

@@ -2,6 +2,7 @@ package identity
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -12,7 +13,7 @@ type offerFollowUp struct {
 
 func (p triagePageData) OfferFollowUp() *offerFollowUp {
 	if !p.SharingEnabled || len(p.Requests) != 1 || p.Requests[0].Closed != nil || p.Order != nil ||
-		len(p.Acceptances) != 0 || p.Visibility.Active > p.ExpectedVersion {
+		p.Visibility.Active > p.ExpectedVersion || slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }) {
 		return nil
 	}
 	if p.Visibility.Active == 0 || p.Visibility.Active < p.ExpectedVersion {
@@ -26,6 +27,9 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 		if len(p.Proposals) > 0 {
 			latest := p.Proposals[0]
 			if latest.RequestRevision == p.Requests[0].Revision && !p.Visibility.Shared[latest.Version] {
+				if p.offerTermsNeedUpdate(latest) {
+					return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
+				}
 				if latest.Prepared.After(since) {
 					since = latest.Prepared
 				}
@@ -49,12 +53,17 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 		return nil
 	}
 	offer := p.Proposals[0]
-	updateTermsConfigured := !offer.MissingUpdateTerms()
-	if offer.RequestRevision != p.Requests[0].Revision || (p.DeliveryRequired && offer.MissingDeliveryWindow()) ||
-		(offer.StandaloneSoftware() && p.UpdateTermsEnabled != updateTermsConfigured) {
+	if offer.RequestRevision != p.Requests[0].Revision || p.offerTermsNeedUpdate(offer) {
 		return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
 	}
 	return &offerFollowUp{Label: p.offerFollowUpLabel("Waiting for customer decision", "Afventer kundens svar"), Since: p.Visibility.Changed}
+}
+
+func (p triagePageData) offerTermsNeedUpdate(offer projectProposal) bool {
+	updateTermsConfigured := !offer.MissingUpdateTerms()
+	return (p.DeliveryRequired && offer.MissingDeliveryWindow()) ||
+		(!p.DeliveryRequired && offer.Service.DeliveryDays > 0) ||
+		(offer.StandaloneSoftware() && p.UpdateTermsEnabled != updateTermsConfigured)
 }
 
 func (p triagePageData) FirstOfferTurnaround() string {

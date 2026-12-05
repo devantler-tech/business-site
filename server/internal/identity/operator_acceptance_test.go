@@ -71,6 +71,11 @@ func TestOperatorAcceptanceHistory(t *testing.T) {
 	if err != nil || len(first) != 1 || !first[0].Current || first[0].ID != receipt.ID || first[0].Event != 1 || first[0].Proposal.Version != 1 || first[0].Proposal.OneTimeMinor != 299500 {
 		t.Fatal("exact current receipt unavailable", err)
 	}
+	triageSignIn(t, b, "receipt-browser-operator", "operator-workspace", "operator")
+	path := "/portal/operator/requests/" + proposalRequestID + "?lang=en"
+	if strings.Contains(mustPage(t, b, path), "offer-follow-up") {
+		t.Fatal("a current acceptance still asks for an offer follow-up")
+	}
 	draft := first[0].Proposal
 	draft.Key, draft.Expected, draft.Scope = secret(), 1, "Fictional revised scope <script>not executable</script>"
 	if err := b.svc.persistProposal(t.Context(), op, proposalRequestID, draft); err != nil {
@@ -81,8 +86,14 @@ func TestOperatorAcceptanceHistory(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(first, historical) {
 		t.Fatal("unshared re-quote changed or reapplied the original acceptance", err)
 	}
+	if !strings.Contains(mustPage(t, b, path), "Share the current draft") {
+		t.Fatal("the historical acceptance hid the replacement draft's next step")
+	}
 	if err := b.svc.persistVisibilityChecked(t.Context(), op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}, nil); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(mustPage(t, b, path), "Waiting for customer decision") {
+		t.Fatal("the historical acceptance hid the replacement offer's decision status")
 	}
 	client := enroll(t, b.svc, b.f, "replacement-receipt-client", "private-client-key", "client")
 	review, err := b.svc.prepareProposalReview(t.Context(), client, proposalRequestID)
@@ -109,7 +120,6 @@ func TestOperatorAcceptanceHistory(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(before, requests) {
 		t.Fatal("consent reads changed original intake or ordering", err)
 	}
-	triageSignIn(t, b, "receipt-browser-operator", "operator-workspace", "operator")
 	status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID, nil, "")
 	if status != 200 || strings.Count(body, "Historical acceptance") != 2 || strings.Contains(body, "Current acceptance") || strings.Contains(body, "<script>not executable</script>") || !strings.Contains(body, "&lt;script&gt;not executable&lt;/script&gt;") {
 		t.Fatal("operator history is missing, misleading or executable")
