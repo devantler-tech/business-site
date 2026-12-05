@@ -27,8 +27,12 @@ func companyClientSubject(owner string) string {
 
 func isCompanyClient(subject string) bool { return strings.HasPrefix(subject, companyClientPrefix) }
 
-func (b *browser) companySession(ctx context.Context) bool {
-	return b.sessions != nil && b.sessions.Exists(ctx, companySessionKey)
+type companySessionContextKey struct{}
+
+// Error pages also render before the session middleware has loaded SCS.
+func inCompanyWorkspace(ctx context.Context) bool {
+	active, _ := ctx.Value(companySessionContextKey{}).(bool)
+	return active
 }
 
 func (b *browser) companyOperator(ctx context.Context) Principal {
@@ -127,11 +131,14 @@ func (b *browser) withCompanyWorkspace(table *routeTable, secured http.Handler) 
 		b.finishPreviewTransition(w, r, "", errTriageStorage)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !b.companySession(r.Context()) || table.audience(r) == sharedAudience {
+		if !b.sessions.Exists(r.Context(), companySessionKey) {
 			secured.ServeHTTP(w, r)
 			return
 		}
+		r = r.WithContext(context.WithValue(r.Context(), companySessionContextKey{}, true))
 		switch table.audience(r) {
+		case sharedAudience:
+			secured.ServeHTTP(w, r)
 		case entryAudience:
 			http.Redirect(w, r, "/portal/?lang="+language(r), http.StatusSeeOther)
 		case companyCustomerAudience:
@@ -189,7 +196,7 @@ func (b *browser) changeCompanyWorkspace(w http.ResponseWriter, r *http.Request,
 }
 
 func (b *browser) switchCompanyWorkspace(ctx context.Context, w http.ResponseWriter, enter bool) error {
-	if b.companySession(ctx) == enter || b.sessions.Exists(ctx, previewSessionKey) ||
+	if b.sessions.Exists(ctx, companySessionKey) == enter || b.sessions.Exists(ctx, previewSessionKey) ||
 		(enter && !b.foundation.companyWorkspaceReady(ctx)) {
 		return ErrDenied
 	}

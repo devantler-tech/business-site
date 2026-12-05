@@ -240,6 +240,9 @@ func TestOperatorCustomerViewServesNothingElse(t *testing.T) {
 		t.Fatalf("only %d routes were looked at", served)
 	}
 	b.atRoot()
+	if status, _, _ := b.request(http.MethodPost, "/contact?lang=en", nil, "https://other.example.invalid"); status != http.StatusForbidden {
+		t.Fatalf("an unrelated origin reached the browser session: %d", status)
+	}
 	b.invite(customerSubject, "fixture-customer", "client")
 	b.as(sharedOperator)
 	callback := b.startAt("/sign-in?lang=en")

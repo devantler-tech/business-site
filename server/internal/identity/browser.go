@@ -872,7 +872,7 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 		Area:         area,
 		Current:      "page",
 		Requests:     area == "requests" || b.foundation.requestsReady(ctx),
-		Appointments: !b.companySession(ctx) && (area == "appointments" || b.foundation.appointmentHistoryReady(ctx)),
+		Appointments: !inCompanyWorkspace(ctx) && (area == "appointments" || b.foundation.appointmentHistoryReady(ctx)),
 	}
 }
 
@@ -900,17 +900,17 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 			}
 		}
 	}
-	if b.companySession(r.Context()) {
+	if kind != "sign-out-handoff" && inCompanyWorkspace(r.Context()) {
 		d.CompanyClient = true
 		if d.CSRF == "" {
 			d.CSRF = nosurf.Token(r)
 		}
 	}
-	if b.foundation.canLeaveClientPreview() && b.principal(r.Context()).isClientPreview() {
+	if b.foundation.canLeaveClientPreview() {
 		if d.CSRF == "" {
 			d.CSRF = nosurf.Token(r)
 		}
-		d.ClientPreview = d.CSRF != ""
+		d.ClientPreview = d.CSRF != "" && b.principal(r.Context()).isClientPreview()
 	}
 	other, path := "da", r.URL.Path
 	if d.Lang == "da" {
