@@ -79,6 +79,43 @@
   margin: 0;
 }
 
+.support-mode {
+  gap: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+
+.support-mode p {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+}
+
+.support-case {
+  white-space: nowrap;
+}
+
+.support-status {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0 1.25rem;
+  margin-block: 0.75rem 1.75rem;
+}
+
+.support-status div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.support-status dd {
+  margin: 0;
+  color: var(--muted);
+  text-align: end;
+}
+
 .field-limit {
   font-weight: 400;
   font-size: 0.85rem;

@@ -48,13 +48,15 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 	form.Set("confirmed", "yes")
 	status, body := openSupport()
 	if status != http.StatusOK || !strings.Contains(body, "Read-only support view") || !strings.Contains(body, "2026-10-18 12:00") ||
+		!strings.Contains(body, "<h1>Your client portal</h1>") || !strings.Contains(body, `class="client-workspace"`) ||
+		!strings.Contains(body, `class="request-list"`) ||
 		!strings.Contains(body, `href="/portal/operator/customers?lang=en&amp;workspace=fixture-client"`) {
 		t.Fatalf("support did not show the selected workspace state: %d %s", status, body)
 	}
 	if !strings.Contains(body, "<strong>Other requests</strong>") {
 		t.Errorf("support did not show the English label for an other request")
 	}
-	for _, value := range []string{"Private title", "Private brief", "2026-09-01 09:00", `action="/portal/requests`} {
+	for _, value := range []string{"Private title", "Private brief", "2026-09-01 09:00", `action="/portal/requests`, `class="operator-sidebar"`, `href="/portal/requests`} {
 		if strings.Contains(body, value) {
 			t.Errorf("support disclosed unrelated data or a customer action: %q", value)
 		}

@@ -1,7 +1,7 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
+<main id="main">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `operator-support`}}{{template "operator-support" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
@@ -140,7 +140,7 @@
 {{end}}{{if .TriageEnabled}}<p><a href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Læs projektforespørgsler{{else}}Review project requests{{end}}</a></p>{{end}}
 </section><a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}</main>{{template "portal-footer" .}}{{define "client-home"}}<div class="client-home">
   <h1>{{.Title}}</h1>
-  <p class="client-workspace">{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>{{if .WorkspacePicker}}
+  {{template "client-workspace-name" .}}{{if .WorkspacePicker}}
   <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Mine arbejdsområder{{else}}My workspaces{{end}}</a></p>{{end}}
   <ul class="workspace-actions" role="list" aria-label="{{if eq .Lang `da`}}Dine opgaver{{else}}Your tasks{{end}}">
     {{with .NextOffer -}}
@@ -177,6 +177,50 @@
     </form>
   </div>
 </div>{{end}}
+
+{{define "client-workspace-name"}}<p class="client-workspace">{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>{{end}}
+
+{{define "operator-support"}}
+<div class="client-home">
+  <h1>{{.Title}}</h1>
+  {{template "client-workspace-name" .}}
+  <div class="preview-mode support-mode">
+    <div>
+      <strong>{{if eq .Lang "da"}}Supportvisning{{else}}Read-only support view{{end}}</strong>
+      <p>{{if eq .Lang "da"}}Adgangen bliver logget under sag{{else}}Access is logged under case{{end}} <strong class="support-case">{{.Case}}</strong>.</p>
+    </div>
+    <a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Workspace}}">{{if eq .Lang "da"}}Tilbage til arbejdsområdet{{else}}Back to workspace{{end}}</a>
+  </div>
+  <dl class="support-status">
+    <div>
+      <dt>{{if eq .Lang "da"}}Portaladgang{{else}}Portal access{{end}}</dt>
+      <dd>{{if eq .Lang "da"}}Aktiv{{else}}Active{{end}}</dd>
+    </div>
+    <div>
+      <dt>{{if eq .Lang "da"}}Kontaktoplysninger{{else}}Contact details{{end}}</dt>
+      <dd>{{if .ContactSaved}}{{if eq .Lang "da"}}Gemt{{else}}Saved{{end}}{{else}}{{if eq .Lang "da"}}Mangler{{else}}Missing{{end}}{{end}}</dd>
+    </div>
+    <div>
+      <dt>{{template "operator-requests-label" .}}</dt>
+      <dd>{{if .RequestsEnabled}}{{if eq .Lang "da"}}Aktive{{else}}Available{{end}}{{else}}{{if eq .Lang "da"}}Ikke tilgængelige{{else}}Unavailable{{end}}{{end}}</dd>
+    </div>
+  </dl>
+  {{if .RequestsEnabled}}
+  <h2>{{if eq .Lang "da"}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
+  <ul class="request-list" role="list">
+    {{range .Requests}}
+    <li>
+      <div><strong>{{if eq .Product "website"}}{{if eq $.Lang "da"}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product "app"}}{{if eq $.Lang "da"}}Webapp{{else}}Web app{{end}}{{else if eq .Product "service"}}{{if eq $.Lang "da"}}Service eller integration{{else}}Service or integration{{end}}{{else}}{{if eq $.Lang "da"}}Andre opgaver{{else}}Other requests{{end}}{{end}}</strong>
+      {{if .Cancelled}}<span class="request-list-status">{{if eq $.Lang "da"}}Annulleret af kunden{{else}}Cancelled by the client{{end}}</span>{{end}}
+      {{if and $.SharingOpen .ProposalShared}}<span class="request-list-status">{{if eq $.Lang "da"}}Tilbud delt{{else}}Proposal shared{{end}}</span>{{end}}
+      </div>
+      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format "2006-01-02 15:04"}} UTC</time>
+    </li>
+    {{else}}<li>{{if eq $.Lang "da"}}Ingen forespørgsler endnu.{{else}}No requests yet.{{end}}</li>{{end}}
+  </ul>
+  {{end}}
+  </div>
+{{end}}
 
 {{define "portal-head"}}<html lang="{{.Lang}}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
