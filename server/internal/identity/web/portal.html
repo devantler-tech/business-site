@@ -55,7 +55,8 @@
     {{template "appointment-week" .}}
   </fieldset>
   <div class="booking-action">
-    <button type="submit">{{if eq .Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
+    <p id="booking-selected-time" hidden></p>
+    <button type="submit" aria-describedby="booking-selected-time">{{if eq .Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
   </div>
 </form>
 {{else}}
