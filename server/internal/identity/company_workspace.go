@@ -102,17 +102,9 @@ func (b *browser) lockCompanyRequest(ctx context.Context) (context.Context, func
 	if owner.expires.Before(deadline) {
 		deadline = owner.expires
 	}
-	ctx, cancel := context.WithDeadline(ctx, deadline)
-	tx, err := b.foundation.pool.Begin(ctx)
+	ctx, tx, release, err := b.beginSessionGuard(ctx, deadline)
 	if err != nil {
-		cancel()
-		return ctx, noRelease, err
-	}
-	release := func() {
-		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-		defer stop()
-		defer cancel()
-		_ = tx.Rollback(cleanup)
+		return ctx, release, err
 	}
 	if err = b.foundation.lockCompanyOperator(ctx, tx, owner); err == nil {
 		err = lockInternalWorkspace(ctx, tx)

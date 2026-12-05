@@ -14,7 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func TestOperatorCanSubmitCompanyWorkWithTheSameSignIn(t *testing.T) {
+func newCompanyOperatorFixture(t *testing.T) *browserFixture {
+	t.Helper()
 	b := newBrowserFixture(t)
 	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
 		t.Fatal(err)
@@ -22,7 +23,11 @@ func TestOperatorCanSubmitCompanyWorkWithTheSameSignIn(t *testing.T) {
 	internalOrderFlags(t, b, true)
 	b.as(sharedOperator)
 	b.finish(b.start())
+	return b
+}
 
+func TestOperatorCanSubmitCompanyWorkWithTheSameSignIn(t *testing.T) {
+	b := newCompanyOperatorFixture(t)
 	const operatorPage = "/portal/operator?lang=en"
 	const enter = "/portal/company/enter?lang=en"
 	const leave = "/portal/company/leave?lang=en"
@@ -98,13 +103,7 @@ func TestOperatorCanSubmitCompanyWorkWithTheSameSignIn(t *testing.T) {
 }
 
 func TestCompanyRoleSwitchRefusesAnOldOperatorSession(t *testing.T) {
-	b := newBrowserFixture(t)
-	internalOrderFlags(t, b, true)
-	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
-		t.Fatal(err)
-	}
-	b.as(sharedOperator)
-	b.finish(b.start())
+	b := newCompanyOperatorFixture(t)
 	grantCompanyWorkspaceFixture(t)
 	original := b.cookie()
 	const operatorPage = "/portal/operator?lang=en"
@@ -231,13 +230,7 @@ func TestCompanyGrantStaysLockedDuringAuthorizedRequests(t *testing.T) {
 }
 
 func TestCompanySessionRequiresCurrentOperatorMembership(t *testing.T) {
-	b := newBrowserFixture(t)
-	internalOrderFlags(t, b, true)
-	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
-		t.Fatal(err)
-	}
-	b.as(sharedOperator)
-	b.finish(b.start())
+	b := newCompanyOperatorFixture(t)
 	grantCompanyWorkspaceFixture(t)
 	status, _, _ := b.request(http.MethodPost, "/portal/company/enter?lang=en",
 		url.Values{"csrf_token": {b.csrf("/portal/operator?lang=en")}}, b.site.URL)
