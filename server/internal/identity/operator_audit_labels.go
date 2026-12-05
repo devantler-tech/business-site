@@ -59,6 +59,10 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		if reference, _, ok := strings.Cut(e.Target, "/"); ok && supportCase.MatchString(reference) {
 			return reference
 		}
+	case e.Action == hostingNoticeViewAction || e.Action == issueReportViewAction:
+		if opaqueRequestID.MatchString(e.Target) {
+			return e.Target[:8]
+		}
 	}
 	return ""
 }
@@ -80,6 +84,8 @@ var auditActions = map[string][2]string{
 	"customers.view":            {"View workspaces", "Se arbejdsområder"},
 	"customers.accounts.view":   {"View customer accounts", "Se kundekonti"},
 	"customers.accounts.delete": {"Delete customer account", "Slet kundekonto"},
+	hostingNoticeViewAction:     {"View hosting reports", "Se indberetninger om hosting"},
+	issueReportViewAction:       {"View problem reports", "Se problemindberetninger"},
 	"invitations.cleanup":       {"Clear expired invitations", "Ryd udløbne invitationer"},
 	"invitations.create":        {"Invite customer", "Inviter kunde"},
 	"invitations.list":          {"List invitations", "Vis invitationer"},

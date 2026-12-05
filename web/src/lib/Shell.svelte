@@ -114,7 +114,18 @@
     <span data-release-version="footer" hidden></span>
   </div>
   <div class="footer-actions">
-    <div class="footer-links"><a href={`${home}about/`}>{business.footer.about}</a><a href={`${home}projects/`}>{business.footer.projects}</a>{#if business.identity}<a href={`${home}company/`}>{locale === "da" ? "Virksomhedsoplysninger" : "Company information"}</a><a href={`${home}terms/`}>{locale === "da" ? "Handelsbetingelser" : "Terms"}</a><a href={`${home}privacy/`}>{locale === "da" ? "Privatliv og cookies" : "Privacy and cookies"}</a>{/if}<a href={`${home}#contact`}>{business.footer.contact}</a><a href={portal.href}>{portal.login}</a></div>
+    <div class="footer-links">
+      <a href={`${home}about/`}>{business.footer.about}</a>
+      <a href={`${home}projects/`}>{business.footer.projects}</a>
+      {#if business.identity}
+        <a href={`${home}company/`}>{locale === "da" ? "Virksomhedsoplysninger" : "Company information"}</a>
+        <a href={`${home}terms/`}>{locale === "da" ? "Handelsbetingelser" : "Terms"}</a>
+        <a href={`${home}privacy/`}>{locale === "da" ? "Privatliv og cookies" : "Privacy and cookies"}</a>
+        <a href={`https://portal.devantler.tech/report-a-problem?lang=${locale}`}>{locale === "da" ? "Meld et problem" : "Report a problem"}</a>
+      {/if}
+      <a href={`${home}#contact`}>{business.footer.contact}</a>
+      <a href={portal.href}>{portal.login}</a>
+    </div>
     {#if business.identity}<TrustpilotLink {locale} />{/if}
   </div>
 </footer>

@@ -316,7 +316,8 @@
     {{with releaseVersion}}{{if .Tag}}<a class="release-version" href="{{.ChangelogURL}}" rel="noreferrer">{{.Tag}}</a>{{end}}{{end}}
   </div>
   <nav class="portal-footer-links" aria-label="{{if eq .Lang `da`}}Hjælp og vilkår{{else}}Help and policies{{end}}">
-    <a href="{{public .Lang}}#contact">{{if eq .Lang `da`}}Kontakt{{else}}Contact{{end}}</a>
+    <a href="{{public .Lang}}#contact">{{if eq .Lang `da`}}Kontakt{{else}}Contact{{end}}</a>{{if .IssueReportsEnabled}}
+    <a href="{{root}}/report-a-problem?lang={{.Lang}}">{{if eq .Lang `da`}}Meld et problem{{else}}Report a problem{{end}}</a>{{end}}
     <a href="{{public .Lang}}privacy/">{{if eq .Lang `da`}}Privatliv og cookies{{else}}Privacy and cookies{{end}}</a>
     <a href="{{public .Lang}}terms/">{{if eq .Lang `da`}}Handelsbetingelser{{else}}Terms{{end}}</a>
     {{template "trustpilot-link" .}}

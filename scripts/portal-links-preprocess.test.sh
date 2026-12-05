@@ -8,7 +8,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 cd "$root/server"
 go test ./internal/identity -run '^TestPortalLink' -count=1 -timeout=60s
 templates=()
-for template in portal operator operator-workspaces operator-customers contact requests triage work-review; do
+for template in portal operator operator-workspaces operator-customers contact requests triage work-review issue-report; do
   templates+=("$root/server/internal/identity/web/$template.html")
   bash "$root/scripts/portal-links-preprocess.sh" "$root/server/internal/identity/web/$template.html" >"$scratch/$template.html"
   [[ -s "$scratch/$template.html" ]]
@@ -19,6 +19,8 @@ done
 grep -q 'data-route-checked-href="/trustpilot/"' "$scratch/portal.html"
 grep -q 'data-route-checked-action="/portal/company/leave?lang=en"' "$scratch/portal.html"
 grep -q 'data-route-checked-action="/portal/company/enter?lang=en"' "$scratch/operator.html"
+grep -q 'data-route-checked-action="/portal/report-a-problem"' "$scratch/issue-report.html"
+grep -q 'data-route-checked-action="/portal/hosting/report"' "$scratch/issue-report.html"
 # Byte identity also preserves every normal public/document target for Lychee.
 bash "$root/scripts/portal-links-preprocess.sh" "$root/server/README.md" >"$scratch/README.md"
 cmp "$root/server/README.md" "$scratch/README.md"

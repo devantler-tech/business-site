@@ -63,6 +63,11 @@ func (b *browser) operatorData(r *http.Request, kind, client string) pageData {
 		if d.Lang == "da" {
 			d.Title = "Kalenderstatus"
 		}
+	case "operator-issue-reports":
+		d.Title = "Issue reports"
+		if d.Lang == "da" {
+			d.Title = "Indberetninger"
+		}
 	default:
 		d.Title = "Operator workspace"
 		if d.Lang == "da" {

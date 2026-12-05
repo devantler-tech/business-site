@@ -132,7 +132,8 @@ func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
  DROP TRIGGER portal_remove_review_invitation_preference ON public.portal_customer_deletions;
  DROP FUNCTION public.portal_remove_review_invitation_preference();
  DROP TABLE public.portal_review_invitation_opt_outs;
- DELETE FROM portal_schema_version WHERE version IN (76,77,78,79,80,81,82,83,84,85,86,87);
+ DROP TABLE public.portal_issue_reports;
+ DELETE FROM portal_schema_version WHERE version IN (76,77,78,79,80,81,82,83,84,85,86,87,88);
  ALTER TABLE portal_work_approvals
  DROP CONSTRAINT portal_work_approval_internal_order,
  DROP CONSTRAINT portal_work_approval_one_binding,

@@ -688,3 +688,11 @@ handoff. The delivery note stays in the private work history, and the customer
 sees the outcome and date. The same verified delivery record drives the
 invitation queue when enabled. Apply v87 in the live and practice stores before
 serving this release.
+
+## v88 stores site, portal and hosted-content reports
+
+The portal appends each report with an opaque receipt reference and an input
+fingerprint. The web role can insert and read reports. It cannot change or
+delete them. Signed-out problem reporting uses the default-off
+`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
+gate. Apply v88 in the live and practice stores before serving this release.

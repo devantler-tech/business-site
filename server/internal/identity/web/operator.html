@@ -33,6 +33,7 @@
     {{else if eq .Kind "operator-invite"}}{{template "operator-invite-form" .}}
     {{else if eq .Kind "operator-audit"}}{{template "operator-activity" .}}
     {{else if eq .Kind "operator-calendar-conflicts"}}{{template "operator-calendar-conflicts" .}}
+    {{else if eq .Kind "operator-issue-reports"}}{{template "operator-issue-reports" .}}
     {{else}}{{template "operator-overview" .}}{{end}}
   </div>
 </main>
@@ -46,6 +47,7 @@
     <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
     {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
     {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
+    {{end}}{{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Indberetninger{{else}}Issue reports{{end}}</a></li>
     {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
   </ul>
   {{if .CSRF}}
@@ -55,6 +57,42 @@
   </form>
   {{end}}
 </nav>
+{{end}}
+
+{{define "operator-issue-reports"}}
+{{if and .IssueReportsEnabled .HostingNoticesEnabled}}
+<nav class="operator-actions operator-report-nav" aria-label="{{if eq .Lang `da`}}Typer af indberetninger{{else}}Report types{{end}}">
+  <a class="client-task-link" href="{{root}}/operator/reports?lang={{.Lang}}" aria-current="{{if .IsProblem}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Websted og portal{{else}}Site and portal{{end}}</a>
+  <a class="client-task-link" href="{{root}}/operator/hosting-reports?lang={{.Lang}}" aria-current="{{if .IsProblem}}false{{else}}page{{end}}">{{if eq .Lang "da"}}Ulovligt indhold{{else}}Illegal hosted content{{end}}</a>
+</nav>
+{{end}}
+<section class="operator-panel" aria-label="{{.Title}}">
+  {{if .Report}}
+  <p><a href="?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til indberetninger{{else}}Back to reports{{end}}</a></p>
+  <dl class="request-receipt">
+    <dt>Reference</dt><dd>{{.Report.ID}}</dd>
+    <dt>{{if eq .Lang "da"}}Modtaget{{else}}Received{{end}}</dt><dd>{{.Report.Date}}</dd>
+    <dt>{{if eq .Lang "da"}}Kategori{{else}}Category{{end}}</dt><dd>{{.Report.Category.Label .Lang .IsProblem}}</dd>
+    {{if .Report.Location}}<dt>{{if .IsProblem}}{{if eq .Lang "da"}}Side eller skærm{{else}}Page or screen{{end}}{{else}}{{if eq .Lang "da"}}Indholdets webadresse{{else}}Web address of the content{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Location}}</dd>{{end}}
+    <dt>{{if .IsProblem}}{{if eq .Lang "da"}}Beskrivelse{{else}}Description{{end}}{{else}}{{if eq .Lang "da"}}Begrundelse{{else}}Reason{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Reason}}</dd>
+    {{if .Report.Name}}<dt>{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</dt><dd>{{.Report.Name}}</dd>{{end}}
+    {{if .Report.Email}}<dt>{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</dt><dd>{{.Report.Email}}</dd>{{end}}
+  </dl>
+  {{else if .Reports}}
+  <ul class="request-list operator-report-list" role="list">
+    {{range .Reports}}<li>
+      <div>
+        <a href="?lang={{$.Lang}}&amp;report={{.ID}}">{{if .Host}}{{.Host}}{{else}}{{.Category.Label $.Lang $.IsProblem}}{{end}}</a>
+        {{if .Host}}<span class="appointment-times">{{.Category.Label $.Lang $.IsProblem}}</span>{{end}}
+      </div>
+      <time datetime="{{.Received.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date}}</time>
+    </li>{{end}}
+  </ul>
+  {{if .Next}}<p><a href="?lang={{.Lang}}&amp;after={{.Next}}">{{if eq .Lang "da"}}Vis flere indberetninger{{else}}Show more reports{{end}}</a></p>{{end}}
+  {{else}}
+  <p>{{if eq .Lang "da"}}Ingen indberetninger på denne side.{{else}}No reports on this page.{{end}}</p>
+  {{end}}
+</section>
 {{end}}
 
 {{define "operator-new-workspace-label"}}{{if eq .Lang "da"}}Nyt arbejdsområde{{else}}New workspace{{end}}{{end}}
