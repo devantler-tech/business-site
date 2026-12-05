@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
@@ -23,15 +24,16 @@ type auditSearch struct {
 	Start, End            *time.Time
 	Cursor                time.Time
 	ID                    pgtype.UUID
-	Newer                 bool
+	Newer, ByPerson       bool
 }
 
 type auditSearchPage struct {
 	pageData
-	Search auditSearch
-	Older  string
-	Newer  string
-	Events []auditDisplayEvent
+	Search            auditSearch
+	Older             string
+	Newer             string
+	Events            []auditDisplayEvent
+	NameSearchMessage string
 }
 
 type auditSearchEvent struct {
@@ -48,6 +50,13 @@ type auditDisplayEvent struct {
 type auditChoice struct {
 	Value, Label string
 	Selected     bool
+}
+
+func (p auditSearchPage) SearchModes() []auditChoice {
+	return []auditChoice{
+		{"", auditLabel(p.Lang, "Action, workspace, or title", "Handling, arbejdsområde eller titel"), !p.Search.ByPerson},
+		{"person", auditLabel(p.Lang, "Person’s name", "Navn"), p.Search.ByPerson},
+	}
 }
 
 func (p auditSearchPage) ActorChoices() []auditChoice {
@@ -87,14 +96,21 @@ func readAuditSearch(rawQuery string) (auditSearch, error) {
 	}
 	for key, values := range query {
 		switch key {
-		case "lang", "q", "actor", "outcome", "from", "to", "before", "after":
-			if len(values) == 1 && len(values[0]) <= 120 && !strings.ContainsFunc(values[0], unicode.IsControl) {
+		case "lang", "q", "by", "actor", "outcome", "from", "to", "before", "after":
+			if len(values) == 1 && len(values[0]) <= 120 && utf8.ValidString(values[0]) && !strings.ContainsFunc(values[0], unicode.IsControl) {
 				continue
 			}
 		}
 		return auditSearch{}, errOperatorInput
 	}
 	f := auditSearch{Query: strings.TrimSpace(query.Get("q")), Actor: query.Get("actor"), Outcome: query.Get("outcome"), From: query.Get("from"), To: query.Get("to")}
+	switch query.Get("by") {
+	case "person":
+		f.ByPerson = true
+	case "":
+	default:
+		return auditSearch{}, errOperatorInput
+	}
 	switch f.Actor {
 	case "", "operator", "agent", "other":
 	default:
@@ -143,6 +159,9 @@ func auditDate(value string, through bool) (*time.Time, error) {
 
 func (f auditSearch) pageLink(path, lang, direction string, entry auditSearchEvent) string {
 	params := url.Values{"lang": {lang}, direction: {entry.At.UTC().Format(time.RFC3339Nano) + "," + entry.ID}}
+	if f.ByPerson {
+		params.Set("by", "person")
+	}
 	for key, value := range map[string]string{"q": f.Query, "actor": f.Actor, "outcome": f.Outcome, "from": f.From, "to": f.To} {
 		if value != "" {
 			params.Set(key, value)
@@ -151,7 +170,7 @@ func (f auditSearch) pageLink(path, lang, direction string, entry auditSearchEve
 	return path + "?" + params.Encode()
 }
 
-func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch) ([]auditSearchEvent, bool, error) {
+func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people []string) ([]auditSearchEvent, bool, error) {
 	order := `AND ($7::uuid IS NULL OR (a.at,a.id)<($6::timestamptz,$7)) ORDER BY a.at DESC,a.id DESC`
 	if f.Newer {
 		order = `AND ($7::uuid IS NULL OR (a.at,a.id)>($6::timestamptz,$7)) ORDER BY a.at,a.id`
@@ -164,13 +183,18 @@ func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch) ([]aud
  LEFT JOIN portal_requests q ON q.id=a.target AND a.action=ANY($11::text[])
    AND a.outcome='allowed' AND a.actor_kind IN ('operator','agent')
  `+requestLatestRevision+`
- WHERE ($1='' OR strpos(lower(action),lower($1))>0 OR strpos(lower(target),lower($1))>0
- OR strpos(lower(actor_subject),lower($1))>0 OR strpos(lower(w.display_name),lower($1))>0
- OR strpos(lower(`+requestCurrentTitle+`),lower($1))>0 OR action=ANY($10::text[]))
+ WHERE (CASE WHEN $12::boolean THEN
+   a.actor_issuer=$14 AND a.outcome='allowed' AND
+     ((a.actor_kind='operator' AND a.actor_subject=ANY($13::text[])) OR
+      (a.action=ANY($15::text[]) AND a.target=ANY($13::text[])))
+ ELSE $1='' OR strpos(lower(action),lower($1))>0 OR strpos(lower(target),lower($1))>0
+   OR strpos(lower(actor_subject),lower($1))>0 OR strpos(lower(w.display_name),lower($1))>0
+   OR strpos(lower(`+requestCurrentTitle+`),lower($1))>0 OR action=ANY($10::text[]) END)
  AND ($2='' OR actor_kind=$2) AND ($3='' OR outcome=$3)
  AND ($4::timestamptz IS NULL OR at>=$4) AND ($5::timestamptz IS NULL OR at<$5)
  `+order+` LIMIT $8`, f.Query, f.Actor, f.Outcome, f.Start, f.End, f.Cursor, f.ID, auditPageSize+1,
-		auditWorkspaceActions, matchedAuditActions(f.Query), auditRequestActions)
+		auditWorkspaceActions, matchedAuditActions(f.Query), auditRequestActions,
+		f.ByPerson && f.Query != "", people, b.foundation.broker.issuer, auditPersonTargetActions)
 	if err != nil {
 		return nil, false, err
 	}
@@ -194,7 +218,14 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 	if authority == nil {
 		return ErrDenied
 	}
-	list, more, err := b.searchOperatorAudit(ctx, page.Search)
+	var people []string
+	if page.Search.ByPerson && page.Search.Query != "" {
+		people, page.NameSearchMessage = b.auditPersonSubjects(ctx, page.Search.Query, page.Lang)
+		if len(people) == 0 {
+			return nil
+		}
+	}
+	list, more, err := b.searchOperatorAudit(ctx, page.Search, people)
 	if err != nil || len(list) == 0 {
 		return err
 	}
@@ -210,6 +241,30 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 		page.Older = page.Search.pageLink(path, page.Lang, "before", list[len(list)-1])
 	}
 	return nil
+}
+
+func (b *browser) auditPersonSubjects(ctx context.Context, term, lang string) ([]string, string) {
+	unavailable := auditLabel(lang, "Name search is temporarily unavailable. Try again or search event details.", "Du kan ikke søge efter navn lige nu. Prøv igen, eller søg efter handling eller arbejdsområde.")
+	if b.foundation.customers == nil || !b.operatorMutationAllowed(ctx, b.foundation.pool) {
+		return nil, unavailable
+	}
+	lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	accounts, more, err := b.foundation.customers.SearchAccounts(lookup, term, 0)
+	if err != nil {
+		return nil, unavailable
+	}
+	if more {
+		return nil, auditLabel(lang, "Enter more of the name to narrow the search.", "Skriv mere af navnet.")
+	}
+	term = strings.ToLower(term)
+	var subjects []string
+	for _, account := range accounts {
+		if name := auditDisplayName(account.Profile, ""); strings.Contains(strings.ToLower(name), term) {
+			subjects = append(subjects, customeridentity.DexSubject(account.ID, customeridentity.ZitadelConnectorID))
+		}
+	}
+	return subjects, ""
 }
 
 func (b *browser) auditProfiles(ctx context.Context, list []auditSearchEvent) map[string]customeridentity.Profile {
