@@ -56,6 +56,7 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 					t.Fatal(err)
 				}
 				counts := map[string]int{}
+				inbox := name == "triage.html" && strings.HasPrefix(page.uri, "/portal/operator/requests?lang=")
 				for n := range doc.Descendants() {
 					if n.Type != html.ElementNode {
 						continue
@@ -83,7 +84,14 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 						counts["public-script"]++
 					}
 					if n.Data == "form" {
-						if linkAttribute(n, "method") != "post" {
+						method := linkAttribute(n, "method")
+						if inbox && method == "get" && linkAttribute(n, "role") == "search" &&
+							linkAttribute(n, "class") == "operator-request-search" &&
+							linkAttribute(n, "action") == "/portal/operator/requests" {
+							counts["request-search"]++
+							continue
+						}
+						if method != "post" {
 							t.Fatal("native private form lost its POST method")
 						}
 						csrf := 0
@@ -96,6 +104,9 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 							t.Fatal("native private form lost its unique CSRF field")
 						}
 					}
+				}
+				if inbox && counts["request-search"] != 1 {
+					t.Fatalf("view %d: inbox search form count=%d, want one", i, counts["request-search"])
 				}
 				for _, control := range []string{"html", "head", "body", "title", "header", "footer", "main", "private-robots", "main-target", "skip-link", "theme-control", "public-style", "public-script", "script"} {
 					if counts[control] != 1 {

@@ -99,6 +99,63 @@ func TestOperatorAuditShowsPeopleAndUnavailableTargets(t *testing.T) {
 	}
 }
 
+func TestOperatorAuditSearchesCurrentRequestTitles(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	const request = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+	const refused = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	const removed = "CCCCCCCCCCCCCCCCCCCCCCCCCC"
+	const title = "Harbor & Maps"
+	fixtureExec(t, b.pool, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+ VALUES ($1,'audit-project',$1,'app','Original project title','Private project brief'),
+        ($2,'other-project',$2,'app','Unrelated project title','Private project brief')`, request, refused)
+	fixtureExec(t, b.pool, `INSERT INTO portal_request_revisions
+ (request_id,client_id,revision,submission_key,client_incarnation,product,title,brief,request_hosting,request_pace,request_addons)
+ VALUES ($1,'audit-project',1,'DDDDDDDDDDDDDDDDDDDDDDDDDD','10000000-0000-4000-8000-000000000001',
+         'app',$2,'Private revised brief','','',ARRAY[]::text[])`, request, title)
+	fixtureExec(t, b.pool, `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ VALUES ($1,'fixture-agent','agent','offers.draft.read',$2,'allowed'),
+        ($1,'fixture-agent','agent','offers.draft.save',$2,'allowed'),
+        ($1,'fixture-agent','agent','offers.draft.feedback',$2,'allowed'),
+        ($1,'fixture-agent','agent','projects.feedback.read',$2,'allowed'),
+        ($1,'fixture-agent','agent','offers.draft.read',$3,'refused'),
+        ($1,'fixture-agent','agent','projects.feedback.read',$4,'allowed'),
+        ($1,'fixture-agent','agent','work.eligibility.list',$3,'allowed')`, b.f.issuer, request, refused, removed)
+
+	for _, loc := range []struct {
+		lang, draft, save, feedback, delivery, unavailable string
+	}{
+		{"en", "Read offer draft brief", "Save private offer draft", "Read offer feedback", "Read delivery feedback", "Request unavailable"},
+		{"da", "Læs grundlag for tilbud", "Gem privat udkast til tilbud", "Læs feedback på tilbud", "Læs feedback på leveringen", "Anmodning ikke tilgængelig"},
+	} {
+		t.Run(loc.lang, func(t *testing.T) {
+			path := "/portal/operator/audit?" + url.Values{"lang": {loc.lang}, "q": {strings.ToLower(title)}}.Encode()
+			status, body, _ := b.request("GET", path, nil, "")
+			if status != http.StatusOK || strings.Count(body, html.EscapeString(title)) != 4 {
+				t.Fatalf("the audit search did not return all four events for the revised title (%d)", status)
+			}
+			for _, label := range []string{loc.draft, loc.save, loc.feedback, loc.delivery} {
+				if !strings.Contains(body, label) {
+					t.Errorf("missing readable action %q", label)
+				}
+			}
+			status, body, _ = b.request("GET", "/portal/operator/audit?lang="+loc.lang, nil, "")
+			if status != http.StatusOK || strings.Count(body, loc.unavailable) != 1 {
+				t.Fatalf("a removed request did not have one unavailable label (%d)", status)
+			}
+			for _, private := range []string{request, refused, removed, "Original project title", "Unrelated project title", "Private revised brief"} {
+				if strings.Contains(body, private) {
+					t.Error("audit displayed an internal identifier, old title, unrelated title, or brief")
+				}
+			}
+			action := "/portal/operator/audit?" + url.Values{"lang": {loc.lang}, "q": {loc.save}}.Encode()
+			status, body, _ = b.request("GET", action, nil, "")
+			if status != http.StatusOK || !strings.Contains(body, html.EscapeString(title)) || strings.Contains(body, loc.draft) {
+				t.Errorf("search using the localized action name did not isolate the saved draft (%d)", status)
+			}
+		})
+	}
+}
+
 func TestOperatorAuditSearchFindsAttemptsWithoutACompletion(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	if _, err := b.pool.Exec(t.Context(), `

@@ -780,7 +780,7 @@ func wantOnlyCancelled(t *testing.T, b *browserFixture, p, operator Principal, i
 	if err != nil {
 		t.Fatal(err)
 	}
-	inbox, err := b.svc.readTriage(t.Context(), operator, "", triageCursor{})
+	inbox, err := b.svc.readTriage(t.Context(), operator, "", triageCursor{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

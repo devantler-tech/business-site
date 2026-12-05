@@ -131,9 +131,10 @@
 {{else if eq .View `conflict`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Denne formular er allerede brugt til en anden forespørgsel. Den oprindelige er uændret. Åbn en ny formular for at sende et andet projekt.{{else}}This form was already used for different request content. The original is unchanged. Open a new form to send a different project.{{end}}</p><a href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
 {{else}}
-<a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
+{{- $paged := or .HistoryNewer .HistoryOlder}}
+<a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>{{if not $paged}}<h2>{{if eq .Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>{{end}}
 {{if .Current}}
-<ul class="request-list" role="list">
+<ul class="request-list">
   {{range .Current}}<li>
     <div>
       <a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a>
@@ -142,11 +143,11 @@
     <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time>
   </li>{{end}}
 </ul>
-{{else if .CancelledRequests}}{{if not (or .HistoryNewer .HistoryOlder)}}<p>{{if eq .Lang `da`}}Du har ingen aktuelle forespørgsler.{{else}}You have no current requests.{{end}}</p>{{end}}{{else}}<p>{{if eq .Lang `da`}}Du har ikke sendt en forespørgsel endnu.{{else}}You have not sent a request yet.{{end}}</p>{{end}}
+{{else if .CancelledRequests}}{{if not $paged}}<p>{{if eq .Lang `da`}}Du har ingen aktuelle forespørgsler.{{else}}You have no current requests.{{end}}</p>{{end}}{{else}}<p>{{if eq .Lang `da`}}Du har ikke sendt en forespørgsel endnu.{{else}}You have not sent a request yet.{{end}}</p>{{end}}
 {{- with .CancelledRequests}}
-<details class="cancelled-requests"><summary>{{if eq $.Lang `da`}}Annullerede forespørgsler{{else}}Cancelled requests{{end}}{{if not (or $.HistoryNewer $.HistoryOlder)}} ({{len .}}){{end}}</summary><ul class="request-list" role="list">{{range .}}<li><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time></li>{{end}}</ul></details>
+<details class="cancelled-requests"><summary>{{if eq $.Lang `da`}}Annullerede forespørgsler{{else}}Cancelled requests{{end}}{{if not $paged}} ({{len .}}){{end}}</summary><ul class="request-list">{{range .}}<li><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time></li>{{end}}</ul></details>
 {{- end}}
-{{if or .HistoryNewer .HistoryOlder}}
+{{if $paged}}
 <nav class="request-history-pages" aria-label="{{if eq .Lang `da`}}Sider med forespørgsler{{else}}Request pages{{end}}">
   {{if .HistoryNewer}}<a class="operator-secondary" href="{{.HistoryNewer}}" rel="prev">{{if eq .Lang `da`}}Nyere forespørgsler{{else}}Newer requests{{end}}</a>{{end}}
   {{if .HistoryOlder}}<a class="operator-secondary" href="{{.HistoryOlder}}" rel="next">{{if eq .Lang `da`}}Ældre forespørgsler{{else}}Older requests{{end}}</a>{{end}}

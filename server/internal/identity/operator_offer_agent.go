@@ -28,13 +28,14 @@ type offerDraftBrief struct {
 }
 
 type offerDraftStarting struct {
-	Scope        string `json:"scope"`
-	Deliverables string `json:"deliverables"`
-	Currency     string `json:"currency"`
-	OneTimeMinor int64  `json:"oneTimeMinor"`
-	MonthlyMinor int64  `json:"monthlyMinor"`
-	OneTimeTerms string `json:"oneTimeTerms"`
-	MonthlyTerms string `json:"monthlyTerms"`
+	Scope        string                 `json:"scope"`
+	Deliverables string                 `json:"deliverables"`
+	Currency     string                 `json:"currency"`
+	OneTimeMinor int64                  `json:"oneTimeMinor"`
+	MonthlyMinor int64                  `json:"monthlyMinor"`
+	OneTimeTerms string                 `json:"oneTimeTerms"`
+	MonthlyTerms string                 `json:"monthlyTerms"`
+	Options      []catalogueOptionPrice `json:"catalogueOptions,omitempty"`
 }
 
 // The dispatcher checks the machine's exact request grant before querying.
@@ -49,12 +50,14 @@ func (b *browser) offerDraftBrief(ctx context.Context, r *http.Request) (any, er
 		return nil, err
 	}
 	request := projectRequest{ID: id, Revision: draft.Revision, Product: draft.Product, Title: draft.Title,
-		Preferences: requestPreferences{Hosting: draft.Hosting}}
-	if suggestion, ok := catalogueProposal(request, language(r), b.foundation.usesPaceOffer()); ok {
+		Preferences: requestPreferences{Hosting: draft.Hosting, Pace: draft.Pace, Addons: draft.Addons}}
+	lang := language(r)
+	if suggestion, ok := catalogueProposal(request, lang, b.foundation.usesPaceOffer()); ok {
 		draft.Starting = &offerDraftStarting{
 			Scope: suggestion.Scope, Deliverables: suggestion.Deliverables, Currency: suggestion.Currency,
 			OneTimeMinor: suggestion.OneTimeMinor, MonthlyMinor: suggestion.MonthlyMinor,
 			OneTimeTerms: suggestion.OneTimeTerms, MonthlyTerms: suggestion.MonthlyTerms,
+			Options: requestedCatalogueOptions(request, lang),
 		}
 	}
 	setOperatorTarget(ctx, id)

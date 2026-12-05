@@ -280,6 +280,92 @@ func TestOperatorInboxRejectsMalformedCursorWithoutDisclosure(t *testing.T) {
 	}
 }
 
+func TestOperatorInboxSearchesTitlesAndWorkspacesAcrossPages(t *testing.T) {
+	b := newBrowserFixture(t)
+	triageFlags(t, b, true, true, true)
+	triageSignIn(t, b, "operator", "operator-workspace", "operator")
+	const inbox = "/portal/operator/requests"
+	const revised = "ZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+	const revisedTitle = "Harbor & Maps"
+	tied := time.Date(2026, 3, 5, 9, 0, 0, 0, time.UTC)
+	fixtureExec(t, b.pool, `INSERT INTO portal_workspaces(id) VALUES ('private-client-key') ON CONFLICT DO NOTHING`)
+	fixtureExec(t, b.pool, `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES ('private-client-key','North & Co')`)
+	for i := 0; i < triagePageSize+1; i++ {
+		id := strings.Repeat("A", 25) + string(rune('A'+i))
+		seedTriageRequest(t, b, id, fmt.Sprintf("Customer request %02d", i), tied)
+	}
+	seedTriageRequest(t, b, revised, "Original project title", tied.Add(time.Minute))
+	fixtureExec(t, b.pool, `INSERT INTO portal_request_revisions
+ (request_id,client_id,revision,submission_key,client_incarnation,product,title,brief,request_hosting,request_pace,request_addons)
+ VALUES ($1,'private-client-key',1,'DDDDDDDDDDDDDDDDDDDDDDDDDD','10000000-0000-4000-8000-000000000001',
+         'app',$2,'Private revised brief','','',ARRAY[]::text[])`, revised, revisedTitle)
+	fixtureExec(t, b.pool, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+ VALUES ('YYYYYYYYYYYYYYYYYYYYYYYYYY','other-client','YYYYYYYYYYYYYYYYYYYYYYYYYY','app','Unrelated request','north & co harbor & maps',$1)`, tied.Add(-time.Minute))
+
+	path := func(lang, term string) string {
+		return inbox + "?" + url.Values{"lang": {lang}, "q": {term}}.Encode()
+	}
+	const workspaceTerm = "north & co"
+	first := mustPage(t, b, path("en", workspaceTerm))
+	next := regexp.MustCompile(`href="([^"]+)" rel="next"`).FindStringSubmatch(first)
+	if len(next) != 2 || !strings.Contains(first, "Customer request 00") || strings.Contains(first, "Customer request 20") ||
+		strings.Contains(first, "Unrelated request") {
+		t.Fatal("workspace search did not filter the complete inbox before paging")
+	}
+	nextURL := html.UnescapeString(next[1])
+	if parsed, err := url.Parse(nextURL); err != nil || parsed.Query().Get("q") != workspaceTerm {
+		t.Fatal("next page lost the active search")
+	}
+	second := mustPage(t, b, nextURL)
+	if !strings.Contains(second, "Customer request 20") || !strings.Contains(second, html.EscapeString(revisedTitle)) ||
+		strings.Contains(second, "Customer request 00") {
+		t.Fatal("matching requests were repeated or lost on the next page")
+	}
+	alternate := regexp.MustCompile(`href="([^"]+)" lang="da">Dansk`).FindStringSubmatch(second)
+	if len(alternate) != 2 || !strings.Contains(mustPage(t, b, html.UnescapeString(alternate[1])), "Customer request 20") {
+		t.Fatal("language switch lost the matching page")
+	}
+
+	for _, lang := range []string{"en", "da"} {
+		term := strings.ToLower(revisedTitle)
+		results := mustPage(t, b, path(lang, term))
+		detailLink := regexp.MustCompile(`href="(` + inbox + `/` + revised + `\?[^"]+)"`).FindStringSubmatch(results)
+		if len(detailLink) != 2 || !strings.Contains(results, html.EscapeString(revisedTitle)) ||
+			strings.Contains(results, "Customer request 00") || strings.Contains(results, "Private revised brief") {
+			t.Fatalf("%s title search did not isolate the revised request", lang)
+		}
+		detail := html.UnescapeString(detailLink[1])
+		if parsed, err := url.Parse(detail); err != nil || parsed.Query().Get("q") != term {
+			t.Fatalf("%s request link lost the search", lang)
+		}
+		backPage := mustPage(t, b, detail)
+		back := regexp.MustCompile(`class="operator-request-back" href="([^"]+)"`).FindStringSubmatch(backPage)
+		if len(back) != 2 {
+			t.Fatalf("%s detail lost its return-to-search link", lang)
+		}
+		if parsed, err := url.Parse(html.UnescapeString(back[1])); err != nil || parsed.Path != inbox ||
+			parsed.Query().Get("lang") != lang || parsed.Query().Get("q") != term {
+			t.Fatalf("%s detail back link lost the search", lang)
+		}
+	}
+	for _, term := range []string{"Original project title", "%"} {
+		if body := mustPage(t, b, path("en", term)); !strings.Contains(body, "No project requests match this search.") ||
+			strings.Contains(body, html.EscapeString(revisedTitle)) {
+			t.Fatalf("outdated or wildcard term %q unexpectedly matched", term)
+		}
+	}
+	for _, query := range []string{"q=a&q=b", "q=%00", "q=%FF", "q=" + strings.Repeat("a", 121)} {
+		if status, _, _ := b.request("GET", inbox+"?"+query, nil, ""); status != http.StatusBadRequest {
+			t.Fatalf("malformed search returned %d", status)
+		}
+	}
+	triageSignIn(t, b, "customer-search-control", "private-client-key", "client")
+	if status, body, _ := b.request("GET", path("en", workspaceTerm), nil, ""); status != http.StatusForbidden ||
+		strings.Contains(body, "Customer request 00") {
+		t.Fatalf("customer could search the operator inbox: %d", status)
+	}
+}
+
 func TestOperatorInboxInvalidPageOffersNativeRecovery(t *testing.T) {
 	b := newBrowserFixture(t)
 	triageFlags(t, b, true, true, true)
@@ -388,7 +474,7 @@ func TestOperatorInboxRejectsInFlightAuthorityClosure(t *testing.T) {
 			}
 			result := make(chan error, 1)
 			go func() {
-				_, err := b.svc.readTriage(ctx, p, "", triageCursor{})
+				_, err := b.svc.readTriage(ctx, p, "", triageCursor{}, "")
 				result <- err
 			}()
 			waitForTriageRead(ctx, t, migrator, relation)
