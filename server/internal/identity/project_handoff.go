@@ -13,6 +13,7 @@ import (
 type projectHandoff struct {
 	Outcome string
 	At      time.Time
+	Event   int64
 }
 
 func (d projectHandoff) Label(lang string) string {

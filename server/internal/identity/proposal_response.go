@@ -22,7 +22,7 @@ func proposalDecisionRequest(r *http.Request) bool {
 			(strings.HasSuffix(r.URL.Path, "/proposal-visibility") || strings.HasSuffix(r.URL.Path, "/progress"))) ||
 		(strings.HasPrefix(r.URL.Path, "/portal/requests/") &&
 			(strings.HasSuffix(r.URL.Path, "/proposal-acceptance") || strings.HasSuffix(r.URL.Path, "/proposal-decline") ||
-				strings.HasSuffix(r.URL.Path, "/edit"))))
+				strings.HasSuffix(r.URL.Path, "/edit") || strings.HasSuffix(r.URL.Path, "/feedback"))))
 }
 
 // captureProposalDecisionSession runs inside the maintained session middleware

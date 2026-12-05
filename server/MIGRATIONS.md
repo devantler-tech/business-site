@@ -614,3 +614,12 @@ the current work event, lease, or order. The function checks the caller’s
 current membership and returns a fixed status. Worker notes, the reasons for
 internal holds and delivery references remain private. The migration adds
 no status history and creates no delivery records.
+
+## v80 records customer feedback on a verified delivery
+
+Each delivered project can receive one response from its workspace. The
+recording function checks the customer's current membership and the exact
+delivery event. An identical retry keeps the original response. The web role
+can read feedback and can write it only through the recording function.
+Purging the underlying delivery removes its feedback. Apply v80 in the live
+and practice stores before serving this release.

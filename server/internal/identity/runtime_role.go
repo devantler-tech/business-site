@@ -80,10 +80,13 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_project_progress','SELECT')
  AND has_table_privilege(current_user,'portal_project_progress','INSERT')
  AND has_table_privilege(current_user,'portal_project_handoffs','SELECT')
+ AND has_table_privilege(current_user,'portal_project_feedback','SELECT')
  AND NOT EXISTS (
-   SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
-     has_any_column_privilege(r.oid,'portal_project_handoffs','INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
-     OR has_table_privilege(r.oid,'portal_project_handoffs','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
+   SELECT 1 FROM pg_roles r
+   CROSS JOIN unnest(ARRAY['portal_project_handoffs','portal_project_feedback']) delivery(table_name)
+   WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+     has_any_column_privilege(r.oid,delivery.table_name,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+     OR has_table_privilege(r.oid,delivery.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
  AND has_table_privilege(current_user,'portal_proposals','SELECT')
  AND has_table_privilege(current_user,'portal_proposals','INSERT')
  AND has_table_privilege(current_user,'portal_proposal_visibility','SELECT')
@@ -132,7 +135,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')
- AND (SELECT count(*)=23
+ AND (SELECT count(*)=24
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -156,6 +159,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_project_handoff_candidate(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)'::regprocedure,
                  'public.portal_project_queue_status(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
                  'public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)'::regprocedure)
     AND has_function_privilege(current_user,p.oid,'EXECUTE')
     AND p.proowner=w.relowner AND p.prokind='f' AND p.prosecdef
