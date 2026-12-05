@@ -74,6 +74,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	grantVerification := options.String("verify-customer-grant-guard-projection", "", "verify native customer grant guard registration from this confined projection")
 	calendarChecks := registerCalendarCheckOptions(options)
 	journalRegistration := options.String("register-customer-removal-journal-projection", "", "register the independent removal journal without serving requests")
+	removalFixture := options.String("seed-paired-removal-fixture-projection", "", "write the fictional removal record for one isolated restore run")
 	replayRemovals := options.String("replay-customer-removals-projection", "", "reapply confirmed removals while the restored services are held offline")
 	identityPhase := registerIdentityPhaseOptions(options)
 	portalInvite := registerPortalInviteOptions(options)
@@ -105,6 +106,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	}
 	if seen["register-customer-removal-journal-projection"] != 0 {
 		return registerCustomerRemovalJournal(ctx, seen, *journalRegistration, output)
+	}
+	if seen["seed-paired-removal-fixture-projection"] != 0 {
+		return seedPairedRemovalFixture(ctx, seen, *removalFixture, output)
 	}
 	if seen["replay-customer-removals-projection"] != 0 {
 		if seen["replay-customer-removals-projection"] != 1 || len(seen) != 1 || !validPackageIdentity() || ctx.Err() != nil || !clearPostgresEnvironment() {
