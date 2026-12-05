@@ -357,8 +357,9 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 	if reserved {
 		return "", ErrDenied
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
- VALUES($1,$2,$3,'client') ON CONFLICT DO NOTHING`, operator.issuer, previewSubject, previewWorkspace); err != nil {
+	created, err := tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
+ VALUES($1,$2,$3,'client') ON CONFLICT DO NOTHING`, operator.issuer, previewSubject, previewWorkspace)
+	if err != nil {
 		return "", err
 	}
 	if s.previewAuthority != nil {
@@ -368,12 +369,14 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 				return "", err
 			}
 		}
-		withDelivery, flagErr := s.deliveryWindowSetting(ctx)
-		if flagErr != nil {
-			return "", ErrDenied
-		}
-		if err = seedPreviewFixtures(ctx, tx, previewWorkspace, s.previewAuthority.usesPaceOffer(), withDelivery); err != nil {
-			return "", err
+		if created.RowsAffected() == 1 {
+			withDelivery, flagErr := s.deliveryWindowSetting(ctx)
+			if flagErr != nil {
+				return "", ErrDenied
+			}
+			if err = seedPreviewFixtures(ctx, tx, previewWorkspace, s.previewAuthority.usesPaceOffer(), withDelivery); err != nil {
+				return "", err
+			}
 		}
 	}
 	var incarnation string
