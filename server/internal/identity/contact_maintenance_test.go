@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strconv"
@@ -240,6 +241,13 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	if index >= count/2 {
 		lang = "da"
 	}
+	if name == "triage.html" {
+		var err error
+		markup, err = checkTriageInboxReference(markup, lang, maintenanceCases[name][index%len(maintenanceCases[name])])
+		if err != nil {
+			return err
+		}
+	}
 	if name == "portal.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "no-access" {
 		normalized, err := checkSignInRetryForm(markup, lang)
 		if err != nil {
@@ -299,6 +307,75 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return errors.New("maintained page state differs from frozen reference")
 	}
 	return nil
+}
+
+// Verify the new inbox introductions and complete rows, then compare every
+// other part of the rendered page with the original inventory.
+func checkTriageInboxReference(markup, lang, state string) (string, error) {
+	var rows int
+	switch state {
+	case "empty-inbox":
+	case "populated-inbox":
+		rows = 1
+	case "paginated-inbox":
+		rows = 20
+	default:
+		return markup, nil
+	}
+	intro, previous := "Oldest requests first.", "Review client briefs, oldest first. Reading a request does not approve work."
+	workspace, stage, service := "Unnamed workspace", "Request received", "Website"
+	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
+	if lang == "da" {
+		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
+		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
+		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
+	}
+	current := [2]string{
+		`<meta name="description" content="` + intro + `">`,
+		"<p>" + intro + "</p>",
+	}
+	original := [2]string{
+		`<meta name="description" content="` + previous + `">`,
+		"<p>" + previous + "</p>",
+	}
+	for i, fragment := range current {
+		if strings.Count(markup, fragment) != 1 {
+			return "", errors.New("wrong operator inbox introduction or placement")
+		}
+		markup = strings.Replace(markup, fragment, original[i], 1)
+	}
+	boundary = "<p>" + boundary + "</p>\n"
+	if rows == 0 {
+		empty = "<p>" + empty + "</p>"
+		if strings.Count(markup, empty) != 1 {
+			return "", errors.New("wrong empty operator inbox")
+		}
+		return strings.Replace(markup, empty, boundary+empty, 1), nil
+	}
+	const link = `href="/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=%s">Fictional request</a>`
+	const time = `<time datetime="2026-10-01T12:00:00.000123Z">2026-10-01 12:00 UTC</time>`
+	const row = "\n  " + `
+  <li>
+    <div>
+      <a class="operator-inbox-title" %s
+      <p class="operator-inbox-workspace">
+        %s
+        <span>%s</span>
+      </p>
+    </div>
+    <div class="operator-inbox-state">
+      <strong>%s</strong>
+      %s
+    </div>
+  </li>`
+	rowLink := fmt.Sprintf(link, lang)
+	inbox := "\n" + `<ul class="request-list" role="list">` +
+		strings.Repeat(fmt.Sprintf(row, rowLink, workspace, service, stage, time), rows) + "\n  \n</ul>\n"
+	if strings.Count(markup, inbox) != 1 {
+		return "", errors.New("wrong operator inbox workspace, status, rows or placement")
+	}
+	originalRow := `<li><div><a ` + rowLink + `<p class="field-limit">` + service + "</p></div>" + time + "</li>"
+	return strings.Replace(markup, inbox, boundary+`<ul class="request-list">`+strings.Repeat(originalRow, rows)+"</ul>", 1), nil
 }
 
 // Validate the new action before comparing the remainder of the old page.

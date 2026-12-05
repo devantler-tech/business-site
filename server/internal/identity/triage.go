@@ -92,6 +92,8 @@ func (s operatorInboxStatus) Label(lang string) string {
 		en, da = "Waiting for customer", "Afventer kunden"
 	case s.Stage == "proposal-accepted":
 		en, da = "Offer accepted", "Tilbud accepteret"
+	case s.Stage == "request-cancelled":
+		en, da = "Cancelled by the customer", "Annulleret af kunden"
 	default:
 		return s.Stage.Label(lang)
 	}
@@ -126,9 +128,10 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
  CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- COALESCE(wsp.display_name,''),`+requestStageCase("true")+`,`+operatorInboxDraft+`
- FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "true")+`
- LEFT JOIN portal_workspace_settings wsp ON wsp.workspace_id=q.client_id
+ COALESCE(wsp.display_name,''),CASE WHEN $3='' THEN `+requestStageCase("true")+` ELSE '' END,
+ CASE WHEN $3='' THEN `+operatorInboxDraft+` ELSE false END
+ FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$3=''")+`
+ LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
   AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7))
  AND ($3='' OR q.id=$3)
