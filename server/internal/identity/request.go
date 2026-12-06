@@ -194,16 +194,29 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 // readRequests scopes the query and rechecks current client access after reading
 // and evaluating its release gates. No private rows accompany an access denial.
 func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) ([]projectRequest, error) {
-	return s.readRequestRows(ctx, p, id, 50, false)
+	return s.readRequestRows(ctx, p, id, requestSelection{limit: 50})
 }
 
-func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string, limit int, openOnly bool) ([]projectRequest, error) {
+type requestSelection struct {
+	position requestHistoryPosition
+	limit    int
+	openOnly bool
+}
+
+func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string, selection requestSelection) ([]projectRequest, error) {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
 		return nil, ErrDenied
 	}
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
+	}
+	order := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))
+ ORDER BY q.submitted_at DESC,q.id`
+	position := selection.position
+	if position.Newer {
+		order = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))
+ ORDER BY q.submitted_at,q.id DESC`
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
@@ -214,8 +227,8 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
  LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
  AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
- AND (NOT $7::boolean OR c.request_id IS NULL)
- ORDER BY q.submitted_at DESC,q.id LIMIT $6`, client, p.issuer, p.subject, id, p.membershipIncarnation, limit, openOnly)
+ AND (NOT $8::boolean OR c.request_id IS NULL) `+order+` LIMIT $9`,
+		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit)
 	if err != nil {
 		return nil, ErrDenied
 	}
@@ -250,6 +263,19 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		return
 	}
 	r = r.WithContext(ctx)
+	var position requestHistoryPosition
+	limit := 1
+	listPath := b.visible("/portal/requests")
+	lang := language(r)
+	if id == "" {
+		var valid bool
+		position, valid = parseRequestHistoryPosition(r.URL.RawQuery)
+		if !valid {
+			http.Redirect(w, r, requestHistoryURL(listPath, lang, false, projectRequest{}), http.StatusSeeOther)
+			return
+		}
+		limit = requestHistoryPageSize + 1
+	}
 	// Optional display evaluations may wait even when they return false/error.
 	// Perform them before private reads, whose own gates and final membership
 	// checkpoints still authorize every request independently.
@@ -276,7 +302,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
 	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
-	rows, err := b.foundation.readRequests(r.Context(), b.principal(r.Context()), id)
+	rows, err := b.foundation.readRequestRows(ctx, b.principal(ctx), id, requestSelection{position: position, limit: limit})
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
@@ -284,6 +310,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	if err != nil {
 		b.render(w, r, 403, "error", "", "")
 		return
+	}
+	var newer, older string
+	if id == "" {
+		if len(rows) == 0 && position.ID != "" {
+			http.Redirect(w, r, requestHistoryURL(listPath, lang, false, projectRequest{}), http.StatusSeeOther)
+			return
+		}
+		rows, newer, older = position.page(listPath, lang, rows)
 	}
 	kind := "list"
 	var receipt projectRequest
@@ -321,6 +355,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		(!internalOption || b.foundation.companyOrderIntakeReady(ctx))
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
+	page.HistoryNewer, page.HistoryOlder = newer, older
+	if position.ID != "" {
+		other := "da"
+		if lang == "da" {
+			other = "en"
+		}
+		page.LanguageURL = requestHistoryURL(listPath, other, position.Newer, projectRequest{ID: position.ID, Submitted: position.Submitted})
+	}
 	if sharing {
 		page.SharedProposal, err = b.foundation.readSharedProposal(r.Context(), b.principal(r.Context()), id)
 		if err != nil {
@@ -519,6 +561,8 @@ type requestPageData struct {
 	View, FormError   string
 	Request           projectRequest
 	Requests          []projectRequest
+	HistoryNewer      string
+	HistoryOlder      string
 	RecordedStages    map[string]requestStage
 	ProjectOptions    []paceProjectOption
 	SharedProposal    *projectProposal

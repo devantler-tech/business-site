@@ -3,6 +3,7 @@ package identity
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -61,12 +62,13 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		slots, _, err = config.appointmentSlots(ctx, tx, "", week.Available, introductionDuration, now)
 		return err
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, booking.ErrUnavailable) {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
+	page.AppointmentAvailabilityUnavailable = err != nil
 	page.AppointmentSlotDays = groupAppointmentSlots(week.Days, slots, page.Lang)
-	page.AppointmentHasSlots = len(slots) > 0
+	page.AppointmentHasSlots = err == nil && len(slots) > 0
 	page.AppointmentDate = week.Selected.Format(time.DateOnly)
 	page.LanguageURL += "&date=" + page.AppointmentDate
 	page.AppointmentFirstDate = now.Format(time.DateOnly)
@@ -90,6 +92,9 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if page.AppointmentAvailabilityUnavailable {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}
 	_, _ = w.Write(document.Bytes())
 }
 

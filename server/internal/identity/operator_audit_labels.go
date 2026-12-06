@@ -18,12 +18,13 @@ var auditRequestActions = []string{
 	agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
 }
 
+var auditPersonTargetActions = []string{
+	"members.remove", "members.deactivate", "members.reactivate", "invitations.revoke",
+	"customers.accounts.delete", "customers.accounts.view", operatorReviewEmailOptOutAction,
+}
+
 func auditHasCustomerTarget(action string) bool {
-	switch action {
-	case "members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "customers.accounts.delete", "customers.accounts.view", operatorReviewEmailOptOutAction:
-		return true
-	}
-	return false
+	return slices.Contains(auditPersonTargetActions, action)
 }
 
 func (e auditSearchEvent) display(lang string, viewer Principal, broker string, profiles map[string]customeridentity.Profile) auditDisplayEvent {
@@ -33,7 +34,7 @@ func (e auditSearchEvent) display(lang string, viewer Principal, broker string, 
 		actor = auditLabel(lang, "Operator", "Operatør")
 		if e.Issuer == viewer.issuer && e.Subject == viewer.subject {
 			actor = auditLabel(lang, "You", "Dig")
-		} else if e.Issuer == broker {
+		} else if e.Issuer == broker && e.Outcome == "allowed" {
 			actor = auditProfileName(profiles, e.Subject, actor)
 		}
 	case "agent":
@@ -77,7 +78,10 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 }
 
 func auditProfileName(profiles map[string]customeridentity.Profile, subject, fallback string) string {
-	profile := profiles[customeridentity.DexUser(subject, customeridentity.ZitadelConnectorID)]
+	return auditDisplayName(profiles[customeridentity.DexUser(subject, customeridentity.ZitadelConnectorID)], fallback)
+}
+
+func auditDisplayName(profile customeridentity.Profile, fallback string) string {
 	if profile.Name == "" || strings.EqualFold(profile.Name, profile.Email) {
 		return fallback
 	}
