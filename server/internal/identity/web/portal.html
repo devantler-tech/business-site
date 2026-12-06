@@ -180,7 +180,8 @@
     {{if .AppointmentsEnabled -}}
     <li><a href="{{root}}/appointments?lang={{.Lang}}">
       <strong>{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</strong>
-      <span>{{if eq .Lang `da`}}Se dine kommende og tidligere aftaler.{{else}}See your upcoming and past appointments.{{end}}</span>
+      {{with .NextAppointment}}<span>{{.Service}} · {{.Status}}</span>
+      <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>{{else}}<span>{{if eq .Lang `da`}}Se dine kommende og tidligere aftaler.{{else}}See your upcoming and past appointments.{{end}}</span>{{end}}
     </a></li>
     {{end -}}
     <li><a href="{{root}}/contact?lang={{.Lang}}">
