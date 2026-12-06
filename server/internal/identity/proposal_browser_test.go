@@ -86,11 +86,21 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
  (SELECT count(*) FROM portal_proposal_visibility WHERE request_id=$1)`, proposalRequestID).Scan(&versions, &shares); err != nil || versions != 2 || shares != 1 {
 		t.Fatalf("the order's proposal history changed: versions=%d visibility decisions=%d, %v", versions, shares, err)
 	}
+	// An older portal could still save a private draft after an order.
+	fixtureExec(t, b.pool, `INSERT INTO portal_proposals(
+ request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,
+ scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms)
+ SELECT request_id,client_id,3,2,$2,operator_issuer,operator_subject,
+ 'A draft saved after order',deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms
+ FROM portal_proposals WHERE request_id=$1 AND version=2`, proposalRequestID, secret())
 	for _, enabled := range []bool{true, false} {
 		billingFlags(t, b, enabled)
 		body := mustPage(t, b, path+"?lang=en")
-		if !strings.Contains(body, "Saved versions") || !strings.Contains(body, "Offer history is read-only") {
+		if !strings.Contains(body, "A draft saved after order") || !strings.Contains(body, "Offer history is read-only") {
 			t.Error("the ordered request did not explain why its offer history is read-only")
+		}
+		if strings.Contains(body, `id="offer-follow-up"`) {
+			t.Errorf("the ordered request still recommends an offer action when billing is enabled=%t", enabled)
 		}
 		for _, action := range []string{`id="offer-editor-title"`, `/proposal-visibility"`, "Prepare new version", "History is full"} {
 			if strings.Contains(body, action) {

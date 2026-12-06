@@ -12,7 +12,7 @@ type offerFollowUp struct {
 }
 
 func (p triagePageData) OfferFollowUp() *offerFollowUp {
-	if !p.SharingEnabled || len(p.Requests) != 1 || p.Requests[0].Closed != nil || p.Order != nil ||
+	if !p.SharingEnabled || len(p.Requests) != 1 || p.Requests[0].Closed != nil || p.Requests[0].Ordered ||
 		p.Visibility.Active > p.ExpectedVersion || slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }) {
 		return nil
 	}
