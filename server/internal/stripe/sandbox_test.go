@@ -76,3 +76,32 @@ func TestSandboxClientRequiresARestrictedTestKeyAndTestCheckout(t *testing.T) {
 		})
 	}
 }
+
+func TestSandboxClientRequiresATestTaxRate(t *testing.T) {
+	const rate = `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`
+	for _, tc := range []struct {
+		name    string
+		payload string
+		accept  bool
+	}{
+		{"test rate", rate, true},
+		{"live rate", strings.Replace(rate, `"livemode":false`, `"livemode":true`, 1), false},
+		{"missing mode", strings.Replace(rate, `,"livemode":false`, "", 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := NewSandbox("rk_test_fixture", sandboxTransport(func(r *http.Request) (*http.Response, error) {
+				if r.Method != http.MethodGet || r.URL.Scheme+"://"+r.URL.Host != DefaultBaseURL || r.URL.Path != "/v1/tax_rates/txr_fixture" ||
+					r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
+					t.Errorf("unexpected sandbox tax rate request: %s %s", r.Method, r.URL)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(tc.payload))}, nil
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.GetTaxRate(t.Context(), "txr_fixture"); (err == nil) != tc.accept {
+				t.Fatalf("unexpected result reading a sandbox tax rate: %v", err)
+			}
+		})
+	}
+}

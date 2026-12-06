@@ -294,14 +294,17 @@ func (c *Client) GetTaxRate(ctx context.Context, id string) (TaxRate, error) {
 	if !taxRateID.MatchString(id) {
 		return TaxRate{}, errors.New("stripe: invalid tax rate")
 	}
-	var r TaxRate
-	if err := c.call(ctx, http.MethodGet, "/v1/tax_rates/"+id, url.Values{}, "", &r); err != nil {
+	var response struct {
+		TaxRate
+		LiveMode *bool `json:"livemode"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/v1/tax_rates/"+id, url.Values{}, "", &response); err != nil {
 		return TaxRate{}, err
 	}
-	if r.ID != id {
+	if response.ID != id || c.sandbox && (response.LiveMode == nil || *response.LiveMode) {
 		return TaxRate{}, errors.New("stripe: response malformed")
 	}
-	return r, nil
+	return response.TaxRate, nil
 }
 
 // CancelSubscriptionNow ends a subscription immediately, without proration,

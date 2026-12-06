@@ -43,7 +43,7 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 		var payload string
 		switch r.URL.Path {
 		case "/v1/tax_rates/txr_fixture":
-			payload = `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`
+			payload = `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`
 		case "/v1/checkout/sessions":
 			createdSessions.Add(1)
 			if err := r.ParseForm(); err != nil {
@@ -266,7 +266,7 @@ func TestCompanyCheckoutReusesAttemptAfterLostResponse(t *testing.T) {
 	var oneTime, monthly int
 	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/v1/tax_rates/txr_fixture" {
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`))}, nil
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`))}, nil
 		}
 		if r.URL.Path != "/v1/checkout/sessions" || r.ParseForm() != nil {
 			return nil, errors.New("unexpected test checkout request")
@@ -317,7 +317,7 @@ func TestCompanyCheckoutUsesSignedEventAfterReplayWindow(t *testing.T) {
 	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/v1/tax_rates/txr_fixture":
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`))}, nil
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`))}, nil
 		case "/v1/checkout/sessions":
 			sends++
 			if err := r.ParseForm(); err != nil {
@@ -373,7 +373,7 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
 			t.Error("company subscription used another Stripe key")
 		}
-		payload := `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`
+		payload := `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`
 		switch r.URL.Path {
 		case "/v1/checkout/sessions":
 			if err := r.ParseForm(); err != nil {
@@ -510,7 +510,7 @@ func TestCompanyEndExpiresCheckoutCreatedConcurrently(t *testing.T) {
 	release := make(chan struct{})
 	var order string
 	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
-		payload := `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`
+		payload := `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`
 		var sessionStatus string
 		switch r.URL.Path {
 		case "/v1/tax_rates/txr_fixture":
