@@ -149,6 +149,14 @@ Customers see fixed English and Danish labels, derived when the page is read: wa
 the queue, in progress, we need your answer, on hold, ready for you to look at, finished. There is no
 position, date, percentage, note or agent text. Nothing is published, so nothing needs sanitizing.
 
+On the operator's request detail, **Order to work start** measures from the recorded order to the
+earlier of the first authorized project lease and the first operator update marking work in progress.
+The history still counts after a lease ends. The measurement appears only when there is a start
+record for the order. The customer continues to see the progress labels.
+
+For a fixed-quote appointment the measurement uses the operator's progress update.
+Free introductory bookings are recorded in appointment history.
+
 ### Profit and abuse
 
 - Worked time is the sum of lease windows, cut at month boundaries in Copenhagen time. A window that

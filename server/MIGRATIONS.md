@@ -696,3 +696,9 @@ fingerprint. The web role can insert and read reports. It cannot change or
 delete them. Signed-out problem reporting uses the default-off
 `PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
 gate. Apply v88 in the live and practice stores before serving this release.
+
+## v90 reads the time an order's work started
+
+The web role can read the first recorded project start through a function
+that checks the order and operator membership before returning a timestamp.
+Apply v90 to the live and practice stores before serving this release.

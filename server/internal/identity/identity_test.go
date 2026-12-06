@@ -176,6 +176,7 @@ GRANT EXECUTE ON FUNCTION public.portal_confirm_handoff_and_queue_review(text,te
 GRANT EXECUTE ON FUNCTION public.portal_review_invitation_candidates(text),public.portal_prepare_review_invitation(uuid,text,text,boolean),public.portal_finish_review_invitation(uuid,integer,boolean) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_closeout_candidate(text,text,text,text,uuid),public.portal_project_closeout_note(text,text,text,text,uuid),public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_queue_status(text,text,text,text,uuid) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_order_work_start(text,text,text,text,text,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text),public.portal_lock_company_workspace() TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE,TRUNCATE ON portal_proposal_reviews TO portal_runtime;
 REVOKE TRUNCATE ON portal_memberships FROM portal_runtime;
