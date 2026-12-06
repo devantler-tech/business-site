@@ -1230,6 +1230,10 @@
       "words": ["forbrug"]
     },
     {
+      "filename": "server/internal/identity/{operator_pace_usage_test.go,web/operator-workspaces.html}",
+      "words": ["månedens", "udgang"]
+    },
+    {
       "filename": "server/internal/identity/web/operator-workspaces.html",
       "words": ["Agenttid", "arbejdstime"]
     },
