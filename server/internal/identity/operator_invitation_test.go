@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -87,6 +88,41 @@ func inviteDirectory(t *testing.T, b *browserFixture, existing, fail bool, wait 
 
 func invitationForm(b *browserFixture) url.Values {
 	return url.Values{"name": {"Ada Lovelace"}, "email": {"ada@example.test"}, "workspace": {"client-b"}, "csrf_token": {b.csrf("/portal/operator/invitations/new")}}
+}
+
+func TestOperatorInvitationErrorReturnsToTheForm(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	form := invitationForm(b)
+	form.Set("name", "Ada")
+	for _, trial := range []struct{ lang, title, hint string }{
+		{"en", "Invitation not sent", "already has access to that workspace"},
+		{"da", "Invitationen blev ikke sendt", "allerede har adgang til arbejdsområdet"},
+	} {
+		t.Run(trial.lang, func(t *testing.T) {
+			path := operatorAPIRoot + "/invitations?focus=workspace&lang=" + trial.lang
+			request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+path, strings.NewReader(form.Encode()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Accept", "text/html")
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			request.Header.Set("Origin", b.site.URL)
+			response, err := b.client.Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = response.Body.Close() }()
+			body, err := io.ReadAll(response.Body)
+			if err != nil || response.StatusCode != http.StatusBadRequest {
+				t.Fatalf("invalid invitation returned %d: %v", response.StatusCode, err)
+			}
+			for _, want := range []string{"<h1>" + trial.title + "</h1>", trial.hint, `href="/portal/operator/invitations/new?lang=` + trial.lang + `"`} {
+				if !strings.Contains(string(body), want) {
+					t.Errorf("invitation error did not show %q", want)
+				}
+			}
+		})
+	}
 }
 
 func TestOperatorInvitesCustomerAndFirstSignInNeedsNoCode(t *testing.T) {
