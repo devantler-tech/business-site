@@ -236,6 +236,74 @@ func TestPaceRequestReceiptAndTriageUseTheExistingProject(t *testing.T) {
 	}
 }
 
+func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
+	b, order := paceRequestFixture(t)
+	request, location := submitPaceRequest(t, b, order)
+	receipt, err := url.Parse(location)
+	if err != nil || receipt.Path == "" {
+		t.Fatal("invalid fictional feature receipt", err)
+	}
+	operatorPath := "/portal/operator" + strings.TrimPrefix(receipt.Path, "/portal")
+	finishPath := operatorPath + "/finished"
+	customer := b.client
+	if status, _, _ := b.request(http.MethodPost, finishPath, url.Values{
+		"csrf_token": {b.csrf("/portal/requests/new")},
+	}, b.site.URL); status != http.StatusForbidden {
+		t.Fatalf("the customer could submit the operator action: %d", status)
+	}
+	// Recording delivery still works when paid order paths are off.
+	names := append(acceptanceFlagNames(), "portal-pace-work", "portal-invoice-billing", "portal-card-billing")
+	values := make([]any, len(names))
+	for i := range values {
+		values[i] = i < len(names)-2
+	}
+	setFixturePortalFlags(t, b, names, values)
+	triageSignIn(t, b, "pace-finish-operator", "operator-workspace", "operator")
+	for _, localized := range []struct{ lang, action, quoteStatus string }{
+		{"en", "Mark as finished", "Not approved for work"}, {"da", "Markér som færdig", "Ikke godkendt til arbejde"},
+	} {
+		status, body, _ := b.request(http.MethodGet, operatorPath+"?lang="+localized.lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, `action="`+finishPath+`"`) || !strings.Contains(body, localized.action) {
+			t.Errorf("%s triage did not offer to finish this feature: %d", localized.lang, status)
+		}
+		if strings.Contains(body, localized.quoteStatus) {
+			t.Errorf("%s feature triage showed the approval status of a new project", localized.lang)
+		}
+	}
+	form := url.Values{"lang": {"en"}, "csrf_token": {b.csrf(operatorPath)}}
+	if status, _, _ := b.request(http.MethodPost, finishPath, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("finishing the feature returned %d", status)
+	}
+	ordinaryFinish := "/portal/operator/requests/" + proposalRequestID + "/finished"
+	if status, _, _ := b.request(http.MethodPost, ordinaryFinish, form, b.site.URL); status != http.StatusForbidden {
+		t.Fatalf("finishing an ordinary request bypassed its billing gate: %d", status)
+	}
+	status, body, _ := b.request(http.MethodGet, operatorPath+"?lang=en", nil, "")
+	if status != http.StatusOK || strings.Contains(body, `action="`+finishPath+`"`) {
+		t.Fatalf("finished feature still offers the mutation: %d", status)
+	}
+	b.client = customer
+	for _, localized := range []struct{ lang, finished, received, date string }{
+		{"en", "Feature request finished", "Feature request received", "Finished (UTC)"},
+		{"da", "Ændringsønske afsluttet", "Ændringsønske modtaget", "Afsluttet (UTC)"},
+	} {
+		for _, path := range []string{receipt.Path, "/portal/requests"} {
+			status, body, _ := b.request(http.MethodGet, path+"?lang="+localized.lang, nil, "")
+			if status != http.StatusOK || !strings.Contains(body, localized.finished) || strings.Contains(body, localized.received) {
+				t.Errorf("%s %s did not show the finished feature: %d", localized.lang, path, status)
+			}
+			if path == receipt.Path && (!strings.Contains(body, "<h1>"+request.Get("title")+"</h1>") || !strings.Contains(body, "<dt>"+localized.date+"</dt>")) {
+				t.Errorf("%s receipt did not lead with the feature and show its completion date", localized.lang)
+			}
+		}
+	}
+	triageSignIn(t, b, "other-pace-customer", "other-pace-workspace", "client")
+	if status, body, _ := b.request(http.MethodGet, receipt.Path+"?lang=en", nil, ""); status != http.StatusNotFound ||
+		strings.Contains(body, "Feature request finished") {
+		t.Fatalf("another workspace learned the feature status: %d", status)
+	}
+}
+
 func TestPaceRequestEndedProjectAcceptsOnlyAnExactRetry(t *testing.T) {
 	b, order := paceRequestFixture(t)
 	form, receipt := submitPaceRequest(t, b, order)

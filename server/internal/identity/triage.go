@@ -226,6 +226,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	page := b.triagePage(r, rows, id, q.Get("cursor"))
 	page.PracticeAvailable = b.foundation.clientPreview != nil
 	if id != "" && rows[0].ProjectOrder != "" {
+		page.CanFinishFeature = !b.practice && proposalsEnabled && rows[0].Closed == nil
+		page.Boundary = ""
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
 		if !b.practice && rows[0].Closed == nil {
@@ -409,6 +411,7 @@ type triagePageData struct {
 	BillingEnabled       bool
 	Order                *projectOrder
 	Feature              *featureState // the client's pace and this request's closure
+	CanFinishFeature     bool
 	Hosting              *hostingCoverage
 	HostingAgreements    []proposalAcceptance
 	HostingPeriodID      string
