@@ -51,6 +51,12 @@
     <dd>{{.}}</dd>
   </div>
   {{- end}}
+  {{- with $.OfferToOrderTurnaround}}
+  <div id="offer-to-order">
+    <dt>{{if eq $.Lang `da`}}Fra delt tilbud til bestilling{{else}}Shared offer to order{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
   <div class="request-detail-brief">
     <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
     <dd class="request-brief">{{.Brief}}</dd>
