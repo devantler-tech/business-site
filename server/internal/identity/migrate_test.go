@@ -778,8 +778,10 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 
 func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	restoreFixtureFunction(t, owner, workQueueCallsSchema, "public.portal_work_candidates")
 	fixtureExec(t, owner, `DROP TRIGGER portal_work_queue_revision_changed ON portal_card_cancellations;
  DROP TRIGGER portal_work_queue_revision_changed ON portal_internal_funding_workspaces;
+ DROP FUNCTION public.portal_pace_work_candidate(text,text,timestamptz);
  DELETE FROM portal_schema_version WHERE version=90;
  DROP TRIGGER portal_guard_workspace_invitation_attempt ON portal_workspace_invitation_notices;
  DROP FUNCTION portal_guard_workspace_invitation_attempt();

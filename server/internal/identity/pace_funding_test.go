@@ -108,6 +108,60 @@ func TestWorkFundingPaceCanComeFromAnotherProjectInTheSameWorkspace(t *testing.T
 	}
 }
 
+func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
+	b, feature, _ := paidPaceFixture(t)
+	triageSignIn(t, b, "pace-queue-operator", "operator-workspace", "operator")
+	q := &queueFixture{
+		browserFixture: b,
+		owner:          migrationDB(t),
+		operator:       authenticateExistingMember(t, b, "pace-queue-operator"),
+	}
+	now := time.Now()
+	const workspace = "private-client-key"
+	const linkedRepository = "devantler-tech/fictional-linked-project"
+	foreignProject, sponsoringProject := secret(), secret()
+	seedPaceSponsor(t, q, foreignProject, "other-pace-workspace", now)
+	q.target(t, foreignProject, "devantler-tech/fictional-foreign-project")
+	q.target(t, feature, "devantler-tech/fictional-feature-override")
+	assertPaceQueueCandidate(t, b, feature, 0)
+
+	sponsor := seedPaceSponsor(t, q, sponsoringProject, workspace, now)
+	q.target(t, sponsoringProject, "devantler-tech/fictional-sponsoring-project")
+	assertPaceQueueCandidate(t, b, feature, 0)
+
+	q.target(t, proposalRequestID, linkedRepository)
+	assertPaceQueueCandidate(t, b, feature, 1)
+	var repository, payment, tier, period string
+	if err := q.owner.QueryRow(t.Context(), `SELECT repository,payment_order,tier,period
+	FROM public.portal_pace_work_candidate($1,$2,$3)`, feature, workspace, now).Scan(&repository, &payment, &tier, &period); err != nil {
+		t.Fatal("read the feature's bound repository and funding", err)
+	}
+	if repository != linkedRepository || payment != sponsor || tier != "slow" || period != monthPeriod(currentMonth(now)) {
+		t.Fatalf("the queue changed the linked project or sponsor: %q, %q, %q, %q", repository, payment, tier, period)
+	}
+
+	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,reason,operator_issuer,operator_subject)
+	VALUES($1,$2,$3,'held','hosting-price','https://fixture.invalid','fixture-operator')`, feature, workspace, secret())
+	assertPaceQueueCandidate(t, b, feature, 0)
+	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,operator_issuer,operator_subject)
+	VALUES($1,$2,$3,'resumed','https://fixture.invalid','fixture-operator')`, feature, workspace, secret())
+	assertPaceQueueCandidate(t, b, feature, 1)
+
+	fixtureExec(t, q.owner, `INSERT INTO portal_charge_reversals(order_id,period,reason,reference)
+	VALUES($1,$2,'disputed','du_fixture_queue')`, sponsor, period)
+	assertPaceQueueCandidate(t, b, feature, 0)
+}
+
+func assertPaceQueueCandidate(t *testing.T, b *browserFixture, feature string, want int) {
+	t.Helper()
+	var got int
+	err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM public.portal_work_candidates(ARRAY['pace'])
+	WHERE request_id=$1 AND class='pace' AND state='valid' AND authorization_id IS NULL`, feature).Scan(&got)
+	if err != nil || got != want {
+		t.Fatalf("the work queue returned %d eligible Pace candidates, want %d: %v", got, want, err)
+	}
+}
+
 func seedPaceSponsor(t *testing.T, q *queueFixture, request, workspace string, asOf time.Time) string {
 	t.Helper()
 	q.project(t, request, workspace, asOf.AddDate(0, -2, 0))
@@ -119,7 +173,7 @@ func seedPaceSponsor(t *testing.T, q *queueFixture, request, workspace string, a
 	}
 	fixtureExec(t, q.owner, `INSERT INTO portal_order_addons(order_id,addon_id,kind,quantity,unit_minor)
  VALUES($1,'pace-slow','monthly',1,50000)`, order)
-	seedPaceSettlement(t, q.browserFixture, order, "2026-03", asOf.Add(-time.Hour), 59_900)
+	seedPaceSettlement(t, q.browserFixture, order, monthPeriod(currentMonth(asOf)), asOf.Add(-time.Hour), 59_900)
 	return order
 }
 
