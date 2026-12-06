@@ -76,6 +76,40 @@
 </dl>
 {{- end}}
 {{- end}}
+{{- with .PaceReview}}
+{{if or .CanPause (eq .Kind `held`)}}
+<section aria-labelledby="pace-review-title">
+  <h2 id="pace-review-title">{{if eq $.Lang `da`}}Vurdering af forespørgslen{{else}}Request review{{end}}</h2>
+  {{if eq .Kind `held`}}
+  <p><strong>{{if eq $.Lang `da`}}Sat på pause{{else}}On hold{{end}}</strong>
+    {{if eq .Reason `legal`}} · {{if eq $.Lang `da`}}Juridisk vurdering{{else}}Legal review{{end}}
+    {{else if eq .Reason `technology`}} · {{if eq $.Lang `da`}}Ny teknologi{{else}}New technology{{end}}{{end}}
+  </p>
+  {{end}}
+  {{if or .CanPause .CanResume}}
+  <form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/pace-review">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="key" value="{{.Key}}">
+    <input type="hidden" name="seen" value="{{.Revision}}">
+    {{if .CanPause}}
+    <input type="hidden" name="decision" value="held">
+    <label for="pace-review-reason">{{if eq $.Lang `da`}}Årsag til pause{{else}}Reason for pausing{{end}}</label>
+    <select name="reason" id="pace-review-reason" required>
+      <option value="">{{if eq $.Lang `da`}}Vælg en årsag{{else}}Choose a reason{{end}}</option>
+      <option value="legal">{{if eq $.Lang `da`}}Juridisk vurdering{{else}}Legal review{{end}}</option>
+      <option value="technology">{{if eq $.Lang `da`}}Ny teknologi{{else}}New technology{{end}}</option>
+    </select>
+    <button class="operator-secondary" type="submit">{{if eq $.Lang `da`}}Sæt arbejdet på pause{{else}}Pause work{{end}}</button>
+    {{else}}
+    <input type="hidden" name="decision" value="resumed">
+    <button class="operator-secondary" type="submit">{{if eq $.Lang `da`}}Genoptag arbejdet{{else}}Resume work{{end}}</button>
+    {{end}}
+  </form>
+  {{end}}
+</section>
+{{end}}
+{{- end}}
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}

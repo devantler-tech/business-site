@@ -721,3 +721,10 @@ database refuses a new window or a readiness report if that authority has
 changed. A window ends before any scheduled end of its funding. This migration
 keeps the existing worker gates. Apply v92 to the live and practice stores
 before serving this release.
+
+## v93 lets operators pause Pace requests for review
+
+The operator can pause an open feature for legal or technology review. A pause
+records the decision and ends that request's active lease. Resuming keeps the
+existing funding and queue checks. Apply v93 to the live and practice stores
+before serving this release.
