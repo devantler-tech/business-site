@@ -41,6 +41,69 @@ func proposalForm(t *testing.T, b *browserFixture) url.Values {
 	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "submission_key": {key[1]}, "expected_version": {version[1]}, "scope": {"A fictional first iteration"}, "deliverables": {"A website and accessible contact page"}, "currency": {"DKK"}, "one_time_dkk": {"2995"}, "monthly_dkk": {"99"}, "one_time_terms": {"One agreed iteration"}, "monthly_terms": {"Hosting and routine maintenance"}, "lang": {"en"}}
 }
 
+func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
+	b := sharingFixture(t)
+	operator := b.client
+	savedDraft := proposalForm(t, b)
+	saveFixtureProposal(t, b, savedDraft)
+	savedShare := visibilityForm(t, b, "0", "2", "2", "share")
+	saveVisibility(t, b, savedShare)
+	pending := []struct {
+		path string
+		form url.Values
+	}{
+		{"/proposal-visibility", visibilityForm(t, b, "1", "2", "1", "share")},
+		{"/proposal-visibility", visibilityForm(t, b, "1", "2", "2", "withdraw")},
+		{"/proposals", proposalForm(t, b)},
+	}
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	triageSignIn(t, b, "order-history-client", "private-client-key", "client")
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != 303 {
+		t.Fatalf("the customer could not accept the second offer: %d", status)
+	}
+	billingFlags(t, b, true)
+	confirmationFixture(t, b)
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
+ VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1)`); err != nil {
+		t.Fatal(err)
+	}
+	placeInvoiceOrder(t, b)
+
+	b.client = operator
+	path := "/portal/operator/requests/" + proposalRequestID
+	for _, action := range pending {
+		if status, body, _ := b.request("POST", path+action.path, action.form, b.site.URL); status != 409 || !strings.Contains(body, "The customer has placed an order") {
+			t.Errorf("a new %s action after ordering returned %d", action.path, status)
+		}
+	}
+	for _, replay := range []struct {
+		path string
+		form url.Values
+	}{{"/proposals", savedDraft}, {"/proposal-visibility", savedShare}} {
+		if status, _, _ := b.request("POST", path+replay.path, replay.form, b.site.URL); status != 303 {
+			t.Errorf("an unchanged %s retry after ordering returned %d", replay.path, status)
+		}
+	}
+	var versions, shares int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM portal_proposals WHERE request_id=$1),
+ (SELECT count(*) FROM portal_proposal_visibility WHERE request_id=$1)`, proposalRequestID).Scan(&versions, &shares); err != nil || versions != 2 || shares != 1 {
+		t.Fatalf("the order's proposal history changed: versions=%d visibility decisions=%d, %v", versions, shares, err)
+	}
+	for _, enabled := range []bool{true, false} {
+		billingFlags(t, b, enabled)
+		body := mustPage(t, b, path+"?lang=en")
+		if !strings.Contains(body, "Saved versions") || !strings.Contains(body, "Offer history is read-only") {
+			t.Error("the ordered request did not explain why its offer history is read-only")
+		}
+		for _, action := range []string{`id="offer-editor-title"`, `/proposal-visibility"`, "Prepare new version", "History is full"} {
+			if strings.Contains(body, action) {
+				t.Errorf("the ordered request showed an inapplicable offer action: %s", action)
+			}
+		}
+	}
+}
+
 // concurrentPortalPosts starts two genuine requests and returns both unordered outcomes.
 func concurrentPortalPosts(b *browserFixture, path string, first, second url.Values) (int, int) {
 	statuses := make(chan int, 2)

@@ -9,6 +9,20 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+var errProposalOrdered = errors.New("request already has an order")
+
+// Check under the request lock so an order and a change to its offer cannot race.
+func rejectOrderedProposalChange(ctx context.Context, tx pgx.Tx, id, client string) error {
+	var ordered bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_orders WHERE request_id=$1 AND client_id=$2)`, id, client).Scan(&ordered); err != nil {
+		return errTriageStorage
+	}
+	if ordered {
+		return errProposalOrdered
+	}
+	return nil
+}
+
 // beginProposalWrite joins both proposal writers to the same request lock and
 // current operator membership. Callers retain their independent SDK gates.
 func (s *Foundation) beginProposalWrite(ctx context.Context, p Principal, id string) (pgx.Tx, string, error) {
@@ -117,6 +131,12 @@ func commitProposalWrite(ctx context.Context, p Principal, tx pgx.Tx, ready func
 // proposalMutationResult preserves the shared conflict, missing-record and
 // unavailable responses while each form keeps its own conflict presentation.
 func (b *browser) proposalMutationResult(w http.ResponseWriter, r *http.Request, err error, conflict string) {
+	if errors.Is(err, errProposalOrdered) {
+		page := b.data(r, "proposal-ordered", "", "")
+		page.RequestID = r.PathValue("id")
+		b.renderPortalPage(w, http.StatusConflict, page)
+		return
+	}
 	if errors.Is(err, errProposalConflict) {
 		b.render(w, r, 409, conflict, "", "")
 		return
