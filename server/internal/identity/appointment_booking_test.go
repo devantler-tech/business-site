@@ -118,6 +118,37 @@ func TestIntroductionPickerShowsOneEmptyStateForAnUnavailableWeek(t *testing.T) 
 	}
 }
 
+func TestIntroductionPickerLabelsAWeekAcrossNewYear(t *testing.T) {
+	first := time.Date(2026, 12, 28, 0, 0, 0, 0, copenhagen)
+	week := booking.Interval{Start: first, End: first.AddDate(0, 0, 7)}
+	friday := first.AddDate(0, 0, 4).Add(16*time.Hour + 30*time.Minute)
+	slots := []booking.Interval{{Start: friday, End: friday.Add(30 * time.Minute)}}
+	for _, trial := range []struct{ lang, startLabel, endLabel, fridayLabel string }{
+		{"en", "28 Dec", "3 Jan", "Fri 1 Jan"},
+		{"da", "28.12", "03.01", "Fre 01.01"},
+	} {
+		t.Run(trial.lang, func(t *testing.T) {
+			page := pageData{
+				Lang: trial.lang, AppointmentDate: friday.Format(time.DateOnly),
+				AppointmentSlotDays: groupAppointmentSlots(week, slots, trial.lang),
+			}
+			var rendered strings.Builder
+			if err := browserPage.ExecuteTemplate(&rendered, "appointment-week", page); err != nil {
+				t.Fatal(err)
+			}
+			body := rendered.String()
+			rangeLabel := `<time datetime="2026-12-28">` + trial.startLabel + `</time> – <time datetime="2027-01-03">` + trial.endLabel + `</time>`
+			if !strings.Contains(body, rangeLabel) {
+				t.Fatal("the week range did not identify both months")
+			}
+			context := `<span class="booking-day-context">` + trial.fridayLabel + `</span>`
+			if !strings.Contains(body, `<strong>1</strong>`) || !strings.Contains(body, context) {
+				t.Fatal("the compact date lost the day number or its full accessible date")
+			}
+		})
+	}
+}
+
 func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url.Values {
 	t.Helper()
 	status, body, _ := b.request("GET", introductionPickerPath+"?lang=en&date="+start.Format(time.DateOnly), nil, "")

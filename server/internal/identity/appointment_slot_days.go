@@ -8,6 +8,7 @@ import (
 
 type appointmentSlotDay struct {
 	Date, Weekday, Label string
+	DayNumber            int
 	Slots                []appointmentSlotOption
 }
 
@@ -33,7 +34,9 @@ func groupAppointmentSlots(week booking.Interval, slots []booking.Interval, lang
 		if lang == "da" {
 			weekday, label = danish[day.Weekday()], day.Format("02.01")
 		}
-		days = append(days, appointmentSlotDay{Date: date, Weekday: weekday, Label: label, Slots: byDay[date]})
+		days = append(days, appointmentSlotDay{
+			Date: date, Weekday: weekday, Label: label, DayNumber: day.Day(), Slots: byDay[date],
+		})
 	}
 	return days
 }
