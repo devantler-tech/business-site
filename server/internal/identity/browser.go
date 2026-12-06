@@ -802,10 +802,10 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 	page := b.data(r, "home", client, nosurf.Token(r))
 	page.ClientTasks = clientTaskNavigation{
 		Area: "home", Current: "page", Requests: page.RequestsEnabled,
-		Appointments: page.AppointmentsEnabled, Workspaces: b.canChooseCustomerWorkspace(ctx),
+		Appointments: page.AppointmentsEnabled,
 	}
 	if p.isClientPreview() {
-		page.ClientTasks.Workspaces, page.Client = b.foundation.isCustomerView(), previewWorkspaceName(page.Lang)
+		page.Client = previewWorkspaceName(page.Lang)
 	} else {
 		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
 		if err != nil {
@@ -888,6 +888,7 @@ type pageData struct {
 	CalendarConflictsEnabled                                                                                                         bool
 	TriageEnabled                                                                                                                    bool
 	ClientPreview                                                                                                                    bool
+	WorkspacePicker                                                                                                                  bool
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
 	NextOffer                                                                                                                        *homeOfferAction
@@ -896,8 +897,8 @@ type pageData struct {
 }
 
 type clientTaskNavigation struct {
-	Area, Current                      string
-	Requests, Appointments, Workspaces bool
+	Area, Current          string
+	Requests, Appointments bool
 }
 
 // clientTasks describes destinations on an authorized customer page. Every
@@ -908,12 +909,7 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 		Current:      "page",
 		Requests:     area == "requests" || b.foundation.requestsReady(ctx),
 		Appointments: !inCompanyWorkspace(ctx) && (area == "appointments" || b.foundation.appointmentHistoryReady(ctx)),
-		Workspaces:   b.canChooseCustomerWorkspace(ctx),
 	}
-}
-
-func (b *browser) canChooseCustomerWorkspace(ctx context.Context) bool {
-	return !inCompanyWorkspace(ctx) && b.signedInCustomer(ctx)
 }
 
 // render escapes all page data and exposes no broker tokens or raw store errors.
@@ -954,6 +950,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		}
 		d.ClientPreview = d.CSRF != "" && b.principal(r.Context()).isClientPreview()
 	}
+	d.WorkspacePicker = b.sessions != nil && !d.CompanyClient &&
+		(b.signedInCustomer(r.Context()) || (d.ClientPreview && b.foundation.isCustomerView()))
 	other, path := "da", r.URL.Path
 	if d.Lang == "da" {
 		other = "en"
