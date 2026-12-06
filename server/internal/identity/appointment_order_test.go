@@ -144,8 +144,8 @@ func TestPaidAppointmentOrderKeepsItsSelectedSlot(t *testing.T) {
 	} {
 		t.Run(tt.lang, func(t *testing.T) {
 			b := acceptedAppointmentQuoteFixture(t)
-			flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-paid-appointments", "portal-appointment-history")
-			setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, true, true})
+			flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-paid-appointments", "portal-appointment-history", "portal-project-progress")
+			setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, true, true, true})
 			p := authenticateExistingMember(t, b, "consent-client")
 			ctx := t.Context()
 			const client = "private-client-key"
@@ -276,6 +276,14 @@ func TestPaidAppointmentOrderKeepsItsSelectedSlot(t *testing.T) {
 				strings.Contains(page, start.Format(time.RFC3339)) || strings.Contains(page, first.ID) ||
 				strings.Contains(page, reservation) || strings.Contains(page, termsText) {
 				t.Fatalf("history did not show exactly the confirmed consultation or disclosed private data: status=%d", status)
+			}
+			operator := authenticateExistingMember(t, b, "proposal-operator")
+			if err := b.svc.publishProjectProgress(ctx, operator, proposalRequestID, projectProgressInput{Key: secret(), Stage: progressInProgress}, nil); err != nil {
+				t.Fatal(err)
+			}
+			progress, err := b.svc.operatorProjectProgress(ctx, operator, proposalRequestID, first.ID, nil)
+			if err != nil || progress.FirstWorkAt == nil || progress.FirstWorkAt.Before(first.Placed) {
+				t.Fatalf("the order did not show the operator's recorded appointment start: %v", err)
 			}
 			b.signOut()
 			triageSignIn(t, b, "other-appointment-client", "other-appointment-workspace", "client")

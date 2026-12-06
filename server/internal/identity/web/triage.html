@@ -45,23 +45,37 @@
     <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} <time datetime="{{.Since.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Since.UTC.Format `2006-01-02 15:04`}}</time> UTC{{end}}</dd>
   </div>
   {{- end}}
-  {{- with $.FirstOfferTurnaround}}
+  <div class="request-detail-brief">
+    <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
+    <dd class="request-brief">{{.Brief}}</dd>
+  </div>
+</dl>
+{{- $firstOffer := $.FirstOfferTurnaround}}
+{{- $order := $.OfferToOrderTurnaround}}
+{{- $start := $.OrderToWorkStartTurnaround}}
+{{- if or $firstOffer $order $start}}
+<dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid til tilbud, bestilling og opstart{{else}}Time to offer, order and work start{{end}}">
+  {{- with $firstOffer}}
   <div>
     <dt>{{if eq $.Lang `da`}}Tid til første delte tilbud{{else}}Time to first shared offer{{end}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}
-  {{- with $.OfferToOrderTurnaround}}
+  {{- with $order}}
   <div id="offer-to-order">
     <dt>{{if eq $.Lang `da`}}Fra delt tilbud til bestilling{{else}}Shared offer to order{{end}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}
-  <div class="request-detail-brief">
-    <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
-    <dd class="request-brief">{{.Brief}}</dd>
+  {{- with $start}}
+  <div id="order-to-work-start">
+    <dt>{{if eq $.Lang `da`}}Fra bestilling til opstart{{else}}Order to work start{{end}}</dt>
+    <dd>{{.}}</dd>
   </div>
-</dl>{{end}}
+  {{- end}}
+</dl>
+{{- end}}
+{{- end}}
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
