@@ -593,9 +593,8 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					if view == "sharing" || view == "withdrawal" {
 						page.SharingEnabled = true
 						page.SharingKey = "fictional-sharing-key"
-						page.Visibility.Shared = make(map[int]bool)
 						if view == "withdrawal" {
-							page.Visibility = proposalVisibility{Event: 1, Active: 1, Shared: map[int]bool{1: true}}
+							page.Visibility = proposalVisibility{Event: 1, Active: 1, Shared: map[int]*proposalShare{1: {Event: 1}}}
 						}
 					}
 					return templates.ExecuteTemplate(w, name, page)
