@@ -743,12 +743,12 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 		})
 	}
 	check("the ordinary grants", true)
-	// The list is complete: every function of the queue but its calls, and the two of
-	// the queue revision.
+	// Every work function belongs to the queue, its web calls, or order timing.
 	var unlisted []string
+	calls := append(workQueueCallNames(), orderWorkStartFunction)
 	if err := owner.QueryRow(ctx, `SELECT COALESCE(array_agg(p.oid::regprocedure::text),'{}') FROM pg_proc p
  WHERE p.pronamespace='public'::regnamespace AND p.proname ~ '_work_' AND p.proname !~ '_work_queue_revision$'
- AND p.oid<>ALL(SELECT name::regprocedure::oid FROM unnest($1::text[]) name)`, append(workQueueCallNames(), workLeaseFunctions...)).Scan(&unlisted); err != nil || len(unlisted) != 0 {
+ AND p.oid<>ALL(SELECT name::regprocedure::oid FROM unnest($1::text[]) name)`, append(calls, workLeaseFunctions...)).Scan(&unlisted); err != nil || len(unlisted) != 0 {
 		t.Fatalf("the lists miss a function of the queue: %v, %v", unlisted, err)
 	}
 	for _, function := range workLeaseFunctions {

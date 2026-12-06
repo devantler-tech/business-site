@@ -31,7 +31,8 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	status, body, _ = b.request(http.MethodGet, operatorPath+"?lang=en", nil, "")
 	_, form, ok := strings.Cut(body, `id="project-progress"`)
 	key := regexp.MustCompile(`name="progress_key" value="([A-Z2-7]{26})"`).FindStringSubmatch(form)
-	if status != http.StatusOK || !ok || len(key) != 2 || !strings.Contains(form, "Publish update") {
+	if status != http.StatusOK || !ok || len(key) != 2 || !strings.Contains(form, "Publish update") ||
+		strings.Contains(body, `id="order-to-work-start"`) {
 		t.Fatal("the current operator could not open progress publishing", status)
 	}
 	input := url.Values{
@@ -41,6 +42,16 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	for range 2 {
 		if status, _, _ := b.request(http.MethodPost, operatorPath+"/progress", input, b.site.URL); status != http.StatusSeeOther {
 			t.Fatal("publication or its exact retry was refused", status)
+		}
+	}
+	for _, trial := range []struct{ lang, label string }{
+		{"en", "Order to work start"},
+		{"da", "Fra bestilling til opstart"},
+	} {
+		status, body, _ = b.request(http.MethodGet, operatorPath+"?lang="+trial.lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, `id="order-to-work-start"`) ||
+			!strings.Contains(body, trial.label) || !strings.Contains(body, "Under 1 min") {
+			t.Fatalf("%s operator did not see the recorded time to work start: HTTP %d", trial.lang, status)
 		}
 	}
 	input.Set("progress_key", secret())
@@ -86,7 +97,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	status, body = signedInProjectCustomerView(b, clientPath)
 	if status != http.StatusOK || strings.Count(body, "Arbejdet er i gang") != 1 ||
 		strings.Count(body, "Vi afventer dit svar")+strings.Count(body, "Klar til gennemgang") != 1 ||
-		strings.Contains(body, "Publish update") {
+		strings.Contains(body, "Publish update") || strings.Contains(body, `id="order-to-work-start"`) {
 		t.Fatal("the customer did not see exactly two published updates", status)
 	}
 	input.Set("csrf_token", b.csrf(clientPath))

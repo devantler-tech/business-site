@@ -70,7 +70,7 @@ func (p triagePageData) FirstOfferTurnaround() string {
 	if !p.SharingEnabled || len(p.Requests) != 1 {
 		return ""
 	}
-	return p.offerElapsed(p.Requests[0].Submitted, p.Visibility.FirstShared)
+	return p.elapsedBetween(p.Requests[0].Submitted, p.Visibility.FirstShared)
 }
 
 func (p triagePageData) OfferToOrderTurnaround() string {
@@ -85,13 +85,20 @@ func (p triagePageData) OfferToOrderTurnaround() string {
 		share := p.Visibility.Shared[order.Version]
 		if share != nil && share.Event == acceptance.Event && !acceptance.Recorded.IsZero() &&
 			!acceptance.Recorded.Before(share.Recorded) && !order.Placed.Before(acceptance.Recorded) {
-			return p.offerElapsed(share.Recorded, order.Placed)
+			return p.elapsedBetween(share.Recorded, order.Placed)
 		}
 	}
 	return ""
 }
 
-func (p triagePageData) offerElapsed(start, end time.Time) string {
+func (p triagePageData) OrderToWorkStartTurnaround() string {
+	if p.Order == nil || p.Progress.FirstWorkAt == nil {
+		return ""
+	}
+	return p.elapsedBetween(p.Order.Placed, *p.Progress.FirstWorkAt)
+}
+
+func (p triagePageData) elapsedBetween(start, end time.Time) string {
 	if start.IsZero() || end.IsZero() || end.Before(start) {
 		return ""
 	}
