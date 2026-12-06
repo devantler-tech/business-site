@@ -146,6 +146,7 @@ func TestWorkQueueRevisionCoversEligibilityWriters(t *testing.T) {
  WHERE c.relnamespace='public'::regnamespace AND `+recordsQueueRevision).Scan(&installed)
 	required := []string{
 		"portal_addon_ends", "portal_addon_removals", "portal_card_cancellations", "portal_charge_reversals",
+		"portal_company_stripe_checkouts", "portal_company_stripe_invoices",
 		"portal_hosting_period_heads", "portal_hosting_period_revisions", "portal_internal_funding_workspaces",
 		"portal_mail_deliveries", "portal_mail_outbox", "portal_maintenance_authorizations", "portal_maintenance_revocations",
 		"portal_membership_transitions", "portal_memberships",

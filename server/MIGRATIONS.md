@@ -697,6 +697,12 @@ delete them. Signed-out problem reporting uses the default-off
 `PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
 gate. Apply v88 in the live and practice stores before serving this release.
 
+## v89 tracks workspace invitation delivery
+
+The portal records mail attempts and holds invitations whose email submission
+could not be confirmed. Existing delivery records and native setup invitations
+remain intact. Apply v89 before starting a runtime that reads those attempts.
+
 ## v90 reads the time an order's work started
 
 The web role can read the first recorded project start through a function
@@ -713,3 +719,13 @@ facts contain no request text and confer no lease or worker access.
 Confirmed card cancellations and changes to the company funding grant advance
 the queue revision at commit. Apply v91 to the live and practice stores before
 serving this release.
+
+## v92 records company test checkout
+
+The order records whether the company uses Stripe test checkout. Test Checkout
+attempts, sessions and subscription invoices reference that order and stay in
+separate tables. The web role can add immutable checkout attempts and test
+invoices. It can record a checkout session and update its provider state. Pace
+requires a paid test invoice for the current cycle. Committed payment changes
+advance the work queue revision. Earlier internal orders retain their recorded
+funding. Apply v92 in the live and practice stores before serving this release.

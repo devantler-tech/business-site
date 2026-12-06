@@ -295,7 +295,8 @@
 {{else if .CompanyClient}}
 <div class="preview-mode">
   <strong>{{if eq .Lang "da"}}Virksomhedens arbejdsområde{{else}}Company workspace{{end}}</strong>
-  <span>{{if .CompanyOrderingEnabled}}{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}
+  <span>{{if .CompanyTestMode}}{{if eq .Lang "da"}}Betaling sker med testkort i Stripe. Der bliver ikke trukket penge.{{else}}Checkout uses Stripe test cards. No money is charged.{{end}}
+  {{else if .CompanyOrderingEnabled}}{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}
   {{else}}{{if eq .Lang "da"}}Du kan stadig sende forespørgsler, mens bestilling er på pause.{{else}}You can still submit requests while ordering is paused.{{end}}{{end}}</span>
   <form method="post" action="{{root}}/company/leave?lang={{.Lang}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
