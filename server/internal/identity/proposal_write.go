@@ -133,6 +133,10 @@ func commitProposalWrite(ctx context.Context, p Principal, tx pgx.Tx, ready func
 func (b *browser) proposalMutationResult(w http.ResponseWriter, r *http.Request, err error, conflict string) {
 	if errors.Is(err, errProposalOrdered) {
 		page := b.data(r, "proposal-ordered", "", "")
+		page.Title, page.Intro = "The offer is read-only", ""
+		if page.Lang == "da" {
+			page.Title = "Tilbuddet er låst"
+		}
 		page.RequestID = r.PathValue("id")
 		b.renderPortalPage(w, http.StatusConflict, page)
 		return

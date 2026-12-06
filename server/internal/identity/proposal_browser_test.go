@@ -85,8 +85,9 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 	b.client = operator
 	path := "/portal/operator/requests/" + proposalRequestID
 	for _, action := range pending {
-		if status, body, _ := b.request("POST", path+action.path, action.form, b.site.URL); status != 409 || !strings.Contains(body, "The customer has placed an order") {
-			t.Errorf("a new %s action after ordering returned %d", action.path, status)
+		if status, body, _ := b.request("POST", path+action.path, action.form, b.site.URL); status != 409 ||
+			!strings.Contains(body, "<h1>The offer is read-only</h1>") || !strings.Contains(body, "The customer has placed an order") {
+			t.Errorf("a new %s action after ordering did not show a read-only offer conflict: %d", action.path, status)
 		}
 	}
 	for _, replay := range []struct {
