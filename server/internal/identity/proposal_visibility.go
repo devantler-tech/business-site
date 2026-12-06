@@ -150,6 +150,9 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return errTriageStorage
 		}
+		if err := rejectOrderedProposalChange(ctx, tx, id, client); err != nil {
+			return err
+		}
 		state, err := visibilityState(ctx, tx, id, p)
 		if err != nil {
 			return err

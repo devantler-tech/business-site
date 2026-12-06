@@ -228,6 +228,9 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return errTriageStorage
 		}
+		if err := rejectOrderedProposalChange(ctx, tx, id, client); err != nil {
+			return err
+		}
 		var version int
 		if err = tx.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM portal_proposals WHERE request_id=$1 AND client_id=$2`, id, client).Scan(&version); err != nil {
 			return errTriageStorage

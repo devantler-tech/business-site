@@ -105,6 +105,9 @@ func TestStandaloneSoftwareUpdateTermsReachOriginalAgreement(t *testing.T) {
 
 			operator := b.client
 			saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+			later := proposalForm(t, b)
+			later.Set("service_kind", "software")
+			later.Set("delivery_days", "56")
 			triageSignIn(t, b, "update-coverage-buyer", "private-client-key", "client")
 			if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
 				VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
@@ -161,10 +164,10 @@ func TestStandaloneSoftwareUpdateTermsReachOriginalAgreement(t *testing.T) {
 			}
 			buyer := b.client
 			b.client = operator
-			later := proposalForm(t, b)
-			later.Set("service_kind", "software")
-			later.Set("delivery_days", "56")
-			saveFixtureProposal(t, b, later)
+			if status, body, _ := b.request(http.MethodPost, "/portal/operator/requests/"+proposalRequestID+"/proposals", later, b.site.URL); status != http.StatusConflict || !strings.Contains(body, "The customer has placed an order") {
+				t.Fatalf("saving a later draft for the ordered quote returned %d", status)
+			}
+			insertLegacyOfferDraft(t, b.pool, 1, "A draft saved after the agreement")
 			b.client = buyer
 			if original := mustPage(t, b, path+"/agreement?lang="+trial.lang); original != agreement {
 				t.Fatal("a later draft changed the original confirmation")

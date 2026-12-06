@@ -262,7 +262,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
 			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], page.Lang, b.foundation.usesPaceOffer())
-			if !b.practice && rows[0].Closed == nil && page.ExpectedVersion < 50 {
+			if !b.practice && rows[0].Closed == nil && page.CanEditOffer() {
 				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
 				if err != nil {
 					b.triageError(w, r, err)
@@ -417,7 +417,11 @@ type triagePageData struct {
 }
 
 func (p triagePageData) CanEditOffer() bool {
-	return p.Detail && p.ProposalsEnabled && !p.Cancelled() && p.ExpectedVersion < 50
+	return p.Detail && p.ProposalsEnabled && !p.Cancelled() && !p.OfferOrdered() && p.ExpectedVersion < 50
+}
+
+func (p triagePageData) OfferOrdered() bool {
+	return p.Detail && len(p.Requests) == 1 && p.Requests[0].Ordered
 }
 
 func (p triagePageData) CatalogueOptionPrices() []catalogueOptionPrice {
