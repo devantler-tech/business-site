@@ -51,6 +51,12 @@
     <dd>{{.}}</dd>
   </div>
   {{- end}}
+  {{- with $.OfferToOrderTurnaround}}
+  <div id="offer-to-order">
+    <dt>{{if eq $.Lang `da`}}Fra delt tilbud til bestilling{{else}}Shared offer to order{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
   <div class="request-detail-brief">
     <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
     <dd class="request-brief">{{.Brief}}</dd>
@@ -271,7 +277,7 @@
 {{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "offer-editor"}}
 {{$draft := .DraftProposal}}
-{{$saved := and $draft $draft.Version}}
+{{$saved := and $draft $draft.Version}}{{$priceReference := and $saved $draft.CataloguePriceKey}}
 {{$classified := and $draft (eq $draft.ContentFormat 2) -}}
 {{$appointment := and $classified (eq $draft.Service.Kind "appointment")}}
 {{$software := or (and (not $saved) .GeneratedOK) (and $classified (eq $draft.Service.Kind "software")) -}}
@@ -313,11 +319,13 @@
     <div class="offer-price-fields">
       <div>
         <label for="one-time">{{if eq .Lang "da"}}Engangspris (DKK){{else}}One-time price (DKK){{end}}</label>
-        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{with $draft}}{{.OneTimeDKK}}{{end}}" required>
+        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{with $draft}}{{.OneTimeDKK}}{{end}}" aria-describedby="{{if $priceReference}}one-time-reference{{end}}" required>{{if $priceReference}}
+        <p id="one-time-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueOneTimeDKK}} DKK.</p>{{end}}
       </div>
       <div>
         <label for="monthly">{{if eq .Lang "da"}}Pris pr. måned (DKK){{else}}Monthly price (DKK){{end}}</label>
-        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{if $draft}}{{$draft.MonthlyDKK}}{{else}}0{{end}}" required>
+        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{if $draft}}{{$draft.MonthlyDKK}}{{else}}0{{end}}" aria-describedby="{{if $priceReference}}monthly-reference{{end}}" required>{{if $priceReference}}
+        <p id="monthly-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueMonthlyDKK}} DKK.</p>{{end}}
       </div>
     </div>
     {{- with .CatalogueOptionPrices}}

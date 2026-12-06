@@ -27,13 +27,21 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	seedAppointmentWorkspaces(t, b.pool, first, second)
 	start, policy := appointmentHoldFixture(t)
 	addHistoryIntroduction(t, b, policy, first, start, true)
+	status, home, _ := b.request("GET", "/portal/?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(home, "See your upcoming and past appointments.") ||
+		strings.Contains(html.UnescapeString(home), start.Format(time.RFC3339)) {
+		t.Fatalf("the overview did not keep a working appointments link after cancellation: status=%d", status)
+	}
 	next := start.Add(time.Hour)
 	addHistoryIntroduction(t, b, policy, first, next, false)
 	unrelated := start.Add(2 * time.Hour)
 	addHistoryIntroduction(t, b, policy, second, unrelated, false)
-	status, home, _ := b.request("GET", "/portal/?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(home, path+"?lang=en") {
-		t.Fatalf("the signed-in workspace does not link to appointment history: status=%d", status)
+	status, home, _ = b.request("GET", "/portal/?lang=en&workspace="+second, nil, "")
+	home = html.UnescapeString(home)
+	if status != http.StatusOK || !strings.Contains(home, path+"?lang=en") ||
+		!strings.Contains(home, next.Format(time.RFC3339)) || !strings.Contains(home, "Confirmed") ||
+		strings.Contains(home, start.Format(time.RFC3339)) || strings.Contains(home, unrelated.Format(time.RFC3339)) {
+		t.Fatalf("the overview did not show only the next appointment in the current workspace: status=%d", status)
 	}
 
 	status, body, headers := b.request("GET", path+"?lang=en&workspace="+second, nil, "")
@@ -50,6 +58,12 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	b.signOut()
 	b.as(second)
 	b.finish(b.start())
+	status, home, _ = b.request("GET", "/portal/?lang=da", nil, "")
+	home = html.UnescapeString(home)
+	if status != http.StatusOK || !strings.Contains(home, "Dine aftaler") || !strings.Contains(home, "Bekræftet") ||
+		!strings.Contains(home, unrelated.Format(time.RFC3339)) || strings.Contains(home, next.Format(time.RFC3339)) {
+		t.Fatalf("the next appointment on the Danish overview crossed a workspace boundary: status=%d", status)
+	}
 	status, body, _ = b.request("GET", path+"?lang=da", nil, "")
 	body = html.UnescapeString(body)
 	if status != http.StatusOK || !strings.Contains(body, "Dine aftaler") || !strings.Contains(body, "Bekræftet") ||
@@ -67,6 +81,15 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	b.finish(b.start())
 	if status, _, _ := b.request("GET", path+"?workspace="+first, nil, ""); status != http.StatusForbidden {
 		t.Fatalf("operator reached a workspace's client appointment history: status=%d", status)
+	}
+}
+
+func TestAppointmentOverviewRefusesARevokedSessionAfterReading(t *testing.T) {
+	const subject = "appointment-overview-reader"
+	b, start := appointmentHistoryFixture(t, subject, false)
+	status, body := requestAfterReadRevocation(t, b, "FROM portal_appointment_introductions i JOIN", "/portal/?lang=en", subject)
+	if status != http.StatusForbidden || strings.Contains(html.UnescapeString(body), start.Format(time.RFC3339)) {
+		t.Fatalf("a revoked session received the upcoming appointment: status=%d", status)
 	}
 }
 

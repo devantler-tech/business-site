@@ -113,6 +113,62 @@ func TestServiceQuoteTemplateOperatorUsesOneEditorWithExplicitAppointmentSelecti
 	}
 }
 
+func TestServiceQuoteTemplateDescribesSavedCataloguePrices(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		t.Run(lang, func(t *testing.T) {
+			page := serviceQuoteOperatorPage(lang)
+			draft := serviceQuotePresentation()
+			draft.CataloguePriceKey = "fictional-reference"
+			draft.CatalogueOneTimeMinor = 600000
+			draft.CatalogueMonthlyMinor = 30000
+			page.Proposals = []projectProposal{draft}
+			doc, _ := serviceQuoteRender(t, "triage.html", page)
+			controlsByName := serviceQuoteControls(doc)
+			for _, field := range []struct {
+				name, labelEN, labelDA, reference, amount string
+			}{
+				{"one_time_dkk", "One-time price (DKK)", "Engangspris (DKK)", "one-time-reference", "6000 DKK."},
+				{"monthly_dkk", "Monthly price (DKK)", "Pris pr. måned (DKK)", "monthly-reference", "300 DKK."},
+			} {
+				controls := controlsByName[field.name]
+				if len(controls) != 1 || serviceQuoteAttr(controls[0], "aria-describedby") != field.reference {
+					t.Fatalf("%s does not describe the field with its saved price reference", field.name)
+				}
+				wantLabel := field.labelEN
+				if lang == "da" {
+					wantLabel = field.labelDA
+				}
+				var correctLabel bool
+				for _, label := range serviceQuoteElements(doc, "label") {
+					if serviceQuoteAttr(label, "for") == serviceQuoteAttr(controls[0], "id") {
+						correctLabel = serviceQuoteText(label) == wantLabel
+					}
+				}
+				if !correctLabel {
+					t.Errorf("%s label must only name the field", field.name)
+				}
+				var visibleReference bool
+				for _, node := range serviceQuoteElements(doc, "p") {
+					if serviceQuoteAttr(node, "id") == field.reference {
+						visibleReference = maintenanceRendered(node) && strings.HasSuffix(serviceQuoteText(node), field.amount)
+					}
+				}
+				if !visibleReference {
+					t.Errorf("%s reference must show its original price", field.name)
+				}
+			}
+			page.Proposals[0].CataloguePriceKey = ""
+			doc, _ = serviceQuoteRender(t, "triage.html", page)
+			controlsByName = serviceQuoteControls(doc)
+			for _, name := range []string{"one_time_dkk", "monthly_dkk"} {
+				if control := controlsByName[name]; len(control) != 1 || serviceQuoteAttr(control[0], "aria-describedby") != "" {
+					t.Errorf("%s has a description on a manual draft", name)
+				}
+			}
+		})
+	}
+}
+
 func TestServiceQuoteTemplateAppointmentFactsRemainVisibleAndEscaped(t *testing.T) {
 	for _, lang := range []string{"en", "da"} {
 		for _, view := range []string{"operator-saved", "operator-receipt", "client-review", "client-receipt", "client-order-review"} {

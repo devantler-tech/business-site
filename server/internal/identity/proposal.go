@@ -25,11 +25,15 @@ type projectProposal struct {
 	CataloguePriceKey, AgentDraftID                                string
 	Key, Scope, Deliverables, Currency, OneTimeTerms, MonthlyTerms string
 	OneTimeMinor, MonthlyMinor                                     int64
+	CatalogueOneTimeMinor, CatalogueMonthlyMinor                   int64
 	Prepared                                                       time.Time
 }
 
 func (d projectProposal) OneTimeDKK() int64 { return d.OneTimeMinor / 100 }
 func (d projectProposal) MonthlyDKK() int64 { return d.MonthlyMinor / 100 }
+
+func (d projectProposal) CatalogueOneTimeDKK() int64 { return d.CatalogueOneTimeMinor / 100 }
+func (d projectProposal) CatalogueMonthlyDKK() int64 { return d.CatalogueMonthlyMinor / 100 }
 
 func (s *Foundation) proposalsReady(ctx context.Context) bool {
 	if !s.triageReady(ctx) {
@@ -145,7 +149,8 @@ func (s *Foundation) readProposals(ctx context.Context, p Principal, id string) 
 	if err := s.proposalOperator(ctx, p); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+proposalColumns+`,COALESCE(p.agent_draft_id::text,'')
+	rows, err := s.pool.Query(ctx, `SELECT `+proposalColumns+`,COALESCE(p.agent_draft_id::text,''),
+ COALESCE(p.catalogue_price_key,''),COALESCE(p.catalogue_one_time_minor,0),COALESCE(p.catalogue_monthly_minor,0)
  FROM portal_proposals p JOIN portal_requests q ON (q.id,q.client_id)=(p.request_id,p.client_id)
  WHERE q.id=$3 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2
  AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY p.version DESC LIMIT 50`,
@@ -157,7 +162,9 @@ func (s *Foundation) readProposals(ctx context.Context, p Principal, id string) 
 	var result []projectProposal
 	for rows.Next() {
 		var draft projectProposal
-		if err := rows.Scan(append(proposalScanTargets(&draft), &draft.AgentDraftID)...); err != nil {
+		targets := append(proposalScanTargets(&draft), &draft.AgentDraftID,
+			&draft.CataloguePriceKey, &draft.CatalogueOneTimeMinor, &draft.CatalogueMonthlyMinor)
+		if err := rows.Scan(targets...); err != nil {
 			return nil, errTriageStorage
 		}
 		result = append(result, draft)
@@ -258,6 +265,18 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 func (s *Foundation) reviewedCataloguePrices(ctx context.Context, tx pgx.Tx, id, client string, draft projectProposal) (*int64, *int64, error) {
 	if draft.CataloguePriceKey == "" {
 		return nil, nil, nil
+	}
+	// An existing reference belongs to this request revision even if the
+	// published catalogue or offer profile has changed since the first save.
+	var oneTime, monthly int64
+	err := tx.QueryRow(ctx, `SELECT catalogue_one_time_minor,catalogue_monthly_minor
+ FROM portal_proposals WHERE request_id=$1 AND client_id=$2 AND request_revision=$3 AND catalogue_price_key=$4
+ ORDER BY version DESC LIMIT 1`, id, client, draft.RequestRevision, draft.CataloguePriceKey).Scan(&oneTime, &monthly)
+	if err == nil {
+		return &oneTime, &monthly, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, errTriageStorage
 	}
 	request := projectRequest{ID: id, Revision: draft.RequestRevision}
 	if err := tx.QueryRow(ctx, `SELECT `+requestCurrentProduct+`,COALESCE(r.request_hosting,q.request_hosting)

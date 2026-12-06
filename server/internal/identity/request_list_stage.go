@@ -37,6 +37,8 @@ func (s requestStage) Label(lang string) string {
 		en, da = "Offer withdrawn", "Tilbud trukket tilbage"
 	case "proposal-ready":
 		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
+	case "proposal-unavailable":
+		en, da = "Offer unavailable for review", "Tilbud kan ikke gennemgås"
 	default:
 		en, da = "Request received", "Forespørgsel modtaget"
 	}
@@ -47,20 +49,25 @@ func (s requestStage) Label(lang string) string {
 }
 
 func requestStageCase(acceptanceEnabled string) string {
+	const newerDraft = `EXISTS(SELECT 1 FROM portal_proposals p
+  WHERE (p.request_id,p.client_id)=(q.id,q.client_id) AND p.version>v.proposal_version)`
+	// A replacement draft pauses decisions on the previously shared offer.
+	// It does not disclose the draft or record a withdrawal.
 	return `CASE
  WHEN c.client_subject IS NOT NULL THEN 'request-cancelled'
  WHEN w.order_id IS NOT NULL THEN 'order-withdrawn'
  WHEN o.id IS NOT NULL THEN 'order-recorded'
  WHEN c.request_id IS NOT NULL THEN 'request-closed'
  WHEN q.project_order_id IS NOT NULL THEN 'feature-received'
- WHEN v.action='share' AND ` + acceptanceEnabled + ` AND NOT EXISTS(SELECT 1 FROM portal_proposals p
-  WHERE (p.request_id,p.client_id)=(q.id,q.client_id) AND p.version>v.proposal_version)
+ WHEN v.action='share' AND ` + acceptanceEnabled + ` AND NOT ` + newerDraft + `
   AND EXISTS(SELECT 1 FROM portal_proposal_acceptances a
   WHERE (a.request_id,a.client_id,a.visibility_event,a.proposal_version)=(q.id,q.client_id,v.event,v.proposal_version))
   THEN 'proposal-accepted'
  WHEN v.action='share' AND ` + acceptanceEnabled + ` AND EXISTS(SELECT 1 FROM portal_proposal_declines d
   WHERE (d.request_id,d.client_id,d.proposal_version)=(q.id,q.client_id,v.proposal_version))
   THEN 'proposal-declined'
+ WHEN v.action='share' AND ` + acceptanceEnabled + ` AND ` + newerDraft + `
+  THEN 'proposal-unavailable'
  WHEN v.action='share' THEN 'proposal-ready'
  WHEN v.action='withdraw' THEN 'proposal-withdrawn'
  ELSE 'request-received' END`

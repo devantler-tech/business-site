@@ -95,7 +95,7 @@ func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client 
 }
 
 func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page pageData, client string) {
-	if !page.RequestsEnabled {
+	if !page.RequestsEnabled && !page.AppointmentsEnabled {
 		b.renderPortalPage(w, http.StatusOK, page)
 		return
 	}
@@ -105,20 +105,29 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
-	if b.foundation.acceptanceReady(ctx) {
-		offer, err := b.foundation.nextCustomerOffer(ctx, b.principal(ctx), client)
-		if err == nil {
-			page.NextOffer = offer
+	if page.RequestsEnabled {
+		if b.foundation.acceptanceReady(ctx) {
+			offer, err := b.foundation.nextCustomerOffer(ctx, b.principal(ctx), client)
+			if err == nil {
+				page.NextOffer = offer
+			}
+		}
+		if requests, err := b.foundation.recentCustomerRequests(ctx, b.principal(ctx), client, page.Lang); err == nil {
+			page.RecentRequests = requests
 		}
 	}
-	if requests, err := b.foundation.recentCustomerRequests(ctx, b.principal(ctx), client, page.Lang); err == nil {
-		page.RecentRequests = requests
+	if page.AppointmentsEnabled {
+		appointments, err := b.foundation.readAppointmentHistory(ctx, client, page.Lang, 1, false)
+		if err == nil && len(appointments) > 0 && appointments[0].Upcoming {
+			page.NextAppointment = &appointments[0]
+		}
 	}
 	showsProgress := slices.ContainsFunc(page.RecentRequests, func(request homeRequestSummary) bool { return request.ProjectProgress })
 	var body bytes.Buffer
 	if b.templates().ExecuteTemplate(&body, "portal.html", page) != nil ||
 		(len(page.RecentRequests) > 0 && !b.foundation.requestsReady(ctx)) ||
 		(showsProgress && (!b.foundation.projectProgressReady(ctx) || !b.foundation.orderReady(ctx))) ||
+		(page.NextAppointment != nil && !b.foundation.appointmentHistoryReady(ctx)) ||
 		(page.NextOffer != nil && !b.foundation.acceptanceReady(ctx)) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return

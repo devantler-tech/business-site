@@ -16,6 +16,7 @@ const appointmentHistoryLimit = 20
 type appointmentHistoryItem struct {
 	Service, Start, End, Date, StartTime, EndTime, Status string
 	Cancellation                                          *appointmentCancellation
+	Upcoming                                              bool
 }
 
 type appointmentCancellation struct {
@@ -51,7 +52,7 @@ func (b *browser) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		page.Title, page.Intro = "Dine aftaler", "Dine indledende samtaler og rådgivning med Devantler Tech."
 	}
 	allowCancellation := b.foundation.appointmentCancellationReady(ctx)
-	appointments, err := b.foundation.readAppointmentHistory(ctx, client, page.Lang, allowCancellation)
+	appointments, err := b.foundation.readAppointmentHistory(ctx, client, page.Lang, appointmentHistoryLimit+1, allowCancellation)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
@@ -104,7 +105,7 @@ func (b *browser) appointmentReadAccess(w http.ResponseWriter, r *http.Request, 
 	return client, snapshot, ok
 }
 
-func (s *Foundation) readAppointmentHistory(ctx context.Context, client, lang string, allowCancellation bool) ([]appointmentHistoryItem, error) {
+func (s *Foundation) readAppointmentHistory(ctx context.Context, client, lang string, limit int, allowCancellation bool) ([]appointmentHistoryItem, error) {
 	rows, err := s.pool.Query(ctx, `WITH history AS (
  SELECT v.starts_at,v.ends_at,i.reservation_id,false AS consultation,c.reservation_id IS NOT NULL AS cancelled,i.revision,i.cancellable_until
  FROM portal_appointment_introductions i JOIN portal_appointment_revisions v USING(reservation_id,revision,client_id)
@@ -120,27 +121,28 @@ func (s *Foundation) readAppointmentHistory(ctx context.Context, client, lang st
    AND v.revision=o.appointment_revision AND v.client_id=o.client_id
  WHERE o.client_id=$1
  )
- SELECT starts_at,ends_at,consultation,cancelled,h.reservation_id,h.revision,
+ SELECT starts_at,ends_at,consultation,cancelled,NOT cancelled AND ends_at>statement_timestamp(),h.reservation_id,h.revision,
  CASE WHEN $3::boolean AND NOT cancelled AND statement_timestamp()<=cancellable_until THEN cancellable_until END,
  CASE WHEN i.reservation_id IS NULL THEN '' ELSE COALESCE(o.outcome,'pending') END
  FROM history h
  LEFT JOIN portal_appointment_calendar_intents i ON i.reservation_id=h.reservation_id
  LEFT JOIN portal_appointment_calendar_observations o ON o.reservation_id=i.reservation_id
  ORDER BY CASE WHEN NOT cancelled AND ends_at>statement_timestamp() THEN starts_at END ASC NULLS LAST,
- starts_at DESC,h.reservation_id LIMIT $2`, client, appointmentHistoryLimit+1, allowCancellation)
+ starts_at DESC,h.reservation_id LIMIT $2`, client, limit, allowCancellation)
 	if err != nil {
 		return nil, errTriageStorage
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (appointmentHistoryItem, error) {
 		var start, end time.Time
-		var consultation, cancelled bool
+		var consultation, cancelled, upcoming bool
 		var reservation, observation string
 		var revision *int
 		var deadline *time.Time
-		if err := row.Scan(&start, &end, &consultation, &cancelled, &reservation, &revision, &deadline, &observation); err != nil {
+		if err := row.Scan(&start, &end, &consultation, &cancelled, &upcoming, &reservation, &revision, &deadline, &observation); err != nil {
 			return appointmentHistoryItem{}, errTriageStorage
 		}
 		item := appointmentHistoryLabel(start.In(copenhagen), end.In(copenhagen), consultation, cancelled, lang)
+		item.Upcoming = upcoming
 		if !consultation && !cancelled && observation == "pending" {
 			item.Status = "Calendar confirmation pending"
 			if lang == "da" {

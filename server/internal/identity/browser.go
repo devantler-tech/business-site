@@ -879,6 +879,7 @@ type pageData struct {
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
 	Appointments                                                                                                                     []appointmentHistoryItem
+	NextAppointment                                                                                                                  *appointmentHistoryItem
 	AppointmentSlotDays                                                                                                              []appointmentSlotDay
 	AppointmentHasSlots                                                                                                              bool
 	AppointmentAvailabilityUnavailable                                                                                               bool
