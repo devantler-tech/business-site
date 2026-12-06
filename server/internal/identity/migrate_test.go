@@ -778,6 +778,15 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 
 func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	fixtureExec(t, owner, paceLeaseRoutine(workQueueCallsSchema, "portal_claim_work")+
+		paceLeaseRoutine(workQueueCallsSchema, "portal_renew_work")+
+		paceLeaseRoutine(workQueueCallsSchema, "portal_work_window_end")+
+		paceLeaseRoutine(workLeaseClassesSchema, "portal_validate_work_lease_selection")+
+		paceLeaseRoutine(workLeaseClassesSchema, "portal_validate_work_lease_window")+
+		paceLeaseRoutine(workReadyReleaseSchema, "portal_release_work_checked"))
+	fixtureExec(t, owner, `DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
+ DROP FUNCTION public.portal_pace_work_authority(text,text,timestamptz);
+ DELETE FROM portal_schema_version WHERE version=92;`)
 	restoreFixtureFunction(t, owner, workQueueCallsSchema, "public.portal_work_candidates")
 	fixtureExec(t, owner, `DROP TRIGGER portal_work_queue_revision_changed ON portal_card_cancellations;
  DROP TRIGGER portal_work_queue_revision_changed ON portal_internal_funding_workspaces;
