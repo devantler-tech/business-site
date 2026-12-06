@@ -17,6 +17,45 @@ test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on",
   }
 });
 
+test("the portal notice describes account access and project requests in both languages", () => {
+  const cases = [
+    { locale: "en", title: "The customer portal", invitation: /by invitation/,
+      profile: /save a contact profile/, purpose: /secure your access/,
+      requests: /^If you send a project request or respond to a proposal,/m,
+      requestPurpose: /use these records to discuss and prepare the work you request/,
+      portalRetention: /workspace records, including saved contact details, .*for 3 years after access to it ends.*The portal then deletes the workspace records/,
+      identityRetention: /When your sign-in account is disabled, its record remains in the sign-in service/,
+      backupRetention: /Cloudflare stores backups of the portal and sign-in databases for 30 days/,
+      transactions: /place orders|follow payments|send.*to (Stripe|Numina)/ },
+    { locale: "da", title: "Kundeportalen", invitation: /efter invitation/,
+      profile: /gemmer en kontaktprofil/, purpose: /beskytte din adgang/,
+      requests: /^Hvis du sender en projektforespørgsel eller svarer på et tilbud,/m,
+      requestPurpose: /bruger oplysningerne til at drøfte og forberede det arbejde, du beder om/,
+      portalRetention: /oplysninger i arbejdsområdet, herunder gemte kontaktoplysninger, .*i 3 år efter, at adgangen til det ophører.*Derefter sletter portalen oplysningerne i arbejdsområdet/,
+      identityRetention: /En deaktiveret loginkonto forbliver registreret i logintjenesten/,
+      backupRetention: /Cloudflare opbevarer sikkerhedskopier af portalens og logintjenesternes databaser i 30 dage/,
+      transactions: /afgive ordrer|følge betalinger|sender.*til (Stripe|Numina)/ },
+  ] as const;
+  for (const item of cases) {
+    const notice = legalPage("privacy", item.locale, true);
+    const portal = notice.sections.find(section => section.title === item.title);
+    assert.ok(portal);
+    const text = portal.blocks.filter(block => typeof block === "string").join("\n");
+    assert.match(text, item.invitation);
+    assert.match(text, item.profile);
+    assert.match(text, item.purpose);
+    assert.match(text, item.requests);
+    assert.match(text, item.requestPurpose);
+    assert.match(text, item.portalRetention);
+    assert.match(text, item.identityRetention);
+    assert.match(text, item.backupRetention);
+    assert.match(text, /Amazon SES/);
+    assert.doesNotMatch(text, item.transactions);
+    assert.match(flat(notice), /Numina/);
+    assert.match(flat(notice), /Stripe/);
+  }
+});
+
 test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
 });
