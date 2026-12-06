@@ -137,7 +137,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')
- AND (SELECT count(*)=33
+ AND (SELECT count(*)=35
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -168,6 +168,8 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_project_closeout_note(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean)'::regprocedure,
                  'public.portal_project_queue_status(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_pace_review_state(text,text,text,uuid)'::regprocedure,
+                 'public.portal_record_pace_review(text,text,text,uuid,bigint,text,text,text)'::regprocedure,
                  'public.portal_order_work_start(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
                  'public.portal_lock_company_workspace()'::regprocedure,

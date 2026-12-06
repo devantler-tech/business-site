@@ -272,7 +272,7 @@ func TestWorkLeaseOnlyTheCallsWriteHistory(t *testing.T) {
 	for write, want := range map[string]string{
 		`(INTO|UPDATE|FROM ONLY) +public\.portal_work_events`:         "portal_record_work_event portal_release_work_checked portal_renew_work",
 		`INSERT INTO +public\.portal_work_leases`:                     "portal_claim_work portal_renew_work",
-		`UPDATE +public\.portal_work_leases`:                          "portal_release_work_checked portal_renew_work",
+		`UPDATE +public\.portal_work_leases`:                          "portal_record_pace_review portal_release_work_checked portal_renew_work",
 		`DELETE FROM +public\.portal_work_(events|leases|lease_slot)`: "",
 		`UPDATE +public\.portal_work_lease_slot`:                      "portal_assign_work_lease_fence",
 	} {

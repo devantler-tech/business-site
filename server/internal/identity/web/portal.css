@@ -399,11 +399,20 @@ select {
   color: var(--ink);
 }
 
-.project-progress-form select {
+.project-progress-form select,
+.pace-review-form select {
   inline-size: 100%;
   min-block-size: 44px;
   padding-inline: 0.65rem;
   border-color: var(--operator-control-line);
+}
+
+.pace-review-form {
+  max-inline-size: 26rem;
+}
+
+p + .pace-review-form {
+  margin-block-start: 1rem;
 }
 
 main {
