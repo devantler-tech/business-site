@@ -135,7 +135,7 @@ func (b *browser) proposalMutationResult(w http.ResponseWriter, r *http.Request,
 		page := b.data(r, "proposal-ordered", "", "")
 		page.Title, page.Intro = "The offer is read-only", ""
 		if page.Lang == "da" {
-			page.Title = "Tilbuddet er låst"
+			page.Title = "Tilbuddet kan ikke ændres"
 		}
 		page.RequestID = r.PathValue("id")
 		b.renderPortalPage(w, http.StatusConflict, page)
