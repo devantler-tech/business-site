@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,6 +21,7 @@ func (s *Foundation) endCompanyCheckouts(ctx context.Context, order string) erro
 	if cfg == nil || !s.ready(ctx) {
 		return ErrDenied
 	}
+	pendingErr := s.finishClosingCompanyCheckouts(ctx, cfg, order)
 	var checkouts []companyCheckoutEnd
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The cancellation is already committed. Wait for any earlier creation
@@ -75,7 +77,31 @@ func (s *Foundation) endCompanyCheckouts(ctx context.Context, order string) erro
 			}
 		}
 	}
-	return nil
+	return pendingErr
+}
+
+func (s *Foundation) finishClosingCompanyCheckouts(ctx context.Context, cfg *CompanyStripeCheckout, order string) error {
+	type checkoutAttempt struct {
+		Purpose string
+		Number  int
+	}
+	rows, err := s.pool.Query(ctx, `SELECT i.purpose,i.attempt FROM portal_company_stripe_checkout_intents i
+ WHERE i.order_id=$1
+ AND (EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=i.order_id)
+      OR (i.purpose='monthly' AND EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=i.order_id)))
+ AND NOT EXISTS (SELECT 1 FROM portal_company_stripe_checkouts c WHERE c.order_id=i.order_id AND c.purpose=i.purpose AND c.attempt=i.attempt)`, order)
+	if err != nil {
+		return errTriageStorage
+	}
+	pending, err := pgx.CollectRows(rows, pgx.RowToStructByPos[checkoutAttempt])
+	if err != nil {
+		return errTriageStorage
+	}
+	var result error
+	for _, attempt := range pending {
+		result = errors.Join(result, s.finishCompanyCheckout(ctx, cfg, order, attempt.Purpose, attempt.Number, true))
+	}
+	return result
 }
 
 // removeCompanySubscriptionAddons applies already recorded add-on ends only

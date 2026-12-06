@@ -35,6 +35,7 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 	const sessionID = "cs_test_company_fixture"
 	const testURL = "https://checkout.stripe.com/c/pay/" + sessionID
 	const signingSecret = "whsec_internal_fixture"
+	var createdSessions atomic.Int32
 	stripeClient, err := stripe.NewSandbox("rk_test_fixture", stripeFixtureTransport(func(r *http.Request) (*http.Response, error) {
 		if r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
 			t.Error("company order used another Stripe key")
@@ -44,6 +45,7 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 		case "/v1/tax_rates/txr_fixture":
 			payload = `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`
 		case "/v1/checkout/sessions":
+			createdSessions.Add(1)
 			if err := r.ParseForm(); err != nil {
 				t.Error(err)
 			}
@@ -112,6 +114,10 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 		}
 	}
 	checkFunding(false)
+	now = now.Add(61 * time.Minute)
+	if err := b.svc.ensureCompanyStripeCheckouts(t.Context(), order, b.site.URL+"/portal", "en"); err != nil || createdSessions.Load() != 1 {
+		t.Fatalf("local expiry replaced a test Checkout before Stripe confirmed its outcome: sessions=%d err=%v", createdSessions.Load(), err)
+	}
 	session := map[string]any{
 		"id": sessionID, "livemode": false, "mode": "payment", "payment_status": "paid",
 		"amount_total": 299500, "currency": "dkk", "client_reference_id": order,
@@ -216,7 +222,7 @@ func enableCompanyMonthlyCheckoutFixture(t *testing.T, b *browserFixture, now fu
 	}
 }
 
-func placeCompanyMonthlyFixtureOrder(t *testing.T, b *browserFixture, title, addon string) (string, func(string, url.Values)) {
+func placeCompanyFixtureOrder(t *testing.T, b *browserFixture, title, oneTime, monthly, addon string) (string, func(string, url.Values)) {
 	t.Helper()
 	request := secret()
 	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
@@ -224,7 +230,7 @@ func placeCompanyMonthlyFixtureOrder(t *testing.T, b *browserFixture, title, add
 		t.Fatal(err)
 	}
 	receipt := "/portal/requests/" + request
-	checkout, action := openCompanyOfferCheckout(t, b, receipt, "0", "125")
+	checkout, action := openCompanyOfferCheckout(t, b, receipt, oneTime, monthly)
 	form := workNativeForm(t, checkout, "orders")
 	form.Set("collection", "internal")
 	if addon != "" {
@@ -232,6 +238,109 @@ func placeCompanyMonthlyFixtureOrder(t *testing.T, b *browserFixture, title, add
 	}
 	action(receipt+"/orders", form)
 	return request, action
+}
+
+func TestCompanyCheckoutReusesAttemptAfterLostResponse(t *testing.T) {
+	b := newCompanyMonthlyCheckoutFixture(t)
+	now := time.Now().UTC()
+	var firstKey, firstForm string
+	var oneTime, monthly int
+	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/v1/tax_rates/txr_fixture" {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`))}, nil
+		}
+		if r.URL.Path != "/v1/checkout/sessions" || r.ParseForm() != nil {
+			return nil, errors.New("unexpected test checkout request")
+		}
+		mode := r.PostForm.Get("mode")
+		if mode == "subscription" {
+			monthly++
+			key, form := r.Header.Get("Idempotency-Key"), r.PostForm.Encode()
+			if monthly == 1 {
+				firstKey, firstForm = key, form
+				return nil, errors.New("test provider completed the request but the response was lost")
+			}
+			if firstKey == "" || firstKey != key || firstForm != form {
+				t.Error("the retry changed the provider's idempotency key or request")
+			}
+		} else {
+			oneTime++
+		}
+		id := "cs_test_recovery_" + mode
+		payload, err := json.Marshal(map[string]any{"id": id, "url": "https://checkout.stripe.com/c/pay/" + id,
+			"mode": mode, "livemode": false, "status": "open", "client_reference_id": r.PostForm.Get("client_reference_id"),
+			"expires_at": now.Add(time.Hour).Unix()})
+		if err != nil {
+			return nil, err
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(payload)))}, nil
+	})
+	request, _ := placeCompanyFixtureOrder(t, b, "Checkout retry fixture", "2995", "125", "")
+	var order string
+	var persisted int
+	if err := b.pool.QueryRow(t.Context(), `SELECT id,(SELECT count(*) FROM portal_company_stripe_checkouts WHERE order_id=o.id)
+ FROM portal_orders o WHERE request_id=$1`, request).Scan(&order, &persisted); err != nil || persisted != 1 {
+		t.Fatalf("losing the monthly response lost a previously recorded payment session: %d, %v", persisted, err)
+	}
+	if err := b.svc.ensureCompanyStripeCheckouts(t.Context(), order, b.site.URL+"/portal", "da"); err != nil {
+		t.Fatal(err)
+	}
+	if oneTime != 1 || monthly != 2 {
+		t.Fatalf("unexpected provider calls after retry: one-time=%d, monthly=%d", oneTime, monthly)
+	}
+}
+
+func TestCompanyCheckoutUsesSignedEventAfterReplayWindow(t *testing.T) {
+	b := newCompanyMonthlyCheckoutFixture(t)
+	now := time.Now().UTC()
+	var key string
+	var sends int
+	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/v1/tax_rates/txr_fixture":
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`))}, nil
+		case "/v1/checkout/sessions":
+			sends++
+			if err := r.ParseForm(); err != nil {
+				return nil, err
+			}
+			key = r.PostForm.Get("metadata[" + companyCheckoutAttemptMetadata + "]")
+			return nil, errors.New("test provider response was lost")
+		default:
+			return nil, errors.New("unexpected provider route")
+		}
+	})
+	request, _ := placeCompanyFixtureOrder(t, b, "Delayed event fixture", "2995", "0", "")
+	var order string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, request).Scan(&order); err != nil {
+		t.Fatal(err)
+	}
+	if key == "" {
+		t.Fatal("the lost provider request omitted the session's reconciliation key")
+	}
+	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_company_stripe_checkout_intents SET prepared_at=clock_timestamp()-interval '25 hours'
+ WHERE order_id=$1`, order); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.ensureCompanyStripeCheckouts(t.Context(), order, b.site.URL+"/portal", "da"); err == nil || sends != 1 {
+		t.Fatalf("an uncertain Checkout was sent again outside Stripe's retry window: sends=%d err=%v", sends, err)
+	}
+	event, err := json.Marshal(map[string]any{
+		"id": "evt_delayed_fixture", "type": "checkout.session.completed", "livemode": false,
+		"data": map[string]any{"object": map[string]any{
+			"id": "cs_test_delayed_fixture", "livemode": false, "mode": "payment", "payment_status": "paid",
+			"amount_total": 299500, "currency": "dkk", "client_reference_id": order,
+			"expires_at": now.Add(-time.Hour).Unix(), "metadata": map[string]string{companyCheckoutAttemptMetadata: key},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := postCompanyStripeEvent(t, b, companyStripeWebhookPath, string(event), companyMonthlySigningSecret, now)
+	var state string
+	if err := b.pool.QueryRow(t.Context(), `SELECT state FROM portal_company_stripe_checkouts WHERE order_id=$1`, order).Scan(&state); err != nil || status != http.StatusOK || state != "paid" {
+		t.Fatalf("the signed event did not recover the original test payment: status=%d state=%q err=%v", status, state, err)
+	}
 }
 
 func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
@@ -283,7 +392,7 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(payload))}, nil
 	})
-	request, action := placeCompanyMonthlyFixtureOrder(t, b, "Monthly sandbox fixture", "pace-slow:1:500")
+	request, action := placeCompanyFixtureOrder(t, b, "Monthly sandbox fixture", "0", "125", "pace-slow:1:500")
 	receipt := "/portal/requests/" + request
 	var order string
 	var firstMonth time.Time
@@ -346,6 +455,13 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	bill("in_fixture_second", "subscription_cycle", next, total, http.StatusOK)
 	checkCycles(2)
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "slow", monthPeriod(next))
+	now = next.AddDate(0, 1, 0).Add(-30 * time.Minute)
+	page := mustPage(t, b, receipt+"?lang=en")
+	lastMonth := monthPeriod(next)
+	if !strings.Contains(page, "Hosting and monthly add-ons run through "+lastMonth) ||
+		!strings.Contains(page, "End this add-on after "+lastMonth) {
+		t.Fatal("the company cancellation review did not use Stripe's UTC renewal month")
+	}
 	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
 	detail := "/portal/operator/requests/" + request
 	end := workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "order-end")
@@ -411,7 +527,7 @@ func TestCompanyEndExpiresCheckoutCreatedConcurrently(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
 	})
-	request, _ := placeCompanyMonthlyFixtureOrder(t, b, "Checkout race fixture", "")
+	request, _ := placeCompanyFixtureOrder(t, b, "Checkout race fixture", "0", "125", "")
 	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, request).Scan(&order); err != nil {
 		t.Fatal(err)
 	}

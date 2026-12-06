@@ -24,6 +24,12 @@ for Your account with API version `2026-11-18.endive`. The portal's
 and paid subscription cycles are recorded in the company test tables, outside
 customer billing and accounting.
 
+Each test checkout attempt saves its Stripe request before making the call. A
+retry uses the saved request within Stripe's idempotency window. After that
+window, a signed event can still reconcile an uncertain attempt. The portal
+waits for Stripe to confirm expiry or failure before offering a replacement.
+Company test subscriptions and their cancellations use the UTC renewal month.
+
 ## Orders: one collection path
 
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.

@@ -706,8 +706,9 @@ remain intact. Apply v89 before starting a runtime that reads those attempts.
 ## v90 records company test checkout
 
 The order records whether the company uses Stripe test checkout. Test Checkout
-Sessions and subscription invoices reference that order and stay in separate
-tables. The web role can create checkout records and update provider state.
-Recorded test invoices allow inserts and reads. Pace requires a paid test invoice
-for the current cycle. Earlier internal orders retain their recorded funding.
+attempts, sessions and subscription invoices reference that order and stay in
+separate tables. The web role can add immutable checkout attempts and test
+invoices. It can record a checkout session and update its provider state. Pace
+requires a paid test invoice for the current cycle. Earlier internal orders
+retain their recorded funding.
 Apply v90 in the live and practice stores before serving this release.

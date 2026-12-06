@@ -48,6 +48,8 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"editable hosting report", "GRANT UPDATE(reason) ON portal_issue_reports TO portal_runtime; SET ROLE portal_runtime", false},
 		{"deletable hosting report", "GRANT DELETE ON portal_issue_reports TO portal_runtime; SET ROLE portal_runtime", false},
 		{"missing test checkout state update", "REVOKE UPDATE(state) ON portal_company_stripe_checkouts FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"missing test checkout attempt insert", "REVOKE INSERT(stripe_key) ON portal_company_stripe_checkout_intents FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"editable test checkout attempt", "GRANT UPDATE(selection) ON portal_company_stripe_checkout_intents TO portal_runtime; SET ROLE portal_runtime", false},
 		{"test checkout starting as paid", "GRANT INSERT(paid_at) ON portal_company_stripe_checkouts TO portal_runtime; SET ROLE portal_runtime", false},
 		{"test checkout order reassignment", "GRANT UPDATE(order_id) ON portal_company_stripe_checkouts TO portal_runtime; SET ROLE portal_runtime", false},
 		{"deletable test checkout", "GRANT DELETE ON portal_company_stripe_checkouts TO portal_runtime; SET ROLE portal_runtime", false},

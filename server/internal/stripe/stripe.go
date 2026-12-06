@@ -109,21 +109,23 @@ type Checkout struct {
 	Locale             string
 	BillingCycleAnchor time.Time // subscription only: the first monthly charge
 	Metadata           map[string]string
+	SessionMetadata    map[string]string // attached to the session in either checkout mode
 }
 
 // Session is the subset of a Checkout Session the portal reads.
 type Session struct {
-	ID                string `json:"id"`
-	URL               string `json:"url"`
-	Mode              string `json:"mode"`
-	Status            string `json:"status"`
-	PaymentStatus     string `json:"payment_status"`
-	AmountTotal       int64  `json:"amount_total"`
-	Currency          string `json:"currency"`
-	ExpiresAt         int64  `json:"expires_at"`
-	ClientReferenceID string `json:"client_reference_id"`
-	Subscription      string `json:"subscription"`
-	LiveMode          *bool  `json:"livemode"`
+	ID                string            `json:"id"`
+	URL               string            `json:"url"`
+	Mode              string            `json:"mode"`
+	Status            string            `json:"status"`
+	PaymentStatus     string            `json:"payment_status"`
+	AmountTotal       int64             `json:"amount_total"`
+	Currency          string            `json:"currency"`
+	ExpiresAt         int64             `json:"expires_at"`
+	ClientReferenceID string            `json:"client_reference_id"`
+	Subscription      string            `json:"subscription"`
+	LiveMode          *bool             `json:"livemode"`
+	Metadata          map[string]string `json:"metadata"`
 }
 
 func (c Checkout) form() (url.Values, error) {
@@ -191,6 +193,9 @@ func (c Checkout) form() (url.Values, error) {
 	}
 	for k, v := range c.Metadata {
 		f.Set(target+"["+k+"]", v)
+	}
+	for k, v := range c.SessionMetadata {
+		f.Set("metadata["+k+"]", v)
 	}
 	return f, nil
 }

@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -80,7 +79,8 @@ func (s *Foundation) ensureCompanyStripeCheckouts(ctx context.Context, order, po
 	if cfg == nil || !s.companyStripeEnabled(ctx) {
 		return ErrDenied
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	var intents []companyCheckoutIntent
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The web role does not edit orders. Serialize creation of the sandbox
 		// sessions without taking a write lock on the immutable order.
 		if err := lockCompanyCheckouts(ctx, tx, order); err != nil {
@@ -116,15 +116,27 @@ func (s *Foundation) ensureCompanyStripeCheckouts(ctx context.Context, order, po
 			if !latest.Replaceable() {
 				continue
 			}
+			var existing companyCheckoutIntent
+			err = existing.scan(tx.QueryRow(ctx, `SELECT `+companyCheckoutIntentColumns+`
+ FROM portal_company_stripe_checkout_intents i WHERE i.order_id=$1 AND i.purpose=$2 AND i.attempt=$3`, order, purpose, attempt+1))
+			if err == nil {
+				intents = append(intents, existing)
+				continue
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return errTriageStorage
+			}
 			rate, err := cfg.Client.GetTaxRate(ctx, cfg.TaxRate)
 			if err != nil || !rate.Active || !rate.Inclusive || rate.Percentage != 25 || !s.companyStripeEnabled(ctx) {
 				return ErrDenied
 			}
 			expected := o.OneTimeMinor
+			key := "portal-company-" + secret()
 			selection := stripe.Checkout{
 				Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: order, Locale: lang, SuccessURL: back, CancelURL: back,
-				Metadata: map[string]string{"portal_company_order": order},
-				Lines:    checkoutLines("Devantler Tech", expected, periodAddons(addons, "acceptance"), lang, false),
+				Metadata:        map[string]string{"portal_company_order": order},
+				SessionMetadata: map[string]string{companyCheckoutAttemptMetadata: key},
+				Lines:           checkoutLines("Devantler Tech", expected, periodAddons(addons, "acceptance"), lang, false),
 			}
 			if purpose == "monthly" {
 				expected = periodMonthly(o.MonthlyMinor, addons, "monthly")
@@ -132,33 +144,37 @@ func (s *Foundation) ensureCompanyStripeCheckouts(ctx context.Context, order, po
 				selection.BillingCycleAnchor = firstAnchor(o.MonthlyFrom, cfg.Now())
 				selection.Lines = checkoutLines("Devantler Tech", expected, periodAddons(addons, "monthly"), lang, true)
 			}
-			attempt++
-			created, err := cfg.Client.CreateCheckout(ctx, "portal-company-"+order+"-"+purpose+"-"+strconv.Itoa(attempt)+"-"+secret(), selection)
-			if err != nil {
-				return err
-			}
-			expires := time.Unix(created.ExpiresAt, 0)
-			if !expires.After(cfg.Now()) {
+			if _, err = tx.Exec(ctx, `INSERT INTO portal_company_stripe_checkout_intents
+ (order_id,purpose,attempt,stripe_key,selection,expected_minor) VALUES($1,$2,$3,$4,$5,$6)`, order, purpose, attempt+1, key, selection, expected); err != nil {
 				return errTriageStorage
 			}
-			if _, err = tx.Exec(ctx, `INSERT INTO portal_company_stripe_checkouts
- (session_id,order_id,purpose,attempt,checkout_url,expected_minor,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-				created.ID, order, purpose, attempt, created.URL, expected, expires); err != nil {
-				return errTriageStorage
-			}
+			intents = append(intents, companyCheckoutIntent{Purpose: purpose, Attempt: attempt + 1})
 		}
 		if !s.companyStripeEnabled(ctx) {
 			return ErrDenied
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for _, intent := range intents {
+		// Each provider call has a committed intent and saves its own result.
+		// A failed subscription cannot roll back a recorded one-time Checkout.
+		if err := s.finishCompanyCheckout(ctx, cfg, order, intent.Purpose, intent.Attempt, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func readLatestCompanyCheckout(ctx context.Context, db queryRower, order, purpose string, now time.Time) (orderCheckout, int, error) {
 	checkout := orderCheckout{Purpose: purpose, State: "closed"}
 	var attempt int
-	err := db.QueryRow(ctx, `SELECT attempt,checkout_url,
- CASE WHEN state='open' AND expires_at<=$3 THEN 'closed' ELSE state END
+	// An elapsed link should disappear, but only Stripe can confirm that
+	// this session is safe to replace. A completed payment may arrive late.
+	err := db.QueryRow(ctx, `SELECT attempt,COALESCE(checkout_url,''),
+ CASE WHEN state='open' AND expires_at<=$3 THEN 'processing' ELSE state END
  FROM portal_company_stripe_checkouts WHERE order_id=$1 AND purpose=$2 ORDER BY (state='paid') DESC,attempt DESC LIMIT 1`, order, purpose, now).
 		Scan(&attempt, &checkout.URL, &checkout.State)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -206,10 +222,21 @@ func (s *Foundation) recordCompanyStripeEvent(ctx context.Context, event stripe.
 	}
 	var subscriptionOrder string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		recoverable := session.Metadata[companyCheckoutAttemptMetadata] != "" && opaqueRequestID.MatchString(session.ClientReferenceID)
+		if recoverable {
+			if err := lockCompanyCheckouts(ctx, tx, session.ClientReferenceID); err != nil {
+				return err
+			}
+		}
 		var order, purpose, state string
 		var expected int64
 		err := tx.QueryRow(ctx, `SELECT order_id,purpose,state,expected_minor FROM portal_company_stripe_checkouts
  WHERE session_id=$1 FOR UPDATE`, session.ID).Scan(&order, &purpose, &state, &expected)
+		if errors.Is(err, pgx.ErrNoRows) && recoverable {
+			var intent companyCheckoutIntent
+			intent, err = recoverCompanyCheckoutEvent(ctx, tx, session)
+			order, purpose, state, expected = session.ClientReferenceID, intent.Purpose, "open", intent.Expected
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A dedicated sandbox can also contain Dashboard test sessions.
 			return nil
@@ -278,7 +305,9 @@ func (s *Foundation) recordCompanyStripeInvoice(ctx context.Context, payload jso
 			if reference != "" {
 				var pending bool
 				err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_company_stripe_checkouts
- WHERE order_id=$1 AND purpose='monthly' AND state IN ('open','processing'))`, reference).Scan(&pending)
+ WHERE order_id=$1 AND purpose='monthly' AND state IN ('open','processing')) OR EXISTS (
+ SELECT 1 FROM portal_company_stripe_checkout_intents i WHERE i.order_id=$1 AND i.purpose='monthly'
+ AND NOT EXISTS (SELECT 1 FROM portal_company_stripe_checkouts c WHERE c.order_id=i.order_id AND c.purpose=i.purpose AND c.attempt=i.attempt))`, reference).Scan(&pending)
 				if err != nil || pending {
 					return errTriageStorage
 				}

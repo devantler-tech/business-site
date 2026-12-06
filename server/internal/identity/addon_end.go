@@ -39,7 +39,7 @@ func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID
 		// Never change a subscription the card path's own gate holds closed.
 		return ErrDenied
 	}
-	last := s.clientLastBilledMonth(o.Collection)
+	last := s.clientLastBilledMonth(o)
 	review := reviewBillingEnd(o, addon, last, confirmation.lang)
 	if !confirmation.matches(o.ID, review) {
 		return errBillingEndChanged
