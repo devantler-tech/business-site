@@ -1330,6 +1330,10 @@
       "words": ["lovpligtige", "opdateringer"]
     },
     {
+      "filename": "server/internal/identity/proposal_write.go",
+      "words": ["låst"]
+    },
+    {
       "filename": "server/internal/identity/{appointment_booking_page.go,appointment_booking_test.go,appointment_history.go,web/portal.html}",
       "words": ["kalenderen", "kontrollerer", "ledige", "reservér", "reserveres", "tiden", "tider", "tiderne", "Ugens"]
     },
