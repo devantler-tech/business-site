@@ -429,7 +429,7 @@ jobs:
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
-  # The preview walkthrough has its own fixture so it cannot exhaust the operator test budget.
+  # Service and preview tests share a separate fixture from the larger flows cohort.
   test-portal-flows:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -485,10 +485,10 @@ jobs:
         if: matrix.cohort == 'flows'
         shell: bash
         run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-      - name: Test private and service flows
+      - name: Test private flows
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
+        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
       - name: Test operator, contact and migration flows
         if: matrix.cohort == 'flows'
         shell: bash
@@ -496,10 +496,10 @@ jobs:
       - name: Verify every work, private and operator test ran exactly once
         if: matrix.cohort == 'flows'
         run: node ../scripts/identity-cohorts.mjs work private operator
-      - name: Test customer and operator preview parity
+      - name: Test service flows and preview parity
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl
+        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
       - name: Verify every preview test ran exactly once
         if: matrix.cohort == 'preview'
         run: node ../scripts/identity-cohorts.mjs preview
