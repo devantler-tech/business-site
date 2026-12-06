@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -100,24 +99,12 @@ func TestOperatorInvitationErrorReturnsToTheForm(t *testing.T) {
 	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			path := operatorAPIRoot + "/invitations?focus=workspace&lang=" + trial.lang
-			request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+path, strings.NewReader(form.Encode()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			request.Header.Set("Accept", "text/html")
-			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			request.Header.Set("Origin", b.site.URL)
-			response, err := b.client.Do(request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = response.Body.Close() }()
-			body, err := io.ReadAll(response.Body)
-			if err != nil || response.StatusCode != http.StatusBadRequest {
-				t.Fatalf("invalid invitation returned %d: %v", response.StatusCode, err)
+			status, body, _ := managementNativeResponse(b, path, form)
+			if status != http.StatusBadRequest {
+				t.Fatalf("invalid invitation returned %d", status)
 			}
 			for _, want := range []string{"<h1>" + trial.title + "</h1>", trial.hint, `href="/portal/operator/invitations/new?lang=` + trial.lang + `"`} {
-				if !strings.Contains(string(body), want) {
+				if !strings.Contains(body, want) {
 					t.Errorf("invitation error did not show %q", want)
 				}
 			}
