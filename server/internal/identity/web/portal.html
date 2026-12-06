@@ -250,11 +250,15 @@
 
 {{define "appointment-week"}}
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
+  {{$days := .AppointmentSlotDays}}
+  {{if eq (len $days) 7}}
+  <p class="booking-week-range"><time datetime="{{(index $days 0).Date}}">{{(index $days 0).Label}}</time> – <time datetime="{{(index $days 6).Date}}">{{(index $days 6).Label}}</time></p>
+  {{end}}
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
-  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{.Weekday}} {{.Label}}</a>
+  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}</a>
   {{else}}
-  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{.Weekday}} {{.Label}}</span>
+  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}</span>
   {{end}}
   {{end}}
 </nav>
@@ -279,6 +283,8 @@
   {{end}}
 </div>
 {{end -}}
+
+{{define "appointment-week-day"}}<time datetime="{{.Date}}"><span aria-hidden="true">{{.Weekday}} <strong>{{.DayNumber}}</strong></span><span class="booking-day-context">{{.Weekday}} {{.Label}}</span></time>{{end -}}
 
 {{define "appointment-day-label"}}<time datetime="{{.Date}}"><span class="booking-weekday">{{.Weekday}}</span> {{.Label}}</time>{{end -}}
 

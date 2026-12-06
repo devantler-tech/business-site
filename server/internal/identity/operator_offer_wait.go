@@ -26,7 +26,7 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 		}
 		if len(p.Proposals) > 0 {
 			latest := p.Proposals[0]
-			if latest.RequestRevision == p.Requests[0].Revision && !p.Visibility.Shared[latest.Version] {
+			if latest.RequestRevision == p.Requests[0].Revision && p.Visibility.Shared[latest.Version] == nil {
 				if p.offerTermsNeedUpdate(latest) {
 					return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
 				}
@@ -67,13 +67,35 @@ func (p triagePageData) offerTermsNeedUpdate(offer projectProposal) bool {
 }
 
 func (p triagePageData) FirstOfferTurnaround() string {
-	if !p.SharingEnabled || len(p.Requests) != 1 || p.Visibility.FirstShared.IsZero() || p.Requests[0].Submitted.IsZero() {
+	if !p.SharingEnabled || len(p.Requests) != 1 {
 		return ""
 	}
-	elapsed := p.Visibility.FirstShared.Sub(p.Requests[0].Submitted)
-	if elapsed < 0 {
+	return p.offerElapsed(p.Requests[0].Submitted, p.Visibility.FirstShared)
+}
+
+func (p triagePageData) OfferToOrderTurnaround() string {
+	order := p.Order
+	if !p.SharingEnabled || !p.BillingEnabled || order == nil || order.Acceptance == "" {
 		return ""
 	}
+	for _, acceptance := range p.Acceptances {
+		if acceptance.ID != order.Acceptance || acceptance.Proposal.Version != order.Version {
+			continue
+		}
+		share := p.Visibility.Shared[order.Version]
+		if share != nil && share.Event == acceptance.Event && !acceptance.Recorded.IsZero() &&
+			!acceptance.Recorded.Before(share.Recorded) && !order.Placed.Before(acceptance.Recorded) {
+			return p.offerElapsed(share.Recorded, order.Placed)
+		}
+	}
+	return ""
+}
+
+func (p triagePageData) offerElapsed(start, end time.Time) string {
+	if start.IsZero() || end.IsZero() || end.Before(start) {
+		return ""
+	}
+	elapsed := end.Sub(start)
 	if elapsed < time.Minute {
 		return "Under 1 min"
 	}

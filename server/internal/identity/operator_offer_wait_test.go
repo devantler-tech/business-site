@@ -112,3 +112,67 @@ func TestFirstOfferTurnaroundUsesRecordedStageTimes(t *testing.T) {
 		}
 	}
 }
+
+func TestOperatorSeesHowLongTheSharedOfferTookToBecomeAnOrder(t *testing.T) {
+	b := billingFixture(t)
+	placeInvoiceOrder(t, b)
+	clientPath := "/portal/requests/" + proposalRequestID
+	if body := mustPage(t, b, clientPath+"?lang=en"); strings.Contains(body, "offer-to-order") {
+		t.Fatal("the customer sees internal offer timing")
+	}
+	b.signOut()
+	b.as("proposal-operator")
+	b.finish(b.start())
+	for lang, label := range map[string]string{
+		"en": "Shared offer to order", "da": "Fra delt tilbud til bestilling",
+	} {
+		status, body, _ := b.request(http.MethodGet, "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
+		if status != http.StatusOK || strings.Count(body, `id="offer-to-order"`) != 1 ||
+			!strings.Contains(body, "<dt>"+label+"</dt>") {
+			t.Fatalf("%s operator page did not show how long the recorded order took: %d", lang, status)
+		}
+	}
+}
+
+func TestOfferToOrderTurnaroundUsesTheRecordedShareForTheOrder(t *testing.T) {
+	shared := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	for _, trial := range []struct {
+		name   string
+		change func(*triagePageData)
+		want   string
+	}{
+		{name: "matched accepted offer", want: "2 h 15 min"},
+		{name: "different acceptance", change: func(p *triagePageData) { p.Order.Acceptance = "missing" }},
+		{name: "different sharing event", change: func(p *triagePageData) { p.Acceptances[1].Event = 2 }},
+		{name: "different offer version", change: func(p *triagePageData) { p.Order.Version = 1 }},
+		{name: "order before acceptance", change: func(p *triagePageData) { p.Order.Placed = shared }},
+		{name: "billing paused", change: func(p *triagePageData) { p.BillingEnabled = false }},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			page := triagePageData{
+				SharingEnabled: true,
+				BillingEnabled: true,
+				Visibility: proposalVisibility{
+					FirstShared: shared.Add(-48 * time.Hour),
+					Active:      3,
+					Shared: map[int]*proposalShare{
+						1: {Event: 1, Recorded: shared.Add(-48 * time.Hour)},
+						2: {Event: 3, Recorded: shared},
+						3: {Event: 5, Recorded: shared.Add(96 * time.Hour)},
+					},
+				},
+				Acceptances: []proposalAcceptance{
+					{ID: "previous", Event: 1, Recorded: shared.Add(-24 * time.Hour), Proposal: projectProposal{Version: 1}},
+					{ID: "ordered", Event: 3, Recorded: shared.Add(time.Hour), Proposal: projectProposal{Version: 2}},
+				},
+				Order: &projectOrder{Acceptance: "ordered", Version: 2, Placed: shared.Add(2*time.Hour + 15*time.Minute)},
+			}
+			if trial.change != nil {
+				trial.change(&page)
+			}
+			if got := page.OfferToOrderTurnaround(); got != trial.want {
+				t.Fatalf("order timing = %q, want %q", got, trial.want)
+			}
+		})
+	}
+}
