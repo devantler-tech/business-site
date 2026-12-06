@@ -1,11 +1,11 @@
 # Confirm a saved contact email
 
 An invited client can explicitly ask the configured sign-in provider to confirm
-the email already saved in their private contact profile. This latent capability
-requires both `portal-identity` and independently false-default
+the email already saved in their private contact profile. Confirmation requires
+both `portal-identity` and independently false-default
 `portal-contact-verification` through the injected OpenFeature SDK. Missing, false,
-wrong-type, failed or unhealthy evaluations keep confirmation closed. The existing
-environment provider maps identity only; it enables no contact-confirmation gate.
+wrong-type, failed or unhealthy evaluations keep confirmation closed. The production
+provider reads `PORTAL_CONTACT_VERIFICATION_FLAG` separately from the identity setting.
 
 ## Client path and proof
 
@@ -76,8 +76,8 @@ Google/Microsoft accounts or customer data. A visual gateway does not prove brok
 or browser-policy acceptance. An explicitly selected real ZITADEL/Dex fixture
 remains local acceptance, never production activation.
 
-Business-site#93 reviews the temporary gate by 14 November 2026 after actual rollout
-evidence. A source merge, signed runtime image and public Pages receipt do not
-deploy private handlers or authorize customer collection. Production broker and
-connector claim semantics, two-client/operator isolation, privacy/retention,
-recovery and deployment remain open under monorepo#3936/#3939 and business-site#19/#21.
+[#93](https://github.com/devantler-tech/business-site/issues/93) tracks review of the
+temporary gate after rollout. Production acceptance covers broker and connector
+email claims, isolation between two clients and an operator, privacy, retention,
+recovery and deployment. The parent launch criteria remain tracked under monorepo#3936/#3939
+and business-site#19/#21.
