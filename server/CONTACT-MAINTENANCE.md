@@ -149,7 +149,11 @@ inventory checks the bilingual service fields against their own reference
 and verifies their placement between currency and scope in the operator form.
 The monthly terms instruction has its own exact EN/DA reference immediately
 following the field. The oracle checks its accessible association and visibility
-before comparing the field with the historical form.
+before comparing the field with the historical form. The draft cases have no
+saved catalogue price. The oracle verifies that both price descriptions are
+empty before projecting those inputs to the frozen form. The offer template
+tests separately verify the visible hints and their accessible associations
+when the saved catalogue price is present.
 After that check, the rest of each triage document must match its original
 reference. Missing or malformed references fail without fallback.
 Validation never generates its own expected values from the application renderer.
