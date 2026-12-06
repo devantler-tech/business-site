@@ -11,7 +11,7 @@
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
       {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
-      {{else if .CanFinishFeature}}
+      {{- else if .CanFinishFeature}}
       <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/finished">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
         <input type="hidden" name="lang" value="{{.Lang}}">
