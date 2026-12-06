@@ -154,6 +154,9 @@ earlier of the first authorized project lease and the first operator update mark
 The history still counts after a lease ends. The measurement appears only when there is a start
 record for the order. The customer continues to see the progress labels.
 
+For a fixed-quote appointment the measurement uses the operator's progress update.
+Free introductory bookings are recorded in appointment history.
+
 ### Profit and abuse
 
 - Worked time is the sum of lease windows, cut at month boundaries in Copenhagen time. A window that

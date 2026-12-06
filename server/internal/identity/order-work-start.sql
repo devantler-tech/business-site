@@ -11,6 +11,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
               ON (a.id,a.request_id,a.client_id) = (l.approval_id,l.request_id,l.client_id)
             WHERE (l.request_id,l.client_id) = (o.request_id,o.client_id)
               AND l.class = 'project' AND l.turn = l.fence
+              AND o.appointment_reservation_id IS NULL
               AND l.approval_generation - 1 = a.expected_generation
               AND a.acceptance_id = o.acceptance_id AND (a.order_id = o.id OR a.order_id IS NULL)
             UNION ALL
@@ -21,7 +22,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
     )
     FROM public.portal_orders o
     WHERE (o.id,o.request_id,o.client_id) = (order_id,project,workspace)
-      AND isfinite(o.placed_at) AND o.appointment_reservation_id IS NULL
+      AND isfinite(o.placed_at)
       AND EXISTS (
           SELECT 1 FROM public.portal_memberships m
           WHERE (m.issuer,m.subject,m.incarnation) = (viewer_issuer,viewer_subject,viewer_incarnation)
