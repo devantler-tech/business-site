@@ -464,8 +464,18 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	}
 	checkCycles(0)
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "", "")
+	beforePaidCycle := fixtureQueueRevision(t.Context(), t, b.pool)
 	bill("in_fixture_first", "subscription_cycle", firstMonth, total, http.StatusOK)
+	paidCycle := fixtureQueueRevision(t.Context(), t, b.pool)
+	if paidCycle <= beforePaidCycle {
+		t.Fatal("a paid company billing cycle must advance the work queue revision")
+	}
+
 	bill("in_fixture_first", "subscription_cycle", firstMonth, total, http.StatusOK)
+	if fixtureQueueRevision(t.Context(), t, b.pool) != paidCycle {
+		t.Fatal("replaying the paid invoice must preserve the work queue revision")
+	}
+
 	checkCycles(1)
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "slow", monthPeriod(firstMonth))
 	next := firstMonth.AddDate(0, 1, 0)

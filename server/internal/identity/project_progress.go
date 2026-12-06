@@ -53,6 +53,7 @@ type projectProgressPage struct {
 	CloseoutNote string
 	Updates      []projectProgressUpdate
 	Key          string
+	FirstWorkAt  *time.Time
 	Handoff      *projectHandoff
 	Feedback     *projectFeedback
 	Confirmable  *projectHandoffCandidate
@@ -232,7 +233,7 @@ func (s *Foundation) beginProjectProgress(ctx context.Context, p Principal, id s
 	return review, nil
 }
 
-func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, id string, check workResponseCheck) (projectProgressPage, error) {
+func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, id, orderID string, check workResponseCheck) (projectProgressPage, error) {
 	review, err := s.beginProjectProgress(ctx, p, id)
 	if err != nil {
 		return projectProgressPage{}, err
@@ -241,6 +242,12 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 	page, err := readProjectProgressPage(review.ctx, review.tx, id, review.client, p)
 	if err != nil {
 		return projectProgressPage{}, err
+	}
+	actor := review.viewer
+	err = review.tx.QueryRow(review.ctx, `SELECT public.portal_order_work_start($1,$2,$3,$4,$5,$6::uuid)`,
+		orderID, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.FirstWorkAt)
+	if err != nil {
+		return projectProgressPage{}, errTriageStorage
 	}
 	if page.Handoff == nil {
 		page.Confirmable, err = readProjectHandoffCandidate(review, id)
@@ -254,7 +261,6 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 			}
 		}
 	} else {
-		actor := review.viewer
 		err = review.tx.QueryRow(review.ctx, `SELECT public.portal_project_closeout_note($1,$2,$3,$4,$5::uuid)`,
 			id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.CloseoutNote)
 		if err != nil {
@@ -273,7 +279,7 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 	if !ok {
 		return ErrDenied
 	}
-	progress, err := b.foundation.operatorProjectProgress(ctx, p, id, check)
+	progress, err := b.foundation.operatorProjectProgress(ctx, p, id, page.Order.ID, check)
 	if err != nil {
 		return err
 	}

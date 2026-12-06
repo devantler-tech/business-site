@@ -54,3 +54,14 @@ CREATE TABLE public.portal_company_stripe_invoices (
   FOREIGN KEY (session_id,purpose) REFERENCES public.portal_company_stripe_checkouts(session_id,purpose) ON DELETE CASCADE
 );
 REVOKE ALL ON public.portal_company_stripe_invoices FROM PUBLIC;
+
+-- A confirmed company billing cycle can make Pace work eligible.
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_company_stripe_checkouts
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
+
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_company_stripe_invoices
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();

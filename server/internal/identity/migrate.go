@@ -269,6 +269,37 @@ var issueReportsSchema string
 //go:embed workspace-invitation-delivery.sql
 var workspaceInvitationDeliverySchema string
 
+//go:embed order-work-start.sql
+var orderWorkStartSchema string
+
+//go:embed pace-queue-candidates.sql
+var paceQueueCandidateFactsSchema string
+
+var paceQueueCandidatesSchema = buildPaceQueueCandidatesSchema()
+
+// Extend the original reader without changing its migration or reading two
+// different queue snapshots for the three classes.
+func buildPaceQueueCandidatesSchema() string {
+	const signature = "FUNCTION public.portal_work_candidates(served text[])"
+	const endOfItems = "\n)\nSELECT i.class"
+	const repositoryFilter = "AND public.portal_work_repository(i.request_id,i.client_id) IS NOT NULL"
+	_, tail, found := strings.Cut(workQueueCallsSchema, "CREATE "+signature)
+	body, _, ended := strings.Cut(tail, "\n$$;")
+	if !found || !ended || strings.Count(body, endOfItems) != 1 || strings.Count(body, repositoryFilter) != 1 {
+		panic("Pace queue candidate migration source changed")
+	}
+	const paceItems = `
+  UNION ALL
+  SELECT 'pace',f.id,f.client_id,NULL,'valid',f.submitted_at,candidate.first_approval
+  FROM judged
+  JOIN public.portal_requests f ON 'pace'=ANY(served) AND f.project_order_id IS NOT NULL
+  CROSS JOIN LATERAL public.portal_pace_work_candidate(f.id,f.client_id,judged.at) candidate`
+	return paceQueueCandidateFactsSchema + "\nCREATE OR REPLACE " + signature + strings.NewReplacer(
+		endOfItems, paceItems+endOfItems,
+		repositoryFilter, "AND (i.class='pace' OR public.portal_work_repository(i.request_id,i.client_id) IS NOT NULL)",
+	).Replace(body) + "\n$$;\n"
+}
+
 //go:embed company-stripe-checkouts.sql
 var companyStripeTablesSchema string
 
@@ -402,6 +433,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + reviewInvitationDispatchFunctions,
 	"EXECUTE ON FUNCTION " + projectCloseoutFunctions,
 	"EXECUTE ON FUNCTION " + projectQueueStatusFunction,
+	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
 	"EXECUTE ON FUNCTION " + projectFeedbackFunction,
 	"EXECUTE ON FUNCTION " + companyWorkspaceLockFunction,
 	"EXECUTE ON FUNCTION " + paceFundingFunction,
@@ -437,6 +469,7 @@ const reviewInvitationDispatchFunctions = "public.portal_review_invitation_candi
 const projectCloseoutFunctions = "public.portal_project_closeout_candidate(text,text,text,text,uuid),public.portal_project_closeout_note(text,text,text,text,uuid),public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean)"
 
 const projectQueueStatusFunction = "public.portal_project_queue_status(text,text,text,text,uuid)"
+const orderWorkStartFunction = "public.portal_order_work_start(text,text,text,text,text,uuid)"
 const projectFeedbackFunction = "public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)"
 const companyWorkspaceLockFunction = "public.portal_lock_company_workspace()"
 
@@ -452,6 +485,7 @@ var workLeaseFunctions = []string{
 	"public.portal_work_item_open(text,text,text,text)",
 	"public.portal_work_item_unfinished(text,text,text,text)",
 	"public.portal_work_repository(text,text)",
+	"public.portal_pace_work_candidate(text,text,timestamptz)",
 	"public.portal_work_latest_event(text,text,text)",
 	"public.portal_work_turn_end(text,text,timestamptz)",
 	"public.portal_work_window_end(text,text,text,text,text,timestamptz,timestamptz)",
@@ -553,7 +587,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error 
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema, workQueueCallsSchema, requestCancellationsSchema, paceProjectRequestsSchema, paceFundingSchema, orderConfirmationSizeSchema, proposalDeliverySchema, quoteMonthlyTermsSchema, proposalUpdateTermsSchema, paceFundingCutoffSchema, requestPreferencesSchema, proposalDeclinesSchema, requestRevisionsSchema, proposalPriceFeedbackSchema, agentOfferDraftsSchema, agentOfferReviewSchema, projectProgressSchema, internalFundingWorkspacesSchema, paceFundedTimeSchema, workReadyReleaseSchema, projectHandoffsSchema, projectQueueStatusSchema, projectFeedbackSchema, hostedOrderConfirmationSizeSchema, companyWorkspaceLockSchema, billingEndConfirmationSchema, reviewInvitationPreferencesSchema, reviewInvitationQueueSchema, reviewInvitationDispatchSchema, projectCloseoutSchema, issueReportsSchema, workspaceInvitationDeliverySchema, companyStripeSchema}
+	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema, workQueueCallsSchema, requestCancellationsSchema, paceProjectRequestsSchema, paceFundingSchema, orderConfirmationSizeSchema, proposalDeliverySchema, quoteMonthlyTermsSchema, proposalUpdateTermsSchema, paceFundingCutoffSchema, requestPreferencesSchema, proposalDeclinesSchema, requestRevisionsSchema, proposalPriceFeedbackSchema, agentOfferDraftsSchema, agentOfferReviewSchema, projectProgressSchema, internalFundingWorkspacesSchema, paceFundedTimeSchema, workReadyReleaseSchema, projectHandoffsSchema, projectQueueStatusSchema, projectFeedbackSchema, hostedOrderConfirmationSizeSchema, companyWorkspaceLockSchema, billingEndConfirmationSchema, reviewInvitationPreferencesSchema, reviewInvitationQueueSchema, reviewInvitationDispatchSchema, projectCloseoutSchema, issueReportsSchema, workspaceInvitationDeliverySchema, orderWorkStartSchema, paceQueueCandidatesSchema, companyStripeSchema}
 }
 
 // migrationChecksum is the ledger's record of one migration's exact bytes.
@@ -610,6 +644,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + workReadyReleaseFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectHandoffFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectQueueStatusFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectFeedbackFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + companyWorkspaceLockFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceFundingFunction + " FROM " + grantee,

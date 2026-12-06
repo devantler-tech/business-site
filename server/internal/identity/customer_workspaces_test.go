@@ -23,6 +23,10 @@ func TestCustomerCanChooseBetweenWorkspaceMemberships(t *testing.T) {
 		t.Fatalf("a current member could not receive a second invitation: %v", err)
 	}
 	const choices = "/portal/workspaces?lang=en"
+	contact := mustPage(t, b, "/portal/contact?lang=en")
+	if !strings.Contains(contact, `href="`+choices+`"`) {
+		t.Fatal("the customer could not switch workspaces from a task page")
+	}
 	status, page, _ := b.request("GET", choices, nil, "")
 	if status != http.StatusOK || !strings.Contains(page, "first-workspace") || !strings.Contains(page, "second-workspace") {
 		t.Fatalf("workspace choice omitted a membership or invitation: %d", status)

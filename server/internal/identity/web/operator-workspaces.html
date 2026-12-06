@@ -77,6 +77,20 @@
       <dd>{{.PaceUsage.PerHour}}</dd>
     </div>
     {{end}}
+    {{if .PaceUsage.ShowActivity}}
+    <div>
+      <dt>{{if eq .Lang "da"}}Afsluttede funktioner{{else}}Features finished{{end}}</dt>
+      <dd>{{.PaceUsage.FeaturesFinished}}</dd>
+    </div>
+    <div>
+      {{if .PaceUsage.CurrentMonth}}
+      <dt>{{if eq .Lang "da"}}Åbne nu{{else}}Open now{{end}}</dt>
+      {{else}}
+      <dt>{{if eq .Lang "da"}}Åbne ved månedens udgang{{else}}Open at month end{{end}}</dt>
+      {{end}}
+      <dd>{{.PaceUsage.OpenFeatures}}</dd>
+    </div>
+    {{end}}
   </dl>
 </section>
 {{end}}

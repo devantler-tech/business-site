@@ -60,6 +60,9 @@ func TestOperatorCanSubmitCompanyWorkWithTheSameSignIn(t *testing.T) {
 	if !strings.Contains(home, "Internal orders cost DKK 0.") || strings.Contains(home, "Ordering and payments are not available yet.") {
 		t.Fatal("the company home did not show the internal ordering terms clearly")
 	}
+	if strings.Contains(home, `href="/portal/workspaces?lang=en"`) || !strings.Contains(home, `action="/portal/company/leave?lang=en"`) {
+		t.Fatal("company mode exposed the customer workspace switcher or lost its operator return")
+	}
 	const title = "Fictional company workspace request"
 	form := workNativeForm(t, mustPage(t, b, "/portal/requests/new?lang=en"), "requests")
 	status, _, headers := b.request(http.MethodPost, "/portal/requests", url.Values{

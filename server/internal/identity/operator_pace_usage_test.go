@@ -2,6 +2,7 @@ package identity
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +86,66 @@ func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
 	other := customerWorkspacePath + "?workspace=other-workspace&view=pace-usage&month=2026-03&lang=en"
 	if status, body, _ := b.request(http.MethodGet, other, nil, ""); status != http.StatusOK || strings.Contains(body, "400 DKK") {
 		t.Fatalf("another workspace's report included this payment: %d", status)
+	}
+}
+
+func TestOperatorPaceUsageCountsFeatureActivityInCopenhagenMonth(t *testing.T) {
+	b, earlierFeature, order := paidPaceFixture(t)
+	const workspace = "private-client-key"
+	seedPaceUsageHistory(t, workspace, order)
+	owner := migrationDB(t)
+	march := copenhagenAt(t, "2026-03-01 00:00:00")
+	april := copenhagenAt(t, "2026-04-01 00:00:00")
+	operator := enroll(t, b.svc, b.f, "pace-report-operator", "operator-workspace", "operator")
+	if err := b.svc.closeRequest(t.Context(), operator, earlierFeature); err != nil {
+		t.Fatal("mark the older feature finished", err)
+	}
+	fixtureExec(t, owner, `UPDATE portal_request_closures SET closed_at=$2 WHERE request_id=$1`, earlierFeature, march.Add(-time.Second))
+	for _, row := range []struct {
+		submitted, finished, cancelled time.Time
+		paced                          bool
+	}{
+		{submitted: march.AddDate(0, -1, 0), finished: march, paced: true},
+		{submitted: march, finished: april, paced: true},
+		{submitted: march, cancelled: april.Add(-time.Second), paced: true},
+		{submitted: march, cancelled: april.Add(time.Second), paced: true},
+		{submitted: april, paced: true},
+		{submitted: march, finished: march.Add(time.Hour)},
+	} {
+		id := secret()
+		var sponsor any
+		if row.paced {
+			sponsor = order
+		}
+		fixtureExec(t, owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at,project_order_id)
+ VALUES($1,$2,$1,'website','Fictional detail','Fictional request',$3,$4)`, id, workspace, row.submitted, sponsor)
+		if !row.finished.IsZero() {
+			if err := b.svc.closeRequest(t.Context(), operator, id); err != nil {
+				t.Fatal("mark the fictional request finished", err)
+			}
+			fixtureExec(t, owner, `UPDATE portal_request_closures SET closed_at=$2 WHERE request_id=$1`, id, row.finished)
+		}
+		if !row.cancelled.IsZero() {
+			fixtureExec(t, owner, `INSERT INTO portal_request_closures(request_id,client_id,client_issuer,client_subject,agreed_notice,closed_at)
+ VALUES($1,$2,'https://fixture.invalid','fixture-customer','Fictional request cancellation',$3)`, id, workspace, row.cancelled)
+		}
+	}
+	b.signOut()
+	configureOperatorBrowser(t, b)
+
+	for _, report := range []struct{ workspace, month, lang, finished, open string }{
+		{workspace, "2026-03", "en", "<dt>Features finished</dt> <dd>1</dd>", "<dt>Open at month end</dt> <dd>2</dd>"},
+		{workspace, "2026-04", "da", "<dt>Afsluttede funktioner</dt> <dd>1</dd>", "<dt>Åbne ved månedens udgang</dt> <dd>1</dd>"},
+		{"other-workspace", "2026-03", "en", "<dt>Features finished</dt> <dd>0</dd>", "<dt>Open at month end</dt> <dd>0</dd>"},
+	} {
+		path := customerWorkspacePath + "?workspace=" + report.workspace + "&view=pace-usage&month=" + report.month + "&lang=" + report.lang
+		status, body, _ := b.request(http.MethodGet, path, nil, "")
+		html := strings.Join(strings.Fields(body), " ")
+		if status != http.StatusOK || !strings.Contains(html, report.finished) || !strings.Contains(html, report.open) ||
+			strings.Contains(html, "Fictional detail") {
+			counts := regexp.MustCompile(`<dt>[^<]+</dt> <dd>[0-9]+</dd>`).FindAllString(html, -1)
+			t.Errorf("%s %s did not show only its expected finished and open feature totals: %d, %v", report.workspace, report.month, status, counts)
+		}
 	}
 }
 

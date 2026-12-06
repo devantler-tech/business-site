@@ -10,7 +10,14 @@
         <h1>{{.Title}}</h1>
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
-      {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>{{end}}
+      {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
+      {{- else if .CanFinishFeature}}
+      <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/finished">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <input type="hidden" name="lang" value="{{.Lang}}">
+        <button type="submit">{{if eq .Lang `da`}}Markér som færdig{{else}}Mark as finished{{end}}</button>
+      </form>
+      {{end}}
       {{- if and (not .Detail) (or .PracticeRequests .PracticeAvailable)}}
         {{if .PracticeRequests}}<a class="operator-secondary" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kunder{{else}}Customer requests{{end}}</a>
         {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
@@ -30,6 +37,9 @@
 {{- with .Cancelled}}
 <p role="status">{{if eq $.Lang `da`}}Annulleret af kunden den{{else}}Cancelled by the customer on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC. {{if eq $.Lang `da`}}Den kan ikke længere tilbydes eller bestilles.{{else}}It can no longer be quoted or ordered.{{end}}</p>
 {{- end}}
+{{- with .FinishedFeature}}
+<p>{{if eq $.Lang `da`}}Afsluttet den{{else}}Finished on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC</p>
+{{- end}}
 <dl class="request-receipt request-detail-summary">
   <div>
     <dt>{{if eq $.Lang `da`}}Type{{else}}Offering{{end}}</dt>
@@ -45,23 +55,37 @@
     <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} <time datetime="{{.Since.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Since.UTC.Format `2006-01-02 15:04`}}</time> UTC{{end}}</dd>
   </div>
   {{- end}}
-  {{- with $.FirstOfferTurnaround}}
+  <div class="request-detail-brief">
+    <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
+    <dd class="request-brief">{{.Brief}}</dd>
+  </div>
+</dl>
+{{- $firstOffer := $.FirstOfferTurnaround}}
+{{- $order := $.OfferToOrderTurnaround}}
+{{- $start := $.OrderToWorkStartTurnaround}}
+{{- if or $firstOffer $order $start}}
+<dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid til tilbud, bestilling og opstart{{else}}Time to offer, order and work start{{end}}">
+  {{- with $firstOffer}}
   <div>
     <dt>{{if eq $.Lang `da`}}Tid til første delte tilbud{{else}}Time to first shared offer{{end}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}
-  {{- with $.OfferToOrderTurnaround}}
+  {{- with $order}}
   <div id="offer-to-order">
     <dt>{{if eq $.Lang `da`}}Fra delt tilbud til bestilling{{else}}Shared offer to order{{end}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}
-  <div class="request-detail-brief">
-    <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
-    <dd class="request-brief">{{.Brief}}</dd>
+  {{- with $start}}
+  <div id="order-to-work-start">
+    <dt>{{if eq $.Lang `da`}}Fra bestilling til opstart{{else}}Order to work start{{end}}</dt>
+    <dd>{{.}}</dd>
   </div>
-</dl>{{end}}
+  {{- end}}
+</dl>
+{{- end}}
+{{- end}}
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
@@ -69,7 +93,7 @@
 {{template "offer-editor" .}}
 {{else if .OfferOrdered}}<p>{{if eq .Lang `da`}}Kunden har afgivet en ordre. Se tidligere versioner nedenfor.{{else}}Offer history is read-only because the customer has placed an order.{{end}}</p>
 {{else if and .ProposalsEnabled (not .Cancelled)}}<p>{{if eq .Lang `da`}}Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret.{{else}}History is full at 50 versions. No earlier draft has changed.{{end}}</p>{{end}}
-{{if not .PracticeRequests}}<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>{{end}}
+{{if and .Boundary (not .PracticeRequests)}}<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>{{end}}
 {{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
 {{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
 {{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable}}

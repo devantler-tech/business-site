@@ -43,6 +43,13 @@ func (d projectRequest) Cancelled() *time.Time {
 	return d.Closed
 }
 
+func (d projectRequest) FinishedFeature() *time.Time {
+	if d.ProjectOrder == "" || d.ByCustomer {
+		return nil
+	}
+	return d.Closed
+}
+
 var opaqueRequestID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 var errRequestConflict = errors.New("request retry content differs")
 
@@ -678,6 +685,8 @@ func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:
 		return "request-cancelled"
+	case p.Request.FinishedFeature() != nil:
+		return "feature-finished"
 	case p.Request.ProjectOrder != "":
 		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:

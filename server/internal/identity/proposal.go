@@ -187,6 +187,22 @@ func (s *Foundation) beginOperatorWrite(ctx context.Context, p Principal, id str
 	return s.beginProposalWrite(ctx, p, id)
 }
 
+// beginOperatorRequestWrite identifies a Pace feature under the same lock used
+// to change the request.
+func (s *Foundation) beginOperatorRequestWrite(ctx context.Context, p Principal, id string) (pgx.Tx, string, bool, error) {
+	tx, client, err := s.beginOperatorWrite(ctx, p, id)
+	if err != nil {
+		return nil, "", false, err
+	}
+	var feature bool
+	if err = tx.QueryRow(ctx, `SELECT project_order_id IS NOT NULL FROM portal_requests WHERE id=$1 AND client_id=$2`,
+		id, client).Scan(&feature); err != nil {
+		rollbackProposalWrite(ctx, tx)
+		return nil, "", false, errTriageStorage
+	}
+	return tx, client, feature, nil
+}
+
 // persistProposal serializes per-request revisions without requesting UPDATE on
 // immutable intake. Membership stays locked through commit, ordering revocation.
 func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string, d projectProposal) error {
@@ -196,15 +212,11 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	tx, client, err := s.beginOperatorWrite(ctx, p, id)
+	tx, client, feature, err := s.beginOperatorRequestWrite(ctx, p, id)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	var feature bool
-	if err = tx.QueryRow(ctx, `SELECT project_order_id IS NOT NULL FROM portal_requests WHERE id=$1 AND client_id=$2`, id, client).Scan(&feature); err != nil {
-		return errTriageStorage
-	}
 	if feature {
 		return errProposalConflict
 	}

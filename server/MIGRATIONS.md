@@ -703,12 +703,29 @@ The portal records mail attempts and holds invitations whose email submission
 could not be confirmed. Existing delivery records and native setup invitations
 remain intact. Apply v89 before starting a runtime that reads those attempts.
 
-## v90 records company test checkout
+## v90 reads the time an order's work started
+
+The web role can read the first recorded project start through a function
+that checks the order and operator membership before returning a timestamp.
+Apply v90 to the live and practice stores before serving this release.
+
+## v91 binds Pace features to their project in the work queue
+
+The queue can identify open Pace features with confirmed funding and a
+repository recorded on the linked project. Funding may come from another order
+in the workspace. Its repository cannot redirect the feature. These candidate
+facts contain no request text and confer no lease or worker access.
+
+Confirmed card cancellations and changes to the company funding grant advance
+the queue revision at commit. Apply v91 to the live and practice stores before
+serving this release.
+
+## v92 records company test checkout
 
 The order records whether the company uses Stripe test checkout. Test Checkout
 attempts, sessions and subscription invoices reference that order and stay in
 separate tables. The web role can add immutable checkout attempts and test
 invoices. It can record a checkout session and update its provider state. Pace
-requires a paid test invoice for the current cycle. Earlier internal orders
-retain their recorded funding.
-Apply v90 in the live and practice stores before serving this release.
+requires a paid test invoice for the current cycle. Committed payment changes
+advance the work queue revision. Earlier internal orders retain their recorded
+funding. Apply v92 in the live and practice stores before serving this release.

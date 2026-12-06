@@ -151,8 +151,7 @@
 {{- define "client-requests-label"}}{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}{{end}}
 {{- define "client-home"}}<div class="client-home">
   <h1>{{.Title}}</h1>
-  {{template "client-workspace-name" .}}{{if .WorkspacePicker}}
-  <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Mine arbejdsområder{{else}}My workspaces{{end}}</a></p>{{end}}
+  {{template "client-workspace-name" .}}
   {{with .NextOffer -}}
   <ul class="workspace-actions" role="list" aria-label="{{if eq $.Lang `da`}}Næste handling{{else}}Next action{{end}}">
     <li class="workspace-primary-action"><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
@@ -175,25 +174,18 @@
     <a class="home-all-requests" href="{{root}}/requests?lang={{$.Lang}}">{{template "client-requests-label" $}}</a>
   </section>
   {{end -}}
-  <ul class="workspace-actions" role="list" aria-label="{{if eq .Lang `da`}}Dine opgaver{{else}}Your tasks{{end}}">
-    {{if and .RequestsEnabled (not .RecentRequests) -}}
-    <li><a href="{{root}}/requests?lang={{.Lang}}">
-      <strong>{{template "client-requests-label" .}}</strong>
-      <span>{{if eq .Lang `da`}}Opret en forespørgsel, eller se dem, du har sendt.{{else}}Start a request or check one you’ve sent.{{end}}</span>
-    </a></li>
-    {{end -}}
-    {{if .AppointmentsEnabled -}}
-    <li><a href="{{root}}/appointments?lang={{.Lang}}">
-      <strong>{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</strong>
-      {{with .NextAppointment}}<span>{{.Service}} · {{.Status}}</span>
-      <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>{{else}}<span>{{if eq .Lang `da`}}Se dine kommende og tidligere aftaler.{{else}}See your upcoming and past appointments.{{end}}</span>{{end}}
-    </a></li>
-    {{end -}}
-    <li><a href="{{root}}/contact?lang={{.Lang}}">
-      <strong>{{if eq .Lang `da`}}Dine kontaktoplysninger{{else}}Your contact details{{end}}</strong>
-      <span>{{if eq .Lang `da`}}Opdater, hvordan Devantler Tech kan kontakte dig.{{else}}Update how Devantler Tech can reach you.{{end}}</span>
+  {{if and .RequestsEnabled (not .RecentRequests) -}}
+  <p><a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></p>
+  {{end -}}
+  {{with .NextAppointment -}}
+  <ul class="workspace-actions" role="list">
+    <li><a href="{{root}}/appointments?lang={{$.Lang}}">
+      <strong>{{if eq $.Lang `da`}}Næste aftale{{else}}Next appointment{{end}}</strong>
+      <span>{{.Service}} · {{.Status}}</span>
+      <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>
     </a></li>
   </ul>
+  {{end -}}
   {{if and .Boundary (not .CompanyClient) -}}
   <p>{{.Boundary}}</p>
   {{end -}}
@@ -312,10 +304,11 @@
   </form>
 </div>
 {{end}}{{template "client-task-navigation" .}}{{end}}{{define "client-task-navigation"}}{{if .ClientTasks.Area}}<nav class="client-task-navigation" aria-label="{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}}">
-  <a class="client-task-link" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Oversigt{{else}}Overview{{end}}</a>
+  <a class="client-task-link" href="{{root}}/?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `home`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Oversigt{{else}}Overview{{end}}</a>
   {{if .ClientTasks.Requests}}<a class="client-task-link" href="{{root}}/requests?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `requests`}}{{.ClientTasks.Current}}{{else}}false{{end}}">{{if eq .Lang `da`}}Forespørgsler{{else}}Requests{{end}}</a>{{end}}
   {{if .ClientTasks.Appointments}}<a class="client-task-link" href="{{root}}/appointments?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `appointments`}}{{.ClientTasks.Current}}{{else}}false{{end}}">{{if eq .Lang `da`}}Aftaler{{else}}Appointments{{end}}</a>{{end}}
   <a class="client-task-link" href="{{root}}/contact?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `contact`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Kontaktoplysninger{{else}}Contact details{{end}}</a>
+  {{if .ClientTasks.Workspaces}}<a class="client-task-link client-workspaces-link" href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Arbejdsområder{{else}}Workspaces{{end}}</a>{{end}}
 </nav>{{end}}{{end}}
 
 {{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
