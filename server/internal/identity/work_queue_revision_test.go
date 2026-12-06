@@ -51,6 +51,39 @@ func TestWorkQueueRevisionTracksCommittedChanges(t *testing.T) {
 	}
 }
 
+func TestWorkQueueRevisionTracksPaceFundingChanges(t *testing.T) {
+	b, _, order := paidPaceFixture(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `UPDATE portal_orders SET collection='card' WHERE id=$1`, order)
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) VALUES($1,'2026-03-01','stripe')`, order)
+	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES('devantler-tech') ON CONFLICT DO NOTHING`)
+	ctx := t.Context()
+	for _, change := range []struct {
+		name, statement string
+		args            []any
+	}{
+		{"confirmed card cancellation", `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at)
+ VALUES('sub_pace_revision_fixture',$1,statement_timestamp())`, []any{order}},
+		{"company funding grant", `INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES('devantler-tech')`, nil},
+		{"removed company funding grant", `DELETE FROM portal_internal_funding_workspaces WHERE workspace_id='devantler-tech'`, nil},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			before := fixtureQueueRevision(ctx, t, b.pool)
+			tx := beginFixtureTransaction(ctx, t, owner)
+			fixtureExec(t, tx, change.statement, change.args...)
+			if got := fixtureQueueRevision(ctx, t, tx); got != before {
+				t.Fatalf("the funding change was visible before commit: revision %d, want %d", got, before)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got := fixtureQueueRevision(ctx, t, b.pool); got != before+1 {
+				t.Fatalf("the committed funding change left revision %d, want %d", got, before+1)
+			}
+		})
+	}
+}
+
 func TestDistinctWorkQueueWritersWaitOnlyAtCommit(t *testing.T) {
 	pool := fixtureDB(t)
 	migrator := migrationDB(t)
@@ -112,8 +145,8 @@ func TestWorkQueueRevisionCoversEligibilityWriters(t *testing.T) {
  FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
  WHERE c.relnamespace='public'::regnamespace AND `+recordsQueueRevision).Scan(&installed)
 	required := []string{
-		"portal_addon_ends", "portal_addon_removals", "portal_charge_reversals",
-		"portal_hosting_period_heads", "portal_hosting_period_revisions",
+		"portal_addon_ends", "portal_addon_removals", "portal_card_cancellations", "portal_charge_reversals",
+		"portal_hosting_period_heads", "portal_hosting_period_revisions", "portal_internal_funding_workspaces",
 		"portal_mail_deliveries", "portal_mail_outbox", "portal_maintenance_authorizations", "portal_maintenance_revocations",
 		"portal_membership_transitions", "portal_memberships",
 		"portal_order_addons", "portal_order_charges", "portal_order_completions", "portal_order_ends", "portal_order_withdrawals",

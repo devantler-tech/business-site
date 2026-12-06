@@ -778,7 +778,10 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 
 func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `DROP TRIGGER portal_guard_workspace_invitation_attempt ON portal_workspace_invitation_notices;
+	fixtureExec(t, owner, `DROP TRIGGER portal_work_queue_revision_changed ON portal_card_cancellations;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_internal_funding_workspaces;
+ DELETE FROM portal_schema_version WHERE version=90;
+ DROP TRIGGER portal_guard_workspace_invitation_attempt ON portal_workspace_invitation_notices;
  DROP FUNCTION portal_guard_workspace_invitation_attempt();
  ALTER TABLE portal_workspace_invitation_notices DROP COLUMN attempt_count, DROP COLUMN submission_unconfirmed;
  DELETE FROM portal_schema_version WHERE version=89;`)

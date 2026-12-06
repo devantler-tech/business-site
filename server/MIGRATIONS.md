@@ -696,3 +696,10 @@ fingerprint. The web role can insert and read reports. It cannot change or
 delete them. Signed-out problem reporting uses the default-off
 `PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
 gate. Apply v88 in the live and practice stores before serving this release.
+
+## v90 tracks Pace funding changes in the work queue
+
+Confirmed card cancellations and changes to the company funding grant advance
+the queue revision at commit. A selection made before either change must read
+the funding again. Apply v90 to the live and practice stores before serving
+this release.
