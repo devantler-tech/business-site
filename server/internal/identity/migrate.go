@@ -270,7 +270,32 @@ var issueReportsSchema string
 var workspaceInvitationDeliverySchema string
 
 //go:embed pace-queue-candidates.sql
-var paceQueueCandidatesSchema string
+var paceQueueCandidateFactsSchema string
+
+var paceQueueCandidatesSchema = buildPaceQueueCandidatesSchema()
+
+// Extend the original reader without changing its migration or reading two
+// different queue snapshots for the three classes.
+func buildPaceQueueCandidatesSchema() string {
+	const signature = "FUNCTION public.portal_work_candidates(served text[])"
+	const endOfItems = "\n)\nSELECT i.class"
+	const repositoryFilter = "AND public.portal_work_repository(i.request_id,i.client_id) IS NOT NULL"
+	_, tail, found := strings.Cut(workQueueCallsSchema, "CREATE "+signature)
+	body, _, ended := strings.Cut(tail, "\n$$;")
+	if !found || !ended || strings.Count(body, endOfItems) != 1 || strings.Count(body, repositoryFilter) != 1 {
+		panic("Pace queue candidate migration source changed")
+	}
+	const paceItems = `
+  UNION ALL
+  SELECT 'pace',f.id,f.client_id,NULL,'valid',f.submitted_at,candidate.first_approval
+  FROM judged
+  JOIN public.portal_requests f ON 'pace'=ANY(served) AND f.project_order_id IS NOT NULL
+  CROSS JOIN LATERAL public.portal_pace_work_candidate(f.id,f.client_id,judged.at) candidate`
+	return paceQueueCandidateFactsSchema + "\nCREATE OR REPLACE " + signature + strings.NewReplacer(
+		endOfItems, paceItems+endOfItems,
+		repositoryFilter, "AND (i.class='pace' OR public.portal_work_repository(i.request_id,i.client_id) IS NOT NULL)",
+	).Replace(body) + "\n$$;\n"
+}
 
 //go:embed internal-funding-workspaces.sql
 var internalFundingWorkspacesSchema string
