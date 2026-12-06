@@ -1231,7 +1231,7 @@
     },
     {
       "filename": "server/internal/identity/web/triage.html",
-      "words": ["Genoptag", "teknologi"]
+      "words": ["Genoptag", "hostingprisen", "teknologi"]
     },
     {
       "filename": "server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}",

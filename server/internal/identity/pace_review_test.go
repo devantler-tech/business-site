@@ -66,8 +66,8 @@ func TestWorkReviewPaceHoldControlsTheFundedQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	page = mustPage(t, b, path+"?lang=en")
-	if !strings.Contains(page, "On hold") || strings.Contains(page, ">Resume work<") {
-		t.Fatal("a hold requiring the customer's approval offered an operator resume")
+	if !strings.Contains(page, "Waiting for the customer to approve the hosting price") || strings.Contains(page, ">Resume work<") {
+		t.Fatal("the operator page did not explain the hosting-price hold without offering a resume")
 	}
 	resume.Set("seen", strconv.FormatInt(seen, 10))
 	resume.Set("key", secret())
