@@ -28,7 +28,7 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	start, policy := appointmentHoldFixture(t)
 	addHistoryIntroduction(t, b, policy, first, start, true)
 	status, home, _ := b.request("GET", "/portal/?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(home, "See your upcoming and past appointments.") ||
+	if status != http.StatusOK || !strings.Contains(home, `href="`+path+`?lang=en"`) ||
 		strings.Contains(html.UnescapeString(home), start.Format(time.RFC3339)) {
 		t.Fatalf("the overview did not keep a working appointments link after cancellation: status=%d", status)
 	}
@@ -60,7 +60,7 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	b.finish(b.start())
 	status, home, _ = b.request("GET", "/portal/?lang=da", nil, "")
 	home = html.UnescapeString(home)
-	if status != http.StatusOK || !strings.Contains(home, "Dine aftaler") || !strings.Contains(home, "Bekræftet") ||
+	if status != http.StatusOK || !strings.Contains(home, "Næste aftale") || !strings.Contains(home, "Bekræftet") ||
 		!strings.Contains(home, unrelated.Format(time.RFC3339)) || strings.Contains(home, next.Format(time.RFC3339)) {
 		t.Fatalf("the next appointment on the Danish overview crossed a workspace boundary: status=%d", status)
 	}

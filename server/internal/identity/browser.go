@@ -805,7 +805,7 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 		Appointments: page.AppointmentsEnabled, Workspaces: b.canChooseCustomerWorkspace(ctx),
 	}
 	if p.isClientPreview() {
-		page.Client = previewWorkspaceName(page.Lang)
+		page.ClientTasks.Workspaces, page.Client = b.foundation.isCustomerView(), previewWorkspaceName(page.Lang)
 	} else {
 		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
 		if err != nil {
@@ -913,13 +913,7 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 }
 
 func (b *browser) canChooseCustomerWorkspace(ctx context.Context) bool {
-	if inCompanyWorkspace(ctx) {
-		return false
-	}
-	if b.principal(ctx).isClientPreview() {
-		return b.foundation.isCustomerView()
-	}
-	return b.signedInCustomer(ctx)
+	return !inCompanyWorkspace(ctx) && b.signedInCustomer(ctx)
 }
 
 // render escapes all page data and exposes no broker tokens or raw store errors.
