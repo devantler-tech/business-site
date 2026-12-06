@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/net/html"
 )
 
 func TestSoftwareProposalKeepsItsDeliveryWindow(t *testing.T) {
@@ -125,9 +126,20 @@ func TestMissingDeliveryWindowPreventsSharingAndOrdering(t *testing.T) {
 			t.Fatal("an incomplete draft did not offer to prepare a new version")
 		}
 		body = mustPage(t, b, path+"?lang=en&reissue=1")
-		if !strings.Contains(body, "required>A fictional first iteration</textarea>") ||
-			!strings.Contains(body, `value="2995" required`) || !strings.Contains(body, `value="99" required`) {
-			t.Fatal("reissuing the quote did not prefill the original scope and prices")
+		doc, err := html.Parse(strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		controls := serviceQuoteControls(doc)
+		for _, field := range []struct{ name, original string }{
+			{"scope", "A fictional first iteration"},
+			{"one_time_dkk", "2995"},
+			{"monthly_dkk", "99"},
+		} {
+			inputs := controls[field.name]
+			if len(inputs) != 1 || !serviceQuoteHasAttr(inputs[0], "required") || serviceQuoteValue(inputs[0]) != field.original {
+				t.Errorf("reissuing the quote did not prefill the required %s field", field.name)
+			}
 		}
 		draft := proposalForm(t, b)
 		draft.Set("service_kind", "software")
