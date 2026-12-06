@@ -962,28 +962,51 @@ main:has(.booking-calendar) :where(h1) {
 
 .booking-day-navigation {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
-  gap: 0.4rem;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
   margin-block-end: 0.8rem;
 }
 
-.booking-day-navigation :is(a, span) {
+.booking-week-range {
+  grid-column: 1 / -1;
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.booking-day-navigation > :is(a, span) {
   display: grid;
   place-items: center;
-  min-block-size: 44px;
-  padding: 0.25rem;
+  min-block-size: 48px;
+  padding: 0.2rem 0;
   border: 1px solid var(--line);
   border-radius: 0.4rem;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
+  line-height: 1.15;
   text-align: center;
 }
 
-.booking-day-navigation span {
+.booking-day-navigation strong {
+  display: block;
+  font-size: 0.95rem;
+  margin-block-start: 0.2rem;
+}
+
+.booking-day-navigation > span {
   color: var(--muted);
 }
 
-.booking-day-navigation a[aria-current="date"] {
+.booking-day-navigation > [aria-current="date"] {
   border-color: var(--accent);
+}
+
+.booking-day-context {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .booking-day {
