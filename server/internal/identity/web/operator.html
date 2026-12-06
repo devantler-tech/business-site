@@ -155,11 +155,54 @@
 {{define "operator-activity"}}
 <form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit">
   <input type="hidden" name="lang" value="{{.Lang}}">
-  <div class="operator-audit-query">
-    <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
-    <input id="audit-query" name="q" type="search" value="{{.Search.Query}}" maxlength="120" aria-describedby="audit-query-help">
-    <small id="audit-query-help">{{if eq .Lang "da"}}Søg efter handling, arbejdsområde eller titel på anmodning.{{else}}Search by action, workspace, or request title.{{end}}</small>
+  <div class="operator-audit-query-controls">
+    <div>
+      <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
+      <input id="audit-query" name="q" type="search" value="{{.Search.Query}}" maxlength="120">
+    </div>
+    <div>
+      <label class="operator-audit-label" for="audit-search-mode">{{if eq .Lang "da"}}Søg efter{{else}}Search by{{end}}</label>
+      <select id="audit-search-mode" name="by">
+        {{range .SearchModes}}{{template "audit-choice" .}}{{end}}
+      </select>
+    </div>
   </div>
+  {{if or .Search.Actor .Search.Outcome .Search.From .Search.To}}
+  <details class="operator-audit-filters" open>{{template "audit-filters" .}}</details>
+  {{else}}
+  <details class="operator-audit-filters">{{template "audit-filters" .}}</details>
+  {{end}}
+  <div class="operator-actions">
+    <button type="submit">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
+    <a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
+  </div>
+</form>
+<section class="operator-panel" aria-labelledby="audit-events">
+  <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
+  {{if .NameSearchMessage}}<p role="status">{{.NameSearchMessage}}</p>
+  {{else if .Events}}
+  <ol class="operator-events">
+    {{range .Events}}
+    <li>
+      <div><strong>{{.Action}}</strong><span class="operator-status">{{if eq $.Lang "da"}}{{if eq .Outcome "allowed"}}Tilladt{{else if eq .Outcome "refused"}}Afvist{{else}}Fejl{{end}}{{else}}{{if eq .Outcome "allowed"}}Allowed{{else if eq .Outcome "refused"}}Refused{{else}}Failed{{end}}{{end}}</span></div>
+      <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</time>
+      <p>{{.Actor}}{{if .Target}} <span class="operator-audit-target">· <strong>{{.Target}}</strong></span>{{end}}</p>
+    </li>
+    {{end}}
+  </ol>
+  {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
+  {{if or .Newer .Older}}
+  <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
+    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
+    {{if .Older}}<a class="operator-secondary" href="{{.Older}}">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
+  </nav>
+  {{end}}
+</section>
+{{end}}
+
+{{define "audit-filters"}}
+<summary>{{if eq .Lang "da"}}Flere filtre{{else}}More filters{{end}}</summary>
+<div class="operator-audit-filter-fields">
   <div>
     <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktørtype{{else}}Actor type{{end}}</label>
     <select id="audit-actor" name="actor">
@@ -182,31 +225,7 @@
     <label class="operator-audit-label" for="audit-to">{{if eq .Lang "da"}}Til og med (UTC){{else}}Through (UTC){{end}}</label>
     <input id="audit-to" name="to" type="date" value="{{.Search.To}}">
   </div>
-  <div class="operator-actions operator-audit-query">
-    <button type="submit">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
-    <a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
-  </div>
-</form>
-<section class="operator-panel" aria-labelledby="audit-events">
-  <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
-  {{if .Events}}
-  <ol class="operator-events">
-    {{range .Events}}
-    <li>
-      <div><strong>{{.Action}}</strong><span class="operator-status">{{if eq $.Lang "da"}}{{if eq .Outcome "allowed"}}Tilladt{{else if eq .Outcome "refused"}}Afvist{{else}}Fejl{{end}}{{else}}{{if eq .Outcome "allowed"}}Allowed{{else if eq .Outcome "refused"}}Refused{{else}}Failed{{end}}{{end}}</span></div>
-      <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</time>
-      <p>{{.Actor}}{{if .Target}} <span class="operator-audit-target">· <strong>{{.Target}}</strong></span>{{end}}</p>
-    </li>
-    {{end}}
-  </ol>
-  {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
-  {{if or .Newer .Older}}
-  <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
-    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
-    {{if .Older}}<a class="operator-secondary" href="{{.Older}}">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
-  </nav>
-  {{end}}
-</section>
+</div>
 {{end}}
 
 {{define "audit-choice"}}{{if .Selected}}<option value="{{.Value}}" selected>{{.Label}}</option>{{else}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}
