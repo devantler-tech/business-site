@@ -89,7 +89,7 @@ func (s operatorInboxStatus) Label(lang string) string {
 	var en, da string
 	switch {
 	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-ready" ||
-		s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined"):
+		s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined" || s.Stage == "proposal-unavailable"):
 		en, da = "Draft offer", "Udkast til tilbud"
 	case s.Stage == "request-received" && s.SharingOpen:
 		en, da = "Needs an offer", "Mangler tilbud"
