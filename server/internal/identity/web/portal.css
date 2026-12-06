@@ -854,6 +854,32 @@ main:has(.request-composer) {
   font-size: 0.9rem;
 }
 
+.offer-review-entry {
+  display: grid;
+  gap: 1rem;
+}
+
+.offer-review-entry section {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.offer-review-entry :is(h2, p, ul) {
+  margin-block: 0;
+}
+
+.offer-review-entry :is(p, ul) {
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.offer-review-entry h2 {
+  font-size: 1.2rem;
+}
+
 .offer-original-request {
   margin-block-end: 1.5rem;
   color: var(--muted);
