@@ -161,7 +161,7 @@ func TestServiceQuoteTemplateDescribesSavedCataloguePrices(t *testing.T) {
 			doc, _ = serviceQuoteRender(t, "triage.html", page)
 			controlsByName = serviceQuoteControls(doc)
 			for _, name := range []string{"one_time_dkk", "monthly_dkk"} {
-				if control := controlsByName[name]; len(control) != 1 || serviceQuoteHasAttr(control[0], "aria-describedby") {
+				if control := controlsByName[name]; len(control) != 1 || serviceQuoteAttr(control[0], "aria-describedby") != "" {
 					t.Errorf("%s has a description on a manual draft", name)
 				}
 			}
