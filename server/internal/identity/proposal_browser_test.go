@@ -62,11 +62,7 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 		t.Fatalf("the customer could not accept the second offer: %d", status)
 	}
 	billingFlags(t, b, true)
-	confirmationFixture(t, b)
-	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
- VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1)`); err != nil {
-		t.Fatal(err)
-	}
+	prepareServiceOrderConfirmation(t, b)
 	placeInvoiceOrder(t, b)
 
 	b.client = operator
