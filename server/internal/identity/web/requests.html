@@ -44,8 +44,8 @@
 </div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
-{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$lead := .LeadWithAcceptance}}{{$offerUnavailable := .OfferUnavailable}}{{if not (or (and .Review .CanDecline) $tracking)}}<h2>{{.ReceiptStage}}</h2>
-{{if $offerUnavailable}}<p role="status">{{if eq .Lang `da`}}Du kan svare, når Devantler Tech deler et nyt tilbud.{{else}}You can respond once Devantler Tech shares an updated offer.{{end}}</p>{{end}}
+{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$lead := .LeadWithAcceptance}}{{$offerUnavailable := .OfferUnavailable}}{{if not (or (and .Review .CanDecline) $tracking)}}<h2>{{.ReceiptStage}}</h2>{{if $offerUnavailable}}
+<p role="status">{{if eq .Lang `da`}}Du kan svare, når Devantler Tech deler et nyt tilbud.{{else}}You can respond once Devantler Tech shares an updated offer.{{end}}</p>{{end}}
 {{- end}}{{if $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $tracking}}{{template "project-progress-section" .}}{{end}}{{if or (and .Review .CanDecline) $lead}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
 {{end -}}
