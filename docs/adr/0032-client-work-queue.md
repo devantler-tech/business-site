@@ -161,6 +161,9 @@ position, date, percentage, note or agent text. Nothing is published, so nothing
 - The operator sees, per customer and month: the pace, its net price, agent hours, the allowance and
   the DKK earned per hour. A customer past the allowance two months in a row is marked, and the
   operator decides.
+- The monthly operator report counts features marked finished in Copenhagen
+  time and features still open at month end, or at the time of viewing for the
+  current month. An earlier cancellation excludes a request from both counts.
 - The other bounds: one feature at a time per customer, ten open features, the request's length
   limit, the four-hour turn, and fixes only by the operator's decision.
 
