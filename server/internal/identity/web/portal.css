@@ -1401,17 +1401,15 @@ main:has(> .client-home) {
   justify-content: flex-start;
   gap: 0.25rem;
   width: 100%;
-  max-width: 48rem;
+  max-width: 76rem;
   margin: 1rem auto 0;
   padding-inline: clamp(1.25rem, 4vw, 2rem);
 }
 
-.client-task-navigation:has(+ main .request-composer) {
-  max-width: var(--request-composer-width);
-}
-
-.client-task-navigation:has(+ main .booking-calendar) {
-  max-inline-size: var(--booking-calendar-width);
+@media (width >= 52rem) {
+  .client-workspaces-link {
+    margin-inline-start: auto;
+  }
 }
 
 .client-task-link {
@@ -1424,6 +1422,17 @@ main:has(> .client-home) {
   font-size: 0.95rem;
   font-weight: 650;
   text-decoration: none;
+}
+
+@media (width <= 39rem) {
+  .client-task-navigation {
+    column-gap: 0.125rem;
+    padding-inline: 1rem;
+  }
+
+  .client-task-link {
+    padding-inline: 0.25rem;
+  }
 }
 
 .client-task-link:hover,
