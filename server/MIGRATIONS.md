@@ -702,3 +702,14 @@ gate. Apply v88 in the live and practice stores before serving this release.
 The web role can read the first recorded project start through a function
 that checks the order and operator membership before returning a timestamp.
 Apply v90 to the live and practice stores before serving this release.
+
+## v91 binds Pace features to their project in the work queue
+
+The queue can identify open Pace features with confirmed funding and a
+repository recorded on the linked project. Funding may come from another order
+in the workspace. Its repository cannot redirect the feature. These candidate
+facts contain no request text and confer no lease or worker access.
+
+Confirmed card cancellations and changes to the company funding grant advance
+the queue revision at commit. Apply v91 to the live and practice stores before
+serving this release.
