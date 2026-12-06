@@ -23,12 +23,9 @@ REVOKE ALL ON public.portal_company_stripe_checkout_intents FROM PUBLIC;
 CREATE TABLE public.portal_company_stripe_checkouts (
   session_id text PRIMARY KEY CHECK (session_id ~ '^cs_test_[A-Za-z0-9_]{1,250}$'),
   order_id text NOT NULL,
-  workspace_id text GENERATED ALWAYS AS ('devantler-tech'::text) STORED,
-  company_test_checkout boolean GENERATED ALWAYS AS (true) STORED,
-  purpose text NOT NULL CHECK (purpose IN ('one-time','monthly')),
-  attempt integer NOT NULL CHECK (attempt>0),
+  purpose text NOT NULL,
+  attempt integer NOT NULL,
   checkout_url text CHECK (checkout_url ~ '^https://checkout[.]stripe[.]com/'),
-  expected_minor bigint NOT NULL CHECK (expected_minor BETWEEN 1 AND 1000000000),
   expires_at timestamptz NOT NULL,
   state text NOT NULL DEFAULT 'open' CHECK (state IN ('open','processing','closed','paid')),
   paid_at timestamptz,
@@ -38,8 +35,8 @@ CREATE TABLE public.portal_company_stripe_checkouts (
   CHECK (subscription_id IS NULL OR purpose='monthly'),
   UNIQUE (order_id,purpose,attempt),
   UNIQUE (session_id,purpose),
-  FOREIGN KEY (order_id,workspace_id,company_test_checkout)
-    REFERENCES public.portal_orders(id,internal_funding_workspace,company_test_checkout) ON DELETE CASCADE
+  FOREIGN KEY (order_id,purpose,attempt)
+    REFERENCES public.portal_company_stripe_checkout_intents(order_id,purpose,attempt) ON DELETE CASCADE
 );
 
 CREATE UNIQUE INDEX portal_company_stripe_checkouts_one_paid

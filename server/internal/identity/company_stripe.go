@@ -230,8 +230,9 @@ func (s *Foundation) recordCompanyStripeEvent(ctx context.Context, event stripe.
 		}
 		var order, purpose, state string
 		var expected int64
-		err := tx.QueryRow(ctx, `SELECT order_id,purpose,state,expected_minor FROM portal_company_stripe_checkouts
- WHERE session_id=$1 FOR UPDATE`, session.ID).Scan(&order, &purpose, &state, &expected)
+		err := tx.QueryRow(ctx, `SELECT c.order_id,c.purpose,c.state,i.expected_minor FROM portal_company_stripe_checkouts c
+ JOIN portal_company_stripe_checkout_intents i USING (order_id,purpose,attempt)
+ WHERE c.session_id=$1 FOR UPDATE OF c`, session.ID).Scan(&order, &purpose, &state, &expected)
 		if errors.Is(err, pgx.ErrNoRows) && recoverable {
 			var intent companyCheckoutIntent
 			intent, err = recoverCompanyCheckoutEvent(ctx, tx, session)

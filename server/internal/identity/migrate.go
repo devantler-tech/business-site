@@ -375,7 +375,7 @@ var runtimeGrants = []string{
 	"SELECT ON portal_company_stripe_checkouts",
 	"SELECT ON portal_company_stripe_invoices",
 	"INSERT(invoice_id,session_id,billing_month,amount_minor,paid_at) ON portal_company_stripe_invoices",
-	"INSERT(session_id,order_id,purpose,attempt,checkout_url,expected_minor,expires_at,state) ON portal_company_stripe_checkouts",
+	"INSERT(session_id,order_id,purpose,attempt,checkout_url,expires_at,state) ON portal_company_stripe_checkouts",
 	"UPDATE(state,paid_at,subscription_id) ON portal_company_stripe_checkouts",
 	"SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals",
 	"SELECT,INSERT ON portal_operator_audit,portal_customer_deletions",

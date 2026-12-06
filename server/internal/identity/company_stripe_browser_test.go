@@ -100,6 +100,20 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 		requestID).Scan(&order, &testCheckout); err != nil || !testCheckout {
 		t.Fatalf("the order did not require a simulated payment: %v", err)
 	}
+	tx, err := b.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	missingAttempt := companyCheckoutIntent{Purpose: "one-time", Attempt: 2, Expected: 299500}
+	unmatchedSession := stripe.Session{
+		ID: "cs_test_unmatched_fixture", URL: "https://checkout.stripe.com/c/pay/cs_test_unmatched_fixture",
+		ExpiresAt: now.Add(time.Hour).Unix(),
+	}
+	err = recordCompanyCheckoutSession(t.Context(), tx, order, missingAttempt, unmatchedSession, false)
+	rollbackProposalWrite(t.Context(), tx)
+	if !errors.Is(err, errTriageStorage) {
+		t.Fatalf("checkout without a prepared attempt must be refused: %v", err)
+	}
 	checkFunding := func(want bool) {
 		t.Helper()
 		ctx := t.Context()
@@ -129,6 +143,11 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wrongAmount := strings.Replace(string(response), `"amount_total":299500`, `"amount_total":299501`, 1)
+	if status := postCompanyStripeEvent(t, b, "/portal/stripe/company-test-webhook", wrongAmount, signingSecret, now); status != http.StatusInternalServerError {
+		t.Fatalf("payment with a different amount from its checkout attempt was not refused: %d", status)
+	}
+	checkFunding(false)
 	for range 2 {
 		status := postCompanyStripeEvent(t, b, "/portal/stripe/company-test-webhook", string(response), signingSecret, now)
 		if status != http.StatusOK {

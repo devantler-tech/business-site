@@ -309,7 +309,7 @@ func checkCompanyStripeRole(ctx context.Context, pool queryRower) error {
     WHERE attr.attrelid='public.portal_company_stripe_checkouts'::regclass AND attr.attnum>0 AND NOT attr.attisdropped
       AND ((NOT attr.attname=ANY($1) AND has_column_privilege(role.oid,attr.attrelid,attr.attnum,'INSERT'))
         OR (NOT attr.attname=ANY($2) AND has_column_privilege(role.oid,attr.attrelid,attr.attnum,'UPDATE'))))))`,
-		[]string{"session_id", "order_id", "purpose", "attempt", "checkout_url", "expected_minor", "expires_at", "state"},
+		[]string{"session_id", "order_id", "purpose", "attempt", "checkout_url", "expires_at", "state"},
 		[]string{"state", "paid_at", "subscription_id"},
 		[]string{"invoice_id", "session_id", "billing_month", "amount_minor", "paid_at"},
 		[]string{"order_id", "purpose", "attempt", "stripe_key", "selection", "expected_minor"}).Scan(&allowed)

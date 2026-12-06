@@ -78,9 +78,9 @@ func recordCompanyCheckoutSession(ctx context.Context, tx pgx.Tx, order string, 
 		state, href = "processing", ""
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO portal_company_stripe_checkouts
- (session_id,order_id,purpose,attempt,checkout_url,expected_minor,expires_at,state)
- VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8)`, session.ID, order, intent.Purpose,
-		intent.Attempt, href, intent.Expected, time.Unix(session.ExpiresAt, 0), state); err != nil {
+ (session_id,order_id,purpose,attempt,checkout_url,expires_at,state)
+ VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7)`, session.ID, order, intent.Purpose,
+		intent.Attempt, href, time.Unix(session.ExpiresAt, 0), state); err != nil {
 		return errTriageStorage
 	}
 	return nil
