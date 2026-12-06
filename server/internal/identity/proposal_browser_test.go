@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const proposalRequestID = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -31,7 +32,12 @@ func proposalFixture(t *testing.T) *browserFixture {
 
 func proposalForm(t *testing.T, b *browserFixture) url.Values {
 	t.Helper()
-	status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID, nil, "")
+	return proposalFormFor(t, b, proposalRequestID)
+}
+
+func proposalFormFor(t *testing.T, b *browserFixture, id string) url.Values {
+	t.Helper()
+	status, body, _ := b.request("GET", "/portal/operator/requests/"+id, nil, "")
 	csrf := csrfInput.FindStringSubmatch(body)
 	key := regexp.MustCompile(`name="submission_key" value="([^"]+)"`).FindStringSubmatch(body)
 	version := regexp.MustCompile(`name="expected_version" value="([^"]+)"`).FindStringSubmatch(body)
@@ -39,6 +45,17 @@ func proposalForm(t *testing.T, b *browserFixture) url.Values {
 		t.Fatal("operator detail has no native proposal preparation form")
 	}
 	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "submission_key": {key[1]}, "expected_version": {version[1]}, "scope": {"A fictional first iteration"}, "deliverables": {"A website and accessible contact page"}, "currency": {"DKK"}, "one_time_dkk": {"2995"}, "monthly_dkk": {"99"}, "one_time_terms": {"One agreed iteration"}, "monthly_terms": {"Hosting and routine maintenance"}, "lang": {"en"}}
+}
+
+// Older portal versions allowed saving another private draft after an order.
+func insertLegacyOfferDraft(t *testing.T, pool *pgxpool.Pool, version int, scope string) {
+	t.Helper()
+	fixtureExec(t, pool, `INSERT INTO portal_proposals(
+ request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,
+ scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,request_revision)
+ SELECT request_id,client_id,version+1,version,$3,operator_issuer,operator_subject,
+ $4,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,request_revision
+ FROM portal_proposals WHERE request_id=$1 AND version=$2`, proposalRequestID, version, secret(), scope)
 }
 
 func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
@@ -86,13 +103,7 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
  (SELECT count(*) FROM portal_proposal_visibility WHERE request_id=$1)`, proposalRequestID).Scan(&versions, &shares); err != nil || versions != 2 || shares != 1 {
 		t.Fatalf("the order's proposal history changed: versions=%d visibility decisions=%d, %v", versions, shares, err)
 	}
-	// An older portal could still save a private draft after an order.
-	fixtureExec(t, b.pool, `INSERT INTO portal_proposals(
- request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,
- scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms)
- SELECT request_id,client_id,3,2,$2,operator_issuer,operator_subject,
- 'A draft saved after order',deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms
- FROM portal_proposals WHERE request_id=$1 AND version=2`, proposalRequestID, secret())
+	insertLegacyOfferDraft(t, b.pool, 2, "A draft saved after order")
 	for _, enabled := range []bool{true, false} {
 		billingFlags(t, b, enabled)
 		body := mustPage(t, b, path+"?lang=en")

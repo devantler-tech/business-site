@@ -225,11 +225,12 @@ func TestPaceRequestReceiptAndTriageUseTheExistingProject(t *testing.T) {
 	operatorRequest := "/portal/operator" + strings.TrimPrefix(receipt.Path, "/portal")
 	status, body, _ := b.request(http.MethodGet, operatorRequest+"?lang=en", nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Fictional proposal request") ||
-		!strings.Contains(body, "Pace payment unconfirmed") || strings.Contains(body, "Draft proposals") {
+		!strings.Contains(body, "Pace payment unconfirmed") || strings.Contains(body, `action="`+operatorRequest+`/proposals"`) {
 		t.Fatal("operator triage did not distinguish the feature from a new quote")
 	}
-	draft := proposalForm(t, b)
-	draft.Set("expected_version", "0")
+	const openRequest = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	seedTriageRequest(t, b, openRequest, "Unordered project request", time.Now().UTC())
+	draft := proposalFormFor(t, b, openRequest)
 	if status, _, _ := b.request(http.MethodPost, operatorRequest+"/proposals", draft, b.site.URL); status != http.StatusConflict {
 		t.Fatalf("the draft proposal endpoint returned %d for a feature, want %d", status, http.StatusConflict)
 	}
