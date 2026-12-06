@@ -1023,6 +1023,12 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 			d.Title = "Vælg en anden tid"
 		}
 	}
+	if kind == "operator-invitation-error" {
+		d.Title, d.Intro = "Invitation not sent", ""
+		if d.Lang == "da" {
+			d.Title = "Invitationen blev ikke sendt"
+		}
+	}
 	return d
 }
 

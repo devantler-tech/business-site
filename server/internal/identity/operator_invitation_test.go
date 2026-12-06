@@ -89,6 +89,29 @@ func invitationForm(b *browserFixture) url.Values {
 	return url.Values{"name": {"Ada Lovelace"}, "email": {"ada@example.test"}, "workspace": {"client-b"}, "csrf_token": {b.csrf("/portal/operator/invitations/new")}}
 }
 
+func TestOperatorInvitationErrorReturnsToTheForm(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	form := invitationForm(b)
+	form.Set("name", "Ada")
+	for _, trial := range []struct{ lang, title, hint string }{
+		{"en", "Invitation not sent", "already has access to that workspace"},
+		{"da", "Invitationen blev ikke sendt", "allerede har adgang til arbejdsområdet"},
+	} {
+		t.Run(trial.lang, func(t *testing.T) {
+			path := operatorAPIRoot + "/invitations?focus=workspace&lang=" + trial.lang
+			status, body, _ := managementNativeResponse(b, path, form)
+			if status != http.StatusBadRequest {
+				t.Fatalf("invalid invitation returned %d", status)
+			}
+			for _, want := range []string{"<h1>" + trial.title + "</h1>", trial.hint, `href="/portal/operator/invitations/new?lang=` + trial.lang + `"`} {
+				if !strings.Contains(body, want) {
+					t.Errorf("invitation error did not show %q", want)
+				}
+			}
+		})
+	}
+}
+
 func TestOperatorInvitesCustomerAndFirstSignInNeedsNoCode(t *testing.T) {
 	for _, existing := range []bool{false, true} {
 		t.Run(fmt.Sprint(existing), func(t *testing.T) {
