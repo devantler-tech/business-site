@@ -460,6 +460,37 @@ func acceptanceForm(t *testing.T, b *browserFixture) url.Values {
 	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "context_key": {key[1]}, "confirm": {"yes"}, "lang": {"en"}}
 }
 
+func TestCustomerSeesTheOfferReviewBeforeTheOriginalRequest(t *testing.T) {
+	b := acceptanceFixture(t)
+	path := "/portal/requests/" + proposalRequestID
+	for _, trial := range []struct{ lang, stage, intake, button string }{
+		{"en", "Proposal ready for review", "Tell us what you would like to build", "Review before accepting"},
+		{"da", "Tilbud klar til gennemgang", "Fortæl os, hvad du gerne vil bygge", "Gennemgå før accept"},
+	} {
+		document := mustPage(t, b, path+"?lang="+trial.lang)
+		_, body, found := strings.Cut(document, `<main id="main">`)
+		body, _, _ = strings.Cut(body, "</main>")
+		action := `action="` + path + `/proposal-review"`
+		stage, review := strings.Index(body, trial.stage), strings.Index(body, action)
+		original := strings.Index(body, `<details class="offer-original-request">`)
+		if !found || !strings.Contains(body, "<h1>Fictional proposal request</h1>") || strings.Contains(body, trial.intake) ||
+			stage < 0 || review <= stage || original <= review || strings.Count(body, action) != 1 {
+			t.Errorf("%s offer should show the project, status and one review action before the original request", trial.lang)
+			continue
+		}
+		form, _, _ := strings.Cut(body[review:], "</form>")
+		csrf := csrfInput.FindStringSubmatch(form)
+		if len(csrf) != 2 || !strings.Contains(form, trial.button) {
+			t.Fatalf("%s review action has no native submit or CSRF token", trial.lang)
+		}
+		values := url.Values{"lang": {trial.lang}, "csrf_token": {html.UnescapeString(csrf[1])}}
+		status, candidate, _ := b.request("POST", path+"/proposal-review", values, b.site.URL)
+		if status != 200 || !strings.Contains(candidate, "A fictional first iteration") || !strings.Contains(candidate, `name="context_key"`) {
+			t.Errorf("%s review did not open the shared version for confirmation: %d", trial.lang, status)
+		}
+	}
+}
+
 // TestAcceptanceActualReviewConfirmationAndReceipt covers localized durable retries.
 func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 	b := acceptanceFixture(t)
