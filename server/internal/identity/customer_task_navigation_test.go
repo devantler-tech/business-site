@@ -26,18 +26,16 @@ func TestCustomerCanNavigateBetweenAvailablePortalTasks(t *testing.T) {
 	}
 
 	for _, lang := range []string{"en", "da"} {
-		for _, area := range []string{"/contact", "/appointments", "/requests"} {
+		for _, area := range []string{"/", "/contact", "/appointments", "/requests"} {
 			t.Run(lang+area, func(t *testing.T) {
-				checkCustomerTaskNavigation(t, b, lang, area, []string{"/", "/requests", "/appointments", "/contact"})
+				checkCustomerTaskNavigation(t, b, lang, area, []string{"/", "/requests", "/appointments", "/contact", "/workspaces"})
 			})
 		}
 	}
 
 	setFixturePortalFlags(t, b, flags, []any{true, false, false})
-	checkCustomerTaskNavigation(t, b, "en", "/contact", []string{"/", "/contact"})
-	status, markup, _ = b.request(http.MethodGet, "/?lang=en", nil, "")
-	if status != http.StatusOK || strings.Contains(markup, "client-task-navigation") {
-		t.Fatal("home should use its existing task cards without duplicate navigation")
+	for _, area := range []string{"/", "/contact"} {
+		checkCustomerTaskNavigation(t, b, "en", area, []string{"/", "/contact", "/workspaces"})
 	}
 }
 
