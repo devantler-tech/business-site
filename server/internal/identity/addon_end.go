@@ -79,23 +79,42 @@ func (s *Foundation) scheduleAddonRemovals(ctx context.Context, order string) er
 	if !s.cardBillingReady(ctx) {
 		return ErrDenied
 	}
-	rows, err := s.pool.Query(ctx, `SELECT c.subscription_id,e.addon_id FROM portal_addon_ends e JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
- WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_addon_removals r WHERE r.order_id=e.order_id AND r.addon_id=e.addon_id)`, order)
+	pending, err := s.pendingAddonRemovals(ctx, order, `SELECT c.subscription_id,e.addon_id
+ FROM portal_addon_ends e JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
+ WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_addon_removals r WHERE r.order_id=e.order_id AND r.addon_id=e.addon_id)`)
 	if err != nil {
-		return errTriageStorage
-	}
-	pending, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Subscription, Addon string }])
-	if err != nil {
-		return errTriageStorage
+		return err
 	}
 	for _, p := range pending {
 		if s.cardBilling().Stripe.RemoveSubscriptionAddon(ctx, p.Subscription, p.Addon) != nil {
 			log.Print("portal: card add-on removal not confirmed")
 			continue
 		}
-		if _, err = s.pool.Exec(ctx, `INSERT INTO portal_addon_removals(order_id,addon_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, order, p.Addon); err != nil {
-			return errTriageStorage
+		if err := s.recordAddonRemoval(ctx, order, p.Addon); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+type addonRemoval struct{ Subscription, Addon string }
+
+func (s *Foundation) pendingAddonRemovals(ctx context.Context, order, query string) ([]addonRemoval, error) {
+	rows, err := s.pool.Query(ctx, query, order)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	pending, err := pgx.CollectRows(rows, pgx.RowToStructByPos[addonRemoval])
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	return pending, nil
+}
+
+func (s *Foundation) recordAddonRemoval(ctx context.Context, order, addon string) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO portal_addon_removals(order_id,addon_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, order, addon)
+	if err != nil {
+		return errTriageStorage
 	}
 	return nil
 }

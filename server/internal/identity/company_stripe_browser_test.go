@@ -192,18 +192,56 @@ func TestCompanyStripeWebhookAcceptsOnlyTheSandboxEndpointAndEvent(t *testing.T)
 	}
 }
 
-func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
+const companyMonthlySigningSecret = "whsec_internal_fixture"
+
+func newCompanyMonthlyCheckoutFixture(t *testing.T) *browserFixture {
+	t.Helper()
 	b := newCompanyOperatorFixture(t)
 	grantCompanyWorkspaceFixture(t)
 	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-internal-ordering", "portal-invoice-billing", "portal-company-stripe-test"),
 		[]any{true, true, true, true, true, true, true, true, true})
+	return b
+}
+
+func enableCompanyMonthlyCheckoutFixture(t *testing.T, b *browserFixture, now func() time.Time, transport stripeFixtureTransport) {
+	t.Helper()
+	client, err := stripe.NewSandbox("rk_test_fixture", transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.EnableCompanyStripeCheckout(CompanyStripeCheckout{
+		Client: client, SigningSecret: companyMonthlySigningSecret, TaxRate: "txr_fixture", Now: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func placeCompanyMonthlyFixtureOrder(t *testing.T, b *browserFixture, title, addon string) (string, func(string, url.Values)) {
+	t.Helper()
+	request := secret()
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+ VALUES($1,'devantler-tech',$2,'website',$3,'Host a contact page')`, request, secret(), title); err != nil {
+		t.Fatal(err)
+	}
+	receipt := "/portal/requests/" + request
+	checkout, action := openCompanyOfferCheckout(t, b, receipt, "0", "125")
+	form := workNativeForm(t, checkout, "orders")
+	form.Set("collection", "internal")
+	if addon != "" {
+		form.Set("addon", addon)
+	}
+	action(receipt+"/orders", form)
+	return request, action
+}
+
+func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
+	b := newCompanyMonthlyCheckoutFixture(t)
 	now := time.Now().UTC()
 	const sessionID = "cs_test_company_monthly"
 	const subscriptionID = "sub_company_monthly"
-	const signingSecret = "whsec_internal_fixture"
 	const total int64 = 62500
 	var cancelledAt time.Time
-	client, err := stripe.NewSandbox("rk_test_fixture", stripeFixtureTransport(func(r *http.Request) (*http.Response, error) {
+	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
 		if r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
 			t.Error("company subscription used another Stripe key")
 		}
@@ -244,24 +282,9 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 			payload = string(response)
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(payload))}, nil
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.EnableCompanyStripeCheckout(CompanyStripeCheckout{Client: client, SigningSecret: signingSecret, TaxRate: "txr_fixture", Now: func() time.Time { return now }}); err != nil {
-		t.Fatal(err)
-	}
-	request := secret()
-	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
- VALUES($1,'devantler-tech',$2,'website','Monthly sandbox fixture','Host a contact page')`, request, secret()); err != nil {
-		t.Fatal(err)
-	}
+	})
+	request, action := placeCompanyMonthlyFixtureOrder(t, b, "Monthly sandbox fixture", "pace-slow:1:500")
 	receipt := "/portal/requests/" + request
-	checkout, action := openCompanyOfferCheckout(t, b, receipt, "0", "125")
-	form := workNativeForm(t, checkout, "orders")
-	form.Set("collection", "internal")
-	form.Set("addon", "pace-slow:1:500")
-	action(receipt+"/orders", form)
 	var order string
 	var firstMonth time.Time
 	if err := b.pool.QueryRow(t.Context(), `SELECT id,monthly_from FROM portal_orders WHERE request_id=$1`, request).Scan(&order, &firstMonth); err != nil {
@@ -282,7 +305,7 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := postCompanyStripeEvent(t, b, companyStripeWebhookPath, string(body), signingSecret, now); got != want {
+		if got := postCompanyStripeEvent(t, b, companyStripeWebhookPath, string(body), companyMonthlySigningSecret, now); got != want {
 			t.Fatalf("%s returned %d, want %d", kind, got, want)
 		}
 	}
@@ -343,10 +366,7 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 }
 
 func TestCompanyEndExpiresCheckoutCreatedConcurrently(t *testing.T) {
-	b := newCompanyOperatorFixture(t)
-	grantCompanyWorkspaceFixture(t)
-	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-internal-ordering", "portal-invoice-billing", "portal-company-stripe-test"),
-		[]any{true, true, true, true, true, true, true, true, true})
+	b := newCompanyMonthlyCheckoutFixture(t)
 	now := time.Now().UTC()
 	const sessionID = "cs_test_company_end_race"
 	const sessionPath = "/v1/checkout/sessions/" + sessionID
@@ -354,7 +374,7 @@ func TestCompanyEndExpiresCheckoutCreatedConcurrently(t *testing.T) {
 	creating := make(chan string, 1)
 	release := make(chan struct{})
 	var order string
-	client, err := stripe.NewSandbox("rk_test_fixture", stripeFixtureTransport(func(r *http.Request) (*http.Response, error) {
+	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
 		payload := `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25}`
 		var sessionStatus string
 		switch r.URL.Path {
@@ -390,23 +410,8 @@ func TestCompanyEndExpiresCheckoutCreatedConcurrently(t *testing.T) {
 			payload = string(body)
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.EnableCompanyStripeCheckout(CompanyStripeCheckout{Client: client, SigningSecret: "whsec_internal_fixture", TaxRate: "txr_fixture", Now: func() time.Time { return now }}); err != nil {
-		t.Fatal(err)
-	}
-	request := secret()
-	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
- VALUES($1,'devantler-tech',$2,'website','Checkout race fixture','Host a contact page')`, request, secret()); err != nil {
-		t.Fatal(err)
-	}
-	receipt := "/portal/requests/" + request
-	checkout, action := openCompanyOfferCheckout(t, b, receipt, "0", "125")
-	form := workNativeForm(t, checkout, "orders")
-	form.Set("collection", "internal")
-	action(receipt+"/orders", form)
+	})
+	request, _ := placeCompanyMonthlyFixtureOrder(t, b, "Checkout race fixture", "")
 	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, request).Scan(&order); err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +445,7 @@ func TestCompanyEndExpiresCheckoutCreatedConcurrently(t *testing.T) {
 		t.Fatal(err)
 	}
 	var state string
-	err = b.pool.QueryRow(ctx, `SELECT state FROM portal_company_stripe_checkouts WHERE order_id=$1`, order).Scan(&state)
+	err := b.pool.QueryRow(ctx, `SELECT state FROM portal_company_stripe_checkouts WHERE order_id=$1`, order).Scan(&state)
 	if err != nil || state != "closed" || !expired.Load() {
 		t.Fatalf("cancellation missed the newly created Stripe test checkout: state=%q, expired=%t, err=%v", state, expired.Load(), err)
 	}

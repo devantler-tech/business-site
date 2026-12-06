@@ -85,25 +85,21 @@ func (s *Foundation) removeCompanySubscriptionAddons(ctx context.Context, order 
 	if cfg == nil || !s.ready(ctx) {
 		return ErrDenied
 	}
-	rows, err := s.pool.Query(ctx, `SELECT c.subscription_id,e.addon_id FROM portal_addon_ends e
+	pending, err := s.pendingAddonRemovals(ctx, order, `SELECT c.subscription_id,e.addon_id FROM portal_addon_ends e
  JOIN portal_company_stripe_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
  WHERE e.order_id=$1 AND c.state<>'closed'
    AND NOT EXISTS (SELECT 1 FROM portal_order_ends x WHERE x.order_id=e.order_id)
    AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id)
-   AND NOT EXISTS (SELECT 1 FROM portal_addon_removals r WHERE r.order_id=e.order_id AND r.addon_id=e.addon_id)`, order)
+   AND NOT EXISTS (SELECT 1 FROM portal_addon_removals r WHERE r.order_id=e.order_id AND r.addon_id=e.addon_id)`)
 	if err != nil {
-		return errTriageStorage
-	}
-	pending, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Subscription, Addon string }])
-	if err != nil {
-		return errTriageStorage
+		return err
 	}
 	for _, changed := range pending {
 		if err := cfg.Client.RemoveSubscriptionAddon(ctx, changed.Subscription, changed.Addon); err != nil {
 			return err
 		}
-		if _, err := s.pool.Exec(ctx, `INSERT INTO portal_addon_removals(order_id,addon_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, order, changed.Addon); err != nil {
-			return errTriageStorage
+		if err := s.recordAddonRemoval(ctx, order, changed.Addon); err != nil {
+			return err
 		}
 	}
 	return nil
