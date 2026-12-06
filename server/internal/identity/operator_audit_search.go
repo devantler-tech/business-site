@@ -244,7 +244,7 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 }
 
 func (b *browser) auditPersonSubjects(ctx context.Context, term, lang string) ([]string, string) {
-	unavailable := auditLabel(lang, "Name search is temporarily unavailable. Try again or search event details.", "Du kan ikke søge efter navn lige nu. Prøv igen, eller søg efter handling eller arbejdsområde.")
+	unavailable := auditLabel(lang, "Name search is temporarily unavailable. Try again or search event details.", "Søg efter navn igen senere, eller søg efter handling eller arbejdsområde.")
 	if b.foundation.customers == nil || !b.operatorMutationAllowed(ctx, b.foundation.pool) {
 		return nil, unavailable
 	}
@@ -255,7 +255,7 @@ func (b *browser) auditPersonSubjects(ctx context.Context, term, lang string) ([
 		return nil, unavailable
 	}
 	if more {
-		return nil, auditLabel(lang, "Enter more of the name to narrow the search.", "Skriv mere af navnet.")
+		return nil, auditLabel(lang, "Enter more of the name to narrow the search.", "Prøv med et længere navn.")
 	}
 	term = strings.ToLower(term)
 	var subjects []string
