@@ -802,7 +802,7 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 	page := b.data(r, "home", client, nosurf.Token(r))
 	page.ClientTasks = clientTaskNavigation{
 		Area: "home", Current: "page", Requests: page.RequestsEnabled,
-		Appointments: page.AppointmentsEnabled,
+		Appointments: page.AppointmentsEnabled, Workspaces: b.customerWorkspacePicker(ctx),
 	}
 	if p.isClientPreview() {
 		page.Client = previewWorkspaceName(page.Lang)
@@ -888,7 +888,6 @@ type pageData struct {
 	CalendarConflictsEnabled                                                                                                         bool
 	TriageEnabled                                                                                                                    bool
 	ClientPreview                                                                                                                    bool
-	WorkspacePicker                                                                                                                  bool
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
 	NextOffer                                                                                                                        *homeOfferAction
@@ -897,8 +896,8 @@ type pageData struct {
 }
 
 type clientTaskNavigation struct {
-	Area, Current          string
-	Requests, Appointments bool
+	Area, Current                      string
+	Requests, Appointments, Workspaces bool
 }
 
 // clientTasks describes destinations on an authorized customer page. Every
@@ -909,6 +908,7 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 		Current:      "page",
 		Requests:     area == "requests" || b.foundation.requestsReady(ctx),
 		Appointments: !inCompanyWorkspace(ctx) && (area == "appointments" || b.foundation.appointmentHistoryReady(ctx)),
+		Workspaces:   b.customerWorkspacePicker(ctx),
 	}
 }
 
@@ -950,8 +950,6 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		}
 		d.ClientPreview = d.CSRF != "" && b.principal(r.Context()).isClientPreview()
 	}
-	d.WorkspacePicker = b.sessions != nil && !d.CompanyClient &&
-		(b.signedInCustomer(r.Context()) || (d.ClientPreview && b.foundation.isCustomerView()))
 	other, path := "da", r.URL.Path
 	if d.Lang == "da" {
 		other = "en"

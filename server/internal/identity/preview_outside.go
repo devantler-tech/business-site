@@ -23,6 +23,12 @@ const outsidePath = "/portal/preview/outside"
 // isCustomerView reports whether s is the store behind the operator's customer view.
 func (s *Foundation) isCustomerView() bool { return s != nil && s.previewAuthority != nil }
 
+// customerWorkspacePicker describes navigation after the client route has loaded
+// the session. The customer view's picker uses the fictional store.
+func (b *browser) customerWorkspacePicker(ctx context.Context) bool {
+	return !inCompanyWorkspace(ctx) && (b.foundation.isCustomerView() || b.signedInCustomer(ctx))
+}
+
 // sender is the portal's mail sender, or nil without one.
 func (s *Foundation) sender() *mailer {
 	if !s.isCustomerView() {

@@ -302,7 +302,7 @@
   {{if .ClientTasks.Requests}}<a class="client-task-link" href="{{root}}/requests?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `requests`}}{{.ClientTasks.Current}}{{else}}false{{end}}">{{if eq .Lang `da`}}Forespørgsler{{else}}Requests{{end}}</a>{{end}}
   {{if .ClientTasks.Appointments}}<a class="client-task-link" href="{{root}}/appointments?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `appointments`}}{{.ClientTasks.Current}}{{else}}false{{end}}">{{if eq .Lang `da`}}Aftaler{{else}}Appointments{{end}}</a>{{end}}
   <a class="client-task-link" href="{{root}}/contact?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `contact`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Kontaktoplysninger{{else}}Contact details{{end}}</a>
-  {{if .WorkspacePicker}}<a class="client-task-link client-workspaces-link" href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Arbejdsområder{{else}}Workspaces{{end}}</a>{{end}}
+  {{if .ClientTasks.Workspaces}}<a class="client-task-link client-workspaces-link" href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Arbejdsområder{{else}}Workspaces{{end}}</a>{{end}}
 </nav>{{end}}{{end}}
 
 {{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
