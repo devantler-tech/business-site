@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const proposalRequestID = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -31,7 +32,12 @@ func proposalFixture(t *testing.T) *browserFixture {
 
 func proposalForm(t *testing.T, b *browserFixture) url.Values {
 	t.Helper()
-	status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID, nil, "")
+	return proposalFormFor(t, b, proposalRequestID)
+}
+
+func proposalFormFor(t *testing.T, b *browserFixture, id string) url.Values {
+	t.Helper()
+	status, body, _ := b.request("GET", "/portal/operator/requests/"+id, nil, "")
 	csrf := csrfInput.FindStringSubmatch(body)
 	key := regexp.MustCompile(`name="submission_key" value="([^"]+)"`).FindStringSubmatch(body)
 	version := regexp.MustCompile(`name="expected_version" value="([^"]+)"`).FindStringSubmatch(body)
@@ -39,6 +45,81 @@ func proposalForm(t *testing.T, b *browserFixture) url.Values {
 		t.Fatal("operator detail has no native proposal preparation form")
 	}
 	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "submission_key": {key[1]}, "expected_version": {version[1]}, "scope": {"A fictional first iteration"}, "deliverables": {"A website and accessible contact page"}, "currency": {"DKK"}, "one_time_dkk": {"2995"}, "monthly_dkk": {"99"}, "one_time_terms": {"One agreed iteration"}, "monthly_terms": {"Hosting and routine maintenance"}, "lang": {"en"}}
+}
+
+// Older portal versions allowed saving another private draft after an order.
+func insertLegacyOfferDraft(t *testing.T, pool *pgxpool.Pool, version int, scope string) {
+	t.Helper()
+	fixtureExec(t, pool, `INSERT INTO portal_proposals(
+ request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,
+ scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,request_revision)
+ SELECT request_id,client_id,version+1,version,$3,operator_issuer,operator_subject,
+ $4,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,request_revision
+ FROM portal_proposals WHERE request_id=$1 AND version=$2`, proposalRequestID, version, secret(), scope)
+}
+
+func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
+	b := sharingFixture(t)
+	operator := b.client
+	savedDraft := proposalForm(t, b)
+	saveFixtureProposal(t, b, savedDraft)
+	savedShare := visibilityForm(t, b, "0", "2", "2", "share")
+	saveVisibility(t, b, savedShare)
+	pending := []struct {
+		path string
+		form url.Values
+	}{
+		{"/proposal-visibility", visibilityForm(t, b, "1", "2", "1", "share")},
+		{"/proposal-visibility", visibilityForm(t, b, "1", "2", "2", "withdraw")},
+		{"/proposals", proposalForm(t, b)},
+	}
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	triageSignIn(t, b, "order-history-client", "private-client-key", "client")
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != 303 {
+		t.Fatalf("the customer could not accept the second offer: %d", status)
+	}
+	billingFlags(t, b, true)
+	prepareServiceOrderConfirmation(t, b)
+	placeInvoiceOrder(t, b)
+
+	b.client = operator
+	path := "/portal/operator/requests/" + proposalRequestID
+	for _, action := range pending {
+		if status, body, _ := b.request("POST", path+action.path, action.form, b.site.URL); status != 409 ||
+			!strings.Contains(body, "<h1>The offer is read-only</h1>") || !strings.Contains(body, "The customer has placed an order") {
+			t.Errorf("a new %s action after ordering did not show a read-only offer conflict: %d", action.path, status)
+		}
+	}
+	for _, replay := range []struct {
+		path string
+		form url.Values
+	}{{"/proposals", savedDraft}, {"/proposal-visibility", savedShare}} {
+		if status, _, _ := b.request("POST", path+replay.path, replay.form, b.site.URL); status != 303 {
+			t.Errorf("an unchanged %s retry after ordering returned %d", replay.path, status)
+		}
+	}
+	var versions, shares int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM portal_proposals WHERE request_id=$1),
+ (SELECT count(*) FROM portal_proposal_visibility WHERE request_id=$1)`, proposalRequestID).Scan(&versions, &shares); err != nil || versions != 2 || shares != 1 {
+		t.Fatalf("the order's proposal history changed: versions=%d visibility decisions=%d, %v", versions, shares, err)
+	}
+	insertLegacyOfferDraft(t, b.pool, 2, "A draft saved after order")
+	for _, enabled := range []bool{true, false} {
+		billingFlags(t, b, enabled)
+		body := mustPage(t, b, path+"?lang=en")
+		if !strings.Contains(body, "A draft saved after order") || !strings.Contains(body, "Offer history is read-only") {
+			t.Error("the ordered request did not explain why its offer history is read-only")
+		}
+		if strings.Contains(body, `id="offer-follow-up"`) {
+			t.Errorf("the ordered request still recommends an offer action when billing is enabled=%t", enabled)
+		}
+		for _, action := range []string{`id="offer-editor-title"`, `/proposal-visibility"`, "Prepare new version", "History is full"} {
+			if strings.Contains(body, action) {
+				t.Errorf("the ordered request showed an inapplicable offer action: %s", action)
+			}
+		}
+	}
 }
 
 // concurrentPortalPosts starts two genuine requests and returns both unordered outcomes.

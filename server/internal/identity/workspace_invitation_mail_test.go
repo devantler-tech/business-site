@@ -13,6 +13,54 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+func TestOperatorInvitesExistingMemberToSecondWorkspace(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	sender := new(fakeMailer)
+	if err := b.svc.EnableMail(sender); err != nil {
+		t.Fatal(err)
+	}
+	customer := customeridentity.DexSubject("customer-42", customeridentity.ZitadelConnectorID)
+	b.signOut()
+	b.as(customer)
+	b.finish(b.startInvited(customer, "first-workspace", "client"))
+	b.signOut()
+	b.as(operatorSubject)
+	b.finish(b.startAt(operatorLink))
+
+	created := inviteDirectory(t, b, true, false, nil)
+	form := invitationForm(b)
+	create := url.Values{"workspace": {form.Get("workspace")}, "csrf_token": {b.csrf("/portal/operator/customers")}}
+	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/workspaces", create, b.site.URL); status != http.StatusOK {
+		t.Fatalf("creating the second workspace returned %d", status)
+	}
+	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/invitations?focus=workspace&lang=en", form, b.site.URL); status != http.StatusOK {
+		t.Fatalf("inviting an existing workspace member returned %d", status)
+	}
+	if err := b.svc.SendQueuedMail(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mail := sender.messages()
+	if created.Load() != 0 || len(mail) != 1 || mail[0].To != form.Get("email") {
+		t.Fatal("the existing account did not get one email about the new workspace")
+	}
+
+	b.signOut()
+	b.as(customer)
+	b.finish(b.start())
+	const choices = "/portal/workspaces?lang=en"
+	status, body, _ := b.request(http.MethodGet, choices, nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "first-workspace") || !strings.Contains(body, form.Get("workspace")) {
+		t.Fatalf("the workspace picker did not include both workspaces: %d", status)
+	}
+	open := url.Values{"workspace": {form.Get("workspace")}, "csrf_token": {b.csrf(choices)}}
+	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=en", open, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("opening the invited workspace returned %d", status)
+	}
+	if got := b.memberships(customer, "client"); got != 2 {
+		t.Fatalf("the customer has %d memberships after accepting a second invitation", got)
+	}
+}
+
 func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	ctx := t.Context()

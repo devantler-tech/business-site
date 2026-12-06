@@ -174,10 +174,7 @@ func TestWorkEligibilityChangedAgreementAndMembershipPause(t *testing.T) {
 			setEligibilityFlags(t, b, eligibilityFlags())
 			switch change {
 			case "scope":
-				proposal := projectProposal{Key: secret(), Expected: 1, Scope: "Changed fictional scope", Deliverables: "Another iteration", Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance"}
-				if err := b.svc.persistProposal(t.Context(), op, proposalRequestID, proposal); err != nil {
-					t.Fatal(err)
-				}
+				insertLegacyOfferDraft(t, b.pool, 1, "Changed fictional scope")
 			case "acceptor-revoked":
 				if err := b.svc.Revoke(t.Context(), b.f.issuer, "credit-fixture-client"); err != nil {
 					t.Fatal(err)
