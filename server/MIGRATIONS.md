@@ -713,3 +713,11 @@ facts contain no request text and confer no lease or worker access.
 Confirmed card cancellations and changes to the company funding grant advance
 the queue revision at commit. Apply v91 to the live and practice stores before
 serving this release.
+
+## v92 binds Pace leases to their funding and repository
+
+A Pace lease records the funding and repository of the selected feature. The
+database refuses a new window or a readiness report if that authority has
+changed. A window ends before any scheduled end of its funding. This migration
+keeps the existing worker gates. Apply v92 to the live and practice stores
+before serving this release.
