@@ -256,7 +256,10 @@ func TestInternalOrderUsesNormalProjectQueue(t *testing.T) {
 	if _, err := q.svc.prepareWorkApproval(ctx, op, proposalRequestID); !errors.Is(err, errProposalConflict) {
 		t.Fatalf("internal funding bypassed the withdrawal period: %v", err)
 	}
-	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=clock_timestamp()-interval '16 days' WHERE request_id=$1`, proposalRequestID)
+	// 30 days ends the withdrawal period whatever the day: it lasts 14 days, and
+	// withdrawalDeadline moves its end past weekends and holidays, by up to five
+	// days at Easter. A fixed 16 days still fell inside it on Mondays.
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=clock_timestamp()-interval '30 days' WHERE request_id=$1`, proposalRequestID)
 	b.signOut()
 	b.as("internal-test-operator")
 	b.finish(b.start())
