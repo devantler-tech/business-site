@@ -26,7 +26,7 @@
     "mermaid": "^11.17.2",
     "pdfkit": "^0.21.0",
     "satteri": "0.11.7",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "expressive-code": "0.44.4",
     "hast-util-to-html": "9.0.7"
   },
