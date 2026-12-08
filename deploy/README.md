@@ -482,3 +482,17 @@ old inert hostname; the staging-hostname change requires a subsequent verified p
 consumption. Its receipt is recorded on #102, not inferred from this source directory.
 Issue #102 retains platform registration, rollback, live acceptance and the separate private-portal
 requirements. No deployed portal or new credential scope is implied by this source configuration.
+
+## Agent rules
+
+Shared manifests live in `deploy/base/`, prod-only ones in `deploy/prod/` (the root
+`kustomization.yaml` includes only `prod/`), and `deploy/dev/` patches the base for the dev
+deployment (#542). One runtime serves `devantler.tech` (public pages) and `portal.devantler.tech`
+(the portal), routing by host so nothing appears twice, and it grants no portal activation. Platform
+hostname approval and registration remain separate. The source-owned runtime release/publisher
+callers are default-off behind the explicit `RUNTIME_PUBLICATION_ENABLED` repository variable.
+Original main-CI archive admission, the accepted original-image verifier and independent paired
+publication readback are mandatory. Keep private dependencies and migration inputs absent; the
+platform's projected `business-site-runtime` Secret supplies private portal inputs. The production
+deployment package supplies the public upstream logout defaults. The schema migration Job reads only
+the platform's `business-site-portal-db-migration` Secret.
