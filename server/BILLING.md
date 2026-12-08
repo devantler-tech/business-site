@@ -469,3 +469,40 @@ stops after its last month, refused and repeated end forms, a card subscription 
 renewal after a failed first request, a refund and a dispute that stop funding, another
 integration's refund ignored, and a subscription Stripe ended on its own. `internal/numina` and `internal/stripe` test the clients. Real Numina
 sandbox and Stripe test-mode proof against the real services are launch steps.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+v16 appends orders, per-period charges and the Numina contact map after unchanged
+v1–v15. Orders and the contact map are SELECT/INSERT; charges
+add UPDATE for their state. Every step requires the acceptance gates plus false-default
+`portal-invoice-billing`, explicitly configured in production by
+`PORTAL_INVOICE_BILLING_FLAG`. Record a charge's identity
+before any Numina call, find a lost creation by its memo before retrying, settle only on
+`paid` with nothing outstanding, and hold what the path must not decide (no contact
+profile, a customer outside Denmark). The Numina key never reaches logs or diagnostics.
+v17 appends the card path's Checkout Sessions and applied Stripe events. The false-default
+`portal-card-billing` gate has the independent production setting
+`PORTAL_CARD_BILLING_FLAG`. Fund a card order only from a
+signature-verified webhook for its exact Checkout Session or subscription invoice and amount,
+apply each event once, never from a browser return, and never also invoice it in Numina. The
+webhook alone bypasses sessions and CSRF; keep its body bound and signature check first.
+v18 appends order ends, Stripe-confirmed subscription ends and charge reversals, each
+SELECT/INSERT only. Never bill after an order's last month, count a refunded or disputed charge
+as funding, or trust a reversal or end that does not resolve to the portal's own stored session,
+invoice or subscription. v19 binds every new work approval to its order's settled funding charge,
+never refunded or disputed, through composite keys; earlier approvals keep their invoice binding. v20
+adds the client as an order end's source: the client ends monthly billing after the current
+month, recorded once with the client's identity under the request's client lock. v21 records
+a client's withdrawal within 14 days and Stripe's confirmed end of its card subscription, both
+SELECT/INSERT only; a withdrawn order is never billed or charged again and funds no work
+approval, and its subscription end takes precedence over one scheduled earlier. v22 records the
+client's optional request to start early, dated with the order; without it no work is approved
+within the withdrawal period. After a withdrawal that followed an early start, the operator
+records the amount owed once, and a completion record ends the right of withdrawal. v23 queues
+the order confirmation and withdrawal receipt with what causes them and sends them through the
+site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. The exclusive
+`--retention-purge` job deletes a former client's records 3 years after their last membership
+ended (`identity.RetentionYears`), as the migration role; never give the runtime DELETE for it.

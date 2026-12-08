@@ -81,3 +81,22 @@ temporary gate after rollout. Production acceptance covers broker and connector
 email claims, isolation between two clients and an operator, privacy, retention,
 recovery and deployment. The parent launch criteria remain tracked under monorepo#3936/#3939
 and business-site#19/#21.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+Contact confirmation additionally requires false-default `portal-contact-verification`;
+its retirement review is business-site#93, due 14 November 2026.
+Only an explicit, CSRF-protected purpose-bound flow requests email claims. Confirm
+the exact saved revision/address for the same broker identity and current client;
+never use email to link identities, grant roles or authorize work. Ordinary sign-in
+does not confirm contacts. SDK waits precede private-read authorization and final
+write expiry/cancellation checks. Edits clear confirmation/provenance; recovered
+draft values cannot inherit a saved address's confirmation. Bounded staging remains
+identity-only. The explicit production capability settings in README.md are
+independently false by default and preserve every operation's prerequisite gates;
+configuration alone grants no membership, agreement, funding or work authority.
+Preserve unchanged v1–v7;
+v8 adds bound purposes and confirmation provenance without broadening table authority.
