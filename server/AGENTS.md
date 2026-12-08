@@ -23,19 +23,19 @@ ingress/cookie proof.
 Each area keeps its rules in the `## Agent rules` section of its own document. Read that section
 before you change the area; this file does not repeat them.
 
-| Area | Read before changing it |
-|---|---|
-| Customer identity: `cmd/customer-identity-*`, sign-in, sessions, operators, `portal-identity` | [CUSTOMER-IDENTITY.md](CUSTOMER-IDENTITY.md#agent-rules) |
-| Contact confirmation, `portal-contact-verification` | [CONTACTS.md](CONTACTS.md#agent-rules) |
-| Project requests and operator triage, `portal-requests` and `portal-triage` | [REQUESTS.md](REQUESTS.md#agent-rules) |
-| Draft proposals, sharing and client acceptance | [PROPOSALS.md](PROPOSALS.md#agent-rules) |
-| Work approvals, and the retired invoice and credit evidence | [WORK-APPROVALS.md](WORK-APPROVALS.md#agent-rules) |
-| Orders, billing, card payments, withdrawal, order emails and the retention purge | [BILLING.md](BILLING.md#agent-rules) |
-| The private presentation maintenance inventory | [CONTACT-MAINTENANCE.md](CONTACT-MAINTENANCE.md#agent-rules) |
-| `cmd/contact-trial-inputs` | [CONTACT-TRIAL-INPUTS.md](CONTACT-TRIAL-INPUTS.md#agent-rules) |
-| `cmd/contact-trial-host` | [CONTACT-TRIAL-HOST.md](CONTACT-TRIAL-HOST.md#agent-rules) |
-| `cmd/contact-trial-report` | [CONTACT-TRIAL-REPORT.md](CONTACT-TRIAL-REPORT.md#agent-rules) |
-| Linters, scanners and the full quality check | [QUALITY.md](QUALITY.md) |
+| Area                                                                                          | Read before changing it                                        |
+|-----------------------------------------------------------------------------------------------|----------------------------------------------------------------|
+| Customer identity: `cmd/customer-identity-*`, sign-in, sessions, operators, `portal-identity` | [CUSTOMER-IDENTITY.md](CUSTOMER-IDENTITY.md#agent-rules)       |
+| Contact confirmation, `portal-contact-verification`                                           | [CONTACTS.md](CONTACTS.md#agent-rules)                         |
+| Project requests and operator triage, `portal-requests` and `portal-triage`                   | [REQUESTS.md](REQUESTS.md#agent-rules)                         |
+| Draft proposals, sharing and client acceptance                                                | [PROPOSALS.md](PROPOSALS.md#agent-rules)                       |
+| Work approvals, and the retired invoice and credit evidence                                   | [WORK-APPROVALS.md](WORK-APPROVALS.md#agent-rules)             |
+| Orders, billing, card payments, withdrawal, order emails and the retention purge              | [BILLING.md](BILLING.md#agent-rules)                           |
+| The private presentation maintenance inventory                                                | [CONTACT-MAINTENANCE.md](CONTACT-MAINTENANCE.md#agent-rules)   |
+| `cmd/contact-trial-inputs`                                                                    | [CONTACT-TRIAL-INPUTS.md](CONTACT-TRIAL-INPUTS.md#agent-rules) |
+| `cmd/contact-trial-host`                                                                      | [CONTACT-TRIAL-HOST.md](CONTACT-TRIAL-HOST.md#agent-rules)     |
+| `cmd/contact-trial-report`                                                                    | [CONTACT-TRIAL-REPORT.md](CONTACT-TRIAL-REPORT.md#agent-rules) |
+| Linters, scanners and the full quality check                                                  | [QUALITY.md](QUALITY.md)                                       |
 
 Every area shares these rules:
 
