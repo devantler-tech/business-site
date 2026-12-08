@@ -8,8 +8,6 @@ export const clientProducts: Record<string, Record<'en' | 'da', string>> = {
   'provider-upjet-unifi': { en: 'A reusable connection for managing supported UniFi network equipment through an infrastructure platform.', da: 'En genbrugelig forbindelse til at administrere understøttet UniFi-netværksudstyr via en infrastrukturplatform.' },
   '.github': { en: 'Shared automation for building, checking and releasing software across the portfolio.', da: 'Fælles automatisering til at bygge, kontrollere og udgive software på tværs af porteføljen.' },
   'kyverno-policies': { en: 'Tested rules that help keep application hosting consistent and controlled.', da: 'Testede regler, der hjælper med at holde applikationshosting ensartet og kontrolleret.' },
-  'go-template': { en: 'A prepared starting point for a new software project built in Go.', da: 'Et forberedt udgangspunkt for et nyt softwareprojekt bygget i Go.' },
-  'dotnet-template': { en: 'A prepared starting point for .NET software, with conventions and automatic checks.', da: 'Et forberedt udgangspunkt for .NET-software med fælles rammer og automatiske kontroller.' },
   'platform-template': { en: 'A reusable starting point for building an application-hosting platform—not a copy of a live installation.', da: 'En genbrugelig startpakke til en platform for applikationshosting, ikke en kopi af en aktiv installation.' },
   'platform-tenant-template': { en: 'A reusable starting point for putting an application on a hosting platform.', da: 'Et genbrugeligt udgangspunkt for at lægge en applikation på en hostingplatform.' },
 };
