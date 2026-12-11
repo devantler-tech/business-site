@@ -217,9 +217,10 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: revisedOffer ? 'Hosting, Pace and cancellation' : 'Hosting and ending it', blocks: [
         ...(revisedOffer ? [
-          paceHostingCopy.en,
+          paceHostingCopy.en.hosting,
+          paceHostingCopy.en.pace,
           `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your order confirmation shows the prices and when monthly billing starts.`,
-          'If a request raises the hosting price, I show you the new total monthly price. I start work on the change and charge the higher price only after you accept it.',
+          paceHostingCopy.en.priceApproval,
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts.',
           'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.',
         ] : [
@@ -293,9 +294,10 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: revisedOffer ? 'Hosting, Pace og opsigelse' : 'Hosting og opsigelse', blocks: [
         ...(revisedOffer ? [
-          paceHostingCopy.da,
+          paceHostingCopy.da.hosting,
+          paceHostingCopy.da.pace,
           `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.`,
-          'Hvis et ønske øger hostingprisen, får du oplyst den nye samlede månedspris. Jeg går først i gang med ændringen og opkræver den nye pris, når du har accepteret den.',
+          paceHostingCopy.da.priceApproval,
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder.',
           'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         ] : [
