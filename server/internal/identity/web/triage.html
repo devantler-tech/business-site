@@ -233,8 +233,7 @@
   {{end}}
 </section>
 {{end}}
-{{$showCustomerDecision := or .Visibility.Active .Visibility.Shared .Acceptances .Order .Feature}}
-{{if and .ProposalsEnabled (or .Proposals $showCustomerDecision)}}
+{{$showCustomerDecision := or .Visibility.Active .Visibility.Shared .Acceptances .Order .Feature}}{{if and .ProposalsEnabled (or .Proposals $showCustomerDecision)}}
 <h2>{{if eq .Lang `da`}}Tilbud{{else}}Offer{{end}}</h2>
 {{if and .AcceptanceEnabled $showCustomerDecision}}
 <aside aria-labelledby="acceptance-heading"><h3 id="acceptance-heading">{{if eq .Lang `da`}}Kundens accept{{else}}Client acceptance{{end}}</h3>
