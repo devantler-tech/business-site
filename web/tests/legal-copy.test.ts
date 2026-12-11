@@ -25,6 +25,8 @@ test("the portal notice describes account access and project requests in both la
       requestPurpose: /use these records to discuss and prepare the work you request/,
       portalRetention: /workspace records, including saved contact details, .*for 3 years after access to it ends.*The portal then deletes the workspace records/,
       identityRetention: /When your sign-in account is disabled, its record remains in the sign-in service/,
+      identityHistory: /The audit history of sign-ins and account changes is kept separately and may contain information such as your email address/,
+      misleadingGitHubRetention: /keeps only the link to your GitHub account/,
       backupRetention: /Cloudflare stores backups of the portal and sign-in databases for 30 days/,
       transactions: /place orders|follow payments|send.*to (Stripe|Numina)/ },
     { locale: "da", title: "Kundeportalen", invitation: /efter invitation/,
@@ -33,6 +35,8 @@ test("the portal notice describes account access and project requests in both la
       requestPurpose: /bruger oplysningerne til at drøfte og forberede det arbejde, du beder om/,
       portalRetention: /oplysninger i arbejdsområdet, herunder gemte kontaktoplysninger, .*i 3 år efter, at adgangen til det ophører.*Derefter sletter portalen oplysningerne i arbejdsområdet/,
       identityRetention: /En deaktiveret loginkonto forbliver registreret i logintjenesten/,
+      identityHistory: /Loggen over login og kontoændringer opbevares særskilt og kan indeholde oplysninger som din e-mailadresse/,
+      misleadingGitHubRetention: /gemmer kun koblingen til din GitHub-konto/,
       backupRetention: /Cloudflare opbevarer sikkerhedskopier af portalens og logintjenesternes databaser i 30 dage/,
       transactions: /afgive ordrer|følge betalinger|sender.*til (Stripe|Numina)/ },
   ] as const;
@@ -48,6 +52,8 @@ test("the portal notice describes account access and project requests in both la
     assert.match(text, item.requestPurpose);
     assert.match(text, item.portalRetention);
     assert.match(text, item.identityRetention);
+    assert.match(text, item.identityHistory);
+    assert.doesNotMatch(text, item.misleadingGitHubRetention);
     assert.match(text, item.backupRetention);
     assert.match(text, /Amazon SES/);
     assert.doesNotMatch(text, item.transactions);
