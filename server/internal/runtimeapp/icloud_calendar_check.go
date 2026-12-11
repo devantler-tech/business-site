@@ -3,6 +3,7 @@ package runtimeapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/booking"
@@ -26,8 +27,11 @@ func VerifyICloudCalendar(ctx context.Context, file string) error {
 func verifyICloudCalendar(ctx context.Context, file string, now time.Time,
 	connect func(personalAvailabilityProjection, personalCalendarProjection) (booking.BusyProvider, error)) error {
 	var data iCloudVerificationProjection
-	if ctx.Err() != nil || !readPrivateJSONProjection(file, &data) {
+	if ctx.Err() != nil {
 		return ErrICloudCalendarVerification
+	}
+	if !readPrivateJSONProjection(file, &data) {
+		return fmt.Errorf("%w: credential projection unavailable", ErrICloudCalendarVerification)
 	}
 	account := data.PersonalAvailability
 	start, end := data.BusyStart, data.BusyEnd
@@ -35,21 +39,21 @@ func verifyICloudCalendar(ctx context.Context, file string, now time.Time,
 	if len(account.Calendars) != 1 || !validCalendarCredential(account.Username, account.Password) ||
 		start.IsZero() || !end.Before(now) || duration < time.Minute || duration > 30*time.Minute ||
 		start.Nanosecond() != 0 || end.Nanosecond() != 0 {
-		return ErrICloudCalendarVerification
+		return fmt.Errorf("%w: calendar configuration rejected", ErrICloudCalendarVerification)
 	}
 	source, err := connect(account, account.Calendars[0])
 	if err != nil {
-		return ErrICloudCalendarVerification
+		return fmt.Errorf("%w: calendar configuration rejected", ErrICloudCalendarVerification)
 	}
 	window := booking.Interval{Start: start.Add(-time.Minute), End: end.Add(time.Minute)}
 	snapshot, err := booking.CombineBusy(source).Busy(ctx, window)
 	if err != nil {
-		return ErrICloudCalendarVerification
+		return fmt.Errorf("%w: availability query failed", ErrICloudCalendarVerification)
 	}
 	for _, busy := range snapshot.Busy {
 		if !busy.Start.After(start) && !busy.End.Before(end) {
 			return nil
 		}
 	}
-	return ErrICloudCalendarVerification
+	return fmt.Errorf("%w: expected busy interval absent", ErrICloudCalendarVerification)
 }
