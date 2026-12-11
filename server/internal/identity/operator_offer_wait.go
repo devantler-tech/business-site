@@ -27,6 +27,9 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 		if len(p.Proposals) > 0 {
 			latest := p.Proposals[0]
 			if latest.RequestRevision == p.Requests[0].Revision && p.Visibility.Shared[latest.Version] == nil {
+				if latest.Service.DeliveryDays > 0 && !p.DeliveryShareReady {
+					return &offerFollowUp{Label: p.offerFollowUpLabel("Sharing paused", "Deling sat på pause")}
+				}
 				if p.offerTermsNeedUpdate(latest) {
 					return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
 				}
@@ -62,7 +65,7 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 func (p triagePageData) offerTermsNeedUpdate(offer projectProposal) bool {
 	updateTermsConfigured := !offer.MissingUpdateTerms()
 	return (p.DeliveryRequired && offer.MissingDeliveryWindow()) ||
-		(!p.DeliveryRequired && offer.Service.DeliveryDays > 0) ||
+		(!p.DeliveryShareReady && offer.Service.DeliveryDays > 0) ||
 		(offer.StandaloneSoftware() && p.UpdateTermsEnabled != updateTermsConfigured)
 }
 

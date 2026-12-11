@@ -204,7 +204,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	// Complete them before private reads retain their own current-access checks.
 	proposalsEnabled := id != "" && b.foundation.proposalsReady(r.Context())
 	sharingEnabled := proposalsEnabled && b.foundation.sharingReady(r.Context())
-	deliveryWindowRequired := sharingEnabled && b.foundation.deliveryWindowRequired(r.Context())
+	deliveryWindowRequired, deliveryShareReady := false, false
+	if sharingEnabled {
+		enabled, settingErr := b.foundation.deliveryWindowSetting(r.Context())
+		deliveryWindowRequired = enabled || settingErr != nil
+		deliveryShareReady = settingErr == nil && enabled
+	}
 	updatesEnabled := false
 	if proposalsEnabled {
 		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
@@ -249,6 +254,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		b.proposalPresentation(r, &page, proposals)
 		page.ReviewVersion, _ = proposalNumber(q.Get("review_version"), 50)
 		page.DeliveryRequired = deliveryWindowRequired
+		page.DeliveryShareReady = deliveryShareReady
 		page.UpdateTermsEnabled = updatesEnabled
 		if version, ok := proposalNumber(q.Get("reissue"), 50); ok && (deliveryWindowRequired || updatesEnabled) {
 			for i := range proposals {
@@ -395,6 +401,7 @@ type triagePageData struct {
 	Proposals            []projectProposal
 	Reissue              *projectProposal
 	DeliveryRequired     bool
+	DeliveryShareReady   bool
 	UpdateTermsEnabled   bool
 	Generated            projectProposal
 	GeneratedOK          bool
