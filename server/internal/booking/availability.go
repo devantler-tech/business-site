@@ -18,7 +18,7 @@ var ErrUnavailable = errors.New("booking availability is unavailable")
 // Interval is a half-open interval of instants, [Start, End).
 type Interval struct{ Start, End time.Time }
 
-// Opening replaces the normal window on one explicitly opened Copenhagen date.
+// Opening narrows the normal window on one Copenhagen date.
 // Start and End are wall-clock offsets from midnight, with End at most 24 hours.
 type Opening struct {
 	Date       string
@@ -244,17 +244,19 @@ func window(p Policy, day time.Time) (time.Time, time.Time, bool) {
 			return time.Time{}, time.Time{}, false
 		}
 	}
-	start, end := 16*time.Hour+30*time.Minute, 19*time.Hour
-	open := day.Weekday() >= time.Monday && day.Weekday() <= time.Friday
+	start, end := 16*time.Hour+30*time.Minute, 21*time.Hour
+	if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
+		start = 9 * time.Hour
+	}
 	for _, opening := range p.Openings {
 		if opening.Date == date {
-			start, end, open = opening.Start, opening.End, true
+			start, end = max(start, opening.Start), min(end, opening.End)
 			break
 		}
 	}
 	from, validFrom := wallTime(day, start)
 	until, validUntil := wallTime(day, end)
-	return from, until, open && validFrom && validUntil && from.Before(until)
+	return from, until, validFrom && validUntil && from.Before(until)
 }
 
 // An opening boundary in a missing or repeated DST hour is ambiguous without

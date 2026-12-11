@@ -59,7 +59,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
        OR EXISTS (SELECT 1 FROM pg_type t WHERE t.typowner=privileged.oid AND t.typnamespace='public'::regnamespace AND t.typtype='d')
        OR EXISTS (SELECT 1 FROM pg_database d WHERE d.datname=current_database() AND d.datdba=privileged.oid)
        OR EXISTS (
-         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
+         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_issue_reports']) AS immutable(table_name)
          WHERE has_any_column_privilege(privileged.oid,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
             OR has_table_privilege(privileged.oid,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
        OR has_table_privilege(privileged.oid,'portal_proposal_reviews','DELETE')
@@ -68,7 +68,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
    FROM unnest(ARRAY['portal_login_attempts','portal_invitations','portal_memberships','portal_sessions','portal_contacts']) table_name
    CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) privilege)
  AND NOT EXISTS (
-   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions']) AS immutable(table_name)
+   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_issue_reports']) AS immutable(table_name)
    WHERE has_any_column_privilege(current_user,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
       OR has_table_privilege(current_user,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  AND has_table_privilege(current_user,'portal_requests','SELECT')
@@ -77,6 +77,16 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_request_revisions','INSERT')
  AND has_table_privilege(current_user,'portal_agent_offer_drafts','SELECT')
  AND has_table_privilege(current_user,'portal_agent_offer_drafts','INSERT')
+ AND has_table_privilege(current_user,'portal_project_progress','SELECT')
+ AND has_table_privilege(current_user,'portal_project_progress','INSERT')
+ AND has_table_privilege(current_user,'portal_project_handoffs','SELECT')
+ AND has_table_privilege(current_user,'portal_project_feedback','SELECT')
+ AND NOT EXISTS (
+   SELECT 1 FROM pg_roles r
+   CROSS JOIN unnest(ARRAY['portal_project_handoffs','portal_project_feedback']) delivery(table_name)
+   WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+     has_any_column_privilege(r.oid,delivery.table_name,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+     OR has_table_privilege(r.oid,delivery.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
  AND has_table_privilege(current_user,'portal_proposals','SELECT')
  AND has_table_privilege(current_user,'portal_proposals','INSERT')
  AND has_table_privilege(current_user,'portal_proposal_visibility','SELECT')
@@ -92,6 +102,8 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_credit_transfers','INSERT')
  AND has_table_privilege(current_user,'portal_credit_revisions','SELECT')
  AND has_table_privilege(current_user,'portal_credit_revisions','INSERT')
+ AND has_table_privilege(current_user,'portal_issue_reports','SELECT')
+ AND has_table_privilege(current_user,'portal_issue_reports','INSERT')
  AND has_table_privilege(current_user,'portal_proposal_reviews','INSERT')
  AND has_table_privilege(current_user,'portal_proposal_reviews','UPDATE')
  AND NOT has_table_privilege(current_user,'portal_proposal_reviews','DELETE')
@@ -115,11 +127,17 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
 func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
 	var allowed bool
 	err := pool.QueryRow(ctx, `SELECT
- has_table_privilege(current_user,'portal_workspace_settings','SELECT')
+ has_table_privilege(current_user,'portal_internal_funding_workspaces','SELECT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER'))
+    AND (has_any_column_privilege(r.oid,'portal_internal_funding_workspaces','INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+         OR has_table_privilege(r.oid,'portal_internal_funding_workspaces','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
+ AND has_table_privilege(current_user,'portal_workspace_settings','SELECT')
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')
- AND (SELECT count(*)=18
+ AND (SELECT count(*)=33
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -136,8 +154,23 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint)'::regprocedure,
                  'public.portal_renew_work(text,bigint,text,bigint,text,bigint)'::regprocedure,
                  'public.portal_release_work(text,bigint,text,bigint,text,text,text)'::regprocedure,
+                 'public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint)'::regprocedure,
                  'public.portal_current_work(text)'::regprocedure,
                  'public.portal_work_time(text)'::regprocedure,
+                 'public.portal_pace_funded_time(text,text)'::regprocedure,
+                 'public.portal_project_handoff_candidate(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)'::regprocedure,
+                 'public.portal_confirm_handoff_and_queue_review(text,text,text,text,uuid,bigint,bigint,text,text)'::regprocedure,
+                 'public.portal_review_invitation_candidates(text)'::regprocedure,
+                 'public.portal_prepare_review_invitation(uuid,text,text,boolean)'::regprocedure,
+                 'public.portal_finish_review_invitation(uuid,integer,boolean)'::regprocedure,
+                 'public.portal_project_closeout_candidate(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_project_closeout_note(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean)'::regprocedure,
+                 'public.portal_project_queue_status(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_order_work_start(text,text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
+                 'public.portal_lock_company_workspace()'::regprocedure,
                  'public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)'::regprocedure)
     AND has_function_privilege(current_user,p.oid,'EXECUTE')
     AND p.proowner=w.relowner AND p.prokind='f' AND p.prosecdef
@@ -155,6 +188,18 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_customer_deletions','SELECT')
  AND has_table_privilege(current_user,'portal_customer_deletions','INSERT')
  AND has_column_privilege(current_user,'portal_customer_deletions','confirmed_at','UPDATE')
+ AND has_table_privilege(current_user,'portal_review_invitation_opt_outs','SELECT')
+ AND has_table_privilege(current_user,'portal_review_invitation_opt_outs','INSERT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_any_column_privilege(r.oid,'portal_review_invitation_opt_outs','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_review_invitation_opt_outs','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_any_column_privilege(r.oid,'portal_review_invitation_queue','SELECT,INSERT,UPDATE,REFERENCES')
+   OR has_table_privilege(r.oid,'portal_review_invitation_queue','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_function_privilege(r.oid,'public.portal_queue_verified_review_invitation()','EXECUTE')
+   OR has_function_privilege(r.oid,'public.portal_lock_review_invitation_objection()','EXECUTE')
+   OR has_function_privilege(r.oid,'public.portal_remove_review_invitation_preference()','EXECUTE')))
  AND NOT EXISTS (SELECT 1 FROM pg_roles r
    WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
      EXISTS (SELECT 1 FROM information_schema.columns c
@@ -212,6 +257,8 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_invitation_notices','SELECT')
  AND has_table_privilege(current_user,'portal_workspace_invitation_notices','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_invitation_notices','last_attempt_at','UPDATE')
+ AND has_column_privilege(current_user,'portal_workspace_invitation_notices','attempt_count','UPDATE')
+ AND has_column_privilege(current_user,'portal_workspace_invitation_notices','submission_unconfirmed','UPDATE')
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles role WHERE (role.rolname=current_user OR pg_has_role(current_user,role.oid,'MEMBER')) AND (
    has_any_column_privilege(role.oid,'portal_workspace_invitation_notices','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')

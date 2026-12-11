@@ -79,7 +79,8 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 	b.as("proposal-operator")
 	b.finish(b.start())
 	status, body, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
-	if status != 200 || !strings.Contains(body, "Offers declined by the customer") {
+	if status != 200 || !strings.Contains(body, "Offers declined by the customer") ||
+		!strings.Contains(body, "Review the declined offer") || strings.Contains(body, "Waiting for customer decision") {
 		t.Fatalf("decline was missing from the operator's request: %d", status)
 	}
 }

@@ -102,10 +102,7 @@ func TestWorkLeaseBriefBoundsItsNotes(t *testing.T) {
 		t.Fatalf("the brief has the notes %v: %v", got, err)
 	}
 	// A draft of another scope is nothing to the agreement this window is for.
-	draft := projectProposal{Key: secret(), Expected: 1, Scope: "Another scope", Deliverables: "Other deliverables", Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance"}
-	if err := q.svc.persistProposal(t.Context(), q.operator, proposalRequestID, draft); err != nil {
-		t.Fatal(err)
-	}
+	insertLegacyOfferDraft(t, q.pool, 1, "Another scope")
 	q.onlyBrief(t, lease.Scope)
 }
 
@@ -1271,10 +1268,11 @@ func TestWorkLeaseNeedsNoViewer(t *testing.T) {
 		t.Errorf("an unreadable order reads %s: %v", item.State, err)
 	}
 	fixtureExec(t, q.owner, `UPDATE portal_orders SET placed_at=now()`)
-	// A named viewer is required even where the agreement itself has ended before them.
-	if err := q.svc.persistVisibility(ctx, q.operator, proposalRequestID, visibilityDecision{ExpectedProposal: 1, ExpectedEvent: 1, Proposal: 1, Action: "withdraw", Key: secret()}); err != nil {
-		t.Fatal(err)
-	}
+	// Older portal versions could withdraw an offer after its order. A named
+	// viewer is still required when reading those ended agreements.
+	fixtureExec(t, q.owner, `INSERT INTO portal_proposal_visibility(
+ request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject)
+ VALUES($1,'private-client-key',2,1,1,1,'withdraw',$2,$3,$4)`, proposalRequestID, secret(), q.operator.issuer, q.operator.subject)
 	expect("a withdrawn agreement", eligibilityApprovalPaused)
 	if item, err := inspect(&workMember{}); !errors.Is(err, ErrDenied) || item.State != "" {
 		t.Errorf("nobody reads a withdrawn agreement as %s: %v", item.State, err)

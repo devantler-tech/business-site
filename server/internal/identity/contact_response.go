@@ -90,9 +90,11 @@ func (b *browser) captureDurableResponse(ctx context.Context, original contactAu
 	incarnation, incarnationOK := values["membership_incarnation"].(string)
 	storedPreview, previewPresent := values[previewSessionKey]
 	previewIncarnation, previewOK := storedPreview.(string)
-	principal := b.sessionPrincipal(issuer, subject, incarnation, expires, previewIncarnation)
+	storedCompany, companyPresent := values[companySessionKey]
+	companyOperatorIncarnation, companyOK := storedCompany.(string)
+	principal := b.sessionPrincipal(issuer, subject, incarnation, expires, previewIncarnation, companyOperatorIncarnation)
 	if err != nil || !issuerOK || !subjectOK || !expiresOK || !incarnationOK || incarnation == "" ||
-		(previewPresent && !previewOK) || principal != original.principal || !deadline.Equal(original.deadline) {
+		(previewPresent && !previewOK) || (companyPresent && !companyOK) || principal != original.principal || !deadline.Equal(original.deadline) {
 		return durableResponseSnapshot{}, false
 	}
 	return durableResponseSnapshot{original: original, key: key, data: data}, true
@@ -166,6 +168,7 @@ func (b *browser) unifiedPreviewResponseAllowed(ctx context.Context, snapshot du
 func (b *browser) renderContact(w http.ResponseWriter, r *http.Request, status int, d contactData, problem string, verification bool, authority contactAuthority) {
 	page := b.contactPage(r, d, problem, verification)
 	page.ClientTasks = b.clientTasks(r.Context(), "contact")
+	page.ReviewPreferencesAvailable = !inCompanyWorkspace(r.Context()) && b.foundation.reviewInvitationPreferencesReady(r.Context())
 	var buffer bytes.Buffer
 	if b.templates().ExecuteTemplate(&buffer, "contact.html", page) != nil {
 		b.render(w, r, 503, "unavailable", "", "")

@@ -46,6 +46,29 @@ func MigrateDatabase(ctx context.Context, filename, runtimeRole string, projecte
 	return nil
 }
 
+// ErrCompanyWorkspaceGrant is the entire command diagnostic.
+var ErrCompanyWorkspaceGrant = errors.New("company workspace grant failed")
+
+// GrantCompanyWorkspace runs the company approval as an explicit migration-owner
+// operation after the current embedded schema has been applied.
+func GrantCompanyWorkspace(ctx context.Context, filename string, projected bool) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if ctx.Err() != nil || !filepath.IsAbs(filename) {
+		return ErrCompanyWorkspaceGrant
+	}
+	pool, _, err := openMigrationPool(ctx, filename, projected, "business-site-company-grant")
+	if err != nil {
+		return ErrCompanyWorkspaceGrant
+	}
+	defer pool.Close()
+	if !migrationRoleAllowed(ctx, pool, true) || identity.CheckSchemaCurrent(ctx, pool) != nil ||
+		identity.GrantCompanyWorkspace(ctx, pool) != nil {
+		return ErrCompanyWorkspaceGrant
+	}
+	return nil
+}
+
 // openMigrationPool opens one bounded connection as the migration role from its
 // confined connection file, or with projected its Kubernetes Secret projection,
 // and returns the role's name.
@@ -118,7 +141,7 @@ func migrationRoleAllowed(ctx context.Context, pool *pgxpool.Pool, complete bool
  AND NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND starts_with(p.proname,'portal_') AND p.proowner<>r.oid)
  AND (NOT $1::boolean OR (
    SELECT bool_and(c.oid IS NOT NULL AND c.relowner=r.oid AND c.relkind IN ('r','p'))
-   FROM unnest(ARRAY['portal_schema_version','portal_login_attempts','portal_invitations','portal_memberships','portal_membership_transitions','portal_sessions','portal_contacts','portal_requests','portal_proposals','portal_proposal_visibility','portal_proposal_reviews','portal_proposal_acceptances','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_work_approvals','portal_work_revocations','portal_work_current','portal_orders','portal_order_charges','portal_numina_contacts','portal_card_checkouts','portal_stripe_events','portal_order_ends','portal_card_cancellations','portal_charge_reversals','portal_order_withdrawals','portal_withdrawal_cancellations','portal_order_completions','portal_withdrawal_settlements','portal_mail_outbox','portal_mail_deliveries','portal_launch_places','portal_order_addons','portal_request_closures','portal_addon_ends','portal_addon_removals','portal_operator_audit']) managed(name)
+   FROM unnest(ARRAY['portal_schema_version','portal_login_attempts','portal_invitations','portal_memberships','portal_membership_transitions','portal_sessions','portal_contacts','portal_requests','portal_proposals','portal_proposal_visibility','portal_proposal_reviews','portal_proposal_acceptances','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_work_approvals','portal_work_revocations','portal_work_current','portal_orders','portal_order_charges','portal_numina_contacts','portal_card_checkouts','portal_stripe_events','portal_order_ends','portal_card_cancellations','portal_charge_reversals','portal_order_withdrawals','portal_withdrawal_cancellations','portal_order_completions','portal_withdrawal_settlements','portal_mail_outbox','portal_mail_deliveries','portal_launch_places','portal_order_addons','portal_request_closures','portal_addon_ends','portal_addon_removals','portal_operator_audit','portal_issue_reports']) managed(name)
    LEFT JOIN pg_class c ON c.relname=managed.name AND c.relnamespace='public'::regnamespace))
  AND (NOT $1::boolean OR (
    SELECT bool_and(t.oid IS NOT NULL AND t.typtype='d' AND t.typowner=r.oid AND t.typbasetype=managed.base::regtype)

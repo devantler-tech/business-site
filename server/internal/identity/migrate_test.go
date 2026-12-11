@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -105,7 +106,53 @@ func rewindAppointmentReservationsFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func rewindRequestPreferencesFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, pool, `ALTER TABLE portal_proposals DROP COLUMN agent_draft_id;
+	rewindWorkspaceInvitationDeliveryFixture(t, pool)
+	restoreFixtureFunction(t, pool, workQueueCallsSchema, "public.portal_release_work")
+	fixtureExec(t, pool, paceFundingCutoffSchema)
+	fixtureExec(t, pool, orderConfirmationSizeSchema)
+	fixtureExec(t, pool, `DROP TRIGGER portal_lock_review_invitation_objection ON public.portal_review_invitation_opt_outs;
+ DROP TRIGGER portal_queue_verified_review_invitation ON public.portal_project_handoffs;
+ DROP FUNCTION public.portal_project_closeout_candidate(text,text,text,text,uuid),
+ public.portal_project_closeout_note(text,text,text,text,uuid),
+ public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean);
+ DROP FUNCTION public.portal_lock_review_invitation_objection(),
+ public.portal_review_invitation_candidates(text),public.portal_prepare_review_invitation(uuid,text,text,boolean),
+ public.portal_finish_review_invitation(uuid,integer,boolean),public.portal_review_invitation_pending(public.portal_review_invitation_queue);
+ DROP TABLE public.portal_review_invitation_queue;
+ DROP FUNCTION public.portal_queue_verified_review_invitation(),
+ public.portal_confirm_handoff_and_queue_review(text,text,text,text,uuid,bigint,bigint,text,text);
+ DROP TABLE public.portal_project_feedback;
+ DROP FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text),
+ public.portal_project_queue_status(text,text,text,text,uuid),
+ public.portal_project_handoff_candidate(text,text,text,text,uuid),
+ public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text);
+ DROP TABLE public.portal_project_handoffs;
+ DROP FUNCTION public.portal_pace_funded_time(text,text),public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint);
+ DROP FUNCTION public.portal_lock_company_workspace();
+ ALTER TABLE portal_order_ends DROP COLUMN client_confirmation;
+ ALTER TABLE portal_addon_ends DROP COLUMN client_confirmation;
+ DROP TRIGGER portal_remove_review_invitation_preference ON public.portal_customer_deletions;
+ DROP FUNCTION public.portal_remove_review_invitation_preference();
+ DROP TABLE public.portal_review_invitation_opt_outs;
+ DROP TABLE public.portal_issue_reports;
+ DELETE FROM portal_schema_version WHERE version IN (76,77,78,79,80,81,82,83,84,85,86,87,88);
+ ALTER TABLE portal_work_approvals
+ DROP CONSTRAINT portal_work_approval_internal_order,
+ DROP CONSTRAINT portal_work_approval_one_binding,
+ DROP CONSTRAINT portal_work_approval_funded_amount,
+ DROP COLUMN internal_funding_workspace,
+ ADD CONSTRAINT portal_work_approvals_check CHECK (amount_minor BETWEEN 1 AND 1000000000 AND net_minor+vat_minor=amount_minor),
+ ADD CONSTRAINT portal_work_approval_one_binding CHECK (
+   (invoice_sequence IS NOT NULL AND order_id IS NULL AND charge_period IS NULL) OR
+   (invoice_sequence IS NULL AND order_id IS NOT NULL AND charge_period IS NOT NULL));
+ ALTER TABLE portal_orders DROP COLUMN internal_funding_workspace,
+ DROP CONSTRAINT portal_orders_collection_check,
+ ADD CONSTRAINT portal_orders_collection_check CHECK (collection IN ('invoice','card'));
+ DROP TABLE portal_internal_funding_workspaces;
+ DELETE FROM portal_schema_version WHERE version=75;
+ DROP TABLE portal_project_progress;
+ DELETE FROM portal_schema_version WHERE version=74;
+ ALTER TABLE portal_proposals DROP COLUMN agent_draft_id;
  DELETE FROM portal_schema_version WHERE version=73;
  DROP TABLE portal_agent_offer_drafts;
  DELETE FROM portal_schema_version WHERE version=72;
@@ -726,6 +773,86 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	var oid, grant string
 	if err := owner.QueryRow(ctx, function, paceFundingFunction).Scan(&oid, &grant); err != nil || oid != oldOID || grant != oldGrant {
 		t.Fatalf("replacing the funding function changed its identity or grants: %v", err)
+	}
+}
+
+func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, paceLeaseRoutine(workQueueCallsSchema, "portal_claim_work")+
+		paceLeaseRoutine(workQueueCallsSchema, "portal_renew_work")+
+		paceLeaseRoutine(workQueueCallsSchema, "portal_work_window_end")+
+		paceLeaseRoutine(workLeaseClassesSchema, "portal_validate_work_lease_selection")+
+		paceLeaseRoutine(workLeaseClassesSchema, "portal_validate_work_lease_window")+
+		paceLeaseRoutine(workReadyReleaseSchema, "portal_release_work_checked"))
+	fixtureExec(t, owner, `DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
+ DROP FUNCTION public.portal_pace_work_authority(text,text,timestamptz);
+ DELETE FROM portal_schema_version WHERE version=92;`)
+	restoreFixtureFunction(t, owner, workQueueCallsSchema, "public.portal_work_candidates")
+	fixtureExec(t, owner, `DROP TRIGGER portal_work_queue_revision_changed ON portal_card_cancellations;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_internal_funding_workspaces;
+ DROP FUNCTION public.portal_pace_work_candidate(text,text,timestamptz);
+ DELETE FROM portal_schema_version WHERE version=91;
+ DROP FUNCTION `+orderWorkStartFunction+`;
+ DELETE FROM portal_schema_version WHERE version=90;
+ DROP TRIGGER portal_guard_workspace_invitation_attempt ON portal_workspace_invitation_notices;
+ DROP FUNCTION portal_guard_workspace_invitation_attempt();
+ ALTER TABLE portal_workspace_invitation_notices DROP COLUMN attempt_count, DROP COLUMN submission_unconfirmed;
+ DELETE FROM portal_schema_version WHERE version=89;`)
+}
+
+func TestMigrationHoldsEarlierUnconfirmedWorkspaceInvitationMail(t *testing.T) {
+	pool := fixtureDB(t)
+	owner := migrationDB(t)
+	rewindWorkspaceInvitationDeliveryFixture(t, owner)
+	fixtureExec(t, owner, `
+ INSERT INTO portal_workspaces(id) VALUES ('mail-fixture-workspace') ON CONFLICT DO NOTHING;
+ INSERT INTO portal_invitations(token_digest,issuer,subject,client_id,role,expires_at)
+ SELECT decode(repeat(testid,32),'hex'),'https://identity.example.test',testid,'mail-fixture-workspace','client',now()+interval '1 day'
+ FROM (VALUES ('01'),('02'),('03'),('04'),('05')) cases(testid);
+ INSERT INTO portal_workspace_invitation_notices(invitation_digest,native_setup,recipient,language,sign_in_url,last_attempt_at)
+ SELECT token_digest,subject='04',CASE WHEN subject<>'04' THEN 'recipient@example.test' END,'en',
+        CASE WHEN subject<>'04' THEN 'https://portal.example.test/portal/sign-in' END,
+        CASE WHEN subject IN ('01','02') THEN now() END FROM portal_invitations WHERE subject<>'05';
+ INSERT INTO portal_workspace_invitation_deliveries(invitation_digest) VALUES (decode(repeat('02',32),'hex'));`)
+	// An older worker could submit the message before its attempt rolled back.
+	interrupted, err := owner.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = interrupted.Rollback(t.Context()) }()
+	fixtureExec(t, interrupted, `UPDATE portal_workspace_invitation_notices SET last_attempt_at=clock_timestamp()
+ WHERE invitation_digest=decode(repeat('03',32),'hex')`)
+	if err := interrupted.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(t.Context(), owner); err != nil {
+		t.Fatal(err)
+	}
+	fixtureExec(t, owner, `INSERT INTO portal_workspace_invitation_notices(invitation_digest,native_setup,recipient,language,sign_in_url)
+ VALUES (decode(repeat('05',32),'hex'),false,'recipient@example.test','en','https://portal.example.test/portal/sign-in')`)
+	var recorded, sent, interruptedHeld, native, fresh bool
+	if err := pool.QueryRow(t.Context(), `SELECT
+    (SELECT n.submission_unconfirmed AND n.attempt_count=1 FROM portal_workspace_invitation_notices n
+      WHERE n.invitation_digest=decode(repeat('01',32),'hex')),
+    (SELECT NOT n.submission_unconfirmed AND n.attempt_count=0 FROM portal_workspace_invitation_notices n
+      JOIN portal_workspace_invitation_deliveries d USING (invitation_digest)
+      WHERE n.invitation_digest=decode(repeat('02',32),'hex')),
+    (SELECT n.submission_unconfirmed AND n.attempt_count=0 AND n.last_attempt_at IS NULL
+      FROM portal_workspace_invitation_notices n WHERE n.invitation_digest=decode(repeat('03',32),'hex')),
+    (SELECT NOT n.submission_unconfirmed AND n.attempt_count=0 FROM portal_workspace_invitation_notices n
+      WHERE n.invitation_digest=decode(repeat('04',32),'hex')),
+    (SELECT NOT n.submission_unconfirmed AND n.attempt_count=0 AND n.last_attempt_at IS NULL
+      FROM portal_workspace_invitation_notices n WHERE n.invitation_digest=decode(repeat('05',32),'hex'))`).Scan(&recorded, &sent, &interruptedHeld, &native, &fresh); err != nil {
+		t.Fatal(err)
+	}
+	if !recorded || !sent || !interruptedHeld || !native || !fresh {
+		t.Fatalf("migration lost invitation state: recorded=%v sent=%v interruptedHeld=%v native=%v fresh=%v", recorded, sent, interruptedHeld, native, fresh)
+	}
+	_, err = pool.Exec(t.Context(), `UPDATE portal_workspace_invitation_notices SET last_attempt_at=clock_timestamp()
+ WHERE invitation_digest=decode(repeat('05',32),'hex')`)
+	var outdatedWorker *pgconn.PgError
+	if !errors.As(err, &outdatedWorker) || outdatedWorker.Code != "23514" {
+		t.Fatalf("outdated worker could send an invitation created during rollout: %v", err)
 	}
 }
 

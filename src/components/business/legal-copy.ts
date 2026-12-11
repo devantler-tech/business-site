@@ -12,7 +12,7 @@ export type LegalBlock = string | { list: readonly string[] } | { links: readonl
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
 export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
 
-const updated = { en: 'Last updated 24 November 2026.', da: 'Senest opdateret 24. november 2026.' } as const;
+const updated = { en: 'Last updated 5 December 2026.', da: 'Senest opdateret 5. december 2026.' } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
@@ -45,6 +45,10 @@ const privacy = (portal: boolean) => ({
       { title: 'Visiting the website', blocks: [
         'Like every website, the server that delivers a page receives your IP address, browser details and the address of the page you ask for. This is used only to deliver the website and keep it secure, not to track you. The legal basis is my legitimate interest in running a secure website (GDPR Article 6(1)(f)).',
         'The website runs on my own platform on Hetzner servers in the EU and reaches you through Cloudflare’s network. These technical logs are kept only as long as they are needed for operation and security.',
+      ] },
+      { title: 'When you report a problem', blocks: [
+        'I use the category, description and any page address you submit to investigate problems with the website or portal. Your email address is optional and lets me reply about your report. My legal basis is my legitimate interest in keeping the service working and resolving reported problems (GDPR Article 6(1)(f)).',
+        'Reports are deleted from the portal database after 90 days. Backups have a separate retention period of 30 days.',
       ] },
       { title: 'When you email me', blocks: [
         'I receive your name, email address, what you write and anything you attach. I use it to answer you and, if you wish, to prepare a proposal.',
@@ -113,6 +117,10 @@ const privacy = (portal: boolean) => ({
       { title: 'Når du besøger hjemmesiden', blocks: [
         'Som ved alle hjemmesider modtager den server, der leverer siden, din IP-adresse, oplysninger om din browser og adressen på den side, du beder om. Det bruges kun til at levere hjemmesiden og holde den sikker, ikke til at spore dig. Behandlingsgrundlaget er min legitime interesse i at drive en sikker hjemmeside (databeskyttelsesforordningens artikel 6, stk. 1, litra f).',
         'Hjemmesiden kører på min egen platform på Hetzner-servere i EU og når frem til dig gennem Cloudflares netværk. Disse tekniske logs gemmes kun, så længe de er nødvendige for drift og sikkerhed.',
+      ] },
+      { title: 'Når du melder et problem', blocks: [
+        'Jeg bruger den kategori, beskrivelse og eventuelle sideadresse, du sender, til at undersøge problemer med hjemmesiden eller portalen. Din e-mailadresse er frivillig og giver mig mulighed for at svare på din henvendelse. Behandlingsgrundlaget er min legitime interesse i at holde tjenesten i drift og løse de problemer, der bliver meldt (artikel 6, stk. 1, litra f).',
+        'Henvendelser slettes fra portalens database efter 90 dage. Sikkerhedskopier har en særskilt opbevaringsperiode på 30 dage.',
       ] },
       { title: 'Når du skriver til mig', blocks: [
         'Jeg modtager dit navn, din e-mailadresse, det, du skriver, og eventuelle vedhæftede filer. Jeg bruger oplysningerne til at svare dig og, hvis du ønsker det, til at lave et tilbud.',
@@ -215,16 +223,19 @@ const terms = (revisedOffer: boolean) => ({
         ] },
         '(*) Delete as appropriate.',
       ] },
-      { title: 'Hosting and ending it', blocks: [
+      { title: revisedOffer ? 'Hosting, Pace and cancellation' : 'Hosting and ending it', blocks: [
         ...(revisedOffer ? [
-          paceHostingCopy.en,
-          `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your tier helps determine priority. Delivery timing depends on the work and available capacity.`,
-          'If a request raises the hosting price, I show you the new total monthly price. I start work on the change and charge the higher price only after you accept it.',
+          paceHostingCopy.en.hosting,
+          paceHostingCopy.en.pace,
+          `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your order confirmation shows the prices and when monthly billing starts.`,
+          paceHostingCopy.en.priceApproval,
+          'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts.',
+          'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.',
         ] : [
           'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
+          'Hosting is paid monthly and continues until it is ended. You can end it by email with one month’s notice to the end of a month, unless your proposal states a minimum period. Your proposal also states the notice I give if I end hosting.',
+          'As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately.',
         ]),
-        'Hosting is paid monthly and continues until it is ended. You can end it by email with one month’s notice to the end of a month, unless your proposal states a minimum period. Your proposal also states the notice I give if I end hosting.',
-        'As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately.',
         'When hosting ends, I hand over your content and code as described in your proposal.',
       ] },
       { title: 'Faults and complaints', blocks: [
@@ -239,7 +250,7 @@ const terms = (revisedOffer: boolean) => ({
     ],
   },
   da: {
-    title: 'Handelsbetingelser for projekter og hosting',
+    title: 'Vilkår for projekter og hosting',
     description: 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
     intro: 'Disse betingelser gælder, når du aftaler et projekt eller hosting med Devantler Tech. Dit skriftlige tilbud beskriver detaljerne i dit projekt. Er der uoverensstemmelse mellem tilbuddet og betingelserne, gælder tilbuddet, men intet tilbud forringer dine rettigheder som privatkunde.',
     updated: 'Senest opdateret 22. november 2026.',
@@ -289,16 +300,19 @@ const terms = (revisedOffer: boolean) => ({
         ] },
         '(*) Det ikke relevante udstreges.',
       ] },
-      { title: 'Hosting og opsigelse', blocks: [
+      { title: revisedOffer ? 'Hosting, Pace og opsigelse' : 'Hosting og opsigelse', blocks: [
         ...(revisedOffer ? [
-          paceHostingCopy.da,
-          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Dit tempo har betydning for prioriteringen. Leveringstiden afhænger af arbejdet og den kapacitet, der er til rådighed.`,
-          'Hvis et ønske øger hostingprisen, får du oplyst den nye samlede månedspris. Jeg går først i gang med ændringen og opkræver den nye pris, når du har accepteret den.',
+          paceHostingCopy.da.hosting,
+          paceHostingCopy.da.pace,
+          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.`,
+          paceHostingCopy.da.priceApproval,
+          'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder.',
+          'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         ] : [
           'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
+          'Hosting betales månedligt og fortsætter, indtil den opsiges. Du kan opsige den på e-mail med en måneds varsel til udgangen af en måned, medmindre dit tilbud angiver en bindingsperiode. Dit tilbud oplyser også, med hvilket varsel jeg kan opsige hostingen.',
+          'Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         ]),
-        'Hosting betales månedligt og fortsætter, indtil den opsiges. Du kan opsige den på e-mail med en måneds varsel til udgangen af en måned, medmindre dit tilbud angiver en bindingsperiode. Dit tilbud oplyser også, med hvilket varsel jeg kan opsige hostingen.',
-        'Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         'Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud.',
       ] },
       { title: 'Fejl og klager', blocks: [

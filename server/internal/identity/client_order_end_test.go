@@ -12,6 +12,109 @@ import (
 
 const clientEndPath = "/portal/requests/" + proposalRequestID + "/order-end"
 
+func billingFixtureWithStatistics(t *testing.T) *browserFixture {
+	t.Helper()
+	b := billingFixture(t)
+	order := orderForm(t, b, "en")
+	order["addon"] = []string{"statistics:1:75"}
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", order, b.site.URL); status != 303 {
+		t.Fatalf("order = %d", status)
+	}
+	return b
+}
+
+func TestClientOrderCancellationRequiresConfirmation(t *testing.T) {
+	b := billingFixtureWithStatistics(t)
+	addonForm, _ := addonEndForm(t, b, "statistics")
+	orderForm := clientEndForm(t, b, "en", currentMonth(time.Now()).Format("2006-01"))
+	for _, action := range []struct {
+		path string
+		form url.Values
+	}{
+		{path: clientEndPath, form: orderForm},
+		{path: "/portal/requests/" + proposalRequestID + "/addon-end", form: addonForm},
+	} {
+		if !billingEndFingerprint.MatchString(action.form.Get("billing_review")) || action.form.Get("confirmation") != "yes" {
+			t.Fatalf("the receipt has no complete confirmation for %s", action.path)
+		}
+		action.form.Del("confirmation")
+		if status, _, _ := b.request("POST", action.path, action.form, b.site.URL); status != 400 {
+			t.Fatalf("end without acknowledgment returned %d for %s", status, action.path)
+		}
+	}
+	var ends int
+	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_order_ends) + (SELECT count(*) FROM portal_addon_ends)`).Scan(&ends); err != nil || ends != 0 {
+		t.Fatalf("unconfirmed cancellations recorded: %d (%v)", ends, err)
+	}
+}
+
+func TestClientOrderCancellationRechecksBothTabs(t *testing.T) {
+	b := billingFixtureWithStatistics(t)
+	month := currentMonth(time.Now()).Format("2006-01")
+	stale := clientEndForm(t, b, "da", month)
+	_, english := addonEndForm(t, b, "statistics")
+	withdrawal := strings.Index(english, "Withdraw from contract</summary>")
+	review := strings.Index(english, "Review ending hosting</summary>")
+	if withdrawal < 0 || review <= withdrawal ||
+		!strings.Contains(english, "75 DKK per month stops") || !strings.Contains(english, "remaining monthly amount is 99 DKK") ||
+		!strings.Contains(english, `type="checkbox" name="confirmation" value="yes" required>`) {
+		t.Fatal("the receipt does not offer withdrawal first and an unchecked cancellation review")
+	}
+	danish, _ := receiptOrderForm(t, b, "da")
+	if !strings.Contains(danish, "Det resterende månedsbeløb er 99 DKK.") || strings.Contains(danish, "The remaining monthly amount") {
+		t.Fatal("the Danish add-on review does not use a Danish remaining amount")
+	}
+	addon := workNativeForm(t, danish, "requests/"+proposalRequestID+"/addon-end")
+	if status, _, h := b.request("POST", "/portal/requests/"+proposalRequestID+"/addon-end", addon, b.site.URL); status != 303 || strings.Contains(h.Get("Location"), "changed") {
+		t.Fatalf("add-on end = %d, %s", status, h.Get("Location"))
+	}
+	if status, _, h := b.request("POST", clientEndPath, stale, b.site.URL); status != 303 || !strings.HasSuffix(h.Get("Location"), "?lang=da&billing-end=changed#billing-end") {
+		t.Fatalf("stale hosting review = %d, %s", status, h.Get("Location"))
+	}
+	var ends int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_order_ends`).Scan(&ends); err != nil || ends != 0 {
+		t.Fatalf("stale hosting review recorded %d endings (%v)", ends, err)
+	}
+	updated := clientEndForm(t, b, "da", month)
+	if updated.Get("billing_review") == stale.Get("billing_review") {
+		t.Fatal("the changed monthly amount has the old review fingerprint")
+	}
+	for range 2 {
+		if status, _, h := b.request("POST", clientEndPath, updated, b.site.URL); status != 303 || strings.Contains(h.Get("Location"), "changed") {
+			t.Fatalf("reconfirmed hosting end = %d, %s", status, h.Get("Location"))
+		}
+	}
+	var hostingText, addonText string
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT client_confirmation FROM portal_order_ends),
+ (SELECT client_confirmation FROM portal_addon_ends WHERE addon_id='statistics')`).Scan(&hostingText, &addonText); err != nil ||
+		!strings.Contains(hostingText, "99 DKK om måneden") || strings.Contains(hostingText, "174 DKK") ||
+		!strings.Contains(hostingText, "Ved bekræftelse") || strings.Contains(hostingText, "Confirming ends billing") ||
+		!strings.Contains(addonText, "75 DKK om måneden bortfalder") || !strings.Contains(addonText, "Det resterende månedsbeløb er 99 DKK.") ||
+		strings.Contains(addonText, "The remaining monthly amount") {
+		t.Fatalf("the stored confirmations differ from their reviewed amounts (%v)", err)
+	}
+}
+
+func TestClientOrderCancellationKeepsAnOperatorEnd(t *testing.T) {
+	b, _, _ := bookedDanishOrder(t)
+	now := currentMonth(time.Now())
+	pending := clientEndForm(t, b, "en", now.Format("2006-01"))
+	client := b.client
+	operator, _ := operatorEndForm(t, b, "end-before-client-confirmation")
+	if status, _, _ := b.request("POST", orderEndPath, endForm(operator, now.AddDate(0, 1, 0)), b.site.URL); status != 303 {
+		t.Fatalf("operator end = %d", status)
+	}
+	b.client = client
+	if status, _, _ := b.request("POST", clientEndPath, pending, b.site.URL); status != 303 {
+		t.Fatalf("client's old confirmation = %d", status)
+	}
+	var intact bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT source='operator' AND last_month=$1 AND client_confirmation IS NULL FROM portal_order_ends`, now.AddDate(0, 1, 0)).Scan(&intact); err != nil || !intact {
+		t.Fatalf("the old confirmation changed the operator end (%v)", err)
+	}
+}
+
 // receiptOrderForm reads the receipt in lang with the CSRF token and order
 // that the client's own order forms post.
 func receiptOrderForm(t *testing.T, b *browserFixture, lang string) (string, url.Values) {
@@ -29,12 +132,12 @@ func receiptOrderForm(t *testing.T, b *browserFixture, lang string) (string, url
 // button that names the action and the last month.
 func clientEndForm(t *testing.T, b *browserFixture, lang, lastMonth string) url.Values {
 	t.Helper()
-	body, f := receiptOrderForm(t, b, lang)
+	body, _ := receiptOrderForm(t, b, lang)
 	label := map[string]string{"da": "Opsig månedlig betaling", "en": "End monthly billing"}[lang]
-	if !strings.Contains(body, ">"+label+"</button>") || !strings.Contains(body, " "+lastMonth+",") {
+	if !strings.Contains(body, ">"+label+"</button>") || !strings.Contains(body, " "+lastMonth+".") {
 		t.Fatal("receipt offers the client no end form")
 	}
-	return f
+	return workNativeForm(t, body, "requests/"+proposalRequestID+"/order-end")
 }
 
 func clientEnd(t *testing.T, b *browserFixture) (source string, last time.Time, operator bool) {
@@ -181,9 +284,9 @@ func TestCardCancellationUsesTheSameCutoffForHostingAndAddOns(t *testing.T) {
 			month := tc.lastMonth.Format("2006-01")
 			for _, lang := range []string{"en", "da"} {
 				body, _ := receiptOrderForm(t, b, lang)
-				hosting, addon := "It ends after "+month+",", ">End this add-on after "+month+"</button>"
+				hosting, addon := "Hosting and monthly add-ons run through "+month+".", ">End this add-on after "+month+"</button>"
 				if lang == "da" {
-					hosting, addon = "Den slutter efter "+month+",", ">Opsig tilvalget efter "+month+"</button>"
+					hosting, addon = "Hosting og månedlige tilvalg fortsætter til og med "+month+".", ">Opsig tilvalget efter "+month+"</button>"
 				}
 				if !strings.Contains(body, hosting) || !strings.Contains(body, addon) {
 					t.Errorf("%s receipt does not give hosting and its add-on the same last month %s", lang, month)
@@ -194,7 +297,7 @@ func TestCardCancellationUsesTheSameCutoffForHostingAndAddOns(t *testing.T) {
 			if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/addon-end", addon, b.site.URL); status != 303 {
 				t.Fatalf("add-on end refused: %d", status)
 			}
-			_, hosting := receiptOrderForm(t, b, "en")
+			hosting := clientEndForm(t, b, "en", month)
 			if status, _, _ := b.request("POST", clientEndPath, hosting, b.site.URL); status != 303 {
 				t.Fatalf("hosting end refused: %d", status)
 			}

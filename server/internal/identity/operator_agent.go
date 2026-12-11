@@ -45,14 +45,16 @@ var agentActions = map[string]bool{
 	"invitations.create": true, "invitations.revoke": true, "workspaces.create": true,
 	"members.deactivate": true, "members.reactivate": true,
 	agentOfferDraftRead: true, agentOfferDraftSave: true,
-	agentOfferFeedback: true,
+	agentOfferFeedback:       true,
+	agentProjectFeedbackRead: true,
 }
 
 type agentSubject struct {
-	Issuer        string   `json:"issuer"`
-	Subject       string   `json:"subject"`
-	Grants        []string `json:"grants"`
-	OfferRequests []string `json:"offer_requests,omitempty"`
+	Issuer           string   `json:"issuer"`
+	Subject          string   `json:"subject"`
+	Grants           []string `json:"grants"`
+	OfferRequests    []string `json:"offer_requests,omitempty"`
+	FeedbackRequests []string `json:"feedback_requests,omitempty"`
 }
 
 // UnmarshalJSON refuses duplicate properties as well as unknown ones: a policy
@@ -80,6 +82,11 @@ func (a *agentSubject) UnmarshalJSON(raw []byte) error {
 			err = decoder.Decode(&a.Grants)
 		case "offer_requests":
 			err = decoder.Decode(&a.OfferRequests)
+		case "feedback_requests":
+			err = decoder.Decode(&a.FeedbackRequests)
+			if a.FeedbackRequests == nil {
+				return ErrDenied
+			}
 		default:
 			return ErrDenied
 		}
@@ -100,8 +107,9 @@ type agentAccess struct {
 }
 
 type agentPolicy struct {
-	subjects      map[string]map[string]bool
-	offerRequests map[string]map[string]bool
+	subjects         map[string]map[string]bool
+	offerRequests    map[string]map[string]bool
+	feedbackRequests map[string]map[string]bool
 }
 
 // LinkAgents installs only public policy and a verifier. Platform administration
@@ -128,14 +136,17 @@ func (s *Foundation) agentAllowed(ctx context.Context, p Principal, action, requ
 		return false
 	}
 	grants, listed := s.agents.subjects[p.subject]
-	if action == agentOfferDraftRead || action == agentOfferDraftSave || action == agentOfferFeedback {
+	switch action {
+	case agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback:
 		return listed && grants[action] && s.agents.offerRequests[p.subject][request]
+	case agentProjectFeedbackRead:
+		return listed && grants[action] && s.agents.feedbackRequests[p.subject][request]
 	}
-	if scoped := s.agents.offerRequests[p.subject]; scoped != nil {
+	if s.agents.offerRequests[p.subject] != nil || s.agents.feedbackRequests[p.subject] != nil {
 		return listed && action == "openapi.read"
 	}
-	write, known := agentActions[action]
-	return listed && known && (!write || grants[action])
+	explicit, known := agentActions[action]
+	return listed && known && (!explicit || grants[action])
 }
 
 type operatorAuthorityKey struct{}
@@ -233,7 +244,10 @@ func parseAgents(issuer, browserAudience, audience, raw string) (*agentPolicy, e
 	if decoder.Decode(&entries) != nil || decoder.Decode(new(any)) != io.EOF || len(entries) == 0 || len(entries) > 10 {
 		return nil, ErrDenied
 	}
-	policy := &agentPolicy{subjects: make(map[string]map[string]bool, len(entries)), offerRequests: map[string]map[string]bool{}}
+	policy := &agentPolicy{
+		subjects:      make(map[string]map[string]bool, len(entries)),
+		offerRequests: map[string]map[string]bool{}, feedbackRequests: map[string]map[string]bool{},
+	}
 	for _, entry := range entries {
 		if entry.Issuer != issuer || !machineSubject(entry.Subject) || policy.subjects[entry.Subject] != nil || len(entry.Grants) > len(agentActions) {
 			return nil, ErrDenied
@@ -246,7 +260,7 @@ func parseAgents(issuer, browserAudience, audience, raw string) (*agentPolicy, e
 			grants[action] = true
 		}
 		if grants[agentOfferDraftRead] || grants[agentOfferDraftSave] || grants[agentOfferFeedback] || entry.OfferRequests != nil {
-			requests := scopedOfferRequests(entry.OfferRequests)
+			requests := scopedRequestIDs(entry.OfferRequests)
 			grantCount := 1
 			if grants[agentOfferDraftSave] {
 				grantCount++
@@ -259,12 +273,19 @@ func parseAgents(issuer, browserAudience, audience, raw string) (*agentPolicy, e
 			}
 			policy.offerRequests[entry.Subject] = requests
 		}
+		if grants[agentProjectFeedbackRead] || entry.FeedbackRequests != nil {
+			requests := scopedRequestIDs(entry.FeedbackRequests)
+			if requests == nil || !grants[agentProjectFeedbackRead] || len(grants) != 1 || entry.OfferRequests != nil {
+				return nil, ErrDenied
+			}
+			policy.feedbackRequests[entry.Subject] = requests
+		}
 		policy.subjects[entry.Subject] = grants
 	}
 	return policy, nil
 }
 
-func scopedOfferRequests(ids []string) map[string]bool {
+func scopedRequestIDs(ids []string) map[string]bool {
 	if len(ids) == 0 || len(ids) > 20 {
 		return nil
 	}

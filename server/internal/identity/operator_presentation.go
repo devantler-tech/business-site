@@ -16,7 +16,7 @@ func (b *browser) renderOperator(w http.ResponseWriter, r *http.Request, client 
 // writeOperatorActionPage releases the complete response of an audited action.
 // Callers select the statuses their native routes expose.
 func (b *browser) writeOperatorActionPage(w http.ResponseWriter, r *http.Request, status int, result []byte) {
-	if status != http.StatusOK {
+	if status != http.StatusOK && (status != http.StatusServiceUnavailable || len(result) == 0) {
 		b.render(w, r, status, "operator-action-error", "", "")
 		return
 	}
@@ -29,7 +29,9 @@ func (b *browser) writeOperatorActionPage(w http.ResponseWriter, r *http.Request
 // authority. Existing operator handlers keep their final authorization checks.
 func (b *browser) operatorData(r *http.Request, kind, client string) pageData {
 	d := b.data(r, kind, client, nosurf.Token(r))
-	d.PreviewAvailable = kind == "operator" && b.foundation.previewAvailable()
+	if kind == "operator" && b.foundation.companyWorkspaceReady(r.Context()) && b.foundation.companyOperatorAllowed(b.principal(r.Context())) {
+		_ = b.foundation.pool.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM portal_workspaces WHERE id=$1)", operatorWorkspace).Scan(&d.CompanyAvailable)
+	}
 	d.CalendarConflictsEnabled = b.foundation.calendarConflictReviewReady(r.Context())
 	d.Intro = ""
 	if kind != "operator" {
@@ -61,10 +63,10 @@ func (b *browser) operatorData(r *http.Request, kind, client string) pageData {
 		if d.Lang == "da" {
 			d.Title = "Kalenderstatus"
 		}
-	case "operator-support":
-		d.Title = "Read-only support view"
+	case "operator-issue-reports":
+		d.Title = "Issue reports"
 		if d.Lang == "da" {
-			d.Title = "Supportvisning"
+			d.Title = "Indberetninger"
 		}
 	default:
 		d.Title = "Operator workspace"

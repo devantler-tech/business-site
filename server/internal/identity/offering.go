@@ -153,6 +153,33 @@ func catalogueProposal(request projectRequest, lang string, paceOffer bool) (pro
 	return draft, true
 }
 
+type catalogueOptionPrice struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Kind      string `json:"kind"`
+	UnitMinor int64  `json:"unitMinor"`
+}
+
+func (p catalogueOptionPrice) PriceDKK() int64 { return p.UnitMinor / 100 }
+
+// requestedCatalogueOptions returns catalogue reference prices for checkout options.
+func requestedCatalogueOptions(request projectRequest, lang string) []catalogueOptionPrice {
+	preferences := request.Preferences
+	var prices []catalogueOptionPrice
+	for _, offer := range availableAddons(request.Product, preferences.Hosting == "include") {
+		requested := slices.Contains(preferences.Addons, offer.ID)
+		if offer.Kind == "monthly" {
+			requested = offer.Tier != "" && offer.ID == preferences.Pace
+		}
+		if requested {
+			prices = append(prices, catalogueOptionPrice{
+				ID: offer.ID, Title: offer.text(lang).Title, Kind: offer.Kind, UnitMinor: offer.Price * 100,
+			})
+		}
+	}
+	return prices
+}
+
 // validAddons admits only add-ons the portal can sell: unique lowercase ids,
 // a known kind, a positive whole-krone price, existing offerings, a unit limit
 // of at most 10, a tier only on monthly add-ons, and both languages.

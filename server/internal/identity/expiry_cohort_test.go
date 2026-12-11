@@ -173,7 +173,7 @@ func directExpiryProbe(t *testing.T, base *browserFixture, selector, emptyReques
 		}
 		key, blockAt, query = "portal-identity", 0, "LEFT JOIN portal_contacts"
 		read = func(ctx context.Context, principal Principal) (bool, error) {
-			value, err := b.svc.readContact(ctx, principal)
+			value, _, err := b.svc.readContactScoped(ctx, principal)
 			return value != (contactData{}), err
 		}
 	case "membership":

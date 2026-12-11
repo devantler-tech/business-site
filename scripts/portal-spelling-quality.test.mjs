@@ -57,8 +57,11 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['caldav', 'ical', 'DisableKeepAlives', 'DTEND', 'DTSTAMP', 'DTSTART', 'EXDATE', 'EXRULE',
       'FBTYPE', 'FREEBUSY', 'PRODID', 'RDATE', 'RRULE', 'VCALENDAR', 'VFREEBUSY'],
   }, {
-    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar.go}',
+    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go,runtimeapp/stalwart_calendar_check{,_test}.go}',
     words: ['caldav'],
+  }, {
+    filename: 'server/internal/booking/combined_busy.go',
+    words: ['errgroup'],
   }, {
     filename: 'server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}',
     words: ['JMAP'],
@@ -69,11 +72,17 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}',
     words: ['forbrug'],
   }, {
+    filename: 'server/internal/identity/{operator_pace_usage_test.go,web/operator-workspaces.html}',
+    words: ['månedens', 'udgang'],
+  }, {
     filename: 'server/internal/identity/web/operator-workspaces.html',
-    words: ['Agenttid'],
+    words: ['Agenttid', 'arbejdstime'],
+  }, {
+    filename: 'server/internal/identity/web/portal.css',
+    words: ['tabular-nums'],
   }, {
     filename: 'server/internal/identity/offerings.json',
-    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'databehandling', 'fejlrettelser', 'hostet', 'omfanget', 'oplyser', 'større', 'størrelser', 'udgifter', 'udvikling'],
+    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'betydning', 'databehandling', 'enkelte', 'fejlrettelser', 'hostet', 'hostingpris', 'højere', 'leveringsdato', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'større', 'størrelser', 'udgifter', 'udvikling'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],
@@ -84,7 +93,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{portal_mail.go,proposal_delivery_test.go,web/portal.html,web/triage.html}',
     words: ['leveringsfrist'],
   }, {
-    filename: 'server/internal/identity/{proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/portal.html,web/triage.html}',
+    filename: 'server/internal/identity/{operator_offer_agent_test.go,proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/portal.html,web/triage.html}',
     words: ['kalenderdag', 'kalenderdage'],
   }, {
     filename: 'server/internal/runtimeapp/customer_restore_hold{,_test}.go',
@@ -97,10 +106,34 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Projekter', 'tilbyder', 'vurdering'],
   }, {
     filename: 'server/internal/identity/web/portal.html',
-    words: ['hvilke', 'omfatter', 'opdateringer', 'yderligere'],
+    words: ['hvilke', 'Indstillingen', 'omfatter', 'opdateringer', 'yderligere'],
+  }, {
+    filename: 'server/internal/identity/{review_invitation_preferences.go,web/portal.html}',
+    words: ['mailindstillinger'],
+  }, {
+    filename: 'server/internal/identity/{review_invitation_preferences_test.go,web/portal.html}',
+    words: ['fravalgt', 'fravælg'],
+  }, {
+    filename: 'server/internal/identity/{operator_audit_labels.go,web/operator-customers.html}',
+    words: ['fravalg'],
+  }, {
+    filename: 'server/internal/identity/web/operator-customers.html',
+    words: ['bedt', 'fravalgt', 'fravælge'],
+  }, {
+    filename: 'server/internal/identity/{operator_customer_accounts_test.go,web/operator-customers.html}',
+    words: ['Kundelisten', 'midlertidigt', 'utilgængelig'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
-    words: ['afklare', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'rettigheder'],
+    words: ['afklare', 'engangsydelsen', 'fortsætter', 'listepris', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'opsigelsen', 'opsiger', 'rettigheder', 'ydelserne'],
+  }, {
+    filename: 'server/internal/identity/web/work-review.html',
+    words: ['finansieret'],
+  }, {
+    filename: 'server/internal/identity/review-invitation-dispatch.sql',
+    words: ['hashtextextended'],
+  }, {
+    filename: 'server/internal/identity/review-invitation-queue.sql',
+    words: ['hashtextextended'],
   }, {
     filename: 'server/internal/identity/web/triage.html',
     words: ['dækning', 'engangsydelsen', 'forslag', 'hvilke', 'katalogets', 'konsultation', 'Konsultationsvilkår', 'lovpligtige', 'løses', 'omfatter', 'opdateringer', 'Rediger', 'softwareopdateringer', 'tager', 'Tilpas', 'udfyldt', 'udgangspunkt', 'yderligere'],
@@ -108,14 +141,20 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{checkout_guidance_test.go,order_end.go}',
     words: ['enkelt', 'fortsætter', 'hvor', 'midnat', 'opsiger'],
   }, {
+    filename: 'server/internal/identity/{billing_end_confirmation.go,client_order_end_test.go}',
+    words: ['fortsætter', 'Hjemmesidens', 'listepris', 'opkrævning', 'opsigelse', 'resterende'],
+  }, {
     filename: 'server/internal/identity/proposal_update_terms.go',
     words: ['dækket', 'kalenderdag', 'kalenderdage', 'lovpligtige', 'omfatter', 'opdateringer', 'yderligere'],
   }, {
     filename: 'server/internal/identity/proposal_update_terms_test.go',
     words: ['lovpligtige', 'opdateringer'],
   }, {
-    filename: 'server/internal/identity/{appointment_booking_page.go,appointment_history.go,web/portal.html}',
-    words: ['kalenderen', 'kontrollerer', 'ledige', 'reservér', 'reserveres', 'tiden', 'tider', 'tiderne'],
+    filename: 'server/internal/identity/{appointment_booking_page.go,appointment_booking_test.go,appointment_history.go,web/portal.html}',
+    words: ['kalenderen', 'kontrollerer', 'ledige', 'reservér', 'reserveres', 'tiden', 'tider', 'tiderne', 'Ugens'],
+  }, {
+    filename: 'server/internal/identity/{appointment_booking_recovery_test.go,web/portal.html}',
+    words: ['ledige', 'tider', 'tjekke'],
   }, {
     filename: 'server/internal/identity/{other_requests_reference_test.go,request_preferences.go,web/requests.html}',
     words: ['administreret', 'engangspriser', 'kapacitet', 'tager', 'vælge'],
@@ -123,14 +162,29 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/{identity/portal_mail_test.go,webapp/order_terms.go,webapp/order_terms_test.go}',
     words: ['Telefon'],
   }, {
+    filename: 'server/internal/identity/{order_terms.go,processing_agreement_test.go,web/requests.html}',
+    words: ['Databehandleraftale', 'databehandleraftalen'],
+  }, {
     filename: 'server/internal/identity/{operator_audit_labels.go,operator_api_test.go}',
     words: ['aktivitet', 'beskrivelse', 'Gendan', 'invitationsformular', 'kundekonti', 'kundekonto', 'Omdøb', 'revisionshændelser', 'supportanmodning', 'tilgængeligt'],
   }, {
     filename: 'server/internal/identity/operator_audit_search_test.go',
     words: ['Omdøb'],
   }, {
+    filename: 'server/internal/identity/{operator_audit_labels.go,operator_audit_search_test.go}',
+    words: ['grundlag'],
+  }, {
     filename: 'server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}',
     words: ['ændringerne', 'Rediger'],
+  }, {
+    filename: 'server/internal/identity/{operator_audit_labels.go,web/operator.html,web/portal.html}',
+    words: ['virksomhedens'],
+  }, {
+    filename: 'server/internal/identity/operator_audit_labels.go',
+    words: ['Forlad'],
+  }, {
+    filename: 'server/internal/identity/web/portal.html',
+    words: ['almindelige', 'ordrer', 'projektkø', 'tilgængeligt'],
   }]);
 });
 
@@ -138,7 +192,12 @@ test('Danish monthly cancellation wording is scoped and spelling errors still fa
   const notice = join(root, 'server/internal/identity/order_end.go');
   const valid = check('opsiger ved midnat', notice);
   assert.equal(valid.status, 0, valid.output);
-  for (const [word, file] of [['midnat', scopedFile], ['opsigerr', notice]]) {
+  const review = join(root, 'server/internal/identity/billing_end_confirmation.go');
+  const reviewCopy = check('opsigelse ved næste opkrævning', review);
+  assert.equal(reviewCopy.status, 0, reviewCopy.output);
+  for (const [word, file] of [
+    ['midnat', scopedFile], ['opsigerr', notice], ['opkrævning', scopedFile], ['opsigelsee', review],
+  ]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);
@@ -169,9 +228,23 @@ test('standalone software update wording is scoped and spelling errors still fai
 
 test('Danish Pace usage labels are scoped and still spellchecked', () => {
   const usage = join(root, 'server/internal/identity/web/operator-workspaces.html');
-  const valid = check('Agenttid og forbrug', usage);
+  const usageTest = join(root, 'server/internal/identity/operator_pace_usage_test.go');
+  const valid = check('Agenttid og forbrug ved månedens udgang', usage);
   assert.equal(valid.status, 0, valid.output);
-  for (const [word, file] of [['Agenttid', scopedFile], ['forbrugg', usage]]) {
+  const testCopy = check('Åbne ved månedens udgang', usageTest);
+  assert.equal(testCopy.status, 0, testCopy.output);
+  for (const [word, file] of [['Agenttid', scopedFile], ['månedens udgang', scopedFile], ['forbrugg', usage], ['udganng', usage]]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
+});
+
+test('the CSS numeric alignment keyword is scoped and still spellchecked', () => {
+  const styles = join(root, 'server/internal/identity/web/portal.css');
+  const valid = check('font-variant-numeric: tabular-nums;', styles);
+  assert.equal(valid.status, 0, valid.output);
+  for (const [word, file] of [['tabular-nums', scopedFile], ['tabular-nusm', styles]]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);
@@ -180,9 +253,9 @@ test('Danish Pace usage labels are scoped and still spellchecked', () => {
 
 test('Danish offer terms stay scoped to the catalogue and its typos remain visible', () => {
   const catalogue = join(root, 'server/internal/identity/offerings.json');
-  const terms = check('fejlrettelser og databehandling', catalogue);
+  const terms = check('fejlrettelser og databehandling. Der er ingen fast leveringsdato.', catalogue);
   assert.equal(terms.status, 0, terms.output);
-  for (const [word, file] of [['databehandling', scopedFile], ['databehandlng', catalogue]]) {
+  for (const [word, file] of [['databehandling', scopedFile], ['leveringsdato', scopedFile], ['databehandlng', catalogue], ['levringsdato', catalogue]]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);
@@ -194,7 +267,14 @@ test('calendar protocol terms are accepted in the adapter and typos remain visib
   assert.equal(protocol.status, 0, protocol.output);
   const removal = check('caldav', join(root, 'server/internal/identity/appointment_calendar_removal.go'));
   assert.equal(removal.status, 0, removal.output);
-  for (const [word, file] of [['caldav', scopedFile], ['VFREEBUSY', scopedFile], ['VFREEBYSU', calendarFile]]) {
+  const runtime = join(root, 'server/internal/runtimeapp/appointment_calendar_test.go');
+  const aggregation = join(root, 'server/internal/booking/combined_busy.go');
+  const selectedHost = check('caldav', runtime);
+  assert.equal(selectedHost.status, 0, selectedHost.output);
+  const dependency = check('errgroup', aggregation);
+  assert.equal(dependency.status, 0, dependency.output);
+  for (const [word, file] of [['caldav', scopedFile], ['VFREEBUSY', scopedFile], ['VFREEBYSU', calendarFile],
+    ['errgroup', scopedFile], ['errgruop', aggregation]]) {
     const result = check(word, file);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Unknown word/);

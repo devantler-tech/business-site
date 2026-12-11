@@ -407,6 +407,7 @@ func TestWorkLeaseCallsAreJudgedAfterTheirWait(t *testing.T) {
 		{"claim", `SELECT public.portal_claim_work($1,$4,NULL,NULL,NULL,NULL,NULL,NULL,$2) WHERE $3::text IS NOT NULL`, "lost", `UPDATE portal_work_leases SET released_at=clock_timestamp() WHERE fence=$1`},
 		{"renewal", `SELECT public.portal_renew_work($1,$2,$3,0,NULL,revision) FROM portal_work_queue_revision WHERE $4::text IS NOT NULL`, "lost", `UPDATE portal_work_leases SET expires_at=clock_timestamp() WHERE fence=$1`},
 		{"release", `SELECT public.portal_release_work($1,$2,$3,0,'paused','n',NULL) WHERE $4::text IS NOT NULL`, "lost", `UPDATE portal_work_leases SET expires_at=clock_timestamp() WHERE fence=$1`},
+		{"ready release", `SELECT public.portal_release_work_checked($1,$2,$3,0,'ready','n',NULL,revision) FROM portal_work_queue_revision WHERE $4::text IS NOT NULL`, "lost", `UPDATE portal_work_leases SET expires_at=clock_timestamp() WHERE fence=$1`},
 	} {
 		key := secret()
 		lease, err := q.svc.claimWork(ctx, q.worker, key, admitted)
@@ -583,15 +584,19 @@ func TestWorkLeaseHoldAndClaimTakeTurns(t *testing.T) {
 	if err := first.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; !errors.Is(err, workChanged) {
-		t.Errorf("a release behind an unseen hold: %v", err)
+	if err := <-done; !errors.Is(err, workStopped) {
+		t.Errorf("a readiness report behind an unseen hold: %v", err)
 	}
-	// Once it has seen the hold, the worker can still say what it has to say.
+	// The worker can relinquish the window after it sees the hold.
 	current, err := q.svc.currentWork(ctx, q.worker, admitted)
 	if err != nil || current.Event == lease.Event {
 		t.Fatalf("the hold is not in the brief: %+v, %v", current, err)
 	}
 	release.Event, release.Key = current.Event, secret()
+	if err := q.svc.releaseWork(ctx, q.worker, release, admitted); !errors.Is(err, workStopped) {
+		t.Fatalf("a readiness report on a held item answered %v", err)
+	}
+	release.Outcome = "paused"
 	held = nil
 	if err := q.svc.releaseWork(ctx, q.worker, release, func(context.Context, pgx.Tx) error {
 		held = later(current.Event)

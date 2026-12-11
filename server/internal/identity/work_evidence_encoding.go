@@ -47,6 +47,11 @@ type workEvidenceV3 struct {
 	ServiceKind proposalServiceKind
 }
 
+type internalWorkFundingEvidence struct {
+	Workspace    string
+	PayableMinor int64
+}
+
 func proposalEvidenceLegacy(d projectProposal) proposalEvidenceV1 {
 	return proposalEvidenceV1{
 		Version: d.Version, Expected: d.Expected, Key: d.Key,
@@ -69,10 +74,27 @@ func (e workEvidence) MarshalJSON() ([]byte, error) {
 	}
 	switch {
 	case e.Format == 2 && e.Proposal.ContentFormat >= 0 && e.Proposal.ContentFormat <= 1 && e.Proposal.Service == (proposalServiceTerms{}):
-		return json.Marshal(wire)
 	case e.Format == 3 && e.Proposal.ContentFormat == 2 && e.Proposal.ContentSHA256 == e.Hash && e.Proposal.Service.Kind == proposalServiceSoftware && e.Proposal.Service.valid():
-		return json.Marshal(workEvidenceV3{workEvidenceV2: wire, ServiceKind: e.Proposal.Service.Kind})
 	default:
 		return nil, errProposalConflict
 	}
+	if e.Order.Collection == "internal" {
+		if e.Funding.InternalWorkspace != e.Client || e.Client == "" {
+			return nil, errProposalConflict
+		}
+		wire.Format = 4
+		return json.Marshal(struct {
+			workEvidenceV2
+			ServiceKind proposalServiceKind `json:",omitempty"`
+			Funding     internalWorkFundingEvidence
+		}{
+			workEvidenceV2: wire,
+			ServiceKind:    e.Proposal.Service.Kind,
+			Funding:        internalWorkFundingEvidence{Workspace: e.Funding.InternalWorkspace},
+		})
+	}
+	if e.Format == 3 {
+		return json.Marshal(workEvidenceV3{workEvidenceV2: wire, ServiceKind: e.Proposal.Service.Kind})
+	}
+	return json.Marshal(wire)
 }

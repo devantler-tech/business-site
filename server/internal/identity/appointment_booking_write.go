@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -42,7 +43,18 @@ func (b *browser) bookIntroduction(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, http.StatusBadRequest, "appointment-booking-error", "", "")
 		return
 	}
-	b.writeAppointmentChangeResult(w, r, "appointment-booking-error", b.recordIntroductoryBooking(ctx, snapshot, reservation, slot))
+	err := b.recordIntroductoryBooking(ctx, snapshot, reservation, slot)
+	if errors.Is(err, errProposalConflict) {
+		page := b.data(r, "appointment-booking-error", "", "")
+		date := slot.Start.In(copenhagen).Format(time.DateOnly)
+		if _, ok := introductionSearchWeek(time.Now(), date, s.introBooking.policy.HorizonDays); ok {
+			page.AppointmentDate = date
+			page.LanguageURL += "&date=" + date
+		}
+		b.renderPortalPage(w, http.StatusConflict, page)
+		return
+	}
+	b.writeAppointmentChangeResult(w, r, "appointment-booking-error", err)
 }
 
 func (b *browser) recordIntroductoryBooking(ctx context.Context, snapshot durableResponseSnapshot, reservation string, slot booking.Interval) error {

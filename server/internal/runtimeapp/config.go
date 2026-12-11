@@ -286,13 +286,16 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
+	if !c.preview {
+		foundation.RetirePracticeEntry()
+	}
 	if err := configureIntroductionCalendar(startup, foundation, c.calendarFile); err != nil {
 		pool.Close()
 		return nil, closed, err
 	}
 	foundation.LinkReleaseVersion(c.releaseVersion)
 	if c.orderTerms != (webapp.TermsSnapshot{}) {
-		if err := foundation.LinkOrderTerms(c.orderTerms.Text[0], c.orderTerms.Text[1], c.orderTerms.PaceOffer); err != nil {
+		if err := foundation.LinkOrderTerms(c.orderTerms); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
 		}

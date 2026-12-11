@@ -52,7 +52,7 @@
   <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Detail.ID}}">{{if eq .Lang "da"}}Tilbage til arbejdsområdet{{else}}Back to workspace{{end}}</a>
 </div>
 <section class="operator-panel" aria-label="{{.Title}}">
-  <form class="operator-form" method="get" action="{{root}}/operator/customers">
+  <form class="operator-form operator-pace-filter" method="get" action="{{root}}/operator/customers">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
     <input type="hidden" name="view" value="pace-usage">
@@ -60,16 +60,38 @@
       <label for="pace-month">{{if eq .Lang "da"}}Måned{{else}}Month{{end}}</label>
       <input id="pace-month" type="month" name="month" value="{{.PaceUsage.Month}}" placeholder="YYYY-MM" pattern="[0-9]{4}-[0-9]{2}" required>
     </div>
-    <div class="operator-actions"><button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Vis forbrug{{else}}Show usage{{end}}</button></div>
+    <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Vis forbrug{{else}}Show usage{{end}}</button>
   </form>
-  {{if .PaceUsage.Worked}}
-  <dl>
-    <dt>{{if eq .Lang "da"}}Agenttid{{else}}Agent time{{end}}</dt>
-    <dd>{{.PaceUsage.Worked}}</dd>
+  <dl class="operator-pace-summary">
+    <div>
+      <dt>{{if eq .Lang "da"}}Agenttid{{else}}Agent time{{end}}</dt>
+      <dd>{{if .PaceUsage.Worked}}{{.PaceUsage.Worked}}{{else}}<span class="operator-pace-empty">{{if eq .Lang "da"}}Der er ikke registreret Pace-arbejde for denne måned.{{else}}No Pace work recorded for this month.{{end}}</span>{{end}}</dd>
+    </div>
+    <div>
+      <dt>{{if eq .Lang "da"}}Betalt Pace uden moms{{else}}Pace paid excluding VAT{{end}}</dt>
+      <dd>{{if .PaceUsage.Paid}}{{.PaceUsage.Paid}}{{else}}<span class="operator-pace-empty">{{if eq .Lang "da"}}Ingen Pace-betalinger for denne måned.{{else}}No settled Pace payments for this month.{{end}}</span>{{end}}</dd>
+    </div>
+    {{if .PaceUsage.PerHour}}
+    <div>
+      <dt>{{if eq .Lang "da"}}Betalt Pace pr. betalt arbejdstime{{else}}Pace paid per funded hour{{end}}</dt>
+      <dd>{{.PaceUsage.PerHour}}</dd>
+    </div>
+    {{end}}
+    {{if .PaceUsage.ShowActivity}}
+    <div>
+      <dt>{{if eq .Lang "da"}}Afsluttede funktioner{{else}}Features finished{{end}}</dt>
+      <dd>{{.PaceUsage.FeaturesFinished}}</dd>
+    </div>
+    <div>
+      {{if .PaceUsage.CurrentMonth}}
+      <dt>{{if eq .Lang "da"}}Åbne nu{{else}}Open now{{end}}</dt>
+      {{else}}
+      <dt>{{if eq .Lang "da"}}Åbne ved månedens udgang{{else}}Open at month end{{end}}</dt>
+      {{end}}
+      <dd>{{.PaceUsage.OpenFeatures}}</dd>
+    </div>
+    {{end}}
   </dl>
-  {{else}}
-  <p>{{if eq .Lang "da"}}Der er ikke registreret Pace-arbejde for denne måned.{{else}}No Pace work recorded for this month.{{end}}</p>
-  {{end}}
 </section>
 {{end}}
 
@@ -139,7 +161,7 @@
 <div class="operator-detail-bar">
   {{template "operator-back-to-workspaces" .}}
   <div class="operator-actions">
-    {{if and .SupportAvailable .SupportMembers}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=support">{{if eq .Lang "da"}}Support{{else}}Support view{{end}}</a>{{end}}
+    {{if and .SupportAvailable .SupportMembers}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=support">{{if eq .Lang "da"}}Se som kunde{{else}}View as customer{{end}}</a>{{end}}
     {{if .Detail.Manageable}}
     <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=pace-usage">{{if eq .Lang "da"}}Pace-forbrug{{else}}Pace usage{{end}}</a>
     <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}&amp;workspace={{$workspace}}">{{if eq .Lang "da"}}Inviter kunde{{else}}Invite customer{{end}}</a>
@@ -179,6 +201,8 @@
         <span>{{if eq $.Lang "da"}}Udløber{{else}}Expires{{end}} <time datetime="{{.Expires.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Expires.UTC.Format "2006-01-02"}}</time></span>
         {{if eq .Notice "queued"}}<div class="operator-help">{{if eq $.Lang "da"}}E-mail afventer{{else}}Email pending{{end}}</div>{{end}}
         {{if eq .Notice "retrying"}}<div class="operator-help">{{if eq $.Lang "da"}}Sender igen{{else}}Retrying email{{end}}</div>{{end}}
+        {{if eq .Notice "unconfirmed"}}<div class="operator-help">{{if eq $.Lang "da"}}Levering af e-mail er ubekræftet{{else}}Email delivery unconfirmed{{end}}</div>{{end}}
+        {{if eq .Notice "failed"}}<div class="operator-help">{{if eq $.Lang "da"}}E-mail kunne ikke sendes efter tre forsøg{{else}}Email failed after three attempts{{end}}</div>{{end}}
         {{if eq .Notice "sent"}}<div class="operator-help">{{if eq $.Lang "da"}}E-mail sendt{{else}}Email sent{{end}}</div>{{end}}
       </div>
       <form method="post" action="{{root}}/operator/api/invitations/revoke?lang={{$.Lang}}&amp;focus=workspace">
@@ -203,6 +227,22 @@
       <input id="detail-name" name="name" maxlength="100" value="{{.Detail.Name}}" required></div>
     <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Gem navn{{else}}Save name{{end}}</button>
   </form>
+  {{if .BillingContactsAvailable}}
+  <h3>{{if eq .Lang "da"}}Fakturakontakt{{else}}Billing contact{{end}}</h3>
+  {{if .BillingContactLinked}}
+  <p>{{if eq .Lang "da"}}Kontakten er tilknyttet. Ret faktureringslandet i Numina.{{else}}Contact linked. Update the billing country in Numina.{{end}}</p>
+  {{else if .BillingContactEmail}}
+  <form class="operator-form" method="post" action="{{root}}/operator/customers/billing-contact?lang={{.Lang}}&amp;focus=workspace">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="workspace" value="{{$workspace}}">
+    <input type="hidden" name="billing_email" value="{{.BillingContactEmail}}">
+    <p id="billing-contact-help">{{if eq .Lang "da"}}Kontrollér, at <strong>{{.BillingContactEmail}}</strong> tilhører denne kunde i Numina.{{else}}Check that <strong>{{.BillingContactEmail}}</strong> belongs to this customer in Numina.{{end}}</p>
+    <button class="operator-secondary" type="submit" aria-describedby="billing-contact-help">{{if eq .Lang "da"}}Tilknyt kontakt i Numina{{else}}Link Numina contact{{end}}</button>
+  </form>
+  {{else}}
+  <p>{{if eq .Lang "da"}}Kunden skal først gemme sin kontaktmail.{{else}}The customer needs to save their contact email first.{{end}}</p>
+  {{end}}
+  {{end}}
   <div class="operator-directory-links">
     <a class="operator-danger-link" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=close">{{if eq .Lang "da"}}Luk arbejdsområde{{else}}Close workspace{{end}}</a>
   </div>

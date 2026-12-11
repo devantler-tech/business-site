@@ -1,4 +1,4 @@
-// Package mail sends the portal's plain-text emails through one SMTP
+// Package mail sends the portal's emails through one SMTP
 // submission server, as the site's send-only SES sender (platform#5400)
 // expects: STARTTLS is required before SMTP AUTH, and every message comes from
 // one fixed address. Errors never carry an address, subject or body.
@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 )
@@ -25,6 +26,10 @@ const DefaultAddr = "email-smtp.eu-central-1.amazonaws.com:587"
 
 // DefaultFrom is the only address the sender may use.
 const DefaultFrom = "no-reply@devantler.tech"
+
+// ErrDeliveryUnconfirmed means the server may have accepted the message.
+// Callers that need to avoid duplicates should reconcile before resending.
+var ErrDeliveryUnconfirmed = errors.New("mail: delivery unconfirmed")
 
 // Sender submits messages to one server with one credential.
 type Sender struct {
@@ -48,8 +53,13 @@ type Message struct {
 	ID, To, Subject, Body string
 }
 
-// Send delivers one message, or fails without having sent it.
+// Send submits one message and returns nil when the server confirms acceptance.
+// ErrDeliveryUnconfirmed means the final SMTP reply did not settle the outcome.
 func (s *Sender) Send(ctx context.Context, m Message) error {
+	return s.submit(ctx, m, "text/plain")
+}
+
+func (s *Sender) submit(ctx context.Context, m Message, contentType string) error {
 	to, err := mail.ParseAddress(m.To)
 	if err != nil || to.Name != "" || m.ID == "" || strings.ContainsAny(m.ID+m.Subject, "\r\n<>") || m.Subject == "" || m.Body == "" {
 		return errors.New("mail: invalid message")
@@ -91,25 +101,30 @@ func (s *Sender) Send(ctx context.Context, m Message) error {
 	if err != nil {
 		return errors.New("mail: message refused")
 	}
-	if _, err = w.Write(s.format(to.Address, m)); err != nil {
+	if _, err = w.Write(s.format(to.Address, m, contentType)); err != nil {
 		return errors.New("mail: message not sent")
 	}
 	if err = w.Close(); err != nil {
-		return errors.New("mail: message refused")
+		// Finishing DATA sends the terminator before reading the server's reply.
+		var reply *textproto.Error
+		if errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600 {
+			return errors.New("mail: message refused")
+		}
+		return ErrDeliveryUnconfirmed
 	}
 	_ = c.Quit()
 	return nil
 }
 
 // format renders the headers and a quoted-printable UTF-8 body.
-func (s *Sender) format(to string, m Message) []byte {
+func (s *Sender) format(to string, m Message, contentType string) []byte {
 	var body bytes.Buffer
 	qp := quotedprintable.NewWriter(&body)
 	_, _ = qp.Write([]byte(strings.ReplaceAll(m.Body, "\n", "\r\n")))
 	_ = qp.Close()
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "From: %s\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@devantler.tech>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
-		s.from.String(), to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), m.ID)
+	fmt.Fprintf(&b, "From: %s\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@devantler.tech>\r\nMIME-Version: 1.0\r\nContent-Type: %s; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
+		s.from.String(), to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), m.ID, contentType)
 	b.Write(body.Bytes())
 	b.WriteString("\r\n")
 	return b.Bytes()

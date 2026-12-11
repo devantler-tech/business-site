@@ -42,7 +42,7 @@ func TestPreviewKeepsItsStoreAndItsOperatorsAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	share := visibilityDecision{Proposal: 1, ExpectedProposal: 1, Action: "share", Key: secret()}
-	if err := b.svc.persistVisibility(ctx, operator, proposalRequestID, share); err != nil {
+	if err := b.svc.persistVisibilityChecked(ctx, operator, proposalRequestID, share, nil); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, _ := b.request(http.MethodPost, "/portal/preview", url.Values{"csrf_token": {b.csrf("/portal/operator")}}, b.site.URL); status != http.StatusSeeOther {
@@ -89,7 +89,7 @@ func TestPreviewKeepsItsStoreAndItsOperatorsAuthority(t *testing.T) {
 	if err := b.pool.QueryRow(ctx, `SELECT id FROM portal_proposal_acceptances`).Scan(&acceptance); err != nil {
 		t.Fatal(err)
 	}
-	_, terms := b.svc.termsFor("en")
+	_, terms := b.svc.termsFor("en", false)
 	if _, err := b.svc.placeOrder(ctx, preview, proposalRequestID, acceptance, "invoice", false, false, false, nil, mailContext{Lang: "en", TermsHash: terms}, appointmentOrderSelection{}); !errors.Is(err, ErrDenied) {
 		t.Fatalf("a preview on the portal's own store placed an order: %v", err)
 	}

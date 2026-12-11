@@ -5,6 +5,33 @@ import { runInNewContext } from 'node:vm';
 
 const script = readFileSync(new URL('../src/components/business/theme.js', import.meta.url), 'utf8');
 
+function luminance(hex) {
+  const rgb = hex.length === 4 ? hex.slice(1).replace(/./g, digit => digit.repeat(2)) : hex.slice(1);
+  const linear = rgb.match(/../g).map(pair => {
+    const channel = parseInt(pair, 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+}
+
+test('light accent text and buttons have sufficient contrast on the public site', () => {
+  const stylesheet = readFileSync(new URL('../web/src/theme.css', import.meta.url), 'utf8');
+  const lightRules = [
+    stylesheet.match(/:root\[data-theme="light"\]\s*\{([^}]+)\}/)?.[1],
+    stylesheet.match(/@media \(prefers-color-scheme: light\)\s*\{\s*:root:not\(\[data-theme\]\)\s*\{([^}]+)\}/)?.[1],
+  ];
+  for (const [index, rule] of lightRules.entries()) {
+    const mode = index === 0 ? 'selected Light' : 'System Light fallback';
+    assert.ok(rule, mode + ' palette is present');
+    const colors = Object.fromEntries([...rule.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6}|#[0-9a-f]{3})\s*;/gi)].map(([, token, value]) => [token, value]));
+    for (const surface of ['canvas', 'paper', 'card', 'contact', 'accent-ink']) {
+      assert.ok(colors.accent && colors[surface], mode + ' declares accent and ' + surface);
+      const [darker, lighter] = [luminance(colors.accent), luminance(colors[surface])].sort((a, b) => a - b);
+      assert.ok((lighter + 0.05) / (darker + 0.05) >= 4.5, mode + ' accent and ' + surface + ' need 4.5:1 contrast');
+    }
+  }
+});
+
 // Only browser boundaries are simulated; every test executes the actual page script.
 function page({ stored = null, light = false, blocked = false } = {}) {
   const values = new Map([['starlight-theme', stored]]);

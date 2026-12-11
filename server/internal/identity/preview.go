@@ -31,6 +31,7 @@ type previewAuthorityKey struct{}
 type previewAuthority struct {
 	portal   *Foundation
 	operator Principal
+	practice Principal
 	session  durableResponseSnapshot
 	tx       pgx.Tx // the portal's own transaction, which holds the operator and the session
 }
@@ -108,8 +109,12 @@ func (s *Foundation) verifyPreviewStore(ctx context.Context) error {
 }
 
 func (s *Foundation) previewAvailable() bool {
-	return s != nil && (s.operatorOnly || s.clientPreview != nil)
+	return s != nil && !s.practiceEntryRetired && (s.operatorOnly || s.clientPreview != nil)
 }
+
+// RetirePracticeEntry closes entry to fictional work while preserving exit for
+// a browser that still holds an older practice session. Call before serving.
+func (s *Foundation) RetirePracticeEntry() { s.practiceEntryRetired = true }
 
 func (s *Foundation) canLeaveClientPreview() bool {
 	return s != nil && (s.operatorOnly || s.previewSessions)
@@ -131,17 +136,9 @@ func (b *browser) lockUnifiedPreview(ctx context.Context) (context.Context, func
 	if operator.expires.Before(deadline) {
 		deadline = operator.expires
 	}
-	ctx, cancel := context.WithDeadline(ctx, deadline)
-	tx, err := b.foundation.pool.Begin(ctx)
+	ctx, tx, release, err := b.beginSessionGuard(ctx, deadline)
 	if err != nil {
-		cancel()
-		return ctx, func() {}, err
-	}
-	release := func() {
-		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-		defer stop()
-		defer cancel()
-		_ = tx.Rollback(cleanup)
+		return ctx, release, err
 	}
 	if err = b.foundation.lockPreviewOperator(ctx, tx, operator); err != nil {
 		release()
@@ -153,6 +150,24 @@ func (b *browser) lockUnifiedPreview(ctx context.Context) (context.Context, func
 	}
 	grant := &previewAuthority{portal: b.foundation, operator: operator, session: snapshot, tx: tx}
 	return context.WithValue(ctx, previewAuthorityKey{}, grant), release, nil
+}
+
+// beginSessionGuard holds row locks until the private handler returns. Cleanup
+// remains bounded even if the request context has already expired.
+func (b *browser) beginSessionGuard(ctx context.Context, deadline time.Time) (context.Context, pgx.Tx, func(), error) {
+	request, cancel := context.WithDeadline(ctx, deadline)
+	tx, err := b.foundation.pool.Begin(request)
+	if err != nil {
+		cancel()
+		return ctx, nil, func() {}, err
+	}
+	release := func() {
+		defer cancel()
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(request), time.Second)
+		defer stop()
+		_ = tx.Rollback(cleanup)
+	}
+	return request, tx, release, nil
 }
 
 func lockBrowserSession(ctx context.Context, tx pgx.Tx, snapshot durableResponseSnapshot) time.Time {
@@ -357,23 +372,30 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 	if reserved {
 		return "", ErrDenied
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
- VALUES($1,$2,$3,'client') ON CONFLICT DO NOTHING`, operator.issuer, previewSubject, previewWorkspace); err != nil {
+	created, err := tx.Exec(ctx, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
+ VALUES($1,$2,$3,'client') ON CONFLICT DO NOTHING`, operator.issuer, previewSubject, previewWorkspace)
+	if err != nil {
 		return "", err
 	}
 	if s.previewAuthority != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_numina_contacts(client_id,contact_id)
+VALUES($1,$2) ON CONFLICT(client_id) DO NOTHING`, previewWorkspace, previewBillingContactID); err != nil {
+			return "", err
+		}
 		if s.introBooking != nil {
 			// Appointment holds reference a workspace in this isolated store.
 			if _, err := tx.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, previewWorkspace); err != nil {
 				return "", err
 			}
 		}
-		withDelivery, flagErr := s.deliveryWindowSetting(ctx)
-		if flagErr != nil {
-			return "", ErrDenied
-		}
-		if err = seedPreviewFixtures(ctx, tx, previewWorkspace, s.previewAuthority.usesPaceOffer(), withDelivery); err != nil {
-			return "", err
+		if created.RowsAffected() == 1 {
+			withDelivery, flagErr := s.deliveryWindowSetting(ctx)
+			if flagErr != nil {
+				return "", ErrDenied
+			}
+			if err = seedPreviewFixtures(ctx, tx, previewWorkspace, s.previewAuthority.usesPaceOffer(), withDelivery); err != nil {
+				return "", err
+			}
 		}
 	}
 	var incarnation string

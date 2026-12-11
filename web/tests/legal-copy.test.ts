@@ -64,17 +64,20 @@ test("the revised offer aligns the hosting and Pace terms in both languages", ()
   const cases = [
     { locale: "en", hosting: /bug fixes, security updates and routine maintenance/,
       pace: /Pace is a separate monthly add-on.*features of any size/s,
-      price: /new total monthly price.*after you accept it/s, legacy: /Clearly bounded feature requests are included/,
+      price: /new monthly total\. I’ll wait for your approval before starting work on the change or charging the higher price/,
+      legacy: /Clearly bounded feature requests are included/,
       blanketQuote: /Work beyond the agreed scope gets its own fixed-price quote/ },
     { locale: "da", hosting: /fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse/,
       pace: /Pace er et særskilt månedligt tilvalg.*funktioner i alle størrelser/s,
-      price: /nye samlede månedspris.*når du har accepteret den/s, legacy: /Klart afgrænsede ønsker om nye funktioner er inkluderet/,
+      price: /nye samlede månedspris\. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris/,
+      legacy: /Klart afgrænsede ønsker om nye funktioner er inkluderet/,
       blanketQuote: /Arbejde ud over det aftalte omfang får sit eget fastpristilbud/ },
   ] as const;
   for (const item of cases) {
     const current = flat(legalPage("terms", item.locale, true, false));
     const revised = flat(legalPage("terms", item.locale, true, true));
     assert.match(current, item.legacy);
+    assert.doesNotMatch(current, item.price);
     assert.match(revised, item.hosting);
     assert.match(revised, item.pace);
     assert.match(revised, item.price);
@@ -94,6 +97,20 @@ test("the portal support notice states the purpose, basis, retention and right t
     const support = legalPage("privacy", locale, true).sections.find(section => section.title === title);
     assert.ok(support);
     for (const phrase of text) assert.match(support.blocks.join("\n"), phrase);
+  }
+});
+
+test("the public problem reporting notice covers optional contact and separate retention in both languages", () => {
+  const cases = [
+    { locale: "en", title: "When you report a problem", details: [/investigate/, /email address is optional/, /legitimate interest/, /90 days/, /Backups.*30 days/] },
+    { locale: "da", title: "Når du melder et problem", details: [/undersøge/, /e-mailadresse er frivillig/, /legitime interesse/, /90 dage/, /Sikkerhedskopier.*30 dage/] },
+  ] as const;
+  for (const { locale, title, details } of cases) {
+    for (const portal of [false, true]) {
+      const notice = legalPage("privacy", locale, portal).sections.find(section => section.title === title);
+      assert.ok(notice, `${locale} report privacy notice must be available to everyone`);
+      for (const detail of details) assert.match(notice.blocks.join("\n"), detail);
+    }
   }
 });
 

@@ -31,11 +31,15 @@ const requestProjectColumns = `coalesce(q.project_order_id,''),coalesce((
 
 // scanProjectRequests decodes rows only; each caller retains its authority,
 // query scope, resource cleanup and client-facing error policy.
-func scanProjectRequests(rows pgx.Rows) ([]projectRequest, error) {
+func scanProjectRequests(rows pgx.Rows, operatorInbox bool) ([]projectRequest, error) {
 	var result []projectRequest
 	for rows.Next() {
 		var d projectRequest
-		if err := rows.Scan(&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted, &d.Closed, &d.ByCustomer, &d.Ordered, &d.ProjectOrder, &d.ProjectTitle, &d.Preferences.Hosting, &d.Preferences.Pace, &d.Preferences.Addons, &d.DeclinedVersions, &d.Revision, &d.Editable); err != nil {
+		fields := []any{&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted, &d.Closed, &d.ByCustomer, &d.Ordered, &d.ProjectOrder, &d.ProjectTitle, &d.Preferences.Hosting, &d.Preferences.Pace, &d.Preferences.Addons, &d.DeclinedVersions, &d.Revision, &d.Editable}
+		if operatorInbox {
+			fields = append(fields, &d.Inbox.Workspace, &d.Inbox.Stage, &d.Inbox.Draft)
+		}
+		if err := rows.Scan(fields...); err != nil {
 			return nil, err
 		}
 		result = append(result, d)

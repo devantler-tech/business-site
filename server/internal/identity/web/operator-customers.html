@@ -1,6 +1,11 @@
 <!doctype html>
 {{define "operator-customer-accounts"}}
-  {{if .ShowPendingDeletions}}{{template "pending-customer-deletions" .}}{{else if .Account}}{{template "operator-customer-account" .}}{{else}}
+  {{if .DirectoryUnavailable}}
+  <section class="operator-panel">
+    <p role="status">{{if eq .Lang "da"}}Kundelisten er midlertidigt utilgængelig.{{else}}The customer directory is temporarily unavailable.{{end}}</p>
+    <div class="operator-actions"><a class="operator-secondary" href="{{root}}/operator/customer-accounts?lang={{.Lang}}">{{if eq .Lang "da"}}Prøv igen{{else}}Try again{{end}}</a></div>
+  </section>
+  {{else if .ShowPendingDeletions}}{{template "pending-customer-deletions" .}}{{else if .Account}}{{template "operator-customer-account" .}}{{else}}
   <section class="operator-panel operator-workspace-directory">
     <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customer-accounts">
       <input type="hidden" name="lang" value="{{.Lang}}">
@@ -119,6 +124,24 @@
     </div>
     {{end}}
   </section>
+  {{if .ReviewPreferencesAvailable}}
+  <section class="operator-panel operator-review-preferences" aria-labelledby="customer-review-emails">
+    <h2 id="customer-review-emails">{{if eq .Lang "da"}}E-mails om anmeldelser{{else}}Review emails{{end}}</h2>
+    {{if .ReviewInvitationsOptedOut}}
+    <p role="status">{{if eq .Lang "da"}}Kunden har fravalgt e-mails om anmeldelser.{{else}}This customer has opted out of review emails.{{end}}</p>
+    {{else}}
+    <form class="operator-form" method="post" action="{{root}}/operator/customer-accounts/review-email-opt-out">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <input type="hidden" name="subject" value="{{.Account.Subject}}">
+      <label><input type="checkbox" name="requested" value="yes" required>
+        <span>{{if eq .Lang "da"}}Kunden har bedt om at fravælge e-mails om anmeldelser.{{else}}The customer asked to stop review emails.{{end}}</span>
+      </label>
+      <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Gem fravalg{{else}}Record opt-out{{end}}</button>
+    </form>
+    {{end}}
+  </section>
+  {{end}}
 {{end}}
 
 {{define "customer-delete-label"}}{{if eq . "da"}}Slet kundens konto{{else}}Delete customer account{{end}}{{end}}

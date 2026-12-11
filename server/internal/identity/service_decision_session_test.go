@@ -48,13 +48,25 @@ type serviceDecisionFixture struct {
 func prepareServiceDecision(t *testing.T, operation string, retry bool) serviceDecisionFixture {
 	t.Helper()
 	d := serviceDecisionFixture{}
-	if operation == "share" {
+	switch operation {
+	case "share":
 		d.b = sharingFixture(t)
 		d.form = visibilityForm(t, d.b, "0", "1", "1", "share")
 		d.path = "/portal/operator/requests/" + proposalRequestID + "/proposal-visibility"
 		d.gate, d.subject = "portal-proposal-sharing", "proposal-operator"
 		d.countQuery = `SELECT count(*) FROM portal_proposal_visibility WHERE request_id=$1`
-	} else {
+	case "progress":
+		d.b = billingFixture(t)
+		placeInvoiceOrder(t, d.b)
+		d.gate, d.subject = "portal-project-progress", "progress-operator"
+		triageSignIn(t, d.b, d.subject, "operator-workspace", "operator")
+		setFixturePortalFlags(t, d.b, append(acceptanceFlagNames(), d.gate), []any{true, true, true, true, true, true, true})
+		detail := "/portal/operator/requests/" + proposalRequestID
+		d.path = detail + "/progress"
+		d.form = url.Values{"csrf_token": {d.b.csrf(detail)}, "progress_key": {secret()},
+			"expected_revision": {"0"}, "stage": {"in-progress"}, "lang": {"en"}}
+		d.countQuery = `SELECT count(*) FROM portal_project_progress WHERE request_id=$1`
+	default:
 		d.b = acceptanceFixture(t)
 		d.form = acceptanceForm(t, d.b)
 		d.path = "/portal/requests/" + proposalRequestID + "/proposal-acceptance"
@@ -160,7 +172,9 @@ func runServiceSessionDecision(t *testing.T, operation, checkpoint, change strin
 		if checkpoint == "outer SDK" {
 			gate, at = "portal-identity", 1
 		}
-		provider := &finalRequestProvider{FeatureProvider: memprovider.NewInMemoryProvider(acceptanceMemoryFlags()), key: gate, blockAt: at, blocked: make(chan struct{}), release: make(chan struct{})}
+		flags := acceptanceMemoryFlags()
+		flags["portal-project-progress"] = memprovider.InMemoryFlag{State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+		provider := &finalRequestProvider{FeatureProvider: memprovider.NewInMemoryProvider(flags), key: gate, blockAt: at, blocked: make(chan struct{}), release: make(chan struct{})}
 		if err := d.b.flags.SetProviderAndWait(ctx, provider); err != nil {
 			t.Fatal(err)
 		}
@@ -249,7 +263,7 @@ func TestServiceDecisionOriginalSession(t *testing.T) {
 // The outer portal gate runs before the ordinary session middleware. Pausing
 // that real SDK evaluation must not let a later row become the original session.
 func TestServiceDecisionOuterSDKOriginalSession(t *testing.T) {
-	for _, operation := range []string{"share", "accept"} {
+	for _, operation := range []string{"share", "accept", "progress"} {
 		for _, retry := range []bool{false, true} {
 			phase := "new"
 			if retry {

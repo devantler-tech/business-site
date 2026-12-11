@@ -15,4 +15,5 @@
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="revision" value="{{.Contact.Revision}}">
 <p id="contact-verification-help">{{.VerificationHelp}}</p><button type="submit" aria-describedby="contact-verification-help">{{.Verify}}</button></form>{{end}}
 <a class="back" href="{{root}}/contact?lang={{.Lang}}">{{if eq .Lang `da`}}Genindlæs kontaktoplysninger{{else}}Reload contact details{{end}}</a>
-</section><a class="back" href="{{root}}/?lang={{.Lang}}">{{.Workspace}}</a></main>{{template "portal-footer" .}}
+</section>{{template "email-preferences-link" .}}
+<a class="back" href="{{root}}/?lang={{.Lang}}">{{.Workspace}}</a></main>{{template "portal-footer" .}}

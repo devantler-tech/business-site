@@ -149,6 +149,14 @@ Customers see fixed English and Danish labels, derived when the page is read: wa
 the queue, in progress, we need your answer, on hold, ready for you to look at, finished. There is no
 position, date, percentage, note or agent text. Nothing is published, so nothing needs sanitizing.
 
+On the operator's request detail, **Order to work start** measures from the recorded order to the
+earlier of the first authorized project lease and the first operator update marking work in progress.
+The history still counts after a lease ends. The measurement appears only when there is a start
+record for the order. The customer continues to see the progress labels.
+
+For a fixed-quote appointment the measurement uses the operator's progress update.
+Free introductory bookings are recorded in appointment history.
+
 ### Profit and abuse
 
 - Worked time is the sum of lease windows, cut at month boundaries in Copenhagen time. A window that
@@ -161,6 +169,9 @@ position, date, percentage, note or agent text. Nothing is published, so nothing
 - The operator sees, per customer and month: the pace, its net price, agent hours, the allowance and
   the DKK earned per hour. A customer past the allowance two months in a row is marked, and the
   operator decides.
+- The monthly operator report counts features marked finished in Copenhagen
+  time and features still open at month end, or at the time of viewing for the
+  current month. An earlier cancellation excludes a request from both counts.
 - The other bounds: one feature at a time per customer, ten open features, the request's length
   limit, the four-hour turn, and fixes only by the operator's decision.
 

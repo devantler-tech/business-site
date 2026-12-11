@@ -10,7 +10,7 @@
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
       {{$workspaceIndex := and (eq .Kind "operator-customers") (not .View)}}
-      {{if or $workspaceIndex .PreviewAvailable}}
+      {{if or $workspaceIndex .CompanyAvailable}}
       <div class="operator-actions">
         {{if $workspaceIndex}}
         <form method="get" action="{{root}}/operator/customers">
@@ -19,10 +19,10 @@
           <button type="submit" data-workspace-create>{{template "operator-new-workspace-label" .}}</button>
         </form>
         {{end}}
-        {{if .PreviewAvailable}}
-        <form method="post" action="{{root}}/preview?lang={{.Lang}}">
+        {{if .CompanyAvailable}}
+        <form method="post" action="{{root}}/company/enter?lang={{.Lang}}">
           <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-          <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Se som kunde{{else}}Open client preview{{end}}</button>
+          <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Åbn virksomhedens arbejdsområde{{else}}Open company workspace{{end}}</button>
         </form>
         {{end}}
       </div>
@@ -33,7 +33,7 @@
     {{else if eq .Kind "operator-invite"}}{{template "operator-invite-form" .}}
     {{else if eq .Kind "operator-audit"}}{{template "operator-activity" .}}
     {{else if eq .Kind "operator-calendar-conflicts"}}{{template "operator-calendar-conflicts" .}}
-    {{else if eq .Kind "operator-support"}}{{template "operator-support" .}}
+    {{else if eq .Kind "operator-issue-reports"}}{{template "operator-issue-reports" .}}
     {{else}}{{template "operator-overview" .}}{{end}}
   </div>
 </main>
@@ -47,6 +47,7 @@
     <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
     {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
     {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
+    {{end}}{{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Indberetninger{{else}}Issue reports{{end}}</a></li>
     {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
   </ul>
   {{if .CSRF}}
@@ -56,6 +57,42 @@
   </form>
   {{end}}
 </nav>
+{{end}}
+
+{{define "operator-issue-reports"}}
+{{if and .IssueReportsEnabled .HostingNoticesEnabled}}
+<nav class="operator-actions operator-report-nav" aria-label="{{if eq .Lang `da`}}Typer af indberetninger{{else}}Report types{{end}}">
+  <a class="client-task-link" href="{{root}}/operator/reports?lang={{.Lang}}" aria-current="{{if .IsProblem}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Websted og portal{{else}}Site and portal{{end}}</a>
+  <a class="client-task-link" href="{{root}}/operator/hosting-reports?lang={{.Lang}}" aria-current="{{if .IsProblem}}false{{else}}page{{end}}">{{if eq .Lang "da"}}Ulovligt indhold{{else}}Illegal hosted content{{end}}</a>
+</nav>
+{{end}}
+<section class="operator-panel" aria-label="{{.Title}}">
+  {{if .Report}}
+  <p><a href="?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til indberetninger{{else}}Back to reports{{end}}</a></p>
+  <dl class="request-receipt">
+    <dt>Reference</dt><dd>{{.Report.ID}}</dd>
+    <dt>{{if eq .Lang "da"}}Modtaget{{else}}Received{{end}}</dt><dd>{{.Report.Date}}</dd>
+    <dt>{{if eq .Lang "da"}}Kategori{{else}}Category{{end}}</dt><dd>{{.Report.Category.Label .Lang .IsProblem}}</dd>
+    {{if .Report.Location}}<dt>{{if .IsProblem}}{{if eq .Lang "da"}}Side eller skærm{{else}}Page or screen{{end}}{{else}}{{if eq .Lang "da"}}Indholdets webadresse{{else}}Web address of the content{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Location}}</dd>{{end}}
+    <dt>{{if .IsProblem}}{{if eq .Lang "da"}}Beskrivelse{{else}}Description{{end}}{{else}}{{if eq .Lang "da"}}Begrundelse{{else}}Reason{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Reason}}</dd>
+    {{if .Report.Name}}<dt>{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</dt><dd>{{.Report.Name}}</dd>{{end}}
+    {{if .Report.Email}}<dt>{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</dt><dd>{{.Report.Email}}</dd>{{end}}
+  </dl>
+  {{else if .Reports}}
+  <ul class="request-list operator-report-list" role="list">
+    {{range .Reports}}<li>
+      <div>
+        <a href="?lang={{$.Lang}}&amp;report={{.ID}}">{{if .Host}}{{.Host}}{{else}}{{.Category.Label $.Lang $.IsProblem}}{{end}}</a>
+        {{if .Host}}<span class="appointment-times">{{.Category.Label $.Lang $.IsProblem}}</span>{{end}}
+      </div>
+      <time datetime="{{.Received.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date}}</time>
+    </li>{{end}}
+  </ul>
+  {{if .Next}}<p><a href="?lang={{.Lang}}&amp;after={{.Next}}">{{if eq .Lang "da"}}Vis flere indberetninger{{else}}Show more reports{{end}}</a></p>{{end}}
+  {{else}}
+  <p>{{if eq .Lang "da"}}Ingen indberetninger på denne side.{{else}}No reports on this page.{{end}}</p>
+  {{end}}
+</section>
 {{end}}
 
 {{define "operator-new-workspace-label"}}{{if eq .Lang "da"}}Nyt arbejdsområde{{else}}New workspace{{end}}{{end}}
@@ -108,35 +145,6 @@
 </ul>
 {{end}}
 
-{{define "operator-support"}}
-<section class="operator-panel" aria-labelledby="support-workspace">
-  <h2 id="support-workspace">{{.Client}}</h2>
-  <p>{{if eq .Lang "da"}}Du ser kundens portalstatus. Adgangen bliver logget under sag{{else}}You’re viewing the client’s portal status. This access is logged under case{{end}} <strong>{{.Case}}</strong>.</p>
-  <dl>
-    <dt>{{if eq .Lang "da"}}Portaladgang{{else}}Portal access{{end}}</dt>
-    <dd>{{if eq .Lang "da"}}Aktiv{{else}}Active{{end}}</dd>
-    <dt>{{if eq .Lang "da"}}Kontaktoplysninger{{else}}Contact details{{end}}</dt>
-    <dd>{{if .ContactSaved}}{{if eq .Lang "da"}}Gemt{{else}}Saved{{end}}{{else}}{{if eq .Lang "da"}}Mangler{{else}}Missing{{end}}{{end}}</dd>
-    <dt>{{template "operator-requests-label" .}}</dt>
-    <dd>{{if .RequestsEnabled}}{{if eq .Lang "da"}}Aktive{{else}}Available{{end}}{{else}}{{if eq .Lang "da"}}Ikke tilgængelige{{else}}Unavailable{{end}}{{end}}</dd>
-  </dl>
-  {{if .RequestsEnabled}}
-  <h3>{{if eq .Lang "da"}}Seneste forespørgsler{{else}}Recent requests{{end}}</h3>
-  <ul class="operator-events" role="list">
-    {{range .Requests}}
-    <li>
-      <strong>{{if eq .Product "website"}}{{if eq $.Lang "da"}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product "app"}}{{if eq $.Lang "da"}}Webapp{{else}}Web app{{end}}{{else if eq .Product "service"}}{{if eq $.Lang "da"}}Service eller integration{{else}}Service or integration{{end}}{{else}}{{if eq $.Lang "da"}}Andre opgaver{{else}}Other requests{{end}}{{end}}</strong>
-      {{if .Cancelled}}<span class="operator-status">{{if eq $.Lang "da"}}Annulleret af kunden{{else}}Cancelled by the client{{end}}</span>{{end}}
-      {{if and $.SharingOpen .ProposalShared}}<span class="operator-status">{{if eq $.Lang "da"}}Tilbud delt{{else}}Proposal shared{{end}}</span>{{end}}
-      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format "2006-01-02 15:04"}} UTC</time>
-    </li>
-    {{else}}<li>{{if eq $.Lang "da"}}Ingen forespørgsler endnu.{{else}}No requests yet.{{end}}</li>{{end}}
-  </ul>
-  {{end}}
-  <div class="operator-actions"><a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til kunder{{else}}Back to customers{{end}}</a></div>
-</section>
-{{end}}
-
 {{define "operator-person"}}
 <div class="operator-person">
   <strong>{{.Name}}</strong>
@@ -147,11 +155,54 @@
 {{define "operator-activity"}}
 <form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit">
   <input type="hidden" name="lang" value="{{.Lang}}">
-  <div class="operator-audit-query">
-    <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
-    <input id="audit-query" name="q" type="search" value="{{.Search.Query}}" maxlength="120" aria-describedby="audit-query-help">
-    <small id="audit-query-help">{{if eq .Lang "da"}}Søg efter handling eller arbejdsområde.{{else}}Search by action or workspace name.{{end}}</small>
+  <div class="operator-audit-query-controls">
+    <div>
+      <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
+      <input id="audit-query" name="q" type="search" value="{{.Search.Query}}" maxlength="120">
+    </div>
+    <div>
+      <label class="operator-audit-label" for="audit-search-mode">{{if eq .Lang "da"}}Søg efter{{else}}Search by{{end}}</label>
+      <select id="audit-search-mode" name="by">
+        {{range .SearchModes}}{{template "audit-choice" .}}{{end}}
+      </select>
+    </div>
   </div>
+  {{if or .Search.Actor .Search.Outcome .Search.From .Search.To}}
+  <details class="operator-audit-filters" open>{{template "audit-filters" .}}</details>
+  {{else}}
+  <details class="operator-audit-filters">{{template "audit-filters" .}}</details>
+  {{end}}
+  <div class="operator-actions">
+    <button type="submit">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
+    <a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
+  </div>
+</form>
+<section class="operator-panel" aria-labelledby="audit-events">
+  <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
+  {{if .NameSearchMessage}}<p role="status">{{.NameSearchMessage}}</p>
+  {{else if .Events}}
+  <ol class="operator-events">
+    {{range .Events}}
+    <li>
+      <div><strong>{{.Action}}</strong><span class="operator-status">{{if eq $.Lang "da"}}{{if eq .Outcome "allowed"}}Tilladt{{else if eq .Outcome "refused"}}Afvist{{else}}Fejl{{end}}{{else}}{{if eq .Outcome "allowed"}}Allowed{{else if eq .Outcome "refused"}}Refused{{else}}Failed{{end}}{{end}}</span></div>
+      <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</time>
+      <p>{{.Actor}}{{if .Target}} <span class="operator-audit-target">· <strong>{{.Target}}</strong></span>{{end}}</p>
+    </li>
+    {{end}}
+  </ol>
+  {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
+  {{if or .Newer .Older}}
+  <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
+    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
+    {{if .Older}}<a class="operator-secondary" href="{{.Older}}">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
+  </nav>
+  {{end}}
+</section>
+{{end}}
+
+{{define "audit-filters"}}
+<summary>{{if eq .Lang "da"}}Flere filtre{{else}}More filters{{end}}</summary>
+<div class="operator-audit-filter-fields">
   <div>
     <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktørtype{{else}}Actor type{{end}}</label>
     <select id="audit-actor" name="actor">
@@ -174,31 +225,7 @@
     <label class="operator-audit-label" for="audit-to">{{if eq .Lang "da"}}Til og med (UTC){{else}}Through (UTC){{end}}</label>
     <input id="audit-to" name="to" type="date" value="{{.Search.To}}">
   </div>
-  <div class="operator-actions operator-audit-query">
-    <button type="submit">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
-    <a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
-  </div>
-</form>
-<section class="operator-panel" aria-labelledby="audit-events">
-  <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
-  {{if .Events}}
-  <ol class="operator-events">
-    {{range .Events}}
-    <li>
-      <div><strong>{{.Action}}</strong><span class="operator-status">{{if eq $.Lang "da"}}{{if eq .Outcome "allowed"}}Tilladt{{else if eq .Outcome "refused"}}Afvist{{else}}Fejl{{end}}{{else}}{{if eq .Outcome "allowed"}}Allowed{{else if eq .Outcome "refused"}}Refused{{else}}Failed{{end}}{{end}}</span></div>
-      <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</time>
-      <p>{{.Actor}}{{if .Target}} <span class="operator-audit-target">· <strong>{{.Target}}</strong></span>{{end}}</p>
-    </li>
-    {{end}}
-  </ol>
-  {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
-  {{if or .Newer .Older}}
-  <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
-    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
-    {{if .Older}}<a class="operator-secondary" href="{{.Older}}">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
-  </nav>
-  {{end}}
-</section>
+</div>
 {{end}}
 
 {{define "audit-choice"}}{{if .Selected}}<option value="{{.Value}}" selected>{{.Label}}</option>{{else}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}

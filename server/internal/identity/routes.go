@@ -9,9 +9,11 @@ type routeAudience uint8
 const (
 	// operatorAudience is the operator's own work. It never answers in the customer view.
 	operatorAudience routeAudience = iota + 1
-	// customerAudience is what a customer sees and does. The customer view serves exactly this.
+	// customerAudience is what a customer sees and does.
 	customerAudience
-	// entryAudience is signing in, which is over before a workspace opens.
+	// companyCustomerAudience is available to an approved company session as well.
+	companyCustomerAudience
+	// entryAudience is available before a workspace opens.
 	entryAudience
 	// sharedAudience acts on the session itself or serves an asset, in every view alike.
 	sharedAudience
@@ -31,9 +33,13 @@ func newRouteTable(customerView bool) *routeTable {
 
 func (t *routeTable) handle(audience routeAudience, pattern string, handler http.HandlerFunc) {
 	t.audiences[pattern] = audience
-	if !t.customerView || audience == customerAudience {
+	if !t.customerView || audience.availableInCustomerView() {
 		t.HandleFunc(pattern, handler)
 	}
+}
+
+func (a routeAudience) availableInCustomerView() bool {
+	return a == customerAudience || a == companyCustomerAudience
 }
 
 // audience is whose route answers r, or zero when none does.

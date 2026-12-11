@@ -99,6 +99,21 @@ body capture those changes. The other main-body references still check the same
 content. The footer and sidebar tests also check their bilingual labels,
 destinations and selected navigation state.
 
+### Request details and offer editor (2026-12-04, #1026)
+
+The detail title names the request in the page and browser tab. The operator
+can jump to the offer editor after reading the brief. The read-only and
+full-history states omit that action. The 24 triage references record these
+layouts in both languages and retain the independent form and navigation
+checks. The inbox frame and the other screens keep their existing references.
+
+### Offer follow-up on request details
+
+The sharing case checks the exact localized draft status and its timestamp
+between the received date and brief. The validator then compares the rest of
+the request page against the existing frozen body. It rejects missing, hidden
+or duplicated follow-up entries.
+
 ### Localized public navigation (2026-11-16, #652)
 
 The ordinary references now record the Danish brand link to `/da/` in all
@@ -134,7 +149,11 @@ inventory checks the bilingual service fields against their own reference
 and verifies their placement between currency and scope in the operator form.
 The monthly terms instruction has its own exact EN/DA reference immediately
 following the field. The oracle checks its accessible association and visibility
-before comparing the field with the historical form.
+before comparing the field with the historical form. The draft cases have no
+saved catalogue price. The oracle verifies that both price descriptions are
+empty before projecting those inputs to the frozen form. The offer template
+tests separately verify the visible hints and their accessible associations
+when the saved catalogue price is present.
 After that check, the rest of each triage document must match its original
 reference. Missing or malformed references fail without fallback.
 Validation never generates its own expected values from the application renderer.
@@ -143,10 +162,13 @@ Ordinary request validation retains all 38 states. The 12 new/invalid forms
 (three original categories in both languages) use the independently authored
 complete main-document expectation in `other_requests_reference_test.go`. It
 spells out the four options, selected value, case-by-case assessment, native
-form controls, text limits, privacy guidance and return links. The other 26
-unchanged bodies retain their original immutable references. No production
-renderer or reverse projection produces these expectations. Missing, truncated
-or malformed ordinary tables fail closed. Task mode always retains all
+form controls, text limits, privacy guidance and return links. The two
+ordinary current-acceptance references show the project title and accepted
+version above the original request. A before-and-after render confirmed those
+two bodies were the only differences across all 38 documents, with identical
+frames. The other 24 bodies retain their original references. Validation uses
+the recorded expectations. Missing, truncated or malformed ordinary tables
+fail closed. Task mode always retains all
 original body references and the current frame references, and rejects the
 newer ordinary forms.
 Mutation controls reject absent/incorrect options, selection, assessment text

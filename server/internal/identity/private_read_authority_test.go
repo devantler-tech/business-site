@@ -223,7 +223,7 @@ func TestContactReadRechecksMaterializedAuthority(t *testing.T) {
 				provider := installReadProvider(t, b, "portal-identity", 0)
 				tracer := installCompletedRead(t, b, "LEFT JOIN portal_contacts")
 				read := func(ctx context.Context, principal Principal) (bool, error) {
-					d, err := b.svc.readContact(ctx, principal)
+					d, _, err := b.svc.readContactScoped(ctx, principal)
 					return d != (contactData{}), err
 				}
 				checkChangedRead(t, b, p, provider, tracer.blocked, tracer.release, change, false, saved, read)

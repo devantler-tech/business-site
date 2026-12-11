@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
@@ -34,6 +36,9 @@ func (s *Foundation) triageReady(ctx context.Context) bool {
 func (s *Foundation) triageOperator(ctx context.Context, p Principal) error {
 	if !s.triageReady(ctx) {
 		return ErrDenied
+	}
+	if p.issuer == previewQuoteIssuer {
+		return s.practiceQuoteAuthority(ctx, p, s.pool)
 	}
 	_, role, err := s.membership(ctx, p)
 	if err != nil {
@@ -72,9 +77,47 @@ func encodeTriageCursor(d projectRequest) string {
 	return base64.RawURLEncoding.EncodeToString([]byte("1|" + d.Submitted.UTC().Format(time.RFC3339Nano) + "|" + d.ID))
 }
 
+type operatorInboxStatus struct {
+	Workspace     string
+	Stage         requestStage
+	Draft         bool
+	SharingOpen   bool
+	DecisionsOpen bool
+}
+
+func (s operatorInboxStatus) Label(lang string) string {
+	var en, da string
+	switch {
+	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-ready" ||
+		s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined" || s.Stage == "proposal-unavailable"):
+		en, da = "Draft offer", "Udkast til tilbud"
+	case s.Stage == "request-received" && s.SharingOpen:
+		en, da = "Needs an offer", "Mangler tilbud"
+	case s.Stage == "proposal-ready" && s.DecisionsOpen:
+		en, da = "Waiting for customer", "Afventer kunden"
+	case s.Stage == "proposal-ready":
+		en, da = "Offer shared", "Tilbud sendt"
+	case s.Stage == "proposal-accepted":
+		en, da = "Offer accepted", "Tilbud accepteret"
+	case s.Stage == "request-cancelled":
+		en, da = "Cancelled by the customer", "Annulleret af kunden"
+	default:
+		return s.Stage.Label(lang)
+	}
+	if lang == "da" {
+		return da
+	}
+	return en
+}
+
+const operatorInboxDraft = `EXISTS(SELECT 1 FROM portal_proposals p
+ WHERE (p.request_id,p.client_id)=(q.id,q.client_id)
+ AND p.request_revision=COALESCE(r.revision,0)
+ AND p.version>COALESCE(v.proposal_version,0))`
+
 // Every data query independently requires the current operator role. The final
 // membership/flag read rejects revocation, expiry or gate changes during a read.
-func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cursor triageCursor) ([]projectRequest, error) {
+func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cursor triageCursor, search string) ([]projectRequest, error) {
 	if err := s.triageOperator(ctx, p); err != nil {
 		return nil, err
 	}
@@ -85,17 +128,46 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if id != "" {
 		limit = 1
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q`+requestLatestRevision+` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7)) AND ($3='' OR q.id=$3) AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C")) ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit, p.membershipIncarnation)
+	scope := ""
+	if p.issuer == previewQuoteIssuer {
+		scope = previewWorkspace
+	}
+	// A paused sharing gate also hides draft classification. Distinguishing
+	// private work from a shared version requires both offer records.
+	sharing := id == "" && s.sharingReady(ctx)
+	acceptance := sharing && s.acceptanceReady(ctx)
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
+ CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
+ q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
+ COALESCE(wsp.display_name,''),CASE WHEN $3='' THEN `+requestStageCase("$10")+` ELSE '' END,
+ CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END
+ FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
+ LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
+ WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
+  AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7))
+ AND ($3='' OR q.id=$3)
+ AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
+ AND ($8='' OR q.client_id=$8)
+ AND ($3<>'' OR $11='' OR strpos(lower(`+requestCurrentTitle+`),lower($11))>0 OR strpos(lower(wsp.display_name),lower($11))>0)
+ ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
+		p.membershipIncarnation, scope, sharing, acceptance, search)
 	if err != nil {
 		return nil, errTriageStorage
 	}
 	defer rows.Close()
-	result, err := scanProjectRequests(rows)
+	result, err := scanProjectRequests(rows, true)
 	if err != nil {
 		return nil, errTriageStorage
 	}
+	if sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx) {
+		return nil, ErrDenied
+	}
 	if err = s.triageOperator(ctx, p); err != nil {
 		return nil, err
+	}
+	for i := range result {
+		result[i].Inbox.SharingOpen = sharing
+		result[i].Inbox.DecisionsOpen = acceptance
 	}
 	return result, nil
 }
@@ -116,7 +188,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	var cursor triageCursor
-	valid := err == nil
+	search := q.Get("q")
+	valid := err == nil && len(q["q"]) <= 1 && validTriageSearch(search)
 	if values, present := q["cursor"]; present {
 		valid = valid && id == "" && len(values) == 1
 		if valid {
@@ -137,11 +210,11 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
 	}
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
-	billingEnabled := acceptanceEnabled && b.foundation.orderReady(r.Context())
-	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
-	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
-	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
-	rows, err := b.foundation.readTriage(r.Context(), p, id, cursor)
+	billingEnabled := !b.practice && acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
+	workEnabled := !b.practice && id != "" && b.foundation.workApprovalGate(r.Context())
+	includedEnabled := !b.practice && id != "" && b.foundation.includedTasksReady(r.Context())
+	hostingEnabled := !b.practice && id != "" && b.foundation.hostingCoverageReady(r.Context())
+	rows, err := b.foundation.readTriage(r.Context(), p, id, cursor, strings.TrimSpace(search))
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
@@ -151,11 +224,14 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		return
 	}
 	page := b.triagePage(r, rows, id, q.Get("cursor"))
+	page.PracticeAvailable = b.foundation.clientPreview != nil
 	if id != "" && rows[0].ProjectOrder != "" {
+		page.CanFinishFeature = !b.practice && proposalsEnabled && rows[0].Closed == nil
+		page.Boundary = ""
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
-		if rows[0].Closed == nil {
-			page.PacePayment, err = b.paceTriagePayment(r, rows[0])
+		if !b.practice && rows[0].Closed == nil {
+			page.PaceFunding, err = b.paceTriageFunding(r, rows[0])
 			if err != nil {
 				b.triageError(w, r, err)
 				return
@@ -171,6 +247,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			return
 		}
 		b.proposalPresentation(r, &page, proposals)
+		page.ReviewVersion, _ = proposalNumber(q.Get("review_version"), 50)
 		page.DeliveryRequired = deliveryWindowRequired
 		page.UpdateTermsEnabled = updatesEnabled
 		if version, ok := proposalNumber(q.Get("reissue"), 50); ok && (deliveryWindowRequired || updatesEnabled) {
@@ -187,7 +264,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
 			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], page.Lang, b.foundation.usesPaceOffer())
-			if rows[0].Closed == nil && page.ExpectedVersion < 50 {
+			if !b.practice && rows[0].Closed == nil && page.CanEditOffer() {
 				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
 				if err != nil {
 					b.triageError(w, r, err)
@@ -226,6 +303,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	page.TriageEnabled = true
 	page.CSRF = nosurf.Token(r)
+	if page.Order != nil && b.foundation.projectProgressReady(r.Context()) {
+		if err := b.loadOperatorProjectProgress(r, p, id, &page); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if hostingEnabled {
 		b.showHostingReview(w, r, id, page)
 		return
@@ -239,25 +322,36 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 // bounded data reads. The link contract uses the same cursor/language builder.
 func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor string) triagePageData {
 	page := triagePageData{pageData: b.data(r, "triage", "", ""), Requests: rows, Detail: id != ""}
+	page.Search = strings.TrimSpace(r.URL.Query().Get("q"))
 	page.Title = "Project request inbox"
-	page.Intro = "Review client briefs, oldest first. Reading a request does not approve work."
+	page.Intro = "Oldest requests first."
 	page.Boundary = "Not approved for work"
 	if page.Lang == "da" {
 		page.Title = "Projektforespørgsler"
-		page.Intro = "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
+		page.Intro = "Ældste forespørgsler først."
 		page.Boundary = "Ikke godkendt til arbejde"
+	}
+	if b.practice {
+		page.Title = "Practice requests"
+		page.Intro = "Share an offer here, then review it in Client Preview."
+		if page.Lang == "da" {
+			page.Title = "Forespørgsler fra kundevisningen"
+			page.Intro = "Del et tilbud her, og se det i kundevisningen."
+		}
 	}
 	if len(rows) > triagePageSize {
 		page.Requests = rows[:triagePageSize]
-		page.Next = b.visible(triageURL(encodeTriageCursor(rows[triagePageSize-1]), page.Lang))
+		page.Next = b.visible(triageURL(b.requestInbox(), encodeTriageCursor(rows[triagePageSize-1]), page.Lang, page.Search))
 	}
 	other := "da"
 	if page.Lang == "da" {
 		other = "en"
 	}
-	page.LanguageURL = b.visible(triageURL(cursor, other))
+	page.LanguageURL = b.visible(triageURL(b.requestInbox(), cursor, other, page.Search))
 	if id != "" {
-		page.LanguageURL = b.visible("/portal/operator/requests/" + id + "?lang=" + other)
+		page.LanguageURL = b.visible(triageURL(b.requestInbox()+"/"+id, "", other, page.Search))
+		page.Title = rows[0].Title
+		page.Intro = ""
 	}
 	return page
 }
@@ -270,20 +364,31 @@ func (b *browser) triageError(w http.ResponseWriter, r *http.Request, err error)
 	b.render(w, r, 503, "unavailable", "", "")
 }
 
-func triageURL(cursor, lang string) string {
+func validTriageSearch(value string) bool {
+	return len(value) <= 120*utf8.UTFMax && utf8.ValidString(value) &&
+		utf8.RuneCountInString(value) <= 120 && !strings.ContainsFunc(value, unicode.IsControl)
+}
+
+func triageURL(path, cursor, lang, search string) string {
 	q := url.Values{"lang": {lang}}
 	if cursor != "" {
 		q.Set("cursor", cursor)
 	}
-	return "/portal/operator/requests?" + q.Encode()
+	if search != "" {
+		q.Set("q", search)
+	}
+	return path + "?" + q.Encode()
 }
 
 type triagePageData struct {
 	pageData
-	PacePayment          string
+	Search               string
+	Progress             projectProgressPage
+	PaceFunding          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
 	Requests             []projectRequest
+	PracticeAvailable    bool
 	Detail               bool
 	Next, LanguageURL    string
 	ProposalsEnabled     bool
@@ -296,6 +401,7 @@ type triagePageData struct {
 	AgentDraft           *projectProposal
 	UseAgentDraft        bool
 	ExpectedVersion      int
+	ReviewVersion        int
 	ProposalKey          string
 	SharingEnabled       bool
 	SharingKey           string
@@ -305,11 +411,27 @@ type triagePageData struct {
 	BillingEnabled       bool
 	Order                *projectOrder
 	Feature              *featureState // the client's pace and this request's closure
+	CanFinishFeature     bool
 	Hosting              *hostingCoverage
 	HostingAgreements    []proposalAcceptance
 	HostingPeriodID      string
 	HostingPeriods       []hostingPeriod
 	MoreHosting          bool
+}
+
+func (p triagePageData) CanEditOffer() bool {
+	return p.Detail && p.ProposalsEnabled && !p.Cancelled() && !p.OfferOrdered() && p.ExpectedVersion < 50
+}
+
+func (p triagePageData) OfferOrdered() bool {
+	return p.Detail && len(p.Requests) == 1 && p.Requests[0].Ordered
+}
+
+func (p triagePageData) CatalogueOptionPrices() []catalogueOptionPrice {
+	if !p.GeneratedOK || len(p.Requests) != 1 {
+		return nil
+	}
+	return requestedCatalogueOptions(p.Requests[0], p.Lang)
 }
 
 // Cancelled reports that the customer cancelled the request this page is about.

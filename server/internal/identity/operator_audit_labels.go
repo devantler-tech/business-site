@@ -8,16 +8,23 @@ import (
 )
 
 var auditWorkspaceActions = []string{
+	"company.enter", "company.leave",
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
+	linkBillingContactAction,
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
+var auditRequestActions = []string{
+	agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
+}
+
+var auditPersonTargetActions = []string{
+	"members.remove", "members.deactivate", "members.reactivate", "invitations.revoke",
+	"customers.accounts.delete", "customers.accounts.view", operatorReviewEmailOptOutAction,
+}
+
 func auditHasCustomerTarget(action string) bool {
-	switch action {
-	case "members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "customers.accounts.delete", "customers.accounts.view":
-		return true
-	}
-	return false
+	return slices.Contains(auditPersonTargetActions, action)
 }
 
 func (e auditSearchEvent) display(lang string, viewer Principal, broker string, profiles map[string]customeridentity.Profile) auditDisplayEvent {
@@ -27,7 +34,7 @@ func (e auditSearchEvent) display(lang string, viewer Principal, broker string, 
 		actor = auditLabel(lang, "Operator", "Operatør")
 		if e.Issuer == viewer.issuer && e.Subject == viewer.subject {
 			actor = auditLabel(lang, "You", "Dig")
-		} else if e.Issuer == broker {
+		} else if e.Issuer == broker && e.Outcome == "allowed" {
 			actor = auditProfileName(profiles, e.Subject, actor)
 		}
 	case "agent":
@@ -47,6 +54,11 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 			return e.WorkspaceName
 		}
 		return auditLabel(lang, "Workspace unavailable", "Arbejdsområde ikke tilgængeligt")
+	case slices.Contains(auditRequestActions, e.Action) && e.Outcome == "allowed" && (e.Kind == "operator" || e.Kind == "agent"):
+		if e.RequestTitle != "" {
+			return e.RequestTitle
+		}
+		return auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
 	case auditHasCustomerTarget(e.Action):
 		unavailable := auditLabel(lang, "Customer unavailable", "Kunde ikke tilgængelig")
 		if e.Issuer == broker && e.Outcome == "allowed" {
@@ -57,12 +69,19 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		if reference, _, ok := strings.Cut(e.Target, "/"); ok && supportCase.MatchString(reference) {
 			return reference
 		}
+	case e.Action == hostingNoticeViewAction || e.Action == issueReportViewAction:
+		if opaqueRequestID.MatchString(e.Target) {
+			return e.Target[:8]
+		}
 	}
 	return ""
 }
 
 func auditProfileName(profiles map[string]customeridentity.Profile, subject, fallback string) string {
-	profile := profiles[customeridentity.DexUser(subject, customeridentity.ZitadelConnectorID)]
+	return auditDisplayName(profiles[customeridentity.DexUser(subject, customeridentity.ZitadelConnectorID)], fallback)
+}
+
+func auditDisplayName(profile customeridentity.Profile, fallback string) string {
 	if profile.Name == "" || strings.EqualFold(profile.Name, profile.Email) {
 		return fallback
 	}
@@ -72,10 +91,14 @@ func auditProfileName(profiles map[string]customeridentity.Profile, subject, fal
 var auditActions = map[string][2]string{
 	"audit.list":                {"Read audit events", "Læs revisionshændelser"},
 	"audit.view":                {"View audit log", "Se revisionslog"},
+	"company.enter":             {"Open company workspace", "Åbn virksomhedens arbejdsområde"},
+	"company.leave":             {"Return from company workspace", "Forlad virksomhedens arbejdsområde"},
 	"calendar.conflicts.view":   {"Review calendar conflicts", "Se kalenderkonflikter"},
 	"customers.view":            {"View workspaces", "Se arbejdsområder"},
 	"customers.accounts.view":   {"View customer accounts", "Se kundekonti"},
 	"customers.accounts.delete": {"Delete customer account", "Slet kundekonto"},
+	hostingNoticeViewAction:     {"View hosting reports", "Se indberetninger om hosting"},
+	issueReportViewAction:       {"View problem reports", "Se problemindberetninger"},
 	"invitations.cleanup":       {"Clear expired invitations", "Ryd udløbne invitationer"},
 	"invitations.create":        {"Invite customer", "Inviter kunde"},
 	"invitations.list":          {"List invitations", "Vis invitationer"},
@@ -88,12 +111,19 @@ var auditActions = map[string][2]string{
 	supportBasisAudit:           {"Record support request", "Registrer supportanmodning"},
 	supportViewAction:           {"View customer portal for support", "Se kundeportal for support"},
 	"work.eligibility.list":     {"View work eligibility", "Se godkendt arbejde"},
+	agentOfferDraftRead:         {"Read offer draft brief", "Læs grundlag for tilbud"},
+	agentOfferDraftSave:         {"Save private offer draft", "Gem privat udkast til tilbud"},
+	agentOfferFeedback:          {"Read offer feedback", "Læs feedback på tilbud"},
+	agentProjectFeedbackRead:    {"Read delivery feedback", "Læs feedback på leveringen"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
 	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},
 	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},
 	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},
 	"workspaces.rename":         {"Rename workspace", "Omdøb arbejdsområde"},
+	linkBillingContactAction:    {"Link billing contact", "Tilknyt fakturakontakt"},
+
+	operatorReviewEmailOptOutAction: {"Record review email opt-out", "Registrer fravalg af e-mails om anmeldelser"},
 }
 
 func auditActionLabel(lang, action string) string {

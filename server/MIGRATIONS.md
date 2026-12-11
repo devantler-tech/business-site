@@ -564,3 +564,160 @@ the request. Migrate the live and practice stores before serving this API.
 v73 retains the original agent suggestion when an operator saves an adjusted offer. The
 database requires the suggestion to belong to the same workspace, request and revision.
 Its reference is optional on previously saved offers and on drafts started from the catalogue.
+
+v74 stores the project status updates published by operators. Each update belongs to its
+original workspace and request, and the workspace purge removes it with the request.
+The runtime can read and append updates. The publication and display switch defaults off.
+Apply v74 in the live and practice stores before serving this release.
+
+v75 binds the internal funding approval to the existing company workspace.
+The migration creates no approval. Only the migration owner can add one,
+and purging the workspace removes it. Recreating the workspace does not
+restore the approval. Internal orders keep the agreed list prices and must
+reference this approval. An active internal Pace add-on funds feature work on
+internal projects in the approved workspace until the agreed end date. Apply
+this migration to the live and practice stores before enabling internal checkout
+or work approval.
+
+The exclusive `--grant-company-workspace` command records this approval in a
+migrated store with a current operator in the open company workspace. Run it
+through a reviewed deployment job as the migration owner with exactly one
+`--migration-database-file` or `--migration-database-projection`. It can be
+retried safely. Runtime internal ordering is still subject to its separate
+feature setting.
+
+v76 adds a read-only aggregate of Pace time by the payment period recorded
+on each lease. The report uses only eligible settled payments and includes
+the work they financed during the following month. The existing calendar
+month total stays available. The runtime cannot read or change lease rows.
+
+## v77 checks the authority for a readiness report
+
+A readiness report requires a fresh check of the exact lease and the current
+queue revision. A project must retain its original approval and funding.
+Maintenance work must retain its authorization and hosting period. A supplied
+pull request must belong to the lease's repository. Pausing an open window
+still works after project authority ends. Replaying a recorded outcome does
+not add another event. The existing release function remains available to
+older runtimes for cleanup and replay.
+
+## v78 records verified project handoffs
+
+Operators can confirm a full or partial handoff against the project's current
+ready event. The migration stores the verified outcome and links it to the
+ready and finished events. An existing order, closure or payment does not
+become delivery evidence when the migration runs.
+
+The web role can read the handoff record and call the two functions that check
+operator membership and bind the current work event. Only the confirmation
+function creates a record. Customers see the outcome and date for their own
+project. The pull request and worker notes stay private. Apply v78 in the live
+and practice stores before serving this release.
+
+## v79 reads the current project status
+
+The web role can call one read-only function to derive a project status from
+the current work event, lease, or order. The function checks the caller’s
+current membership and returns a fixed status. Worker notes, the reasons for
+internal holds and delivery references remain private. The migration adds
+no status history and creates no delivery records.
+
+## v80 records customer feedback on a verified delivery
+
+Each delivered project can receive one response from its workspace. The
+recording function checks the customer's current membership and the exact
+delivery event. An identical retry keeps the original response. The web role
+can read feedback and can write it only through the recording function.
+Purging the underlying delivery removes its feedback. Apply v80 in the live
+and practice stores before serving this release.
+
+## v81 retains complete hosted order confirmations
+
+An order confirmation can include both copies of the terms and the processing
+agreement accepted at checkout. The server applies the larger size limit to
+order confirmations only.
+Apply v81 in the live and practice stores before serving this release.
+
+## v82 checks access to the company workspace
+
+The runtime can hold the company workspace’s internal funding grant during a
+request. The operation reads the grant and holds it for the transaction.
+Apply v82 in the live and practice stores before serving this release.
+
+## v84 records account-wide review email opt-outs
+
+The preference stores the sign-in issuer and subject. Removing a workspace
+leaves this preference in place. The customer account deletion transaction
+removes it, including when a deletion is replayed after recovery. The web
+role can read and add preferences. Apply v84 in the live and practice stores
+before serving this release. `PORTAL_REVIEW_PREFERENCES_FLAG` defaults off.
+
+## v85 queues candidates for a review invitation from a verified delivery
+
+The queue binds an opaque reference and the verified delivery time to the
+ordering account. Only a new handoff can add an entry. Replaying a handoff
+preserves its original result, including when the invitation setting was off.
+The web role can record the handoff but has no direct queue access. The queue
+contains no email address, customer name, or deliverable contents.
+
+A workspace purge removes the evidence pointer and preserves the account's
+one-invitation limit. Customer account deletion removes the queue entry. Apply
+v85 to the live and practice stores before serving this release.
+`PORTAL_REVIEW_INVITATIONS_FLAG` defaults off and requires the review preference
+setting. This migration queues candidates for later dispatch approval.
+
+## v86 records review invitation submission attempts
+
+The worker checks the ordering account's current verified email and the
+latest objection before reserving an attempt. A definitive SMTP refusal can
+retry up to three attempts with a fifteen-minute delay. A submission with
+an unknown outcome stays held by its stable provider reference. When the
+directory cannot verify an address, the worker defers that candidate without
+spending an SMTP attempt so it can process deliveries for other customers.
+SMTP acceptance is recorded separately from delivery to the customer.
+
+Dispatch also needs an approved Trustpilot inbox in the projected
+`PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE` and the default-off
+`PORTAL_REVIEW_INVITATION_DISPATCH_FLAG`. Apply v86 in the live and practice
+stores before serving this release.
+
+## v87 records verified delivery outside the work queue
+
+Operators can record what a customer received even when there is no GitHub
+handoff. The delivery note stays in the private work history, and the customer
+sees the outcome and date. The same verified delivery record drives the
+invitation queue when enabled. Apply v87 in the live and practice stores before
+serving this release.
+
+## v88 stores site, portal and hosted-content reports
+
+The portal appends each report with an opaque receipt reference and an input
+fingerprint. The web role can insert and read reports. It cannot change or
+delete them. Signed-out problem reporting uses the default-off
+`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
+gate. Apply v88 in the live and practice stores before serving this release.
+
+## v90 reads the time an order's work started
+
+The web role can read the first recorded project start through a function
+that checks the order and operator membership before returning a timestamp.
+Apply v90 to the live and practice stores before serving this release.
+
+## v91 binds Pace features to their project in the work queue
+
+The queue can identify open Pace features with confirmed funding and a
+repository recorded on the linked project. Funding may come from another order
+in the workspace. Its repository cannot redirect the feature. These candidate
+facts contain no request text and confer no lease or worker access.
+
+Confirmed card cancellations and changes to the company funding grant advance
+the queue revision at commit. Apply v91 to the live and practice stores before
+serving this release.
+
+## v92 binds Pace leases to their funding and repository
+
+A Pace lease records the funding and repository of the selected feature. The
+database refuses a new window or a readiness report if that authority has
+changed. A window ends before any scheduled end of its funding. This migration
+keeps the existing worker gates. Apply v92 to the live and practice stores
+before serving this release.

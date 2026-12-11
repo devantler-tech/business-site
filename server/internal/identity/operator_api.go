@@ -50,6 +50,7 @@ var operatorRoutes = append([]operatorRoute{
 	{"GET", agentOfferDraftPath, agentOfferDraftRead, (*browser).offerDraftBrief},
 	{"POST", agentOfferDraftPath, agentOfferDraftSave, (*browser).saveAgentOfferDraft},
 	{"GET", agentOfferDraftPath + "/feedback", agentOfferFeedback, (*browser).readAgentOfferFeedback},
+	{"GET", "/projects/{id}/feedback", agentProjectFeedbackRead, (*browser).readAgentProjectFeedback},
 	{"GET", "/audit", "audit.list", operatorRead((*browser).auditLog)},
 	{"GET", "/openapi.json", "openapi.read", func(*browser, context.Context, *http.Request) (any, error) {
 		return json.RawMessage(operatorOpenAPI), nil
@@ -57,6 +58,7 @@ var operatorRoutes = append([]operatorRoute{
 }, managementRoutes...)
 
 var errOperatorInput = errors.New("invalid or conflicting operator input")
+var errOperatorPageUnavailable = errors.New("operator page temporarily unavailable")
 
 // operatorRead keeps request input out of read-only inventory operations.
 func operatorRead[T any](run func(*browser, context.Context) (T, error)) func(*browser, context.Context, *http.Request) (any, error) {
@@ -103,9 +105,11 @@ const activeWorkspaceInventory = `SELECT id FROM portal_workspaces
  UNION SELECT client_id FROM portal_invitations
  WHERE issuer=$1 AND NOT revoked AND expires_at>now()`
 
+const operatorAuditInsert = `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome) VALUES($1,$2,$3,$4,$5,$6)`
+
 // audit records one operator action. A call that cannot be recorded is not answered.
 func (s *Foundation) audit(ctx context.Context, p Principal, kind, action, target, outcome string) error {
-	if _, err := s.pool.Exec(ctx, `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome) VALUES($1,$2,$3,$4,$5,$6)`, p.issuer, p.subject, kind, action, target, outcome); err != nil {
+	if _, err := s.pool.Exec(ctx, operatorAuditInsert, p.issuer, p.subject, kind, action, target, outcome); err != nil {
 		return fmt.Errorf("record operator action: %w", err)
 	}
 	return nil
@@ -141,7 +145,7 @@ func (b *browser) operatorCall(r *http.Request, action string, run func(context.
 	}
 	bound := &operatorAuthority{principal: p, kind: "other", action: action, client: client, mutating: r.Method != "GET" && r.Method != "HEAD"}
 	status := http.StatusForbidden
-	if err == nil && role == "operator" && action != agentOfferDraftSave && action != agentOfferFeedback {
+	if err == nil && role == "operator" && action != agentOfferDraftSave && action != agentOfferFeedback && action != agentProjectFeedbackRead {
 		bound.kind, status = "operator", http.StatusOK
 		bound.current = func(ctx context.Context, query privateResponseQuery) bool {
 			return b.durableSnapshotAllowed(ctx, snapshot, client, "operator", query)
@@ -153,14 +157,22 @@ func (b *browser) operatorCall(r *http.Request, action string, run func(context.
 // authorizedOperatorCall is shared by human and machine calls. Every wait is
 // followed by the original authority check, including before a callback can write.
 func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAuthority, status int, run func(context.Context, string) ([]byte, error)) (int, []byte) {
+	var enabled func(context.Context) bool
 	switch bound.action {
 	case agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback:
-		if current := bound.current; current != nil {
-			// A paused proposal capability must also stop in-flight reads after
-			// their data query or audit insert, and writes before commit.
-			bound.current = func(ctx context.Context, query privateResponseQuery) bool {
-				return b.foundation.proposalsReady(ctx) && current(ctx, query)
-			}
+		enabled = b.foundation.proposalsReady
+	case agentProjectFeedbackRead:
+		enabled = b.foundation.projectProgressReady
+	case hostingNoticeViewAction:
+		enabled = b.foundation.hostingNoticesReady
+	case issueReportViewAction:
+		enabled = b.foundation.issueReportsReady
+	}
+	if current := bound.current; current != nil && enabled != nil {
+		// A paused capability also stops in-flight reads after their query or
+		// audit insert, and writes before commit.
+		bound.current = func(ctx context.Context, query privateResponseQuery) bool {
+			return enabled(ctx) && current(ctx, query)
 		}
 	}
 	ctx, cancel := context.WithDeadline(context.WithValue(ctx, operatorAuthorityKey{}, bound), bound.principal.expires)
@@ -183,6 +195,9 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 				status, outcome = http.StatusBadRequest, "refused"
 			case errors.Is(err, errWorkspaceStillBills):
 				status, outcome = http.StatusConflict, "refused"
+			case err == errOperatorPageUnavailable && bound.kind == "operator" && !bound.mutating:
+				// A read-only native error page still needs the audit and authority checks.
+				status, outcome, result = http.StatusServiceUnavailable, "failed", data
 			case err != nil:
 				status, outcome = http.StatusServiceUnavailable, "failed"
 			default:
@@ -195,7 +210,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 	}
 	// Recording can wait too. Bind the original session bytes and workspace once
 	// more after it, with no further SDK calls or response rendering afterward.
-	if status == http.StatusOK && !bound.current(ctx, b.foundation.pool) {
+	if (status == http.StatusOK || len(result) > 0) && !bound.current(ctx, b.foundation.pool) {
 		return http.StatusServiceUnavailable, nil
 	}
 	return status, result
@@ -232,6 +247,8 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 					b.render(w, r, status, "operator-invitation-error", "", "")
 				case "workspaces.purge":
 					b.render(w, r, status, "operator-workspace-purge-error", "", "")
+				case linkBillingContactAction:
+					b.render(w, r, status, "operator-billing-contact-error", "", "")
 				default:
 					b.render(w, r, status, "operator-action-error", "", "")
 				}
@@ -330,6 +347,8 @@ func (b *browser) pendingInvitations(ctx context.Context) ([]pendingInvitation, 
 const pendingInvitationsSQL = `SELECT i.subject,i.client_id,i.role,i.expires_at,
  CASE WHEN n.invitation_digest IS NULL OR n.native_setup THEN ''
       WHEN d.delivered_at IS NOT NULL THEN 'sent'
+      WHEN n.submission_unconfirmed THEN 'unconfirmed'
+      WHEN n.attempt_count>=3 THEN 'failed'
       WHEN n.last_attempt_at IS NOT NULL THEN 'retrying' ELSE 'queued' END
  FROM portal_invitations i
  LEFT JOIN portal_workspace_invitation_notices n ON n.invitation_digest=i.token_digest

@@ -4,24 +4,157 @@
 <main id="main" class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content">
-    <div class="operator-heading"><div><h1>{{.Title}}</h1>
-    {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div></div>
-<section aria-label="{{.Title}}"><p>{{.Boundary}}</p>
+    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}?lang={{.Lang}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}">{{if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+    <div class="operator-heading">
+      <div>
+        <h1>{{.Title}}</h1>
+        {{if .Intro}}<p>{{.Intro}}</p>{{end}}
+      </div>
+      {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
+      {{- else if .CanFinishFeature}}
+      <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/finished">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <input type="hidden" name="lang" value="{{.Lang}}">
+        <button type="submit">{{if eq .Lang `da`}}Markér som færdig{{else}}Mark as finished{{end}}</button>
+      </form>
+      {{end}}
+      {{- if and (not .Detail) (or .PracticeRequests .PracticeAvailable)}}
+        {{if .PracticeRequests}}<a class="operator-secondary" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kunder{{else}}Customer requests{{end}}</a>
+        {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
+      {{- end}}
+    </div>
+<section aria-label="{{.Title}}">
 {{if .Detail}}
-{{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}{{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}{{range .Requests}}<h2>{{.Title}}</h2>
+{{range .Requests}}
 {{- with .ProjectTitle}}
 <p>{{if eq $.Lang `da`}}Ændringsønske til{{else}}Feature request for{{end}} <strong>{{.}}</strong></p>
 {{- end}}
-{{- if $.PacePayment}}
-<p>{{if eq $.PacePayment `confirmed`}}{{if eq $.Lang `da`}}Pace-betaling bekræftet{{else}}Pace payment confirmed{{end}}{{else if eq $.Lang `da`}}Pace-betaling afventer bekræftelse{{else}}Pace payment unconfirmed{{end}}</p>
+{{- if $.PaceFunding}}
+<p>{{if eq $.PaceFunding `internal`}}{{if eq $.Lang `da`}}Devantler Tech betaler for Pace{{else}}Pace funded by Devantler Tech{{end}}
+{{- else if eq $.PaceFunding `confirmed`}}{{if eq $.Lang `da`}}Pace-betaling bekræftet{{else}}Pace payment confirmed{{end}}
+{{- else if eq $.Lang `da`}}Pace-betaling afventer bekræftelse{{else}}Pace payment unconfirmed{{end}}</p>
 {{- end}}
 {{- with .Cancelled}}
 <p role="status">{{if eq $.Lang `da`}}Annulleret af kunden den{{else}}Cancelled by the customer on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC. {{if eq $.Lang `da`}}Den kan ikke længere tilbydes eller bestilles.{{else}}It can no longer be quoted or ordered.{{end}}</p>
 {{- end}}
-<dl class="request-receipt"><dt>{{if eq $.Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if eq $.Lang `da`}}Modtaget (UTC){{else}}Received (UTC){{end}}</dt><dd><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}} UTC</time></dd><dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Brief}}</dd></dl>{{end}}
+{{- with .FinishedFeature}}
+<p>{{if eq $.Lang `da`}}Afsluttet den{{else}}Finished on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC</p>
+{{- end}}
+<dl class="request-receipt request-detail-summary">
+  <div>
+    <dt>{{if eq $.Lang `da`}}Type{{else}}Offering{{end}}</dt>
+    <dd>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd>
+  </div>
+  <div>
+    <dt>{{if eq $.Lang `da`}}Modtaget (UTC){{else}}Received (UTC){{end}}</dt>
+    <dd><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}}</time></dd>
+  </div>
+  {{- with $.OfferFollowUp}}
+  <div id="offer-follow-up">
+    <dt>{{if eq $.Lang `da`}}Status for tilbuddet{{else}}Offer follow-up{{end}}</dt>
+    <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} <time datetime="{{.Since.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Since.UTC.Format `2006-01-02 15:04`}}</time> UTC{{end}}</dd>
+  </div>
+  {{- end}}
+  <div class="request-detail-brief">
+    <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
+    <dd class="request-brief">{{.Brief}}</dd>
+  </div>
+</dl>
+{{- $firstOffer := $.FirstOfferTurnaround}}
+{{- $order := $.OfferToOrderTurnaround}}
+{{- $start := $.OrderToWorkStartTurnaround}}
+{{- if or $firstOffer $order $start}}
+<dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid til tilbud, bestilling og opstart{{else}}Time to offer, order and work start{{end}}">
+  {{- with $firstOffer}}
+  <div>
+    <dt>{{if eq $.Lang `da`}}Tid til første delte tilbud{{else}}Time to first shared offer{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $order}}
+  <div id="offer-to-order">
+    <dt>{{if eq $.Lang `da`}}Fra delt tilbud til bestilling{{else}}Shared offer to order{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $start}}
+  <div id="order-to-work-start">
+    <dt>{{if eq $.Lang `da`}}Fra bestilling til opstart{{else}}Order to work start{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+</dl>
+{{- end}}
+{{- end}}
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
+{{if .CanEditOffer}}
+{{template "offer-editor" .}}
+{{else if .OfferOrdered}}<p>{{if eq .Lang `da`}}Kunden har afgivet en ordre. Se tidligere versioner nedenfor.{{else}}Offer history is read-only because the customer has placed an order.{{end}}</p>
+{{else if and .ProposalsEnabled (not .Cancelled)}}<p>{{if eq .Lang `da`}}Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret.{{else}}History is full at 50 versions. No earlier draft has changed.{{end}}</p>{{end}}
+{{if and .Boundary (not .PracticeRequests)}}<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>{{end}}
+{{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
+{{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
+{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable}}
+<section id="project-progress" aria-labelledby="project-progress-title">
+  <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
+  {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
+  {{if .Progress.CloseoutNote}}
+  <h3>{{if eq .Lang `da`}}Note om leveringen{{else}}Delivery note{{end}}</h3>
+  <p class="request-brief">{{.Progress.CloseoutNote}}</p>
+  {{end}}
+  {{if .Progress.Feedback}}
+  <h3>{{if eq .Lang `da`}}Kundens feedback{{else}}Customer feedback{{end}}</h3>
+  {{template "recorded-project-feedback" .}}
+  {{end}}
+  {{with .Progress.Confirmable}}
+  <h3>{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
+  {{if not .Closeout}}
+  <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se ændringer på GitHub{{else}}Review the delivery pull request{{end}}</a></p>
+  {{end}}
+  <form class="operator-form project-progress-form project-handoff-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/{{if .Closeout}}closeout{{else}}handoff{{end}}">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="handoff_key" value="{{.Key}}">
+    {{if not .Closeout}}<input type="hidden" name="ready_event" value="{{.Ready}}">{{end}}
+    <input type="hidden" name="seen_event" value="{{.Seen}}">
+    <div>
+      <label for="handoff-outcome">{{if eq $.Lang `da`}}Hvad har kunden modtaget og kan bruge?{{else}}What has the customer received and can use?{{end}}</label>
+      <select id="handoff-outcome" name="outcome" required>
+        <option value="">{{if eq $.Lang `da`}}Vælg, hvad der er leveret{{else}}Choose an outcome{{end}}</option>
+        {{if not (or .Withdrawn $.Order.Withdrawn)}}<option value="complete">{{if eq $.Lang `da`}}Hele arbejdet{{else}}All of the work{{end}}</option>{{end}}
+        <option value="partial">{{if eq $.Lang `da`}}En del af arbejdet{{else}}Part of the work{{end}}</option>
+      </select>
+    </div>
+    {{if .Closeout}}
+    <div>
+      <label for="delivery-evidence">{{if eq $.Lang `da`}}Beskriv det arbejde, kunden har modtaget{{else}}Describe what the customer received{{end}}</label>
+      <p id="delivery-evidence-visibility">{{if eq $.Lang `da`}}Kun operatører kan se noten.{{else}}Only operators can see this note.{{end}}</p>
+      <textarea id="delivery-evidence" name="delivery_evidence" aria-describedby="delivery-evidence-visibility" maxlength="500" rows="3" required></textarea>
+    </div>
+    <button type="submit">{{if eq $.Lang `da`}}Registrer leveret arbejde{{else}}Record delivered work{{end}}</button>
+    {{else}}<button type="submit">{{if eq $.Lang `da`}}Bekræft overdragelse{{else}}Confirm customer handoff{{end}}</button>{{end}}
+  </form>
+  {{end}}
+  {{if .Progress.Key}}
+  <p id="project-progress-visibility">{{if eq .Lang `da`}}Status vises i kundens arbejdsområde.{{else}}Visible to the customer in their workspace.{{end}}</p>
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/progress">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="progress_key" value="{{.Progress.Key}}">
+    <input type="hidden" name="expected_revision" value="{{.Progress.Revision}}">
+    <div>
+      <label for="progress-stage">{{if eq .Lang `da`}}Ny status{{else}}New status{{end}}</label>
+      <select id="progress-stage" name="stage" aria-describedby="project-progress-visibility" required>
+        <option value="">{{if eq .Lang `da`}}Vælg en status{{else}}Choose a status{{end}}</option>
+        {{range .Progress.Stages}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
+      </select>
+    </div>
+    <button type="submit">{{if eq .Lang `da`}}Del status{{else}}Publish update{{end}}</button>
+  </form>
+  {{end}}
+</section>{{end}}
 {{- with (index .Requests 0).DeclinedVersions}}
 <p><strong>{{if eq $.Lang `da`}}Tilbud afvist af kunden{{else}}Offers declined by the customer{{end}}</strong></p>
 <ul>{{range .}}<li>Version {{.}}</li>{{end}}</ul>
@@ -111,36 +244,65 @@
 <dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{if eq $.Lang `da`}}Accepteret omfang{{else}}Accepted scope{{end}}</dt><dd class="request-brief">{{.Proposal.Scope}}</dd><dt>{{if eq $.Lang `da`}}Accepterede leverancer{{else}}Accepted deliverables{{end}}</dt><dd class="request-brief">{{.Proposal.Deliverables}}</dd><dt>{{if eq $.Lang `da`}}Engangsbeløb og vilkår{{else}}One-time amount and terms{{end}}</dt><dd>{{.Proposal.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedsbeløb og vilkår{{else}}Monthly amount and terms{{end}}</dt><dd>{{.Proposal.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl>
 </details>
 {{else}}<p>{{if eq .Lang `da`}}Ingen registreret kundeaccept.{{else}}No recorded client acceptance.{{end}}</p>{{end}}</aside>{{if .BillingEnabled}}<aside aria-labelledby="order-heading"><h3 id="order-heading">{{if eq .Lang `da`}}Ordre og fakturering{{else}}Order and billing{{end}}</h3>
-{{with .Feature}}<p>Pace: {{if eq .Pace `fast`}}Fast{{else if eq .Pace `medium`}}Medium{{else if eq .Pace `slow`}}Slow{{else if eq $.Lang `da`}}ingen{{else}}none{{end}}{{if .Hosting}} · {{with .Closed}}{{if eq $.Lang `da`}}denne opgave er færdig siden{{else}}this request finished on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02`}}</time>{{else}}{{if eq $.Lang `da`}}denne opgave er under arbejde; kunden kan sende den næste, når den er færdig{{else}}this request is in progress; the client can send the next one when it is finished{{end}}{{end}}{{end}}</p>{{if and .Hosting (not .Closed)}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/finished"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><button type="submit">{{if eq $.Lang `da`}}Markér opgaven som færdig{{else}}Mark the request finished{{end}}</button></form>{{end}}{{end}}{{with .Order}}<p>{{if eq .Collection `invoice`}}{{if eq $.Lang `da`}}Kunden betaler via faktura. Portalen opretter, bogfører og sender hver faktura i Numina og læser betalingen derfra.{{else}}The client pays by invoice. The portal creates, books and sends each invoice in Numina and reads the payment from there.{{end}}{{else}}{{if eq $.Lang `da`}}Betaling:{{else}}Payment:{{end}} {{cardPaymentMethods $.Lang .OneTimeMinor .MonthlyMinor}}.{{end}}</p>
-<p>{{if eq $.Lang `da`}}Ordre{{else}}Order{{end}} <code>{{.ID}}</code> · version {{.Version}} · {{.OneTimeDKK}} DKK{{with .Launch}} ({{if eq $.Lang `da`}}lanceringsplads {{.Place}}, −{{.DiscountDKK}} DKK af {{.ListDKK}} DKK{{else}}launch place {{.Place}}, −{{.DiscountDKK}} DKK off {{.ListDKK}} DKK{{end}}){{end}} + {{.MonthlyDKK}} DKK/{{if eq $.Lang `da`}}md. fra{{else}}month from{{end}} {{.MonthlyStart}}{{with .Addons}} · {{if eq $.Lang `da`}}tilvalg{{else}}add-ons{{end}}: {{range $i, $a := .}}{{if $i}}, {{end}}{{$a.Title $.Lang}}{{with $a.LastMonth}} ({{if eq $.Lang `da`}}opsagt efter{{else}}ended after{{end}} {{.Format `2006-01`}}){{end}}{{end}}{{end}}</p>{{if .AddonRemovalPending}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/addon-removals"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><p>{{if eq $.Lang `da`}}Stripe har endnu ikke bekræftet, at et opsagt tilvalg er fjernet fra abonnementet.{{else}}Stripe has not yet confirmed that an ended add-on was removed from the subscription.{{end}}</p><button type="submit">{{if eq $.Lang `da`}}Spørg Stripe igen{{else}}Ask Stripe again{{end}}</button></form>{{end}}{{$w := .}}{{with .Withdrawn}}<p class="order-withdrawn" role="status">{{if eq $.Lang `da`}}Kunden fortrød aftalen den{{else}}The client withdrew from the agreement on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $.Lang `da`}}{{if $w.EarlyStart}}Registrér beløbet for det udførte arbejde nedenfor, og tilbagebetal kun det, der er betalt ud over det, uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Tilbagebetal det betalte uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}} Portalen sender kunden en kvittering på e-mail; se nedenfor, om den er sendt.{{else}}{{if $w.EarlyStart}}Record the amount owed for the work done below, and refund only what was paid beyond it, without undue delay and within 14 days, by the same payment method.{{else}}Refund what was paid without undue delay and within 14 days, by the same payment method.{{end}} The portal emails the client a receipt; see below whether it was sent.{{end}}</p>{{end}}{{if and .Withdrawn (eq .Collection `card`) .Subscribed}}<p>{{with .WithdrawalEnd}}{{if eq $.Lang `da`}}Stripe afslutter abonnementet den{{else}}Stripe ends the subscription on{{end}} {{.UTC.Format `2006-01-02`}}.{{else}}{{if eq $.Lang `da`}}Stripe har ikke bekræftet, at abonnementet ophører. Afslut det i Stripe Dashboard.{{else}}Stripe has not confirmed that the subscription ends. End it in the Stripe Dashboard.{{end}}{{end}}</p>{{end}}{{if .Mail}}<ul class="order-mail">{{range .Mail}}<li>{{if eq .Kind `withdrawal-receipt`}}{{if eq $.Lang `da`}}Kvittering for fortrydelse{{else}}Withdrawal receipt{{end}}{{else}}{{if eq $.Lang `da`}}Ordrebekræftelse{{else}}Order confirmation{{end}}{{end}}: {{with .Delivered}}{{if eq $.Lang `da`}}sendt{{else}}sent{{end}} {{.UTC.Format `2006-01-02 15:04`}} (UTC){{else}}{{if eq $.Lang `da`}}i kø{{else}}queued{{end}}{{end}}</li>{{end}}</ul>{{else}}<p class="order-mail">{{if eq $.Lang `da`}}Ingen e-mail er i kø for denne ordre.{{else}}No email is queued for this order.{{end}}</p>{{end}}{{$o := .}}<p class="order-early-start">{{with .EarlyStart}}{{if eq $.Lang `da`}}Kunden bad om, at arbejdet begynder inden fortrydelsesfristens udløb{{else}}The client asked for work to begin within the withdrawal period{{end}} (<time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC).{{else}}{{if eq $.Lang `da`}}Ingen tidlig opstart: arbejdet må tidligst begynde {{$o.WorkStartsFrom}}.{{else}}No early start: work may begin on {{$o.WorkStartsFrom}} at the earliest.{{end}}{{end}}</p>{{with .Completed}}<p class="order-completed">{{if eq $.Lang `da`}}Arbejdet blev markeret som helt udført den{{else}}The work was marked completely finished on{{end}} {{.UTC.Format `2006-01-02`}}{{if $o.EarlyStart}}{{if eq $.Lang `da`}}; fortrydelsesretten er ophørt{{else}}; the right of withdrawal has ended{{end}}{{end}}.</p>{{else}}{{if and .EarlyStart (not .Withdrawn)}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/order-completion"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><button type="submit">{{if eq $.Lang `da`}}Markér arbejdet som helt udført{{else}}Mark the work completely finished{{end}}</button></form>{{end}}{{end}}{{if and .Withdrawn .EarlyStart}}{{if .Owed}}<p class="order-settlement">{{if eq $.Lang `da`}}Kunden betaler{{else}}The client owes{{end}} {{.OwedDKK}} DKK {{if eq $.Lang `da`}}for det udførte arbejde.{{else}}for the work done.{{end}}</p>{{else}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/withdrawal-settlement"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><label for="withdrawal-owed">{{if eq $.Lang `da`}}Beløb for det udførte arbejde, i forhold til hele aftalen (DKK inkl. moms){{else}}Amount owed for the work done, in proportion to the whole agreement (DKK incl. VAT){{end}}</label> <input id="withdrawal-owed" type="number" name="owed_dkk" min="0" max="{{.SettlementLimitDKK}}" step="1" required> <button type="submit">{{if eq $.Lang `da`}}Registrér beløbet{{else}}Record the amount{{end}}</button></form>{{end}}{{end}}
-{{if .Charges}}<ul class="order-charges">{{range .Charges}}<li data-charge-state="{{.State}}">{{.Period}}: {{.GrossDKK}} DKK — {{.State}}{{if .Reversal}} · {{if eq .Reversal `refunded`}}{{if eq $.Lang `da`}}refunderet{{else}}refunded{{end}}{{else}}{{if eq $.Lang `da`}}bestridt{{else}}disputed{{end}}{{end}}, {{if eq $.Lang `da`}}finansierer ikke længere ordren{{else}}no longer funds the order{{end}}{{end}}{{if .Number}} · Numina {{.Number}}{{end}}{{if .Sent}} · {{if eq $.Lang `da`}}sendt{{else}}sent{{end}}{{end}}{{if eq .State `held`}} · {{if eq $.Lang `da`}}fakturér manuelt i Numina med referencen{{else}}invoice by hand in Numina with the reference{{end}} <code>{{.Identity}}</code> {{if eq $.Lang `da`}}i noten, så portalen følger betalingen, eller bekræft kundens land som DK i Numina (manglende kontaktoplysninger, et ubekræftet land, en kunde uden for Danmark eller et andet beløb){{else}}in its memo, so the portal follows the payment, or confirm the customer's country as DK in Numina (missing contact details, an unconfirmed country, a customer outside Denmark or a different total){{end}}{{end}}</li>{{end}}</ul>{{else}}<p>{{if eq $.Lang `da`}}Ingen fakturaer endnu.{{else}}No invoices yet.{{end}}</p>{{end}}{{if .MonthlyMinor}}{{with .End}}<p>{{if eq $.Lang `da`}}Månedlig betaling slutter efter{{else}}Monthly billing ends after{{end}} {{.Last}}{{if eq .Source `stripe`}} · {{if eq $.Lang `da`}}Stripe afsluttede abonnementet{{else}}Stripe ended the subscription{{end}}{{end}}{{if .CancelAt}} · {{if eq $.Lang `da`}}Stripe afslutter abonnementet den{{else}}Stripe ends the subscription on{{end}} {{.CancelAt.Format "2006-01-02"}}{{end}}</p>{{end}}{{if and (not .End) (not .Withdrawn)}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/order-end"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><label for="order-last-month">{{if eq $.Lang `da`}}Sidste fakturerede måned{{else}}Last billed month{{end}}</label> <input id="order-last-month" type="month" name="last_month" min="{{.EndFrom}}" value="{{.EndFrom}}" required> <button type="submit">{{if eq $.Lang `da`}}Afslut månedlig betaling{{else}}End monthly billing{{end}}</button></form>{{else if and .End (eq .Collection `card`) .Subscribed (not .End.CancelAt) (ne .End.Source `stripe`)}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/order-end"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><input type="hidden" name="last_month" value="{{.End.Last}}"><p>{{if eq $.Lang `da`}}Stripe har endnu ikke bekræftet abonnementets afslutning.{{else}}Stripe has not confirmed the subscription's end yet.{{end}}</p><button type="submit">{{if eq $.Lang `da`}}Spørg Stripe igen{{else}}Ask Stripe again{{end}}</button></form>{{end}}{{end}}
+{{with .Feature}}<p>Pace: {{if eq .Pace `fast`}}Fast{{else if eq .Pace `medium`}}Medium{{else if eq .Pace `slow`}}Slow{{else if eq $.Lang `da`}}ingen{{else}}none{{end}}{{if .Hosting}} · {{with .Closed}}{{if eq $.Lang `da`}}denne opgave er færdig siden{{else}}this request finished on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02`}}</time>{{else}}{{if eq $.Lang `da`}}denne opgave er under arbejde; kunden kan sende den næste, når den er færdig{{else}}this request is in progress; the client can send the next one when it is finished{{end}}{{end}}{{end}}</p>{{if and .Hosting (not .Closed)}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/finished"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><button type="submit">{{if eq $.Lang `da`}}Markér opgaven som færdig{{else}}Mark the request finished{{end}}</button></form>{{end}}{{end}}{{with .Order}}<p>{{if eq .Collection `internal`}}{{template "internal-order-price" $.Lang}}{{else if eq .Collection `invoice`}}{{if eq $.Lang `da`}}Kunden betaler via faktura. Portalen opretter, bogfører og sender hver faktura i Numina og læser betalingen derfra.{{else}}The client pays by invoice. The portal creates, books and sends each invoice in Numina and reads the payment from there.{{end}}{{else}}{{if eq $.Lang `da`}}Betaling:{{else}}Payment:{{end}} {{cardPaymentMethods $.Lang .OneTimeMinor .MonthlyMinor}}.{{end}}</p>
+<p>{{if eq $.Lang `da`}}Ordre{{else}}Order{{end}} <code>{{.ID}}</code> · version {{.Version}} · {{.OneTimeDKK}} DKK{{with .Launch}} ({{if eq $.Lang `da`}}lanceringsplads {{.Place}}, −{{.DiscountDKK}} DKK af {{.ListDKK}} DKK{{else}}launch place {{.Place}}, −{{.DiscountDKK}} DKK off {{.ListDKK}} DKK{{end}}){{end}} + {{.MonthlyDKK}} DKK/{{if eq $.Lang `da`}}md. fra{{else}}month from{{end}} {{.MonthlyStart}}{{with .Addons}} · {{if eq $.Lang `da`}}tilvalg{{else}}add-ons{{end}}: {{range $i, $a := .}}{{if $i}}, {{end}}{{$a.Title $.Lang}}{{with $a.LastMonth}} ({{if eq $.Lang `da`}}opsagt efter{{else}}ended after{{end}} {{.Format `2006-01`}}){{end}}{{end}}{{end}}</p>{{if .AddonRemovalPending}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/addon-removals"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><p>{{if eq $.Lang `da`}}Stripe har endnu ikke bekræftet, at et opsagt tilvalg er fjernet fra abonnementet.{{else}}Stripe has not yet confirmed that an ended add-on was removed from the subscription.{{end}}</p><button type="submit">{{if eq $.Lang `da`}}Spørg Stripe igen{{else}}Ask Stripe again{{end}}</button></form>{{end}}{{$w := .}}{{with .Withdrawn}}<p class="order-withdrawn" role="status">{{if eq $.Lang `da`}}Kunden fortrød aftalen den{{else}}The client withdrew from the agreement on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $w.Collection `internal`}}{{template "internal-order-price" $.Lang}}.{{else if eq $.Lang `da`}}{{if $w.EarlyStart}}Registrér beløbet for det udførte arbejde nedenfor, og tilbagebetal kun det, der er betalt ud over det, uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Tilbagebetal det betalte uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}} Portalen sender kunden en kvittering på e-mail; se nedenfor, om den er sendt.{{else}}{{if $w.EarlyStart}}Record the amount owed for the work done below, and refund only what was paid beyond it, without undue delay and within 14 days, by the same payment method.{{else}}Refund what was paid without undue delay and within 14 days, by the same payment method.{{end}} The portal emails the client a receipt; see below whether it was sent.{{end}}</p>{{end}}{{if and .Withdrawn (eq .Collection `card`) .Subscribed}}<p>{{with .WithdrawalEnd}}{{if eq $.Lang `da`}}Stripe afslutter abonnementet den{{else}}Stripe ends the subscription on{{end}} {{.UTC.Format `2006-01-02`}}.{{else}}{{if eq $.Lang `da`}}Stripe har ikke bekræftet, at abonnementet ophører. Afslut det i Stripe Dashboard.{{else}}Stripe has not confirmed that the subscription ends. End it in the Stripe Dashboard.{{end}}{{end}}</p>{{end}}{{if .Mail}}<ul class="order-mail">{{range .Mail}}<li>{{if eq .Kind `withdrawal-receipt`}}{{if eq $.Lang `da`}}Kvittering for fortrydelse{{else}}Withdrawal receipt{{end}}{{else}}{{if eq $.Lang `da`}}Ordrebekræftelse{{else}}Order confirmation{{end}}{{end}}: {{with .Delivered}}{{if eq $.Lang `da`}}sendt{{else}}sent{{end}} {{.UTC.Format `2006-01-02 15:04`}} (UTC){{else}}{{if eq $.Lang `da`}}i kø{{else}}queued{{end}}{{end}}</li>{{end}}</ul>{{else}}<p class="order-mail">{{if eq $.Lang `da`}}Ingen e-mail er i kø for denne ordre.{{else}}No email is queued for this order.{{end}}</p>{{end}}{{$o := .}}<p class="order-early-start">{{with .EarlyStart}}{{if eq $.Lang `da`}}Kunden bad om, at arbejdet begynder inden fortrydelsesfristens udløb{{else}}The client asked for work to begin within the withdrawal period{{end}} (<time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC).{{else}}{{if eq $.Lang `da`}}Ingen tidlig opstart: arbejdet må tidligst begynde {{$o.WorkStartsFrom}}.{{else}}No early start: work may begin on {{$o.WorkStartsFrom}} at the earliest.{{end}}{{end}}</p>{{with .Completed}}<p class="order-completed">{{if eq $.Lang `da`}}Arbejdet blev markeret som helt udført den{{else}}The work was marked completely finished on{{end}} {{.UTC.Format `2006-01-02`}}{{if $o.EarlyStart}}{{if eq $.Lang `da`}}; fortrydelsesretten er ophørt{{else}}; the right of withdrawal has ended{{end}}{{end}}.</p>{{else}}{{if and .EarlyStart (not .Withdrawn)}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/order-completion"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><button type="submit">{{if eq $.Lang `da`}}Markér arbejdet som helt udført{{else}}Mark the work completely finished{{end}}</button></form>{{end}}{{end}}{{if and .Withdrawn .EarlyStart (ne .Collection `internal`)}}{{if .Owed}}<p class="order-settlement">{{if eq $.Lang `da`}}Kunden betaler{{else}}The client owes{{end}} {{.OwedDKK}} DKK {{if eq $.Lang `da`}}for det udførte arbejde.{{else}}for the work done.{{end}}</p>{{else}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/withdrawal-settlement"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><label for="withdrawal-owed">{{if eq $.Lang `da`}}Beløb for det udførte arbejde, i forhold til hele aftalen (DKK inkl. moms){{else}}Amount owed for the work done, in proportion to the whole agreement (DKK incl. VAT){{end}}</label> <input id="withdrawal-owed" type="number" name="owed_dkk" min="0" max="{{.SettlementLimitDKK}}" step="1" required> <button type="submit">{{if eq $.Lang `da`}}Registrér beløbet{{else}}Record the amount{{end}}</button></form>{{end}}{{end}}
+{{if .Charges}}<ul class="order-charges">{{range .Charges}}<li data-charge-state="{{.State}}">{{.Period}}: {{.GrossDKK}} DKK — {{.State}}{{if .Reversal}} · {{if eq .Reversal `refunded`}}{{if eq $.Lang `da`}}refunderet{{else}}refunded{{end}}{{else}}{{if eq $.Lang `da`}}bestridt{{else}}disputed{{end}}{{end}}, {{if eq $.Lang `da`}}finansierer ikke længere ordren{{else}}no longer funds the order{{end}}{{end}}{{if .Number}} · Numina {{.Number}}{{end}}{{if .Sent}} · {{if eq $.Lang `da`}}sendt{{else}}sent{{end}}{{end}}{{if eq .State `held`}} · {{if eq $.Lang `da`}}fakturér manuelt i Numina med referencen{{else}}invoice by hand in Numina with the reference{{end}} <code>{{.Identity}}</code> {{if eq $.Lang `da`}}i noten, så portalen følger betalingen, eller bekræft kundens land som DK i Numina (manglende kontaktoplysninger, et ubekræftet land, en kunde uden for Danmark eller et andet beløb){{else}}in its memo, so the portal follows the payment, or confirm the customer's country as DK in Numina (missing contact details, an unconfirmed country, a customer outside Denmark or a different total){{end}}{{end}}</li>{{end}}</ul>{{else if ne .Collection `internal`}}<p>{{if eq $.Lang `da`}}Ingen fakturaer endnu.{{else}}No invoices yet.{{end}}</p>{{end}}{{if .MonthlyMinor}}{{$order := .}}{{with .End}}<p>{{if eq $order.Collection `internal`}}{{if eq $.Lang `da`}}Månedlige ydelser slutter{{else}}Monthly services end{{end}}{{else if eq $.Lang `da`}}Månedlig betaling slutter{{else}}Monthly billing ends{{end}} {{if eq $.Lang `da`}}efter{{else}}after{{end}} {{.Last}}{{if eq .Source `stripe`}} · {{if eq $.Lang `da`}}Stripe afsluttede abonnementet{{else}}Stripe ended the subscription{{end}}{{end}}{{if .CancelAt}} · {{if eq $.Lang `da`}}Stripe afslutter abonnementet den{{else}}Stripe ends the subscription on{{end}} {{.CancelAt.Format "2006-01-02"}}{{end}}</p>{{end}}{{if and (not .End) (not .Withdrawn)}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/order-end"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><label for="order-last-month">{{if eq .Collection `internal`}}{{if eq $.Lang `da`}}Sidste måned med ydelser{{else}}Last month of service{{end}}{{else if eq $.Lang `da`}}Sidste fakturerede måned{{else}}Last billed month{{end}}</label> <input id="order-last-month" type="month" name="last_month" min="{{.EndFrom}}" value="{{.EndFrom}}" required> <button type="submit">{{if eq .Collection `internal`}}{{if eq $.Lang `da`}}Opsig månedlige ydelser{{else}}End monthly services{{end}}{{else if eq $.Lang `da`}}Afslut månedlig betaling{{else}}End monthly billing{{end}}</button></form>{{else if and .End (eq .Collection `card`) .Subscribed (not .End.CancelAt) (ne .End.Source `stripe`)}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/order-end"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="order" value="{{.ID}}"><input type="hidden" name="last_month" value="{{.End.Last}}"><p>{{if eq $.Lang `da`}}Stripe har endnu ikke bekræftet abonnementets afslutning.{{else}}Stripe has not confirmed the subscription's end yet.{{end}}</p><button type="submit">{{if eq $.Lang `da`}}Spørg Stripe igen{{else}}Ask Stripe again{{end}}</button></form>{{end}}{{end}}
 {{else}}<p>{{if eq .Lang `da`}}Kunden har ikke afgivet en ordre.{{else}}The client has not placed an order.{{end}}</p>{{end}}</aside>{{end}}
 {{end}}
 
-{{if .Cancelled}}{{else if lt .ExpectedVersion 50}}
-{{template "offer-editor" .}}
-{{else}}<p>{{if eq .Lang `da`}}Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret.{{else}}History is full at 50 versions. No earlier draft has changed.{{end}}</p>{{end}}
 <h2>{{if eq .Lang `da`}}Tidligere versioner{{else}}Saved versions{{end}}</h2>
-{{if .SharingEnabled}}<p>{{if eq .Lang `da`}}Kunden kan kun se den version, du udtrykkeligt deler. Nye udkast er private. Tilbagetrækning skjuler tilbuddet ved fremtidige sidevisninger, men fjerner ikke kopier, kunden allerede har set eller gemt.{{else}}The client can see only the version you explicitly share. New drafts stay private. Withdrawal hides the proposal on future page views, but cannot remove copies the client has already seen or saved.{{end}}</p>
-{{if .Visibility.Active}}<p>{{if eq .Lang `da`}}Delt version{{else}}Shared version{{end}}: {{.Visibility.Active}}</p><form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="submission_key" value="{{.SharingKey}}"><input type="hidden" name="expected_event" value="{{.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Visibility.Active}}"><input type="hidden" name="action" value="withdraw"><button type="submit">{{if eq .Lang `da`}}Træk delt tilbud tilbage{{else}}Withdraw shared proposal{{end}}</button></form>{{end}}{{end}}
-{{range .Proposals}}<article><h3>{{if eq $.Lang `da`}}Version{{else}}Version{{end}} {{.Version}}</h3>
+{{if and .SharingEnabled (not .OfferOrdered)}}<p>{{if eq .Lang `da`}}Kunden kan kun se den version, du udtrykkeligt deler. Nye udkast er private. Tilbagetrækning skjuler tilbuddet ved fremtidige sidevisninger, men fjerner ikke kopier, kunden allerede har set eller gemt.{{else}}The client can see only the version you explicitly share. New drafts stay private. Withdrawal hides the proposal on future page views, but cannot remove copies the client has already seen or saved.{{end}}</p>
+{{if .Visibility.Active}}<p>{{if eq .Lang `da`}}Delt version{{else}}Shared version{{end}}: {{.Visibility.Active}}</p><form method="post" action="{{template `request-inbox` $}}/{{(index .Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="submission_key" value="{{.SharingKey}}"><input type="hidden" name="expected_event" value="{{.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Visibility.Active}}"><input type="hidden" name="action" value="withdraw"><button type="submit">{{if eq .Lang `da`}}Træk delt tilbud tilbage{{else}}Withdraw shared proposal{{end}}</button></form>{{end}}{{end}}
+{{range .Proposals}}<article>
+{{- if eq .Version $.ReviewVersion}}<h3 id="review-offer-version" tabindex="-1">{{if eq $.Lang `da`}}Tilbud, version{{else}}Offer version{{end}} {{.Version}}</h3>
+{{- else}}<h3>Version {{.Version}}</h3>{{end}}
 <time datetime="{{.Prepared.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Prepared.UTC.Format `2006-01-02 15:04`}} UTC</time>
 <dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .}}{{else}}{{template "proposal-service-en" .}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd><dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd><dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.MonthlyTerms}}</dd></dl>
-{{if ne .RequestRevision (index $.Requests 0).Revision}}<p>{{if eq $.Lang `da`}}Kunden har ændret forespørgslen. Gem en ny version af tilbuddet, før du deler det.{{else}}The customer revised the request. Save a new offer version before sharing.{{end}}</p>{{else if and $.DeliveryRequired .MissingDeliveryWindow (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Enter a delivery window before sharing the quote.{{end}}</p><a href="{{root}}/operator/requests/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-delivery-days">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det.{{else}}Add the update coverage before sharing the quote.{{end}}</p><a href="{{root}}/operator/requests/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-update-kind">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.SharingEnabled (not $.Cancelled) (not (index $.Visibility.Shared .Version))}}<form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>{{end}}</article>
+{{if not $.OfferOrdered}}{{if ne .RequestRevision (index $.Requests 0).Revision}}<p>{{if eq $.Lang `da`}}Kunden har ændret forespørgslen. Gem en ny version af tilbuddet, før du deler det.{{else}}The customer revised the request. Save a new offer version before sharing.{{end}}</p>{{else if and $.DeliveryRequired .MissingDeliveryWindow (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Enter a delivery window before sharing the quote.{{end}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-delivery-days">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det.{{else}}Add the update coverage before sharing the quote.{{end}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-update-kind">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.SharingEnabled (not $.Cancelled) (not (index $.Visibility.Shared .Version))}}<form method="post" action="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>{{end}}{{end}}</article>
 {{else}}<p>{{if .Cancelled}}{{if eq .Lang `da`}}Ingen gemte udkast.{{else}}No saved drafts.{{end}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
 {{end}}
 {{else}}
-{{if .Requests}}<ul class="request-list">{{range .Requests}}<li><div><a href="{{root}}/operator/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><p class="field-limit">{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</p>{{if .Cancelled}}<p class="field-limit">{{if eq $.Lang `da`}}Annulleret af kunden{{else}}Cancelled by the customer{{end}}</p>{{end}}</div><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}} UTC</time></li>{{end}}</ul>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}
+<form class="operator-request-search" role="search" method="get" action="{{template `request-inbox` .}}">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <label for="request-query">{{if eq .Lang `da`}}Søg efter titel eller arbejdsområde{{else}}Search by request title or workspace{{end}}</label>
+  <input id="request-query" name="q" type="search" value="{{.Search}}" maxlength="120">
+  <div class="operator-actions">
+    <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Søg{{else}}Search{{end}}</button>
+    {{- if .Search}}
+    <a href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Ryd søgning{{else}}Clear search{{end}}</a>
+    {{- end}}
+  </div>
+</form>
+{{if .Requests}}
+<ul class="request-list" role="list">
+  {{range .Requests}}
+  <li>
+    <div>
+      <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}{{if $.Search}}&amp;q={{urlquery $.Search}}{{end}}">{{.Title}}</a>
+      <p class="operator-inbox-workspace">
+        {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{if eq $.Lang `da`}}Kundevisning{{else}}Client Preview{{end}}{{else}}{{if eq $.Lang `da`}}Arbejdsområde uden navn{{else}}Unnamed workspace{{end}}{{end}}
+        <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>
+      </p>
+    </div>
+    <div class="operator-inbox-state">
+      <strong>{{.Inbox.Label $.Lang}}</strong>
+      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}} UTC</time>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{else if .Search}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher din søgning.{{else}}No project requests match this search.{{end}}</p>
+{{else if .PracticeRequests}}<p>{{if eq .Lang `da`}}Ingen forespørgsler endnu.{{else}}No practice requests yet.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{if eq .Lang `da`}}Næste forespørgsler{{else}}Next requests{{end}}</a>{{end}}
 {{end}}
-</section>{{if .Detail}}<a class="back" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+</section>
   </div>
 </main>{{template "portal-footer" .}}
 {{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "offer-editor"}}
 {{$draft := .DraftProposal}}
-{{$saved := and $draft $draft.Version}}
+{{$saved := and $draft $draft.Version}}{{$priceReference := and $saved $draft.CataloguePriceKey}}
 {{$classified := and $draft (eq $draft.ContentFormat 2) -}}
 {{$appointment := and $classified (eq $draft.Service.Kind "appointment")}}
 {{$software := or (and (not $saved) .GeneratedOK) (and $classified (eq $draft.Service.Kind "software")) -}}
@@ -149,9 +311,9 @@
 {{$updates := and $draft $draft.Updates.Kind -}}
 {{$included := and $draft (eq $draft.Updates.Kind "included") -}}
 {{$statutory := and $draft $draft.Updates.StatutoryOnly -}}
-<form class="request-form operator-form offer-editor" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title">
+<form class="request-form operator-form offer-editor" method="post" action="{{template `request-inbox` .}}/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title">
   <div>
-    <h3 id="offer-editor-title">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h3>
+    <h2 id="offer-editor-title" tabindex="-1">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h2>
     {{if .UseAgentDraft}}
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i et forslag fra en agent. Gennemgå omfang, priser og vilkår, før du gemmer.{{else}}Starting from an agent draft. Review the scope, prices and terms before saving.{{end}}</p>
     <p><a href="?lang={{.Lang}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til det oprindelige udkast{{else}}Return to original draft{{end}}</a></p>
@@ -182,13 +344,24 @@
     <div class="offer-price-fields">
       <div>
         <label for="one-time">{{if eq .Lang "da"}}Engangspris (DKK){{else}}One-time price (DKK){{end}}</label>
-        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{with $draft}}{{.OneTimeDKK}}{{end}}" required>
+        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{with $draft}}{{.OneTimeDKK}}{{end}}" aria-describedby="{{if $priceReference}}one-time-reference{{end}}" required>{{if $priceReference}}
+        <p id="one-time-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueOneTimeDKK}} DKK.</p>{{end}}
       </div>
       <div>
         <label for="monthly">{{if eq .Lang "da"}}Pris pr. måned (DKK){{else}}Monthly price (DKK){{end}}</label>
-        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{if $draft}}{{$draft.MonthlyDKK}}{{else}}0{{end}}" required>
+        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{if $draft}}{{$draft.MonthlyDKK}}{{else}}0{{end}}" aria-describedby="{{if $priceReference}}monthly-reference{{end}}" required>{{if $priceReference}}
+        <p id="monthly-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueMonthlyDKK}} DKK.</p>{{end}}
       </div>
     </div>
+    {{- with .CatalogueOptionPrices}}
+    <div class="offer-catalogue-options">
+      <p><strong>{{if eq $.Lang "da"}}Priser på tilvalg{{else}}Catalogue prices for requested options{{end}}</strong></p>
+      <dl>
+        {{range .}}<div class="offer-catalogue-option"><dt>{{.Title}}</dt><dd>{{.PriceDKK}} DKK {{if eq .Kind "monthly"}}{{if eq $.Lang "da"}}pr. måned{{else}}per month{{end}}{{else}}{{if eq $.Lang "da"}}i alt{{else}}once{{end}}{{end}}</dd></div>{{end}}
+      </dl>
+      <p class="offer-catalogue-note">{{if eq $.Lang "da"}}Tilvalg koster ekstra. Priserne er inkl. moms.{{else}}Options cost extra. Prices include VAT.{{end}}</p>
+    </div>
+    {{- end}}
     <div data-offer-delivery>
       <label for="proposal-delivery-days">{{if eq .Lang "da"}}Leveringsfrist for software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>
       <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{with $draft}}{{with .Service.DeliveryDays}}{{.}}{{end}}{{end}}">
@@ -241,3 +414,5 @@
   </div>
 </form>
 {{end -}}
+
+{{define "request-inbox"}}{{if .PracticeRequests}}{{root}}/operator/practice/requests{{else}}{{root}}/operator/requests{{end}}{{end -}}

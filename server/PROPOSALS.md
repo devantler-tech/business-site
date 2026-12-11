@@ -7,40 +7,32 @@ unshared versions remain private to the operator.
 
 ## Generated drafts
 
-Following [ADR 0030](../docs/adr/0030-numina-first-billing.md), the operator does not write a
-quote for a published offering. A request for a website, web app or web service shows a
-**generated draft** on the operator's request page: its scope names the offering and the
-request title, its deliverables and terms are the published offer copy, and its prices are the
-published VAT-inclusive fixed prices in minor units (website 6,000 + 300/month, web app
-15,000 + 800/month, web service 9,500 + 500/month). Its one-time terms also say the first
-consultation is free. The `launchDiscount` block (25% off the one-time price for the first 50
-customers who order with hosting) is decoded but not yet applied by quotes, orders or invoices.
-The operator reviews it and chooses
-**Save generated draft as a new version**, then shares that version as usual. The draft uses
-the page language, so open the page in Danish for a Danish quote.
+Following [ADR 0030](../docs/adr/0030-numina-first-billing.md), a request for a website,
+web app or web service starts the **Edit offer** form with a draft in the page language.
+The form fills in the scope, deliverables, terms and VAT-inclusive starting prices from
+the published catalogue. It also shows reference prices for requested add-ons.
 
-The save posts the ordinary proposal form to the existing route, so every rule below (exact
-fields, limits, retry keys, expected version, immutable history) still applies. The operator
-can instead write a different version in the form below. A request outside the published
-offerings (`other`) has no generated draft: the maintainer sets its scope and price, and the
-Agentic Engineer may draft it for his approval.
+The operator can adjust the draft for the request, choose **Save private draft**, then
+share that exact version for review. The same form can start from an available agent
+draft or a saved version. For custom work outside the catalogue, the maintainer reviews
+and approves the agent's draft before it reaches the customer. See [Billing](BILLING.md#launch-discount)
+for how the checkout applies the launch discount.
 
 The server copy of the offerings is `internal/identity/offerings.json`.
-`scripts/proposal-offerings.test.mjs` fails when it differs from the public site's offer copy
-or prices. The frozen maintenance inventory renders proposal states without a generated
-draft; `TestProposalGeneratedVersionSavesWithoutTyping` covers the generated block in both
-languages. Generation adds
-no flag: it is inside the existing false-default `portal-proposals` gate. Numina becomes the
-backend for quotes once its API can create them (Numina-Technologies/mcp#14).
+`scripts/proposal-offerings.test.mjs` checks it against the public site's offer copy
+and prices. `TestProposalEditorStartsWithEditableCatalogueOrSavedDraft` checks the
+editor in both languages. Draft generation uses the same `portal-proposals` gate as
+the editor. The Numina quote integration depends on offer creation in its API
+(Numina-Technologies/mcp#14).
 
 ## Release boundary
 
 The OpenFeature gates `portal-identity`, `portal-requests`, `portal-triage` and
 independently false-default `portal-proposals` must be on. Missing, wrong-type
 or error evaluations deny preparation. Closing the proposal flag hides history
-and its form, without replacing the inbox's own gates. The production no-op
-provider activates none of them. Review the temporary proposal flag by
-12 November 2026 under [#65](https://github.com/devantler-tech/business-site/issues/65).
+and the editor. The production provider reads `PORTAL_PROPOSALS_FLAG` separately
+from the identity, request and inbox settings. [#65](https://github.com/devantler-tech/business-site/issues/65)
+tracks the proposal flag's retirement review.
 
 ## Prepare and compare
 
@@ -93,17 +85,17 @@ migrations and restricted startup. The bounded `portalvisual` fixture enables
 four gates only for fictional local interaction.
 
 Tax calculation, invoices, funds, worker claims,
-agent execution and API/MCP endpoints are absent. No client-orders repository is
-used. Business-site#19/#21 and monorepo#3936/#3939 retain real-data, privacy,
+agent execution and API/MCP endpoints are absent. Business-site#19/#21 and
+monorepo#3936/#3939 retain real-data, privacy,
 identity and deployment prerequisites. A source merge or container is not portal
 activation or legal compliance.
 
 ## Explicit client review and withdrawal
 
 The independently false-default `portal-proposal-sharing` SDK decision additionally
-requires all four gates above. Review its lifecycle by 13 November 2026 under
-[#78](https://github.com/devantler-tech/business-site/issues/78). Ordinary production
-composition still cannot enable requests, proposals or sharing.
+requires all four gates above. The production provider reads
+`PORTAL_PROPOSAL_SHARING_FLAG` separately. [#78](https://github.com/devantler-tech/business-site/issues/78)
+tracks its retirement review.
 
 With sharing enabled in a fictional fixture, the operator chooses **Share version
 N for review**. The intended current client sees that exact immutable version on
@@ -112,7 +104,7 @@ not release it. Sharing another version replaces the visible selection. Withdraw
 hides it from future reads without falling back to a previously shared version;
 it cannot retract copies already seen or saved. A withdrawn version cannot be
 shared again: prepare a new version if the proposal should be offered for review again.
-Exact acceptance is separately gated as described below; ordering is unavailable.
+Exact acceptance has a separate gate. [Billing](BILLING.md) covers the order flow.
 
 POST `/portal/operator/requests/{id}/proposal-visibility` accepts only a share or
 withdraw decision, an exact version, the expected latest draft/event and an opaque
@@ -139,14 +131,14 @@ unshared history is returned to clients or allowed in public build artifacts.
 The synthetic `portalvisual` gateway enables all five gates for manual review;
 its fixed `/fixture/client` and `/fixture/operator` actor selectors are test-only,
 not authentication. This adds no real customer activation, payment,
-agent execution, API/MCP endpoint or client-orders repository.
+agent execution or API/MCP endpoint.
 
 ## Exact client review and acceptance
 
 The independently false-default `portal-proposal-acceptance` decision requires all
-five proposal-sharing gates. Review its release lifecycle under [#106](https://github.com/devantler-tech/business-site/issues/106)
-by 14 November 2026. Ordinary production composition cannot enable it. Source
-consent is not a legal-launch or paid-work permission.
+five proposal-sharing gates. The production provider reads `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`
+separately. [#106](https://github.com/devantler-tech/business-site/issues/106) tracks its
+retirement review. Legal launch and paid-work approval have their own acceptance criteria.
 
 On their own private receipt, a currently authorized client chooses **Review before
 accepting**, reads the exact shared scope, deliverables, integer DKK prices and
@@ -211,5 +203,4 @@ A newer draft, even unshared, or a withdrawal makes previous consent historical.
 It never changes the original receipt or intake order. A later exact acceptance
 appears first; at most 50 version-bound receipts are read. Missing consent is an
 honest empty state, while failed storage returns unavailable. Reconnect retains
-receipt identity and time. The existing #106 lifecycle and default-off production
-boundary are unchanged; no schema, environment mapping, billing or work queue is added.
+receipt identity and time.

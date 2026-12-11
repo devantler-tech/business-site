@@ -11,13 +11,7 @@ import (
 const clientHomeMainExpectation = `<main id="main"><div class="client-home">
   <h1>@TITLE@</h1>
   <p class="client-workspace">@WORKSPACE@ <strong>fictional-client</strong></p>
-  <ul class="workspace-actions" role="list" aria-label="@TASKS@">
-    @REQUESTS@<li><a href="/portal/contact?lang=@LANG@">
-      <strong>@CONTACT@</strong>
-      <span>@CONTACT_HELP@</span>
-    </a></li>
-  </ul>
-  <p>@BOUNDARY@</p>
+  @REQUESTS@<p>@BOUNDARY@</p>
   <div class="portal-account-actions">
     <a class="back" href="@PUBLIC_HOME@">@BACK@</a>
     <form method="post" action="/portal/logout?lang=@LANG@">
@@ -29,28 +23,23 @@ const clientHomeMainExpectation = `<main id="main"><div class="client-home">
 
 func ordinaryClientHomeExpectation(lang string, requests bool) string {
 	words := []string{
-		"@TITLE@", "Your client portal", "@WORKSPACE@", "Workspace", "@TASKS@", "Your tasks",
-		"@CONTACT@", "Your contact details", "@CONTACT_HELP@", "Update how Devantler Tech can reach you.",
+		"@TITLE@", "Your client portal", "@WORKSPACE@", "Workspace",
 		"@BOUNDARY@", "Ordering and payments are not available yet.",
 		"@PUBLIC_HOME@", "/", "@BACK@", "Back to the website", "@LOGOUT@", "Sign out",
 	}
-	requestTitle, requestHelp := "Your project requests", "Start a request or check one you’ve sent."
+	requestTitle := "New request"
 	if lang == "da" {
 		words = []string{
-			"@TITLE@", "Din kundeportal", "@WORKSPACE@", "Arbejdsområde", "@TASKS@", "Dine opgaver",
-			"@CONTACT@", "Dine kontaktoplysninger", "@CONTACT_HELP@", "Opdater, hvordan Devantler Tech kan kontakte dig.",
+			"@TITLE@", "Din kundeportal", "@WORKSPACE@", "Arbejdsområde",
 			"@BOUNDARY@", "Bestilling og betaling er endnu ikke tilgængelig.",
 			"@PUBLIC_HOME@", "/da/", "@BACK@", "Tilbage til hjemmesiden", "@LOGOUT@", "Log ud",
 		}
-		requestTitle, requestHelp = "Dine projektforespørgsler", "Opret en forespørgsel, eller se dem, du har sendt."
+		requestTitle = "Ny forespørgsel"
 	}
 	request := ""
 	if requests {
-		request = `<li><a href="/portal/requests?lang=` + lang + `">
-      <strong>` + requestTitle + `</strong>
-      <span>` + requestHelp + `</span>
-    </a></li>
-    `
+		request = `<p><a class="button" href="/portal/requests/new?lang=` + lang + `">` + requestTitle + `</a></p>
+  `
 	}
 	return strings.NewReplacer(append(words, "@LANG@", lang, "@REQUESTS@", request)...).Replace(clientHomeMainExpectation)
 }
@@ -78,6 +67,10 @@ func TestClientHomePutsAvailableTasksBeforeAccountActions(t *testing.T) {
 			status, page, _ := b.request(http.MethodGet, "/?lang="+lang, nil, "")
 			if status != http.StatusOK || !strings.Contains(page, "spruce-design") || !csrfInput.MatchString(page) {
 				t.Fatal("workspace or protected sign-out is missing")
+			}
+			if !strings.Contains(page, `href="/requests/new?lang=`+lang+`"`) ||
+				strings.Count(page, `href="/contact?lang=`+lang+`"`) != 1 {
+				t.Fatal("home did not show a direct request action and a single contact link")
 			}
 			last := -1
 			for _, marker := range []string{

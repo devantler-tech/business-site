@@ -169,6 +169,10 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
  WHERE n.invitation_digest=i.token_digest AND (i.revoked OR i.expires_at<=$1)`, now); err != nil {
 		return 0, errTriageStorage
 	}
+	if _, err := pool.Exec(ctx, `DELETE FROM portal_issue_reports WHERE kind='problem' AND received_at<=$1`,
+		now.AddDate(0, 0, -90)); err != nil {
+		return 0, errTriageStorage
+	}
 	rows, err := pool.Query(ctx, retentionDue, cutoff, "")
 	if err != nil {
 		return 0, errTriageStorage

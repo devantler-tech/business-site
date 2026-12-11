@@ -32,6 +32,7 @@ const loadsTrustpilot = node => {
 const files = dir => readdirSync(dir, {withFileTypes:true}).flatMap(entry => entry.isDirectory() ? files(join(dir,entry.name)) : [join(dir,entry.name)]);
 /** The portal's privacy section is released separately from the rest of the notice. */
 const portalPrivacy = process.env.FEATURE_PORTAL_PRIVACY === "true";
+const paceOffer = process.env.FEATURE_OFFER_COPY === "true";
 /** The published phone number, or "" until the business adds one to company.json. */
 const companyPhone = JSON.parse(readFileSync(new URL("../../src/data/company.json", import.meta.url), "utf8")).phone?.trim() ?? "";
 
@@ -63,6 +64,9 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       const actual = load(join(candidate,path));
       const footer = find(actual,"data-business-footer");
       assert.ok(footer, "real shared business footer is required");
+      assert.equal(links(footer).some(([label, href]) =>
+        label === (locale === "da" ? "Meld et problem" : "Report a problem") &&
+        href === `https://portal.devantler.tech/report-a-problem?lang=${locale}`), identity);
       for (const suffix of ["about/","projects/","#contact"]) assert.ok(links(footer).some(([,href])=>href===`/${prefix}${suffix}`), "localized footer journey is missing");
 
 
@@ -117,17 +121,39 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       assert.ok(links(main).some(([,href]) => href === `/${prefix}company/`),`${kind} page links to the postal address instead of copying it`);
       const required = kind === "privacy"
         ? (locale === "da" ? ["Datatilsynet","seks måneder","fem år","cookies"] : ["Datatilsynet","six months","five years","cookies"])
-        : (locale === "da" ? ["14 dage","Standardfortrydelsesformular","sætte kryds","helt udført","en måneds varsel","Nævnenes Hus","købeloven"] : ["14 days","Withdrawal form","ticking the box","completely finished","one month’s notice","Nævnenes Hus","Sale of Goods Act"]);
+        : (locale === "da" ? ["14 dage","Standardfortrydelsesformular","sætte kryds","helt udført","Nævnenes Hus","købeloven"] : ["14 days","Withdrawal form","ticking the box","completely finished","Nævnenes Hus","Sale of Goods Act"]);
       for (const phrase of required) assert.ok(text(main).includes(phrase),`${kind} page is missing: ${phrase}`);
+      if (kind === "terms") {
+        const [publishedNotice, paceNotice] = locale === "da"
+          ? ["en måneds varsel", "Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger."]
+          : ["one month’s notice", "Monthly billing ends after the billing month in which you cancel."];
+        assert.equal(attr(main, "data-offer-profile"), paceOffer ? "pace" : undefined, `${locale} terms use the selected offer`);
+        assert.equal(text(main).includes(publishedNotice), !paceOffer, `${locale} terms must use the correct hosting notice`);
+        assert.equal(text(main).includes(paceNotice), paceOffer, `${locale} terms must use the correct Pace notice`);
+      }
       // List items carry the withdrawal form and the recipients; headings alone must not satisfy them.
       const items = walk(main).filter(node => node.tagName === "li").map(text);
       const listed = kind === "privacy"
         ? ["Numina","Stripe","Cloudflare"]
         : (locale === "da" ? ["Forbrugerens underskrift","Bestilt den (*)/modtaget den (*)"] : ["Signature of consumer(s)","Ordered on (*)/received on (*)"]);
       for (const phrase of listed) assert.ok(items.some(item => item.includes(phrase)),`${kind} list is missing: ${phrase}`);
-      // The portal's privacy text is unreleased content behind its own default-off flag.
-      if (kind === "privacy") for (const phrase of ["accounts.devantler.tech", locale === "da" ? "30 dage" : "30 days", "GitHub"]) {
-        assert.equal(text(main).includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
+      if (kind === "privacy") {
+        for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
+          assert.equal(text(main).includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
+        }
+        const sections = walk(main).filter(node => node.tagName === "section");
+        /** @param {string} title */
+        const withHeading = (title) => sections.find(section =>
+          section.childNodes?.some(node => node.tagName === "h2" && text(node) === title));
+        const portal = withHeading(locale === "da" ? "Kundeportalen" : "The customer portal");
+        assert.equal(!!portal, portalPrivacy, `${locale} portal retention follows FEATURE_PORTAL_PRIVACY`);
+        const backupPeriod = locale === "da" ? "30 dage" : "30 days";
+        if (portal) assert.ok(text(portal).includes(backupPeriod), `${locale} portal backup retention is visible`);
+        const reports = withHeading(locale === "da" ? "Når du melder et problem" : "When you report a problem");
+        assert.ok(reports, `${locale} public reports have their own notice`);
+        for (const period of [locale === "da" ? "90 dage" : "90 days", backupPeriod]) {
+          assert.ok(text(reports).includes(period), `${locale} public reports disclose ${period}`);
+        }
       }
     }
     const path = join(candidate,`${prefix}company/index.html`);

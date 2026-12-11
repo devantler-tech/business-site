@@ -8,7 +8,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 cd "$root/server"
 go test ./internal/identity -run '^TestPortalLink' -count=1 -timeout=60s
 templates=()
-for template in portal operator operator-workspaces operator-customers contact requests triage work-review; do
+for template in portal operator operator-workspaces operator-customers contact requests triage work-review issue-report; do
   templates+=("$root/server/internal/identity/web/$template.html")
   bash "$root/scripts/portal-links-preprocess.sh" "$root/server/internal/identity/web/$template.html" >"$scratch/$template.html"
   [[ -s "$scratch/$template.html" ]]
@@ -17,6 +17,10 @@ for template in portal operator operator-workspaces operator-customers contact r
   if grep -q '{{' "$scratch/$template.html"; then echo 'portal-links: unrendered template' >&2; exit 1; fi
 done
 grep -q 'data-route-checked-href="/trustpilot/"' "$scratch/portal.html"
+grep -q 'data-route-checked-action="/portal/company/leave?lang=en"' "$scratch/portal.html"
+grep -q 'data-route-checked-action="/portal/company/enter?lang=en"' "$scratch/operator.html"
+grep -q 'data-route-checked-action="/portal/report-a-problem"' "$scratch/issue-report.html"
+grep -q 'data-route-checked-action="/portal/hosting/report"' "$scratch/issue-report.html"
 # Byte identity also preserves every normal public/document target for Lychee.
 bash "$root/scripts/portal-links-preprocess.sh" "$root/server/README.md" >"$scratch/README.md"
 cmp "$root/server/README.md" "$scratch/README.md"
@@ -26,11 +30,11 @@ cmp "$root/README.md" "$scratch/root-README.md"
 # The shim checks the selector, then delegates to the actual admitted compiler.
 mkdir "$scratch/bin"
 compiler="$(command -v go)"
-printf "#!/usr/bin/env bash\n[[ \"\$GOTOOLCHAIN\" == go1.27.4 ]] || exit 41\nexec \"%s\" \"\$@\"\n" "$compiler" >"$scratch/bin/go"
+printf "#!/usr/bin/env bash\n[[ \"\$GOTOOLCHAIN\" == go1.27.5 ]] || exit 41\nexec \"%s\" \"\$@\"\n" "$compiler" >"$scratch/bin/go"
 chmod 755 "$scratch/bin/go"
-PATH="$scratch/bin:$PATH" GOTOOLCHAIN=go1.27.4 bash "$root/scripts/portal-links-preprocess.sh" "$root/server/README.md" >"$scratch/selected-README.md"
+PATH="$scratch/bin:$PATH" GOTOOLCHAIN=go1.27.5 bash "$root/scripts/portal-links-preprocess.sh" "$root/server/README.md" >"$scratch/selected-README.md"
 cmp "$root/server/README.md" "$scratch/selected-README.md"
-for selector in auto go1.27.4+auto go1.27.2 go1.26.3; do
+for selector in auto go1.27.5+auto go1.27.2 go1.26.3; do
   if GOTOOLCHAIN="$selector" bash "$root/scripts/portal-links-preprocess.sh" "$root/server/README.md" >"$scratch/unsafe-out" 2>"$scratch/unsafe-error"; then
     echo 'portal-links: an unbound compiler selector was accepted' >&2; exit 1
   fi

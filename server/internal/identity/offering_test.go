@@ -60,9 +60,13 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 
 func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 	b := proposalFixture(t)
+	approval := map[string]string{
+		"en": "I’ll wait for your approval before starting work on the change or charging the higher price.",
+		"da": "Jeg venter på din godkendelse, før jeg går i gang med ændringen",
+	}
 	for _, pace := range []bool{false, true} {
 		if pace {
-			if err := b.svc.LinkOrderTerms(fixtureTermsEN, fixtureTermsDA, true); err != nil {
+			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -70,6 +74,7 @@ func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 			status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
 			if status != http.StatusOK || strings.Contains(body, html.EscapeString(offerings.PaceHosting[lang])) != pace ||
 				strings.Contains(body, html.EscapeString(offerings.Hosting[lang])) == pace ||
+				strings.Contains(body, approval[lang]) != pace ||
 				!strings.Contains(body, `value="15000"`) || !strings.Contains(body, `value="800"`) {
 				t.Fatalf("%s generated proposal does not match the admitted offer (Pace=%t)", lang, pace)
 			}
@@ -178,12 +183,30 @@ func TestProposalEditorUsesTheRevisedBriefInTheSignedInJourney(t *testing.T) {
 
 func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	b := proposalFixture(t)
+	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_requests
+ SET request_hosting='include',request_pace='pace-slow',request_addons=ARRAY['contact-form','news']
+ WHERE id=$1`, proposalRequestID); err != nil {
+		t.Fatal(err)
+	}
 	request := "/portal/operator/requests/" + proposalRequestID
 	status, body, _ := b.request(http.MethodGet, request+"?lang=en", nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("operator offer editor returned %d", status)
 	}
-	suggestion := workNativeForm(t, body, "proposals").Get("catalogue_price_key")
+	starting := workNativeForm(t, body, "proposals")
+	if !strings.Contains(body, "<dt>Contact form</dt><dd>1500 DKK once</dd>") ||
+		!strings.Contains(body, "<dt>Slow Pace</dt><dd>500 DKK per month</dd>") ||
+		strings.Contains(body, ">2500 DKK once</dd>") ||
+		!strings.Contains(body, `name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="15000"`) ||
+		!strings.Contains(body, `name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="800"`) {
+		t.Fatal("the editor did not show only eligible requested option prices beside unchanged starting totals")
+	}
+	if status, danish, _ := b.request(http.MethodGet, request+"?lang=da", nil, ""); status != http.StatusOK ||
+		!strings.Contains(danish, "<dt>Kontaktformular</dt><dd>1500 DKK i alt</dd>") ||
+		!strings.Contains(danish, "500 DKK pr. måned") {
+		t.Fatal("the option prices were not localized in the Danish editor")
+	}
+	suggestion := starting.Get("catalogue_price_key")
 	if len(suggestion) != 64 {
 		t.Fatal("the starting price has no reference to the catalogue shown to the operator")
 	}
@@ -217,4 +240,73 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	assertClientProposal(t, b, "15200 DKK", suggestion)
 	assertClientProposal(t, b, "850 DKK", "15000 DKK")
+}
+
+func TestProposalEditsKeepTheOriginalCataloguePrices(t *testing.T) {
+	b := proposalFixture(t)
+	path := "/portal/operator/requests/" + proposalRequestID
+	first := proposalForm(t, b)
+	key := workNativeForm(t, mustPage(t, b, path+"?lang=en"), "proposals").Get("catalogue_price_key")
+	if key == "" {
+		t.Fatal("the generated offer has no catalogue reference")
+	}
+	first.Set("catalogue_price_key", key)
+	first.Set("one_time_dkk", "15200")
+	first.Set("monthly_dkk", "850")
+	saveFixtureProposal(t, b, first)
+
+	// The admitted offer profile is part of the current catalogue fingerprint.
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "da"} {
+		page := mustPage(t, b, path+"?lang="+lang)
+		form := workNativeForm(t, page, "proposals")
+		if form.Get("catalogue_price_key") != key {
+			t.Fatalf("%s editor lost the first version's price reference", lang)
+		}
+		if !strings.Contains(page, `id="one-time-reference"`) || !strings.Contains(page, `id="monthly-reference"`) ||
+			!strings.Contains(page, "15000 DKK") || !strings.Contains(page, "800 DKK") {
+			t.Fatalf("%s editor did not show the original catalogue prices", lang)
+		}
+	}
+	second := proposalForm(t, b)
+	second.Set("catalogue_price_key", key)
+	second.Set("one_time_dkk", "15800")
+	second.Set("monthly_dkk", "900")
+	for range 2 {
+		saveFixtureProposal(t, b, second)
+	}
+	var savedKey string
+	var oneTime, monthly, editedOneTime, editedMonthly int64
+	if err := b.pool.QueryRow(t.Context(), `SELECT catalogue_price_key,catalogue_one_time_minor,
+ catalogue_monthly_minor,one_time_minor,monthly_minor FROM portal_proposals WHERE request_id=$1 AND version=2`,
+		proposalRequestID).Scan(&savedKey, &oneTime, &monthly, &editedOneTime, &editedMonthly); err != nil {
+		t.Fatal(err)
+	}
+	if savedKey != key || oneTime != 1500000 || monthly != 80000 || editedOneTime != 1580000 || editedMonthly != 90000 {
+		t.Fatal("the second version did not preserve the original prices alongside the adjusted prices")
+	}
+
+	editPath := "/portal/requests/" + proposalRequestID + "/edit"
+	triageSignIn(t, b, "catalogue-revision-client", "private-client-key", "client")
+	if status, _, _ := b.request(http.MethodPost, editPath, revisionForm(t, b, editPath), b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("customer revision returned %d", status)
+	}
+	b.signOut()
+	b.as("proposal-operator")
+	b.finish(b.start())
+	revised := proposalForm(t, b)
+	form := workNativeForm(t, mustPage(t, b, path+"?lang=en"), "proposals")
+	newKey := form.Get("catalogue_price_key")
+	if newKey == "" || newKey == key || form.Get("request_revision") != "1" {
+		t.Fatal("a revised customer request reused the previous revision's starting price reference")
+	}
+	revised.Set("request_revision", "1")
+	revised.Set("catalogue_price_key", key)
+	if status, _, _ := b.request(http.MethodPost, path+"/proposals", revised, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("obsolete price reference on the new revision returned %d", status)
+	}
+	revised.Set("catalogue_price_key", newKey)
+	saveFixtureProposal(t, b, revised)
 }

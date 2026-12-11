@@ -63,6 +63,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	migrationFile := options.String("migration-database-file", "", "private verified-TLS migration connection file")
 	migrationProjection := options.String("migration-database-projection", "", "migration connection file in a Kubernetes Secret projection for the non-root job group")
 	retention := options.Bool("retention-purge", false, "delete former clients' portal records after their retention period, without serving HTTP")
+	companyWorkspaceGrant := options.Bool(companyWorkspaceGrantOption, false, "approve internal orders for the company workspace as the migration owner")
 	publicHost := options.String("public-host", "", "public site host; with --portal-host, each host redirects the other's pages")
 	portalHost := options.String("portal-host", "", "portal host; / opens the portal there")
 	portalSettings := options.String("portal-settings-projection", "", "confined projected portal settings file for serving or one invitation")
@@ -71,7 +72,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	runtimeRole := options.String("runtime-role", "", "existing web login that the migration grants its runtime privileges")
 	grantProjection := options.String("customer-grant-guard-projection", "", "run only the private identity grant guard using this confined projection")
 	grantVerification := options.String("verify-customer-grant-guard-projection", "", "verify native customer grant guard registration from this confined projection")
+	calendarChecks := registerCalendarCheckOptions(options)
 	journalRegistration := options.String("register-customer-removal-journal-projection", "", "register the independent removal journal without serving requests")
+	removalFixture := options.String("seed-paired-removal-fixture-projection", "", "write the fictional removal record for one isolated restore run")
 	replayRemovals := options.String("replay-customer-removals-projection", "", "reapply confirmed removals while the restored services are held offline")
 	identityPhase := registerIdentityPhaseOptions(options)
 	portalInvite := registerPortalInviteOptions(options)
@@ -84,6 +87,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 			name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 			seen[name]++
 		}
+	}
+	if handled, err := runCalendarCheck(ctx, seen, calendarChecks, output); handled {
+		return err
 	}
 	if seen["customer-grant-guard-projection"] != 0 {
 		return runCustomerGrantGuard(ctx, options, seen, *grantProjection, *listen, listenTCP)
@@ -100,6 +106,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	}
 	if seen["register-customer-removal-journal-projection"] != 0 {
 		return registerCustomerRemovalJournal(ctx, seen, *journalRegistration, output)
+	}
+	if seen["seed-paired-removal-fixture-projection"] != 0 {
+		return seedPairedRemovalFixture(ctx, seen, *removalFixture, output)
 	}
 	if seen["replay-customer-removals-projection"] != 0 {
 		if seen["replay-customer-removals-projection"] != 1 || len(seen) != 1 || !validPackageIdentity() || ctx.Err() != nil || !clearPostgresEnvironment() {
@@ -119,7 +128,10 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 		return portalInvite.run(ctx, options, seen, *portalSettings, output)
 	}
 	if seen["retention-purge"] != 0 {
-		return purgeRetention(ctx, options, seen, *retention, *migrationFile, *migrationProjection, output)
+		return purgeRetention(ctx, seen, *retention, *migrationFile, *migrationProjection, output)
+	}
+	if seen[companyWorkspaceGrantOption] != 0 {
+		return grantCompanyWorkspace(ctx, seen, *companyWorkspaceGrant, *migrationFile, *migrationProjection, output)
 	}
 	inputs := seen["migration-database-file"] + seen["migration-database-projection"]
 	if seen["migrate"] > 1 || inputs > 1 || seen["runtime-role"] > 1 {
@@ -325,22 +337,22 @@ func clearPostgresEnvironment() bool {
 	return true
 }
 
-// purgeRetention runs the exclusive retention purge: exactly --retention-purge
-// and one --migration-database-file, as the migration role.
-func purgeRetention(ctx context.Context, options *flag.FlagSet, seen map[string]int, retention bool, migrationFile, migrationProjection string, output io.Writer) error {
-	// Exactly one connection input: a file, or a Kubernetes Secret projection.
-	projected := seen["migration-database-projection"] == 1
-	input := migrationFile
-	if projected {
-		input = migrationProjection
+// migrationCommandInput requires one command and exactly one connection option.
+func migrationCommandInput(seen map[string]int, command string, migrationFile, migrationProjection string) (string, bool, bool) {
+	if len(seen) != 2 || seen[command] != 1 || seen["migration-database-file"]+seen["migration-database-projection"] != 1 {
+		return "", false, false
 	}
-	allowed := retention && seen["retention-purge"] == 1 && seen["migration-database-file"]+seen["migration-database-projection"] == 1 && input != ""
-	options.Visit(func(option *flag.Flag) {
-		if option.Name != "retention-purge" && option.Name != "migration-database-file" && option.Name != "migration-database-projection" {
-			allowed = false
-		}
-	})
-	if !allowed {
+	projected := seen["migration-database-projection"] == 1
+	if projected {
+		return migrationProjection, true, migrationProjection != ""
+	}
+	return migrationFile, false, migrationFile != ""
+}
+
+// purgeRetention runs the exclusive retention purge as the migration role.
+func purgeRetention(ctx context.Context, seen map[string]int, retention bool, migrationFile, migrationProjection string, output io.Writer) error {
+	input, projected, valid := migrationCommandInput(seen, "retention-purge", migrationFile, migrationProjection)
+	if !retention || !valid {
 		return runtimeapp.ErrRetention
 	}
 	if !validPackageIdentity() {
@@ -354,5 +366,19 @@ func purgeRetention(ctx context.Context, options *flag.FlagSet, seen map[string]
 		return err
 	}
 	_, err = fmt.Fprintf(output, "portal retention purge completed: %d former clients\n", purged)
+	return err
+}
+
+const companyWorkspaceGrantOption = "grant-company-workspace"
+
+func grantCompanyWorkspace(ctx context.Context, seen map[string]int, enabled bool, migrationFile, migrationProjection string, output io.Writer) error {
+	input, projected, valid := migrationCommandInput(seen, companyWorkspaceGrantOption, migrationFile, migrationProjection)
+	if !enabled || !valid || !validPackageIdentity() || !clearPostgresEnvironment() {
+		return runtimeapp.ErrCompanyWorkspaceGrant
+	}
+	if err := runtimeapp.GrantCompanyWorkspace(ctx, input, projected); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(output, "company workspace grant recorded")
 	return err
 }

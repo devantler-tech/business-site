@@ -1,0 +1,70 @@
+package runtimeapp
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/booking"
+)
+
+type calendarAvailabilityFixture func(context.Context, booking.Interval) (booking.BusySnapshot, error)
+
+func (f calendarAvailabilityFixture) Busy(ctx context.Context, window booking.Interval) (booking.BusySnapshot, error) {
+	return f(ctx, window)
+}
+
+func TestGoogleCalendarVerificationOnlyAcceptsCompleteAvailability(t *testing.T) {
+	_, data, _ := strings.Cut(fixtureGoogleCalendar(t), ":")
+	file := filepath.Join(t.TempDir(), "google-calendar.json")
+	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, trial := range []struct {
+		name                string
+		incomplete, revoked bool
+	}{
+		{name: "active free busy grant"},
+		{name: "incomplete coverage", incomplete: true},
+		{name: "access revoked", revoked: true},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			connect := func(selection googleAvailabilityProjection) (booking.BusyProvider, error) {
+				if selection.CalendarID != "fictional@example.invalid" || len(selection.ServiceAccount) == 0 {
+					t.Fatal("probe received the wrong selection")
+				}
+				return calendarAvailabilityFixture(func(_ context.Context, window booking.Interval) (booking.BusySnapshot, error) {
+					if !window.Start.Equal(now.Truncate(time.Minute)) || window.End.Sub(window.Start) != 15*time.Minute {
+						t.Fatal("probe requested a calendar range larger than needed")
+					}
+					if trial.revoked {
+						return booking.BusySnapshot{}, errors.New("private provider response")
+					}
+					return booking.BusySnapshot{Coverage: window, ObservedAt: now, Complete: !trial.incomplete}, nil
+				}), nil
+			}
+			err := verifyGoogleCalendar(t.Context(), file, now, connect)
+			if trial.incomplete || trial.revoked {
+				if !errors.Is(err, ErrGoogleCalendarVerification) {
+					t.Fatalf("private or incomplete Google reply escaped the verification boundary: %v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if err := os.Chmod(file, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyGoogleCalendar(t.Context(), file, now, func(googleAvailabilityProjection) (booking.BusyProvider, error) {
+		t.Fatal("unconfined credential reached the network boundary")
+		return nil, nil
+	}); !errors.Is(err, ErrGoogleCalendarVerification) {
+		t.Fatal("an unconfined projection was accepted")
+	}
+}

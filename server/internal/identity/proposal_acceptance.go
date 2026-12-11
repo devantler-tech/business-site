@@ -214,12 +214,8 @@ func (s *Foundation) prepareProposalReview(ctx context.Context, p Principal, id 
 	return review, nil
 }
 
-// acceptProposal records one exact decision. Original actor-bound retries return
-// history after current access checks, never authorize a replacement proposal.
-func (s *Foundation) acceptProposal(ctx context.Context, p Principal, id, key string) (proposalAcceptance, error) {
-	return s.acceptProposalChecked(ctx, p, id, key, nil)
-}
-
+// acceptProposalChecked records one exact decision. After current access checks,
+// retries by the original actor return the receipt for that decision.
 func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id, key string, check workResponseCheck) (proposalAcceptance, error) {
 	if !opaqueRequestID.MatchString(key) {
 		return proposalAcceptance{}, errProposalConflict
@@ -387,6 +383,9 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	// A new gate evaluation after that read could release a revoked client's data.
 	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
 	cardOption := b.foundation.cardBillingReady(r.Context())
+	cardCountryHold := cardOption && (review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0) &&
+		!b.foundation.customerCardCountryConfirmed(r.Context(), b.principal(r.Context()))
+	cardOption = cardOption && !cardCountryHold
 	_, deliveryErr := b.foundation.proposalDeliveryGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	_, updatesErr := b.foundation.proposalUpdateTermsGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	if !b.foundation.acceptanceReady(r.Context()) {
@@ -409,9 +408,10 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page.UpdateTermsHold = errors.Is(updatesErr, errUpdateTermsRequired)
 	page.AcceptanceHeld = deliveryErr != nil || updatesErr != nil
 	page.Review, page.SharedProposal = &review, &review.Proposal
-	if !page.AcceptanceHeld && (invoiceOption || cardOption) {
+	if !page.AcceptanceHeld && (invoiceOption || cardOption || cardCountryHold) {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
-		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
+		page.CardCountryHold = cardCountryHold
+		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), false)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)

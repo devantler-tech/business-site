@@ -105,6 +105,7 @@ func (b *browser) customerWorkspaces(w http.ResponseWriter, r *http.Request) {
 func (b *browser) renderWorkspaces(w http.ResponseWriter, r *http.Request, choices []customerWorkspaceChoice, check func() error) {
 	page := b.data(r, "workspace-picker", "", nosurf.Token(r))
 	page.Workspaces = choices
+	page.ReviewPreferencesAvailable = b.foundation.reviewInvitationPreferencesReady(r.Context())
 	page.Title, page.Intro = "Your workspaces", ""
 	if page.Lang == "da" {
 		page.Title = "Dine arbejdsområder"

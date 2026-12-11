@@ -103,21 +103,29 @@ export const standardAddons: readonly AddOn[] = [
 export const addonsCopy = {
   en: {
     title: 'Add-ons',
-    intro: 'Standard extras at fixed prices, chosen when you order. Monthly add-ons need hosting, and the launch discount does not apply to add-ons. Choose at most one pace; it pays for new features and follows the fair-use rule in the terms. Anything else gets a fixed-price quote.',
+    intro: 'Choose standard add-ons at fixed prices when you order. Monthly add-ons require hosting, and the launch discount applies only to the project price. For ongoing feature development, choose one Pace tier.',
     perMonth: 'a month',
     each: 'each',
   },
   da: {
     title: 'Tilvalg',
-    intro: 'Faste tilvalg til faste priser, som du vælger, når du bestiller. Månedlige tilvalg kræver hosting, og introduktionsrabatten gælder ikke tilvalg. Vælg højst ét pace; det betaler for nye funktioner og følger reglen om rimelig brug i betingelserne. Alt andet får et fastpristilbud.',
+    intro: 'Vælg standardtilvalg til faste priser, når du bestiller. Månedlige tilvalg kræver hosting, og introduktionsrabatten gælder kun projektprisen. Til løbende udvikling af nye funktioner kan du vælge ét Pace-niveau.',
     perMonth: 'om måneden',
     each: 'pr. stk.',
   },
 } as const;
 
 export const paceHostingCopy = {
-  en: 'Optional hosting covers hosting, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. Pace is a separate monthly add-on for developing new features of any size for a hosted project.',
-  da: 'Valgfri hosting dækker hosting, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris. Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt.',
+  en: {
+    hosting: 'Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price.',
+    pace: 'Pace is a separate monthly add-on for developing new features of any size for a hosted project. Your tier helps determine priority. Individual features have no fixed delivery date.',
+    priceApproval: 'If a request would raise your hosting price, I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.',
+  },
+  da: {
+    hosting: 'Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris.',
+    pace: 'Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt. Dit tempo har betydning for prioriteringen. Der er ingen fast leveringsdato for den enkelte funktion.',
+    priceApproval: 'Hvis et ønske øger din hostingpris, får du oplyst den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris.',
+  },
 } as const;
 
 export function pacePriceSummary(locale: 'en' | 'da'): string {

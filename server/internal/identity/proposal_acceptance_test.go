@@ -206,14 +206,14 @@ func TestAcceptanceContextsAreBoundedAndHistoricalRetriesSurviveReconnect(t *tes
 	if _, err := b.pool.Exec(t.Context(), `UPDATE portal_proposal_reviews SET expires_at=now()-interval '1 second'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.svc.acceptProposal(t.Context(), p, proposalRequestID, first.Key); !errors.Is(err, errProposalConflict) {
+	if _, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, first.Key, nil); !errors.Is(err, errProposalConflict) {
 		t.Fatal("expired context admitted", err)
 	}
 	rotated, err := b.svc.prepareProposalReview(t.Context(), p, proposalRequestID)
 	if err != nil || rotated.Key == first.Key {
 		t.Fatal("expired review did not rotate", err)
 	}
-	saved, err := b.svc.acceptProposal(t.Context(), p, proposalRequestID, rotated.Key)
+	saved, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, rotated.Key, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestAcceptanceContextsAreBoundedAndHistoricalRetriesSurviveReconnect(t *tes
 	}
 	pool := b.reconnect(t.Context())
 	svc := New(pool, b.f.broker, b.flags.NewClient())
-	retry, err := svc.acceptProposal(t.Context(), p, proposalRequestID, rotated.Key)
+	retry, err := svc.acceptProposalChecked(t.Context(), p, proposalRequestID, rotated.Key, nil)
 	if err != nil || retry.ID != saved.ID || !retry.Recorded.Equal(saved.Recorded) {
 		t.Fatal("reconnect changed the original receipt", err)
 	}
@@ -253,14 +253,17 @@ func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T)
 				migrator := migrationDB(t)
 				lock := blockFixtureProposalWrite(ctx, t, migrator)
 				consent, mutate := make(chan error, 1), make(chan error, 1)
-				accept := func() { _, err := b.svc.acceptProposal(ctx, p, proposalRequestID, review.Key); consent <- err }
+				accept := func() {
+					_, err := b.svc.acceptProposalChecked(ctx, p, proposalRequestID, review.Key, nil)
+					consent <- err
+				}
 				changeProposal := func() {
 					if change == "draft" {
 						d := review.Proposal
 						d.Key, d.Expected, d.Scope = secret(), 1, "Fictional replacement"
 						mutate <- b.svc.persistProposal(ctx, op, proposalRequestID, d)
 					} else {
-						mutate <- b.svc.persistVisibility(ctx, op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()})
+						mutate <- b.svc.persistVisibilityChecked(ctx, op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}, nil)
 					}
 				}
 				if consentFirst {
@@ -310,7 +313,7 @@ func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T)
 	results := make(chan result, 2)
 	for range 2 {
 		go func() {
-			d, err := b.svc.acceptProposal(t.Context(), p, proposalRequestID, review.Key)
+			d, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, review.Key, nil)
 			results <- result{d, err}
 		}()
 	}
@@ -340,7 +343,7 @@ func TestAcceptanceRechecksAccessAndGatesAfterWaiting(t *testing.T) {
 						_, err := b.svc.prepareProposalReview(ctx, p, proposalRequestID)
 						result <- err
 					} else {
-						_, err := b.svc.acceptProposal(ctx, p, proposalRequestID, review.Key)
+						_, err := b.svc.acceptProposalChecked(ctx, p, proposalRequestID, review.Key, nil)
 						result <- err
 					}
 				}()
@@ -457,6 +460,37 @@ func acceptanceForm(t *testing.T, b *browserFixture) url.Values {
 	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "context_key": {key[1]}, "confirm": {"yes"}, "lang": {"en"}}
 }
 
+func TestCustomerSeesTheOfferReviewBeforeTheOriginalRequest(t *testing.T) {
+	b := acceptanceFixture(t)
+	path := "/portal/requests/" + proposalRequestID
+	for _, trial := range []struct{ lang, stage, intake, button string }{
+		{"en", "Proposal ready for review", "Tell us what you would like to build", "Review before accepting"},
+		{"da", "Tilbud klar til gennemgang", "Fortæl os, hvad du gerne vil bygge", "Gennemgå før accept"},
+	} {
+		document := mustPage(t, b, path+"?lang="+trial.lang)
+		_, body, found := strings.Cut(document, `<main id="main">`)
+		body, _, _ = strings.Cut(body, "</main>")
+		action := `action="` + path + `/proposal-review"`
+		stage, review := strings.Index(body, trial.stage), strings.Index(body, action)
+		original := strings.Index(body, `<details class="offer-original-request">`)
+		if !found || !strings.Contains(body, "<h1>Fictional proposal request</h1>") || strings.Contains(body, trial.intake) ||
+			stage < 0 || review <= stage || original <= review || strings.Count(body, action) != 1 {
+			t.Errorf("%s offer should show the project, status and one review action before the original request", trial.lang)
+			continue
+		}
+		form, _, _ := strings.Cut(body[review:], "</form>")
+		csrf := csrfInput.FindStringSubmatch(form)
+		if len(csrf) != 2 || !strings.Contains(form, trial.button) {
+			t.Fatalf("%s review action has no native submit or CSRF token", trial.lang)
+		}
+		values := url.Values{"lang": {trial.lang}, "csrf_token": {html.UnescapeString(csrf[1])}}
+		status, candidate, _ := b.request("POST", path+"/proposal-review", values, b.site.URL)
+		if status != 200 || !strings.Contains(candidate, "A fictional first iteration") || !strings.Contains(candidate, `name="context_key"`) {
+			t.Errorf("%s review did not open the shared version for confirmation: %d", trial.lang, status)
+		}
+	}
+}
+
 // TestAcceptanceActualReviewConfirmationAndReceipt covers localized durable retries.
 func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 	b := acceptanceFixture(t)
@@ -468,14 +502,24 @@ func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 			t.Fatalf("acceptance/retry=%d", status)
 		}
 	}
-	for _, lang := range []string{"en", "da"} {
-		status, body, h := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+lang, nil, "")
-		want := "Acceptance recorded"
-		if lang == "da" {
-			want = "Accept registreret"
+	for _, trial := range []struct{ lang, heading, intake, waitingForAgreement string }{
+		{"en", "Acceptance recorded", "Tell us what you would like to build", "Scope and price must be agreed"},
+		{"da", "Accept registreret", "Fortæl os, hvad du gerne vil bygge", "En aftale om omfang og pris er nødvendig"},
+	} {
+		status, body, h := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+trial.lang, nil, "")
+		_, contents, hasMain := strings.Cut(body, `<main id="main">`)
+		contents, _, _ = strings.Cut(contents, "</main>")
+		receipt := strings.Index(contents, trial.heading+" — Version 1</h2>")
+		original := strings.Index(contents, `<details class="offer-original-request">`)
+		if status != 200 || !hasMain || receipt < 0 || !strings.Contains(contents, "A fictional first iteration") || h.Get("Cache-Control") != "no-store" {
+			t.Fatalf("durable %s receipt unavailable", trial.lang)
 		}
-		if status != 200 || !strings.Contains(body, want) || !strings.Contains(body, "A fictional first iteration") || h.Get("Cache-Control") != "no-store" {
-			t.Fatal("durable localized receipt unavailable")
+		projectHeading := strings.Contains(contents, "<h1>Fictional proposal request</h1>")
+		hasIntakeCopy := strings.Contains(contents, trial.intake)
+		hasWaitingCopy := strings.Contains(contents, trial.waitingForAgreement)
+		if !projectHeading || original <= receipt || hasIntakeCopy || hasWaitingCopy {
+			t.Fatalf("%s receipt layout: project heading %t, receipt at %d, original request at %d, intake copy %t, waiting copy %t",
+				trial.lang, projectHeading, receipt, original, hasIntakeCopy, hasWaitingCopy)
 		}
 	}
 	var count int

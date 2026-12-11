@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
+	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/devantler-tech/business-site/server/internal/stripe"
 	"github.com/justinas/nosurf"
 )
@@ -21,6 +22,12 @@ const outsidePath = "/portal/preview/outside"
 
 // isCustomerView reports whether s is the store behind the operator's customer view.
 func (s *Foundation) isCustomerView() bool { return s != nil && s.previewAuthority != nil }
+
+// customerWorkspacePicker describes navigation after the client route has loaded
+// the session. The customer view's picker uses the fictional store.
+func (b *browser) customerWorkspacePicker(ctx context.Context) bool {
+	return !inCompanyWorkspace(ctx) && (b.foundation.isCustomerView() || b.signedInCustomer(ctx))
+}
 
 // sender is the portal's mail sender, or nil without one.
 func (s *Foundation) sender() *mailer {
@@ -42,6 +49,31 @@ func (s *Foundation) cardBilling() *CardBilling {
 		return nil
 	}
 	return &CardBilling{Stripe: outsideStripe{}, TaxRate: "txr_fictional", Now: time.Now}
+}
+
+// billingContactReader supplies an isolated contact for the practice workspace.
+func (s *Foundation) billingContactReader() BillingContactReader {
+	if s.isCustomerView() {
+		if s.previewAuthority.billingContactReader() == nil {
+			return nil
+		}
+		return outsideBillingContact{}
+	}
+	if reader := s.billingContacts.Load(); reader != nil {
+		return reader.BillingContactReader
+	}
+	return nil
+}
+
+const previewBillingContactID = "fictional-billing-contact"
+
+type outsideBillingContact struct{}
+
+func (outsideBillingContact) GetContact(_ context.Context, id string) (numina.Contact, error) {
+	if id != previewBillingContactID {
+		return numina.Contact{}, errOutside
+	}
+	return numina.Contact{ID: id, CountryCode: "DK"}, nil
 }
 
 // previewContactEmail stands in for the verified address of a customer's account.

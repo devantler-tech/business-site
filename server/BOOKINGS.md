@@ -5,12 +5,15 @@ PostgreSQL and verifies the event in a dedicated Stalwart calendar. An explicit 
 configuration and independent feature settings are required. The booking keeps its own place in the
 client portal, separate from project requests and offers.
 
+The picker shows a Monday-to-Sunday calendar with the available start times
+for each day. The date field jumps to the week containing that date.
+
 ## Operator policy
 
-The confirmed ordinary window is Monday–Friday, 16:30–19:00 **Europe/Copenhagen**. A meeting
-must finish inside its window. A free calendar gap does not open another time. A dated operator
-opening replaces that date's ordinary window; a dated closure takes precedence over both.
-This supports explicit longer openings without deciding what a full-day product means or costs.
+The booking window is Monday–Friday, 16:30–21:00, and Saturday–Sunday, 09:00–21:00,
+in **Europe/Copenhagen**. The entire appointment must fit inside the window and
+be free in Stalwart. Dated openings can narrow the window. Dated closures take
+precedence over both the ordinary window and dated openings.
 
 The policy is disabled by default. Slot spacing, lead time, before/after buffers, weekly meeting-time
 capacity and cancellation terms come from the operator. The operator must supply
@@ -30,8 +33,8 @@ Searches are bounded to 31 elapsed days, with at most 4,096 calendar intervals a
 commitments. Explicit openings and closures are each bounded to 366 dates. These are resource
 bounds, not a promise to offer that much work. Missing zone information denies availability;
 the package embeds Go's timezone data for restricted runtime images. Boundaries in a missing or
-repeated DST hour close that date rather than silently choosing an offset. An explicit window
-whose boundaries are unambiguous can span a DST transition; its slots retain distinct UTC instants.
+repeated DST hour close that date rather than silently choosing an offset. The weekly windows
+follow local wall time through daylight-saving changes.
 
 ## Availability inputs and privacy
 
@@ -134,10 +137,70 @@ past and last between one and 30 minutes.
 
 Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMinutes`,
 `bufferBeforeMinutes`, `bufferAfterMinutes`, `cancellationMinutes` and `cancellationTermsVersion`.
-`policy.closedDates` and `policy.openings` are optional local-date overrides. An opening has
+`policy.closedDates` and `policy.openings` are optional local-date restrictions. An opening has
 `date`, `startMinute` and `endMinute`, with the minutes counted from midnight in Copenhagen.
 Restart the portal to rotate the projection. Before activation, verify a known busy interval,
 proper refusal after revocation, and a create and cancellation in the dedicated calendar.
+
+Run the signed runtime with only `--verify-stalwart-calendar-projection /path/to/stalwart.json`
+for the initial connection check. The confined JSON contains the Stalwart connection fields
+from the booking projection, from `origin` through `accessProofEnd`. The check reads the
+known busy interval, creates one private test event for that past interval in the dedicated
+calendar, then removes the matching event and confirms its absence. Keep the connection and
+marker fixed until cleanup is confirmed. The command reports a generic result.
+
+### Personal calendar availability
+
+Use version `3` for one iCloud calendar and one Google calendar alongside
+Stalwart. Use version `2` for two distinct iCloud calendars alongside Stalwart.
+The `personalAvailability` object contains the delegated Apple Account's
+`username` and `password`. Each entry in `calendars` contains its CalDAV HTTPS
+`origin` and exact collection path `collection`. Use a dedicated account with
+private read-only shares for the approved calendars.
+
+Version `3` also requires `googleAvailability.calendarId` and
+`googleAvailability.serviceAccount` (the JSON key object). Enable the Google
+Calendar API in the owner's Google Cloud project. Use a dedicated service
+account with no project roles or domain-wide delegation, and grant it
+**See only free/busy (hide details)** on the one selected calendar. Use the
+Calendar ID under **Integrate calendar**. Keep the calendar identifiers and
+credentials in private secret storage. The production portal reads them
+through its protected projection. Google requests use the availability
+scope and the fixed Google OAuth and Calendar API hosts.
+[Google Calendar sharing](https://developers.google.com/workspace/calendar/api/concepts/sharing)
+[Google Calendar API scopes](https://developers.google.com/workspace/calendar/api/auth)
+
+The portal requests only free/busy periods from the selected calendars to prevent
+double-booking. It uses them in memory for the current calculation, discards
+them after the check and writes appointment events only to the dedicated
+Stalwart collection. Missing, stale, malformed or incomplete results from
+any source prevent booking. The same sources are checked again before the
+worker's first write to Stalwart. Customers get no calendar source labels or
+event data. [CalDAV free/busy report](https://www.rfc-editor.org/rfc/rfc4791#section-7.10)
+[Google free/busy query](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query)
+
+For an initial Google access check, run the signed production runtime with
+`--verify-google-calendar-projection /path/to/google-calendar.json`. Provide
+only that option. The confined JSON contains `calendarId` and
+`serviceAccount`, the contents of the mixed booking projection's
+`googleAvailability` object. The command checks a fifteen-minute window and
+prints only a success receipt. Booking can stay closed during this check.
+
+For an initial iCloud access check, pass only
+`--verify-icloud-calendar-projection /path/to/icloud-calendar.json` to the signed runtime.
+In the confined file, use `personalAvailability` with exactly one calendar and add
+`busyStart` and `busyEnd` for a known past busy interval lasting 1 to 30 minutes.
+Supply both timestamps in RFC 3339 to the second. Use a marker with no personal
+details. The checker requests only free/busy around that interval and prints a
+generic success receipt only if the expected interval is present. Use the same
+collection and delegated account as the booking projection.
+
+Before opening production booking, verify delegated access and supported
+free/busy behavior for both selected personal calendars. Check a known
+recurring busy interval, an all-day busy interval
+and refusal when either share is revoked. Confirm a slot stays closed after
+a new conflict appears and an unaffected check can write and cancel a
+test booking in Stalwart. Keep self-booking disabled until the checks pass.
 
 The operator's client preview uses the same slot picker. Its fictional calendar confirms
 the appointment in the same transaction as the reservation, in the separate preview store.

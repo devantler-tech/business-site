@@ -25,6 +25,9 @@ var customerViewCode = map[string]string{
 	"browser.go Browser":                                  "authority",
 	"browser.go principal":                                "authority",
 	"browser.go sessionPrincipal":                         "authority",
+	"company_workspace.go companyOperatorAllowed":         "authority",
+	"company_workspace.go companyWorkspaceReady":          "authority",
+	"company_workspace.go switchCompanyWorkspace":         "authority",
 	"contact.go saveContact":                              "authority",
 	"contact.go updateContact":                            "authority",
 	"contact_response.go captureDurableResponse":          "authority",
@@ -42,7 +45,11 @@ var customerViewCode = map[string]string{
 	"runtime_role.go CheckPreviewReceiptRole":             "authority",
 	"service_start_request.go beginClientServiceRequest":  "authority",
 	"work_review_browser.go captureWorkResponse":          "authority",
+	"proposal_write.go lockProposalClient":                "authority",
+	"triage.go readTriage":                                "authority",
 	"migrate.go grantRuntime":                             "authority",
+	// Account settings use each view's own durable sign-in authority.
+	"review_invitation_preferences.go reviewPreferenceAuthority": "authority",
 	// The fictional workspace is not a customer, so the operator's own pages leave it out.
 	"customer_workspaces.go customerWorkspaces":                "operator",
 	"hosting_period_record.go writeHostingForm":                "operator",
@@ -53,9 +60,9 @@ var customerViewCode = map[string]string{
 	"operator_customer_accounts.go customerAccountAccess":      "operator",
 	"operator_customer_accounts.go loadCustomerAccounts":       "operator",
 	"operator_invitation.go validCustomerWorkspace":            "operator",
-	"operator_presentation.go operatorData":                    "operator",
 	"operator_support.go supportReady":                         "operator",
 	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
+	"triage.go showTriage":                                     "operator",
 	// What would leave the portal ends in the view, and what belongs to the portal as a
 	// whole is read from there. The comparison of the pages covers each of them.
 	"appointment_paid.go confirmPaidAppointment": "stand-in",
@@ -139,9 +146,10 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	const shared, standIn, own, notShown = "shared with the portal", "a stand-in", "the view's own", "nothing a customer is shown"
 	kinds := map[string]string{
 		"broker": shared, "flags": shared, "site": shared, "releaseVersion": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
-		"cards": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
+		"cards": standIn, "billingContacts": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
 		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
+		"companyTransactions": notShown, "practiceEntryRetired": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
 	}
@@ -181,10 +189,19 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	}
 	// The stand-ins are there when the portal has the link, whenever it was linked.
 	svc := b.svc.clientPreview
-	if svc.sender() != nil || svc.cardBilling() != nil || svc.previewContactEmail() != "" {
+	if svc.sender() != nil || svc.cardBilling() != nil || svc.billingContactReader() != nil || svc.previewContactEmail() != "" {
 		t.Error("the customer view offers what the portal doesn't have")
 	}
-	if terms, _ := svc.termsFor("da"); terms != nil {
+	b.svc.LinkBillingContactReader(fixtureBillingContact{country: "SE"})
+	reader := svc.billingContactReader()
+	if reader == nil {
+		t.Fatal("the customer view has no isolated billing contact")
+	}
+	confirmed, err := danish(t.Context(), reader, previewBillingContactID)
+	if err != nil || !confirmed {
+		t.Fatal("the customer view did not use its own fictional confirmation")
+	}
+	if terms, _ := svc.termsFor("da", false); terms != nil {
 		t.Error("the customer view has terms that the portal doesn't have")
 	}
 	confirmationFixture(t, b)
@@ -193,7 +210,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	if svc.sender() == nil || svc.cardBilling() == nil || svc.previewContactEmail() == "" {
 		t.Error("the customer view lacks what the portal has")
 	}
-	if terms, _ := svc.termsFor("da"); terms == nil || terms.Primary != fixtureTermsDA || terms.Danish != "" {
+	if terms, _ := svc.termsFor("da", false); terms == nil || terms.Primary != fixtureTermsDA || terms.Danish != "" {
 		t.Error("the customer view has other terms than the portal")
 	}
 }
@@ -223,7 +240,8 @@ func TestOperatorCustomerViewServesNothingElse(t *testing.T) {
 	for pattern, audience := range portal.audiences {
 		method, path, _ := strings.Cut(pattern, " ")
 		request := httptest.NewRequest(method, strings.NewReplacer("{$}", "", "{id}", proposalRequestID).Replace(path), nil)
-		if _, found := view.Handler(request); (found == pattern) != (audience == customerAudience) {
+		customerRoute := audience == customerAudience || audience == companyCustomerAudience
+		if _, found := view.Handler(request); (found == pattern) != customerRoute {
 			t.Errorf("%s: the customer view serves it=%t", pattern, found == pattern)
 		}
 		served++
@@ -232,6 +250,9 @@ func TestOperatorCustomerViewServesNothingElse(t *testing.T) {
 		t.Fatalf("only %d routes were looked at", served)
 	}
 	b.atRoot()
+	if status, _, _ := b.request(http.MethodPost, "/contact?lang=en", nil, "https://other.example.invalid"); status != http.StatusForbidden {
+		t.Fatalf("an unrelated origin reached the browser session: %d", status)
+	}
 	b.invite(customerSubject, "fixture-customer", "client")
 	b.as(sharedOperator)
 	callback := b.startAt("/sign-in?lang=en")

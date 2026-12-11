@@ -3,6 +3,7 @@ package identity
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -64,6 +65,7 @@ type customerAccountsPage struct {
 	PendingURL            string
 	PendingDeletions      []pendingCustomerDeletion
 	ShowPendingDeletions  bool
+	DirectoryUnavailable  bool
 }
 
 type pendingCustomerDeletion struct {
@@ -80,20 +82,34 @@ func customerAccountID(subject string) string {
 
 func (b *browser) operatorCustomerAccountsPage(w http.ResponseWriter, r *http.Request) {
 	status, result := b.operatorCall(r, "customers.accounts.view", func(ctx context.Context, client string) ([]byte, error) {
-		if humanOperatorAuthority(ctx) == nil || b.foundation.customers == nil {
+		if humanOperatorAuthority(ctx) == nil {
 			return nil, ErrDenied
 		}
 		query, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return nil, errOperatorInput
 		}
-		data := customerAccountsPage{pageData: b.operatorData(r, "operator-customer-accounts", client)}
-		if err := b.loadCustomerAccounts(ctx, &data, query); err != nil {
+		page := b.operatorData(r, "operator-customer-accounts", client)
+		data := customerAccountsPage{pageData: page}
+		if b.foundation.customers != nil {
+			err = b.loadCustomerAccounts(ctx, &data, query)
+		} else {
+			err = errOperatorPageUnavailable
+		}
+		if errors.Is(err, errOperatorInput) || errors.Is(err, ErrDenied) {
 			return nil, err
 		}
+		if err != nil {
+			data = customerAccountsPage{pageData: page, DirectoryUnavailable: true}
+		}
 		var buffer bytes.Buffer
-		err = b.templates().ExecuteTemplate(&buffer, "operator.html", data)
-		return buffer.Bytes(), err
+		if err := b.templates().ExecuteTemplate(&buffer, "operator.html", data); err != nil {
+			return nil, err
+		}
+		if data.DirectoryUnavailable {
+			return buffer.Bytes(), errOperatorPageUnavailable
+		}
+		return buffer.Bytes(), nil
 	})
 	switch status {
 	case http.StatusOK, http.StatusBadRequest, http.StatusServiceUnavailable:
@@ -215,6 +231,14 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 			target.Set("view", "remove")
 			target.Set("workspace", data.Remove.ID)
 		case "":
+			if b.foundation.reviewInvitationPreferencesReady(ctx) {
+				data.ReviewPreferencesAvailable = true
+				account := Principal{issuer: b.foundation.broker.issuer, subject: subject}
+				data.ReviewInvitationsOptedOut, err = reviewInvitationOptedOut(ctx, b.foundation.pool, account)
+				if err != nil {
+					return err
+				}
+			}
 			if canDelete {
 				target.Set("view", "delete-account")
 				data.DeleteURL = base + target.Encode()

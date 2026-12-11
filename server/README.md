@@ -172,7 +172,7 @@ to checking current membership; later handlers must preserve the same boundary.
 
 ## Build and run the combined package
 
-From a clean repository root, with Git, Bash, Node 24/npm 11, exact Go 1.27.4 and a fresh
+From a clean repository root, with Git, Bash, Node 24/npm 11, exact Go 1.27.5 and a fresh
 `runtime-dist` output directory:
 
 ```sh
@@ -436,11 +436,20 @@ Source checks do not establish deployed acceptance: #305 retains runtime deliver
 [Issue #302](https://github.com/devantler-tech/business-site/issues/302) owns live
 identity acceptance and #21 owns later intake/payment activation.
 
-### The operator's customer view
+### Company workspace and customer support
 
-"Open client preview" shows the operator the customer's portal. It is the same portal:
-the same routes, pages, texts and release gates, over a fictional store with its own
-database and web role. Nothing in it is listed a second time.
+**Open company workspace** opens the real Devantler Tech workspace for an active
+operator using their own identity. The workspace uses the customer portal and stays
+available when checkout is paused. Company requests reach the operator inbox.
+
+**View as customer** starts from a customer workspace. A human operator records the
+client’s support request, then sees the workspace’s access status, contact setup and
+recent request status in the customer layout. The view is read-only and audited.
+
+### Isolated practice fixture
+
+The test fixture exercises the same customer routes, templates and release gates
+over a fictional store with its own database and web role.
 
 - **Routes** are registered with an audience (`routes.go`). The view serves every
   customer route and no other.
@@ -589,7 +598,7 @@ See [the distribution decision](../docs/adr/0005-signed-runtime-container.md).
 
 ## Actual database tests
 
-Use Go 1.27.4, the `psql` client and a **fresh disposable** PostgreSQL 17 service matching
+Use Go 1.27.5, the `psql` client and a **fresh disposable** PostgreSQL 17 service matching
 the [CI fixture](../.github/workflows/ci.yaml): its synthetic owner is `portal_fixture_owner`
 with the test-only password `fixture-only`, allowed to create the fixture roles and databases.
 The constructor test uses that exact owner too; an arbitrary privileged account is insufficient.
@@ -614,11 +623,14 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-core.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip \
+  '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' \
+  | tee test-core.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-commerce.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
 node ../scripts/identity-cohorts.mjs
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
@@ -626,22 +638,18 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs in five complementary module-wide cohorts. The commands
-select core, commerce, work, private and operator tests. Every cohort retains
-every source file and helper and keeps the same fixed package deadline.
-The current compiled inventory (including examples and fuzz seeds) must match the
-five successful executions exactly once;
-missing, duplicated, skipped, incomplete or failed results are refused. Each
-cohort retains its separate atomic coverage profile; none alone represents
-combined coverage. In CI `test-portal-identity` runs the core and commerce cohorts.
-`test-portal-flows` runs the other three. Each job has its own database and
-budget and lists the complete inventory to verify its own families
-(`identity-cohorts.mjs core commerce` and `identity-cohorts.mjs work private operator`); together
-they cover every test exactly once. No cohort can be conditional or error-tolerant in CI.
-All five run package binaries one at a time with `-p=1`,
-so executable-building packages do not compete with identity's real expiry and
-database checks. This does not limit concurrency within a test or change race
-detection, combined test selection or the 90-second per-package/per-cohort deadline.
+The ordinary suite runs six complementary module-wide cohorts covering core,
+commerce, work, private, operator and preview tests. The compiled inventory
+includes examples and fuzz seeds and requires every test to pass exactly once
+across the six families. Each cohort retains its own atomic coverage profile.
+It runs packages one at a time with the same 90-second deadline per package.
+
+In CI, the identity job verifies core and commerce. The flows job uses two
+independent runners with separate disposable databases and ten-minute budgets.
+Its flows runner verifies work, private and operator tests. Its preview runner
+verifies service flows and customer and operator preview tests. The cohort
+verifier checks each runner's results against the complete compiled inventory. Packaging and
+both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
 refusal/journey controls without charging startup to the ordinary package's
 existing 90-second budget. Source CI requires both, with no conditional or error-tolerant
@@ -654,19 +662,18 @@ their own runtime does not make them optional.
 
 CI gives quality observers and database tests independent ten-minute jobs.
 The quality job owns the locked npm install, checker controls and cohort-verifier
-self-tests. The database job needs only Go, Node's built-in modules and its
-disposable PostgreSQL service; its compiled inventory, all three actual cohorts and
-complete evidence join stay together. Packaging has its own ten-minute budget
-and requires both jobs to succeed. Both required aggregates include all three
-stages; no package deadline, test, observer or failure propagation is relaxed.
+self-tests. The database jobs use Go, Node's built-in modules and disposable PostgreSQL.
+Each runner retains its compiled inventory and the evidence for its assigned
+cohorts. Packaging has its own ten-minute budget and requires the quality and
+database jobs to succeed.
 
 The constructor test also creates and drops its own uniquely named fixture database,
 uses verified TLS through a synthetic loopback database gateway and discovers a
 synthetic TLS broker; complete dependencies must still leave every private route closed.
 It does not migrate through the runtime role or activate real providers.
 
-The optional complete Go quality launcher verifies Go 1.27.4 and golangci-lint 2.14.0
-built with Go 1.27.4 before running the entire module. It fails if version/build
+The optional complete Go quality launcher verifies Go 1.27.5 and golangci-lint 2.14.0
+built with Go 1.27.5 before running the entire module. It fails if version/build
 metadata is missing or differs, never installs tools, and preserves linter failures.
 `--no-config` prevents ambient machine configuration from suppressing diagnostics.
 The two zero-valued display limits show every diagnostic; they disable no rule.

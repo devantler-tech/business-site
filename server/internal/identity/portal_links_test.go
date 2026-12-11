@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 42} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 54, "issue-report.html": 12} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -78,6 +78,9 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 
 func TestPortalLinkRejections(t *testing.T) {
 	for name, body := range map[string]string{
+		"invalid report":                `<a href="/portal/operator/reports?report=invalid">Report</a>`,
+		"misplaced report":              `<a href="/portal/contact?report=ABCDEFGHIJKLMNOPQRSTUVWXYZ">Report</a>`,
+		"invalid report cursor":         `<a href="/portal/operator/reports?after=invalid">Next reports</a>`,
 		"unknown route":                 `<a href="/portal/unknown">Unknown</a>`,
 		"unknown asset":                 `<script src="/portal/assets/unknown.js"></script>`,
 		"raw template":                  `<a href="{{.Next}}">Next</a>`,
@@ -217,6 +220,15 @@ func preprocessLinkInput(source string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if renderedName == "portal.html" {
+		for _, lang := range []string{"en", "da"} {
+			page, err := renderedCompanyHomeLinkPage(lang)
+			if err != nil {
+				return nil, err
+			}
+			pages = append(pages, page)
+		}
+	}
 	var result strings.Builder
 	for _, page := range pages {
 		output, count, err := validateRenderedLinks(page)
@@ -226,6 +238,19 @@ func preprocessLinkInput(source string) ([]byte, error) {
 		fmt.Fprintf(&result, "<!-- method-aware link contract: %s targets=%d -->\n%s\n", name, count, output)
 	}
 	return []byte(result.String()), nil
+}
+
+// renderedCompanyHomeLinkPage adds the company departure form to the link
+// inventory while keeping the ordinary customer home fixture intact.
+func renderedCompanyHomeLinkPage(lang string) (linkPage, error) {
+	const root = "https://portal.example.invalid"
+	uri := "/portal/?lang=" + lang
+	r := httptest.NewRequest(http.MethodGet, root+uri, nil)
+	d := (&browser{}).data(r, "home", operatorWorkspace, "fictional-csrf")
+	d.CompanyClient, d.RequestsEnabled = true, true
+	var output strings.Builder
+	err := browserPage.ExecuteTemplate(&output, "portal.html", d)
+	return linkPage{uri: uri, markup: output.String()}, err
 }
 
 func renderedLinkPages(name string) ([]linkPage, error) {
@@ -257,7 +282,51 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			return nil
 		}
 		switch name {
+		case "issue-report.html":
+			for _, view := range []struct {
+				path               string
+				problem            bool
+				emailOnly          bool
+				receipt, problemID string
+			}{
+				{path: issueReportPath, problem: true},
+				{path: issueReportPath, problem: true, problemID: "invalid"},
+				{path: issueReportPath, problem: true, receipt: request.ID},
+				{path: issueReportPath, problem: true, emailOnly: true},
+				{path: hostingNoticePath},
+				{path: hostingNoticePath, receipt: request.ID},
+			} {
+				if err := add(view.path, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					d := b.data(r, "issue-report", "", "fictional-csrf")
+					d.IssueReportsEnabled, d.HostingNoticesEnabled = !view.emailOnly, true
+					return templates.ExecuteTemplate(w, name, issueReportPage{pageData: d,
+						Form: issueReportForm{Key: request.ID, Lang: lang, Category: "other"}, Receipt: view.receipt,
+						Problem: view.problemID, IsProblem: view.problem, EmailOnly: view.emailOnly})
+				}); err != nil {
+					return nil, err
+				}
+			}
 		case "operator.html":
+			for _, path := range []string{issueReportInbox, hostingNoticeInbox} {
+				for _, view := range []string{"empty", "list", "detail"} {
+					if err := add(path, func(w *httptest.ResponseRecorder, r *http.Request) error {
+						d := b.operatorData(r, "operator-issue-reports", operatorWorkspace)
+						d.IssueReportsEnabled, d.HostingNoticesEnabled = true, true
+						page := operatorIssueReportsPage{pageData: d, IsProblem: path == issueReportInbox}
+						report := issueReportRow{ID: request.ID, Category: "other", Host: "Fictional page", Received: request.Submitted}
+						switch view {
+						case "list":
+							page.Reports = []issueReportRow{report}
+							page.Next = encodeTriageCursor(request)
+						case "detail":
+							page.Report = &report
+						}
+						return templates.ExecuteTemplate(w, name, page)
+					}); err != nil {
+						return nil, err
+					}
+				}
+			}
 			for _, view := range []string{"list", "active", "former", "remove"} {
 				err := add(customerAccountsPath, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.operatorData(r, "operator-customer-accounts", "fictional-operator")
@@ -304,6 +373,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				err := add("/portal"+view.path, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.operatorData(r, view.kind, "fictional-operator")
 					d.CSRF, d.TriageEnabled = "fictional-csrf", view.triage
+					d.CompanyAvailable = view.kind == "operator" && view.triage
 					if view.kind == "operator-customers" {
 						return templates.ExecuteTemplate(w, name, managementPage{
 							pageData: d, SupportAvailable: true,
@@ -523,9 +593,8 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					if view == "sharing" || view == "withdrawal" {
 						page.SharingEnabled = true
 						page.SharingKey = "fictional-sharing-key"
-						page.Visibility.Shared = make(map[int]bool)
 						if view == "withdrawal" {
-							page.Visibility = proposalVisibility{Event: 1, Active: 1, Shared: map[int]bool{1: true}}
+							page.Visibility = proposalVisibility{Event: 1, Active: 1, Shared: map[int]*proposalShare{1: {Event: 1}}}
 						}
 					}
 					return templates.ExecuteTemplate(w, name, page)
@@ -822,7 +891,20 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) er
 				return errors.New("invalid target customer page")
 			}
 			fallthrough
-		case "actor", "outcome", "from", "to", "before", "after":
+		case "report":
+			if (pattern != "GET "+issueReportInbox && pattern != "GET "+hostingNoticeInbox) ||
+				query.Has("after") || !opaqueRequestID.MatchString(values[0]) {
+				return errors.New("invalid target issue report")
+			}
+		case "after":
+			if pattern == "GET "+issueReportInbox || pattern == "GET "+hostingNoticeInbox {
+				if _, ok := parseTriageCursor(values[0]); !ok || query.Has("report") {
+					return errors.New("invalid target issue report cursor")
+				}
+				continue
+			}
+			fallthrough
+		case "actor", "outcome", "from", "to", "before":
 			if pattern != "GET /portal/operator/audit" {
 				return errors.New("invalid audit search target")
 			}

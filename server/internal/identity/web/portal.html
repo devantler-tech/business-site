@@ -1,7 +1,7 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main">{{if eq .Kind `home`}}{{template "client-home" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
+<main id="main">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `operator-support`}}{{template "operator-support" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
@@ -31,31 +31,44 @@
 {{else}}<p>{{if eq .Lang `da`}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>{{end}}
 <p><a href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a></p>
 {{else if eq .Kind `appointment-booking`}}
+<form class="booking-date" method="get">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <div>
+    <label class="booking-date-label" for="booking-date">{{if eq .Lang `da`}}Dato{{else}}Date{{end}}</label>
+    <input id="booking-date" name="date" type="date" value="{{.AppointmentDate}}" min="{{.AppointmentFirstDate}}" max="{{.AppointmentLastDate}}" required>
+  </div>
+  <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis uge{{else}}Show week{{end}}</button>
+</form>
+{{if or .AppointmentPreviousDay .AppointmentNextDay}}
 <nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
 {{with .AppointmentPreviousDay}}<a href="{{root}}/appointments/new?date={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
 {{with .AppointmentNextDay}}<a href="{{root}}/appointments/new?date={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
 </nav>
-{{if .AppointmentSlotDays}}
+{{end}}
+{{if .AppointmentAvailabilityUnavailable}}
+<p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
+<a class="operator-secondary" href="{{root}}/appointments/new?lang={{.Lang}}&amp;date={{.AppointmentDate}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
+{{else if .AppointmentHasSlots}}
 <form method="post" action="{{root}}/appointments/new">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="reservation" value="{{.RequestID}}">
   <fieldset class="booking-slots">
     <legend>{{if eq .Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
-    {{range .AppointmentSlotDays}}
-    <fieldset class="booking-day">
-      <legend>{{.Label}}</legend>
-      <div class="booking-slot-times">{{range .Slots}}<label><input type="radio" name="start" value="{{.Start}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>{{end}}</div>
-    </fieldset>
-    {{end}}
+    {{template "appointment-week" .}}
   </fieldset>
-  <button type="submit">{{if eq .Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
+  <div class="booking-action">
+    <p id="booking-selected-time" hidden></p>
+    <button type="submit" aria-describedby="booking-selected-time">{{if eq .Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
+  </div>
 </form>
-{{else}}<p>{{if eq .Lang `da`}}Der er ingen ledige tider i denne uge.{{else}}There are no available times this week.{{end}}</p>{{end}}
+{{else}}
+<p>{{if eq .Lang `da`}}Der er ingen ledige tider i denne uge.{{else}}There are no available times this week.{{end}}</p>
+{{end}}
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
 {{else if eq .Kind `appointment-booking-error`}}
 <p role="alert">{{if eq .Lang `da`}}Tiden kunne ikke reserveres. Se de ledige tider, og prøv igen.{{else}}We could not reserve that time. Check available times and try again.{{end}}</p>
-<p><a href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Se ledige tider{{else}}See available times{{end}}</a></p>
+<p><a href="{{root}}/appointments/new?lang={{.Lang}}{{with .AppointmentDate}}&amp;date={{.}}{{end}}">{{if eq .Lang `da`}}Se ledige tider{{else}}See available times{{end}}</a></p>
 {{else if eq .Kind `appointment-cancellation-error`}}
 <p role="alert">{{if eq .Lang `da`}}Aftalen kan ikke aflyses her. Gå tilbage til dine aftaler for at se den aktuelle status.{{else}}This appointment cannot be cancelled here. Return to your appointments to check its current status.{{end}}</p>
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
@@ -72,11 +85,13 @@
   </li>
   {{end}}
 </ul>
+{{template "email-preferences-link" .}}
 <form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
 {{else if eq .Kind `no-workspaces`}}
 <h2>{{if eq .Lang `da`}}Ingen arbejdsområder endnu{{else}}No workspaces yet{{end}}</h2>
 <p>{{if eq .Lang `da`}}Du er logget ind. Kontakt Devantler Tech, hvis du har brug for adgang til et arbejdsområde.{{else}}You’re signed in. Contact Devantler Tech if you need access to a workspace.{{end}}</p>
 <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Se efter invitationer{{else}}Check for invitations{{end}}</a></p>
+{{template "email-preferences-link" .}}
 <form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
 {{else if eq .Kind `no-access`}}<p role="alert">{{if eq .Lang `da`}}Portalen kræver en invitation, og den konto, du loggede ind med, er ikke inviteret. Kontakt Devantler Tech, hvis du havde ventet adgang.{{else}}The portal is invitation-only, and the account you signed in with has not been invited. Contact Devantler Tech if you expected access.{{end}}</p>
 {{if .CSRF}}<form method="post" action="{{root}}/sign-in/retry?lang={{.Lang}}">
@@ -92,49 +107,86 @@
 <p>{{if eq .Lang `da`}}Dit arbejdsområde{{else}}Your workspace{{end}}: <strong>{{.Client}}</strong></p><p><a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Inviter en kunde{{else}}Invite a customer{{end}}</a></p><p><a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a></p><p><a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang `da`}}Revisionslog{{else}}Audit log{{end}}</a></p><p>{{.Boundary}}</p><form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
 {{else if eq .Kind `operator-workspace-billing-error`}}<p role="alert">{{if eq .Lang `da`}}Afslut den løbende fakturering, før du sletter arbejdsområdet.{{else}}End active billing before deleting this workspace.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a>
 {{else if eq .Kind `operator-workspace-purge-error`}}<p role="alert">{{if eq .Lang `da`}}Sletningen blev ikke gennemført. Gå tilbage til listen, og kontrollér arbejdsområdets status og navn.{{else}}Deletion did not go through. Return to the list and check the workspace’s status and name.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang `da`}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
-{{else if eq .Kind `operator-invitation-error`}}<p role="alert">{{if eq .Lang `da`}}Kontrollér kundens navn og e-mail, og vælg et aktivt arbejdsområde. Hvis kunden allerede har adgang eller en invitation til et andet arbejdsområde, skal du først gennemgå den eksisterende adgang.{{else}}Check the customer’s name and email, and choose an active workspace. If they already have access or an invitation to another workspace, review their existing access first.{{end}}</p><a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
+{{else if eq .Kind `operator-billing-contact-error`}}<p role="alert">{{if eq .Lang `da`}}Kontakten kunne ikke tilknyttes. Kontrollér, at arbejdsområdets kontaktmail matcher præcis én ledig kontakt i Numina.{{else}}The contact could not be linked. Check that the workspace contact email matches exactly one available contact in Numina.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til arbejdsområder{{else}}Back to workspaces{{end}}</a>
+{{else if eq .Kind `operator-invitation-error`}}
+<p role="alert">{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mailadresse, og vælg et aktivt arbejdsområde. Se, om kunden allerede har adgang til arbejdsområdet.{{else}}Check the customer’s full name and email address, then choose an active workspace. Review the member list to see if the customer already has access to that workspace.{{end}}</p>
+<a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
 {{else if eq .Kind `operator-action-error`}}<p role="alert">{{if eq .Lang `da`}}Handlingen kunne ikke gennemføres. Kontrollér oplysningerne og prøv igen fra kundeoversigten. Hvis kontoen blev oprettet, bruges den samme konto ved et nyt forsøg.{{else}}The action could not be completed. Check the details and retry from the customer overview. If the account was created, retrying uses the same account.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a>
-{{else if eq .Kind `triage-invalid`}}<p role="alert">{{if eq .Lang `da`}}Denne side med forespørgsler kunne ikke åbnes. Gå tilbage til oversigten for at starte igen.{{else}}This inbox page could not be opened. Return to requests to start again.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
-{{else if or (eq .Kind `proposal-invalid`) (eq .Kind `proposal-conflict`)}}<p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `proposal-conflict`}}Udkastet er ændret eller historikken er fuld. Intet er overskrevet. Åbn forespørgslen igen og sammenlign de gemte versioner.{{else}}Udkastet kunne ikke gemmes. Brug de angivne tegngrænser og hele DKK, og prøv igen fra forespørgslen.{{end}}{{else}}{{if eq .Kind `proposal-conflict`}}The draft has changed or its history is full. Nothing was overwritten. Reopen the request and compare saved versions.{{else}}The draft could not be saved. Use the stated character limits and whole DKK, and try again from the request.{{end}}{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
+{{else if eq .Kind `project-progress-conflict`}}
+<p role="alert">{{if eq .Lang `da`}}Åbn forespørgslen for at se projektets aktuelle status.{{else}}Open the request to see the current project status.{{end}}</p>
+<a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
+{{else if eq .Kind `project-feedback-conflict`}}
+<a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-feedback">{{if eq .Lang `da`}}Se feedback{{else}}View feedback{{end}}</a>
+{{else if eq .Kind `project-feedback-invalid`}}
+<p role="alert">{{if eq .Lang `da`}}Vælg et svar. Beskriv kort dit problem eller spørgsmål.{{else}}Choose an answer. Briefly describe any problem or question.{{end}}</p>
+<a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-feedback">{{if eq .Lang `da`}}Tilbage til feedback{{else}}Back to feedback{{end}}</a>
+{{else if eq .Kind `triage-invalid`}}<p role="alert">{{if eq .Lang `da`}}Denne side med forespørgsler kunne ikke åbnes. Gå tilbage til oversigten for at starte igen.{{else}}This inbox page could not be opened. Return to requests to start again.{{end}}</p><a class="button" href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
+{{else if or (eq .Kind `proposal-invalid`) (eq .Kind `proposal-conflict`)}}<p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `proposal-conflict`}}Udkastet er ændret eller historikken er fuld. Intet er overskrevet. Åbn forespørgslen igen og sammenlign de gemte versioner.{{else}}Udkastet kunne ikke gemmes. Brug de angivne tegngrænser og hele DKK, og prøv igen fra forespørgslen.{{end}}{{else}}{{if eq .Kind `proposal-conflict`}}The draft has changed or its history is full. Nothing was overwritten. Reopen the request and compare saved versions.{{else}}The draft could not be saved. Use the stated character limits and whole DKK, and try again from the request.{{end}}{{end}}</p><a class="button" href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
+{{else if eq .Kind `proposal-ordered`}}
+<p role="alert">{{if eq .Lang `da`}}Kunden har afgivet en ordre. Du kan stadig se de gemte tilbud i forespørgslen.{{else}}The customer has placed an order. You can still view the saved offers on the request.{{end}}</p>
+<a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
 {{else if or (eq .Kind `delivery-window-share`) (eq .Kind `delivery-window-invalid`)}}
 <p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `delivery-window-share`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Angiv hele kalenderdage.{{end}}{{else}}{{if eq .Kind `delivery-window-share`}}Enter a delivery window before sharing the quote.{{else}}Enter the delivery window in whole calendar days.{{end}}{{end}}</p>
-<a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#proposal-delivery-days">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
+<a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#proposal-delivery-days">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
 {{else if or (eq .Kind `update-terms-share`) (eq .Kind `update-terms-invalid`)}}
 <p role="alert">{{if eq .Lang `da`}}Vælg, hvilke opdateringer tilbuddet omfatter. Udfyld omfang og varighed, hvis yderligere opdateringer er inkluderet.{{else}}Choose which updates the quote includes. Enter the scope and duration if additional updates are included.{{end}}</p>
-<a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#proposal-update-kind">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
-{{else if or (eq .Kind `sharing-invalid`) (eq .Kind `sharing-conflict`)}}<p role="alert">{{if eq .Lang `da`}}Delingen kunne ikke ændres. Intet er overskrevet. Åbn forespørgslen igen og kontrollér versionen og den aktuelle deling.{{else}}Sharing could not be changed. Nothing was overwritten. Reopen the request and check its version and current sharing state.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
+<a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#proposal-update-kind">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
+{{else if or (eq .Kind `sharing-invalid`) (eq .Kind `sharing-conflict`)}}<p role="alert">{{if eq .Lang `da`}}Delingen kunne ikke ændres. Intet er overskrevet. Åbn forespørgslen igen og kontrollér versionen og den aktuelle deling.{{else}}Sharing could not be changed. Nothing was overwritten. Reopen the request and check its version and current sharing state.{{end}}</p><a class="button" href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if eq .Kind `included-task-error`}}<p role="alert">{{if eq .Lang `da`}}Opgaven kunne ikke gemmes. Intet er ændret. Åbn siden igen, og kontrollér beskrivelsen og den aktuelle hostingperiode.{{else}}The task could not be saved. Nothing was changed. Reopen the page and check the description and the current hosting period.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if eq .Kind `hosting-period-error`}}<p role="alert">{{if eq .Lang `da`}}Perioden kunne ikke gemmes. Kontrollér de accepterede vilkår, de aftalte datoer og eventuelt overlap med en anden periode. Åbn forespørgslen igen, hvis perioden er ændret i mellemtiden.{{else}}The period could not be saved. Check the accepted terms, the agreed dates, and any overlap with another period. Reopen the request if the period has changed in the meantime.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if eq .Kind `preview-refused`}}<p role="alert">{{if eq .Lang `da`}}Denne handling hører ikke til kundens portal.{{else}}This is not part of the customer’s portal.{{end}}</p>
 {{else if eq .Kind `preview-unavailable`}}<p role="alert">{{if eq .Lang `da`}}Kundevisningen er ikke tilgængelig. Prøv igen senere.{{else}}The customer view is temporarily unavailable.{{end}}</p>
 {{else if eq .Kind `preview-outside`}}<p>{{if eq .Lang `da`}}Her forlader kunden portalen, for eksempel for at betale eller bekræfte en e-mail. I kundevisningen sker der ikke mere.{{else}}Here the customer leaves the portal, for example to pay or to confirm an email address. Nothing more happens in the customer view.{{end}}</p><a class="button" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a>
+{{else if and .CompanyClient (or (eq .Kind `error`) (eq .Kind `unavailable`))}}
+<p role="alert">{{if eq .Lang `da`}}Virksomhedens arbejdsområde er ikke tilgængeligt.{{else}}The company workspace is unavailable.{{end}}</p>
+<form method="post" action="{{root}}/logout?lang={{.Lang}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <button class="operator-secondary" type="submit">{{.Logout}}</button>
+</form>
 {{else}}<p role="alert">{{if eq .Kind `unavailable`}}{{.Unavailable}}{{else}}{{.Error}}{{end}}</p><a class="button" href="{{root}}/sign-in?lang={{.Lang}}">{{.Action}}</a>{{end}}
-{{if .RequestsEnabled}}<p><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}</a></p>{{end}}
+{{if .RequestsEnabled}}<p><a href="{{root}}/requests?lang={{.Lang}}">{{template "client-requests-label" .}}</a></p>{{end}}
 {{if .AppointmentsEnabled}}<p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</a></p>
 {{end}}{{if .TriageEnabled}}<p><a href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Læs projektforespørgsler{{else}}Review project requests{{end}}</a></p>{{end}}
-</section><a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}</main>{{template "portal-footer" .}}{{define "client-home"}}<div class="client-home">
+</section><a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}</main>{{template "portal-footer" .}}
+{{- define "client-requests-label"}}{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}{{end}}
+{{- define "client-home"}}<div class="client-home">
   <h1>{{.Title}}</h1>
-  <p class="client-workspace">{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>{{if .WorkspacePicker}}
-  <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Mine arbejdsområder{{else}}My workspaces{{end}}</a></p>{{end}}
-  <ul class="workspace-actions" role="list" aria-label="{{if eq .Lang `da`}}Dine opgaver{{else}}Your tasks{{end}}">
-    {{if .RequestsEnabled -}}
-    <li><a href="{{root}}/requests?lang={{.Lang}}">
-      <strong>{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}</strong>
-      <span>{{if eq .Lang `da`}}Opret en forespørgsel, eller se dem, du har sendt.{{else}}Start a request or check one you’ve sent.{{end}}</span>
-    </a></li>
-    {{end -}}
-    {{if .AppointmentsEnabled -}}
-    <li><a href="{{root}}/appointments?lang={{.Lang}}">
-      <strong>{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</strong>
-      <span>{{if eq .Lang `da`}}Se dine kommende og tidligere aftaler.{{else}}See your upcoming and past appointments.{{end}}</span>
-    </a></li>
-    {{end -}}
-    <li><a href="{{root}}/contact?lang={{.Lang}}">
-      <strong>{{if eq .Lang `da`}}Dine kontaktoplysninger{{else}}Your contact details{{end}}</strong>
-      <span>{{if eq .Lang `da`}}Opdater, hvordan Devantler Tech kan kontakte dig.{{else}}Update how Devantler Tech can reach you.{{end}}</span>
+  {{template "client-workspace-name" .}}
+  {{with .NextOffer -}}
+  <ul class="workspace-actions" role="list" aria-label="{{if eq $.Lang `da`}}Næste handling{{else}}Next action{{end}}">
+    <li class="workspace-primary-action"><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
+      <strong>{{if eq $.Lang `da`}}Gennemgå dit tilbud{{else}}Review your offer{{end}}</strong>
+      <span>{{.Title}}</span>
     </a></li>
   </ul>
-  {{if .Boundary -}}
+  {{end -}}
+  {{with .RecentRequests -}}
+  <section class="home-requests" aria-labelledby="home-requests-heading">
+    <div class="home-requests-heading">
+      <h2 id="home-requests-heading">{{if eq $.Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
+      <a class="button" href="{{root}}/requests/new?lang={{$.Lang}}">{{if eq $.Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
+    </div>
+    <ul class="request-list" role="list">
+      {{range . -}}
+      <li><div><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">{{.Title}}</a><span class="request-list-status">{{.Stage}}</span></div></li>
+      {{end -}}
+    </ul>
+    <a class="home-all-requests" href="{{root}}/requests?lang={{$.Lang}}">{{template "client-requests-label" $}}</a>
+  </section>
+  {{end -}}
+  {{if and .RequestsEnabled (not .RecentRequests) -}}
+  <p><a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></p>
+  {{end -}}
+  {{with .NextAppointment -}}
+  <ul class="workspace-actions" role="list">
+    <li><a href="{{root}}/appointments?lang={{$.Lang}}">
+      <strong>{{if eq $.Lang `da`}}Næste aftale{{else}}Next appointment{{end}}</strong>
+      <span>{{.Service}} · {{.Status}}</span>
+      <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>
+    </a></li>
+  </ul>
+  {{end -}}
+  {{if and .Boundary (not .CompanyClient) -}}
   <p>{{.Boundary}}</p>
   {{end -}}
   <div class="portal-account-actions">
@@ -144,11 +196,91 @@
       <button type="submit">{{.Logout}}</button>
     </form>
   </div>
-</div>{{end}}
+</div>{{end}}{{define "client-workspace-name"}}<p class="client-workspace">{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>{{end}}{{define "operator-support"}}
+<div class="client-home">
+  <h1>{{.Title}}</h1>
+  {{template "client-workspace-name" .}}
+  <div class="preview-mode support-mode">
+    <div>
+      <strong>{{if eq .Lang "da"}}Supportvisning{{else}}Read-only support view{{end}}</strong>
+      <p>{{if eq .Lang "da"}}Adgangen bliver logget under sag{{else}}Access is logged under case{{end}} <strong class="support-case">{{.Case}}</strong>.</p>
+    </div>
+    <a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Workspace}}">{{if eq .Lang "da"}}Tilbage til arbejdsområdet{{else}}Back to workspace{{end}}</a>
+  </div>
+  <dl class="support-status">
+    <div>
+      <dt>{{if eq .Lang "da"}}Portaladgang{{else}}Portal access{{end}}</dt>
+      <dd>{{if eq .Lang "da"}}Aktiv{{else}}Active{{end}}</dd>
+    </div>
+    <div>
+      <dt>{{if eq .Lang "da"}}Kontaktoplysninger{{else}}Contact details{{end}}</dt>
+      <dd>{{if .ContactSaved}}{{if eq .Lang "da"}}Gemt{{else}}Saved{{end}}{{else}}{{if eq .Lang "da"}}Mangler{{else}}Missing{{end}}{{end}}</dd>
+    </div>
+    <div>
+      <dt>{{template "operator-requests-label" .}}</dt>
+      <dd>{{if .RequestsEnabled}}{{if eq .Lang "da"}}Aktive{{else}}Available{{end}}{{else}}{{if eq .Lang "da"}}Ikke tilgængelige{{else}}Unavailable{{end}}{{end}}</dd>
+    </div>
+  </dl>
+  {{if .RequestsEnabled}}
+  <h2>{{if eq .Lang "da"}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
+  <ul class="request-list" role="list">
+    {{range .Requests}}
+    <li>
+      <div><strong>{{if eq .Product "website"}}{{if eq $.Lang "da"}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product "app"}}{{if eq $.Lang "da"}}Webapp{{else}}Web app{{end}}{{else if eq .Product "service"}}{{if eq $.Lang "da"}}Service eller integration{{else}}Service or integration{{end}}{{else}}{{if eq $.Lang "da"}}Andre opgaver{{else}}Other requests{{end}}{{end}}</strong>
+      {{if .Cancelled}}<span class="request-list-status">{{if eq $.Lang "da"}}Annulleret af kunden{{else}}Cancelled by the client{{end}}</span>{{end}}
+      {{if and $.SharingOpen .ProposalShared}}<span class="request-list-status">{{if eq $.Lang "da"}}Tilbud delt{{else}}Proposal shared{{end}}</span>{{end}}
+      </div>
+      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format "2006-01-02 15:04"}} UTC</time>
+    </li>
+    {{else}}<li>{{if eq $.Lang "da"}}Ingen forespørgsler endnu.{{else}}No requests yet.{{end}}</li>{{end}}
+  </ul>
+  {{end}}
+  </div>
+{{end}}
 
 {{define "portal-head"}}<html lang="{{.Lang}}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
 <body>{{end}}
+
+{{define "appointment-week"}}
+<nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
+  {{$days := .AppointmentSlotDays}}
+  {{if eq (len $days) 7}}
+  <p class="booking-week-range"><time datetime="{{(index $days 0).Date}}">{{(index $days 0).Label}}</time> – <time datetime="{{(index $days 6).Date}}">{{(index $days 6).Label}}</time></p>
+  {{end}}
+  {{range .AppointmentSlotDays}}
+  {{if .Slots}}
+  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}</a>
+  {{else}}
+  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}</span>
+  {{end}}
+  {{end}}
+</nav>
+<div class="booking-calendar">
+  {{range $day := .AppointmentSlotDays}}
+  <div class="booking-day" role="group" aria-label="{{.Weekday}} {{.Label}}" data-selected="{{eq .Date $.AppointmentDate}}">
+    {{if eq .Date $.AppointmentDate}}
+    <h2 id="booking-selected-day" tabindex="-1">{{template "appointment-day-label" .}}</h2>
+    {{else}}
+    <h2>{{template "appointment-day-label" .}}</h2>
+    {{end}}
+    {{if .Slots}}
+    <div class="booking-slot-times">
+      {{range .Slots}}
+      <label><input type="radio" name="start" value="{{.Start}}" aria-label="{{$day.Weekday}} {{$day.Label}}, {{.Label}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="booking-day-empty">{{if eq $.Lang `da`}}Ingen tider{{else}}No times{{end}}</p>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+{{end -}}
+
+{{define "appointment-week-day"}}<time datetime="{{.Date}}"><span aria-hidden="true">{{.Weekday}} <strong>{{.DayNumber}}</strong></span><span class="booking-day-context">{{.Weekday}} {{.Label}}</span></time>{{end -}}
+
+{{define "appointment-day-label"}}<time datetime="{{.Date}}"><span class="booking-weekday">{{.Weekday}}</span> {{.Label}}</time>{{end -}}
 
 {{define "portal-header"}}<a class="skip" href="#main">{{if eq .Lang `da`}}Gå til indhold{{else}}Skip to content{{end}}</a>
 <header><a class="brand" href="{{public .Lang}}" aria-label="Devantler Tech"><img class="brand-logo brand-on-dark" src="{{root}}/assets/logo-dark.svg" alt="" width="191" height="36"><img class="brand-logo brand-on-light" src="{{root}}/assets/logo-light.svg" alt="" width="191" height="36"></a><nav aria-label="{{if eq .Lang `da`}}Indstillinger{{else}}Preferences{{end}}"><a href="{{if eq .Kind `contact`}}?lang={{if eq .Lang `da`}}en{{else}}da{{end}}{{else}}{{.LanguageURL}}{{end}}" lang="{{if eq .Lang `da`}}en{{else}}da{{end}}">{{if eq .Lang `da`}}English{{else}}Dansk{{end}}</a><label>{{.Theme}}<select id="theme"><option value="auto">{{.System}}</option><option value="light">{{.Light}}</option><option value="dark">{{.Dark}}</option></select></label></nav></header>{{if .ClientPreview}}
@@ -160,14 +292,45 @@
     <button class="operator-secondary" type="submit">{{if eq .Lang `da`}}Tilbage til din operatørportal{{else}}Return to operator workspace{{end}}</button>
   </form>
 </div>
+{{else if .CompanyClient}}
+<div class="preview-mode">
+  <strong>{{if eq .Lang "da"}}Virksomhedens arbejdsområde{{else}}Company workspace{{end}}</strong>
+  <span>{{if .CompanyOrderingEnabled}}{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}
+  {{else}}{{if eq .Lang "da"}}Du kan stadig sende forespørgsler, mens bestilling er på pause.{{else}}You can still submit requests while ordering is paused.{{end}}{{end}}</span>
+  <form method="post" action="{{root}}/company/leave?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Tilbage til din operatørportal{{else}}Return to operator workspace{{end}}</button>
+  </form>
+</div>
 {{end}}{{template "client-task-navigation" .}}{{end}}{{define "client-task-navigation"}}{{if .ClientTasks.Area}}<nav class="client-task-navigation" aria-label="{{if eq .Lang `da`}}Arbejdsområde{{else}}Workspace{{end}}">
-  <a class="client-task-link" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Oversigt{{else}}Overview{{end}}</a>
+  <a class="client-task-link" href="{{root}}/?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `home`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Oversigt{{else}}Overview{{end}}</a>
   {{if .ClientTasks.Requests}}<a class="client-task-link" href="{{root}}/requests?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `requests`}}{{.ClientTasks.Current}}{{else}}false{{end}}">{{if eq .Lang `da`}}Forespørgsler{{else}}Requests{{end}}</a>{{end}}
-  {{if .ClientTasks.Appointments}}<a class="client-task-link" href="{{root}}/appointments?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `appointments`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Aftaler{{else}}Appointments{{end}}</a>{{end}}
+  {{if .ClientTasks.Appointments}}<a class="client-task-link" href="{{root}}/appointments?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `appointments`}}{{.ClientTasks.Current}}{{else}}false{{end}}">{{if eq .Lang `da`}}Aftaler{{else}}Appointments{{end}}</a>{{end}}
   <a class="client-task-link" href="{{root}}/contact?lang={{.Lang}}" aria-current="{{if eq .ClientTasks.Area `contact`}}page{{else}}false{{end}}">{{if eq .Lang `da`}}Kontaktoplysninger{{else}}Contact details{{end}}</a>
+  {{if .ClientTasks.Workspaces}}<a class="client-task-link client-workspaces-link" href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Arbejdsområder{{else}}Workspaces{{end}}</a>{{end}}
 </nav>{{end}}{{end}}
 
 {{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
+
+{{define "email-preferences"}}
+<div class="intro"><h1>{{.Title}}</h1>
+  <p>{{if eq .Lang "da"}}Indstillingen gælder for alle dine arbejdsområder. Du modtager stadig e-mails om dit arbejde og din konto.{{else}}This setting applies to all your workspaces. You’ll still receive emails about your work and account.{{end}}</p>
+</div>
+<section aria-labelledby="review-invitations">
+  <h2 id="review-invitations">{{if eq .Lang "da"}}E-mails om anmeldelser{{else}}Review emails{{end}}</h2>
+  {{if .ReviewInvitationsOptedOut}}
+  <p role="status">{{if eq .Lang "da"}}Du har fravalgt e-mails om anmeldelser.{{else}}You have opted out of review emails.{{end}}</p>
+  {{else}}
+  <form method="post" action="{{root}}/email-preferences">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">
+    <button type="submit">{{if eq .Lang "da"}}Fravælg e-mails om anmeldelser{{else}}Opt out of review emails{{end}}</button>
+  </form>
+  {{end}}
+</section>
+<a class="back" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til portalen{{else}}Back to the portal{{end}}</a>
+{{end}}{{define "email-preferences-link"}}{{if .ReviewPreferencesAvailable}}
+<p><a href="{{root}}/email-preferences?lang={{.Lang}}">{{if eq .Lang "da"}}E-mailindstillinger{{else}}Email preferences{{end}}</a></p>
+{{end}}{{end -}}
 
 {{define "portal-footer"}}
 <footer>
@@ -176,7 +339,8 @@
     {{with releaseVersion}}{{if .Tag}}<a class="release-version" href="{{.ChangelogURL}}" rel="noreferrer">{{.Tag}}</a>{{end}}{{end}}
   </div>
   <nav class="portal-footer-links" aria-label="{{if eq .Lang `da`}}Hjælp og vilkår{{else}}Help and policies{{end}}">
-    <a href="{{public .Lang}}#contact">{{if eq .Lang `da`}}Kontakt{{else}}Contact{{end}}</a>
+    <a href="{{public .Lang}}#contact">{{if eq .Lang `da`}}Kontakt{{else}}Contact{{end}}</a>{{if .IssueReportsEnabled}}
+    <a href="{{root}}/report-a-problem?lang={{.Lang}}">{{if eq .Lang `da`}}Meld et problem{{else}}Report a problem{{end}}</a>{{end}}
     <a href="{{public .Lang}}privacy/">{{if eq .Lang `da`}}Privatliv og cookies{{else}}Privacy and cookies{{end}}</a>
     <a href="{{public .Lang}}terms/">{{if eq .Lang `da`}}Handelsbetingelser{{else}}Terms{{end}}</a>
     {{template "trustpilot-link" .}}

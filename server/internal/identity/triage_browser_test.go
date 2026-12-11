@@ -146,6 +146,69 @@ func TestOperatorInboxFlagsAreIndependentAndFailClosed(t *testing.T) {
 	}
 }
 
+func TestOperatorInboxShowsWorkspaceAndRecordedOfferStatus(t *testing.T) {
+	b := sharingFixture(t)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_workspaces(id) VALUES('private-client-key') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES('private-client-key','North & Co')`); err != nil {
+		t.Fatal(err)
+	}
+	operator := b.client
+	expectStatus := func(lang, want string) {
+		t.Helper()
+		status, body, headers := b.request(http.MethodGet, "/portal/operator/requests?lang="+lang, nil, "")
+		_, after, found := strings.Cut(body, `href="/portal/operator/requests/`+proposalRequestID+"?lang="+lang+`"`)
+		row, _, closed := strings.Cut(after, "</li>")
+		if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" || !found || !closed {
+			t.Fatalf("private %s inbox row unavailable: %d", lang, status)
+		}
+		if !strings.Contains(row, "North &amp; Co") || !strings.Contains(row, want) ||
+			strings.Contains(row, "private-client-key") || strings.Contains(row, "A fictional first iteration") {
+			t.Errorf("%s inbox row lacks the workspace or current status %q", lang, want)
+		}
+	}
+	expectStatus("en", "Draft offer")
+	expectStatus("da", "Udkast til tilbud")
+	acceptanceFlags(t, b, true, true, true, false, true, true)
+	expectStatus("en", "Request received")
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	expectStatus("en", "Waiting for customer")
+	expectStatus("da", "Afventer kunden")
+	acceptanceFlags(t, b, true, true, true, true, false, true)
+	expectStatus("en", "Request received")
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+
+	triageSignIn(t, b, "inbox-customer", "private-client-key", "client")
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("offer acceptance returned %d", status)
+	}
+	if status, body, _ := b.request(http.MethodGet, "/portal/operator/requests", nil, ""); status != http.StatusForbidden || strings.Contains(body, "North &amp; Co") {
+		t.Fatalf("customer received operator inbox data: %d", status)
+	}
+	b.client = operator
+	expectStatus("en", "Offer accepted")
+	expectStatus("da", "Tilbud accepteret")
+	acceptanceFlags(t, b, true, true, true, true, true, false)
+	expectStatus("en", "Offer shared")
+}
+
+func TestOperatorInboxShowsAVersionTheOperatorStillNeedsToShare(t *testing.T) {
+	b := sharingFixture(t)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	draft := proposalForm(t, b)
+	draft.Set("scope", "A new private offer draft for review")
+	saveFixtureProposal(t, b, draft)
+
+	page := mustPage(t, b, "/portal/operator/requests?lang=en")
+	if !strings.Contains(page, "Draft offer") || strings.Contains(page, "Waiting for customer") {
+		t.Fatal("the inbox told the operator to wait when a new version needed sharing")
+	}
+}
+
 func TestOperatorInboxStableBoundedPagination(t *testing.T) {
 	b := newBrowserFixture(t)
 	triageFlags(t, b, true, true, true)
@@ -214,6 +277,92 @@ func TestOperatorInboxRejectsMalformedCursorWithoutDisclosure(t *testing.T) {
 		if status, _, _ := b.request("GET", "/portal/operator/requests?cursor="+query, nil, ""); status != 400 {
 			t.Fatalf("malformed cursor payload accepted: %q", raw)
 		}
+	}
+}
+
+func TestOperatorInboxSearchesTitlesAndWorkspacesAcrossPages(t *testing.T) {
+	b := newBrowserFixture(t)
+	triageFlags(t, b, true, true, true)
+	triageSignIn(t, b, "operator", "operator-workspace", "operator")
+	const inbox = "/portal/operator/requests"
+	const revised = "ZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+	const revisedTitle = "Harbor & Maps"
+	tied := time.Date(2026, 3, 5, 9, 0, 0, 0, time.UTC)
+	fixtureExec(t, b.pool, `INSERT INTO portal_workspaces(id) VALUES ('private-client-key') ON CONFLICT DO NOTHING`)
+	fixtureExec(t, b.pool, `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES ('private-client-key','North & Co')`)
+	for i := 0; i < triagePageSize+1; i++ {
+		id := strings.Repeat("A", 25) + string(rune('A'+i))
+		seedTriageRequest(t, b, id, fmt.Sprintf("Customer request %02d", i), tied)
+	}
+	seedTriageRequest(t, b, revised, "Original project title", tied.Add(time.Minute))
+	fixtureExec(t, b.pool, `INSERT INTO portal_request_revisions
+ (request_id,client_id,revision,submission_key,client_incarnation,product,title,brief,request_hosting,request_pace,request_addons)
+ VALUES ($1,'private-client-key',1,'DDDDDDDDDDDDDDDDDDDDDDDDDD','10000000-0000-4000-8000-000000000001',
+         'app',$2,'Private revised brief','','',ARRAY[]::text[])`, revised, revisedTitle)
+	fixtureExec(t, b.pool, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+ VALUES ('YYYYYYYYYYYYYYYYYYYYYYYYYY','other-client','YYYYYYYYYYYYYYYYYYYYYYYYYY','app','Unrelated request','north & co harbor & maps',$1)`, tied.Add(-time.Minute))
+
+	path := func(lang, term string) string {
+		return inbox + "?" + url.Values{"lang": {lang}, "q": {term}}.Encode()
+	}
+	const workspaceTerm = "north & co"
+	first := mustPage(t, b, path("en", workspaceTerm))
+	next := regexp.MustCompile(`href="([^"]+)" rel="next"`).FindStringSubmatch(first)
+	if len(next) != 2 || !strings.Contains(first, "Customer request 00") || strings.Contains(first, "Customer request 20") ||
+		strings.Contains(first, "Unrelated request") {
+		t.Fatal("workspace search did not filter the complete inbox before paging")
+	}
+	nextURL := html.UnescapeString(next[1])
+	if parsed, err := url.Parse(nextURL); err != nil || parsed.Query().Get("q") != workspaceTerm {
+		t.Fatal("next page lost the active search")
+	}
+	second := mustPage(t, b, nextURL)
+	if !strings.Contains(second, "Customer request 20") || !strings.Contains(second, html.EscapeString(revisedTitle)) ||
+		strings.Contains(second, "Customer request 00") {
+		t.Fatal("matching requests were repeated or lost on the next page")
+	}
+	alternate := regexp.MustCompile(`href="([^"]+)" lang="da">Dansk`).FindStringSubmatch(second)
+	if len(alternate) != 2 || !strings.Contains(mustPage(t, b, html.UnescapeString(alternate[1])), "Customer request 20") {
+		t.Fatal("language switch lost the matching page")
+	}
+
+	for _, lang := range []string{"en", "da"} {
+		term := strings.ToLower(revisedTitle)
+		results := mustPage(t, b, path(lang, term))
+		detailLink := regexp.MustCompile(`href="(` + inbox + `/` + revised + `\?[^"]+)"`).FindStringSubmatch(results)
+		if len(detailLink) != 2 || !strings.Contains(results, html.EscapeString(revisedTitle)) ||
+			strings.Contains(results, "Customer request 00") || strings.Contains(results, "Private revised brief") {
+			t.Fatalf("%s title search did not isolate the revised request", lang)
+		}
+		detail := html.UnescapeString(detailLink[1])
+		if parsed, err := url.Parse(detail); err != nil || parsed.Query().Get("q") != term {
+			t.Fatalf("%s request link lost the search", lang)
+		}
+		backPage := mustPage(t, b, detail)
+		back := regexp.MustCompile(`class="operator-request-back" href="([^"]+)"`).FindStringSubmatch(backPage)
+		if len(back) != 2 {
+			t.Fatalf("%s detail lost its return-to-search link", lang)
+		}
+		if parsed, err := url.Parse(html.UnescapeString(back[1])); err != nil || parsed.Path != inbox ||
+			parsed.Query().Get("lang") != lang || parsed.Query().Get("q") != term {
+			t.Fatalf("%s detail back link lost the search", lang)
+		}
+	}
+	for _, term := range []string{"Original project title", "%"} {
+		if body := mustPage(t, b, path("en", term)); !strings.Contains(body, "No project requests match this search.") ||
+			strings.Contains(body, html.EscapeString(revisedTitle)) {
+			t.Fatalf("outdated or wildcard term %q unexpectedly matched", term)
+		}
+	}
+	for _, query := range []string{"q=a&q=b", "q=%00", "q=%FF", "q=" + strings.Repeat("a", 121)} {
+		if status, _, _ := b.request("GET", inbox+"?"+query, nil, ""); status != http.StatusBadRequest {
+			t.Fatalf("malformed search returned %d", status)
+		}
+	}
+	triageSignIn(t, b, "customer-search-control", "private-client-key", "client")
+	if status, body, _ := b.request("GET", path("en", workspaceTerm), nil, ""); status != http.StatusForbidden ||
+		strings.Contains(body, "Customer request 00") {
+		t.Fatalf("customer could search the operator inbox: %d", status)
 	}
 }
 
@@ -310,10 +459,10 @@ func TestOperatorInboxIndexMigrationPreservesRequests(t *testing.T) {
 // A real table lock pauses the data read after initial authorization. This
 // catches removing the final guard, unlike changing authority before a request.
 func TestOperatorInboxRejectsInFlightAuthorityClosure(t *testing.T) {
-	for _, change := range []string{"flag", "revocation", "downgrade", "expiry"} {
+	for _, change := range []string{"flag", "sharing", "acceptance", "revocation", "downgrade", "expiry"} {
 		t.Run(change, func(t *testing.T) {
 			b := newBrowserFixture(t)
-			triageFlags(t, b, true, true, true)
+			acceptanceFlags(t, b, true, true, true, true, true, true)
 			p := enroll(t, b.svc, b.f, "operator", "operator-workspace", "operator")
 			seedTriageRequest(t, b, "AAAAAAAAAAAAAAAAAAAAAAAAAA", "Private in-flight request", time.Now())
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -325,13 +474,17 @@ func TestOperatorInboxRejectsInFlightAuthorityClosure(t *testing.T) {
 			}
 			result := make(chan error, 1)
 			go func() {
-				_, err := b.svc.readTriage(ctx, p, "", triageCursor{})
+				_, err := b.svc.readTriage(ctx, p, "", triageCursor{}, "")
 				result <- err
 			}()
 			waitForTriageRead(ctx, t, migrator, relation)
 			switch change {
 			case "flag":
 				triageFlags(t, b, true, true, false)
+			case "sharing":
+				acceptanceFlags(t, b, true, true, true, true, false, true)
+			case "acceptance":
+				acceptanceFlags(t, b, true, true, true, true, true, false)
 			case "revocation":
 				revokeFixtureAccess(ctx, t, b, "operator")
 			case "downgrade":
@@ -406,7 +559,7 @@ func TestOperatorInboxReadsBothClientsWithoutApprovingWork(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("operator inbox=%d want 200", status)
 	}
-	for _, text := range []string{"Fictional client-a request", "Fictional client-b request", "Not approved for work"} {
+	for _, text := range []string{"Fictional client-a request", "Fictional client-b request", "Request received", "Unnamed workspace"} {
 		if !strings.Contains(body, text) {
 			t.Errorf("inbox missing %q", text)
 		}

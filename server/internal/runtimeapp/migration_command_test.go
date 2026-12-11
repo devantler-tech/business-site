@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 73
+const migrationFixtureVersionCount = 92
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -582,6 +582,10 @@ func TestActualMigrationAcceptsKubeletProjection(t *testing.T) {
 func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 	// The executable is immutable; each control still owns a new database and process.
 	binary := buildMigrationCommand(t)
+	// The Pace authority function takes the lease table's row type. Remove that
+	// dependent function before constructing either missing-table control.
+	const dropWorkApprovalTables = `DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
+DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals`
 	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events"} {
 		t.Run(relation, func(t *testing.T) {
 			file, pool, database := migrationCommandFixture(t)
@@ -603,7 +607,7 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 				cleanupMigrationFixtureRole(t, admin, role)
 				connection = migrationFixtureRole(database, role)
 			case "missing invoices":
-				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals,portal_credit_revisions,portal_credit_transfers,portal_invoices`); err != nil {
+				if _, err := pool.Exec(t.Context(), dropWorkApprovalTables+`,portal_credit_revisions,portal_credit_transfers,portal_invoices`); err != nil {
 					t.Fatal("owned missing-table fixture failed", err)
 				}
 			case "missing credits":
@@ -615,7 +619,7 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 					t.Fatal("owned missing-membership-history fixture failed", err)
 				}
 			case "missing work approvals":
-				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals`); err != nil {
+				if _, err := pool.Exec(t.Context(), dropWorkApprovalTables); err != nil {
 					t.Fatal("owned missing-work-approval fixture failed", err)
 				}
 			case "missing orders":
@@ -709,8 +713,11 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
 		}
 	}
 	// Broader earlier grants converge back to the documented set on the next job.
-	if _, err := pool.Exec(t.Context(), `GRANT UPDATE ON portal_requests,portal_appointment_revisions,portal_work_queue_revision TO portal_runtime;
+	if _, err := pool.Exec(t.Context(), `GRANT UPDATE ON portal_requests,portal_appointment_revisions,portal_work_queue_revision,portal_project_progress,portal_project_handoffs,portal_project_feedback TO portal_runtime;
  GRANT EXECUTE ON FUNCTION public.portal_lock_work_queue_revision(bigint) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_order_work_start(text,text,text,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_validate_work_lease_window() TO portal_runtime;
  GRANT TRUNCATE ON portal_sessions TO portal_runtime`); err != nil {
 		t.Fatal("broader grant fixture failed")
@@ -750,6 +757,20 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND has_table_privilege('portal_runtime','portal_appointment_revisions','SELECT')
  AND has_table_privilege('portal_runtime','portal_appointment_revisions','INSERT')
  AND NOT has_table_privilege('portal_runtime','portal_appointment_revisions','UPDATE,DELETE')
+ AND has_table_privilege('portal_runtime','portal_project_progress','SELECT')
+ AND has_table_privilege('portal_runtime','portal_project_progress','INSERT')
+ AND NOT has_table_privilege('portal_runtime','portal_project_progress','UPDATE,DELETE')
+ AND has_table_privilege('portal_runtime','portal_project_handoffs','SELECT')
+ AND NOT has_table_privilege('portal_runtime','portal_project_handoffs','INSERT,UPDATE,DELETE')
+ AND has_function_privilege('portal_runtime','public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)','EXECUTE')
+ AND NOT has_function_privilege('portal_runtime','public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)','EXECUTE WITH GRANT OPTION')
+ AND has_table_privilege('portal_runtime','portal_project_feedback','SELECT')
+ AND NOT has_table_privilege('portal_runtime','portal_project_feedback','INSERT,UPDATE,DELETE')
+ AND has_function_privilege('portal_runtime','public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)','EXECUTE')
+ AND NOT has_function_privilege('portal_runtime','public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)','EXECUTE WITH GRANT OPTION')
+ AND has_function_privilege('portal_runtime','public.portal_order_work_start(text,text,text,text,text,uuid)','EXECUTE')
+ AND NOT has_function_privilege('portal_runtime','public.portal_order_work_start(text,text,text,text,text,uuid)','EXECUTE WITH GRANT OPTION')
+ AND NOT has_table_privilege('portal_runtime','portal_work_leases','SELECT')
  AND NOT has_any_column_privilege('portal_runtime','portal_preview_receipts','SELECT,INSERT')
  AND (SELECT count(*) FROM portal_schema_version)=$1`, migrationFixtureVersionCount).Scan(&exact); err != nil || !exact {
 		t.Fatal("repeat migration retained privileges beyond the documented set")

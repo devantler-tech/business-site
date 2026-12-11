@@ -17,7 +17,14 @@ type visibilityDecision struct {
 
 type proposalVisibility struct {
 	Event, Active int
-	Shared        map[int]bool
+	Shared        map[int]*proposalShare
+	FirstShared   time.Time
+	Changed       time.Time
+}
+
+type proposalShare struct {
+	Event    int
+	Recorded time.Time
 }
 
 func (s *Foundation) sharingReady(ctx context.Context) bool {
@@ -66,22 +73,25 @@ func parseVisibility(r *http.Request) (visibilityDecision, bool) {
 func visibilityState(ctx context.Context, tx interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, id string, p Principal) (proposalVisibility, error) {
-	rows, err := tx.Query(ctx, `SELECT event,proposal_version,action FROM portal_proposal_visibility WHERE request_id=$1 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY event LIMIT 100`, id, p.issuer, p.subject, p.membershipIncarnation)
+	rows, err := tx.Query(ctx, `SELECT event,proposal_version,action,recorded_at FROM portal_proposal_visibility WHERE request_id=$1 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY event LIMIT 100`, id, p.issuer, p.subject, p.membershipIncarnation)
 	if err != nil {
 		return proposalVisibility{}, errTriageStorage
 	}
 	defer rows.Close()
-	v := proposalVisibility{Shared: make(map[int]bool)}
+	v := proposalVisibility{Shared: make(map[int]*proposalShare)}
 	for rows.Next() {
 		var version int
 		var action string
-		if err := rows.Scan(&v.Event, &version, &action); err != nil {
+		if err := rows.Scan(&v.Event, &version, &action, &v.Changed); err != nil {
 			return proposalVisibility{}, errTriageStorage
 		}
 		v.Active = 0
 		if action == "share" {
-			v.Shared[version] = true
+			v.Shared[version] = &proposalShare{Event: v.Event, Recorded: v.Changed}
 			v.Active = version
+			if v.FirstShared.IsZero() {
+				v.FirstShared = v.Changed
+			}
 		}
 	}
 	if rows.Err() != nil {
@@ -111,12 +121,8 @@ func (s *Foundation) readVisibility(ctx context.Context, p Principal, id string)
 	return v, nil
 }
 
-// persistVisibility shares the revision writer's per-request lock. Current
-// membership is locked through commit; retries are bound to content and actor.
-func (s *Foundation) persistVisibility(ctx context.Context, p Principal, id string, d visibilityDecision) error {
-	return s.persistVisibilityChecked(ctx, p, id, d, nil)
-}
-
+// persistVisibilityChecked shares the revision writer's per-request lock.
+// It holds the membership lock through commit and binds retries to content and actor.
 func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, id string, d visibilityDecision, check workResponseCheck) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -144,6 +150,9 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return errTriageStorage
 		}
+		if err := rejectOrderedProposalChange(ctx, tx, id, client); err != nil {
+			return err
+		}
 		state, err := visibilityState(ctx, tx, id, p)
 		if err != nil {
 			return err
@@ -156,7 +165,7 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 		if err != nil {
 			return err
 		}
-		if (cancelled && d.Action == "share") || state.Event != d.ExpectedEvent || latest != d.ExpectedProposal || d.Proposal < 1 || d.Proposal > latest || state.Event >= 100 || (d.Action == "share" && state.Shared[d.Proposal]) || (d.Action == "withdraw" && state.Active != d.Proposal) {
+		if (cancelled && d.Action == "share") || state.Event != d.ExpectedEvent || latest != d.ExpectedProposal || d.Proposal < 1 || d.Proposal > latest || state.Event >= 100 || (d.Action == "share" && state.Shared[d.Proposal] != nil) || (d.Action == "withdraw" && state.Active != d.Proposal) {
 			return errProposalConflict
 		}
 		proposal, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM portal_proposals p WHERE p.request_id=$1 AND p.client_id=$2 AND p.version=$3`, id, client, d.Proposal))

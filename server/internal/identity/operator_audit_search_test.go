@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"fmt"
 	"html"
 	"net/http"
@@ -11,6 +12,132 @@ import (
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
+
+type auditNameDirectory struct {
+	managementDirectory
+	search func(context.Context, string, uint64) ([]customeridentity.Account, bool, error)
+}
+
+func (d *auditNameDirectory) SearchAccounts(ctx context.Context, term string, offset uint64) ([]customeridentity.Account, bool, error) {
+	return d.search(ctx, term, offset)
+}
+
+func TestOperatorAuditFiltersByDisplayedPersonName(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	const personID = "fixture-nora"
+	const emailOnlyID = "fixture-email-only"
+	const name = "Nora Example"
+	profile := customeridentity.Profile{Name: name, Email: "nora@example.test"}
+	subject := customeridentity.DexSubject(personID, customeridentity.ZitadelConnectorID)
+	emailOnly := customeridentity.DexSubject(emailOnlyID, customeridentity.ZitadelConnectorID)
+	queries := 0
+	directory := &auditNameDirectory{
+		managementDirectory: managementDirectory{profiles: func([]string) map[string]customeridentity.Profile {
+			return map[string]customeridentity.Profile{personID: profile}
+		}},
+		search: func(_ context.Context, term string, offset uint64) ([]customeridentity.Account, bool, error) {
+			queries++
+			if term != "nora ex" || offset != 0 {
+				t.Errorf("unexpected directory query %q at offset %d", term, offset)
+				return nil, false, ErrDenied
+			}
+			return []customeridentity.Account{
+				{ID: personID, Profile: profile},
+				{ID: emailOnlyID, Profile: customeridentity.Profile{Name: "Someone Else", Email: "nora ex"}},
+			}, false, nil
+		},
+	}
+	if err := b.svc.LinkCustomerDirectory(directory); err != nil {
+		t.Fatal(err)
+	}
+	fixtureExec(t, b.pool, `
+ INSERT INTO portal_operator_audit(at,actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ SELECT '2026-03-04 09:00Z'::timestamptz + n * interval '1 minute', $1::text, $2::text, 'operator',
+  'members.remove', $3::text, 'allowed' FROM generate_series(1,26) n
+ UNION ALL VALUES
+  ('2026-03-04 08:00Z'::timestamptz,$1,$3,'operator','workspaces.list','','allowed'),
+  ('2026-03-04 08:00Z'::timestamptz,$1,$3,'operator','company.leave','','refused'),
+  ('2026-03-04 08:00Z'::timestamptz,$1,$2,'operator','members.reactivate',$3,'refused'),
+  ('2026-03-04 08:00Z'::timestamptz,'https://unrelated.example.test',$3,'operator','company.enter','','allowed'),
+  ('2026-03-04 08:00Z'::timestamptz,$1,$2,'operator','invitations.revoke',$4,'allowed')`, b.f.issuer, operatorSubject, subject, emailOnly)
+	path := "/portal/operator/audit?lang=en&by=person&q=nora+ex&actor=operator&from=2026-03-04&to=2026-03-04"
+	status, first, _ := b.request("GET", path, nil, "")
+	if status != http.StatusOK || strings.Count(first, ">"+name+"<") != 25 || !strings.Contains(first, "Remove workspace access") ||
+		strings.Contains(first, subject) || strings.Contains(first, profile.Email) {
+		t.Fatalf("first page did not contain only readable matching events: %d", status)
+	}
+	older := auditPageLink(t, first, "Older events")
+	if !strings.Contains(older, "by=person") || !strings.Contains(older, "q=nora+ex") {
+		t.Fatalf("older page lost the name search: %s", older)
+	}
+	status, second, _ := b.request("GET", older, nil, "")
+	if status != http.StatusOK || !strings.Contains(second, "List workspaces") || !strings.Contains(second, "Remove workspace access") ||
+		strings.Contains(second, "Restore workspace access") || strings.Contains(second, "Return from company workspace") ||
+		strings.Contains(second, "Open company workspace") || strings.Contains(second, "Revoke invitation") {
+		t.Fatalf("second page omitted a matching event or revealed a private target: %d", status)
+	}
+	status, danish, _ := b.request("GET", strings.Replace(path, "lang=en", "lang=da", 1), nil, "")
+	if status != http.StatusOK || !strings.Contains(danish, `value="person" selected>Navn`) || !strings.Contains(danish, "Fjern adgang til arbejdsområde") || queries != 3 {
+		t.Fatalf("Danish person search did not preserve its selected search mode: %d", status)
+	}
+	b.signOut()
+	status, _, _ = b.request("GET", path, nil, "")
+	if status != http.StatusForbidden || queries != 3 {
+		t.Fatalf("unauthorized request reached the directory: %d", status)
+	}
+}
+
+func TestOperatorAuditReportsIncompletePersonSearch(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	lookups := 0
+	if err := b.svc.LinkCustomerDirectory(&auditNameDirectory{search: func(_ context.Context, term string, _ uint64) ([]customeridentity.Account, bool, error) {
+		lookups++
+		if term == "too broad" {
+			return []customeridentity.Account{{ID: "one", Profile: customeridentity.Profile{Name: "Too Broad"}}}, true, nil
+		}
+		return nil, false, ErrDenied
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, variant := range []struct{ query, notice string }{
+		{"by=person&q=too+broad", "Enter more of the name"},
+		{"by=person&q=down", "Name search is temporarily unavailable"},
+	} {
+		status, body, _ := b.request("GET", "/portal/operator/audit?lang=en&"+variant.query, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, variant.notice) || strings.Contains(body, "No events match these filters") {
+			t.Errorf("incomplete search was presented as an empty result: %d", status)
+		}
+	}
+	status, _, _ := b.request("GET", "/portal/operator/audit?lang=en&q=company", nil, "")
+	if status != http.StatusOK || lookups != 2 {
+		t.Fatalf("ordinary audit search used the directory: %d", status)
+	}
+}
+
+func TestOperatorAuditRechecksAccessAfterPersonSearch(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	const personID = "fixture-nora"
+	const name = "Nora Example"
+	subject := customeridentity.DexSubject(personID, customeridentity.ZitadelConnectorID)
+	fixtureExec(t, b.pool, `INSERT INTO portal_operator_audit
+ (actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ VALUES ($1,$2,'operator','members.remove',$3,'allowed')`, b.f.issuer, operatorSubject, subject)
+	if err := b.svc.LinkCustomerDirectory(&auditNameDirectory{
+		search: func(ctx context.Context, _ string, _ uint64) ([]customeridentity.Account, bool, error) {
+			if err := b.svc.Revoke(ctx, b.f.issuer, operatorSubject); err != nil {
+				t.Errorf("revoke operator: %v", err)
+				return nil, false, err
+			}
+			return []customeridentity.Account{{ID: personID, Profile: customeridentity.Profile{Name: name}}}, false, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ := b.request("GET", "/portal/operator/audit?by=person&q=nora", nil, "")
+	if status != http.StatusServiceUnavailable || strings.Contains(body, name) || strings.Contains(body, "Remove workspace access") {
+		t.Fatalf("revoked operator received audit search results: %d", status)
+	}
+}
 
 func TestOperatorAuditFiltersAndPages(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
@@ -96,6 +223,63 @@ func TestOperatorAuditShowsPeopleAndUnavailableTargets(t *testing.T) {
 	status, body, _ = b.request("GET", "/portal/operator/audit?lang=en&q=remove+workspace+access", nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Nora Example") || strings.Contains(body, "Workspace unavailable") {
 		t.Error("search using the displayed action name did not filter audit entries")
+	}
+}
+
+func TestOperatorAuditSearchesCurrentRequestTitles(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	const request = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+	const refused = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	const removed = "CCCCCCCCCCCCCCCCCCCCCCCCCC"
+	const title = "Harbor & Maps"
+	fixtureExec(t, b.pool, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+ VALUES ($1,'audit-project',$1,'app','Original project title','Private project brief'),
+        ($2,'other-project',$2,'app','Unrelated project title','Private project brief')`, request, refused)
+	fixtureExec(t, b.pool, `INSERT INTO portal_request_revisions
+ (request_id,client_id,revision,submission_key,client_incarnation,product,title,brief,request_hosting,request_pace,request_addons)
+ VALUES ($1,'audit-project',1,'DDDDDDDDDDDDDDDDDDDDDDDDDD','10000000-0000-4000-8000-000000000001',
+         'app',$2,'Private revised brief','','',ARRAY[]::text[])`, request, title)
+	fixtureExec(t, b.pool, `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ VALUES ($1,'fixture-agent','agent','offers.draft.read',$2,'allowed'),
+        ($1,'fixture-agent','agent','offers.draft.save',$2,'allowed'),
+        ($1,'fixture-agent','agent','offers.draft.feedback',$2,'allowed'),
+        ($1,'fixture-agent','agent','projects.feedback.read',$2,'allowed'),
+        ($1,'fixture-agent','agent','offers.draft.read',$3,'refused'),
+        ($1,'fixture-agent','agent','projects.feedback.read',$4,'allowed'),
+        ($1,'fixture-agent','agent','work.eligibility.list',$3,'allowed')`, b.f.issuer, request, refused, removed)
+
+	for _, loc := range []struct {
+		lang, draft, save, feedback, delivery, unavailable string
+	}{
+		{"en", "Read offer draft brief", "Save private offer draft", "Read offer feedback", "Read delivery feedback", "Request unavailable"},
+		{"da", "Læs grundlag for tilbud", "Gem privat udkast til tilbud", "Læs feedback på tilbud", "Læs feedback på leveringen", "Anmodning ikke tilgængelig"},
+	} {
+		t.Run(loc.lang, func(t *testing.T) {
+			path := "/portal/operator/audit?" + url.Values{"lang": {loc.lang}, "q": {strings.ToLower(title)}}.Encode()
+			status, body, _ := b.request("GET", path, nil, "")
+			if status != http.StatusOK || strings.Count(body, html.EscapeString(title)) != 4 {
+				t.Fatalf("the audit search did not return all four events for the revised title (%d)", status)
+			}
+			for _, label := range []string{loc.draft, loc.save, loc.feedback, loc.delivery} {
+				if !strings.Contains(body, label) {
+					t.Errorf("missing readable action %q", label)
+				}
+			}
+			status, body, _ = b.request("GET", "/portal/operator/audit?lang="+loc.lang, nil, "")
+			if status != http.StatusOK || strings.Count(body, loc.unavailable) != 1 {
+				t.Fatalf("a removed request did not have one unavailable label (%d)", status)
+			}
+			for _, private := range []string{request, refused, removed, "Original project title", "Unrelated project title", "Private revised brief"} {
+				if strings.Contains(body, private) {
+					t.Error("audit displayed an internal identifier, old title, unrelated title, or brief")
+				}
+			}
+			action := "/portal/operator/audit?" + url.Values{"lang": {loc.lang}, "q": {loc.save}}.Encode()
+			status, body, _ = b.request("GET", action, nil, "")
+			if status != http.StatusOK || !strings.Contains(body, html.EscapeString(title)) || strings.Contains(body, loc.draft) {
+				t.Errorf("search using the localized action name did not isolate the saved draft (%d)", status)
+			}
+		})
 	}
 }
 

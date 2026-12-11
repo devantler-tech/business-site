@@ -87,7 +87,7 @@ func TestOriginalConfirmationBindsCompleteAgreementAndSenderAcceptance(t *testin
 			if accepted.State != confirmationSenderAccepted || accepted.SenderAcceptedAt == nil || accepted.SenderAcceptedAt.IsZero() || accepted.OutboxID != prepared.OutboxID || accepted.BodySHA256 != prepared.BodySHA256 || accepted.TermsSHA256 != prepared.TermsSHA256 || !accepted.QueuedAt.Equal(prepared.QueuedAt) {
 				t.Fatal("sender acceptance lost the original immutable confirmation")
 			}
-			if err := b.svc.LinkOrderTerms(fixtureTermsEN+"\nChanged release", fixtureTermsDA+"\nChanged release", true); err != nil {
+			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN+"\nChanged release", fixtureTermsDA+"\nChanged release", true)); err != nil {
 				t.Fatal(err)
 			}
 			if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 || !reflect.DeepEqual(read(), accepted) {

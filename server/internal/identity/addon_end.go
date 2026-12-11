@@ -16,7 +16,7 @@ import (
 // recorded first, so a lost Stripe answer leaves it to be asked again, and
 // Stripe's confirmation is recorded on its own. The same add-on again is a
 // retry, and asks Stripe again too.
-func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID, addonID string) error {
+func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID, addonID string, confirmation billingEndConfirmation) error {
 	tx, o, err := s.orderWrite(ctx, p, id, orderID, s.beginClientProposalWrite, true)
 	if err != nil {
 		return err
@@ -29,8 +29,10 @@ func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID
 		}
 	}
 	switch {
-	case addon == nil || o.End != nil:
+	case addon == nil:
 		return errProposalConflict
+	case o.End != nil:
+		return errBillingEndChanged
 	case addon.LastMonth != nil:
 		if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil || o.Collection != "card" {
 			return err
@@ -41,7 +43,12 @@ func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID
 		return ErrDenied
 	}
 	last := s.clientLastBilledMonth(o.Collection)
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_addon_ends(order_id,addon_id,last_month,client_issuer,client_subject) VALUES($1,$2,$3,$4,$5)`, o.ID, addonID, last, p.issuer, p.subject); err != nil {
+	review := reviewBillingEnd(o, addon, last, confirmation.lang)
+	if !confirmation.matches(o.ID, review) {
+		return errBillingEndChanged
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_addon_ends(order_id,addon_id,last_month,client_issuer,client_subject,client_confirmation)
+VALUES($1,$2,$3,$4,$5,$6)`, o.ID, addonID, last, p.issuer, p.subject, review.statement()); err != nil {
 		return errTriageStorage
 	}
 	if o.Collection == "card" {
@@ -106,20 +113,6 @@ func (s *Foundation) operatorAddonRemovals(ctx context.Context, p Principal, id,
 		return err
 	}
 	return s.scheduleAddonRemovals(ctx, o.ID)
-}
-
-// endAddon serves the receipt's form that ends one monthly add-on.
-func (b *browser) endAddon(w http.ResponseWriter, r *http.Request) {
-	if !onlyFields(r, "order", "addon") {
-		b.render(w, r, 400, "error", "", "")
-		return
-	}
-	order, addon := r.PostForm.Get("order"), r.PostForm.Get("addon")
-	if !opaqueRequestID.MatchString(order) || !addonID.MatchString(addon) {
-		b.render(w, r, 400, "error", "", "")
-		return
-	}
-	b.clientOrderResult(w, r, b.foundation.endOrderAddon(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, addon))
 }
 
 // onlyFields parses a form that carries the CSRF token, the language and

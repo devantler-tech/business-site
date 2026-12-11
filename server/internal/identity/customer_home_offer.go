@@ -1,0 +1,136 @@
+package identity
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type homeOfferAction struct {
+	ID, Title string
+}
+
+type homeRequestSummary struct {
+	ID, Title, Stage string
+	ProjectProgress  bool
+}
+
+func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
+	const overviewLimit = 3
+	recent, err := s.readRequestRows(ctx, p, "", requestSelection{limit: overviewLimit, openOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	if len(recent) == 0 {
+		return nil, nil
+	}
+	stages, err := s.readRequestStages(ctx, client, recent)
+	if err != nil {
+		return nil, err
+	}
+	var ordered []string
+	for _, request := range recent {
+		if stages[request.ID] == "order-recorded" {
+			ordered = append(ordered, request.ID)
+		}
+	}
+	var progress map[string]string
+	if len(ordered) > 0 && s.projectProgressReady(ctx) {
+		progress, _ = s.customerHomeProgress(ctx, p, client, lang, ordered)
+	}
+	summaries := make([]homeRequestSummary, 0, len(recent))
+	for _, request := range recent {
+		summary := homeRequestSummary{ID: request.ID, Title: request.Title, Stage: stages[request.ID].forRevision(request.Revision).Label(lang)}
+		if stage := progress[request.ID]; stage != "" {
+			summary.Stage, summary.ProjectProgress = stage, true
+		}
+		summaries = append(summaries, summary)
+	}
+	return summaries, nil
+}
+
+// nextCustomerOffer reads only the reference and title for the newest offer
+// awaiting a response in the workspace already selected by the browser session.
+func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client string) (*homeOfferAction, error) {
+	var offer homeOfferAction
+	err := s.pool.QueryRow(ctx, `SELECT q.id,coalesce(revision.title,q.title)
+ FROM portal_requests q
+ JOIN LATERAL (
+  SELECT event,proposal_version,action,recorded_at FROM portal_proposal_visibility
+  WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY event DESC LIMIT 1
+ ) visible ON visible.action='share'
+ JOIN portal_proposals p ON (p.request_id,p.client_id,p.version)=(q.id,q.client_id,visible.proposal_version)
+ LEFT JOIN LATERAL (
+  SELECT revision,title FROM portal_request_revisions
+  WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY revision DESC LIMIT 1
+ ) revision ON true
+ WHERE q.client_id=$1 AND p.request_revision=coalesce(revision.revision,0)
+ AND EXISTS(
+  SELECT 1 FROM portal_memberships m
+  WHERE (m.issuer,m.subject,m.client_id,m.incarnation::text)=($2,$3,q.client_id,$4)
+    AND m.role='client' AND NOT m.revoked
+ )
+ AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=q.client_id AND s.closed_at IS NOT NULL)
+ AND NOT EXISTS(SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS(SELECT 1 FROM portal_proposals newer
+  WHERE (newer.request_id,newer.client_id)=(q.id,q.client_id) AND newer.version>p.version)
+ AND NOT EXISTS(SELECT 1 FROM portal_proposal_declines d
+  WHERE (d.request_id,d.client_id,d.proposal_version)=(q.id,q.client_id,p.version))
+ AND NOT EXISTS(SELECT 1 FROM portal_proposal_acceptances a
+  WHERE (a.request_id,a.client_id,a.proposal_version,a.visibility_event)=(q.id,q.client_id,p.version,visible.event))
+ ORDER BY visible.recorded_at DESC,q.id COLLATE "C" LIMIT 1`,
+		client, p.issuer, p.subject, p.membershipIncarnation).Scan(&offer.ID, &offer.Title)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	return &offer, nil
+}
+
+func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page pageData, client string) {
+	if !page.RequestsEnabled && !page.AppointmentsEnabled {
+		b.renderPortalPage(w, http.StatusOK, page)
+		return
+	}
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current {
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	if page.RequestsEnabled {
+		if b.foundation.acceptanceReady(ctx) {
+			offer, err := b.foundation.nextCustomerOffer(ctx, b.principal(ctx), client)
+			if err == nil {
+				page.NextOffer = offer
+			}
+		}
+		if requests, err := b.foundation.recentCustomerRequests(ctx, b.principal(ctx), client, page.Lang); err == nil {
+			page.RecentRequests = requests
+		}
+	}
+	if page.AppointmentsEnabled {
+		appointments, err := b.foundation.readAppointmentHistory(ctx, client, page.Lang, 1, false)
+		if err == nil && len(appointments) > 0 && appointments[0].Upcoming {
+			page.NextAppointment = &appointments[0]
+		}
+	}
+	showsProgress := slices.ContainsFunc(page.RecentRequests, func(request homeRequestSummary) bool { return request.ProjectProgress })
+	var body bytes.Buffer
+	if b.templates().ExecuteTemplate(&body, "portal.html", page) != nil ||
+		(len(page.RecentRequests) > 0 && !b.foundation.requestsReady(ctx)) ||
+		(showsProgress && (!b.foundation.projectProgressReady(ctx) || !b.foundation.orderReady(ctx))) ||
+		(page.NextAppointment != nil && !b.foundation.appointmentHistoryReady(ctx)) ||
+		(page.NextOffer != nil && !b.foundation.acceptanceReady(ctx)) {
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	b.writeRequestDocument(w, r.WithContext(ctx), http.StatusOK, &body, snapshot, client)
+}

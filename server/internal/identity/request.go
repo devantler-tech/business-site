@@ -24,6 +24,7 @@ import (
 type projectRequest struct {
 	ID, Key, Product, Title, Brief string
 	ProjectOrder, ProjectTitle     string
+	Inbox                          operatorInboxStatus
 	Submitted                      time.Time
 	Closed                         *time.Time
 	ByCustomer                     bool // the customer closed it, so it is cancelled
@@ -37,6 +38,13 @@ type projectRequest struct {
 // Cancelled is when the customer cancelled the request, if they did.
 func (d projectRequest) Cancelled() *time.Time {
 	if !d.ByCustomer {
+		return nil
+	}
+	return d.Closed
+}
+
+func (d projectRequest) FinishedFeature() *time.Time {
+	if d.ProjectOrder == "" || d.ByCustomer {
 		return nil
 	}
 	return d.Closed
@@ -193,6 +201,16 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 // readRequests scopes the query and rechecks current client access after reading
 // and evaluating its release gates. No private rows accompany an access denial.
 func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) ([]projectRequest, error) {
+	return s.readRequestRows(ctx, p, id, requestSelection{limit: 50})
+}
+
+type requestSelection struct {
+	position requestHistoryPosition
+	limit    int
+	openOnly bool
+}
+
+func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string, selection requestSelection) ([]projectRequest, error) {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
 		return nil, ErrDenied
@@ -200,12 +218,29 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),`+requestProjectColumns+` FROM portal_requests q`+requestLatestRevision+` JOIN portal_memberships m ON m.client_id=q.client_id LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5) ORDER BY q.submitted_at DESC,q.id LIMIT 50`, client, p.issuer, p.subject, id, p.membershipIncarnation)
+	order := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))
+ ORDER BY q.submitted_at DESC,q.id`
+	position := selection.position
+	if position.Newer {
+		order = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))
+ ORDER BY q.submitted_at,q.id DESC`
+	}
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,
+ q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
+ EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
+ `+requestProjectColumns+`
+ FROM portal_requests q`+requestLatestRevision+`
+ JOIN portal_memberships m ON m.client_id=q.client_id
+ LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
+ WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
+ AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
+ AND (NOT $8::boolean OR c.request_id IS NULL) `+order+` LIMIT $9`,
+		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit)
 	if err != nil {
 		return nil, ErrDenied
 	}
 	defer rows.Close()
-	result, err := scanProjectRequests(rows)
+	result, err := scanProjectRequests(rows, false)
 	if err != nil || !s.requestsReady(ctx) || !time.Now().Before(p.expires) {
 		return nil, ErrDenied
 	}
@@ -235,6 +270,19 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		return
 	}
 	r = r.WithContext(ctx)
+	var position requestHistoryPosition
+	limit := 1
+	listPath := b.visible("/portal/requests")
+	lang := language(r)
+	if id == "" {
+		var valid bool
+		position, valid = parseRequestHistoryPosition(r.URL.RawQuery)
+		if !valid {
+			http.Redirect(w, r, requestHistoryURL(listPath, lang, false, projectRequest{}), http.StatusSeeOther)
+			return
+		}
+		limit = requestHistoryPageSize + 1
+	}
 	// Optional display evaluations may wait even when they return false/error.
 	// Perform them before private reads, whose own gates and final membership
 	// checkpoints still authorize every request independently.
@@ -247,7 +295,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	billing := acceptance && b.foundation.orderReady(r.Context())
 	invoiceOption := billing && b.foundation.invoiceBillingReady(r.Context())
 	cardOption := billing && b.foundation.cardBillingReady(r.Context())
-	intakeOpen := billing && b.foundation.orderIntakeReady(r.Context())
+	internalOpen := acceptance && b.foundation.internalOrderingReady(r.Context())
+	billing = billing || internalOpen
 	requireDeliveryWindow := acceptance && b.foundation.deliveryWindowRequired(r.Context())
 	var updatesEnabled bool
 	var updatesErr error
@@ -260,7 +309,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
 	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
-	rows, err := b.foundation.readRequests(r.Context(), b.principal(r.Context()), id)
+	rows, err := b.foundation.readRequestRows(ctx, b.principal(ctx), id, requestSelection{position: position, limit: limit})
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
@@ -268,6 +317,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	if err != nil {
 		b.render(w, r, 403, "error", "", "")
 		return
+	}
+	var newer, older string
+	if id == "" {
+		if len(rows) == 0 && position.ID != "" {
+			http.Redirect(w, r, requestHistoryURL(listPath, lang, false, projectRequest{}), http.StatusSeeOther)
+			return
+		}
+		rows, newer, older = position.page(listPath, lang, rows)
 	}
 	kind := "list"
 	var receipt projectRequest
@@ -282,8 +339,36 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	if receipt.ProjectOrder != "" {
 		sharing, acceptance, billing, hosting, included = false, false, false, false, false
 	}
+	p := b.principal(ctx)
+	var internalOption bool
+	if billing {
+		client, clientErr := b.foundation.requestClient(ctx, p)
+		if clientErr != nil {
+			b.triageError(w, r, clientErr)
+			return
+		}
+		if client == operatorWorkspace {
+			funded, fundingErr := internalFundingAllowed(ctx, b.foundation.pool, client)
+			if fundingErr != nil {
+				b.triageError(w, r, fundingErr)
+				return
+			}
+			internalOption = internalOpen && funded
+			invoiceOption, cardOption = false, false
+		}
+		billing = invoiceOption || cardOption || internalOption
+	}
+	intakeOpen := billing && b.foundation.orderIntakeReady(ctx)
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
+	page.HistoryNewer, page.HistoryOlder = newer, older
+	if position.ID != "" {
+		other := "da"
+		if lang == "da" {
+			other = "en"
+		}
+		page.LanguageURL = requestHistoryURL(listPath, other, position.Newer, projectRequest{ID: position.ID, Submitted: position.Submitted})
+	}
 	if sharing {
 		page.SharedProposal, err = b.foundation.readSharedProposal(r.Context(), b.principal(r.Context()), id)
 		if err != nil {
@@ -313,12 +398,16 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				return
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
-			page.InvoiceOption, page.CardOption = invoiceOption, cardOption
-			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r))
-			if page.Order != nil && page.Order.Collection == "card" && cardOption {
+			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
+			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
 					return
+				}
+				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
+				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p) {
+					page.CardCountryHold = true
+					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
 				}
 				for _, c := range page.Checkouts {
 					page.CheckoutRestart = page.CheckoutRestart || c.Replaceable()
@@ -330,7 +419,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					page.OrderAcceptance, page.OrderProposal = a.ID, &a.Proposal
 				}
 			}
-			if intakeOpen {
+			if intakeOpen && !internalOption {
 				if page.Launch, err = b.foundation.readLaunchOffer(r.Context(), b.principal(r.Context()), page.Order, page.OrderProposal, page.SharedProposal); err != nil {
 					b.triageError(w, r, err)
 					return
@@ -338,9 +427,17 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
-				page.ThisMonth = b.foundation.clientLastBilledMonth(page.Order.Collection).Format("2006-01")
+				page.BillingEndChanged = r.URL.Query().Get("billing-end") == "changed"
+				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(page.Order.Collection))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
+			if cardOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
+				page.CardOption = b.foundation.customerCardCountryConfirmed(ctx, p)
+				page.CardCountryHold = !page.CardOption
+			}
+			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
+			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), hostedOrder)
+			page.ProcessingAgreementMissing = hostedOrder && intakeOpen && page.OrderTerms == nil
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
@@ -356,9 +453,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	page.Cancellable = cancellable && receipt.Closed == nil && !receipt.Ordered
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
-	p := b.principal(ctx)
 	client, err := b.foundation.requestClient(ctx, p)
-	if err == nil && len(rows) > 0 && (id == "" || sharing && page.SharedProposal == nil) {
+	if err == nil && len(rows) > 0 && (id == "" || sharing && (page.SharedProposal == nil || acceptance && !page.CanDecline)) {
 		page.RecordedStages, err = b.foundation.readRequestStages(ctx, client, rows)
 		if err != nil {
 			b.triageError(w, r, err)
@@ -372,9 +468,20 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.OriginalAgreement = agreement != ""
+		if page.View == "receipt" && b.foundation.projectProgressReady(ctx) {
+			page.Progress, err = readProjectProgressPage(ctx, b.foundation.pool, id, client, p)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+			if page.Progress.Handoff != nil || page.Progress.Status != "" {
+				page.Intro = ""
+			}
+		}
 	}
 	var html bytes.Buffer
 	if err != nil || b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
@@ -439,9 +546,12 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 
 type requestPageData struct {
 	pageData
+	Progress          projectProgressPage
 	View, FormError   string
 	Request           projectRequest
 	Requests          []projectRequest
+	HistoryNewer      string
+	HistoryOlder      string
 	RecordedStages    map[string]requestStage
 	ProjectOptions    []paceProjectOption
 	SharedProposal    *projectProposal
@@ -454,9 +564,11 @@ type requestPageData struct {
 	DeliveryMissing   bool
 	UpdateTermsHold   bool
 	BillingEnabled    bool
+	InternalOption    bool
 	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool
+	CardCountryHold   bool
 	Order             *projectOrder
 	OriginalAgreement bool
 	OrderAcceptance   string
@@ -472,10 +584,13 @@ type requestPageData struct {
 	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	EditingAddons     bool          // show the add-on editor without the order action
-	ThisMonth         string        // YYYY-MM: last billed month when the customer ends this order or an add-on now.
+	BillingEndReviews []billingEndReview
+	BillingEndChanged bool
 	Hosting           *clientHosting
 	Cancellable       bool // nothing recorded here stands in the way of a cancellation
 	Cancellation      requestCancellation
+
+	ProcessingAgreementMissing bool
 }
 
 // checkoutAddons retains two selections: the draft shown in the editor and
@@ -537,35 +652,48 @@ func (p requestPageData) requests(cancelled bool) []projectRequest {
 // ReceiptStage describes the recorded commercial step using this page's
 // authorized records. Payment and delivery have separate evidence.
 func (p requestPageData) ReceiptStage() string {
-	var stage requestStage
+	return p.receiptStage().Label(p.Lang)
+}
+
+func (p requestPageData) LeadWithAcceptance() bool {
+	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
+}
+
+func (p requestPageData) OfferUnavailable() bool {
+	return p.receiptStage() == "proposal-unavailable"
+}
+
+func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:
-		stage = "request-cancelled"
+		return "request-cancelled"
+	case p.Request.FinishedFeature() != nil:
+		return "feature-finished"
 	case p.Request.ProjectOrder != "":
-		stage = "feature-received"
+		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
-		stage = "order-withdrawn"
+		return "order-withdrawn"
 	case p.Order != nil:
-		stage = "order-recorded"
+		return "order-recorded"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
-		stage = "proposal-accepted"
+		return "proposal-accepted"
 	case p.SharedProposal != nil && slices.Contains(p.Request.DeclinedVersions, int32(p.SharedProposal.Version)):
-		stage = "proposal-declined"
+		return "proposal-declined"
+	case p.RecordedStages[p.Request.ID] == "proposal-unavailable":
+		return "proposal-unavailable"
 	case p.SharedProposal != nil:
-		stage = "proposal-ready"
+		return "proposal-ready"
 	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":
-		stage = "proposal-withdrawn"
+		return "proposal-withdrawn"
 	case p.Request.Revision > 0:
-		stage = "request-updated"
+		return "request-updated"
+	default:
+		return "request-received"
 	}
-	return stage.Label(p.Lang)
 }
 
 func (p requestPageData) ListStage(d projectRequest) string {
-	stage := p.RecordedStages[d.ID]
-	if stage == "request-received" && d.Revision > 0 {
-		stage = "request-updated"
-	}
+	stage := p.RecordedStages[d.ID].forRevision(d.Revision)
 	if stage == "" {
 		return ""
 	}
@@ -613,6 +741,8 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	r = r.WithContext(ctx)
+	tasks := b.clientTasks(ctx, "requests")
+	tasks.Current = "location"
 	enabled := b.foundation.paceWorkEnabled(ctx)
 	client, err := b.foundation.requestClient(ctx, b.principal(ctx))
 	if err != nil {
@@ -620,6 +750,7 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	page := b.requestPage(r, "new", draft, nil, problem)
+	page.ClientTasks = tasks
 	if enabled {
 		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client)
 		if err != nil {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strconv"
@@ -240,6 +241,13 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	if index >= count/2 {
 		lang = "da"
 	}
+	if name == "triage.html" {
+		var err error
+		markup, err = checkTriageInboxReference(markup, lang, maintenanceCases[name][index%len(maintenanceCases[name])])
+		if err != nil {
+			return err
+		}
+	}
 	if name == "portal.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "no-access" {
 		normalized, err := checkSignInRetryForm(markup, lang)
 		if err != nil {
@@ -269,7 +277,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return checkMaintenanceState(markup, maintenancePage(lang, view), task)
 	}
 	if name == "triage.html" {
-		if err := checkTriageOfferEditor(markup, maintenanceDraftKey(name, index)); err != nil {
+		markup, err = checkTriageOfferFollowUp(markup, lang, maintenanceCases[name][index%len(maintenanceCases[name])] == "sharing")
+		if err != nil {
+			return err
+		}
+		markup, err = checkTriageOfferEditor(markup, maintenanceDraftKey(name, index))
+		if err != nil {
 			return err
 		}
 	}
@@ -295,6 +308,90 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return errors.New("maintained page state differs from frozen reference")
 	}
 	return nil
+}
+
+// Verify the new inbox introductions and complete rows, then compare every
+// other part of the rendered page with the original inventory.
+func checkTriageInboxReference(markup, lang, state string) (string, error) {
+	var rows int
+	switch state {
+	case "empty-inbox":
+	case "populated-inbox":
+		rows = 1
+	case "paginated-inbox":
+		rows = 20
+	default:
+		return markup, nil
+	}
+	intro, previous := "Oldest requests first.", "Review client briefs, oldest first. Reading a request does not approve work."
+	workspace, stage, service := "Unnamed workspace", "Request received", "Website"
+	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
+	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Search"
+	if lang == "da" {
+		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
+		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
+		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
+		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Søg"
+	}
+	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
+  <input type="hidden" name="lang" value="` + lang + `">
+  <label for="request-query">` + searchLabel + `</label>
+  <input id="request-query" name="q" type="search" value="" maxlength="120">
+  <div class="operator-actions">
+    <button type="submit" class="operator-secondary">` + searchButton + `</button>
+  </div>
+</form>
+`
+	if strings.Count(markup, form) != 1 || !strings.Contains(markup, `<section aria-label="`+heading+`">`+"\n\n"+form) {
+		return "", errors.New("wrong operator inbox search form or placement")
+	}
+	markup = strings.Replace(markup, form, "", 1)
+	current := [2]string{
+		`<meta name="description" content="` + intro + `">`,
+		"<p>" + intro + "</p>",
+	}
+	original := [2]string{
+		`<meta name="description" content="` + previous + `">`,
+		"<p>" + previous + "</p>",
+	}
+	for i, fragment := range current {
+		if strings.Count(markup, fragment) != 1 {
+			return "", errors.New("wrong operator inbox introduction or placement")
+		}
+		markup = strings.Replace(markup, fragment, original[i], 1)
+	}
+	boundary = "<p>" + boundary + "</p>\n"
+	if rows == 0 {
+		empty = "<p>" + empty + "</p>"
+		if strings.Count(markup, empty) != 1 {
+			return "", errors.New("wrong empty operator inbox")
+		}
+		return strings.Replace(markup, empty, boundary+empty, 1), nil
+	}
+	const link = `href="/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=%s">Fictional request</a>`
+	const time = `<time datetime="2026-10-01T12:00:00.000123Z">2026-10-01 12:00 UTC</time>`
+	const row = "\n  " + `
+  <li>
+    <div>
+      <a class="operator-inbox-title" %s
+      <p class="operator-inbox-workspace">
+        %s
+        <span>%s</span>
+      </p>
+    </div>
+    <div class="operator-inbox-state">
+      <strong>%s</strong>
+      %s
+    </div>
+  </li>`
+	rowLink := fmt.Sprintf(link, lang)
+	inbox := "\n" + `<ul class="request-list" role="list">` +
+		strings.Repeat(fmt.Sprintf(row, rowLink, workspace, service, stage, time), rows) + "\n  \n</ul>\n"
+	if strings.Count(markup, inbox) != 1 {
+		return "", errors.New("wrong operator inbox workspace, status, rows or placement")
+	}
+	originalRow := `<li><div><a ` + rowLink + `<p class="field-limit">` + service + "</p></div>" + time + "</li>"
+	return strings.Replace(markup, inbox, boundary+`<ul class="request-list">`+strings.Repeat(originalRow, rows)+"</ul>", 1), nil
 }
 
 // Validate the new action before comparing the remainder of the old page.
@@ -635,27 +732,27 @@ var maintenanceFrameReferences = map[string][]string{
 		"484591f8717980aab4004a841fa82a74624dc133d6e3a5b14c10fb4bd2155ff8",
 		"484591f8717980aab4004a841fa82a74624dc133d6e3a5b14c10fb4bd2155ff8",
 		"484591f8717980aab4004a841fa82a74624dc133d6e3a5b14c10fb4bd2155ff8",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
-		"de8f13f1075f412a2446c190a6deb42b1f797393a8a26eaeeff18de879460b88",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
+		"a0afda191bb377b2d3d0fee55807acceab8b91929e88ee37af739dc6f1026fb1",
 		"2df8ffe5dedb8b60fdf741b80832be274e91aad87cb751a9c9e1563c4950ad4f",
 		"2df8ffe5dedb8b60fdf741b80832be274e91aad87cb751a9c9e1563c4950ad4f",
 		"2df8ffe5dedb8b60fdf741b80832be274e91aad87cb751a9c9e1563c4950ad4f",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
-		"abea199f6bdeec48d23d8593553beca504182ded233882b938addb88cbd7227e",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
+		"73969300d0b53ff2743b510aa4f3099f43e132f5063ba6b6ea2eba9a4106e208",
 	},
 }
 var maintenanceContactReferences = []string{
@@ -826,30 +923,30 @@ var maintenanceReferenceDigests = map[string][]string{
 		"38db284e92e6ac91cd9831103f28f0621449ac77b02dad3e9d5e12eb3c2899a2",
 	},
 	"triage.html": {
-		"0c6c400202af446a446792f0c7b474415e20a1b00a1515c123eb93ddd1427a14",
-		"35ae8778af778bd17e28e9fbeefe3c680dea33c761f7a7959692bf57785ba2ff",
-		"f0daceb19f274b3fdc1b5a5ec9e17cae8ad74b6c2f668ca259876f8e525a72b5",
-		"148780100fc472c799bc320fa9899cd9fbb3a5dc8b757ef330accbef83ab4c38",
-		"a11769e194a0a4fb274c35ec8fcf7e3708781e61ddf3c7d7d506cf763283b687",
-		"30b5a7f5de21d358544f197f3952c5b615b29482091aed86f8ec7f79aaf743a2",
-		"28defa7bc34b9060f815fa54d9fd1eaa99e2f7bf1a7ff186ce8b9904ebe651b3",
-		"00105deb4d5e6cd3100be809b598d83952502856c56ba06f9c0a368105380028",
-		"3c38da9e0a5913427ea2f77859449fe91db429e97598e6427821052f605304a7",
-		"940b43d828daa9ad3d3a7d14c2b730a9c36ec9c76a2bebe2c3849197d49d68de",
-		"b7203d424c35bcd4c2e323f98c24c28fa09fd6ad77325cee78132dd1c56b57c4",
-		"a8a3b9d4b0843adff1408ef1c8080413b59c0800647b27b5447019afc4636f5f",
-		"f2b1b8a92a60d2c6ceb1f9837d33a16b60f2bf54b221f6dc0a0013d4e09ed6f2",
-		"4d7adc50987c0fd83684fe608d3056ecea23107a71db11eb2f581a03e923abbe",
-		"a37caf0493a20524865c1c7e9d6675bd485fa6d8dedaf801793ec29886f3517e",
-		"efc670b3d1946c3db355793bf8050a8ca689bbc177d5cbfb5c37c67a69f2dd69",
-		"ca4dbb6e823053a55361ee63c454fca3446d4bd3ebc3051a9290afd85d23ffc2",
-		"642fa5a793f9cfd1c9a84b09ae66e390b87ac92e63a79a2f141fa7dd52d8aeb4",
-		"fe5cc720a476984ed3dd2a8c8369ad46b44df95e99c04173b2d445d00fc93c4c",
-		"4b9a5cabd7865d97296f27ed3b6ccf4605aa1f448b79a28ed8b2c69ea2f8b353",
-		"bfee8d46967cf68e36a6cfc3dbbbaaa3800ba091b6da2dd16438d1bd1373742b",
-		"00efd157a581b4784e06ee7d19091402ee50e99655f1de43379d749041c926a6",
-		"0c2f405b4f224f32039eb5b176c9c5f99da1a460eac37791a5c5304adc2c45ba",
-		"152d83edb4eb84b8bebbe7f915ab92a62aa217c443e93f34b9e13270ef1b6361",
+		"4b0355aecaed7ff6fb923974ec32edf95bcc0184bea5a7e47f2d9d56e793e2a5",
+		"bc36b8fb2756ca96fa1d29d8b06b0dad667222af844b23b187103031ec907d81",
+		"b2b5385cfe2ea28fa1bde842e3165e3dbd936199d1af72db0f3517d837ebcc7d",
+		"daa0b73145a3b34006b7a180d5fb15882f54d1fe772df9362dc00e872f7b6055",
+		"d8a168414a587b0778ac87ac6c34f34e3d7ce5695fb954bae674b5637aa8398b",
+		"cd5f6168566af77120de2c2ec1f8061219bd6292e4e79665b27bac02580fec79",
+		"9089dd9ff457674b88efe5dec082ddc0275008bbc6bc52b99914a1f177ce932d",
+		"f28ab0c38138271ce24c9605a05b0a3f7600dd625d05b4bbe86ce0b07a42f6d3",
+		"ad7bd7835689e7202443686bbc43d4e6271f9950173d5c9a7ffbe108a77d260c",
+		"3b241c1acbf09c53e2ac3eec84d24486df3b18a0d4369e31948253c3aadaf140",
+		"5f99138da1d2c4539abb39113120ddf00d79b4501c9bc9aeca8a431dd77cb025",
+		"19e87c329427180f3e7b67a1e6eaf8478ff45a919a2bbbc5fa5694b91cd2c9c5",
+		"88d6dabfb87705cefbedea53d7e01893ed2d34a523bb8a79d196b2320f56366c",
+		"83ec881c82884157fe75918fc7efdfbc3aa13d6f18e4c0beb84f9a092994441e",
+		"09f17cd997650374ffba070eb098b2a8954ecda2e2db636f95173383c09c4145",
+		"c07988faae22f2197a9512d367bc4bc66f5afd1a4f4f8cba12b8cec88f1a4f57",
+		"49a756670311bcf14e273345db04eedd86bad0d8df0cbb59c121fc8715bd5092",
+		"cae5d09c598263b1d0f9501af6b900de89ac31cee5d0e852a557037d62620c67",
+		"deb3f812da55f552ca354f57544d7fb6125b7a82536aafeb49a3e5df46c43b43",
+		"69a769122d9e70be92408383ba6546b7069b58862ade30f27c5adf6b1e6f3bba",
+		"7cba3b2ff4258dd36a1f1dd6964a1e2df0fdcbfa45dde103e2ba284355dcb117",
+		"52603112354392d99ed9c6e0873caa8b11b4a69900ecf60d3b9e45e1cc5d15e3",
+		"5ecf560370ba2519c3da620d8ec41e144620c43f931b583e18abbb47688652ff",
+		"95359ea860e0e056eb339fbd8356a6520774e71141bfc68a5f6e7740d5e67b4d",
 	},
 }
 

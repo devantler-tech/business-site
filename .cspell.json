@@ -2,6 +2,19 @@
   "version": "0.2",
   "language": "en",
   "words": [
+    "beskrivelse",
+    "drejer",
+    "forventede",
+    "kategori",
+    "problemet",
+    "problemindberetninger",
+    "prøvede",
+    "skete",
+    "skærm",
+    "typer",
+    "undersøge",
+    "undlad",
+    "visning",
     "annullere",
     "annullerede",
     "annulleres",
@@ -591,6 +604,38 @@
     "fakturaer",
     "fakturanummer",
     "faktureret",
+    "fakturakontakt",
+    "faktureringslandet",
+    "kontaktmail",
+    "kontakten",
+    "ledig",
+    "tilhører",
+    "tilknyt",
+    "tilknyttes",
+    "tilknyttet",
+    "begge",
+    "børn",
+    "flere",
+    "forklar",
+    "fuldstændige",
+    "hoster",
+    "hvorfor",
+    "indberet",
+    "indberetning",
+    "indberetningen",
+    "indberetninger",
+    "indberette",
+    "indholdets",
+    "kontaktpunkt",
+    "kontaktpunktet",
+    "korrekte",
+    "mener",
+    "myndigheder",
+    "overgreb",
+    "seksuelle",
+    "ulovligt",
+    "webadresse",
+    "websted",
     "formål",
     "periode",
     "plads",
@@ -850,6 +895,8 @@
     "formularen",
     "fortsæt",
     "fortæl",
+    "fortælle",
+    "fungerer",
     "følsomme",
     "først",
     "første",
@@ -895,6 +942,8 @@
     "kundernes",
     "kunne",
     "kvitteringslinket",
+    "leverede",
+    "leveringen",
     "logget",
     "læse",
     "mailadresse",
@@ -962,6 +1011,8 @@
     "projektets",
     "projektforespørgsler",
     "prøv",
+    "spørgsmål",
+    "virker",
     "regclass",
     "relkind",
     "relname",
@@ -1159,8 +1210,12 @@
       ]
     },
     {
-      "filename": "server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar.go}",
+      "filename": "server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go,runtimeapp/stalwart_calendar_check{,_test}.go}",
       "words": ["caldav"]
+    },
+    {
+      "filename": "server/internal/booking/combined_busy.go",
+      "words": ["errgroup"]
     },
     {
       "filename": "server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}",
@@ -1175,12 +1230,20 @@
       "words": ["forbrug"]
     },
     {
+      "filename": "server/internal/identity/{operator_pace_usage_test.go,web/operator-workspaces.html}",
+      "words": ["månedens", "udgang"]
+    },
+    {
       "filename": "server/internal/identity/web/operator-workspaces.html",
-      "words": ["Agenttid"]
+      "words": ["Agenttid", "arbejdstime"]
+    },
+    {
+      "filename": "server/internal/identity/web/portal.css",
+      "words": ["tabular-nums"]
     },
     {
       "filename": "server/internal/identity/offerings.json",
-      "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "databehandling", "fejlrettelser", "hostet", "omfanget", "oplyser", "større", "størrelser", "udgifter", "udvikling"]
+      "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "betydning", "databehandling", "enkelte", "fejlrettelser", "hostet", "hostingpris", "højere", "leveringsdato", "omfanget", "opkræver", "oplyser", "oplyst", "prioriteringen", "større", "størrelser", "udgifter", "udvikling"]
     },
     {
       "filename": "server/internal/identity/web/requests.html",
@@ -1195,7 +1258,7 @@
       "words": ["leveringsfrist"]
     },
     {
-      "filename": "server/internal/identity/{proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/portal.html,web/triage.html}",
+      "filename": "server/internal/identity/{operator_offer_agent_test.go,proposal_delivery_test.go,service_quote.go,service_quote_reference_test.go,web/portal.html,web/triage.html}",
       "words": ["kalenderdag", "kalenderdage"]
     },
     {
@@ -1212,11 +1275,43 @@
     },
     {
       "filename": "server/internal/identity/web/portal.html",
-      "words": ["hvilke", "omfatter", "opdateringer", "yderligere"]
+      "words": ["hvilke", "Indstillingen", "omfatter", "opdateringer", "yderligere"]
+    },
+    {
+      "filename": "server/internal/identity/{review_invitation_preferences.go,web/portal.html}",
+      "words": ["mailindstillinger"]
+    },
+    {
+      "filename": "server/internal/identity/{review_invitation_preferences_test.go,web/portal.html}",
+      "words": ["fravalgt", "fravælg"]
+    },
+    {
+      "filename": "server/internal/identity/{operator_audit_labels.go,web/operator-customers.html}",
+      "words": ["fravalg"]
+    },
+    {
+      "filename": "server/internal/identity/web/operator-customers.html",
+      "words": ["bedt", "fravalgt", "fravælge"]
+    },
+    {
+      "filename": "server/internal/identity/{operator_customer_accounts_test.go,web/operator-customers.html}",
+      "words": ["Kundelisten", "midlertidigt", "utilgængelig"]
     },
     {
       "filename": "server/internal/identity/web/requests.html",
-      "words": ["afklare", "lovbestemte", "lovpligtige", "omfatter", "opdateringer", "rettigheder"]
+      "words": ["afklare", "engangsydelsen", "fortsætter", "listepris", "lovbestemte", "lovpligtige", "omfatter", "opdateringer", "opsigelsen", "opsiger", "rettigheder", "ydelserne"]
+    },
+    {
+      "filename": "server/internal/identity/web/work-review.html",
+      "words": ["finansieret"]
+    },
+    {
+      "filename": "server/internal/identity/review-invitation-dispatch.sql",
+      "words": ["hashtextextended"]
+    },
+    {
+      "filename": "server/internal/identity/review-invitation-queue.sql",
+      "words": ["hashtextextended"]
     },
     {
       "filename": "server/internal/identity/web/triage.html",
@@ -1227,6 +1322,10 @@
       "words": ["enkelt", "fortsætter", "hvor", "midnat", "opsiger"]
     },
     {
+      "filename": "server/internal/identity/{billing_end_confirmation.go,client_order_end_test.go}",
+      "words": ["fortsætter", "Hjemmesidens", "listepris", "opkrævning", "opsigelse", "resterende"]
+    },
+    {
       "filename": "server/internal/identity/proposal_update_terms.go",
       "words": ["dækket", "kalenderdag", "kalenderdage", "lovpligtige", "omfatter", "opdateringer", "yderligere"]
     },
@@ -1235,8 +1334,12 @@
       "words": ["lovpligtige", "opdateringer"]
     },
     {
-      "filename": "server/internal/identity/{appointment_booking_page.go,appointment_history.go,web/portal.html}",
-      "words": ["kalenderen", "kontrollerer", "ledige", "reservér", "reserveres", "tiden", "tider", "tiderne"]
+      "filename": "server/internal/identity/{appointment_booking_page.go,appointment_booking_test.go,appointment_history.go,web/portal.html}",
+      "words": ["kalenderen", "kontrollerer", "ledige", "reservér", "reserveres", "tiden", "tider", "tiderne", "Ugens"]
+    },
+    {
+      "filename": "server/internal/identity/{appointment_booking_recovery_test.go,web/portal.html}",
+      "words": ["ledige", "tider", "tjekke"]
     },
     {
       "filename": "server/internal/identity/{other_requests_reference_test.go,request_preferences.go,web/requests.html}",
@@ -1247,6 +1350,10 @@
       "words": ["Telefon"]
     },
     {
+      "filename": "server/internal/identity/{order_terms.go,processing_agreement_test.go,web/requests.html}",
+      "words": ["Databehandleraftale", "databehandleraftalen"]
+    },
+    {
       "filename": "server/internal/identity/{operator_audit_labels.go,operator_api_test.go}",
       "words": ["aktivitet", "beskrivelse", "Gendan", "invitationsformular", "kundekonti", "kundekonto", "Omdøb", "revisionshændelser", "supportanmodning", "tilgængeligt"]
     },
@@ -1255,8 +1362,24 @@
       "words": ["Omdøb"]
     },
     {
+      "filename": "server/internal/identity/{operator_audit_labels.go,operator_audit_search_test.go}",
+      "words": ["grundlag"]
+    },
+    {
       "filename": "server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}",
       "words": ["ændringerne", "Rediger"]
+    },
+    {
+      "filename": "server/internal/identity/{operator_audit_labels.go,web/operator.html,web/portal.html}",
+      "words": ["virksomhedens"]
+    },
+    {
+      "filename": "server/internal/identity/operator_audit_labels.go",
+      "words": ["Forlad"]
+    },
+    {
+      "filename": "server/internal/identity/web/portal.html",
+      "words": ["almindelige", "ordrer", "projektkø", "tilgængeligt"]
     }
   ]
 }

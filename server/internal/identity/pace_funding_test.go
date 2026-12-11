@@ -29,10 +29,15 @@ func TestWorkFundingPaceRequiresTheAcceptedMonthlyPayment(t *testing.T) {
 
 func TestWorkFundingPaceShowsConfirmedPaymentInTriage(t *testing.T) {
 	b, request := paidPaceTriageFixture(t)
-	for lang, label := range map[string]string{"en": "Pace payment confirmed", "da": "Pace-betaling bekræftet"} {
+	assertPaceTriageLabel(t, b, request, map[string]string{"en": "Pace payment confirmed", "da": "Pace-betaling bekræftet"})
+}
+
+func assertPaceTriageLabel(t *testing.T, b *browserFixture, request string, labels map[string]string) {
+	t.Helper()
+	for lang, label := range labels {
 		status, body, _ := b.request(http.MethodGet, "/portal/operator/requests/"+request+"?lang="+lang, nil, "")
 		if status != http.StatusOK || !strings.Contains(body, label) {
-			t.Fatalf("the %s triage page did not show the confirmed Pace payment: %d", lang, status)
+			t.Fatalf("the %s triage page did not show the expected Pace funding: %d", lang, status)
 		}
 	}
 }
@@ -103,6 +108,60 @@ func TestWorkFundingPaceCanComeFromAnotherProjectInTheSameWorkspace(t *testing.T
 	}
 }
 
+func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
+	b, feature, _ := paidPaceFixture(t)
+	triageSignIn(t, b, "pace-queue-operator", "operator-workspace", "operator")
+	q := &queueFixture{
+		browserFixture: b,
+		owner:          migrationDB(t),
+		operator:       authenticateExistingMember(t, b, "pace-queue-operator"),
+	}
+	now := time.Now()
+	const workspace = "private-client-key"
+	const linkedRepository = "devantler-tech/fictional-linked-project"
+	foreignProject, sponsoringProject := secret(), secret()
+	seedPaceSponsor(t, q, foreignProject, "other-pace-workspace", now)
+	q.target(t, foreignProject, "devantler-tech/fictional-foreign-project")
+	q.target(t, feature, "devantler-tech/fictional-feature-override")
+	assertPaceQueueCandidate(t, b, feature, 0)
+
+	sponsor := seedPaceSponsor(t, q, sponsoringProject, workspace, now)
+	q.target(t, sponsoringProject, "devantler-tech/fictional-sponsoring-project")
+	assertPaceQueueCandidate(t, b, feature, 0)
+
+	q.target(t, proposalRequestID, linkedRepository)
+	assertPaceQueueCandidate(t, b, feature, 1)
+	var repository, payment, tier, period string
+	if err := q.owner.QueryRow(t.Context(), `SELECT repository,payment_order,tier,period
+	FROM public.portal_pace_work_candidate($1,$2,$3)`, feature, workspace, now).Scan(&repository, &payment, &tier, &period); err != nil {
+		t.Fatal("read the feature's bound repository and funding", err)
+	}
+	if repository != linkedRepository || payment != sponsor || tier != "slow" || period != monthPeriod(currentMonth(now)) {
+		t.Fatalf("the queue changed the linked project or sponsor: %q, %q, %q, %q", repository, payment, tier, period)
+	}
+
+	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,reason,operator_issuer,operator_subject)
+	VALUES($1,$2,$3,'held','hosting-price','https://fixture.invalid','fixture-operator')`, feature, workspace, secret())
+	assertPaceQueueCandidate(t, b, feature, 0)
+	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,operator_issuer,operator_subject)
+	VALUES($1,$2,$3,'resumed','https://fixture.invalid','fixture-operator')`, feature, workspace, secret())
+	assertPaceQueueCandidate(t, b, feature, 1)
+
+	fixtureExec(t, q.owner, `INSERT INTO portal_charge_reversals(order_id,period,reason,reference)
+	VALUES($1,$2,'disputed','du_fixture_queue')`, sponsor, period)
+	assertPaceQueueCandidate(t, b, feature, 0)
+}
+
+func assertPaceQueueCandidate(t *testing.T, b *browserFixture, feature string, want int) {
+	t.Helper()
+	var got int
+	err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM public.portal_work_candidates(ARRAY['pace'])
+	WHERE request_id=$1 AND class='pace' AND state='valid' AND authorization_id IS NULL`, feature).Scan(&got)
+	if err != nil || got != want {
+		t.Fatalf("the work queue returned %d eligible Pace candidates, want %d: %v", got, want, err)
+	}
+}
+
 func seedPaceSponsor(t *testing.T, q *queueFixture, request, workspace string, asOf time.Time) string {
 	t.Helper()
 	q.project(t, request, workspace, asOf.AddDate(0, -2, 0))
@@ -114,15 +173,60 @@ func seedPaceSponsor(t *testing.T, q *queueFixture, request, workspace string, a
 	}
 	fixtureExec(t, q.owner, `INSERT INTO portal_order_addons(order_id,addon_id,kind,quantity,unit_minor)
  VALUES($1,'pace-slow','monthly',1,50000)`, order)
-	seedPaceSettlement(t, q.browserFixture, order, "2026-03", asOf.Add(-time.Hour), 59_900)
+	seedPaceSettlement(t, q.browserFixture, order, monthPeriod(currentMonth(asOf)), asOf.Add(-time.Hour), 59_900)
 	return order
 }
 
 func paidPaceFixture(t *testing.T) (*browserFixture, string, string) {
 	t.Helper()
 	b := billingFixture(t)
+	request, order := placePaceOrder(t, b, "invoice")
+	return b, request, order
+}
+
+func TestWorkFundingPaceForAnInternalOrder(t *testing.T) {
+	b := internalOrderFixture(t, "devantler-tech")
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES ('devantler-tech')`)
+	request, order := placePaceOrder(t, b, "internal")
+	renewal := time.Date(2026, 3, 31, 22, 0, 0, 0, time.UTC)
+	assertPaceFunding(t, b, request, "devantler-tech", renewal, "slow", "2026-04")
+	assertPaceFunding(t, b, request, "another-workspace", renewal, "", "")
+	var charges int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_order_charges WHERE order_id=$1`, order).Scan(&charges); err != nil || charges != 0 {
+		t.Fatalf("internal Pace created charges: %d, %v", charges, err)
+	}
+	triageSignIn(t, b, "pace-funding-operator", "operator-workspace", "operator")
+	assertPaceTriageLabel(t, b, request, map[string]string{"en": "Pace funded by Devantler Tech", "da": "Devantler Tech betaler for Pace"})
+	assertInternalPaceCannotFundAPaidProject(t, b, renewal)
+	fixtureExec(t, owner, `INSERT INTO portal_addon_ends(order_id,addon_id,last_month,client_issuer,client_subject)
+ VALUES($1,'pace-slow','2026-03-01','https://fixture.invalid','internal-test-client')`, order)
+	assertPaceFunding(t, b, request, "devantler-tech", renewal.Add(-time.Second), "slow", "2026-03")
+	assertPaceFunding(t, b, request, "devantler-tech", renewal, "", "")
+}
+
+func assertInternalPaceCannotFundAPaidProject(t *testing.T, b *browserFixture, at time.Time) {
+	t.Helper()
+	const workspace = "devantler-tech"
+	q := &queueFixture{
+		browserFixture: b,
+		owner:          migrationDB(t),
+		operator:       authenticateExistingMember(t, b, "pace-funding-operator"),
+	}
+	project, feature := secret(), secret()
+	q.project(t, project, workspace, at.AddDate(0, -2, 0))
+	fixtureExec(t, q.owner, `WITH paid AS (
+ UPDATE portal_orders SET placed_at=$2,monthly_from='2026-03-01' WHERE request_id=$1
+ RETURNING id,client_id
+ ) INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at,project_order_id)
+ SELECT $3,client_id,$3,'website','Fictional request','Fictional feature',$2,id FROM paid`, project, at.AddDate(0, -1, 0), feature)
+	assertPaceFunding(t, b, feature, workspace, at, "", "")
+}
+
+func placePaceOrder(t *testing.T, b *browserFixture, collection string) (string, string) {
+	t.Helper()
 	form, _ := orderFormFields(t, b, "en")
-	form.Set("collection", "invoice")
+	form.Set("collection", collection)
 	form.Set("addon", "pace-slow:1:500")
 	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional Pace order returned %d", status)
@@ -140,7 +244,7 @@ func paidPaceFixture(t *testing.T) (*browserFixture, string, string) {
 	fixtureExec(t, migrationDB(t), `UPDATE portal_orders
  SET monthly_from='2026-02-01',placed_at='2026-01-15T12:00:00Z' WHERE monthly_minor > 0;
  UPDATE portal_requests SET submitted_at='2026-02-01T12:00:00Z' WHERE project_order_id IS NOT NULL`)
-	return b, strings.TrimPrefix(location.Path, "/portal/requests/"), order
+	return strings.TrimPrefix(location.Path, "/portal/requests/"), order
 }
 
 func paidPaceTriageFixture(t *testing.T) (*browserFixture, string) {

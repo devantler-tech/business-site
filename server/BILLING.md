@@ -77,6 +77,21 @@ and whether it was sent. Reminders (rykker) stay a Numina task.
 
 ## The card path (Stripe)
 
+Card payment requires a Numina contact already linked to the workspace with its country
+confirmed as `DK`. Without that confirmation, a new order offers invoice payment when
+enabled. The portal reads the same contact used by invoice billing when showing the choice,
+placing a card order and creating each Checkout Session. A missing contact or an unavailable
+lookup blocks those actions. The portal hides payable links and the retry action on an
+existing order while confirmation is unavailable, and continues processing signed events
+for sessions already issued.
+
+For a first card order, confirm the customer's billing country in Numina. In the operator
+portal, open the workspace, compare its saved contact email with Numina, and choose
+**Link Numina contact** under **Workspace settings**. The portal links one existing match.
+It refuses an ambiguous address or a contact linked to another workspace. Linking works
+with invoice collection off and changes no provider record. The portal rechecks the
+country on the linked contact when the customer checks out.
+
 The client can pay by card or MobilePay. Stripe issues and emails a full VAT invoice for each
 payment. The Stripe invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
 owns reconciliation of Stripe sales, fees and payouts in Numina. The portal creates Numina
@@ -182,10 +197,10 @@ refuses to start with an add-on it cannot sell.
   one-time add-ons on the first invoice, monthly ones on every monthly invoice. Stripe Checkout
   has the same lines, one-time ones on the payment and monthly ones on the subscription.
 - The confirmation email, the receipt and the operator's page list the add-ons.
-- **Ending one add-on** (Consumer Contracts Act, section 28 a): the receipt offers to end each monthly
-  add-on after the current month (`POST /requests/{id}/addon-end`, `portal_addon_ends`, migration
-  v27). It is billed through that month; later monthly charges, invoices and card renewals leave it
-  out. A card order's subscription then loses the add-on's item (its product carries
+- **Ending one add-on** (Consumer Contracts Act, section 28 a): the receipt lets the client review
+  the last billed month, the charge that stops and the remaining monthly amount before confirming
+  (`POST /requests/{id}/addon-end`, `portal_addon_ends`). Later monthly charges, invoices and card
+  renewals leave that add-on out. A card order's subscription then loses the add-on's item (its product carries
   `portal_addon` metadata), without proration. The end is recorded first, and Stripe's confirmation
   on its own (`portal_addon_removals`): if Stripe fails or its answer is lost, the operator's page
   offers to ask Stripe again until it confirms. An add-on ended while the monthly Checkout is still
@@ -230,10 +245,13 @@ the sale of paces (#891).
 - **The client ends monthly billing.** A consumer must be able to end a subscription where
   they agreed to it, here the portal (Consumer Contracts Act, section 28 a). On the receipt,
   **Opsig månedlig betaling** / **End monthly billing** (`POST /requests/{id}/order-end`)
-  makes the current month the last billed one. The notice is never more than the rest of that
-  month, and nothing already invoiced or paid changes. It uses the same request lock and
-  current client membership as the order, and the end is recorded once with the client's
-  identity (`source` `client`, migration v20). It then works exactly like an operator's end on
+  makes the current month the last billed one. The review shows the charge that stops and when
+  hosting and add-ons end. Existing invoices and payments still apply. The customer uses an
+  unchecked acknowledgment and a separate confirmation button for either billing end. The
+  request lock binds the confirmation to current membership and the exact reviewed details.
+  If the month or amounts change, the receipt asks the customer to review again. The end
+  records the client's identity and agreed text (`client_confirmation`, migration v83). It then
+  works exactly like an operator's end on
   both paths. An end that is already recorded stands, and the form is shown only while no end
   is recorded and the order's own path is on. If Stripe does not confirm the card
   subscription's end, the client's end still stands and the operator's page offers to ask
