@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -776,7 +777,7 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
-func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
+func rewindCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	previousFunding := strings.Replace(
 		internalFundingWorkspacesSchema,
@@ -785,11 +786,66 @@ func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool)
 		1,
 	)
 	restoreFixtureFunction(t, owner, previousFunding, "public.portal_pace_funding")
-	restoreFixtureFunction(t, owner, workQueueCallsSchema, "public.portal_work_candidates")
 	fixtureExec(t, owner, `DROP TABLE public.portal_company_stripe_invoices,public.portal_company_stripe_checkouts,public.portal_company_stripe_checkout_intents;
  ALTER TABLE public.portal_orders DROP COLUMN company_test_checkout;
- DELETE FROM portal_schema_version WHERE version=92;
- DROP TRIGGER portal_work_queue_revision_changed ON portal_card_cancellations;
+ DELETE FROM portal_schema_version WHERE version=93;`)
+}
+
+func TestMigrationPreservesPaidPaceWhenAddingCompanyCheckout(t *testing.T) {
+	b, request, order := paidPaceFixture(t)
+	owner := migrationDB(t)
+	ctx := t.Context()
+	rewindCompanyStripeFixture(t, owner)
+
+	asOf := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	seedPaceSettlement(t, b, order, "2026-03", asOf.Add(-time.Hour), 59_900)
+	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+
+	const paceLease = `SELECT checksum, 'public.portal_pace_work_authority(text,text,timestamptz)'::regprocedure::oid
+ FROM portal_schema_version WHERE version=92`
+	var originalChecksum string
+	var originalRoutine uint32
+	if err := owner.QueryRow(ctx, paceLease).Scan(&originalChecksum, &originalRoutine); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, b.pool); err == nil {
+		t.Fatal("the current runtime admitted the v92 store before migration")
+	}
+	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+
+	var checksum string
+	var routine uint32
+	if err := owner.QueryRow(ctx, paceLease).Scan(&checksum, &routine); err != nil ||
+		checksum != originalChecksum || routine != originalRoutine {
+		t.Fatalf("the existing Pace lease migration changed: %v", err)
+	}
+	var checkoutEnabled bool
+	if err := b.pool.QueryRow(ctx, `SELECT company_test_checkout FROM portal_orders WHERE id=$1`, order).
+		Scan(&checkoutEnabled); err != nil || checkoutEnabled {
+		t.Fatalf("an existing paid order did not retain its billing mode: %v", err)
+	}
+	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+}
+
+func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindCompanyStripeFixture(t, owner)
+	fixtureExec(t, owner, paceLeaseRoutine(workQueueCallsSchema, "portal_claim_work")+
+		paceLeaseRoutine(workQueueCallsSchema, "portal_renew_work")+
+		paceLeaseRoutine(workQueueCallsSchema, "portal_work_window_end")+
+		paceLeaseRoutine(workLeaseClassesSchema, "portal_validate_work_lease_selection")+
+		paceLeaseRoutine(workLeaseClassesSchema, "portal_validate_work_lease_window")+
+		paceLeaseRoutine(workReadyReleaseSchema, "portal_release_work_checked"))
+	fixtureExec(t, owner, `DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
+ DROP FUNCTION public.portal_pace_work_authority(text,text,timestamptz);
+ DELETE FROM portal_schema_version WHERE version=92;`)
+	restoreFixtureFunction(t, owner, workQueueCallsSchema, "public.portal_work_candidates")
+	fixtureExec(t, owner, `DROP TRIGGER portal_work_queue_revision_changed ON portal_card_cancellations;
  DROP TRIGGER portal_work_queue_revision_changed ON portal_internal_funding_workspaces;
  DROP FUNCTION public.portal_pace_work_candidate(text,text,timestamptz);
  DELETE FROM portal_schema_version WHERE version=91;

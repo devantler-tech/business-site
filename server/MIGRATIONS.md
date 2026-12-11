@@ -720,7 +720,15 @@ Confirmed card cancellations and changes to the company funding grant advance
 the queue revision at commit. Apply v91 to the live and practice stores before
 serving this release.
 
-## v92 records company test checkout
+## v92 binds Pace leases to their funding and repository
+
+A Pace lease records the funding and repository of the selected feature. The
+database refuses a new window or a readiness report if that authority has
+changed. A window ends before any scheduled end of its funding. This migration
+keeps the existing worker gates. Apply v92 to the live and practice stores
+before serving this release.
+
+## v93 records company test checkout
 
 The order records whether the company uses Stripe test checkout. Test Checkout
 attempts, sessions and subscription invoices reference that order and stay in
@@ -728,4 +736,4 @@ separate tables. The web role can add immutable checkout attempts and test
 invoices. It can record a checkout session and update its provider state. Pace
 requires a paid test invoice for the current cycle. Committed payment changes
 advance the work queue revision. Earlier internal orders retain their recorded
-funding. Apply v92 in the live and practice stores before serving this release.
+funding. Apply v93 in the live and practice stores before serving this release.
