@@ -20,7 +20,7 @@ test('generated proposals use the published offering copy in both languages', ()
   for (const lang of ['en', 'da']) {
     assert.deepEqual(catalogue.offerings.map(offering => offering.text[lang]),
       published[lang].offerCopy.map(({ title, description, includes, boundary }) => ({ title, description, includes, boundary })), lang);
-    assert.equal(catalogue.hosting[lang], published[lang].hostingText, `${lang} hosting`);
+    assert.deepEqual([catalogue.hosting[lang]], published[lang].hostingText, `${lang} hosting`);
     assert.ok(published[lang].priceNote.endsWith(catalogue.vat[lang]), `${lang} VAT note`);
   }
 });
@@ -49,8 +49,9 @@ test('the portal sells exactly the published add-ons at the published prices', (
 
 test('proposals for the revised offer agree with both published languages', () => {
   const revised = createBusinessCopy(true, true);
-  assert.deepEqual(catalogue.paceHosting, paceHostingCopy);
   for (const lang of ['en', 'da']) {
+    const { hosting, pace, priceApproval } = paceHostingCopy[lang];
+    assert.equal(catalogue.paceHosting[lang], [hosting, pace, priceApproval].join(' '), `${lang} Pace hosting`);
     assert.deepEqual(catalogue.offerings.map(offering => offering.paceText[lang]),
       revised[lang].offerCopy.map(({ title, description, includes, boundary }) => ({ title, description, includes, boundary })), lang);
   }
@@ -65,12 +66,12 @@ test('the revised homepage and terms show the same monthly Pace prices as the po
     const active = legalPage('terms', locale, true, true).sections.flatMap(section => section.blocks).join('\n');
     const inactive = legalPage('terms', locale, true, false).sections.flatMap(section => section.blocks).join('\n');
     for (const clause of [...tiers, period]) {
-      assert.ok(revised[locale].hostingText.includes(clause), `${locale} revised homepage lacks ${clause}`);
+      assert.ok(revised[locale].hostingText.some(paragraph => paragraph.includes(clause)), `${locale} revised homepage lacks ${clause}`);
       assert.ok(active.includes(clause), `${locale} revised terms lack ${clause}`);
     }
     for (const tier of tiers) {
       assert.ok(!inactive.includes(tier), `${locale} published terms expose a Pace price`);
-      assert.ok(!published[locale].hostingText.includes(tier), `${locale} published homepage exposes a Pace price`);
+      assert.ok(!published[locale].hostingText.some(paragraph => paragraph.includes(tier)), `${locale} published homepage exposes a Pace price`);
     }
   }
 });
@@ -97,7 +98,7 @@ test('the revised offer separates Pace delivery and cancellation from hosting', 
   ]) {
     const active = legalPage('terms', locale, true, true).sections.flatMap(section => section.blocks).join('\n');
     const inactive = legalPage('terms', locale, true, false).sections.flatMap(section => section.blocks).join('\n');
-    for (const text of [revised[locale].hostingText, catalogue.paceHosting[locale], active]) {
+    for (const text of [revised[locale].hostingText.join(' '), catalogue.paceHosting[locale], active]) {
       assert.ok(text.includes(delivery), `${locale} revised offer omits its delivery terms`);
     }
     for (const clause of [cancellation, retainedHosting, lastMonth]) {
@@ -106,6 +107,23 @@ test('the revised offer separates Pace delivery and cancellation from hosting', 
     }
     assert.ok(!active.includes(legacyNotice), `${locale} revised offer retains the old cancellation notice`);
     assert.ok(inactive.includes(legacyNotice), `${locale} published offer lost its cancellation notice`);
+  }
+});
+
+test('the revised homepage, terms and proposal explain approval of a higher hosting price', () => {
+  const revised = createBusinessCopy(true, true);
+  for (const [locale, clause] of [
+    ['en', 'If a request would raise your hosting price, I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.'],
+    ['da', 'Hvis et ønske øger din hostingpris, får du oplyst den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris.'],
+  ]) {
+    const active = legalPage('terms', locale, true, true).sections.flatMap(section => section.blocks).join('\n');
+    const inactive = legalPage('terms', locale, true, false).sections.flatMap(section => section.blocks).join('\n');
+    assert.ok(revised[locale].hostingText.includes(clause), `${locale} revised homepage puts price approval in its own paragraph`);
+    for (const text of [revised[locale].hostingText.join(' '), catalogue.paceHosting[locale], active]) {
+      assert.equal(text.split(clause).length, 2, `${locale} revised offer must explain the approval once`);
+    }
+    assert.ok(!inactive.includes(clause) && !published[locale].hostingText.some(paragraph => paragraph.includes(clause)) &&
+      !catalogue.hosting[locale].includes(clause), `${locale} current offer changed before publication approval`);
   }
 });
 

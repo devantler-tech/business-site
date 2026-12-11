@@ -65,7 +65,7 @@ const previewCopy = {
     developerNote: 'You’ll work directly with me, from our first conversation to the handover.',
     publicCode: 'My code on GitHub',
     servicesTitle: 'What I can help you with',
-    servicesIntro: 'Fixed prices for a focused first version. Larger projects grow through agreed iterations, each with its own scope, schedule and fixed price. The first consultation is free.',
+    servicesIntro: 'Your first project has a fixed-price proposal with an agreed scope and schedule. The first consultation is free.',
     // The price pair on each offer card: the normal one-time price (struck through, as it
     // applies only after the launch offer) beside the launch price, then hosting on its own
     // line, which the one-time price never includes.
@@ -90,7 +90,7 @@ const previewCopy = {
     priceNote: 'Prices are indicative and in DKK. Domains, external tools and usage-based charges are additional unless included in your quote. Hosted projects include routine maintenance in the agreed monthly price; capacity, backups and human support terms are specified in your quote. Prices include 25% Danish VAT.',
     hostingTitle: 'Hosting that fits the project—not the other way around.',
     hostingLocation: 'Optional hosting runs in the EU, on Hetzner servers. This covers where your project runs; domains, email, backups and other connected services can use other providers and locations.',
-    hostingText: `${paceHostingCopy.en} ${pacePriceSummary('en')} If a change raises your hosting costs, you approve the new monthly price before work starts or the higher price takes effect.`,
+    hostingText: [paceHostingCopy.en.hosting, `${paceHostingCopy.en.pace} ${pacePriceSummary('en')}`, paceHostingCopy.en.priceApproval],
     fitTitle: 'A good fit for planned, manageable work.',
     fitText: 'Self-healing software and tailored agents help handle supported incidents. Problems needing human judgment are escalated; automatic recovery is not guaranteed for every incident. I am not personally available 24/7. Human support hours and response expectations are agreed for each project.',
     workTitle: 'A couple of things I’ve worked on',
@@ -150,7 +150,7 @@ const previewCopy = {
     developerNote: 'Du samarbejder direkte med mig, fra vores første samtale til overdragelsen.',
     publicCode: 'Min kode på GitHub',
     servicesTitle: 'Det kan jeg hjælpe dig med',
-    servicesIntro: 'Faste priser for en afgrænset første version. Større projekter vokser gennem aftalte etaper, hver med sit eget omfang, sin tidsplan og sin faste pris. Den første samtale er gratis.',
+    servicesIntro: 'Dit første projekt får et fastpristilbud med aftalt omfang og tidsplan. Den første samtale er gratis.',
     starting: 'Engangspris for projektet', monthly: 'Valgfri hosting:', perMonth: '/ måned', currency: 'kr.',
     normalLabel: `Normalpris efter de første ${launchDiscount.limit} kunder`,
     launchLabel: `Introduktionspris: de første ${launchDiscount.limit} kunder, der vælger hosting`,
@@ -172,7 +172,7 @@ const previewCopy = {
     priceNote: 'Priserne er vejledende og i danske kroner. Domæner, eksterne værktøjer og forbrugsafhængige gebyrer kommer oveni, medmindre de er med i tilbuddet. Hostede projekter har løbende vedligeholdelse med i den aftalte månedspris; kapacitet, backup og menneskelig support beskrives i tilbuddet. Priserne er inkl. 25 % moms.',
     hostingTitle: 'Hosting, der passer til projektet—ikke omvendt.',
     hostingLocation: 'Den valgfrie hosting kører i EU på servere hos Hetzner. Det gælder, hvor dit projekt kører; domæner, e-mail, backup og andre tilknyttede tjenester kan bruge andre leverandører og placeringer.',
-    hostingText: `${paceHostingCopy.da} ${pacePriceSummary('da')} Hvis en ændring gør hosting dyrere, godkender du den nye månedspris, før arbejdet begynder og før den højere pris træder i kraft.`,
+    hostingText: [paceHostingCopy.da.hosting, `${paceHostingCopy.da.pace} ${pacePriceSummary('da')}`, paceHostingCopy.da.priceApproval],
     fitTitle: 'Til planlagt og overskueligt arbejde.',
     fitText: 'Selvhelende software og specialtilpassede agenter hjælper ved understøttede driftshændelser. Problemer, der kræver menneskelig vurdering, eskaleres; automatisk genopretning er ikke garanteret ved alle hændelser. Jeg er ikke personligt til rådighed døgnet rundt. Menneskelig support og forventninger til svartid aftales for hvert projekt.',
     workTitle: 'Et par ting, jeg har arbejdet på',
@@ -217,8 +217,8 @@ const previewCopy = {
 } as const;
 
 const selected = revisedOffer ? previewCopy : {
-  en: { ...previewCopy.en, ...publishedOffer.copy.en },
-  da: { ...previewCopy.da, ...publishedOffer.copy.da },
+  en: { ...previewCopy.en, ...publishedOffer.copy.en, hostingText: [publishedOffer.copy.en.hostingText] },
+  da: { ...previewCopy.da, ...publishedOffer.copy.da, hostingText: [publishedOffer.copy.da.hostingText] },
 } as const;
 
 return {
