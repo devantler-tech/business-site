@@ -65,7 +65,16 @@
       <p class="launch-note" data-launch-offer>{t.launchNote}</p>
       <p class="price-note">{t.priceNote}</p>
       {#if t.addons}<div class="addons" data-addons><h3>{t.addons.title}</h3><p>{t.addons.intro}</p><ul>{#each t.addons.items as addon}<li data-addon={addon.id} data-price={addon.price}><b>{addon.title}</b>: {data.locale === "en" ? `${t.currency} ` : ""}{format(addon.price)}{data.locale === "da" ? ` ${t.currency}` : ""}{addon.monthly ? ` ${t.addons.perMonth}` : ""}{addon.each ? ` ${t.addons.each}` : ""}<br><span>{addon.description}</span></li>{/each}</ul></div>{/if}
-      <div class="scope-notes"><div><h3>{t.hostingTitle}</h3><p>{t.hostingText}</p><p class="hosting-location" data-hosting-location>{t.hostingLocation}</p></div><div><h3>{t.fitTitle}</h3><p>{t.fitText}</p></div></div>
+      <div class="scope-notes">
+        <div>
+          <h3>{t.hostingTitle}</h3>
+          {#each t.hostingText as paragraph (paragraph)}
+            <p>{paragraph}</p>
+          {/each}
+          <p class="hosting-location" data-hosting-location>{t.hostingLocation}</p>
+        </div>
+        <div><h3>{t.fitTitle}</h3><p>{t.fitText}</p></div>
+      </div>
     </section>
     <section id="work" class="work-band" aria-labelledby="work-title">
       <div class="container section">

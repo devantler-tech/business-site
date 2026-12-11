@@ -239,18 +239,23 @@ func readFeature(ctx context.Context, tx pgx.Tx, client, id string) (*featureSta
 // closeRequest records once that the operator finished the request or that it
 // will not go ahead, so a hosting client can send the next one.
 func (s *Foundation) closeRequest(ctx context.Context, p Principal, id string) error {
-	if !s.orderReady(ctx) {
-		return ErrDenied
-	}
-	tx, client, err := s.beginOperatorWrite(ctx, p, id)
+	tx, client, feature, err := s.beginOperatorRequestWrite(ctx, p, id)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
+	ready := s.orderReady
+	if feature {
+		// Finishing an already submitted feature does not place or collect an order.
+		ready = s.proposalsReady
+	}
+	if !ready(ctx) {
+		return ErrDenied
+	}
 	if _, err = tx.Exec(ctx, `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) VALUES($1,$2,$3,$4) ON CONFLICT(request_id) DO NOTHING`, id, client, p.issuer, p.subject); err != nil {
 		return errTriageStorage
 	}
-	return commitProposalWrite(ctx, p, tx, s.orderReady)
+	return commitProposalWrite(ctx, p, tx, ready)
 }
 
 // finishRequest is the operator's form to mark a request finished.

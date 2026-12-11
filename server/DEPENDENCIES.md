@@ -38,7 +38,7 @@ its repository's own terms. No hosted service or paid enrollment is introduced.
 | github.com/open-feature/go-sdk                                | v1.20.0                              | [Apache-2.0](https://raw.githubusercontent.com/open-feature/go-sdk/dc47c918c95fd22018a60ac2c9469e67454a6187/LICENSE)                            |
 | github.com/open-feature/go-sdk-contrib/providers/from-env     | v0.1.7                               | [Apache-2.0](https://raw.githubusercontent.com/open-feature/go-sdk-contrib/dacb8a2a27cb125cfc9449a4c4b7b27808bf6637/providers/from-env/LICENSE) |
 | github.com/teambition/rrule-go                                | v1.8.2                               | [MIT](https://raw.githubusercontent.com/teambition/rrule-go/429348ca4477691b08edb0200b7f837edd32414c/LICENSE)                                   |
-| golang.org/x/net                                              | v0.63.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/net/e573c118f8a9bddf68306f814cd38dbe11bf7b10/LICENSE)                                   |
+| golang.org/x/net                                              | v0.64.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/net/e573c118f8a9bddf68306f814cd38dbe11bf7b10/LICENSE)                                   |
 | golang.org/x/oauth2                                           | v0.38.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/oauth2/0f01e8215572819016fac21b005f5f32ba407798/LICENSE)                                |
 | golang.org/x/sync                                             | v0.25.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/sync/1f920df1e8fcf601d1aaf0f2ea500e1d2ccce105/LICENSE)                                  |
 | golang.org/x/text                                             | v0.44.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/text/6070ac32abcdd1670599eeb3ee4d513c8184a513/LICENSE)                                  |
@@ -50,7 +50,7 @@ binary is deployed by the static Pages artifact. Container validation additional
 checks its base image and tooling before distribution. Dependencies downloaded only for upstream
 tests/tools are not represented as linked application runtime code here.
 
-The module pins patched Go 1.27.4. CI verifies checksums and runs the actual graph
+The module pins patched Go 1.27.5. CI verifies checksums and runs the actual graph
 through pinned govulncheck 1.8.0; a successful scan means no reported reachable
 vulnerability, not immunity from future advisories. Database CI uses disposable
 PostgreSQL 17.11 with a digest-pinned official image, never a production database.

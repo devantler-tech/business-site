@@ -88,7 +88,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['tabular-nums'],
   }, {
     filename: 'server/internal/identity/offerings.json',
-    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'betydning', 'databehandling', 'enkelte', 'fejlrettelser', 'hostet', 'leveringsdato', 'omfanget', 'oplyser', 'prioriteringen', 'større', 'størrelser', 'udgifter', 'udvikling'],
+    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'betydning', 'databehandling', 'enkelte', 'fejlrettelser', 'hostet', 'hostingpris', 'højere', 'leveringsdato', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'større', 'størrelser', 'udgifter', 'udvikling'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],

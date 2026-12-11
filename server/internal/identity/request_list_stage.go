@@ -25,6 +25,8 @@ func (s requestStage) Label(lang string) string {
 		en, da = "Request updated", "Forespørgsel ændret"
 	case "feature-received":
 		en, da = "Feature request received", "Ændringsønske modtaget"
+	case "feature-finished":
+		en, da = "Feature request finished", "Ændringsønske afsluttet"
 	case "order-withdrawn":
 		en, da = "Order withdrawn", "Fortrydelse registreret"
 	case "order-recorded":
@@ -57,6 +59,7 @@ func requestStageCase(acceptanceEnabled string) string {
  WHEN c.client_subject IS NOT NULL THEN 'request-cancelled'
  WHEN w.order_id IS NOT NULL THEN 'order-withdrawn'
  WHEN o.id IS NOT NULL THEN 'order-recorded'
+ WHEN c.request_id IS NOT NULL AND q.project_order_id IS NOT NULL THEN 'feature-finished'
  WHEN c.request_id IS NOT NULL THEN 'request-closed'
  WHEN q.project_order_id IS NOT NULL THEN 'feature-received'
  WHEN v.action='share' AND ` + acceptanceEnabled + ` AND NOT ` + newerDraft + `
