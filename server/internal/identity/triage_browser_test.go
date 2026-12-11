@@ -19,6 +19,60 @@ import (
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
+func TestOperatorOfferDetailShowsOnlyRelevantHistory(t *testing.T) {
+	for _, locale := range []struct{ lang, history string }{
+		{"en", "<h2>Saved versions</h2>"},
+		{"da", "<h2>Tidligere versioner</h2>"},
+	} {
+		t.Run(locale.lang, func(t *testing.T) {
+			stages := []struct {
+				name   string
+				saved  bool
+				shared int
+			}{
+				{name: "new request"},
+				{name: "private draft", saved: true},
+				{name: "shared offer", saved: true, shared: 1},
+			}
+			for _, stage := range stages {
+				t.Run(stage.name, func(t *testing.T) {
+					page := triagePageData{
+						pageData:          pageData{Lang: locale.lang},
+						Requests:          []projectRequest{{ID: proposalRequestID}},
+						Detail:            true,
+						ProposalsEnabled:  true,
+						SharingEnabled:    true,
+						AcceptanceEnabled: true,
+						BillingEnabled:    true,
+						Visibility:        proposalVisibility{Active: stage.shared},
+					}
+					if stage.saved {
+						page.Proposals = []projectProposal{{Version: 1}}
+						page.ExpectedVersion = 1
+					}
+					var markup strings.Builder
+					if err := browserPage.ExecuteTemplate(&markup, "triage.html", page); err != nil {
+						t.Fatal(err)
+					}
+					body := markup.String()
+					if !strings.Contains(body, `id="offer-editor-title"`) {
+						t.Fatal("offer editor is missing")
+					}
+					if got := strings.Contains(body, locale.history); got != stage.saved {
+						t.Errorf("history heading visible = %v", got)
+					}
+					if got := strings.Contains(body, `<h3>Version 1</h3>`); got != stage.saved {
+						t.Errorf("saved version visible = %v", got)
+					}
+					if got := strings.Contains(body, `id="acceptance-heading"`); got != (stage.shared != 0) {
+						t.Errorf("customer acceptance visible = %v", got)
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestOperatorOrderDescribesPaymentProvider(t *testing.T) {
 	for _, example := range []struct {
 		lang, name, collection, paymentCopy string

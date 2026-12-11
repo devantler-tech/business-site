@@ -233,9 +233,10 @@
   {{end}}
 </section>
 {{end}}
-{{if .ProposalsEnabled}}
+{{$showCustomerDecision := or .Visibility.Active .Visibility.Shared .Acceptances .Order .Feature}}
+{{if and .ProposalsEnabled (or .Proposals $showCustomerDecision)}}
 <h2>{{if eq .Lang `da`}}Tilbud{{else}}Offer{{end}}</h2>
-{{if .AcceptanceEnabled}}
+{{if and .AcceptanceEnabled $showCustomerDecision}}
 <aside aria-labelledby="acceptance-heading"><h3 id="acceptance-heading">{{if eq .Lang `da`}}Kundens accept{{else}}Client acceptance{{end}}</h3>
 <p>{{if eq .Lang `da`}}Betaling og tilladelse til at starte arbejdet er fortsat uafklaret. En historisk accept gælder ikke et nyt eller tilbagetrukket tilbud.{{else}}Payment and permission to start work remain unverified. A historical acceptance does not apply to a revised or withdrawn proposal.{{end}}</p>
 {{range .Acceptances}}
