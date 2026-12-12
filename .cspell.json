@@ -1230,6 +1230,10 @@
       "words": ["juridisk", "vurdering"]
     },
     {
+      "filename": "server/internal/identity/pace_review{,_test}.go",
+      "words": ["Vurderingen"]
+    },
+    {
       "filename": "server/internal/identity/web/triage.html",
       "words": ["Genoptag", "hostingprisen", "teknologi"]
     },
