@@ -337,8 +337,5 @@ func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 		e.CancelAt = &utc
 	}
 	o.End = &e
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_card_checkouts WHERE order_id=$1 AND purpose='monthly' AND subscription_id IS NOT NULL)`, o.ID).Scan(&o.Subscribed); err != nil {
-		return errTriageStorage
-	}
 	return nil
 }

@@ -446,7 +446,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
 				page.BillingEndChanged = r.URL.Query().Get("billing-end") == "changed"
-				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(*page.Order))
+				month := b.foundation.clientLastBilledMonth(*page.Order)
+				page.reviewBillingEnds(month)
+				if intakeOpen && b.foundation.usesPaceOffer() {
+					terms, _ := b.foundation.termsFor(page.Lang, true)
+					page.reviewPaceChange(month, r.URL.Query(), terms)
+				}
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
 			if cardOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
@@ -604,6 +609,7 @@ type requestPageData struct {
 	EditingAddons     bool          // show the add-on editor without the order action
 	BillingEndReviews []billingEndReview
 	BillingEndChanged bool
+	PaceChange        *paceChangeReview
 	Hosting           *clientHosting
 	Cancellable       bool // nothing recorded here stands in the way of a cancellation
 	Cancellation      requestCancellation
