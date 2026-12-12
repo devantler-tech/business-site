@@ -49,20 +49,15 @@
 <p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
 <a class="operator-secondary" href="{{root}}/appointments/new?lang={{.Lang}}&amp;date={{.AppointmentDate}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
 {{else if .AppointmentHasSlots}}
+{{template "appointment-week-navigation" .}}
 <form method="post" action="{{root}}/appointments/new">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="reservation" value="{{.RequestID}}">
-  <fieldset class="booking-slots">
-    <legend>{{if eq .Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
-    {{template "appointment-week" .}}
-  </fieldset>
-  <div class="booking-action">
-    <p id="booking-selected-time" hidden></p>
-    <button type="submit" aria-describedby="booking-selected-time">{{if eq .Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
-  </div>
+  {{template "appointment-day" .}}
 </form>
 {{else}}
+{{template "appointment-week-navigation" .}}
 <p>{{if eq .Lang `da`}}Der er ingen ledige tider i denne uge.{{else}}There are no available times this week.{{end}}</p>
 {{end}}
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
@@ -250,7 +245,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
 <body>{{end}}
 
-{{define "appointment-week"}}
+{{define "appointment-week-navigation"}}
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
   {{$days := .AppointmentSlotDays}}
   {{if eq (len $days) 7}}
@@ -258,30 +253,38 @@
   {{end}}
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
-  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}</a>
+  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-indicator" aria-hidden="true"></span></a>
   {{else}}
-  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}</span>
+  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-context">{{if eq $.Lang `da`}}Ingen ledige tider{{else}}No available times{{end}}</span><span class="booking-day-indicator" aria-hidden="true"></span></span>
   {{end}}
   {{end}}
 </nav>
+{{end -}}
+
+{{define "appointment-day"}}
 <div class="booking-calendar">
   {{range $day := .AppointmentSlotDays}}
-  <div class="booking-day" role="group" aria-label="{{.Weekday}} {{.Label}}" data-selected="{{eq .Date $.AppointmentDate}}">
-    {{if eq .Date $.AppointmentDate}}
+  {{if eq .Date $.AppointmentDate}}
+  <div class="booking-day">
     <h2 id="booking-selected-day" tabindex="-1">{{template "appointment-day-label" .}}</h2>
-    {{else}}
-    <h2>{{template "appointment-day-label" .}}</h2>
-    {{end}}
     {{if .Slots}}
-    <div class="booking-slot-times">
-      {{range .Slots}}
-      <label><input type="radio" name="start" value="{{.Start}}" aria-label="{{$day.Weekday}} {{$day.Label}}, {{.Label}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
-      {{end}}
+    <fieldset class="booking-slots">
+      <legend>{{if eq $.Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
+      <div class="booking-slot-times">
+        {{range .Slots}}
+        <label><input type="radio" name="start" value="{{.Start}}" aria-label="{{$day.Weekday}} {{$day.Label}}, {{.Label}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
+        {{end}}
+      </div>
+    </fieldset>
+    <div class="booking-action">
+      <p id="booking-selected-time" hidden></p>
+      <button type="submit" aria-describedby="booking-selected-time">{{if eq $.Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
     </div>
     {{else}}
     <p class="booking-day-empty">{{if eq $.Lang `da`}}Ingen tider{{else}}No times{{end}}</p>
     {{end}}
   </div>
+  {{end}}
   {{end}}
 </div>
 {{end -}}
