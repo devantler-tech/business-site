@@ -67,20 +67,23 @@ func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
 	path := customerWorkspacePath + "?workspace=private-client-key&view=pace-usage"
 	// March funds 90 minutes across midnight and another 10 that start in
 	// April. The separate five-minute March lease has no matching settlement.
-	for _, report := range []struct{ lang, label, rate string }{
-		{"en", "Pace paid excluding VAT", "240 DKK"},
-		{"da", "Betalt Pace uden moms", "240 DKK"},
+	for _, report := range []struct{ lang, occupied, funded string }{
+		{"en", "<dt>Recorded agent time this month</dt> <dd>25 min</dd>", "<dt>Agent time funded by this month's Pace</dt> <dd>1 h 40 min</dd>"},
+		{"da", "<dt>Tid registreret af agenter i måneden</dt> <dd>25 min</dd>", "<dt>Tid dækket af månedens Pace</dt> <dd>1 t 40 min</dd>"},
 	} {
 		status, body, _ := b.request(http.MethodGet, path+"&month=2026-03&lang="+report.lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, report.label) || !strings.Contains(body, "Slow Pace · 400 DKK") ||
-			!strings.Contains(body, "25 min") || !strings.Contains(body, report.rate) {
-			t.Fatalf("%s report did not match the settled Pace price with the work it financed: %d", report.lang, status)
+		html := strings.Join(strings.Fields(body), " ")
+		if status != http.StatusOK || !strings.Contains(html, "Slow Pace · 400 DKK") ||
+			!strings.Contains(html, report.occupied) || !strings.Contains(html, report.funded) ||
+			!strings.Contains(html, "<dd>240 DKK</dd>") {
+			t.Fatalf("%s report did not distinguish time worked from the hourly rate's funded time: %d", report.lang, status)
 		}
 	}
 	for _, period := range []string{"2026-02", "2026-04", "2026-05", "2026-06"} {
 		status, body, _ := b.request(http.MethodGet, path+"&month="+period+"&lang=en", nil, "")
 		if status != http.StatusOK || !strings.Contains(body, "No settled Pace payments for this month.") ||
-			strings.Contains(body, "400 DKK") || strings.Contains(body, "Slow Pace") {
+			strings.Contains(body, "400 DKK") || strings.Contains(body, "Slow Pace") ||
+			strings.Contains(body, "Agent time funded by this month") {
 			t.Fatalf("report included absent, reversed, mismatched or ended Pace for %s: %d", period, status)
 		}
 	}
