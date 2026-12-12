@@ -31,6 +31,10 @@ type triageListQuery struct {
 	OfferFilter string
 }
 
+func submittedInboxFilters(form url.Values) triageListQuery {
+	return triageListQuery{Search: form.Get("inbox_search"), OfferFilter: form.Get("inbox_offer")}
+}
+
 func (q triageListQuery) valid() bool {
 	if !validTriageSearch(q.Search) {
 		return false

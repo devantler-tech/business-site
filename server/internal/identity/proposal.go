@@ -73,6 +73,7 @@ func parseProposal(r *http.Request) (projectProposal, bool) {
 		}
 		switch name {
 		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days":
+		case "inbox_offer", "inbox_search":
 		default:
 			return projectProposal{}, false
 		}
@@ -327,6 +328,11 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "proposal-invalid", "", "")
 		return
 	}
+	filter := submittedInboxFilters(r.PostForm)
+	if !filter.valid() {
+		b.render(w, r, http.StatusBadRequest, "triage-invalid", "", "")
+		return
+	}
 	if d.Updates.Kind != "" {
 		enabled, err := b.foundation.updateTermsSetting(r.Context())
 		if err != nil || !enabled {
@@ -340,7 +346,7 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A successful save, including an identical retry, identifies Expected+1.
-	location := b.requestInbox() + "/" + id + "?lang=" + language(r) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
+	location := filter.url(b.requestInbox()+"/"+id, "", language(r)) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
 	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 

@@ -57,6 +57,7 @@ func parseVisibility(r *http.Request) (visibilityDecision, bool) {
 		}
 		switch name {
 		case "submission_key", "expected_event", "expected_proposal", "proposal_version", "action", "csrf_token", "lang":
+		case "inbox_offer", "inbox_search":
 		default:
 			return visibilityDecision{}, false
 		}
@@ -279,6 +280,11 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "sharing-invalid", "", "")
 		return
 	}
+	filter := submittedInboxFilters(r.PostForm)
+	if !filter.valid() {
+		b.render(w, r, http.StatusBadRequest, "triage-invalid", "", "")
+		return
+	}
 	err := b.foundation.persistVisibilityChecked(ctx, p, r.PathValue("id"), d, check)
 	if errors.Is(err, errDeliveryWindowRequired) {
 		b.renderDeliveryDraftError(w, r, http.StatusConflict, "delivery-window-share")
@@ -292,5 +298,9 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 		b.renderDeliveryDraftError(w, r, http.StatusConflict, "update-terms-share")
 		return
 	}
-	b.proposalMutationResult(w, r, err, "sharing-conflict")
+	if err != nil {
+		b.proposalMutationResult(w, r, err, "sharing-conflict")
+		return
+	}
+	http.Redirect(w, r, filter.url(b.requestInbox()+"/"+r.PathValue("id"), "", language(r)), http.StatusSeeOther)
 }
