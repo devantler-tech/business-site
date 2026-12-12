@@ -409,28 +409,36 @@
 
 {{define "pace-change-review" -}}
 {{with .PaceChange}}
-<section id="pace-review" class="billing-end-actions" aria-labelledby="pace-review-title">
-  <h3 id="pace-review-title">Pace</h3>
-  <form method="get" action="{{root}}/requests/{{$.Request.ID}}#pace-review">
+<section id="pace-review" class="pace-plan-review" aria-labelledby="pace-plan-review-title" tabindex="-1">
+  <h3 id="pace-plan-review-title">Pace</h3>
+  <form class="pace-plan-choice" method="get" action="{{root}}/requests/{{$.Request.ID}}#pace-review">
     <input type="hidden" name="lang" value="{{$.Lang}}">
-    <label for="pace-plan">{{if eq $.Lang "da"}}Vælg Pace{{else}}Choose a Pace plan{{end}}</label>
-    <select name="pace" id="pace-plan" required>
-      <option value="">{{if eq $.Lang "da"}}Vælg plan{{else}}Select a plan{{end}}</option>
-      {{range .Options}}
-      <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Title $.Lang}} · {{.Price}} DKK</option>
-      {{end}}
-    </select>
+    <label for="pace-plan">
+      {{if eq $.Lang "da"}}Vælg Pace{{else}}Choose a Pace plan{{end}}
+      <select name="pace" id="pace-plan" required>
+        <option value="">{{if eq $.Lang "da"}}Vælg plan{{else}}Select a plan{{end}}</option>
+        {{range .Options}}
+        <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Title $.Lang}} · {{.Price}} DKK</option>
+        {{end}}
+      </select>
+    </label>
     <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Se månedspris{{else}}Review monthly price{{end}}</button>
   </form>
   {{if .Selected}}
   <p>{{.Selected.Description $.Lang}}</p>
-  <dl class="request-receipt">
-    <dt>{{if eq $.Lang "da"}}Denne måned inkl. moms{{else}}This month incl. VAT{{end}}</dt>
-    <dd>{{.CurrentDKK}} DKK</dd>
-    <dt>{{if eq $.Lang "da"}}Ny månedspris inkl. moms{{else}}New monthly total incl. VAT{{end}}</dt>
-    <dd>{{.NewDKK}} DKK</dd>
-    <dt>{{if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
-    <dd><time datetime="{{.Starts}}">{{.Starts}}</time></dd>
+  <dl class="pace-plan-prices">
+    <div>
+      <dt>{{if eq $.Lang "da"}}Denne måned inkl. moms{{else}}This month incl. VAT{{end}}</dt>
+      <dd>{{.CurrentDKK}} DKK</dd>
+    </div>
+    <div>
+      <dt>{{if eq $.Lang "da"}}Ny månedspris inkl. moms{{else}}New monthly total incl. VAT{{end}}</dt>
+      <dd>{{.NewDKK}} DKK</dd>
+    </div>
+    <div>
+      <dt>{{if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
+      <dd><time datetime="{{.Starts}}">{{.Starts}}</time></dd>
+    </div>
   </dl>
   <details class="order-terms">
     <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>

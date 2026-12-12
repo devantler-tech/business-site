@@ -624,6 +624,64 @@ button:hover,
   margin: 0.16rem 0 0;
 }
 
+.pace-plan-review {
+  margin-block-start: 1.25rem;
+  padding: clamp(0.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--line) 10%, var(--bg));
+}
+
+.pace-plan-review h3 {
+  margin: 0 0 0.75rem;
+}
+
+.pace-plan-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.pace-plan-choice label {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  max-inline-size: 100%;
+  font-weight: 650;
+}
+
+.pace-plan-choice select,
+.pace-plan-choice button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+}
+
+.pace-plan-review > p {
+  margin: 0.85rem 0 0;
+}
+
+.pace-plan-prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.65rem 1rem;
+  margin: 0.85rem 0;
+  padding-block: 0.75rem;
+  border-block: 1px solid var(--line);
+}
+
+.pace-plan-prices dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.pace-plan-prices dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
 .order-payment-methods {
   display: grid;
   min-width: 0;
