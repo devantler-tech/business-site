@@ -64,7 +64,7 @@
   </form>
   <dl class="operator-pace-summary">
     <div>
-      <dt>{{if eq .Lang "da"}}Agenttid registreret i måneden{{else}}Recorded agent time this month{{end}}</dt>
+      <dt>{{if eq .Lang "da"}}Tid registreret af agenter i måneden{{else}}Recorded agent time this month{{end}}</dt>
       <dd>{{if .PaceUsage.Worked}}{{.PaceUsage.Worked}}{{else}}<span class="operator-pace-empty">{{if eq .Lang "da"}}Der er ikke registreret Pace-arbejde for denne måned.{{else}}No Pace work recorded for this month.{{end}}</span>{{end}}</dd>
     </div>
     <div>
@@ -73,7 +73,7 @@
     </div>
     {{if .PaceUsage.PerHour}}
     <div>
-      <dt>{{if eq .Lang "da"}}Agenttid dækket af månedens Pace{{else}}Agent time funded by this month's Pace{{end}}</dt>
+      <dt>{{if eq .Lang "da"}}Tid dækket af månedens Pace{{else}}Agent time funded by this month's Pace{{end}}</dt>
       <dd>{{.PaceUsage.FundedTime}}</dd>
     </div>
     <div>

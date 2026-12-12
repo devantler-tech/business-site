@@ -69,7 +69,7 @@ func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
 	// April. The separate five-minute March lease has no matching settlement.
 	for _, report := range []struct{ lang, occupied, funded string }{
 		{"en", "<dt>Recorded agent time this month</dt> <dd>25 min</dd>", "<dt>Agent time funded by this month's Pace</dt> <dd>1 h 40 min</dd>"},
-		{"da", "<dt>Agenttid registreret i måneden</dt> <dd>25 min</dd>", "<dt>Agenttid dækket af månedens Pace</dt> <dd>1 t 40 min</dd>"},
+		{"da", "<dt>Tid registreret af agenter i måneden</dt> <dd>25 min</dd>", "<dt>Tid dækket af månedens Pace</dt> <dd>1 t 40 min</dd>"},
 	} {
 		status, body, _ := b.request(http.MethodGet, path+"&month=2026-03&lang="+report.lang, nil, "")
 		html := strings.Join(strings.Fields(body), " ")
