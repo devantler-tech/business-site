@@ -204,3 +204,47 @@ It never changes the original receipt or intake order. A later exact acceptance
 appears first; at most 50 version-bound receipts are read. Missing consent is an
 honest empty state, while failed storage returns unavailable. Reconnect retains
 receipt identity and time.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+Operator draft preparation and history additionally require false-default
+`portal-proposals`; its retirement review is business-site#65, due 12 November 2026.
+Proposals append immutable versions, require expected-version
+and content-bound retry keys, and retain original intake order. Grant their table
+SELECT/INSERT only, never UPDATE/DELETE/TRUNCATE or schema ownership. A draft is
+not a dispatched offer, agreement, payment or work authorization. Keep credited
+funds, worker claims and API/MCP execution separate from draft preparation.
+Generated drafts (#552) come from `internal/identity/offerings.json` and post the
+ordinary proposal form; keep that file equal to the public offer copy and prices
+(`scripts/proposal-offerings.test.mjs`). Requests outside the offerings are priced by hand.
+
+Explicit sharing/withdrawal additionally requires false-default
+`portal-proposal-sharing`; review retirement under business-site#78 by 13 November 2026. Its append-only v7 ledger follows unchanged v1–v6. Client reads expose only
+the latest explicitly shared version of their own request, never draft history
+or retry/actor metadata. Withdrawal hides future reads without restoring an older
+version. Keep the same per-request writer lock, current membership rechecks,
+content/actor-bound retries and SELECT/INSERT-only immutable history permissions.
+Ordering remains absent. Exact client consent additionally
+requires independent false-default `portal-proposal-acceptance`, with release-gate
+review business-site#106 due 14 November 2026. Explicit native POST review creates
+a short, actor/request/client/content/version/event-bound context, never a session
+write on GET. v9 follows unchanged v1–v8. Review contexts alone may be updated;
+their bounded row does not own consent history. Acceptance receipts copy immutable
+bindings with SELECT/INSERT-only runtime authority and no FK to mutable contexts.
+Shared key/event/hash domains retain column NOT NULL constraints; migration
+completeness checks their ownership and base types. Refuse direct or assumable
+runtime domain ownership, which could weaken those validation constraints.
+Share only the request lock, never the operator writer's authorization helper.
+Lock current client membership after that request lock and independently derive
+request ownership. Recheck gates/expiry/cancellation before commit. Final display
+SDK waits precede the final membership SQL checkpoint.
+Optional client and operator detail-display SDK evaluations, including false/error
+outcomes, precede all private reads; the readers retain their independent
+authorization checkpoints.
+Original actor-bound retries return historical receipts, not consent to later scope.
+New unshared drafts remain
+readable only through the old shared snapshot and are never acceptable or exposed.
+Production capability configuration grants neither credited funds nor worker eligibility.
