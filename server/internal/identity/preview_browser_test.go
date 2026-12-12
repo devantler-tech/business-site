@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestPreviewRoutesAreClosedOnTheOrdinaryPortal(t *testing.T) {
@@ -27,8 +28,21 @@ func TestPreviewRoutesAreClosedOnTheOrdinaryPortal(t *testing.T) {
 	}
 }
 
-func TestPrivatePreviewSwitchesToOneFictionalClient(t *testing.T) {
-	b := previewOperatorFixture(t)
+func TestMainPortalRefusesToCreatePracticeMembership(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	b.svc.EnableClientPreviewSessions()
+	operator := authenticateExistingMember(t, b, operatorSubject)
+	if _, err := b.svc.startClientPreview(t.Context(), operator); !errors.Is(err, ErrDenied) {
+		t.Fatalf("the main portal prepared a fictional membership: %v", err)
+	}
+	var fictional bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM portal_memberships WHERE client_id=$1)`, previewWorkspace).Scan(&fictional); err != nil || fictional {
+		t.Fatalf("the main database contains a fictional membership: %t, %v", fictional, err)
+	}
+}
+
+func TestPrivatePracticeSwitchesToOneFictionalClient(t *testing.T) {
+	b := practiceBrowserFixture(t)
 	portal, err := url.Parse(b.site.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -78,13 +92,15 @@ func TestPrivatePreviewSwitchesToOneFictionalClient(t *testing.T) {
 }
 
 func TestPreviewCanReturnAfterItsFictionalMembershipIsRevoked(t *testing.T) {
-	b := previewOperatorFixture(t)
+	b := practiceBrowserFixture(t)
 	form := url.Values{"csrf_token": {b.csrf("/portal/operator")}, "lang": {"en"}}
 	if status, _, _ := b.request(http.MethodPost, "/portal/preview", form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("preview entry returned %d", status)
 	}
 	form.Set("csrf_token", b.csrf("/portal/"))
-	revokeFixtureAccess(t.Context(), t, b, previewSubject)
+	if err := b.svc.clientPreview.Revoke(t.Context(), b.f.issuer, previewSubject); err != nil {
+		t.Fatal(err)
+	}
 	if status, _, headers := b.request(http.MethodPost, "/portal/preview/leave", form, b.site.URL); status != http.StatusSeeOther || headers.Get("Location") != "/portal/operator?lang=en" {
 		t.Fatalf("leaving a revoked demo workspace returned %d", status)
 	}
@@ -102,8 +118,8 @@ func TestOrdinaryProvisioningReservesTheFictionalWorkspace(t *testing.T) {
 }
 
 func TestPreviewRefusesAPreviouslyProvisionedWorkspace(t *testing.T) {
-	b := previewOperatorFixture(t)
-	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_workspaces(id) VALUES ($1)`, previewWorkspace); err != nil {
+	b := practiceBrowserFixture(t)
+	if _, err := b.svc.clientPreview.pool.Exec(t.Context(), `INSERT INTO portal_workspaces(id) VALUES ($1)`, previewWorkspace); err != nil {
 		t.Fatal(err)
 	}
 	form := url.Values{"csrf_token": {b.csrf("/portal/operator")}, "lang": {"en"}}
@@ -113,7 +129,7 @@ func TestPreviewRefusesAPreviouslyProvisionedWorkspace(t *testing.T) {
 }
 
 func TestPreviewPreservesOperatorSessionIfRotationFails(t *testing.T) {
-	b := previewOperatorFixture(t)
+	b := practiceBrowserFixture(t)
 	migrator := migrationDB(t)
 	if _, err := migrator.Exec(t.Context(), `ALTER TABLE portal_sessions
  ADD CONSTRAINT fixture_fail_session_write CHECK (false) NOT VALID`); err != nil {
@@ -134,7 +150,7 @@ func TestPreviewPreservesOperatorSessionIfRotationFails(t *testing.T) {
 }
 
 func TestConcurrentPreviewTransitionsConsumeTheSourceSessionOnce(t *testing.T) {
-	b := previewOperatorFixture(t)
+	b := practiceBrowserFixture(t)
 	form := url.Values{"csrf_token": {b.csrf("/portal/operator")}, "lang": {"en"}}
 	portal, err := url.Parse(b.site.URL)
 	if err != nil {
@@ -200,18 +216,28 @@ func TestConcurrentPreviewTransitionsConsumeTheSourceSessionOnce(t *testing.T) {
 	}
 }
 
-func previewOperatorFixture(t *testing.T) *browserFixture {
+func practiceBrowserFixture(t *testing.T) *browserFixture {
 	t.Helper()
 	b := newBrowserFixture(t)
-	if err := b.svc.LinkPreviewOperator(sharedOperator); err != nil {
-		t.Fatal(err)
-	}
+	linkBrowserPractice(t, b)
 	b.mu.Lock()
 	b.handler = browserHandler(t, b.svc, b.site.URL+"/portal/callback")
 	b.mu.Unlock()
 	b.as(sharedOperator)
 	b.finish(b.start())
 	return b
+}
+
+func linkBrowserPractice(t *testing.T, b *browserFixture) *pgxpool.Pool {
+	t.Helper()
+	demo, _ := unifiedPreviewFixture(t, b.pool)
+	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.LinkClientPreview(demo, func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }); err != nil {
+		t.Fatal(err)
+	}
+	return demo
 }
 
 func requirePreviewCookieRetired(t *testing.T, b *browserFixture, portal *url.URL, cookies []*http.Cookie, path string) {

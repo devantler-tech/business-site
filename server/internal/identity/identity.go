@@ -136,8 +136,6 @@ type Foundation struct {
 	// Company requests hold a guard transaction while ordinary customer handlers
 	// use the same pool. Admit one guarded operation per server to leave room for both.
 	companyTransactions sync.Mutex
-	// operatorOnly refuses external customer identities in the private preview.
-	operatorOnly bool
 	// The primary portal owns the browser session. A linked preview serves
 	// fictional records from its own store on the same HTTP surface.
 	clientPreview, previewAuthority *Foundation
@@ -211,19 +209,6 @@ func (s *Foundation) LinkOperators(subjects []string) error {
 	return nil
 }
 
-// LinkPreviewOperator admits one shared sign-in subject and disables customer
-// invitations. Like LinkOperators, it must run before serving any requests.
-func (s *Foundation) LinkPreviewOperator(subject string) error {
-	if customeridentity.DexConnector(subject) != customeridentity.ZitadelConnectorID {
-		return ErrDenied
-	}
-	if err := s.LinkOperators([]string{subject}); err != nil {
-		return err
-	}
-	s.operatorOnly = true
-	return nil
-}
-
 // OperatorsLinked reports whether any operator subject is configured.
 func (s *Foundation) OperatorsLinked() bool {
 	return s != nil && len(s.operators) > 0
@@ -250,7 +235,7 @@ func platformIdentity(subject string) bool {
 // out of customer invitations. The customer Dex cannot invite an operator.
 func (s *Foundation) canInvite(subject, role string) bool {
 	connector := customeridentity.DexConnector(subject)
-	return !s.operatorOnly && !s.operators[subject] && !isCompanyClient(subject) && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
+	return !s.isCustomerView() && !s.operators[subject] && !isCompanyClient(subject) && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
 }
 
 // enrollOperator gives a listed operator its operator membership on first sign-in.
@@ -472,7 +457,7 @@ func (s *Foundation) completeSignInProof(ctx context.Context, nonce, raw string,
 	}
 	// Listed operators enroll directly. Private preview and legacy platform
 	// sign-ins use this branch exclusively, with no invitation fallback.
-	if s.operatorOnly || s.operators[p.subject] || platformIdentity(p.subject) {
+	if s.isCustomerView() || s.operators[p.subject] || platformIdentity(p.subject) {
 		if err = s.enrollOperator(ctx, p); err != nil {
 			return Principal{}, err
 		}
@@ -637,7 +622,7 @@ func (s *Foundation) membershipState(ctx context.Context, p Principal) (string, 
 	// Legacy platform identities can only be operators.
 	connector := customeridentity.DexConnector(p.subject)
 	listed := s.operators[p.subject]
-	if (s.operatorOnly || connector == customeridentity.PlatformConnectorID) && !listed {
+	if (s.isCustomerView() || connector == customeridentity.PlatformConnectorID) && !listed {
 		return "", "", "", ErrDenied
 	}
 	var own, role, incarnation string
