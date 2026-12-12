@@ -82,7 +82,7 @@ func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 		page := mustPage(t, b, operatorPath+"?lang="+language.code)
 		action := strings.Index(page, reviewLink+">"+language.label+"</a>")
 		brief := strings.Index(page, `class="request-detail-brief"`)
-		if action == -1 || brief == -1 || action >= brief || !strings.Contains(page, `id="review-delivery" tabindex="-1"`) {
+		if action == -1 || brief == -1 || action >= brief || !strings.Contains(page, `<h3 id="review-delivery"`) {
 			t.Fatalf("%s operator could not jump from the request summary to the pending review", language.code)
 		}
 	}
