@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -51,6 +52,42 @@ func recordProjectHandoffAndRetry(t *testing.T, b *browserFixture, path string, 
 		if status, _, _ := b.request(http.MethodPost, path+"/handoff", form, b.site.URL); status != http.StatusSeeOther {
 			t.Fatal("handoff or its identical retry failed", status)
 		}
+	}
+}
+
+func TestOperatorInboxLinksOnlyToPendingDeliveryReview(t *testing.T) {
+	b := projectHandoffFixture(t)
+	const inbox = "/portal/operator/requests"
+	operatorPath := inbox + "/" + proposalRequestID
+	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
+		t.Fatal("an order without a ready delivery appeared as awaiting review")
+	}
+	seedProjectHandoffReady(t, migrationDB(t))
+	review := regexp.MustCompile(`href="([^"]*#review-delivery)">([^<]+)</a>`)
+	for _, language := range []struct{ code, label string }{{"en", "Review delivery"}, {"da", "Gennemgå leveringen"}} {
+		page := mustPage(t, b, inbox+"?lang="+language.code+"&q=Fictional+proposal")
+		link := review.FindStringSubmatch(page)
+		query := url.Values{"lang": {language.code}, "q": {"Fictional proposal"}}
+		if len(link) != 3 || html.UnescapeString(link[1]) != operatorPath+"?"+query.Encode()+"#review-delivery" || link[2] != language.label {
+			t.Fatalf("%s inbox did not link to the pending review", language.code)
+		}
+		if strings.Contains(page, handoffReference) || strings.Contains(page, handoffNote) {
+			t.Fatalf("%s inbox exposed private delivery evidence", language.code)
+		}
+	}
+	if page := mustPage(t, b, inbox+"?q=Unrelated"); strings.Contains(page, "#review-delivery") {
+		t.Fatal("review action appeared outside its matching search result")
+	}
+	flagNames := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
+	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, false})
+	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
+		t.Fatal("review action appeared while project progress was disabled")
+	}
+	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, true})
+	form := projectHandoffForm(t, b, operatorPath, mustPage(t, b, operatorPath))
+	recordProjectHandoffAndRetry(t, b, operatorPath, form)
+	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
+		t.Fatal("a confirmed delivery remained on the inbox as awaiting review")
 	}
 }
 
