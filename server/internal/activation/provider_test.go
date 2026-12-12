@@ -163,7 +163,7 @@ func TestProductionUsesTheSDKAndOnlyIdentity(t *testing.T) {
 			t.Fatal("production identity granted an unrelated capability or unsafe fallback")
 		}
 	}
-	for _, profile := range []string{"", "staging", "Production", "unknown"} {
+	for _, profile := range []string{"", "staging", "Production", "preview", "unknown"} {
 		t.Setenv("PORTAL_IDENTITY_PROFILE", profile)
 		if enabled(t, client) {
 			t.Fatal("a changed production selection retained authority")
