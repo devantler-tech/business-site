@@ -465,18 +465,18 @@ func validTriageSearch(value string) bool {
 		utf8.RuneCountInString(value) <= 120 && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
-func (filter triageListQuery) url(path, cursor, lang string) string {
-	q := url.Values{"lang": {lang}}
+func (q triageListQuery) url(path, cursor, lang string) string {
+	values := url.Values{"lang": {lang}}
 	if cursor != "" {
-		q.Set("cursor", cursor)
+		values.Set("cursor", cursor)
 	}
-	if filter.OfferFilter != "" {
-		q.Set("offer", filter.OfferFilter)
+	if q.OfferFilter != "" {
+		values.Set("offer", q.OfferFilter)
 	}
-	if filter.Search != "" {
-		q.Set("q", filter.Search)
+	if q.Search != "" {
+		values.Set("q", q.Search)
 	}
-	return path + "?" + q.Encode()
+	return path + "?" + values.Encode()
 }
 
 type triagePageData struct {
