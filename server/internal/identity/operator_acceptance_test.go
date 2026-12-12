@@ -63,7 +63,7 @@ func acceptedOperatorFixture(t *testing.T) (*browserFixture, Principal, proposal
 // after a private revision, a replacement share, withdrawal and pool reconnect.
 func TestOperatorAcceptanceHistory(t *testing.T) {
 	b, op, receipt := acceptedOperatorFixture(t)
-	before, err := b.svc.readTriage(t.Context(), op, proposalRequestID, triageCursor{}, "")
+	before, err := b.svc.readTriage(t.Context(), op, proposalRequestID, triageCursor{}, triageListQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestOperatorAcceptanceHistory(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(current, after) {
 		t.Fatal("withdrawal/reconnect lost immutable receipts or retained current consent", err)
 	}
-	requests, err := svc.readTriage(t.Context(), op, proposalRequestID, triageCursor{}, "")
+	requests, err := svc.readTriage(t.Context(), op, proposalRequestID, triageCursor{}, triageListQuery{})
 	if err != nil || !reflect.DeepEqual(before, requests) {
 		t.Fatal("consent reads changed original intake or ordering", err)
 	}

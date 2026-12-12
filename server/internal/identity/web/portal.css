@@ -1829,7 +1829,8 @@ main:has(> .client-home) {
   margin-block-start: 1rem;
 }
 
-:is(.operator-workspace-search, .operator-request-search) {
+.operator-workspace-search,
+.operator-request-search {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -1837,12 +1838,24 @@ main:has(> .client-home) {
   margin-block: 1.1rem;
 }
 
-:is(.operator-workspace-search, .operator-request-search) > label[for] {
+.operator-workspace-search > label[for] {
   grid-column: 1 / -1;
   color: var(--muted);
 }
 
-:is(.operator-workspace-search, .operator-request-search) > input[type="search"],
+.operator-request-search {
+  grid-template-columns: minmax(0, 2fr) minmax(11rem, 1fr) auto;
+  align-items: end;
+}
+
+.operator-request-field {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.operator-workspace-search > input[type="search"],
 .operator-workspace-form select {
   width: 100%;
   min-width: 0;
@@ -2091,7 +2104,8 @@ main:has(> .client-home) {
   margin-block-end: 0.25rem;
 }
 
-.operator-audit-search :is(input:not([type="hidden"]), select) {
+.operator-audit-search :is(input:not([type="hidden"]), select),
+.operator-request-field :is(input, select) {
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -2142,6 +2156,16 @@ main:has(> .client-home) {
 
   .operator-navigation [aria-current]:not([aria-current="false"]) {
     box-shadow: inset 0 -2px var(--accent);
+  }
+}
+
+@media (38rem < width <= 64rem) {
+  .operator-request-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .operator-request-search .operator-actions {
+    grid-column: 1 / -1;
   }
 }
 

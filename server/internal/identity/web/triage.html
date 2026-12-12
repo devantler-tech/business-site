@@ -4,7 +4,7 @@
 <main id="main" class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content">
-    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}?lang={{.Lang}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}">{{if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{if eq .Lang `da`}}Tilbage til resultater{{else}}Back to filtered requests{{end}}{{else if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
@@ -318,7 +318,7 @@
 
 <h2>{{if eq .Lang `da`}}Tidligere versioner{{else}}Saved versions{{end}}</h2>
 {{if and .SharingEnabled (not .OfferOrdered)}}<p>{{if eq .Lang `da`}}Kunden kan kun se den version, du udtrykkeligt deler. Nye udkast er private. Tilbagetrækning skjuler tilbuddet ved fremtidige sidevisninger, men fjerner ikke kopier, kunden allerede har set eller gemt.{{else}}The client can see only the version you explicitly share. New drafts stay private. Withdrawal hides the proposal on future page views, but cannot remove copies the client has already seen or saved.{{end}}</p>
-{{if .Visibility.Active}}<p>{{if eq .Lang `da`}}Delt version{{else}}Shared version{{end}}: {{.Visibility.Active}}</p><form method="post" action="{{template `request-inbox` $}}/{{(index .Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="submission_key" value="{{.SharingKey}}"><input type="hidden" name="expected_event" value="{{.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Visibility.Active}}"><input type="hidden" name="action" value="withdraw"><button class="operator-secondary" type="submit">{{if eq .Lang `da`}}Træk delt tilbud tilbage{{else}}Withdraw shared proposal{{end}}</button></form>{{end}}{{end}}
+{{if .Visibility.Active}}<p>{{if eq .Lang `da`}}Delt version{{else}}Shared version{{end}}: {{.Visibility.Active}}</p><form method="post" action="{{template `request-inbox` $}}/{{(index .Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">{{template "offer-inbox-context" .}}<input type="hidden" name="submission_key" value="{{.SharingKey}}"><input type="hidden" name="expected_event" value="{{.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Visibility.Active}}"><input type="hidden" name="action" value="withdraw"><button class="operator-secondary" type="submit">{{if eq .Lang `da`}}Træk delt tilbud tilbage{{else}}Withdraw shared proposal{{end}}</button></form>{{end}}{{end}}
 {{range .Proposals -}}
 {{- $latest := eq .Version $.ExpectedVersion -}}
 {{- $shared := eq .Version $.Visibility.Active -}}
@@ -342,7 +342,7 @@
 {{if not $.OfferOrdered}}{{if ne .RequestRevision (index $.Requests 0).Revision}}<p>{{if eq $.Lang `da`}}Kunden har ændret forespørgslen. Gem en ny version af tilbuddet, før du deler det.{{else}}The customer revised the request. Save a new offer version before sharing.{{end}}</p>{{else if and $.DeliveryRequired .MissingDeliveryWindow (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Enter a delivery window before sharing the quote.{{end}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-delivery-days">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det.{{else}}Add the update coverage before sharing the quote.{{end}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-update-kind">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.SharingEnabled (not $.Cancelled) (not (index $.Visibility.Shared .Version))}}
   {{- if and (gt .Service.DeliveryDays 0) (not $.DeliveryShareReady)}}<p>{{template "offer-delivery-sharing-unavailable" $}}</p>
   {{- else -}}
-  <form method="post" action="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>
+  <form method="post" action="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}">{{template "offer-inbox-context" $}}<input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>
   {{- end}}
 {{- end}}{{end}}{{if $earlier}}</details>{{end}}</article>
 {{else}}<p>{{if .Cancelled}}{{if eq .Lang `da`}}Ingen gemte udkast.{{else}}No saved drafts.{{end}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
@@ -350,12 +350,22 @@
 {{else}}
 <form class="operator-request-search" role="search" method="get" action="{{template `request-inbox` .}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
-  <label for="request-query">{{if eq .Lang `da`}}Søg efter titel eller arbejdsområde{{else}}Search by request title or workspace{{end}}</label>
-  <input id="request-query" name="q" type="search" value="{{.Search}}" maxlength="120">
+  <div class="operator-request-field">
+    <label for="request-query">{{if eq .Lang `da`}}Søg efter titel eller arbejdsområde{{else}}Search by request title or workspace{{end}}</label>
+    <input id="request-query" name="q" type="search" value="{{.Search}}" maxlength="120">
+  </div>
+  <div class="operator-request-field">
+    <label for="request-offer">{{if eq .Lang `da`}}Status for tilbud{{else}}Offer status{{end}}</label>
+    <select id="request-offer" name="offer">
+      <option value="">{{if eq .Lang `da`}}Alle forespørgsler{{else}}All requests{{end}}</option>
+      {{$needsOffer := "Needs an offer"}}{{if eq .Lang `da`}}{{$needsOffer = "Kræver et tilbud"}}{{end}}{{if eq .OfferFilter `needs-offer`}}<option value="needs-offer" selected>{{$needsOffer}}</option>{{else}}<option value="needs-offer">{{$needsOffer}}</option>{{end}}
+      {{$waiting := "Waiting for customer"}}{{if eq .Lang `da`}}{{$waiting = "Afventer kunden"}}{{end}}{{if eq .OfferFilter `waiting`}}<option value="waiting" selected>{{$waiting}}</option>{{else}}<option value="waiting">{{$waiting}}</option>{{end}}
+    </select>
+  </div>
   <div class="operator-actions">
-    <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Søg{{else}}Search{{end}}</button>
-    {{- if .Search}}
-    <a href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Ryd søgning{{else}}Clear search{{end}}</a>
+    <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis resultater{{else}}Apply filters{{end}}</button>
+    {{- if or .Search .OfferFilter}}
+    <a href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Nulstil filtre{{else}}Clear filters{{end}}</a>
     {{- end}}
   </div>
 </form>
@@ -364,7 +374,7 @@
   {{range .Requests}}
   <li>
     <div>
-      <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}{{if $.Search}}&amp;q={{urlquery $.Search}}{{end}}">{{.Title}}</a>
+      <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}">{{.Title}}</a>
       <p class="operator-inbox-workspace">
         {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{if eq $.Lang `da`}}Kundevisning{{else}}Client Preview{{end}}{{else}}{{if eq $.Lang `da`}}Arbejdsområde uden navn{{else}}Unnamed workspace{{end}}{{end}}
         <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>
@@ -372,13 +382,14 @@
     </div>
     <div class="operator-inbox-state">
       <strong>{{if .Inbox.ReviewDelivery -}}
-        <a class="operator-inbox-review" aria-label="{{if eq $.Lang `da`}}Gennemgå leveringen for {{else}}Review delivery for {{end}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}{{if $.Search}}&amp;q={{urlquery $.Search}}{{end}}#review-delivery">{{if eq $.Lang `da`}}Gennemgå leveringen{{else}}Review delivery{{end}}</a>
+        <a class="operator-inbox-review" aria-label="{{if eq $.Lang `da`}}Gennemgå leveringen for {{else}}Review delivery for {{end}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}#review-delivery">{{if eq $.Lang `da`}}Gennemgå leveringen{{else}}Review delivery{{end}}</a>
       {{- else}}{{.Inbox.Label $.Lang}}{{end}}</strong>
       <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}} UTC</time>
     </div>
   </li>
   {{end}}
 </ul>
+{{else if .OfferFilter}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher de valgte filtre.{{else}}No project requests match these filters.{{end}}</p>
 {{else if .Search}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher din søgning.{{else}}No project requests match this search.{{end}}</p>
 {{else if .PracticeRequests}}<p>{{if eq .Lang `da`}}Ingen forespørgsler endnu.{{else}}No practice requests yet.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{if eq .Lang `da`}}Næste forespørgsler{{else}}Next requests{{end}}</a>{{end}}
@@ -386,6 +397,9 @@
 </section>
   </div>
 </main>{{template "portal-footer" .}}
+{{/* cspell:words urlquery */ -}}
+{{define "request-inbox-query"}}?lang={{.Lang}}{{if .OfferFilter}}&amp;offer={{.OfferFilter}}{{end}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}{{end -}}
+{{define "offer-inbox-context"}}{{if .OfferFilter}}<input type="hidden" name="inbox_offer" value="{{.OfferFilter}}">{{end}}{{if .Search}}<input type="hidden" name="inbox_search" value="{{.Search}}">{{end}}{{end -}}
 {{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "offer-editor"}}
@@ -413,7 +427,7 @@
     <p><a href="?lang={{.Lang}}&amp;draft=agent#offer-editor-title">{{if eq .Lang "da"}}Gennemgå det seneste forslag fra en agent{{else}}Review latest agent draft{{end}}</a></p>{{end}}
   </div>
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <input type="hidden" name="lang" value="{{.Lang}}">
+  <input type="hidden" name="lang" value="{{.Lang}}">{{template "offer-inbox-context" .}}
   <input type="hidden" name="submission_key" value="{{.ProposalKey}}">
   <input type="hidden" name="expected_version" value="{{.ExpectedVersion}}">{{with (index .Requests 0).Revision}}
   <input type="hidden" name="request_revision" value="{{.}}">{{end}}

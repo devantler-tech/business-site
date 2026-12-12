@@ -349,6 +349,50 @@ func saveFixtureProposal(t *testing.T, b *browserFixture, form url.Values) {
 	}
 }
 
+func TestOfferActionsKeepTheInboxFilters(t *testing.T) {
+	b := proposalFixture(t)
+	sharingFlags(t, b, true, true, true, true, true)
+	const inbox = "/portal/operator/requests"
+	detail := inbox + "/" + proposalRequestID
+	query := url.Values{"lang": {"da"}, "offer": {"needs-offer"}, "q": {"Fictional proposal"}}
+	form := proposalForm(t, b)
+	for name, values := range workNativeForm(t, mustPage(t, b, detail+"?"+query.Encode()), "proposals") {
+		form[name] = values
+	}
+	if form.Get("inbox_offer") != query.Get("offer") || form.Get("inbox_search") != query.Get("q") {
+		t.Fatal("offer editor did not carry the selected inbox filters")
+	}
+	form.Set("inbox_offer", "unknown")
+	if status, _, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != 400 {
+		t.Fatalf("save accepted an invalid return filter: %d", status)
+	}
+	form.Set("inbox_offer", query.Get("offer"))
+	status, _, headers := b.request("POST", detail+"/proposals", form, b.site.URL)
+	location := detail + "?" + query.Encode() + "&review_version=1#review-offer-version"
+	if status != 303 || headers.Get("Location") != location {
+		t.Fatalf("save lost its filtered destination or saved version: %d %q", status, headers.Get("Location"))
+	}
+	back := regexp.MustCompile(`class="operator-request-back" href="([^"]+)"`).FindStringSubmatch(mustPage(t, b, location))
+	if len(back) != 2 {
+		t.Fatal("the saved offer did not link back to the inbox")
+	}
+	target, err := url.Parse(html.UnescapeString(back[1]))
+	if err != nil || target.Path != inbox || target.Query().Encode() != query.Encode() {
+		t.Fatalf("the saved offer did not preserve the inbox filters: %q, %v", back[1], err)
+	}
+	for _, action := range []string{"share", "withdraw"} {
+		visibility := workNativeForm(t, mustPage(t, b, location), "proposal-visibility")
+		if visibility.Get("action") != action {
+			t.Fatalf("expected the %s action after opening the offer", action)
+		}
+		status, _, headers := b.request("POST", detail+"/proposal-visibility", visibility, b.site.URL)
+		location = detail + "?" + query.Encode()
+		if status != 303 || headers.Get("Location") != location {
+			t.Fatalf("%s lost the filtered destination: %d %q", action, status, headers.Get("Location"))
+		}
+	}
+}
+
 func TestProposalMutationRejectsInFlightAuthorityClosure(t *testing.T) {
 	for _, change := range []string{"flag", "revocation", "downgrade", "expiry", "storage"} {
 		t.Run(change, func(t *testing.T) {
