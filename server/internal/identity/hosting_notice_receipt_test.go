@@ -138,3 +138,22 @@ func TestHostingNoticeEmailLimitKeepsAnonymousReportingAvailable(t *testing.T) {
 		t.Fatal("the queued receipt did not send after the address allowance returned")
 	}
 }
+
+func TestHostingNoticeReceiptMigrationPreservesEarlierReportsWithoutQueuingMail(t *testing.T) {
+	runtime := fixtureDB(t)
+	owner := migrationDB(t)
+	ctx := t.Context()
+	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_receipts;
+ DELETE FROM portal_schema_version WHERE version=98;
+ INSERT INTO portal_issue_reports(id,kind,locale,category,location,reason,reporter_name,reporter_email,input_hash)
+ VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','hosting','en','other','https://hosting.example.invalid/item',
+ 'An earlier fictional notice.','Fictional Reporter','reporter@example.invalid',decode(repeat('00',32),'hex'));`)
+	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
+		t.Fatal(err)
+	}
+	var preserved bool
+	if err := runtime.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_issue_reports WHERE id='AAAAAAAAAAAAAAAAAAAAAAAAAA')
+ AND NOT EXISTS(SELECT 1 FROM portal_hosting_notice_receipts)`).Scan(&preserved); err != nil || !preserved {
+		t.Fatal("migrating an earlier notice did not preserve it without queuing a retrospective email")
+	}
+}
