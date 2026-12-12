@@ -73,8 +73,11 @@ membership, including in its data query and after reading rows. Client sessions,
 revoked or downgraded memberships and expired sessions cannot read the inbox.
 
 The list shows twenty titles, offering types and original UTC submission times
-per page, oldest first. Timestamp/opaque-ID keyset pagination uses microsecond
-precision and fixed `C` text collation. Switching EN/DA retains the page position.
+per page, oldest first. Operators can search by request title or workspace and
+filter for offers to prepare or offers awaiting a customer decision. Both apply
+before pagination. Reopened requests and newer drafts return to offer preparation.
+Timestamp/opaque-ID keyset pagination uses microsecond precision and fixed
+`C` text collation. Switching EN/DA retains the filters and page position.
 This is a live list, not a frozen snapshot; newer requests can appear on later
 pages without shifting records already read. Detail pages display escaped inert
 briefs, never contact profiles or internal client identifiers. A missing record

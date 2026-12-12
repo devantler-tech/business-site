@@ -4,7 +4,7 @@
 <main id="main" class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content">
-    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}?lang={{.Lang}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}">{{if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{if eq .Lang `da`}}Tilbage til filtrerede forespørgsler{{else}}Back to filtered requests{{end}}{{else if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
@@ -350,12 +350,22 @@
 {{else}}
 <form class="operator-request-search" role="search" method="get" action="{{template `request-inbox` .}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
-  <label for="request-query">{{if eq .Lang `da`}}Søg efter titel eller arbejdsområde{{else}}Search by request title or workspace{{end}}</label>
-  <input id="request-query" name="q" type="search" value="{{.Search}}" maxlength="120">
+  <div class="operator-request-field">
+    <label for="request-query">{{if eq .Lang `da`}}Søg efter titel eller arbejdsområde{{else}}Search by request title or workspace{{end}}</label>
+    <input id="request-query" name="q" type="search" value="{{.Search}}" maxlength="120">
+  </div>
+  <div class="operator-request-field">
+    <label for="request-offer">{{if eq .Lang `da`}}Tilbudsstatus{{else}}Offer status{{end}}</label>
+    <select id="request-offer" name="offer">
+      <option value="">{{if eq .Lang `da`}}Alle forespørgsler{{else}}All requests{{end}}</option>
+      <option value="needs-offer"{{if eq .OfferFilter "needs-offer"}} selected{{end}}>{{if eq .Lang `da`}}Kræver et tilbud{{else}}Needs an offer{{end}}</option>
+      <option value="waiting"{{if eq .OfferFilter "waiting"}} selected{{end}}>{{if eq .Lang `da`}}Afventer kunden{{else}}Waiting for customer{{end}}</option>
+    </select>
+  </div>
   <div class="operator-actions">
-    <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Søg{{else}}Search{{end}}</button>
-    {{- if .Search}}
-    <a href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Ryd søgning{{else}}Clear search{{end}}</a>
+    <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Anvend filtre{{else}}Apply filters{{end}}</button>
+    {{- if or .Search .OfferFilter}}
+    <a href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Nulstil filtre{{else}}Clear filters{{end}}</a>
     {{- end}}
   </div>
 </form>
@@ -364,7 +374,7 @@
   {{range .Requests}}
   <li>
     <div>
-      <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}{{if $.Search}}&amp;q={{urlquery $.Search}}{{end}}">{{.Title}}</a>
+      <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}">{{.Title}}</a>
       <p class="operator-inbox-workspace">
         {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{if eq $.Lang `da`}}Kundevisning{{else}}Client Preview{{end}}{{else}}{{if eq $.Lang `da`}}Arbejdsområde uden navn{{else}}Unnamed workspace{{end}}{{end}}
         <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>
@@ -372,13 +382,14 @@
     </div>
     <div class="operator-inbox-state">
       <strong>{{if .Inbox.ReviewDelivery -}}
-        <a class="operator-inbox-review" aria-label="{{if eq $.Lang `da`}}Gennemgå leveringen for {{else}}Review delivery for {{end}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}{{if $.Search}}&amp;q={{urlquery $.Search}}{{end}}#review-delivery">{{if eq $.Lang `da`}}Gennemgå leveringen{{else}}Review delivery{{end}}</a>
+        <a class="operator-inbox-review" aria-label="{{if eq $.Lang `da`}}Gennemgå leveringen for {{else}}Review delivery for {{end}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}#review-delivery">{{if eq $.Lang `da`}}Gennemgå leveringen{{else}}Review delivery{{end}}</a>
       {{- else}}{{.Inbox.Label $.Lang}}{{end}}</strong>
       <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}} UTC</time>
     </div>
   </li>
   {{end}}
 </ul>
+{{else if .OfferFilter}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher de valgte filtre.{{else}}No project requests match these filters.{{end}}</p>
 {{else if .Search}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher din søgning.{{else}}No project requests match this search.{{end}}</p>
 {{else if .PracticeRequests}}<p>{{if eq .Lang `da`}}Ingen forespørgsler endnu.{{else}}No practice requests yet.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{if eq .Lang `da`}}Næste forespørgsler{{else}}Next requests{{end}}</a>{{end}}
@@ -386,6 +397,7 @@
 </section>
   </div>
 </main>{{template "portal-footer" .}}
+{{define "request-inbox-query"}}?lang={{.Lang}}{{if .OfferFilter}}&amp;offer={{urlquery .OfferFilter}}{{end}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}{{end -}}
 {{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "offer-editor"}}

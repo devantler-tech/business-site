@@ -174,7 +174,7 @@ func (b *browser) includedTasksFrame(r *http.Request, project string) includedTa
 
 func (b *browser) includedTasksPage(ctx context.Context, r *http.Request, p Principal, project string, recording bool) (page includedTasksPageData, err error) {
 	page = b.includedTasksFrame(r, project)
-	rows, err := b.foundation.readTriage(ctx, p, project, triageCursor{}, "")
+	rows, err := b.foundation.readTriage(ctx, p, project, triageCursor{}, triageListQuery{})
 	if missingProjectRequest(project, rows, err) {
 		return page, pgx.ErrNoRows
 	}

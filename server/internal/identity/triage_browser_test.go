@@ -334,7 +334,8 @@ func TestOperatorInboxShowsAVersionTheOperatorStillNeedsToShare(t *testing.T) {
 	saveFixtureProposal(t, b, draft)
 
 	page := mustPage(t, b, "/portal/operator/requests?lang=en")
-	if !strings.Contains(page, "Draft offer") || strings.Contains(page, "Waiting for customer") {
+	_, results, _ := strings.Cut(page, `<ul class="request-list"`)
+	if !strings.Contains(results, "Draft offer") || strings.Contains(results, "Waiting for customer") {
 		t.Fatal("the inbox told the operator to wait when a new version needed sharing")
 	}
 }
@@ -496,6 +497,108 @@ func TestOperatorInboxSearchesTitlesAndWorkspacesAcrossPages(t *testing.T) {
 	}
 }
 
+func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
+	b := sharingFixture(t)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	const inbox = "/portal/operator/requests"
+	const oldest = "CCCCCCCCCCCCCCCCCCCCCCCCCA"
+	const latest = "ZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+	const needle = "Harbor & Maps"
+	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for i := range triagePageSize + 1 {
+		id := strings.Repeat("C", 25) + string(rune('A'+i))
+		seedTriageRequest(t, b, id, "Closed "+needle, start)
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
+ VALUES($1,'private-client-key','https://fixture.invalid','fixture-operator')`, id)
+		id = strings.Repeat("B", 25) + string(rune('A'+i))
+		seedTriageRequest(t, b, id, "Active "+needle, start.Add(time.Minute))
+	}
+	seedTriageRequest(t, b, latest, needle, start.Add(2*time.Minute))
+	seedTriageRequest(t, b, "YYYYYYYYYYYYYYYYYYYYYYYYYY", "Unrelated project", start.Add(2*time.Minute))
+	query := url.Values{"lang": {"en"}, "offer": {"needs-offer"}, "q": {needle}}
+	first := mustPage(t, b, inbox+"?"+query.Encode())
+	next := regexp.MustCompile(`href="([^"]+)" rel="next"`).FindStringSubmatch(first)
+	if len(next) != 2 || strings.Count(first, `class="operator-inbox-title"`) != triagePageSize ||
+		strings.Contains(first, inbox+"/"+oldest) || strings.Contains(first, inbox+"/"+latest) {
+		t.Fatal("offer status and search did not filter the complete inbox before paging")
+	}
+	nextURL := html.UnescapeString(next[1])
+	parsed, err := url.Parse(nextURL)
+	if err != nil || parsed.Query().Get("q") != needle || parsed.Query().Get("offer") != "needs-offer" {
+		t.Fatal("next page lost the active search or offer filter")
+	}
+	second := mustPage(t, b, nextURL)
+	detailURL := inbox + "/" + latest + "?" + query.Encode()
+	if strings.Count(second, `class="operator-inbox-title"`) != 2 || !strings.Contains(html.UnescapeString(second), detailURL) ||
+		strings.Contains(second, "Unrelated project") {
+		t.Fatal("matching requests were repeated or lost on the second page")
+	}
+	alternate := regexp.MustCompile(`href="([^"]+)" lang="da">Dansk`).FindStringSubmatch(second)
+	if len(alternate) != 2 || !strings.Contains(mustPage(t, b, html.UnescapeString(alternate[1])), inbox+"/"+latest) {
+		t.Fatal("language switch lost the filtered page")
+	}
+	detail := mustPage(t, b, detailURL)
+	if !strings.Contains(html.UnescapeString(detail), `class="operator-request-back" href="`+inbox+"?"+query.Encode()+`"`) {
+		t.Fatal("request detail did not return to the filtered results")
+	}
+	for _, invalid := range []string{"offer=expired", "offer=needs-offer&offer=waiting"} {
+		if status, _, _ := b.request(http.MethodGet, inbox+"?"+invalid, nil, ""); status != http.StatusBadRequest {
+			t.Fatalf("malformed offer filter returned %d", status)
+		}
+	}
+	triageSignIn(t, b, "offer-filter-customer", "private-client-key", "client")
+	if status, body, _ := b.request(http.MethodGet, inbox+"?"+query.Encode(), nil, ""); status != http.StatusForbidden ||
+		strings.Contains(body, inbox+"/"+latest) {
+		t.Fatalf("customer could filter the operator inbox: %d", status)
+	}
+}
+
+func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
+	b := sharingFixture(t)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	const inbox = "/portal/operator/requests"
+	operator := b.client
+	expect := func(needsOffer, waiting bool) {
+		t.Helper()
+		for _, filter := range []struct {
+			value string
+			found bool
+		}{{"needs-offer", needsOffer}, {"waiting", waiting}} {
+			page := mustPage(t, b, inbox+"?offer="+filter.value)
+			if strings.Contains(page, inbox+"/"+proposalRequestID) != filter.found {
+				t.Fatalf("request did not match its offer state for %s", filter.value)
+			}
+		}
+	}
+	expect(true, false)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	expect(false, true)
+	acceptanceFlags(t, b, true, true, true, true, true, false)
+	expect(false, false)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	customer := triageSignIn(t, b, "offer-filter-respondent", "private-client-key", "client")
+	for _, decision := range []string{"proposal-decline", "proposal-acceptance"} {
+		requestURL := "/portal/requests/" + proposalRequestID + "/" + decision
+		b.client = customer
+		form := acceptanceForm(t, b)
+		if status, _, _ := b.request(http.MethodPost, requestURL, form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("%s returned %d", decision, status)
+		}
+		b.client = operator
+		if decision == "proposal-decline" {
+			expect(true, false)
+			draft := proposalForm(t, b)
+			draft.Set("scope", "Revised scope for the fictional customer")
+			saveFixtureProposal(t, b, draft)
+			expect(true, false)
+			saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
+			expect(false, true)
+		} else {
+			expect(false, false)
+		}
+	}
+}
+
 func TestOperatorInboxInvalidPageOffersNativeRecovery(t *testing.T) {
 	b := newBrowserFixture(t)
 	triageFlags(t, b, true, true, true)
@@ -604,7 +707,7 @@ func TestOperatorInboxRejectsInFlightAuthorityClosure(t *testing.T) {
 			}
 			result := make(chan error, 1)
 			go func() {
-				_, err := b.svc.readTriage(ctx, p, "", triageCursor{}, "")
+				_, err := b.svc.readTriage(ctx, p, "", triageCursor{}, triageListQuery{})
 				result <- err
 			}()
 			waitForTriageRead(ctx, t, migrator, relation)

@@ -297,7 +297,7 @@ func serviceQuotePresentation() projectProposal {
 
 func serviceQuoteOperatorPage(lang string) triagePageData {
 	request := httptest.NewRequest("GET", "/portal/operator/requests/AAAAAAAAAAAAAAAAAAAAAAAAAA?lang="+lang, nil)
-	page := new(browser).triagePage(request, []projectRequest{{ID: "AAAAAAAAAAAAAAAAAAAAAAAAAA", Product: "website", Title: "Fictional project"}}, "AAAAAAAAAAAAAAAAAAAAAAAAAA", "")
+	page := new(browser).triagePage(request, []projectRequest{{ID: "AAAAAAAAAAAAAAAAAAAAAAAAAA", Product: "website", Title: "Fictional project"}}, "AAAAAAAAAAAAAAAAAAAAAAAAAA", "", triageListQuery{})
 	page.ProposalsEnabled, page.ProposalKey, page.CSRF = true, "BBBBBBBBBBBBBBBBBBBBBBBBBB", "fictional-csrf"
 	return page
 }

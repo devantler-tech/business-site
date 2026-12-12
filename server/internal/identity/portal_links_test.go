@@ -567,7 +567,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			}
 			for _, rows := range [][]projectRequest{nil, {request}, many} {
 				if err := add("/portal/operator/requests", func(w *httptest.ResponseRecorder, r *http.Request) error {
-					return templates.ExecuteTemplate(w, name, b.triagePage(r, rows, "", ""))
+					return templates.ExecuteTemplate(w, name, b.triagePage(r, rows, "", "", triageListQuery{}))
 				}); err != nil {
 					return nil, err
 				}
@@ -575,14 +575,14 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			for _, product := range []string{"website", "app", "service"} {
 				request.Product = product
 				if err := add("/portal/operator/requests/"+request.ID, func(w *httptest.ResponseRecorder, r *http.Request) error {
-					return templates.ExecuteTemplate(w, name, b.triagePage(r, []projectRequest{request}, request.ID, ""))
+					return templates.ExecuteTemplate(w, name, b.triagePage(r, []projectRequest{request}, request.ID, "", triageListQuery{}))
 				}); err != nil {
 					return nil, err
 				}
 			}
 			for _, view := range []string{"empty", "history", "full", "hostile", "sharing", "withdrawal"} {
 				if err := add("/portal/operator/requests/"+request.ID, func(w *httptest.ResponseRecorder, r *http.Request) error {
-					page := b.triagePage(r, []projectRequest{request}, request.ID, "")
+					page := b.triagePage(r, []projectRequest{request}, request.ID, "", triageListQuery{})
 					var proposals []projectProposal
 					if view != "empty" {
 						proposals = []projectProposal{{Version: 1, Scope: "Fictional scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One iteration", MonthlyTerms: "Hosting and maintenance", Prepared: request.Submitted}}
