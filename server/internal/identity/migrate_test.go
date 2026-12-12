@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -776,10 +777,98 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
-func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
+func rewindToCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	fixtureExec(t, owner, `DROP FUNCTION `+paceReviewFunctions+`;
+ DELETE FROM portal_schema_version WHERE version=94;`)
+}
+
+func upgradePaceReviewFromCompanyCheckout(t *testing.T, b *browserFixture) {
+	t.Helper()
+	ctx := t.Context()
+	owner := migrationDB(t)
+	const checkoutLedger = `SELECT checksum FROM portal_schema_version WHERE version=93`
+	var before, after string
+	if err := owner.QueryRow(ctx, checkoutLedger).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	rewindToCompanyStripeFixture(t, owner)
+	if err := CheckSchemaCurrent(ctx, b.pool); err == nil {
+		t.Fatal("the current runtime admitted the v93 store before migration")
+	}
+	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.QueryRow(ctx, checkoutLedger).Scan(&after); err != nil || after != before {
+		t.Fatalf("the Pace review migration changed the company checkout migration: %v", err)
+	}
+}
+
+func rewindCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindToCompanyStripeFixture(t, owner)
+	previousFunding := strings.Replace(
+		internalFundingWorkspacesSchema,
+		"CREATE OR REPLACE FUNCTION public.portal_pace_funding",
+		"CREATE FUNCTION public.portal_pace_funding",
+		1,
+	)
+	restoreFixtureFunction(t, owner, previousFunding, "public.portal_pace_funding")
+	fixtureExec(t, owner, `DROP TABLE public.portal_company_stripe_invoices,public.portal_company_stripe_checkouts,public.portal_company_stripe_checkout_intents;
+ ALTER TABLE public.portal_orders DROP COLUMN company_test_checkout;
  DELETE FROM portal_schema_version WHERE version=93;`)
+}
+
+func TestMigrationPreservesPaidPaceWhenAddingCompanyCheckout(t *testing.T) {
+	b, request, order := paidPaceFixture(t)
+	owner := migrationDB(t)
+	ctx := t.Context()
+	rewindCompanyStripeFixture(t, owner)
+
+	asOf := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	seedPaceSettlement(t, b, order, "2026-03", asOf.Add(-time.Hour), 59_900)
+	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+
+	const paceLease = `SELECT checksum, 'public.portal_pace_work_authority(text,text,timestamptz)'::regprocedure::oid
+ FROM portal_schema_version WHERE version=92`
+	var originalChecksum string
+	var originalRoutine uint32
+	if err := owner.QueryRow(ctx, paceLease).Scan(&originalChecksum, &originalRoutine); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, b.pool); err == nil {
+		t.Fatal("the current runtime admitted the v92 store before migration")
+	}
+	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+
+	var checksum string
+	var routine uint32
+	if err := owner.QueryRow(ctx, paceLease).Scan(&checksum, &routine); err != nil ||
+		checksum != originalChecksum || routine != originalRoutine {
+		t.Fatalf("the existing Pace lease migration changed: %v", err)
+	}
+	var checkoutEnabled bool
+	if err := b.pool.QueryRow(ctx, `SELECT company_test_checkout FROM portal_orders WHERE id=$1`, order).
+		Scan(&checkoutEnabled); err != nil || checkoutEnabled {
+		t.Fatalf("an existing paid order did not retain its billing mode: %v", err)
+	}
+	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+}
+
+func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindCompanyStripeFixture(t, owner)
 	fixtureExec(t, owner, paceLeaseRoutine(workQueueCallsSchema, "portal_claim_work")+
 		paceLeaseRoutine(workQueueCallsSchema, "portal_renew_work")+
 		paceLeaseRoutine(workQueueCallsSchema, "portal_work_window_end")+

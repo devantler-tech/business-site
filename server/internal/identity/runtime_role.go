@@ -121,7 +121,10 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
 	if err := checkWorkspaceRole(ctx, pool); err != nil {
 		return err
 	}
-	return checkBillingRole(ctx, pool)
+	if err := checkBillingRole(ctx, pool); err != nil {
+		return err
+	}
+	return checkCompanyStripeRole(ctx, pool)
 }
 
 func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
@@ -275,6 +278,44 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
     WHERE has_any_column_privilege(role.oid,state.table_name,'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION'))
    OR EXISTS (SELECT 1 FROM unnest($1::text[]||$2::text[]) billing(table_name)
     WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, billingFixedTables, billingStateTables).Scan(&allowed)
+	if err != nil || !allowed {
+		return ErrDenied
+	}
+	return nil
+}
+
+func checkCompanyStripeRole(ctx context.Context, pool queryRower) error {
+	var allowed bool
+	err := pool.QueryRow(ctx, `SELECT has_table_privilege(current_user,'portal_company_stripe_checkouts','SELECT')
+ AND has_table_privilege(current_user,'portal_company_stripe_invoices','SELECT')
+ AND has_table_privilege(current_user,'portal_company_stripe_checkout_intents','SELECT')
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_company_stripe_checkouts',column_name,'INSERT')) FROM unnest($1::text[]) column_name)
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_company_stripe_checkouts',column_name,'UPDATE')) FROM unnest($2::text[]) column_name)
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_company_stripe_invoices',column_name,'INSERT')) FROM unnest($3::text[]) column_name)
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_company_stripe_checkout_intents',column_name,'INSERT')) FROM unnest($4::text[]) column_name)
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles role
+  WHERE (role.rolname=current_user OR pg_has_role(current_user,role.oid,'MEMBER')) AND (
+   has_table_privilege(role.oid,'portal_company_stripe_checkouts','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_table_privilege(role.oid,'portal_company_stripe_invoices','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_table_privilege(role.oid,'portal_company_stripe_checkout_intents','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_any_column_privilege(role.oid,'portal_company_stripe_checkouts','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+   OR has_any_column_privilege(role.oid,'portal_company_stripe_invoices','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_any_column_privilege(role.oid,'portal_company_stripe_checkout_intents','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR EXISTS (SELECT 1 FROM pg_attribute attr
+    WHERE attr.attrelid='public.portal_company_stripe_checkout_intents'::regclass AND attr.attnum>0 AND NOT attr.attisdropped
+      AND NOT attr.attname=ANY($4) AND has_column_privilege(role.oid,attr.attrelid,attr.attnum,'INSERT'))
+   OR EXISTS (SELECT 1 FROM pg_attribute attr
+    WHERE attr.attrelid='public.portal_company_stripe_invoices'::regclass AND attr.attnum>0 AND NOT attr.attisdropped
+      AND NOT attr.attname=ANY($3) AND has_column_privilege(role.oid,attr.attrelid,attr.attnum,'INSERT'))
+   OR EXISTS (SELECT 1 FROM pg_attribute attr
+    WHERE attr.attrelid='public.portal_company_stripe_checkouts'::regclass AND attr.attnum>0 AND NOT attr.attisdropped
+      AND ((NOT attr.attname=ANY($1) AND has_column_privilege(role.oid,attr.attrelid,attr.attnum,'INSERT'))
+        OR (NOT attr.attname=ANY($2) AND has_column_privilege(role.oid,attr.attrelid,attr.attnum,'UPDATE'))))))`,
+		[]string{"session_id", "order_id", "purpose", "attempt", "checkout_url", "expires_at", "state"},
+		[]string{"state", "paid_at", "subscription_id"},
+		[]string{"invoice_id", "session_id", "billing_month", "amount_minor", "paid_at"},
+		[]string{"order_id", "purpose", "attempt", "stripe_key", "selection", "expected_minor"}).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}

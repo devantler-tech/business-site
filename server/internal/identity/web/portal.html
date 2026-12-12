@@ -125,6 +125,9 @@
 {{else if eq .Kind `proposal-ordered`}}
 <p role="alert">{{if eq .Lang `da`}}Kunden har afgivet en ordre. Du kan stadig se de gemte tilbud i forespørgslen.{{else}}The customer has placed an order. You can still view the saved offers on the request.{{end}}</p>
 <a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
+{{else if eq .Kind `delivery-window-unavailable`}}
+<p role="alert">{{template "offer-delivery-sharing-unavailable" .}} {{if eq .Lang `da`}}Udkastet er gemt.{{else}}Your draft is saved.{{end}}</p>
+<a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#offer-editor-title">{{if eq .Lang `da`}}Åbn udkast{{else}}Open offer draft{{end}}</a>
 {{else if or (eq .Kind `delivery-window-share`) (eq .Kind `delivery-window-invalid`)}}
 <p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `delivery-window-share`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Angiv hele kalenderdage.{{end}}{{else}}{{if eq .Kind `delivery-window-share`}}Enter a delivery window before sharing the quote.{{else}}Enter the delivery window in whole calendar days.{{end}}{{end}}</p>
 <a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#proposal-delivery-days">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
@@ -295,7 +298,8 @@
 {{else if .CompanyClient}}
 <div class="preview-mode">
   <strong>{{if eq .Lang "da"}}Virksomhedens arbejdsområde{{else}}Company workspace{{end}}</strong>
-  <span>{{if .CompanyOrderingEnabled}}{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}
+  <span>{{if .CompanyTestMode}}{{if eq .Lang "da"}}Betaling sker med testkort i Stripe. Der bliver ikke trukket penge.{{else}}Checkout uses Stripe test cards. No money is charged.{{end}}
+  {{else if .CompanyOrderingEnabled}}{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}
   {{else}}{{if eq .Lang "da"}}Du kan stadig sende forespørgsler, mens bestilling er på pause.{{else}}You can still submit requests while ordering is paused.{{end}}{{end}}</span>
   <form method="post" action="{{root}}/company/leave?lang={{.Lang}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">

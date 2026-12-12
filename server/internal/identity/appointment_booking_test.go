@@ -61,6 +61,36 @@ func introductionBrowserFixture(t *testing.T) (*browserFixture, time.Time, appoi
 
 const introductionPickerPath = "/portal/appointments/new"
 
+func TestIntroductionPickerSelectsTheFirstAvailableDay(t *testing.T) {
+	monday := time.Date(2026, 12, 14, 20, 0, 0, 0, copenhagen)
+	tuesday := monday.AddDate(0, 0, 1)
+	wednesday := monday.AddDate(0, 0, 2)
+	slots := []booking.Interval{
+		{Start: tuesday, End: tuesday.Add(30 * time.Minute)},
+		{Start: wednesday, End: wednesday.Add(30 * time.Minute)},
+	}
+	for _, trial := range []struct {
+		name, requestedDate, want string
+		slots                     []booking.Interval
+	}{
+		{"first available", "", "2026-12-15", slots},
+		{"explicit empty day", "2026-12-14", "2026-12-14", slots},
+		{"explicit available day", "2026-12-16", "2026-12-16", slots},
+		{"empty week", "", "2026-12-14", nil},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			week, valid := introductionSearchWeek(monday, trial.requestedDate, 30)
+			if !valid {
+				t.Fatal("expected a date within the booking horizon")
+			}
+			days := groupAppointmentSlots(week.Days, trial.slots, "en")
+			if got := week.displayDate(trial.requestedDate, days); got != trial.want {
+				t.Errorf("selected date = %s, want %s", got, trial.want)
+			}
+		})
+	}
+}
+
 func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
 	b, start, policy := introductionBrowserFixture(t)
 	today := time.Now().In(copenhagen)

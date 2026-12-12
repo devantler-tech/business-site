@@ -451,6 +451,11 @@ section {
   padding: 2rem 0;
 }
 
+.company-checkout {
+  margin-block: 1.25rem 0;
+  padding-block: 1rem 0;
+}
+
 form > label {
   display: block;
   margin-bottom: 0.65rem;
