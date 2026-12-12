@@ -35,6 +35,7 @@ const PaceRenewalLeadTime = 5 * time.Minute
 
 type pacePrice struct {
 	ID            string `json:"id"`
+	Lookup        string `json:"lookup_key"`
 	Active        bool   `json:"active"`
 	LiveMode      *bool  `json:"livemode"`
 	Currency      string `json:"currency"`
@@ -256,11 +257,37 @@ func (c *Client) confirmPacePrice(ctx context.Context, id, tier string, want int
 	if err := c.call(ctx, http.MethodGet, "/v1/prices/"+id, url.Values{"expand[]": {"product"}}, "", &price); err != nil {
 		return err
 	}
-	name, ok := price.line()
-	if !ok || name != tier || price.ID != id || !price.Active || !price.valid(live) || price.Amount != want {
+	if price.ID != id || !price.matchesPace(tier, want, live) {
 		return ErrPaceSubscriptionChanged
 	}
 	return nil
+}
+
+// ResolvePacePrice resolves the already approved catalogue price. A changed
+// lookup key, product, amount, billing interval or mode cannot change a quote.
+func (c *Client) ResolvePacePrice(ctx context.Context, tier string, amount int64) (string, error) {
+	live, known := c.paceLiveMode()
+	if !known || !paceTier(tier) || amount <= 0 {
+		return "", ErrPaceSubscriptionChanged
+	}
+	lookup := "devantler-portal-" + tier + "-dkk-" + strconv.FormatInt(amount, 10)
+	form := url.Values{"active": {"true"}, "limit": {"2"}, "lookup_keys[]": {lookup}, "expand[]": {"data.product"}}
+	var result struct {
+		HasMore bool        `json:"has_more"`
+		Data    []pacePrice `json:"data"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/v1/prices", form, "", &result); err != nil {
+		return "", err
+	}
+	if result.HasMore || len(result.Data) != 1 || result.Data[0].Lookup != lookup || !result.Data[0].matchesPace(tier, amount, live) {
+		return "", ErrPaceSubscriptionChanged
+	}
+	return result.Data[0].ID, nil
+}
+
+func (p pacePrice) matchesPace(tier string, amount int64, live bool) bool {
+	name, ok := p.line()
+	return ok && name == tier && p.Active && p.valid(live) && p.Amount == amount
 }
 
 func paceUpdateForm(change PaceChange, previous paceSubscription, itemID string) url.Values {

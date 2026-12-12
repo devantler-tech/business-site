@@ -113,6 +113,32 @@ func TestApplyPaceChangeRefusesToConfirmAnUnexpectedInvoice(t *testing.T) {
 	}
 }
 
+func TestResolvePacePriceBindsTheExactApprovedCataloguePrice(t *testing.T) {
+	fixture := newPaceSubscriptionFixture(t)
+	id, err := fixture.client.ResolvePacePrice(t.Context(), "pace-medium", 150_000)
+	if err != nil || id != "price_medium" {
+		t.Fatalf("the approved monthly price was not resolved: %q, %v", id, err)
+	}
+	for name, vary := range map[string]func(*paceSubscriptionFixture){
+		"an archived price":  func(f *paceSubscriptionFixture) { f.price["active"] = false },
+		"a different amount": func(f *paceSubscriptionFixture) { f.price["unit_amount"] = 150_100 },
+		"another plan": func(f *paceSubscriptionFixture) {
+			f.price["product"] = map[string]any{"metadata": map[string]string{"portal_addon": "pace-slow"}}
+		},
+		"a different lookup key":  func(f *paceSubscriptionFixture) { f.price["lookup_key"] = "different-plan" },
+		"a partial provider page": func(f *paceSubscriptionFixture) { f.morePrices = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newPaceSubscriptionFixture(t)
+			vary(fixture)
+			id, err := fixture.client.ResolvePacePrice(t.Context(), "pace-medium", 150_000)
+			if id != "" || !errors.Is(err, ErrPaceSubscriptionChanged) || fixture.updates != 0 {
+				t.Fatalf("the conflicting catalogue price was accepted: %q, %v", id, err)
+			}
+		})
+	}
+}
+
 type paceSubscriptionFixture struct {
 	client       *Client
 	change       PaceChange
@@ -124,6 +150,7 @@ type paceSubscriptionFixture struct {
 	updates      int
 	loseReply    bool
 	extraInvoice bool
+	morePrices   bool
 }
 
 func (f *paceSubscriptionFixture) clock() time.Time { return f.now }
@@ -160,6 +187,7 @@ func newPaceSubscriptionFixture(t *testing.T) *paceSubscriptionFixture {
 		}
 	}
 	f.price = price("price_medium", "pace-medium", 150_000)
+	f.price["lookup_key"] = "devantler-portal-pace-medium-dkk-150000"
 	f.items = []map[string]any{
 		item("si_hosting", price("price_hosting", "", 9900)),
 		item("si_stats", price("price_stats", "statistics", 7500)),
@@ -173,6 +201,13 @@ func newPaceSubscriptionFixture(t *testing.T) *paceSubscriptionFixture {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/prices":
+			if r.URL.Query().Get("lookup_keys[]") != "devantler-portal-pace-medium-dkk-150000" ||
+				r.URL.Query().Get("expand[]") != "data.product" {
+				t.Error("the provider price lookup did not bind the offer or read its product")
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"has_more": f.morePrices, "data": []map[string]any{f.price}})
+			return
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/prices/price_medium":
 			_ = json.NewEncoder(w).Encode(f.price)
 			return
