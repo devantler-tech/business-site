@@ -1710,10 +1710,15 @@ main:has(> .client-home) {
 }
 
 .operator-pace-filter {
-  grid-template-columns: minmax(0, 15rem) auto;
-  align-items: end;
-  justify-content: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 0.75rem;
+}
+
+.operator-pace-filter > div {
+  flex: 1 1 12rem;
+  max-inline-size: 15rem;
 }
 
 .operator-pace-filter > button {

@@ -72,19 +72,21 @@ func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
 		{"da", "Betalt Pace uden moms", "240 DKK"},
 	} {
 		status, body, _ := b.request(http.MethodGet, path+"&month=2026-03&lang="+report.lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, report.label) || !strings.Contains(body, "400 DKK") ||
+		if status != http.StatusOK || !strings.Contains(body, report.label) || !strings.Contains(body, "Slow Pace · 400 DKK") ||
 			!strings.Contains(body, "25 min") || !strings.Contains(body, report.rate) {
 			t.Fatalf("%s report did not match the settled Pace price with the work it financed: %d", report.lang, status)
 		}
 	}
 	for _, period := range []string{"2026-02", "2026-04", "2026-05", "2026-06"} {
 		status, body, _ := b.request(http.MethodGet, path+"&month="+period+"&lang=en", nil, "")
-		if status != http.StatusOK || !strings.Contains(body, "No settled Pace payments for this month.") || strings.Contains(body, "400 DKK") {
+		if status != http.StatusOK || !strings.Contains(body, "No settled Pace payments for this month.") ||
+			strings.Contains(body, "400 DKK") || strings.Contains(body, "Slow Pace") {
 			t.Fatalf("report included absent, reversed, mismatched or ended Pace for %s: %d", period, status)
 		}
 	}
 	other := customerWorkspacePath + "?workspace=other-workspace&view=pace-usage&month=2026-03&lang=en"
-	if status, body, _ := b.request(http.MethodGet, other, nil, ""); status != http.StatusOK || strings.Contains(body, "400 DKK") {
+	if status, body, _ := b.request(http.MethodGet, other, nil, ""); status != http.StatusOK ||
+		strings.Contains(body, "400 DKK") || strings.Contains(body, "Slow Pace") {
 		t.Fatalf("another workspace's report included this payment: %d", status)
 	}
 }
