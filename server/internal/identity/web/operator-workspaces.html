@@ -318,7 +318,7 @@
   <p>{{if eq .Lang "da"}}Den planlagte oprydning kan slette oplysningerne efter opbevaringsdatoen, når adgang og fakturering er afsluttet.{{else}}Scheduled cleanup can remove records after the retention date once access and billing have ended.{{end}}</p>
   <ul class="operator-members">
     {{range .Closed}}
-    <li class="operator-access-row">
+    <li class="operator-access-row operator-closed-workspace-row">
       <strong>{{.Name}}</strong>
       <dl class="operator-workspace-dates">
         <div><dt>{{if eq $.Lang "da"}}Lukket{{else}}Closed{{end}}</dt><dd><time datetime="{{.ClosedDate}}">{{.ClosedDate}}</time></dd></div>
