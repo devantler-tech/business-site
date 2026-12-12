@@ -94,10 +94,12 @@ esac
 [[ "${PULL_FAIL:-false}" == false ]] || exit 1
 if [[ "${ALTER_MANIFEST:-false}" == true ]]; then yq -i '.spec.host="unapproved.example.invalid"' "$5/base/webapp.yaml"; fi
 if [[ "${EXTRA_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/extra.txt"; fi
-if [[ "${EXTRA_NESTED_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/dev/extra.yaml"; fi
+if [[ "${EXTRA_NESTED_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/prod/extra.yaml"; fi
 if [[ "${EXTRA_DIRECTORY:-false}" == true ]]; then mkdir "$5/other"; fi
-if [[ "${MISSING_DEV:-false}" == true ]]; then rm "$5/dev/kustomization.yaml"; fi
-if [[ "${ALTER_DEV:-false}" == true ]]; then yq -i '.namespace="business-site"' "$5/dev/kustomization.yaml"; fi
+if [[ "${REINTRODUCE_DEV:-false}" == true && ! -e "$5/dev/kustomization.yaml" ]]; then
+  mkdir "$5/dev"
+  cp "$5/practice/kustomization.yaml" "$5/dev/kustomization.yaml"
+fi
 if [[ "${MISSING_PREVIEW_MIGRATION:-false}" == true ]]; then rm "$5/practice-job/job-preview-migration.yaml"; fi
 if [[ "${ALTER_PREVIEW_MIGRATION:-false}" == true ]]; then yq -i '.spec.template.spec.containers[0].args[4]="portal_web"' "$5/practice-job/job-preview-migration.yaml"; fi
 if [[ "${MISSING_PRACTICE:-false}" == true ]]; then rm "$5/practice/kustomization.yaml"; fi
@@ -165,6 +167,10 @@ jq -e --arg source "$source" --arg image "ghcr.io/devantler-tech/business-site@$
   .publicationRunId=="999" and .publicationRunAttempt=="1" and .ciRunId=="123" and .ciRunAttempt=="2"
 ' "$scratch/runner/runtime-publication.json" >/dev/null || fail 'verified receipt does not identify the pair'
 reset_fixture
+if verify REINTRODUCE_DEV=true; then fail 'the retired preview overlay was accepted'; fi
+grep -q 'unexpected manifest member' "$scratch/stderr" || fail 'the retired preview overlay was not refused by inventory'
+[[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'the retired preview overlay left a receipt'
+reset_fixture
 verify GITHUB_RUN_ATTEMPT=3 PUBLISH_ATTEMPT=3 || fail 'a verification-only retry must accept the original successful publisher attempt'
 jq -e '.publicationRunAttempt=="3" and .publisherRunAttempt=="1"' \
   "$scratch/runner/runtime-publication.json" >/dev/null || fail 'retry receipt must bind both workflow attempts'
@@ -181,7 +187,7 @@ if verify TAG_SOURCE=1123456789abcdef0123456789abcdef01234567; then fail 'a move
 reset_fixture
 verify TAG_KIND=tag || fail 'a matching annotated release tag must verify'
 for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 ALTER_MANIFEST=true EXTRA_MEMBER=true \
-  EXTRA_NESTED_MEMBER=true EXTRA_DIRECTORY=true MISSING_DEV=true ALTER_DEV=true MISSING_PREVIEW_MIGRATION=true \
+  EXTRA_NESTED_MEMBER=true EXTRA_DIRECTORY=true MISSING_PREVIEW_MIGRATION=true \
   ALTER_PREVIEW_MIGRATION=true MISSING_PRACTICE=true ALTER_PRACTICE=true EXTRA_PRACTICE_MEMBER=true \
   MISSING_STORE=true MISSING_DISCLOSURE=true ALTER_STORE=true ALTER_DISCLOSURE=true \
   MISSING_STRIPE=true ALTER_NUMINA=true MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true \
