@@ -1195,7 +1195,8 @@ main:has(.booking-date) :where(h1) {
   border-radius: 0;
 }
 
-.booking-day-context {
+.booking-day-context,
+.workspace-action-context {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1889,6 +1890,37 @@ main:has(> .client-home) {
   padding: 0.9rem 0.65rem;
   border-block-start: 1px solid var(--operator-rule);
   overflow-wrap: anywhere;
+}
+
+.client-workspace-list .operator-access-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-inline: 0;
+  border-block-start: 0;
+}
+
+.client-workspace-list .operator-access-row + .operator-access-row {
+  border-block-start: 1px solid var(--line);
+}
+
+.workspace-choice-name {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.workspace-choice-name span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.workspace-picker-sign-out {
+  margin-block-start: 1.25rem;
+}
+
+@media (width <= 24rem) {
+  .client-workspace-list .operator-access-row {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
 }
 
 .operator-workspace-dates {
