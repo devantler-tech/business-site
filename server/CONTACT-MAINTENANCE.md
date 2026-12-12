@@ -121,6 +121,12 @@ inventory records the two reviewed empty-draft bodies. The before-and-after
 comparison checked all 24 triage documents after removing only the exact
 localized empty-history block and normalizing the validated draft key.
 
+### Offer version labels
+
+The sharing and withdrawal views check the localized status beside the version
+heading. The withdrawal view also checks the button's secondary style. The
+inventory compares the rest of each view against its unchanged reference.
+
 ### Localized public navigation (2026-11-16, #652)
 
 The ordinary references now record the Danish brand link to `/da/` in all
