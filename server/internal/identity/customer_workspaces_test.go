@@ -80,6 +80,31 @@ func TestWorkspaceInvitationStaysPendingWhenCustomerSignsOutDuringRedemption(t *
 	checkInterruptedWorkspaceInvitation(t, func(b *browserFixture) { b.signOut() })
 }
 
+func TestNewRequestShowsTheSelectedWorkspaceName(t *testing.T) {
+	b := newBrowserFixture(t)
+	requestFlag(t, b, true)
+	subject := customeridentity.DexSubject("request-workspace-customer", customeridentity.ZitadelConnectorID)
+	b.as(subject)
+	b.finish(b.startInvited(subject, "first-workspace", "client"))
+	b.invite(subject, "second-workspace", "client")
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspaces(id) VALUES ('first-workspace'),('second-workspace') ON CONFLICT DO NOTHING`)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspace_settings(workspace_id,display_name)
+ VALUES ('first-workspace','First Studio'),('second-workspace','Second Studio')`)
+	const formPath = "/portal/requests/new"
+	first := mustPage(t, b, formPath+"?lang=en")
+	if !strings.Contains(first, `<p class="client-workspace">Workspace <strong>First Studio</strong></p>`) || strings.Contains(first, "Second Studio") {
+		t.Fatal("the request form did not identify only the first workspace by its display name")
+	}
+	switchWorkspace := url.Values{"workspace": {"second-workspace"}, "csrf_token": {b.csrf("/portal/workspaces?lang=da")}}
+	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=da", switchWorkspace, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("could not open the second workspace: %d", status)
+	}
+	second := mustPage(t, b, formPath+"?lang=da")
+	if !strings.Contains(second, `<p class="client-workspace">Arbejdsområde <strong>Second Studio</strong></p>`) || strings.Contains(second, "First Studio") {
+		t.Fatal("the request form did not identify only the second workspace by its display name")
+	}
+}
+
 func TestWorkspaceInvitationStaysPendingWhenPortalIsDisabledDuringRedemption(t *testing.T) {
 	checkInterruptedWorkspaceInvitation(t, func(b *browserFixture) { setFlag(t, b.flags, false) })
 }

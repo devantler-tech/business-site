@@ -796,6 +796,15 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	}
 	page := b.requestPage(r, "new", draft, nil, problem)
 	page.ClientTasks = tasks
+	if page.ClientPreview {
+		page.Client = previewWorkspaceName(page.Lang)
+	} else {
+		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
+		if err != nil {
+			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+			return
+		}
+	}
 	if enabled {
 		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client)
 		if err != nil {
