@@ -218,6 +218,50 @@ func TestAddonEndUsesTheBilledMonth(t *testing.T) {
 	}
 }
 
+func TestCardRenewalUsesTheSameUTCMonthAsAddonEnd(t *testing.T) {
+	b, _ := emailCardOrder(t)
+	order := orderID(t, b)
+	var lastMonth time.Time
+	if err := b.pool.QueryRow(t.Context(), `SELECT monthly_from FROM portal_orders WHERE id=$1`, order).Scan(&lastMonth); err != nil {
+		t.Fatal(err)
+	}
+	boundary := lastMonth.AddDate(0, 1, 0)
+	db := migrationDB(t)
+	fixtureExec(t, db, `INSERT INTO portal_addon_ends(order_id,addon_id,last_month,client_issuer,client_subject)
+SELECT id,'email',monthly_from,client_issuer,client_subject FROM portal_orders WHERE id=$1`, order)
+	completed := map[string]any{"id": "cs_test_2", "mode": "subscription", "payment_status": "no_payment_required", "amount_total": 0, "currency": "dkk", "subscription": "sub_1"}
+	if status := sendEvent(t, b, "evt_sub", "checkout.session.completed", completed, webhookSecret); status != 200 {
+		t.Fatalf("subscription completion=%d", status)
+	}
+	for _, renewal := range []struct {
+		period, invoice string
+		created         time.Time
+		amount          int64
+	}{
+		{monthPeriod(lastMonth), "in_with_addon", boundary.Add(-30 * time.Minute), 40000},
+		{monthPeriod(boundary), "in_without_addon", boundary, 30000},
+	} {
+		cycle := map[string]any{"id": renewal.invoice, "billing_reason": "subscription_cycle",
+			"amount_paid": renewal.amount, "currency": "dkk", "created": renewal.created.Unix(),
+			"parent": map[string]any{"subscription_details": map[string]any{"subscription": "sub_1"}}}
+		for range 2 {
+			if status := sendEvent(t, b, "evt_"+renewal.invoice, "invoice.paid", cycle, webhookSecret); status != 200 {
+				t.Fatalf("renewal for %s=%d", renewal.period, status)
+			}
+		}
+		var amount int64
+		var reference string
+		err := b.pool.QueryRow(t.Context(), `SELECT gross_minor,provider_ref FROM portal_order_charges
+WHERE order_id=$1 AND period=$2 AND state='settled'`, order, renewal.period).Scan(&amount, &reference)
+		if err != nil || amount != renewal.amount || reference != renewal.invoice {
+			t.Fatalf("renewal for %s recorded %d (%s): %v", renewal.period, amount, reference, err)
+		}
+	}
+	if charges := chargeStates(t, b); len(charges) != 2 {
+		t.Fatalf("expected one charge per month after replay, got %v", charges)
+	}
+}
+
 // emailCardOrder places a card order with email sending as a monthly add-on.
 func emailCardOrder(t *testing.T) (*browserFixture, *fakeStripe) {
 	t.Helper()
