@@ -21,11 +21,7 @@ func TestApplyPaceChangePreservesOtherItemsAndRecoversALostReply(t *testing.T) {
 	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); err != nil {
 		t.Fatal("the already applied change did not reconcile", err)
 	}
-	fixture.now = fixture.change.RenewAt.Add(time.Hour)
-	fixture.subscription["latest_invoice"] = "in_renewal"
-	for _, item := range fixture.items {
-		item["current_period_end"] = fixture.change.RenewAt.AddDate(0, 1, 0).Unix()
-	}
+	fixture.advancePastRenewal()
 	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); err != nil {
 		t.Fatal("a confirmed provider change could not be reconciled after renewal", err)
 	}
@@ -143,6 +139,10 @@ func TestApplyPaceChangeRefusesToConfirmAnUnexpectedInvoice(t *testing.T) {
 			t.Fatalf("the provider change was confirmed despite an unexpected invoice: %v", err)
 		}
 	}
+	fixture.advancePastRenewal()
+	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); !errors.Is(err, ErrPaceSubscriptionChanged) {
+		t.Fatalf("the renewal hid an unexpected earlier invoice: %v", err)
+	}
 	if fixture.updates != 1 {
 		t.Fatal("an unexpected Stripe invoice caused another subscription update")
 	}
@@ -189,6 +189,28 @@ type paceSubscriptionFixture struct {
 }
 
 func (f *paceSubscriptionFixture) clock() time.Time { return f.now }
+
+func (f *paceSubscriptionFixture) advancePastRenewal() {
+	f.now = f.change.RenewAt.Add(time.Hour)
+	f.subscription["latest_invoice"] = "in_renewal"
+	for _, item := range f.items {
+		item["current_period_end"] = f.change.RenewAt.AddDate(0, 1, 0).Unix()
+	}
+}
+
+func (f *paceSubscriptionFixture) renewalInvoices() []map[string]any {
+	previous, created := "in_current", f.change.RenewAt.AddDate(0, -1, 0)
+	if f.extraInvoice {
+		previous, created = "in_unexpected", f.change.RenewAt.Add(-time.Hour)
+	}
+	entry := func(id string, at time.Time, reason string) map[string]any {
+		return map[string]any{
+			"id": id, "created": at.Unix(), "livemode": false, "currency": "dkk", "billing_reason": reason,
+			"parent": map[string]any{"subscription_details": map[string]string{"subscription": f.change.Subscription}},
+		}
+	}
+	return []map[string]any{entry("in_renewal", f.change.RenewAt, "subscription_cycle"), entry(previous, created, "subscription_cycle")}
+}
 
 func newPaceSubscriptionFixture(t *testing.T) *paceSubscriptionFixture {
 	t.Helper()
@@ -242,6 +264,12 @@ func newPaceSubscriptionFixture(t *testing.T) *paceSubscriptionFixture {
 				t.Error("the provider price lookup did not bind the offer or read its product")
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"has_more": f.morePrices, "data": []map[string]any{f.price}})
+			return
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/invoices":
+			if r.URL.Query().Get("subscription") != f.change.Subscription || r.URL.Query().Get("limit") != "2" {
+				t.Error("the reconciliation did not request the subscription's two most recent invoices")
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": f.renewalInvoices()})
 			return
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/prices/price_medium":
 			_ = json.NewEncoder(w).Encode(f.price)

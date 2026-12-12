@@ -206,7 +206,7 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 	}
 	next := renewal.Unix()
 	if current.Metadata["portal_pace_change"] == change.Agreement {
-		return verifyPaceReceipt(current, change, after, newTier, clock(), live)
+		return c.verifyPaceReceipt(ctx, current, change, after, newTier, clock(), live)
 	}
 	lines, ok := current.matchLines(before, change.TaxRate, next, live)
 	if !ok || !inPaceWriteWindow(change, clock()) {
@@ -236,7 +236,7 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 	if !ok || !samePaceBase(lines, updatedLines, oldTier, newTier) {
 		return ErrPaceSubscriptionChanged
 	}
-	return verifyPaceReceipt(updated, change, after, newTier, clock(), live)
+	return c.verifyPaceReceipt(ctx, updated, change, after, newTier, clock(), live)
 }
 
 func samePaceBase[V comparable](before, after map[string]V, oldTier, newTier string) bool {
@@ -327,18 +327,52 @@ func paceReceiptRenewal(renewal, now time.Time) time.Time {
 	return time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 }
 
-func verifyPaceReceipt(subscription paceSubscription, change PaceChange, after map[string]int64, newTier string, now time.Time, live bool) error {
+func (c *Client) verifyPaceReceipt(ctx context.Context, subscription paceSubscription, change PaceChange, after map[string]int64, newTier string, now time.Time, live bool) error {
+	previousInvoice := subscription.Metadata["portal_pace_invoice"]
 	if subscription.Metadata["portal_pace_change"] != change.Agreement ||
 		subscription.Metadata["portal_pace_renewal"] != strconv.FormatInt(change.RenewAt.Unix(), 10) ||
-		!invoiceID.MatchString(subscription.Metadata["portal_pace_invoice"]) {
+		!invoiceID.MatchString(previousInvoice) {
 		return ErrPaceSubscriptionChanged
 	}
 	renewal := change.RenewAt.UTC()
-	if now.Before(renewal) && subscription.LatestInvoice != subscription.Metadata["portal_pace_invoice"] {
-		return ErrPaceSubscriptionChanged
-	}
 	lines, ok := subscription.matchLines(after, change.TaxRate, paceReceiptRenewal(renewal, now).Unix(), live)
 	if !ok || (newTier != "" && lines[newTier].price != change.Price) {
+		return ErrPaceSubscriptionChanged
+	}
+	if now.Before(renewal) {
+		if subscription.LatestInvoice != previousInvoice {
+			return ErrPaceSubscriptionChanged
+		}
+		return nil
+	}
+	return c.verifyPaceRenewalInvoices(ctx, change, previousInvoice, subscription.LatestInvoice, live)
+}
+
+// Stripe lists invoices newest first. After renewal the subscription no longer
+// shows its previous invoice, so check that no invoice appeared between them.
+func (c *Client) verifyPaceRenewalInvoices(ctx context.Context, change PaceChange, previous, latest string, live bool) error {
+	var result struct {
+		Data []struct {
+			Invoice
+			LiveMode *bool `json:"livemode"`
+		} `json:"data"`
+	}
+	query := url.Values{"subscription": {change.Subscription}, "limit": {"2"}}
+	if err := c.call(ctx, http.MethodGet, "/v1/invoices", query, "", &result); err != nil {
+		return err
+	}
+	if len(result.Data) != 2 {
+		return ErrPaceSubscriptionChanged
+	}
+	for _, invoice := range result.Data {
+		if invoice.LiveMode == nil || *invoice.LiveMode != live || invoice.SubscriptionID() != change.Subscription || invoice.Currency != "dkk" {
+			return ErrPaceSubscriptionChanged
+		}
+	}
+	renewed, prior := result.Data[0], result.Data[1]
+	renewal := change.RenewAt.UTC()
+	if renewed.ID != latest || prior.ID != previous || renewed.ID == prior.ID || renewed.BillingReason != "subscription_cycle" ||
+		renewed.Created < renewal.Unix() || renewed.Created >= renewal.AddDate(0, 1, 0).Unix() || prior.Created <= 0 || prior.Created >= renewal.Unix() {
 		return ErrPaceSubscriptionChanged
 	}
 	return nil
