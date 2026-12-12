@@ -89,3 +89,24 @@ func TestHostingNoticeDecisionUsesAnEnabledHumanHostingCase(t *testing.T) {
 		t.Fatalf("the closed feature accepted a decision: %d", status)
 	}
 }
+
+func TestHostingNoticeDecisionAcceptsMaximumUnicodeForm(t *testing.T) {
+	b := newBrowserFixture(t)
+	id := submitDecisionNotice(t, b)
+	triageSignIn(t, b, "fixture-unicode-decision-operator", "operator-workspace", "operator")
+	form := hostingDecisionForm(b.csrf(hostingNoticeInbox+"?report="+id), id)
+	form.Set("lang", "da")
+	form.Set("outcome", "restriction")
+	form.Set("facts", strings.Repeat("🧪", 2000))
+	form.Set("basis", strings.Repeat("🧪", 600))
+	form.Set("measure", strings.Repeat("🧪", 900))
+	form.Set("redress", strings.Repeat("🧪", 1000))
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeInbox, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the longest valid encoded decision returned %d", status)
+	}
+	form.Set("revision", "1")
+	form.Set("facts", strings.Repeat("æ", 2001))
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeInbox, form, b.site.URL); status != http.StatusBadRequest {
+		t.Fatalf("a decision over the character limit returned %d", status)
+	}
+}

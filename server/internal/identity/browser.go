@@ -179,6 +179,11 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// The explanation and the exact address may contain encoded Unicode.
 				limit = 54 * 1024
 			}
+			if r.Method == http.MethodPost && r.URL.Path == hostingNoticeInbox {
+				// Four text fields allow 4,500 Unicode code points combined. A
+				// form can encode each as four percent-escaped UTF-8 bytes.
+				limit = 54 * 1024
+			}
 			if (strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") || strings.HasPrefix(r.URL.Path, practiceRequestInbox+"/")) &&
 				strings.HasSuffix(r.URL.Path, "/proposals") {
 				// The six quote fields allow 7,600 runes that can use up to

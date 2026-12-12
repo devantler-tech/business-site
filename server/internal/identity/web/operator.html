@@ -144,14 +144,14 @@
         <option value="restriction">{{if eq .Lang "da"}}Begrænsning{{else}}Restriction{{end}}</option>
       </select>
     </label>
-    <label>{{if eq .Lang "da"}}Fakta og begrundelse{{else}}Facts and reasoning{{end}}<textarea name="facts" rows="4" maxlength="2000" required></textarea></label>
+    <label>{{if eq .Lang "da"}}Fakta og begrundelse{{else}}Facts and reasoning{{end}}<textarea name="facts" rows="4" data-character-limit="2000" required></textarea></label>
     <fieldset data-hosting-restriction aria-describedby="hosting-restriction-help">
       <legend>{{if eq .Lang "da"}}Ved begrænsning{{else}}If restricting content or access{{end}}</legend>
       <p id="hosting-restriction-help">{{if eq .Lang "da"}}Udfyld begge felter, hvis du har valgt en begrænsning.{{else}}Complete both fields if you select Restriction.{{end}}</p>
-      <label>{{if eq .Lang "da"}}Regel eller aftalevilkår{{else}}Law or agreement term{{end}}<textarea name="basis" rows="2" maxlength="600"></textarea></label>
-      <label>{{if eq .Lang "da"}}Tiltag, omfang og varighed{{else}}Measure, scope and duration{{end}}<textarea name="measure" rows="2" maxlength="900"></textarea></label>
+      <label>{{if eq .Lang "da"}}Regel eller aftalevilkår{{else}}Law or agreement term{{end}}<textarea name="basis" rows="2" data-character-limit="600"></textarea></label>
+      <label>{{if eq .Lang "da"}}Tiltag, omfang og varighed{{else}}Measure, scope and duration{{end}}<textarea name="measure" rows="2" data-character-limit="900"></textarea></label>
     </fieldset>
-    <label>{{if eq .Lang "da"}}Klagevejledning{{else}}How to challenge the decision{{end}}<textarea name="redress" rows="3" maxlength="1000" required></textarea></label>
+    <label>{{if eq .Lang "da"}}Klagevejledning{{else}}How to challenge the decision{{end}}<textarea name="redress" rows="3" data-character-limit="1000" required></textarea></label>
     <button class="button" type="submit">{{if eq .Lang "da"}}Gem beslutning{{else}}Save decision{{end}}</button>
   </form>
 </section>
