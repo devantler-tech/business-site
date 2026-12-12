@@ -408,8 +408,8 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
 		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
-		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Anvend filtre"
-		offerLabel, all, needsOffer, waiting = "Tilbudsstatus", "Alle forespørgsler", "Kræver et tilbud", "Afventer kunden"
+		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Vis resultater"
+		offerLabel, all, needsOffer, waiting = "Status for tilbud", "Alle forespørgsler", "Kræver et tilbud", "Afventer kunden"
 	}
 	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
   <input type="hidden" name="lang" value="` + lang + `">

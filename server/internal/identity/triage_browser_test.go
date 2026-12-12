@@ -501,7 +501,7 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 	b := sharingFixture(t)
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	const inbox = "/portal/operator/requests"
-	const oldest = "CCCCCCCCCCCCCCCCCCCCCCCCCA"
+	oldest := strings.Repeat("C", 25) + "A"
 	const latest = "ZZZZZZZZZZZZZZZZZZZZZZZZZZ"
 	const needle = "Harbor & Maps"
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -528,17 +528,27 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 		t.Fatal("next page lost the active search or offer filter")
 	}
 	second := mustPage(t, b, nextURL)
-	detailURL := inbox + "/" + latest + "?" + query.Encode()
-	if strings.Count(second, `class="operator-inbox-title"`) != 2 || !strings.Contains(html.UnescapeString(second), detailURL) ||
+	detailURL := regexp.MustCompile(`href="(` + inbox + `/` + latest + `\?[^"]+)"`).FindStringSubmatch(second)
+	if strings.Count(second, `class="operator-inbox-title"`) != 2 || len(detailURL) != 2 ||
 		strings.Contains(second, "Unrelated project") {
 		t.Fatal("matching requests were repeated or lost on the second page")
+	}
+	detailPath := html.UnescapeString(detailURL[1])
+	parsed, err = url.Parse(detailPath)
+	if err != nil || parsed.Query().Encode() != query.Encode() {
+		t.Fatal("request link lost the active search or offer filter")
 	}
 	alternate := regexp.MustCompile(`href="([^"]+)" lang="da">Dansk`).FindStringSubmatch(second)
 	if len(alternate) != 2 || !strings.Contains(mustPage(t, b, html.UnescapeString(alternate[1])), inbox+"/"+latest) {
 		t.Fatal("language switch lost the filtered page")
 	}
-	detail := mustPage(t, b, detailURL)
-	if !strings.Contains(html.UnescapeString(detail), `class="operator-request-back" href="`+inbox+"?"+query.Encode()+`"`) {
+	detail := mustPage(t, b, detailPath)
+	back := regexp.MustCompile(`class="operator-request-back" href="([^"]+)"`).FindStringSubmatch(detail)
+	if len(back) != 2 {
+		t.Fatal("request detail has no link back to the filtered results")
+	}
+	parsed, err = url.Parse(html.UnescapeString(back[1]))
+	if err != nil || parsed.Path != inbox || parsed.Query().Encode() != query.Encode() {
 		t.Fatal("request detail did not return to the filtered results")
 	}
 	for _, invalid := range []string{"offer=expired", "offer=needs-offer&offer=waiting"} {

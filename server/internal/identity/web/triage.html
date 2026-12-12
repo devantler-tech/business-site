@@ -4,7 +4,7 @@
 <main id="main" class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content">
-    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{if eq .Lang `da`}}Tilbage til filtrerede forespørgsler{{else}}Back to filtered requests{{end}}{{else if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{if eq .Lang `da`}}Tilbage til resultater{{else}}Back to filtered requests{{end}}{{else if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
@@ -355,7 +355,7 @@
     <input id="request-query" name="q" type="search" value="{{.Search}}" maxlength="120">
   </div>
   <div class="operator-request-field">
-    <label for="request-offer">{{if eq .Lang `da`}}Tilbudsstatus{{else}}Offer status{{end}}</label>
+    <label for="request-offer">{{if eq .Lang `da`}}Status for tilbud{{else}}Offer status{{end}}</label>
     <select id="request-offer" name="offer">
       <option value="">{{if eq .Lang `da`}}Alle forespørgsler{{else}}All requests{{end}}</option>
       <option value="needs-offer"{{if eq .OfferFilter "needs-offer"}} selected{{end}}>{{if eq .Lang `da`}}Kræver et tilbud{{else}}Needs an offer{{end}}</option>
@@ -363,7 +363,7 @@
     </select>
   </div>
   <div class="operator-actions">
-    <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Anvend filtre{{else}}Apply filters{{end}}</button>
+    <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis resultater{{else}}Apply filters{{end}}</button>
     {{- if or .Search .OfferFilter}}
     <a href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Nulstil filtre{{else}}Clear filters{{end}}</a>
     {{- end}}
@@ -397,7 +397,8 @@
 </section>
   </div>
 </main>{{template "portal-footer" .}}
-{{define "request-inbox-query"}}?lang={{.Lang}}{{if .OfferFilter}}&amp;offer={{urlquery .OfferFilter}}{{end}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}{{end -}}
+{{/* cspell:words urlquery */ -}}
+{{define "request-inbox-query"}}?lang={{.Lang}}{{if .OfferFilter}}&amp;offer={{.OfferFilter}}{{end}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}{{end -}}
 {{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "offer-editor"}}
