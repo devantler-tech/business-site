@@ -2023,6 +2023,10 @@ main:has(> .client-home) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
+  .operator-closed-workspace-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .operator-access-row > :last-child:nth-child(3) {
     grid-column: 1 / -1;
   }
