@@ -253,11 +253,12 @@ func newPaceSubscriptionFixture(t *testing.T) *paceSubscriptionFixture {
 			if r.Header.Get("Idempotency-Key") != "portal-pace-"+f.change.Agreement {
 				t.Error("the provider write was not bound to the agreement")
 			}
-			if r.PostForm.Get("items[0][deleted]") == "true" {
+			switch {
+			case r.PostForm.Get("items[0][deleted]") == "true":
 				f.items = f.items[:2]
-			} else if !r.PostForm.Has("items[0][id]") {
+			case !r.PostForm.Has("items[0][id]"):
 				f.items = append(f.items, item("si_added", f.price))
-			} else {
+			default:
 				f.items[2] = item("si_slow", f.price)
 			}
 			f.subscription["metadata"] = map[string]string{
