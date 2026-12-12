@@ -25,10 +25,12 @@ func (r issueReportRow) Date() string { return r.Received.In(copenhagen).Format(
 
 type operatorIssueReportsPage struct {
 	pageData
-	Reports   []issueReportRow
-	Report    *issueReportRow
-	Next      string
-	IsProblem bool
+	Reports          []issueReportRow
+	Report           *issueReportRow
+	Next             string
+	IsProblem        bool
+	Decisions        []hostingNoticeDecision
+	DecisionRevision int
 }
 
 func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +69,15 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 			}
 			page.Report = &report
 			page.LanguageURL += "&report=" + id
+			if kind == hostingReport {
+				page.Decisions, err = b.hostingNoticeDecisions(ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				if len(page.Decisions) > 0 {
+					page.DecisionRevision = page.Decisions[0].Revision
+				}
+			}
 		} else if err := b.listIssueReports(ctx, &page, kind, query.Get("after")); err != nil {
 			return nil, err
 		}

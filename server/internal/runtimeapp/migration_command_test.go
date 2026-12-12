@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 98
+const migrationFixtureVersionCount = 99
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -182,14 +182,15 @@ func TestActualExecutableMigration(t *testing.T) {
 	if output, err := runMigrationCommand(t, binary, args...); err == nil || output != "portal schema migration failed\n" {
 		t.Fatal("actual command accepted ledger drift or leaked private diagnostics")
 	}
-	if _, err := pool.Exec(t.Context(), "UPDATE portal_schema_version SET checksum=$1,version=99 WHERE version=6", original); err != nil {
+	unsupportedVersion := migrationFixtureVersionCount + 1
+	if _, err := pool.Exec(t.Context(), "UPDATE portal_schema_version SET checksum=$1,version=$2 WHERE version=6", original, unsupportedVersion); err != nil {
 		t.Fatal("unsupported version fixture write failed")
 	}
 	if output, err := runMigrationCommand(t, binary, args...); err == nil || output != "portal schema migration failed\n" {
 		t.Fatal("actual command accepted an unsupported schema version")
 	}
 	var unchanged bool
-	if err := pool.QueryRow(t.Context(), "SELECT EXISTS(SELECT 1 FROM portal_schema_version WHERE version=99 AND checksum=$1) AND EXISTS(SELECT 1 FROM portal_memberships WHERE subject='existing' AND revoked)", original).Scan(&unchanged); err != nil || !unchanged {
+	if err := pool.QueryRow(t.Context(), "SELECT EXISTS(SELECT 1 FROM portal_schema_version WHERE version=$2 AND checksum=$1) AND EXISTS(SELECT 1 FROM portal_memberships WHERE subject='existing' AND revoked)", original, unsupportedVersion).Scan(&unchanged); err != nil || !unchanged {
 		t.Fatal("refused migration rewrote the ledger or existing record")
 	}
 }
@@ -586,7 +587,7 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 	// dependent function before constructing either missing-table control.
 	const dropWorkApprovalTables = `DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
 DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals`
-	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events", "portal_hosting_notice_receipts"} {
+	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events", "portal_hosting_notice_receipts", "portal_hosting_notice_decisions"} {
 		t.Run(relation, func(t *testing.T) {
 			file, pool, database := migrationCommandFixture(t)
 			if output, err := runMigrationCommand(t, binary, "--migrate", "--migration-database-file", file); err != nil || output != "portal schema migration completed\n" {

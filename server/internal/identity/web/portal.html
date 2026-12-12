@@ -113,6 +113,10 @@
 {{else if eq .Kind `operator-invitation-error`}}
 <p role="alert">{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mailadresse, og vælg et aktivt arbejdsområde. Se, om kunden allerede har adgang til arbejdsområdet.{{else}}Check the customer’s full name and email address, then choose an active workspace. Review the member list to see if the customer already has access to that workspace.{{end}}</p>
 <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
+{{else if eq .Kind `hosting-decision-error`}}
+{{/* cspell:words begrænsning grundlaget tiltaget udfyldes */}}
+<p role="alert">{{if eq .Lang `da`}}Åbn indberetningen igen, og se de registrerede beslutninger, før du prøver igen. Hvis du har valgt en begrænsning, skal både grundlaget og tiltaget udfyldes.{{else}}Reopen the report and check its decisions before retrying. If you select Restriction, include both the legal or contractual ground and the measure.{{end}}</p>
+<a class="button" href="{{root}}/operator/hosting-reports?lang={{.Lang}}{{with .RequestID}}&amp;report={{.}}#hosting-decisions{{end}}">{{if .RequestID}}{{if eq .Lang `da`}}Tilbage til indberetningen{{else}}Back to the report{{end}}{{else}}{{if eq .Lang `da`}}Tilbage til indberetninger{{else}}Back to reports{{end}}{{end}}</a>
 {{else if eq .Kind `operator-action-error`}}<p role="alert">{{if eq .Lang `da`}}Handlingen kunne ikke gennemføres. Kontrollér oplysningerne og prøv igen fra kundeoversigten. Hvis kontoen blev oprettet, bruges den samme konto ved et nyt forsøg.{{else}}The action could not be completed. Check the details and retry from the customer overview. If the account was created, retrying uses the same account.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a>
 {{else if eq .Kind `project-progress-conflict`}}
 <p role="alert">{{if eq .Lang `da`}}Åbn forespørgslen for at se projektets aktuelle status.{{else}}Open the request to see the current project status.{{end}}</p>

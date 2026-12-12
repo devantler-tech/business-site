@@ -179,6 +179,11 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// The explanation and the exact address may contain encoded Unicode.
 				limit = 54 * 1024
 			}
+			if r.Method == http.MethodPost && r.URL.Path == hostingNoticeInbox {
+				// Four text fields allow 4,500 Unicode code points combined. A
+				// form can encode each as four percent-escaped UTF-8 bytes.
+				limit = 54 * 1024
+			}
 			if (strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") || strings.HasPrefix(r.URL.Path, practiceRequestInbox+"/")) &&
 				strings.HasSuffix(r.URL.Path, "/proposals") {
 				// The six quote fields allow 7,600 runes that can use up to
@@ -369,6 +374,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
 	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
 	routes.handle(operatorAudience, "GET "+hostingNoticeInbox, b.operatorIssueReports)
+	routes.handle(operatorAudience, "POST "+hostingNoticeInbox, b.recordHostingNoticeDecision)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
