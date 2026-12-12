@@ -654,7 +654,7 @@ button:hover,
   margin: 0;
 }
 
-.pace-plan-choice label {
+form.pace-plan-choice label {
   display: grid;
   gap: 0.3rem;
   margin: 0;

@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 
@@ -53,23 +52,13 @@ func (s *Foundation) withdrawInvoicePace(ctx context.Context, p Principal, reque
 }
 
 func (b *browser) withdrawPaceChange(w http.ResponseWriter, r *http.Request) {
-	if !onlyFields(r, "order", "change", "confirmation") || r.PostForm.Get("confirmation") != "yes" {
+	order, confirmed := confirmedPaceOrder(r, "change")
+	change := r.PostForm.Get("change")
+	if !confirmed || !opaqueRequestID.MatchString(change) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
-	order, change := r.PostForm.Get("order"), r.PostForm.Get("change")
-	if !opaqueRequestID.MatchString(order) || !opaqueRequestID.MatchString(change) {
-		b.render(w, r, 400, "error", "", "")
-		return
-	}
-	ctx, request, lang := r.Context(), r.PathValue("id"), language(r)
-	err := b.foundation.withdrawInvoicePace(ctx, b.principal(ctx), request, order, change, lang)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		http.NotFound(w, r)
-	case err != nil:
-		b.clientOrderResult(w, r, err)
-	default:
-		http.Redirect(w, r, "/portal/requests/"+request+"?lang="+lang+"#pace-review", http.StatusSeeOther)
-	}
+	ctx := r.Context()
+	err := b.foundation.withdrawInvoicePace(ctx, b.principal(ctx), r.PathValue("id"), order, change, language(r))
+	b.paceMutationResult(w, r, "", err)
 }
