@@ -125,6 +125,31 @@ func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 	}
 }
 
+func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) {
+	b, recorder, clock, renewal := openCardPaceFixture(t)
+	*clock = renewal.Add(-48 * time.Hour)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	*clock = clock.Add(time.Second)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-none"))
+	var ending string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_changes WHERE addon_id=$1 AND effective_month=$2`,
+		endPaceID, renewal).Scan(&ending); err != nil {
+		t.Fatal("the next renewal was not preserved when ending Pace", err)
+	}
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 1 {
+		t.Fatalf("the hosting-only bill was not verified: %v, %d calls", err, len(recorder.calls))
+	}
+	got := recorder.calls[0]
+	if got.Agreement != ending || got.Price != "" || len(got.Before) != 1 || len(got.After) != 1 || got.Before[0] != got.After[0] {
+		t.Fatalf("ending the future plan changed the hosting-only bill: %+v", got)
+	}
+	assertCardPaceApplication(t, b, ending, true)
+	*clock = renewal.AddDate(0, 1, 0).Add(time.Hour)
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 1 {
+		t.Fatalf("the superseded upgrade reached Stripe: %v, %d calls", err, len(recorder.calls))
+	}
+}
+
 func cardPaceInvoice(t *testing.T, b *browserFixture, order string, month, at time.Time) int {
 	t.Helper()
 	return sendEventAt(t, b, "/portal/stripe/webhook", "evt_plan_renewal", "invoice.paid", map[string]any{

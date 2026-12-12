@@ -12,6 +12,11 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
+const cardPaceWorkerInterval = time.Minute
+
+// Leave the worker two poll intervals before any Stripe change becomes unsafe.
+const cardPaceConfirmationLeadTime = stripe.PaceRenewalLeadTime + 2*cardPaceWorkerInterval
+
 type cardPaceAPI interface {
 	ResolvePacePrice(ctx context.Context, tier string, amount int64) (string, error)
 	ApplyPaceChange(ctx context.Context, change stripe.PaceChange, clock func() time.Time) error
@@ -66,18 +71,18 @@ type cardPaceCandidate struct {
 	Order, Request, Workspace, Change string
 }
 
-// Keep the newest agreement when an earlier future purchase was ended.
-// The previous due month is included only so an uncertain Stripe reply can
-// be reconciled. The provider client refuses writes after the agreed renewal.
+// Select the last agreement that applies by the next renewal, then bound its
+// effective month. An older end must keep superseding a later scheduled purchase
+// after the end falls outside the retry window.
 const dueCardPace = `SELECT latest.order_id,o.request_id,o.client_id,latest.change_id FROM (
- SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,i.ready_at
+ SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,i.ready_at,p.effective_month
  FROM portal_card_pace_intents i JOIN portal_pace_changes p ON p.id=i.change_id
- WHERE p.effective_month BETWEEN $1 AND $2
+ WHERE p.effective_month<=$2
  AND ($3::text='' OR p.order_id=$3)
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id)
  ORDER BY p.order_id,p.accepted_at DESC,p.id COLLATE "C" DESC
 ) latest JOIN portal_orders o ON o.id=latest.order_id
-WHERE o.collection='card' AND NOT o.company_test_checkout AND latest.ready_at<=$4
+WHERE o.collection='card' AND NOT o.company_test_checkout AND latest.effective_month>=$1 AND latest.ready_at<=$4
 AND NOT EXISTS (SELECT 1 FROM portal_card_pace_applications a WHERE a.change_id=latest.change_id)
 ORDER BY latest.ready_at,latest.change_id`
 
@@ -203,10 +208,9 @@ func readCardPaceJob(ctx context.Context, tx pgx.Tx, o projectOrder, change, tax
 	return job, nil
 }
 
-// RunCardPace processes a bounded number of provider calls during each renewal
-// pass and is stopped with the portal's other background workers.
+// RunCardPace bounds each provider call and stops with the portal's background workers.
 func (s *Foundation) RunCardPace(ctx context.Context) {
-	timer := time.NewTicker(time.Minute)
+	timer := time.NewTicker(cardPaceWorkerInterval)
 	defer timer.Stop()
 	for {
 		if err := s.SyncCardPace(ctx); err != nil {

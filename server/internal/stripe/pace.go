@@ -180,7 +180,7 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 	renewal := change.RenewAt.UTC()
 	if !beforeOK || !afterOK || !knownMode || clock == nil || !subscriptionID.MatchString(change.Subscription) ||
 		!taxRateID.MatchString(change.TaxRate) || change.Order == "" || change.Agreement == "" || len(change.Agreement) > 100 ||
-		oldTier == newTier || !samePaceBase(before, after, oldTier, newTier) || !validPacePriceID(newTier, change.Price) ||
+		(oldTier == newTier && oldTier != "") || !samePaceBase(before, after, oldTier, newTier) || !validPacePriceID(newTier, change.Price) ||
 		change.ReadyAt.IsZero() || !change.ReadyAt.Before(renewal.Add(-PaceRenewalLeadTime)) ||
 		!renewal.Equal(time.Date(renewal.Year(), renewal.Month(), 1, 0, 0, 0, 0, time.UTC)) {
 		return ErrPaceSubscriptionChanged
@@ -193,6 +193,16 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 	}
 	if !current.matches(change, live) {
 		return ErrPaceSubscriptionChanged
+	}
+	if oldTier == newTier {
+		// An ending can supersede an agreement whose Pace line never started.
+		// Verify the hosting bill without changing the subscription.
+		now := clock()
+		_, ok := current.matchLines(after, change.TaxRate, paceReceiptRenewal(renewal, now).Unix(), live)
+		if now.Before(change.ReadyAt) || !ok {
+			return ErrPaceSubscriptionChanged
+		}
+		return nil
 	}
 	next := renewal.Unix()
 	if current.Metadata["portal_pace_change"] == change.Agreement {
@@ -309,6 +319,14 @@ func paceUpdateForm(change PaceChange, previous paceSubscription, itemID string)
 	return form
 }
 
+func paceReceiptRenewal(renewal, now time.Time) time.Time {
+	if now.Before(renewal) {
+		return renewal
+	}
+	now = now.UTC()
+	return time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+}
+
 func verifyPaceReceipt(subscription paceSubscription, change PaceChange, after map[string]int64, newTier string, now time.Time, live bool) error {
 	if subscription.Metadata["portal_pace_change"] != change.Agreement ||
 		subscription.Metadata["portal_pace_renewal"] != strconv.FormatInt(change.RenewAt.Unix(), 10) ||
@@ -319,11 +337,7 @@ func verifyPaceReceipt(subscription paceSubscription, change PaceChange, after m
 	if now.Before(renewal) && subscription.LatestInvoice != subscription.Metadata["portal_pace_invoice"] {
 		return ErrPaceSubscriptionChanged
 	}
-	if !now.Before(renewal) {
-		n := now.UTC()
-		renewal = time.Date(n.Year(), n.Month()+1, 1, 0, 0, 0, 0, time.UTC)
-	}
-	lines, ok := subscription.matchLines(after, change.TaxRate, renewal.Unix(), live)
+	lines, ok := subscription.matchLines(after, change.TaxRate, paceReceiptRenewal(renewal, now).Unix(), live)
 	if !ok || (newTier != "" && lines[newTier].price != change.Price) {
 		return ErrPaceSubscriptionChanged
 	}

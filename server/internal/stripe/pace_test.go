@@ -96,6 +96,33 @@ func TestApplyPaceChangeCanEndPaceWithoutEndingHosting(t *testing.T) {
 	}
 }
 
+func TestApplyPaceChangeCanVerifyTheEndOfAnUnstartedPlan(t *testing.T) {
+	fixture := newPaceSubscriptionFixture(t)
+	fixture.change.Before, fixture.change.After = fixture.change.Before[:2], fixture.change.After[:2]
+	fixture.change.Price = ""
+	fixture.items = fixture.items[:2]
+	correct := append([]map[string]any(nil), fixture.items...)
+	fixture.now = fixture.change.ReadyAt.Add(-time.Second)
+	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); !errors.Is(err, ErrPaceSubscriptionChanged) {
+		t.Fatalf("an early verification was accepted: %v", err)
+	}
+	fixture.now = fixture.change.RenewAt.Add(time.Hour)
+	for _, item := range fixture.items {
+		item["current_period_end"] = fixture.change.RenewAt.AddDate(0, 1, 0).Unix()
+	}
+	fixture.items = fixture.items[:1]
+	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); !errors.Is(err, ErrPaceSubscriptionChanged) {
+		t.Fatalf("a bill with a missing item was accepted: %v", err)
+	}
+	fixture.items = correct
+	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); err != nil {
+		t.Fatal("the unchanged hosting bill did not reconcile after renewal", err)
+	}
+	if fixture.updates != 0 {
+		t.Fatal("ending the future plan sent a Stripe mutation")
+	}
+}
+
 func TestApplyPaceChangeCanStartPaceWithoutReplacingHosting(t *testing.T) {
 	fixture := newPaceSubscriptionFixture(t)
 	fixture.change.Before = fixture.change.Before[:2]

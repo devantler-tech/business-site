@@ -108,6 +108,9 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 			next = recorded.AddDate(0, 1, 0)
 		}
 	}
+	if o.Collection == "card" && !now.Before(next.Add(-cardPaceConfirmationLeadTime)) {
+		next = next.AddDate(0, 1, 0)
+	}
 	effective := next
 	loc := billingLocation(o.Collection)
 	if time.Date(effective.Year(), effective.Month(), 1, 0, 0, 0, 0, loc).Before(withdrawalDeadline(now)) {

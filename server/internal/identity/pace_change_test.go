@@ -107,3 +107,23 @@ func TestPaceChangeQuotePreservesRecordedMonthsAndOtherAddons(t *testing.T) {
 		t.Fatalf("a customer can restart ended Pace, quote = %+v", r)
 	}
 }
+
+func TestCardPaceQuoteAllowsTimeToApplyTheAgreedEnding(t *testing.T) {
+	renewal := time.Date(2027, 5, 1, 0, 0, 0, 0, time.UTC)
+	o := projectOrder{
+		Collection: "card", MonthlyMinor: 59900,
+		Addons: []orderAddon{{ID: "pace-slow", Kind: "monthly", Quantity: 1, UnitMinor: 50000}},
+	}
+	for _, tc := range []struct {
+		timeBeforeRenewal time.Duration
+		wantMonth         string
+	}{
+		{15 * time.Minute, "2027-05"},
+		{4 * time.Minute, "2027-06"},
+	} {
+		quote := quotePaceChange(o, "website", renewal.Add(-tc.timeBeforeRenewal), []string{endPaceID}, false, true)
+		if !quote.Ending() || quote.Starts() != tc.wantMonth || quote.NewMinor != 9900 {
+			t.Fatalf("ending %v before renewal had month %s and amount %d", tc.timeBeforeRenewal, quote.Starts(), quote.NewMinor)
+		}
+	}
+}
