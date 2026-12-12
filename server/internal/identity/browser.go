@@ -369,6 +369,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
 	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
 	routes.handle(operatorAudience, "GET "+hostingNoticeInbox, b.operatorIssueReports)
+	routes.handle(operatorAudience, "POST "+hostingNoticeInbox, b.recordHostingNoticeDecision)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)

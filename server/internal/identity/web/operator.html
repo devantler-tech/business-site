@@ -68,22 +68,27 @@
 {{end}}
 <section class="operator-panel" aria-label="{{.Title}}">
   {{if .Report}}
-  <p><a href="?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til indberetninger{{else}}Back to reports{{end}}</a></p>
-  <dl class="request-receipt">
-    <dt>Reference</dt><dd>{{.Report.ID}}</dd>
-    <dt>{{if eq .Lang "da"}}Modtaget{{else}}Received{{end}}</dt><dd>{{.Report.Date}}</dd>
-    <dt>{{if eq .Lang "da"}}Kategori{{else}}Category{{end}}</dt><dd>{{.Report.Category.Label .Lang .IsProblem}}</dd>
-    {{if .Report.Location}}<dt>{{if .IsProblem}}{{if eq .Lang "da"}}Side eller skærm{{else}}Page or screen{{end}}{{else}}{{if eq .Lang "da"}}Indholdets webadresse{{else}}Web address of the content{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Location}}</dd>{{end}}
-    <dt>{{if .IsProblem}}{{if eq .Lang "da"}}Beskrivelse{{else}}Description{{end}}{{else}}{{if eq .Lang "da"}}Begrundelse{{else}}Reason{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Reason}}</dd>
-    {{if .Report.Name}}<dt>{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</dt><dd>{{.Report.Name}}</dd>{{end}}
-    {{if .Report.Email}}<dt>{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</dt><dd>{{.Report.Email}}</dd>{{end}}
+  <div class="operator-report-links">
+    <a href="?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til indberetninger{{else}}Back to reports{{end}}</a>
+    {{if not .IsProblem}}<a href="#hosting-decisions">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</a>{{end}}
+  </div>
+  <dl class="request-receipt operator-report-detail">
+    <div><dt>{{if eq .Lang "da"}}Kategori{{else}}Category{{end}}</dt><dd>{{.Report.Category.Label .Lang .IsProblem}}</dd></div>
+    <div><dt>{{if eq .Lang "da"}}Modtaget{{else}}Received{{end}}</dt><dd>{{.Report.Date}}</dd></div>
+    {{if .Report.Location}}<div class="operator-report-description"><dt>{{if .IsProblem}}{{if eq .Lang "da"}}Side eller skærm{{else}}Page or screen{{end}}{{else}}{{if eq .Lang "da"}}Indholdets webadresse{{else}}Web address of the content{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Location}}</dd></div>{{end}}
+    <div class="operator-report-description"><dt>{{if .IsProblem}}{{if eq .Lang "da"}}Beskrivelse{{else}}Description{{end}}{{else}}{{if eq .Lang "da"}}Begrundelse{{else}}Reason{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Reason}}</dd></div>
+    {{if .Report.Name}}<div><dt>{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</dt><dd>{{.Report.Name}}</dd></div>{{end}}
+    {{if .Report.Email}}<div><dt>{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</dt><dd>{{.Report.Email}}</dd></div>{{end}}
     {{if .Report.ReceiptStatus}}
     {{/* cspell:words mailen afsendt */}}
-    <dt>{{if eq .Lang "da"}}Kvittering pr. e-mail{{else}}Email receipt{{end}}</dt>
-    <dd>{{if eq .Report.ReceiptStatus "sent"}}{{if eq .Lang "da"}}E-mailen er afsendt{{else}}Accepted by the mail server{{end}}
-      {{else if eq .Report.ReceiptStatus "follow-up"}}{{if eq .Lang "da"}}Kontrollér, om e-mailen blev sendt{{else}}Check email delivery{{end}}
-      {{else}}{{if eq .Lang "da"}}Afventer afsendelse{{else}}Waiting to send{{end}}{{end}}</dd>
+    <div>
+      <dt>{{if eq .Lang "da"}}Kvittering pr. e-mail{{else}}Email receipt{{end}}</dt>
+      <dd>{{if eq .Report.ReceiptStatus "sent"}}{{if eq .Lang "da"}}E-mailen er afsendt{{else}}Accepted by the mail server{{end}}
+        {{else if eq .Report.ReceiptStatus "follow-up"}}{{if eq .Lang "da"}}Kontrollér, om e-mailen blev sendt{{else}}Check email delivery{{end}}
+        {{else}}{{if eq .Lang "da"}}Afventer afsendelse{{else}}Waiting to send{{end}}{{end}}</dd>
+    </div>
     {{end}}
+    <div><dt>Reference</dt><dd>{{.Report.ID}}</dd></div>
   </dl>
   {{else if .Reports}}
   <ul class="request-list operator-report-list" role="list">
@@ -99,6 +104,56 @@
   {{else}}
   <p>{{if eq .Lang "da"}}Ingen indberetninger på denne side.{{else}}No reports on this page.{{end}}</p>
   {{end}}
+</section>
+{{if and .Report (not .IsProblem)}}{{template "hosting-decisions" .}}{{end}}
+{{end}}
+
+{{define "hosting-decisions"}}
+{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed */}}
+<section class="operator-panel hosting-decisions" id="hosting-decisions" aria-labelledby="hosting-decisions-heading">
+  <h2 id="hosting-decisions-heading">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</h2>
+  {{if .Decisions}}
+  <ol class="hosting-decision-history" role="list">
+    {{range .Decisions}}
+    <li>
+      <h3>{{if eq .Outcome "restriction"}}{{if eq $.Lang "da"}}Begrænsning{{else}}Restriction{{end}}{{else}}{{if eq $.Lang "da"}}Ingen begrænsning{{else}}No restriction{{end}}{{end}}</h3>
+      <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date}}</time>
+      <dl class="request-receipt">
+        <dt>{{if eq $.Lang "da"}}Fakta og begrundelse{{else}}Facts and reasoning{{end}}</dt><dd class="request-brief">{{.Facts}}</dd>
+        {{with .Basis}}<dt>{{if eq $.Lang "da"}}Regel eller aftalevilkår{{else}}Law or agreement term{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
+        {{with .Measure}}<dt>{{if eq $.Lang "da"}}Tiltag, omfang og varighed{{else}}Measure, scope and duration{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
+        <dt>{{if eq $.Lang "da"}}Klagevejledning{{else}}How to challenge the decision{{end}}</dt><dd class="request-brief">{{.Redress}}</dd>
+      </dl>
+    </li>
+    {{end}}
+  </ol>
+  {{else}}
+  <p>{{if eq .Lang "da"}}Der er endnu ingen beslutning.{{else}}No decision has been recorded.{{end}}</p>
+  {{end}}
+  <form class="operator-form issue-report-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports" aria-labelledby="new-hosting-decision">
+    <h3 id="new-hosting-decision">{{if eq .Lang "da"}}Registrer en beslutning{{else}}Record a decision{{end}}</h3>
+    <p>{{if eq .Lang "da"}}Beslutningen gemmes i sagen. Send eventuelle beskeder, og gennemfør tiltag, separat. Undlad at gentage personoplysninger fra indberetningen.{{else}}The decision is saved to this case. Send notices and carry out any measures separately. Avoid repeating personal details from the report.{{end}}</p>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="report" value="{{.Report.ID}}">
+    <input type="hidden" name="revision" value="{{.DecisionRevision}}">
+    <label>{{if eq .Lang "da"}}Beslutning{{else}}Decision{{end}}
+      <select name="outcome" required>
+        <option value="">{{if eq .Lang "da"}}Vælg en beslutning{{else}}Select a decision{{end}}</option>
+        <option value="no-restriction">{{if eq .Lang "da"}}Ingen begrænsning{{else}}No restriction{{end}}</option>
+        <option value="restriction">{{if eq .Lang "da"}}Begrænsning{{else}}Restriction{{end}}</option>
+      </select>
+    </label>
+    <label>{{if eq .Lang "da"}}Fakta og begrundelse{{else}}Facts and reasoning{{end}}<textarea name="facts" rows="4" maxlength="2000" required></textarea></label>
+    <fieldset data-hosting-restriction aria-describedby="hosting-restriction-help">
+      <legend>{{if eq .Lang "da"}}Ved begrænsning{{else}}If restricting content or access{{end}}</legend>
+      <p id="hosting-restriction-help">{{if eq .Lang "da"}}Udfyld begge felter, hvis du har valgt en begrænsning.{{else}}Complete both fields if you select Restriction.{{end}}</p>
+      <label>{{if eq .Lang "da"}}Regel eller aftalevilkår{{else}}Law or agreement term{{end}}<textarea name="basis" rows="2" maxlength="600"></textarea></label>
+      <label>{{if eq .Lang "da"}}Tiltag, omfang og varighed{{else}}Measure, scope and duration{{end}}<textarea name="measure" rows="2" maxlength="900"></textarea></label>
+    </fieldset>
+    <label>{{if eq .Lang "da"}}Klagevejledning{{else}}How to challenge the decision{{end}}<textarea name="redress" rows="3" maxlength="1000" required></textarea></label>
+    <button class="button" type="submit">{{if eq .Lang "da"}}Gem beslutning{{else}}Save decision{{end}}</button>
+  </form>
 </section>
 {{end}}
 

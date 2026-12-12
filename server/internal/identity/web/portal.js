@@ -101,6 +101,22 @@ if (bookingForm) {
   refreshSelection();
 }
 
+const hostingRestriction = document.querySelector('[data-hosting-restriction]');
+if (hostingRestriction) {
+  const outcome = hostingRestriction.form.elements.namedItem('outcome');
+  const refreshRestriction = () => {
+    const restrict = outcome.value === 'restriction';
+    hostingRestriction.hidden = !restrict;
+    hostingRestriction.disabled = !restrict;
+    for (const field of hostingRestriction.querySelectorAll('textarea')) {
+      field.required = restrict;
+    }
+  };
+  outcome.addEventListener('change', refreshRestriction);
+  window.addEventListener('pageshow', refreshRestriction);
+  refreshRestriction();
+}
+
 const workspaceCreate = document.querySelector('[data-workspace-create]');
 const workspaceDialog = document.querySelector('#create-workspace-dialog');
 if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
