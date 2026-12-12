@@ -247,6 +247,14 @@ the sale of paces (#891).
   Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
   next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
   other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
+- **Changing Pace on a card subscription.** Eligible card orders show the same price and terms
+  review. The portal records the exact recurring Stripe price and existing subscription when the
+  customer agrees. The card worker waits for the withdrawal window to close and changes only the
+  Pace item before the first agreed renewal, without changing the amount of an existing invoice.
+  The signed renewal event only funds the changed plan after the portal confirms the Stripe update.
+  This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default, and active monthly Stripe prices
+  under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal checks each price against the agreed
+  tier and amount.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
   refused (409, with the reason) while another of theirs is not marked finished. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once

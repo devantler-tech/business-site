@@ -779,6 +779,10 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 
 func rewindPaceAgreementsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	fixtureExec(t, owner, `DROP TABLE public.portal_card_pace_applications,public.portal_card_pace_intents;
+ ALTER TABLE public.portal_pace_changes DROP CONSTRAINT portal_pace_changes_card_order;
+ ALTER TABLE public.portal_card_checkouts DROP CONSTRAINT portal_card_checkouts_pace_order;
+ DELETE FROM portal_schema_version WHERE version=97;`)
 	priorFunding := strings.Replace(companyStripeSchema, "CREATE OR REPLACE FUNCTION public.portal_pace_funding(",
 		"CREATE FUNCTION public.portal_pace_funding(", 1)
 	restoreFixtureFunction(t, owner, priorFunding, "public.portal_pace_funding")

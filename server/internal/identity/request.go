@@ -451,7 +451,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				if intakeOpen && b.foundation.usesPaceOffer() {
 					terms, termsHash = b.foundation.termsFor(page.Lang, true)
 				}
-				page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash)
+				cardPace := page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
+				page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace)
 				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(*page.Order))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)

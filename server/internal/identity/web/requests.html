@@ -411,6 +411,7 @@
 {{with .PaceChange}}
 <section id="pace-review" class="pace-plan-review" aria-labelledby="pace-plan-review-title" tabindex="-1">
   <h3 id="pace-plan-review-title">Pace</h3>
+  {{if .CardAttention}}<p role="status">{{if eq $.Lang "da"}}Din ændring af Pace afventer bekræftelse fra Stripe.{{else}}Your Pace change is awaiting confirmation from Stripe.{{end}}</p>{{end}}
   {{if .Changed}}<p role="status">{{if eq $.Lang "da"}}Prisen eller startdatoen er ændret. Gennemgå dit valg igen.{{else}}The price or start date changed. Review your selection again.{{end}}</p>{{end}}
   {{if .Pending}}
   {{if .Pending.Ending}}

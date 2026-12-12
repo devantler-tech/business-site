@@ -154,6 +154,19 @@ func enableCardBilling(f *identity.Foundation, c cardConfig) error {
 	return f.EnableCardBilling(identity.CardBilling{Stripe: client, WebhookSecret: secret, TaxRate: c.taxRate, Now: time.Now})
 }
 
+func startCardPace(ctx context.Context, f *identity.Foundation, c cardConfig) func() {
+	if c == (cardConfig{}) {
+		return func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.RunCardPace(ctx)
+	}()
+	return func() { cancel(); <-done }
+}
+
 func enableCompanyStripeCheckout(f *identity.Foundation, cfg companyStripeConfig) error {
 	if cfg == (companyStripeConfig{}) {
 		return nil

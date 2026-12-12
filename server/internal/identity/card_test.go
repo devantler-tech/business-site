@@ -243,6 +243,11 @@ func sendEvent(t *testing.T, b *browserFixture, id, kind string, object map[stri
 // sendEventTo posts the signed event to one webhook address.
 func sendEventTo(t *testing.T, b *browserFixture, path, id, kind string, object map[string]any, secret string) int {
 	t.Helper()
+	return sendEventAt(t, b, path, id, kind, object, secret, time.Now())
+}
+
+func sendEventAt(t *testing.T, b *browserFixture, path, id, kind string, object map[string]any, secret string, at time.Time) int {
+	t.Helper()
 	payload, err := json.Marshal(map[string]any{"id": id, "type": kind, "data": map[string]any{"object": object}})
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +257,7 @@ func sendEventTo(t *testing.T, b *browserFixture, path, id, kind string, object 
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Stripe-Signature", stripe.Sign(payload, secret, time.Now()))
+	req.Header.Set("Stripe-Signature", stripe.Sign(payload, secret, at))
 	res, err := b.site.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)

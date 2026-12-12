@@ -21,6 +21,14 @@ func TestApplyPaceChangePreservesOtherItemsAndRecoversALostReply(t *testing.T) {
 	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); err != nil {
 		t.Fatal("the already applied change did not reconcile", err)
 	}
+	fixture.now = fixture.change.RenewAt.Add(time.Hour)
+	fixture.subscription["latest_invoice"] = "in_renewal"
+	for _, item := range fixture.items {
+		item["current_period_end"] = fixture.change.RenewAt.AddDate(0, 1, 0).Unix()
+	}
+	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); err != nil {
+		t.Fatal("a confirmed provider change could not be reconciled after renewal", err)
+	}
 	if fixture.updates != 1 {
 		t.Fatalf("the subscription was updated %d times", fixture.updates)
 	}

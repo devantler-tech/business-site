@@ -21,6 +21,7 @@ type paceChangeReview struct {
 	Changed        bool
 	Withdrawn      bool
 	CanWithdraw    bool
+	CardAttention  bool
 	Previous       string
 }
 
@@ -57,19 +58,21 @@ func (r paceChangeReview) Fingerprint(order, lang string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(facts)))
 }
 
-func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, terms *orderTermsCopy, termsHash string) {
+func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, terms *orderTermsCopy, termsHash string, cardReady bool) {
 	o := p.Order
 	month := o.renewalMonth(now)
-	if o.Collection != "invoice" || o.MonthlyMinor == 0 || o.MonthlyFrom.After(month) || o.Withdrawn != nil || o.CompanyTestCheckout {
+	if (o.Collection != "invoice" && o.Collection != "card") || o.MonthlyMinor == 0 || o.MonthlyFrom.After(month) || o.Withdrawn != nil || o.CompanyTestCheckout {
 		return
 	}
-	if !p.InvoiceOption && o.latestPaceChange() == nil {
+	ready := o.Collection == "invoice" && p.InvoiceOption || o.Collection == "card" && o.Subscribed && cardReady
+	if !ready && o.latestPaceChange() == nil {
 		return
 	}
-	canOrder := o.End == nil && p.InvoiceOption && terms != nil
-	canEnd := o.End == nil && p.InvoiceOption && (canOrder || o.latestPaceChange() != nil)
+	cardAttention := o.cardPaceNeedsConfirmation(now)
+	canOrder := o.End == nil && ready && terms != nil && !cardAttention
+	canEnd := o.End == nil && ready && (canOrder || o.latestPaceChange() != nil)
 	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], canOrder, canEnd)
-	if review.Pending == nil && len(review.Options) == 0 {
+	if review.Pending == nil && len(review.Options) == 0 && !cardAttention {
 		return
 	}
 	review.Terms, review.TermsHash = terms, termsHash
@@ -77,10 +80,20 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 		review.TermsHash = endPaceTermsHash
 	}
 	review.Changed = query.Get("pace-review") == "changed"
+	review.CardAttention = cardAttention
 	p.PaceChange = &review
 	if review.Selected != nil {
 		p.LanguageURL += "&" + url.Values{"pace": {review.Selected.ID}}.Encode() + "#pace-review"
 	}
+}
+
+func (o projectOrder) CardPaceNeedsAttention() bool {
+	return o.cardPaceNeedsConfirmation(time.Now())
+}
+
+func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
+	change := o.paceChangeAt(o.renewalMonth(now))
+	return change != nil && change.AwaitingCardUpdate && o.End == nil && o.Withdrawn == nil
 }
 
 // quotePaceChange preserves every already-recorded charge and the current month.
