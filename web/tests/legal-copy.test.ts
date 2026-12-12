@@ -40,6 +40,32 @@ test("the privacy notice describes the available customer portal features", () =
   }
 });
 
+test("the privacy notice distinguishes workspace retention from sign-in access", () => {
+  const cases = [
+    { locale: "en", title: "The customer portal",
+      workspace: /I keep workspace records .* for 3 years after your last workspace access ends/,
+      account: /You can still sign in without a workspace while your account is active/,
+      close: /ask me to close your account/,
+      conflated: /your account and portal records/i },
+    { locale: "da", title: "Kundeportalen",
+      workspace: /Jeg gemmer oplysningerne i dine arbejdsområder.* i 3 år efter, at din sidste adgang til et arbejdsområde er ophørt/,
+      account: /Så længe din konto er aktiv, kan du logge ind, også når du ikke har adgang til et arbejdsområde/,
+      close: /bede mig om at lukke din konto/,
+      conflated: /din konto og dine portaloplysninger/i },
+  ] as const;
+  for (const { locale, title, workspace, account, close, conflated } of cases) {
+    const portal = legalPage("privacy", locale, true).sections.find(section => section.title === title);
+    assert.ok(portal, `${locale} portal privacy section missing`);
+    const blocks = portal.blocks.filter(block => typeof block === "string");
+    const workspaceRetention = blocks.find(block => workspace.test(block));
+    const accountClosure = blocks.find(block => account.test(block) && close.test(block));
+    assert.ok(workspaceRetention, `${locale} the three-year period must describe workspace records`);
+    assert.ok(accountClosure, `${locale} explain sign-in and how to ask for account closure`);
+    assert.notEqual(workspaceRetention, accountClosure);
+    assert.doesNotMatch(blocks.join("\n"), conflated);
+  }
+});
+
 test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
 });
