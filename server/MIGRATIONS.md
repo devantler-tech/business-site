@@ -744,3 +744,17 @@ The operator can pause an open feature for legal or technology review. A pause
 records the decision and ends that request's active lease. Resuming keeps the
 existing funding and queue checks. Apply v94 to the live and practice stores
 before serving this release.
+
+## v95 reads the verified ready time for a handoff
+
+The operator can read the original ready time through a function bound to the
+verified handoff, order and current operator membership.
+
+## v96 records changes to eligible invoice-paid Pace plans
+
+The portal appends a Pace agreement or cancellation, an optional withdrawal of
+a purchase, and a delivery receipt for each email. The web role can read and
+insert these records. It cannot change or delete them. The Pace pricing reader
+runs with the caller's permissions. Work funding requires settlement at the
+price and tier in effect for the billed month. Apply v96 to the live and
+practice stores before serving this release.

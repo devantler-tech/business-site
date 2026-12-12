@@ -777,8 +777,19 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
+func rewindPaceAgreementsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	priorFunding := strings.Replace(companyStripeSchema, "CREATE OR REPLACE FUNCTION public.portal_pace_funding(",
+		"CREATE FUNCTION public.portal_pace_funding(", 1)
+	restoreFixtureFunction(t, owner, priorFunding, "public.portal_pace_funding")
+	fixtureExec(t, owner, `DROP FUNCTION `+pacePricingFunction+`;
+ DROP TABLE public.portal_pace_mail_deliveries,public.portal_pace_withdrawals,public.portal_pace_changes;
+ DELETE FROM portal_schema_version WHERE version=96;`)
+}
+
 func rewindToCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindPaceAgreementsFixture(t, owner)
 	fixtureExec(t, owner, `DROP FUNCTION `+paceReviewFunctions+`,`+projectHandoffReadyAtFunction+`;
  DELETE FROM portal_schema_version WHERE version IN (94,95);`)
 }
@@ -862,6 +873,20 @@ func TestMigrationPreservesPaidPaceWhenAddingCompanyCheckout(t *testing.T) {
 		t.Fatalf("an existing paid order did not retain its billing mode: %v", err)
 	}
 	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+}
+
+func TestMigrationPreservesPaidPaceWhenAddingAgreements(t *testing.T) {
+	b, request, order := paidPaceFixture(t)
+	asOf := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	seedPaceSettlement(t, b, order, "2026-03", asOf.Add(-time.Hour), 59_900)
+	owner := migrationDB(t)
+	rewindPaceAgreementsFixture(t, owner)
+	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+	applyCompanyCheckoutTestMigrations(t, owner, b.pool, 95)
+	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+	if err := CheckRuntimeRole(t.Context(), b.pool); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {

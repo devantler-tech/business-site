@@ -1,0 +1,163 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type orderPaceChange struct {
+	ID, Addon, ReviewHash    string
+	AddonMinor, MonthlyMinor int64
+	EffectiveMonth, Accepted time.Time
+	Withdrawn                *time.Time
+}
+
+func (c orderPaceChange) Ending() bool             { return c.Addon == endPaceID }
+func (c orderPaceChange) Title(lang string) string { return (orderAddon{ID: c.Addon}).Title(lang) }
+func (c orderPaceChange) MonthlyDKK() int64        { return c.MonthlyMinor / 100 }
+
+func (c orderPaceChange) StartsLabel(lang string) string {
+	return (paceChangeReview{EffectiveMonth: c.EffectiveMonth}).StartsLabel(lang)
+}
+
+func (c orderPaceChange) WithdrawBy() string { return lastWithdrawalDay(c.Accepted) }
+
+func lastWithdrawalDay(accepted time.Time) string {
+	return withdrawalDeadline(accepted).AddDate(0, 0, -1).Format("2006-01-02")
+}
+
+func readPaceChanges(ctx context.Context, db interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, order string) ([]orderPaceChange, error) {
+	rows, err := db.Query(ctx, `SELECT p.id,p.addon_id,p.review_sha256,p.addon_minor,p.monthly_minor,p.effective_month,p.accepted_at,w.withdrawn_at
+ FROM portal_pace_changes p LEFT JOIN portal_pace_withdrawals w ON w.change_id=p.id
+ WHERE p.order_id=$1 ORDER BY p.accepted_at,p.id COLLATE "C"`, order)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	result, err := pgx.CollectRows(rows, pgx.RowToStructByPos[orderPaceChange])
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	return result, nil
+}
+
+var errPaceReviewChanged = errors.New("pace price review changed")
+var endPaceTermsHash = fmt.Sprintf("%x", digest("portal-pace-end-v1"))
+
+func (s *Foundation) confirmInvoicePace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string) error {
+	tx, o, err := s.orderWrite(ctx, p, request, order, s.beginClientProposalWrite, false)
+	if err != nil {
+		return err
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	if o.Collection != "invoice" || o.CompanyTestCheckout {
+		return ErrDenied
+	}
+	for _, change := range o.PaceChanges {
+		if change.ReviewHash == fingerprint && change.Addon == addon {
+			return s.commitOrder(ctx, p, tx, s.invoiceBillingReady)
+		}
+	}
+	ending := addon == endPaceID
+	if !s.invoiceBillingReady(ctx) {
+		return ErrDenied
+	}
+	canOrder := s.usesPaceOffer() && s.orderIntakeReady(ctx)
+	if !ending && !canOrder {
+		return ErrDenied
+	}
+	now := s.orderBillingNow(o)
+	if o.End != nil || o.Withdrawn != nil || o.MonthlyMinor == 0 || o.MonthlyFrom.After(o.renewalMonth(now)) {
+		return errProposalConflict
+	}
+	var product, recipient string
+	if err = tx.QueryRow(ctx, `SELECT r.product,coalesce((SELECT nullif(c.email,'') FROM portal_contacts c
+ WHERE c.client_id=r.client_id FOR SHARE),'') FROM portal_requests r WHERE r.id=$1`, request).Scan(&product, &recipient); err != nil {
+		return errTriageStorage
+	}
+	quote := quotePaceChange(o, product, now, []string{addon}, canOrder, canOrder || o.latestPaceChange() != nil)
+	quote.Terms, quote.TermsHash = s.termsFor(lang, true)
+	if ending {
+		quote.TermsHash = endPaceTermsHash
+	}
+	if (!ending && quote.Terms == nil) || quote.Selected == nil || quote.Fingerprint(order, lang) != fingerprint {
+		return errPaceReviewChanged
+	}
+	subject, body := paceConfirmationMail(quote, now, lang, portal, request)
+	if (!ending && s.sender() == nil) || recipient == "" || portal == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
+		return errOrderConfirmation
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		secret(), order, addon, quote.Selected.Price*100, quote.NewMinor, quote.EffectiveMonth,
+		now, p.issuer, p.subject, lang, fingerprint, quote.TermsHash, recipient, subject, body); err != nil {
+		return errTriageStorage
+	}
+	return s.commitOrderGuarded(ctx, p, tx, s.invoiceBillingReady, func() error {
+		_, termsHash := s.termsFor(lang, true)
+		if !ending && (!s.usesPaceOffer() || !s.orderIntakeReady(ctx) || termsHash != quote.TermsHash) {
+			return errPaceReviewChanged
+		}
+		return nil
+	})
+}
+
+func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
+	if !onlyFields(r, "order", "pace", "pace_review", "confirmation") || r.PostForm.Get("confirmation") != "yes" {
+		b.render(w, r, 400, "error", "", "")
+		return
+	}
+	order, addon, fingerprint := r.PostForm.Get("order"), r.PostForm.Get("pace"), r.PostForm.Get("pace_review")
+	offer, valid := findAddon(addon)
+	if !opaqueRequestID.MatchString(order) || !billingEndFingerprint.MatchString(fingerprint) ||
+		(addon != endPaceID && (!valid || offer.Tier == "")) {
+		b.render(w, r, 400, "error", "", "")
+		return
+	}
+	ctx, request, lang := r.Context(), r.PathValue("id"), language(r)
+	err := b.foundation.confirmInvoicePace(ctx, b.principal(ctx), request, order, addon, fingerprint, lang, b.origin+b.base())
+	switch {
+	case errors.Is(err, errPaceReviewChanged):
+		query := url.Values{"lang": {lang}, "pace": {addon}, "pace-review": {"changed"}}
+		http.Redirect(w, r, "/portal/requests/"+request+"?"+query.Encode()+"#pace-review", http.StatusSeeOther)
+	case err == nil:
+		http.Redirect(w, r, "/portal/requests/"+request+"?lang="+lang+"#pace-review", http.StatusSeeOther)
+	default:
+		b.clientOrderResult(w, r, err)
+	}
+}
+
+func paceConfirmationMail(quote paceChangeReview, accepted time.Time, lang, portal, request string) (string, string) {
+	project := strings.TrimRight(portal, "/") + "/requests/" + request + "?lang=" + lang
+	if quote.Ending() {
+		if lang == "da" {
+			return "Bekræftelse af opsigelse af Pace", fmt.Sprintf(
+				"Pace ophører fra %s. Hosting og dine øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %d DKK inkl. moms.\n\n%s",
+				quote.StartsLabel(lang), quote.NewDKK(), project)
+		}
+		return "Pace cancellation confirmation", fmt.Sprintf(
+			"Pace ends from %s. Hosting and your other add-ons continue. Your monthly total from then is %d DKK including VAT.\n\n%s",
+			quote.StartsLabel(lang), quote.NewDKK(), project)
+	}
+	lastDay := lastWithdrawalDay(accepted)
+	if lang == "da" {
+		return "Bekræftelse af ændring af Pace", fmt.Sprintf(
+			"%s starter i %s. Pace koster %d DKK om måneden inkl. moms. Din samlede månedspris er %d DKK inkl. moms.\n\n"+
+				"Du kan fortryde ændringen i portalen til og med %s.\n%s\n\n%s",
+			quote.Selected.Title(lang), quote.StartsLabel(lang), quote.Selected.Price, quote.NewDKK(), lastDay, project, quote.Terms.body())
+	}
+	return "Pace change confirmation", fmt.Sprintf(
+		"%s starts in %s. Pace costs %d DKK a month including VAT. Your total is %d DKK a month including VAT.\n\n"+
+			"You can withdraw from this change in the portal through %s.\n%s\n\n%s",
+		quote.Selected.Title(lang), quote.StartsLabel(lang), quote.Selected.Price, quote.NewDKK(), lastDay, project, quote.Terms.body())
+}

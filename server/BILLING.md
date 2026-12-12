@@ -239,9 +239,14 @@ time is promised. The public terms still describe the earlier offer; they change
 the sale of paces (#891).
 
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
-  that still bill: no withdrawal and no end before this month. It is derived, not stored, so it
-  follows orders, ends and withdrawals without a separate record. The operator's request page
-  shows it.
+  that still bill. The operator's request page shows the current tier and confirmed funding.
+  Settlement at an earlier tier cannot authorize work under a newly purchased tier.
+- **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
+  monthly price and the first bill at that price. A purchase starts at the first unbilled renewal
+  after its withdrawal window. The agreement keeps a copy of the terms the customer saw. Withdrawing
+  before the change starts restores the earlier plan. Ending Pace takes effect at the first unbilled
+  renewal, cancels any future Pace change, and keeps hosting and other add-ons running. Confirmations
+  and withdrawal receipts go through the portal's mail sender.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
   refused (409, with the reason) while another of theirs is not marked finished. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once

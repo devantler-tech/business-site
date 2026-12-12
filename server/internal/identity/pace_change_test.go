@@ -34,7 +34,7 @@ func TestHostedPaceChangeReview(t *testing.T) {
 			t.Fatalf("the %s receipt has no Pace review", lang)
 		}
 		review, _, _ := strings.Cut(body[reviewStart:], "</section>")
-		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · 1500 DKK`, "674 DKK", "1674 DKK", month.AddDate(0, 1, 0).Format("2006-01"), fixtureTermsDA} {
+		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · 1500 DKK`, "674 DKK", "1674 DKK", `<time datetime="`, fixtureTermsDA} {
 			if !strings.Contains(review, want) {
 				t.Errorf("the %s Pace review is missing %q", lang, want)
 			}
@@ -46,7 +46,7 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	}
 }
 
-func TestCardPaceReviewRequiresAnExistingSubscriptionAndUsesItsUTCMonth(t *testing.T) {
+func TestInvoicePaceAmendmentIsUnavailableOnCardCheckout(t *testing.T) {
 	b, _ := cardOrderFixture(t, 0, 12500)
 	placeCardOrder(t, b)
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
@@ -70,10 +70,8 @@ func TestCardPaceReviewRequiresAnExistingSubscriptionAndUsesItsUTCMonth(t *testi
 		t.Fatal(err)
 	}
 	status, body, _ := b.request("GET", path, nil, "")
-	_, tail, show := strings.Cut(body, `id="pace-review"`)
-	review, _, _ := strings.Cut(tail, "</section>")
-	if status != 200 || !show || !strings.Contains(review, `datetime="2027-02"`) || !strings.Contains(review, "625 DKK") {
-		t.Fatalf("the Pace review did not use the card subscription's first eligible month: %d", status)
+	if status != 200 || strings.Contains(body, `id="pace-review"`) {
+		t.Fatalf("the card order showed invoice-only Pace changes: %d", status)
 	}
 }
 
@@ -92,7 +90,7 @@ func TestPaceChangeQuotePreservesRecordedMonthsAndOtherAddons(t *testing.T) {
 			{Period: "2027-01", GrossMinor: 67400},
 		},
 	}
-	r := quotePaceChange(o, "website", month, []string{"pace-medium"})
+	r := quotePaceChange(o, "website", month, []string{"pace-medium"}, true, false)
 	if r.Selected == nil || r.Selected.ID != "pace-medium" || r.CurrentMinor != 62400 || r.NewMinor != 159900 || r.Starts() != "2027-02" {
 		t.Fatalf("quote = %+v, want the recorded December price and the February total without statistics", r)
 	}
@@ -100,12 +98,12 @@ func TestPaceChangeQuotePreservesRecordedMonthsAndOtherAddons(t *testing.T) {
 		t.Fatal("the first charged month should be readable in both languages")
 	}
 	for _, invalid := range [][]string{{"statistics"}, {"pace-unknown"}, {"pace-slow"}, {"pace-medium", "pace-fast"}} {
-		if r := quotePaceChange(o, "website", month, invalid); r.Selected != nil || r.NewMinor != 0 {
+		if r := quotePaceChange(o, "website", month, invalid, true, false); r.Selected != nil || r.NewMinor != 0 {
 			t.Errorf("selection %q produced a quote", invalid)
 		}
 	}
 	o.Addons[0].LastMonth = &january
-	if r := quotePaceChange(o, "website", month, []string{"pace-slow"}); r.Selected == nil || r.NewMinor != 59900 {
+	if r := quotePaceChange(o, "website", month, []string{"pace-slow"}, true, false); r.Selected == nil || r.NewMinor != 59900 {
 		t.Fatalf("a customer can restart ended Pace, quote = %+v", r)
 	}
 }

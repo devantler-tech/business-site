@@ -411,6 +411,32 @@
 {{with .PaceChange}}
 <section id="pace-review" class="pace-plan-review" aria-labelledby="pace-plan-review-title" tabindex="-1">
   <h3 id="pace-plan-review-title">Pace</h3>
+  {{if .Changed}}<p role="status">{{if eq $.Lang "da"}}Prisen eller startdatoen er ændret. Gennemgå dit valg igen.{{else}}The price or start date changed. Review your selection again.{{end}}</p>{{end}}
+  {{if .Pending}}
+  {{if .Pending.Ending}}
+  <p>{{if eq $.Lang "da"}}Pace ophører fra {{.Pending.StartsLabel $.Lang}}. Den samlede månedspris fra da af er {{.Pending.MonthlyDKK}} DKK inkl. moms.{{else}}Pace ends from {{.Pending.StartsLabel $.Lang}}. Your monthly total from then is {{.Pending.MonthlyDKK}} DKK including VAT.{{end}}</p>
+  {{else}}
+  <p>{{if eq $.Lang "da"}}{{.Pending.Title $.Lang}} starter i {{.Pending.StartsLabel $.Lang}}. Den aftalte månedspris fra da af er {{.Pending.MonthlyDKK}} DKK inkl. moms.{{else}}{{.Pending.Title $.Lang}} starts in {{.Pending.StartsLabel $.Lang}}. The agreed monthly total from then is {{.Pending.MonthlyDKK}} DKK including VAT.{{end}}</p>
+  {{end}}
+  {{if .CanWithdraw}}
+  <form method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change/withdrawal">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="order" value="{{$.Order.ID}}">
+    <input type="hidden" name="change" value="{{.Pending.ID}}">
+    <input type="hidden" name="confirmation" value="yes">
+    <p>{{if eq $.Lang "da"}}Du kan fortryde ændringen til og med {{.Pending.WithdrawBy}}.{{else}}You can withdraw from this change through {{.Pending.WithdrawBy}}.{{end}}</p>
+    <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Fortryd ændringen af Pace{{else}}Withdraw from this Pace change{{end}}</button>
+  </form>
+  {{end}}
+  {{end}}
+  {{if .Options}}
+  {{if .Withdrawn}}<p role="status">{{if eq $.Lang "da"}}Din seneste ændring af Pace er fortrudt.{{else}}Your latest Pace change was withdrawn.{{end}}</p>{{end}}
+  {{if .OnlyEnd}}
+  {{if not .Ending}}
+  <p class="pace-plan-end-link"><a href="{{root}}/requests/{{$.Request.ID}}?lang={{$.Lang}}&amp;pace=pace-none#pace-review">{{if eq $.Lang "da"}}Se vilkår for opsigelse af Pace{{else}}Review ending Pace{{end}}</a></p>
+  {{end}}
+  {{else}}
   <form class="pace-plan-choice" method="get" action="{{root}}/requests/{{$.Request.ID}}#pace-review">
     <input type="hidden" name="lang" value="{{$.Lang}}">
     <label for="pace-plan">
@@ -418,12 +444,13 @@
       <select name="pace" id="pace-plan" required>
         <option value="">{{if eq $.Lang "da"}}Vælg plan{{else}}Select a plan{{end}}</option>
         {{range .Options}}
-        <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Title $.Lang}} · {{.Price}} DKK</option>
+        <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Title $.Lang}}{{if .Price}} · {{.Price}} DKK{{end}}</option>
         {{end}}
       </select>
     </label>
     <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Se månedspris{{else}}Review monthly price{{end}}</button>
   </form>
+  {{end}}
   {{if .Selected}}
   <p>{{.Selected.Description $.Lang}}</p>
   <dl class="pace-plan-prices">
@@ -440,7 +467,7 @@
       <dd><time datetime="{{.Starts}}">{{.StartsLabel $.Lang}}</time></dd>
     </div>
   </dl>
-  <details class="order-terms">
+  {{if not .Ending}}<details class="order-terms">
     <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>
     <p class="request-brief">{{.Terms.Primary}}</p>
     {{with .Terms.Danish}}<div lang="da">
@@ -452,6 +479,17 @@
     <summary>{{.Terms.ProcessingTitle}}</summary>
     <p class="request-brief">{{.Terms.ProcessingAgreement}}</p>
   </details>
+  {{end}}
+  <form method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="order" value="{{$.Order.ID}}">
+    <input type="hidden" name="pace" value="{{.Selected.ID}}">
+    <input type="hidden" name="pace_review" value="{{.Fingerprint $.Order.ID $.Lang}}">
+    <input type="hidden" name="confirmation" value="yes">
+    <button type="submit">{{if .Ending}}{{if eq $.Lang "da"}}Opsig Pace{{else}}End Pace{{end}}{{else if eq $.Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>
+  </form>
+  {{end}}
   {{end}}
 </section>
 {{end}}

@@ -636,6 +636,16 @@ button:hover,
   margin: 0 0 0.75rem;
 }
 
+.pace-plan-review > .pace-plan-end-link {
+  margin-block-start: 1.15rem;
+}
+
+.pace-plan-end-link a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+
 .pace-plan-choice {
   display: flex;
   flex-wrap: wrap;

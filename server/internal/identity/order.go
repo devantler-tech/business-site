@@ -44,6 +44,7 @@ type projectOrder struct {
 	WithdrawalEnd              *time.Time   // when Stripe ends a withdrawn order's subscription
 	Launch                     *launchPlace // the launch place whose discount the one-time price includes
 	Addons                     []orderAddon // the standard add-ons the prices include
+	PaceChanges                []orderPaceChange
 	appointment                appointmentOrderSelection
 	companyAddonRemovalPending bool
 }
@@ -413,6 +414,9 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	}
 	if err == nil {
 		o.Addons, err = readOrderAddons(ctx, tx, o.ID)
+	}
+	if err == nil {
+		o.PaceChanges, err = readPaceChanges(ctx, tx, o.ID)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return projectOrder{}, err

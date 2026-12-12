@@ -224,7 +224,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
 // and the two billing state tables it also updates. None allows deletion or
 // delegation.
 var (
-	billingFixedTables = []string{"portal_orders", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals"}
+	billingFixedTables = []string{"portal_orders", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals", "portal_pace_changes", "portal_pace_withdrawals", "portal_pace_mail_deliveries"}
 	billingStateTables = []string{"portal_order_charges", "portal_card_checkouts"}
 )
 
@@ -339,6 +339,7 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_work_queue_revision','SELECT')
  AND has_function_privilege(current_user,'public.portal_lock_work_queue_revision(bigint)','EXECUTE')
  AND has_function_privilege(current_user,'public.portal_pace_funding(text,text,timestamptz)','EXECUTE')
+ AND has_function_privilege(current_user,'public.portal_pace_pricing(text,text,timestamptz)','EXECUTE')
  AND EXISTS (
   SELECT 1 FROM pg_proc p JOIN pg_class revision ON revision.oid='public.portal_work_queue_revision'::regclass
   WHERE p.oid='public.portal_lock_work_queue_revision(bigint)'::regprocedure
@@ -347,11 +348,15 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']
    AND NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
                    WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE'))
- AND EXISTS (
-  SELECT 1 FROM pg_proc p JOIN pg_class orders ON orders.oid='public.portal_orders'::regclass
-  WHERE p.oid='public.portal_pace_funding(text,text,timestamptz)'::regprocedure
-   AND p.proowner=orders.relowner
-   AND pg_get_function_result(p.oid)='TABLE(tier text, payment_order text, period text)'
+ AND (
+  SELECT count(*)=2 FROM (VALUES
+    ('public.portal_pace_funding(text,text,timestamptz)'::regprocedure,'TABLE(tier text, payment_order text, period text)'),
+    ('public.portal_pace_pricing(text,text,timestamptz)'::regprocedure,'TABLE(addon_id text, gross_minor bigint)')
+  ) expected(routine,return_type)
+  JOIN pg_proc p ON p.oid=expected.routine
+  JOIN pg_class orders ON orders.oid='public.portal_orders'::regclass
+  WHERE p.proowner=orders.relowner
+   AND pg_get_function_result(p.oid)=expected.return_type
    AND p.prokind='f' AND NOT p.prosecdef AND p.provolatile='s'
    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']
    AND NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
@@ -378,6 +383,7 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
     WHERE has_function_privilege(role.oid,lease.signature,'EXECUTE'))
    OR has_function_privilege(role.oid,'public.portal_lock_work_queue_revision(bigint)','EXECUTE WITH GRANT OPTION')
    OR has_function_privilege(role.oid,'public.portal_pace_funding(text,text,timestamptz)','EXECUTE WITH GRANT OPTION')
+   OR has_function_privilege(role.oid,'public.portal_pace_pricing(text,text,timestamptz)','EXECUTE WITH GRANT OPTION')
    OR has_function_privilege(role.oid,'public.portal_record_work_queue_revision()','EXECUTE')))`, workLeaseFunctions).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied

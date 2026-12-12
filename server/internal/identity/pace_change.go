@@ -1,6 +1,8 @@
 package identity
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -14,11 +16,29 @@ type paceChangeReview struct {
 	NewMinor       int64
 	EffectiveMonth time.Time
 	Terms          *orderTermsCopy
+	TermsHash      string
+	Pending        *orderPaceChange
+	Changed        bool
+	Withdrawn      bool
+	CanWithdraw    bool
+	Previous       string
+}
+
+const endPaceID = "pace-none"
+
+var endPace = addonOffer{
+	ID: endPaceID,
+	Text: map[string]addonText{
+		"en": {Title: "End Pace", Description: "Hosting and your other add-ons continue. Your previous invoices stay as issued."},
+		"da": {Title: "Opsig Pace", Description: "Hosting og dine øvrige tilvalg fortsætter. Dine tidligere fakturaer ændres ikke."},
+	},
 }
 
 func (r paceChangeReview) CurrentDKK() int64 { return r.CurrentMinor / 100 }
 func (r paceChangeReview) NewDKK() int64     { return r.NewMinor / 100 }
 func (r paceChangeReview) Starts() string    { return monthPeriod(r.EffectiveMonth) }
+func (r paceChangeReview) Ending() bool      { return r.Selected != nil && r.Selected.ID == endPaceID }
+func (r paceChangeReview) OnlyEnd() bool     { return len(r.Options) == 1 && r.Options[0].ID == endPaceID }
 
 func (r paceChangeReview) StartsLabel(lang string) string {
 	if lang == "da" {
@@ -31,19 +51,32 @@ func (r paceChangeReview) StartsLabel(lang string) string {
 	return r.EffectiveMonth.Format("January 2006")
 }
 
-func (p *requestPageData) reviewPaceChange(month time.Time, query url.Values, terms *orderTermsCopy) {
+func (r paceChangeReview) Fingerprint(order, lang string) string {
+	facts := fmt.Sprintf("pace-v1\x00%s\x00%s\x00%s\x00%d\x00%d\x00%d\x00%s\x00%s\x00%s\x00%s",
+		order, lang, r.Selected.ID, r.Selected.Price, r.CurrentMinor, r.NewMinor, r.Starts(), r.TermsHash, r.Selected.Description(lang), r.Previous)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(facts)))
+}
+
+func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, terms *orderTermsCopy, termsHash string) {
 	o := p.Order
-	if terms == nil || o.MonthlyMinor == 0 || o.MonthlyFrom.After(month) || o.End != nil || o.Withdrawn != nil || o.CompanyTestCheckout {
+	month := o.renewalMonth(now)
+	if o.Collection != "invoice" || o.MonthlyMinor == 0 || o.MonthlyFrom.After(month) || o.Withdrawn != nil || o.CompanyTestCheckout {
 		return
 	}
-	if !(o.Collection == "invoice" && p.InvoiceOption || o.Collection == "card" && p.CardOption && o.Subscribed) {
+	if !p.InvoiceOption && o.latestPaceChange() == nil {
 		return
 	}
-	review := quotePaceChange(*o, p.Request.Product, month, query["pace"])
-	if len(review.Options) == 0 {
+	canOrder := o.End == nil && p.InvoiceOption && terms != nil
+	canEnd := o.End == nil && p.InvoiceOption && (canOrder || o.latestPaceChange() != nil)
+	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], canOrder, canEnd)
+	if review.Pending == nil && len(review.Options) == 0 {
 		return
 	}
-	review.Terms = terms
+	review.Terms, review.TermsHash = terms, termsHash
+	if review.Ending() {
+		review.TermsHash = endPaceTermsHash
+	}
+	review.Changed = query.Get("pace-review") == "changed"
 	p.PaceChange = &review
 	if review.Selected != nil {
 		p.LanguageURL += "&" + url.Values{"pace": {review.Selected.ID}}.Encode() + "#pace-review"
@@ -53,38 +86,126 @@ func (p *requestPageData) reviewPaceChange(month time.Time, query url.Values, te
 // quotePaceChange preserves every already-recorded charge and the current month.
 // The monthly total removes only Pace and includes all other recurring add-ons
 // still due in the first eligible month.
-func quotePaceChange(o projectOrder, product string, month time.Time, choice []string) paceChangeReview {
-	effective := month.AddDate(0, 1, 0)
+func quotePaceChange(o projectOrder, product string, now time.Time, choice []string, canOrder, canEnd bool) paceChangeReview {
+	month := o.renewalMonth(now)
+	next := month.AddDate(0, 1, 0)
 	for _, charge := range o.Charges {
 		recorded, err := time.Parse("2006-01", charge.Period)
-		if err == nil && !recorded.Before(effective) {
-			effective = recorded.AddDate(0, 1, 0)
+		if err == nil && !recorded.Before(next) {
+			next = recorded.AddDate(0, 1, 0)
 		}
 	}
-	current := periodMonthly(o.MonthlyMinor, o.Addons, monthPeriod(month))
+	effective := next
+	loc := billingLocation(o.Collection)
+	if time.Date(effective.Year(), effective.Month(), 1, 0, 0, 0, 0, loc).Before(withdrawalDeadline(now)) {
+		effective = effective.AddDate(0, 1, 0)
+	}
+	review := paceChangeReview{EffectiveMonth: effective}
+	if pending := o.latestPaceChange(); pending != nil && pending.EffectiveMonth.After(month) {
+		review.Pending = pending
+		review.CanWithdraw = !pending.Ending() && now.Before(withdrawalDeadline(pending.Accepted))
+		canOrder = false
+	}
+	current, _ := o.monthlyPricing(monthPeriod(month))
 	if index := slices.IndexFunc(o.Charges, func(c orderCharge) bool { return c.Period == monthPeriod(month) }); index >= 0 {
 		current = o.Charges[index].GrossMinor
 	}
-	review := paceChangeReview{EffectiveMonth: effective, CurrentMinor: current}
-	period := monthPeriod(effective)
-	base := periodMonthly(o.MonthlyMinor, o.Addons, period)
+	review.CurrentMinor = current
+	if len(o.PaceChanges) > 0 {
+		previous := o.PaceChanges[len(o.PaceChanges)-1]
+		review.Previous, review.Withdrawn = previous.ID, previous.Withdrawn != nil
+	}
+	if canOrder {
+		base, existing := o.withoutPace(effective)
+		for _, a := range availableAddons(product, true) {
+			if a.Tier == "" || a.ID == existing {
+				continue
+			}
+			review.offer(a, choice, base, effective)
+		}
+	}
+	if canEnd {
+		base, existing := o.withoutPace(next)
+		if review.Pending != nil {
+			if review.Pending.Ending() {
+				return review
+			}
+			existing = review.Pending.Addon
+		}
+		if existing != "" {
+			review.offer(endPace, choice, base, next)
+		}
+	}
+	return review
+}
+
+func (r *paceChangeReview) offer(offer addonOffer, choice []string, base int64, month time.Time) {
+	option := addonChoice{addonOffer: offer, Selected: len(choice) == 1 && choice[0] == offer.ID}
+	r.Options = append(r.Options, option)
+	if option.Selected {
+		r.Selected, r.EffectiveMonth = &option, month
+		r.NewMinor = base + offer.Price*100
+	}
+}
+
+func (o projectOrder) withoutPace(month time.Time) (int64, string) {
+	base, items := o.monthlyPricing(monthPeriod(month))
 	var existing string
-	for _, a := range periodAddons(o.Addons, period) {
-		if offer, found := findAddon(a.ID); found && offer.Tier != "" {
+	for _, a := range items {
+		if isPaceAddon(a) {
 			base -= a.TotalMinor()
 			existing = a.ID
 		}
 	}
-	for _, a := range availableAddons(product, true) {
-		if a.Tier == "" || a.ID == existing {
-			continue
-		}
-		option := addonChoice{addonOffer: a, Selected: len(choice) == 1 && choice[0] == a.ID}
-		review.Options = append(review.Options, option)
-		if option.Selected {
-			review.Selected = &option
-			review.NewMinor = base + a.Price*100
+	return base, existing
+}
+
+func isPaceAddon(addon orderAddon) bool {
+	offer, found := findAddon(addon.ID)
+	return found && offer.Tier != ""
+}
+
+func (o projectOrder) latestPaceChange() *orderPaceChange {
+	for i := len(o.PaceChanges) - 1; i >= 0; i-- {
+		if o.PaceChanges[i].Withdrawn == nil {
+			return &o.PaceChanges[i]
 		}
 	}
-	return review
+	return nil
+}
+
+// monthlyPricing selects the agreement in effect for the invoice's month.
+// The original bill and non-Pace add-ons keep their own terms.
+func (o projectOrder) monthlyPricing(period string) (int64, []orderAddon) {
+	gross := periodMonthly(o.MonthlyMinor, o.Addons, period)
+	items := periodAddons(o.Addons, period)
+	month, err := time.Parse("2006-01", period)
+	if err != nil {
+		return gross, items
+	}
+	change := o.paceChangeAt(month)
+	if change == nil {
+		return gross, items
+	}
+	items = slices.DeleteFunc(items, func(addon orderAddon) bool {
+		if !isPaceAddon(addon) {
+			return false
+		}
+		gross -= addon.TotalMinor()
+		return true
+	})
+	if change.Ending() {
+		return gross, items
+	}
+	return gross + change.AddonMinor, append(items, orderAddon{ID: change.Addon, Kind: "monthly", Quantity: 1, UnitMinor: change.AddonMinor})
+}
+
+func (o projectOrder) paceChangeAt(month time.Time) *orderPaceChange {
+	for i := len(o.PaceChanges) - 1; i >= 0; i-- {
+		change := &o.PaceChanges[i]
+		if change.Withdrawn == nil && !change.EffectiveMonth.After(month) {
+			return change
+		}
+	}
+	return nil
 }
