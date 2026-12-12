@@ -57,10 +57,11 @@ func recordProjectHandoffAndRetry(t *testing.T, b *browserFixture, path string, 
 func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 	b := projectHandoffFixture(t)
 
+	const reviewLink = `href="#review-delivery"`
 	operatorPath := "/portal/operator/requests/" + proposalRequestID
 	clientPath := "/portal/requests/" + proposalRequestID
 	status, body, _ := b.request(http.MethodGet, operatorPath, nil, "")
-	if status != http.StatusOK || strings.Contains(body, "Confirm customer handoff") {
+	if status != http.StatusOK || strings.Contains(body, "Confirm customer handoff") || strings.Contains(body, reviewLink) {
 		t.Fatal("an operator could confirm a handoff without a reviewed candidate", status)
 	}
 
@@ -76,6 +77,14 @@ func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 	status, body, _ = b.request(http.MethodGet, operatorPath, nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Confirm customer handoff") || !strings.Contains(body, handoffReference) {
 		t.Fatal("operator could not review the current handoff candidate", status)
+	}
+	for _, language := range []struct{ code, label string }{{"en", "Review delivery"}, {"da", "Gennemgå leveringen"}} {
+		page := mustPage(t, b, operatorPath+"?lang="+language.code)
+		action := strings.Index(page, reviewLink+">"+language.label+"</a>")
+		brief := strings.Index(page, `class="request-detail-brief"`)
+		if action == -1 || brief == -1 || action >= brief || !strings.Contains(page, `<h3 id="review-delivery"`) {
+			t.Fatalf("%s operator could not jump from the request summary to the pending review", language.code)
+		}
 	}
 	form := projectHandoffForm(t, b, operatorPath, body)
 	fixtureExec(t, owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,note,operator_issuer,operator_subject)
@@ -100,13 +109,17 @@ func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/handoff", changed, b.site.URL); status != http.StatusConflict {
 		t.Fatal("handoff retry changed the verified outcome", status)
 	}
-	if strings.Contains(mustPage(t, b, operatorPath), `id="work-start-to-handoff"`) {
+	confirmed := mustPage(t, b, operatorPath)
+	if strings.Contains(confirmed, reviewLink) {
+		t.Fatal("the verified delivery still asked for operator review")
+	}
+	if strings.Contains(confirmed, `id="work-start-to-handoff"`) {
 		t.Fatal("delivery timing appeared despite missing work start evidence")
 	}
 
 	status, body = signedInProjectCustomerView(b, clientPath)
 	if status != http.StatusOK || !strings.Contains(body, "Leveret til dig") ||
-		strings.Contains(body, handoffReference) || strings.Contains(body, handoffNote) || strings.Contains(body, "/handoff") {
+		strings.Contains(body, handoffReference) || strings.Contains(body, handoffNote) || strings.Contains(body, "/handoff") || strings.Contains(body, reviewLink) {
 		t.Fatal("customer could not see the handoff status without private evidence", status)
 	}
 	progress, original := strings.Index(body, "Leveret til dig"), strings.Index(body, `<details class="offer-original-request">`)

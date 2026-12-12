@@ -55,6 +55,14 @@
     <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} <time datetime="{{.Since.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Since.UTC.Format `2006-01-02 15:04`}}</time> UTC{{end}}</dd>
   </div>
   {{- end}}
+  {{- with $.Progress.Confirmable}}
+  {{- if not .Closeout}}
+  <div>
+    <dt>{{if eq $.Lang `da`}}Næste handling{{else}}Next action{{end}}</dt>
+    <dd><a href="#review-delivery">{{if eq $.Lang `da`}}Gennemgå leveringen{{else}}Review delivery{{end}}</a></dd>
+  </div>
+  {{- end}}
+  {{- end}}
   <div class="request-detail-brief">
     <dt>{{if eq $.Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt>
     <dd class="request-brief">{{.Brief}}</dd>
@@ -167,7 +175,7 @@
   {{template "recorded-project-feedback" .}}
   {{end}}
   {{with .Progress.Confirmable}}
-  <h3>{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
+  <h3 id="review-delivery" tabindex="-1">{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
   {{if not .Closeout}}
   <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se ændringer på GitHub{{else}}Review the delivery pull request{{end}}</a></p>
   {{end}}
