@@ -28,7 +28,6 @@ var ErrConfig = errors.New("portal configuration is invalid")
 type Config struct {
 	database, issuer, client, callback, secretFile string
 	secretProjected                                bool
-	preview                                        bool
 	previewDatabase, previewDatabaseCA             string
 	billing                                        billingConfig
 	cards                                          cardConfig
@@ -73,9 +72,6 @@ type billingConfig struct {
 // complete private dependencies admitted for that profile.
 func IdentityProvider(ctx context.Context, c Config) (openfeature.FeatureProvider, error) {
 	profile := os.Getenv("PORTAL_IDENTITY_PROFILE")
-	if c.preview != (profile == "preview") {
-		return nil, activation.ErrInvalid
-	}
 	if profile == "" && os.Getenv("PORTAL_IDENTITY_FLAG") == "" && os.Getenv("PORTAL_IDENTITY_LEASE_UNTIL") == "" {
 		return openfeature.NoopProvider{}, nil
 	}
@@ -87,8 +83,6 @@ func IdentityProvider(ctx context.Context, c Config) (openfeature.FeatureProvide
 		return activation.New(ctx)
 	case "production":
 		return activation.NewProduction(ctx)
-	case "preview":
-		return activation.NewPreview(ctx)
 	default:
 		return nil, activation.ErrInvalid
 	}
@@ -156,7 +150,9 @@ func ReadCompanyDisclosure(filename string) (string, error) {
 func ReadConfig(getenv func(string) string) (Config, error) {
 	c := Config{database: getenv("PORTAL_DATABASE_URL"), issuer: getenv("PORTAL_OIDC_ISSUER"), client: getenv("PORTAL_OIDC_CLIENT_ID"), callback: getenv("PORTAL_CALLBACK_URL"), secretFile: getenv("PORTAL_CLIENT_SECRET_FILE")}
 	profile := getenv("PORTAL_IDENTITY_PROFILE")
-	c.preview = profile == "preview"
+	if profile == "preview" {
+		return Config{}, ErrConfig
+	}
 	c.previewDatabase = getenv("PORTAL_CLIENT_PREVIEW_DATABASE_URL")
 	c.previewDatabaseCA = getenv("PORTAL_CLIENT_PREVIEW_DATABASE_CA")
 	if (c.previewDatabase == "") != (c.previewDatabaseCA == "") {
@@ -221,7 +217,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, ErrConfig
 	}
 	if count == 0 {
-		if c.preview || c.previewDatabase != "" {
+		if c.previewDatabase != "" {
 			return Config{}, ErrConfig
 		}
 		return c, nil
@@ -247,9 +243,6 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	}
 	db, err := pgxpool.ParseConfig(c.database)
 	if err != nil || db.ConnConfig.TLSConfig == nil || db.ConnConfig.TLSConfig.InsecureSkipVerify || len(db.ConnConfig.Fallbacks) != 0 {
-		return Config{}, ErrConfig
-	}
-	if c.preview && !c.isolatedPreview(db.ConnConfig) {
 		return Config{}, ErrConfig
 	}
 	if c.previewDatabase != "" && (profile != "production" || !c.isolatedUnifiedPreview(db.ConnConfig)) {
@@ -298,9 +291,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
-	if !c.preview {
-		foundation.RetirePracticeEntry()
-	}
+	foundation.RetirePracticeEntry()
 	if err := configureIntroductionCalendar(startup, foundation, c.calendarFile); err != nil {
 		pool.Close()
 		return nil, closed, err
@@ -324,12 +315,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 			return nil, closed, ErrConfig
 		}
 	}
-	if c.preview {
-		if err := foundation.LinkPreviewOperator(c.operators); err != nil {
-			pool.Close()
-			return nil, closed, ErrConfig
-		}
-	} else if c.operators != "" {
+	if c.operators != "" {
 		if err := foundation.LinkOperators(strings.Split(c.operators, ",")); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
@@ -422,7 +408,7 @@ func connectPortal(startup context.Context, c Config) (*pgxpool.Pool, *identity.
 	if err != nil {
 		return nil, nil, ErrConfig
 	}
-	pool, err := connectPortalStore(startup, cfg, c.preview)
+	pool, err := connectPortalStore(startup, cfg)
 	if err != nil {
 		return nil, nil, ErrConfig
 	}
@@ -434,12 +420,12 @@ func connectPortal(startup context.Context, c Config) (*pgxpool.Pool, *identity.
 	return pool, broker, nil
 }
 
-func connectPortalStore(startup context.Context, cfg *pgxpool.Config, preview bool) (*pgxpool.Pool, error) {
+func connectPortalStore(startup context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	pool, err := newPortalStore(startup, cfg)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPortalStore(startup, pool, preview); err != nil {
+	if err := checkPortalStore(startup, pool, false); err != nil {
 		pool.Close()
 		return nil, err
 	}
@@ -495,10 +481,7 @@ func (c Config) FitsPortalHost(host string) bool {
 	if err != nil {
 		return false
 	}
-	if c.preview {
-		return host == previewPortalHost && callback.Host == previewPortalHost && callback.Path == "/callback"
-	}
-	if isPreviewHost(host) || isPreviewHost(callback.Hostname()) {
+	if isRetiredPreviewHost(host) || isRetiredPreviewHost(callback.Hostname()) {
 		return false
 	}
 	if host == "" {
