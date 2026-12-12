@@ -17,6 +17,9 @@ func TestOperatorRecordsDeliveredWorkAtCloseout(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, "Record delivered work") {
 		t.Fatalf("the operator could not record delivery outside the work queue: %d", status)
 	}
+	if strings.Contains(body, `href="#review-delivery"`) {
+		t.Fatal("a manual closeout was presented as a pending delivery review")
+	}
 	form := workNativeForm(t, body, "closeout")
 	form.Set("outcome", "partial")
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/closeout", form, b.site.URL); status != http.StatusBadRequest {
