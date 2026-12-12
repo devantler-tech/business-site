@@ -33,7 +33,12 @@ func verifyGoogleCalendar(ctx context.Context, file string, now time.Time,
 		return fmt.Errorf("%w: credential projection unavailable", ErrGoogleCalendarVerification)
 	}
 	source, err := connect(data)
-	if err != nil {
+	switch {
+	case errors.Is(err, google.ErrCalendarID):
+		return fmt.Errorf("%w: calendar ID rejected", ErrGoogleCalendarVerification)
+	case errors.Is(err, google.ErrServiceAccount):
+		return fmt.Errorf("%w: service-account key rejected", ErrGoogleCalendarVerification)
+	case err != nil:
 		return fmt.Errorf("%w: calendar configuration rejected", ErrGoogleCalendarVerification)
 	}
 	start := now.UTC().Truncate(time.Minute)
