@@ -99,6 +99,17 @@ func (b *browser) submitPaceReview(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	err = b.foundation.recordPaceReview(ctx, p, r.PathValue("id"), decision, check)
+	request := r.PathValue("id")
+	err = b.foundation.recordPaceReview(ctx, p, request, decision, check)
+	if errors.Is(err, errProposalConflict) {
+		page := b.data(r, "pace-review-conflict", "", "")
+		page.Title, page.Intro = "The review decision could not be saved", ""
+		if page.Lang == "da" {
+			page.Title = "Vurderingen kunne ikke gemmes"
+		}
+		page.RequestID = request
+		b.renderPortalPage(w, http.StatusConflict, page)
+		return
+	}
 	b.proposalMutationResult(w, r, err, "error")
 }

@@ -33,6 +33,7 @@ DECLARE
   state record;
   result text;
   at timestamptz;
+  release_error text;
 BEGIN
   IF NOT coalesce((decision='held' AND review_reason IN ('legal','technology'))
     OR (decision='resumed' AND review_reason IS NULL),false) THEN RETURN 'conflict'; END IF;
@@ -55,9 +56,20 @@ BEGIN
   result := public.portal_record_work_event(feature,NULL,actor_issuer,actor_subject,actor_incarnation,seen,event_key,decision,review_reason,NULL);
   IF result='recorded' AND decision='held' THEN
     at := clock_timestamp();
-    UPDATE public.portal_work_leases l SET released_at=at
-    WHERE (l.request_id,l.client_id,l.class)=(feature,workspace,'pace')
-      AND l.released_at IS NULL AND at<l.expires_at;
+    BEGIN
+      UPDATE public.portal_work_leases l SET released_at=at
+      WHERE (l.request_id,l.client_id,l.class)=(feature,workspace,'pace')
+        AND l.released_at IS NULL AND at<l.expires_at;
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN
+      GET STACKED DIAGNOSTICS release_error = MESSAGE_TEXT;
+      -- The release guard takes its own timestamp. A lease that expired
+      -- after the UPDATE selected it no longer needs to be released.
+      IF release_error IS DISTINCT FROM 'software lease is no longer active' OR EXISTS (
+        SELECT 1 FROM public.portal_work_leases l
+        WHERE (l.request_id,l.client_id,l.class)=(feature,workspace,'pace')
+          AND l.released_at IS NULL AND clock_timestamp()<l.expires_at
+      ) THEN RAISE; END IF;
+    END;
   END IF;
   RETURN result;
 END;
