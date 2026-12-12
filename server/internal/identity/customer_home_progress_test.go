@@ -21,8 +21,10 @@ func TestCustomerHomeShowsTheCurrentProjectProgress(t *testing.T) {
 			expectedPath += "#project-progress"
 		}
 		status, body, _ := b.request(http.MethodGet, "/portal/?lang="+lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, want) ||
-			!strings.Contains(body, `href="`+expectedPath+`">Fictional proposal request</a>`) ||
+		_, afterLink, linked := strings.Cut(body, `href="`+expectedPath+`">`)
+		row, _, closed := strings.Cut(afterLink, "</a>")
+		if status != http.StatusOK || !linked || !closed ||
+			!strings.Contains(row, "Fictional proposal request") || !strings.Contains(row, want) ||
 			strings.Contains(body, handoffReference) || strings.Contains(body, handoffNote) {
 			t.Errorf("overview did not show %q with the correct project link and no private evidence: HTTP %d", want, status)
 		}
