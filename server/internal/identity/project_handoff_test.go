@@ -101,13 +101,7 @@ func TestOperatorInboxRechecksGatesAfterEvaluatingDeliveryReviews(t *testing.T) 
 			seedProjectHandoffReady(t, migrationDB(t))
 			pause := installReadProvider(t, b, "portal-project-progress", 1,
 				"portal-project-progress", "portal-invoice-billing", "portal-proposal-acceptance")
-			release := onceRelease(pause.release)
-			result, _ := startBrowserRequest(t, b, http.MethodGet, "/portal/operator/requests", nil, "", release)
-			select {
-			case <-pause.blocked:
-			case <-time.After(5 * time.Second):
-				t.Fatal("the inbox did not reach delivery review eligibility")
-			}
+			result, release := startPausedOperatorInbox(t, b, pause.blocked, pause.release)
 			names := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
 			values := []any{true, true, true, true, true, true, true, true}
 			values[slices.Index(names, gate)] = false
@@ -125,6 +119,18 @@ func TestOperatorInboxRechecksGatesAfterEvaluatingDeliveryReviews(t *testing.T) 
 	}
 }
 
+func startPausedOperatorInbox(t *testing.T, b *browserFixture, blocked, resume chan struct{}) (<-chan contactResponse, func()) {
+	t.Helper()
+	release := onceRelease(resume)
+	result, _ := startBrowserRequest(t, b, http.MethodGet, "/portal/operator/requests", nil, "", release)
+	select {
+	case <-blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the inbox did not reach the requested checkpoint")
+	}
+	return result, release
+}
+
 func TestOperatorInboxReportsUnavailableMembershipAfterLoadingRequests(t *testing.T) {
 	b := projectHandoffFixture(t)
 	migrator := migrationDB(t)
@@ -133,13 +139,7 @@ func TestOperatorInboxReportsUnavailableMembershipAfterLoadingRequests(t *testin
 	// The handler checks membership once before the request list, and that
 	// read checks it both before and after querying the list.
 	pause.blockAt = 3
-	release := onceRelease(pause.release)
-	result, _ := startBrowserRequest(t, b, http.MethodGet, "/portal/operator/requests", nil, "", release)
-	select {
-	case <-pause.blocked:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the inbox did not complete its main membership reads")
-	}
+	result, release := startPausedOperatorInbox(t, b, pause.blocked, pause.release)
 	fixtureExec(t, migrator, `REVOKE SELECT ON portal_memberships FROM portal_runtime`)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
