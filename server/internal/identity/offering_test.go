@@ -60,6 +60,10 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 
 func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 	b := proposalFixture(t)
+	approval := map[string]string{
+		"en": "I’ll wait for your approval before starting work on the change or charging the higher price.",
+		"da": "Jeg venter på din godkendelse, før jeg går i gang med ændringen",
+	}
 	for _, pace := range []bool{false, true} {
 		if pace {
 			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
@@ -70,6 +74,7 @@ func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 			status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
 			if status != http.StatusOK || strings.Contains(body, html.EscapeString(offerings.PaceHosting[lang])) != pace ||
 				strings.Contains(body, html.EscapeString(offerings.Hosting[lang])) == pace ||
+				strings.Contains(body, approval[lang]) != pace ||
 				!strings.Contains(body, `value="15000"`) || !strings.Contains(body, `value="800"`) {
 				t.Fatalf("%s generated proposal does not match the admitted offer (Pace=%t)", lang, pace)
 			}

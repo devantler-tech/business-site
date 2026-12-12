@@ -187,7 +187,10 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 			if proposal.Service.DeliveryDays > 0 {
 				ready = s.deliverySharingReady
 				if !ready(ctx) {
-					return ErrDenied
+					if check != nil && check(ctx, tx, viewer.Client) != nil {
+						return ErrDenied
+					}
+					return errDeliverySharingUnavailable
 				}
 			}
 			ready, err = s.proposalUpdateTermsGate(ctx, proposal, ready)
@@ -279,6 +282,10 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 	err := b.foundation.persistVisibilityChecked(ctx, p, r.PathValue("id"), d, check)
 	if errors.Is(err, errDeliveryWindowRequired) {
 		b.renderDeliveryDraftError(w, r, http.StatusConflict, "delivery-window-share")
+		return
+	}
+	if errors.Is(err, errDeliverySharingUnavailable) {
+		b.renderDeliveryDraftError(w, r, http.StatusForbidden, "delivery-window-unavailable")
 		return
 	}
 	if errors.Is(err, errUpdateTermsRequired) {

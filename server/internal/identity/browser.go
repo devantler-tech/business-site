@@ -161,6 +161,10 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			b.stripeWebhook(w, r)
 			return
 		}
+		if r.URL.Path == companyStripeWebhookPath {
+			b.companyStripeWebhook(w, r)
+			return
+		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
 			// A 1,200-character Unicode brief can expand under native form encoding.
@@ -414,6 +418,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-end", b.endOrder)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-completion", b.completeOrder)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/finished", b.finishRequest)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/pace-review", b.submitPaceReview)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/addon-end", b.confirmBillingEnd(true))
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/withdrawal-settlement", b.settleWithdrawal)
@@ -892,7 +897,7 @@ type pageData struct {
 	ClientTasks                                                                                                                      clientTaskNavigation
 	NextOffer                                                                                                                        *homeOfferAction
 	RecentRequests                                                                                                                   []homeRequestSummary
-	CompanyAvailable, CompanyClient, CompanyOrderingEnabled                                                                          bool
+	CompanyAvailable, CompanyClient, CompanyOrderingEnabled, CompanyTestMode                                                         bool
 }
 
 type clientTaskNavigation struct {
@@ -939,7 +944,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind != "sign-out-handoff" && inCompanyWorkspace(r.Context()) {
 		d.CompanyClient = true
 		funded, _ := r.Context().Value(companyFundingContextKey{}).(bool)
-		d.CompanyOrderingEnabled = funded && b.foundation.internalOrderingReady(r.Context()) && b.foundation.orderIntakeReady(r.Context())
+		d.CompanyOrderingEnabled = funded && b.foundation.companyOrderIntakeReady(r.Context())
+		d.CompanyTestMode = d.CompanyOrderingEnabled && b.foundation.companyStripeEnabled(r.Context())
 		if d.CSRF == "" {
 			d.CSRF = nosurf.Token(r)
 		}
@@ -977,7 +983,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "triage-invalid" || kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
 		path = b.requestInbox()
 	}
-	if kind == "proposal-ordered" || b.practice && (kind == "delivery-window-share" || kind == "delivery-window-invalid" || kind == "update-terms-share" || kind == "update-terms-invalid") {
+	if kind == "proposal-ordered" || kind == "pace-review-conflict" || kind == "delivery-window-unavailable" ||
+		b.practice && (kind == "delivery-window-share" || kind == "delivery-window-invalid" || kind == "update-terms-share" || kind == "update-terms-invalid") {
 		path = b.requestInbox() + "/" + r.PathValue("id")
 	}
 	if kind == "included-task-error" {

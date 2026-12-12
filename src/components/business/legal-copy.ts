@@ -63,9 +63,10 @@ const privacy = (portal: boolean) => ({
         'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
       ] },
       ...(portal ? [{ title: 'The customer portal', blocks: [
-        'Customers can be invited to the customer portal at portal.devantler.tech to send project requests, accept proposals, place orders and follow payments. Accounts are created only by invitation.',
-        'For a portal account I keep your name and email address, your sign-in details, the contact details you save, and your project requests, proposals, acceptances, orders and payment status. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
-        'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails about sign-in and the portal are sent through Amazon Web Services (Amazon SES) in Frankfurt. When you place an order, the portal sends what billing needs to Numina for an invoice, or to Stripe for card or MobilePay. When you pay by card or MobilePay, Stripe collects your billing address and, for a business, its name and VAT number, to issue your invoice.',
+        'Access to the customer portal at portal.devantler.tech is by invitation. In your workspace you can update your contact details, send project requests and respond to proposals.',
+        'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
+        'If you send a project request or respond to a proposal, I keep what you send, the proposals I make and your responses. I use these records to discuss and prepare the work you request and record which proposals you accepted or declined.',
+        'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails about signing in and portal access are sent through Amazon Web Services (Amazon SES) in Frankfurt.',
         'You can choose to sign in with GitHub instead. It never creates an account: it links to the account you were invited to, either automatically when your GitHub email address matches the invitation, or after one sign-in with your password and two-step verification. With GitHub sign-in, GitHub’s own login protects your account. ZITADEL receives your GitHub user ID and username, your public GitHub profile and your email addresses. It keeps only the link to your GitHub account (user ID and username), and uses your email address only to find your invited account. GitHub learns that you sign in to Devantler Tech. You can remove the link in your account, or ask me to. If you do not use GitHub sign-in, GitHub receives nothing about you.',
         'The legal basis is our agreement, and the steps you ask for before one (GDPR Article 6(1)(b)). Your account and portal records are kept while you are a customer, and for 3 years after your last portal access ends, the general Danish limitation period for claims. The portal then deletes the workspace records. You can ask me to delete eligible workspace records sooner. I keep records I still need for legal obligations or claims. Accounting records are kept for five years, as described above. Backups of the portal and sign-in databases are stored with Cloudflare and kept for 30 days.',
       ] }] : []),
@@ -131,9 +132,10 @@ const privacy = (portal: boolean) => ({
         'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       ] },
       ...(portal ? [{ title: 'Kundeportalen', blocks: [
-        'Kunder kan blive inviteret til kundeportalen på portal.devantler.tech, hvor de kan sende projektforespørgsler, acceptere tilbud, afgive ordrer og følge betalinger. Konti oprettes kun efter invitation.',
-        'Til en portalkonto gemmer jeg dit navn og din e-mailadresse, dine loginoplysninger, de kontaktoplysninger, du gemmer, og dine projektforespørgsler, tilbud, accepter, ordrer og betalingsstatus. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
-        'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails om login og portalen sendes gennem Amazon Web Services (Amazon SES) i Frankfurt. Når du afgiver en ordre, sender portalen det, faktureringen kræver, til Numina ved betaling via faktura eller til Stripe ved betaling med kort eller MobilePay. Betaler du med kort eller MobilePay, indsamler Stripe din faktureringsadresse og, for en virksomhed, dens navn og momsnummer, så Stripe kan udstede din faktura.',
+        'Du får adgang til kundeportalen på portal.devantler.tech efter invitation. I dit arbejdsområde kan du opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud.',
+        'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
+        'Hvis du sender en projektforespørgsel eller svarer på et tilbud, gemmer jeg det, du sender, de tilbud, jeg giver dig, og dine svar. Jeg bruger oplysningerne til at drøfte og forberede det arbejde, du beder om, og til at dokumentere, hvilke tilbud du har accepteret eller afslået.',
+        'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails om login og adgang til portalen sendes gennem Amazon Web Services (Amazon SES) i Frankfurt.',
         'Du kan i stedet vælge at logge ind med GitHub. Det opretter aldrig en konto, men kobles til den konto, du er inviteret til: automatisk, når din e-mailadresse hos GitHub svarer til invitationen, eller efter ét login med din adgangskode og totrinsbekræftelse. Ved login med GitHub beskytter GitHubs eget login din konto. ZITADEL modtager dit GitHub-bruger-id og brugernavn, din offentlige GitHub-profil og dine e-mailadresser. Den gemmer kun koblingen til din GitHub-konto (bruger-id og brugernavn) og bruger kun din e-mailadresse til at finde din inviterede konto. GitHub får at vide, at du logger ind hos Devantler Tech. Du kan fjerne koblingen i din konto eller bede mig om det. Bruger du ikke login med GitHub, modtager GitHub intet om dig.',
         'Behandlingsgrundlaget er vores aftale og de tiltag, du beder om, inden en aftale indgås (artikel 6, stk. 1, litra b). Din konto og dine portaloplysninger gemmes, mens du er kunde, og i 3 år efter, at din sidste adgang til portalen er ophørt, som er den almindelige forældelsesfrist for krav. Derefter sletter portalen oplysningerne i arbejdsområdet. Du kan bede mig om at slette oplysninger tidligere. Jeg beholder oplysninger, der stadig er nødvendige på grund af lovkrav eller retskrav. Regnskabsmateriale gemmes i fem år som beskrevet ovenfor. Sikkerhedskopier af portalens og logintjenesternes databaser opbevares hos Cloudflare i 30 dage.',
       ] }] : []),
@@ -217,9 +219,10 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: revisedOffer ? 'Hosting, Pace and cancellation' : 'Hosting and ending it', blocks: [
         ...(revisedOffer ? [
-          paceHostingCopy.en,
+          paceHostingCopy.en.hosting,
+          paceHostingCopy.en.pace,
           `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your order confirmation shows the prices and when monthly billing starts.`,
-          'If a request raises the hosting price, I show you the new total monthly price. I start work on the change and charge the higher price only after you accept it.',
+          paceHostingCopy.en.priceApproval,
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts.',
           'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.',
         ] : [
@@ -241,7 +244,7 @@ const terms = (revisedOffer: boolean) => ({
     ],
   },
   da: {
-    title: 'Handelsbetingelser for projekter og hosting',
+    title: 'Vilkår for projekter og hosting',
     description: 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
     intro: 'Disse betingelser gælder, når du aftaler et projekt eller hosting med Devantler Tech. Dit skriftlige tilbud beskriver detaljerne i dit projekt. Er der uoverensstemmelse mellem tilbuddet og betingelserne, gælder tilbuddet, men intet tilbud forringer dine rettigheder som privatkunde.',
     updated: 'Senest opdateret 22. november 2026.',
@@ -293,9 +296,10 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: revisedOffer ? 'Hosting, Pace og opsigelse' : 'Hosting og opsigelse', blocks: [
         ...(revisedOffer ? [
-          paceHostingCopy.da,
+          paceHostingCopy.da.hosting,
+          paceHostingCopy.da.pace,
           `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.`,
-          'Hvis et ønske øger hostingprisen, får du oplyst den nye samlede månedspris. Jeg går først i gang med ændringen og opkræver den nye pris, når du har accepteret den.',
+          paceHostingCopy.da.priceApproval,
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder.',
           'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         ] : [

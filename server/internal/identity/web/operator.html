@@ -155,6 +155,7 @@
 {{define "operator-activity"}}
 <form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit">
   <input type="hidden" name="lang" value="{{.Lang}}">
+  {{if not .Search.HideRoutine}}<input type="hidden" name="activity" value="all">{{end}}
   <div class="operator-audit-query-controls">
     <div>
       <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
@@ -174,11 +175,14 @@
   {{end}}
   <div class="operator-actions">
     <button type="submit">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
-    <a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
+    <a href="{{root}}/operator/audit?lang={{.Lang}}{{if not .Search.HideRoutine}}&amp;activity=all{{end}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
   </div>
 </form>
 <section class="operator-panel" aria-labelledby="audit-events">
-  <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
+  <div class="operator-panel-heading operator-actions">
+    <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
+    {{if .ActivityURL}}<a href="{{.ActivityURL}}">{{if .Search.HideRoutine}}{{if eq .Lang "da"}}Vis alle hændelser{{else}}Show all activity{{end}}{{else}}{{if eq .Lang "da"}}Skjul sidevisninger{{else}}Hide routine views{{end}}{{end}}</a>{{end}}
+  </div>
   {{if .NameSearchMessage}}<p role="status">{{.NameSearchMessage}}</p>
   {{else if .Events}}
   <ol class="operator-events">

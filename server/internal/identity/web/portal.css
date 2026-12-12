@@ -186,6 +186,35 @@ main > section > #project-progress:first-child {
   margin-block-start: 1.25rem;
 }
 
+.request-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.request-list .request-history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: 0.25rem 1rem;
+  min-block-size: 44px;
+  padding: 0.8rem 0.6rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.request-history-row strong {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.request-history-row:hover,
+.request-history-row:focus-visible {
+  background: light-dark(#eff6f1, #1c3024);
+}
+
 .audit li {
   padding: 0.75rem 0;
   overflow-wrap: anywhere;
@@ -198,6 +227,11 @@ main > section > #project-progress:first-child {
   justify-content: space-between;
   gap: 1rem;
   overflow-wrap: anywhere;
+}
+
+.client-request-history > li {
+  display: block;
+  padding: 0;
 }
 
 .client-hosting-tasks {
@@ -311,6 +345,10 @@ main > section > #project-progress:first-child {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .request-list .request-history-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 * {
@@ -399,11 +437,20 @@ select {
   color: var(--ink);
 }
 
-.project-progress-form select {
+.project-progress-form select,
+.pace-review-form select {
   inline-size: 100%;
   min-block-size: 44px;
   padding-inline: 0.65rem;
   border-color: var(--operator-control-line);
+}
+
+.pace-review-form {
+  max-inline-size: 26rem;
+}
+
+p + .pace-review-form {
+  margin-block-start: 1rem;
 }
 
 main {
@@ -418,6 +465,10 @@ h1 {
   letter-spacing: -0.04em;
   line-height: 1.08;
   margin: 0 0 1.2rem;
+}
+
+.request-history-heading > h1 {
+  margin: 0;
 }
 
 h2 {
@@ -440,6 +491,11 @@ section {
   margin-top: 2.5rem;
   border-top: 1px solid var(--line);
   padding: 2rem 0;
+}
+
+.company-checkout {
+  margin-block: 1.25rem 0;
+  padding-block: 1rem 0;
 }
 
 form > label {
@@ -834,6 +890,50 @@ main:has(.request-composer) {
   white-space: nowrap;
 }
 
+.checkout-addons {
+  margin-block-end: 1rem;
+}
+
+.checkout-pace-label {
+  display: block;
+  margin-block-end: 0.35rem;
+  font-weight: 650;
+}
+
+.checkout-addon-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 44px;
+  padding-block: 0.55rem;
+  border-block-start: 1px solid var(--line);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.checkout-addon-row > .request-feature-price {
+  max-inline-size: 7rem;
+  text-align: end;
+  white-space: normal;
+}
+
+.request-features .checkout-addon-description {
+  margin: 0 0 0.85rem 1.65rem;
+}
+
+.checkout-addon-quantity {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.85rem 1.65rem;
+}
+
+.checkout-addon-quantity > select {
+  min-block-size: 44px;
+}
+
 .request-composer [hidden] {
   display: none !important;
 }
@@ -968,11 +1068,11 @@ main:has(.request-composer) {
   margin-block-end: 1.25rem;
 }
 
-main:has(.booking-calendar) {
+main:has(.booking-date) {
   max-inline-size: var(--booking-calendar-width);
 }
 
-main:has(.booking-calendar) :where(h1) {
+main:has(.booking-date) :where(h1) {
   font-size: clamp(1.85rem, 5vw, 3.25rem);
 }
 
@@ -1006,22 +1106,20 @@ main:has(.booking-calendar) :where(h1) {
 }
 
 .booking-slots > legend {
-  font-size: 1.2rem;
-  font-weight: 650;
-  margin-block-end: 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin-block-end: 0.75rem;
 }
 
 .booking-calendar {
-  display: grid;
-  gap: 0.6rem;
   margin-block-end: 1.25rem;
 }
 
 .booking-day-navigation {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.25rem;
-  margin-block-end: 0.8rem;
+  gap: clamp(0.25rem, 1vw, 0.6rem);
+  margin-block-end: 1rem;
 }
 
 .booking-week-range {
@@ -1034,8 +1132,10 @@ main:has(.booking-calendar) :where(h1) {
 .booking-day-navigation > :is(a, span) {
   display: grid;
   place-items: center;
-  min-block-size: 48px;
-  padding: 0.2rem 0;
+  align-content: center;
+  gap: 0.4rem;
+  min-block-size: 60px;
+  padding: 0.4rem 0;
   border: 1px solid var(--line);
   border-radius: 0.4rem;
   font-size: 0.75rem;
@@ -1043,9 +1143,18 @@ main:has(.booking-calendar) :where(h1) {
   text-align: center;
 }
 
+.booking-day-navigation > a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.booking-day-navigation > a:where(:hover) {
+  border-color: var(--accent);
+}
+
 .booking-day-navigation strong {
   display: block;
-  font-size: 0.95rem;
+  font-size: 1.1rem;
   margin-block-start: 0.2rem;
 }
 
@@ -1055,6 +1164,22 @@ main:has(.booking-calendar) :where(h1) {
 
 .booking-day-navigation > [aria-current="date"] {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+
+.booking-day-indicator {
+  inline-size: 0.35rem;
+  block-size: 0.35rem;
+  border: 0.175rem solid var(--accent);
+  border-radius: 50%;
+}
+
+.booking-day-navigation > span .booking-day-indicator {
+  inline-size: 0.5rem;
+  block-size: 0;
+  border: 0;
+  border-block-start: 1px solid var(--muted);
+  border-radius: 0;
 }
 
 .booking-day-context {
@@ -1068,18 +1193,14 @@ main:has(.booking-calendar) :where(h1) {
 
 .booking-day {
   min-inline-size: 0;
-  padding: 0.6rem;
+  padding: clamp(0.75rem, 2.5vw, 1.25rem);
   border: 1px solid var(--line);
   border-radius: 0.5rem;
 }
 
-.booking-day[data-selected="true"] {
-  border-color: var(--accent);
-}
-
 .booking-day h2 {
-  margin: 0 0 0.55rem;
-  font-size: 0.95rem;
+  margin: 0 0 0.6rem;
+  font-size: 1.25rem;
   scroll-margin-block-start: 1.25rem;
 }
 
@@ -1094,20 +1215,20 @@ main:has(.booking-calendar) :where(h1) {
 }
 
 .booking-action {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
-  padding-block: 0.65rem;
+  margin-block-start: 1rem;
+  padding-block: 0.65rem 0;
   border-block-start: 1px solid var(--line);
   background: var(--bg);
 }
 
-.booking-action[hidden] {
-  display: none;
+.booking-day:has(input[name="start"]:checked) .booking-action {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
 }
 
 #booking-selected-time {
@@ -1121,17 +1242,17 @@ main:has(.booking-calendar) :where(h1) {
 }
 
 .booking-slot-times {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
   gap: 0.55rem;
 }
 
 .booking-slot-times label:has(input[type="radio"]) {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: center;
+  gap: 0.35rem;
   min-height: 44px;
-  padding-inline: 0.7rem;
   border: 1px solid var(--line);
   border-radius: 0.4rem;
   cursor: pointer;
@@ -1140,31 +1261,6 @@ main:has(.booking-calendar) :where(h1) {
 .booking-slot-times label:has(input[type="radio"]:checked) {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
-}
-
-@media (width >= 52rem) {
-  .booking-day-navigation {
-    display: none;
-  }
-
-  .booking-calendar {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    align-items: start;
-  }
-
-  .booking-day h2 span {
-    display: block;
-  }
-
-  .booking-slot-times {
-    display: grid;
-  }
-
-  .booking-slot-times label:has(input[type="radio"]) {
-    justify-content: center;
-    gap: 0.35rem;
-    padding-inline: 0.35rem;
-  }
 }
 
 .booking-slot-times input[type="radio"] {
@@ -1614,10 +1710,15 @@ main:has(> .client-home) {
 }
 
 .operator-pace-filter {
-  grid-template-columns: minmax(0, 15rem) auto;
-  align-items: end;
-  justify-content: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 0.75rem;
+}
+
+.operator-pace-filter > div {
+  flex: 1 1 12rem;
+  max-inline-size: 15rem;
 }
 
 .operator-pace-filter > button {
@@ -2007,6 +2108,10 @@ main:has(> .client-home) {
 
   .operator-access-row {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .operator-closed-workspace-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .operator-access-row > :last-child:nth-child(3) {

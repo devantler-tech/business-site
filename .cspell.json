@@ -1226,6 +1226,18 @@
       "words": ["Ændringsønske"]
     },
     {
+      "filename": "server/internal/identity/{pace_review_test.go,web/triage.html}",
+      "words": ["juridisk", "vurdering"]
+    },
+    {
+      "filename": "server/internal/identity/pace_review{,_test}.go",
+      "words": ["Vurderingen"]
+    },
+    {
+      "filename": "server/internal/identity/web/triage.html",
+      "words": ["Genoptag", "hostingprisen", "teknologi"]
+    },
+    {
       "filename": "server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}",
       "words": ["forbrug"]
     },
@@ -1243,7 +1255,7 @@
     },
     {
       "filename": "server/internal/identity/offerings.json",
-      "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "betydning", "databehandling", "enkelte", "fejlrettelser", "hostet", "leveringsdato", "omfanget", "oplyser", "prioriteringen", "større", "størrelser", "udgifter", "udvikling"]
+      "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "betydning", "databehandling", "enkelte", "fejlrettelser", "hostet", "hostingpris", "højere", "leveringsdato", "omfanget", "opkræver", "oplyser", "oplyst", "prioriteringen", "større", "størrelser", "udgifter", "udvikling"]
     },
     {
       "filename": "server/internal/identity/web/requests.html",
@@ -1380,6 +1392,26 @@
     {
       "filename": "server/internal/identity/web/portal.html",
       "words": ["almindelige", "ordrer", "projektkø", "tilgængeligt"]
+    },
+    {
+      "filename": "server/internal/{identity/company_stripe_browser_test.go,stripe/sandbox_test.go,stripe/stripe.go}",
+      "words": ["livemode"]
+    },
+    {
+      "filename": "server/internal/identity/runtime_role.go",
+      "words": ["attnum"]
+    },
+    {
+      "filename": "server/internal/identity/web/{portal,requests}.html",
+      "words": ["penge", "testbetaling", "testkort"]
+    },
+    {
+      "filename": "server/internal/identity/web/requests.html",
+      "words": ["foregår", "testmiljø"]
+    },
+    {
+      "filename": "server/internal/identity/company_stripe_browser_test.go",
+      "words": ["testbetaling"]
     }
   ]
 }

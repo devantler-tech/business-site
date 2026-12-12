@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -288,6 +289,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	}
 	if name == "requests.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		if !task && (state == "empty-list" || state == "populated-list") {
+			markup, err = checkRequestHistoryHeading(markup, lang)
+			if err != nil {
+				return err
+			}
+		}
 		if !task && state == "populated-list" {
 			markup, err = checkRequestListStage(markup, lang)
 			if err != nil {
@@ -304,10 +311,22 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return err
 	}
 	want := maintenanceBodyReferences(name, task)
-	if len(want) != count || got != want[index] {
+	if len(want) != count {
+		return errors.New("incomplete maintained page references")
+	}
+	expected := want[index]
+	if !task && name == "triage.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "empty-drafts" {
+		expected = maintenanceEmptyOfferHistoryDigests[lang]
+	}
+	if got != expected {
 		return errors.New("maintained page state differs from frozen reference")
 	}
 	return nil
+}
+
+var maintenanceEmptyOfferHistoryDigests = map[string]string{
+	"en": "1fea52c91db712ab66c2a43253b2575d6a78d0975b4c919bfd8541d31a38818c",
+	"da": "a743ec206d1b86ee5cdbe1c8901e5c5e525a9a544c64381ed0e6d1a7503e0c32",
 }
 
 // Verify the new inbox introductions and complete rows, then compare every
@@ -412,23 +431,39 @@ func checkSignInRetryForm(markup, lang string) (string, error) {
 	return strings.Replace(markup, form, "", 1), nil
 }
 
-// Assert the new label and its placement before comparing the unchanged list
-// row with the independent frozen body.
+// Verify the heading action before projecting it to its original location.
+func checkRequestHistoryHeading(markup, lang string) (string, error) {
+	button, recent := "New request", "Recent requests"
+	if lang == "da" {
+		button, recent = "Ny forespørgsel", "Seneste forespørgsler"
+	}
+	action := `<a class="button" href="/portal/requests/new?lang=` + lang + `">` + button + `</a>`
+	heading := regexp.MustCompile(`<div class="request-history-heading">(<h1>[^<]+</h1>)\n` + regexp.QuoteMeta(action) + `</div>`)
+	section := "\n<h2>" + recent + "</h2>"
+	if len(heading.FindAllString(markup, -1)) != 1 || strings.Count(markup, action) != 1 || strings.Count(markup, section) != 1 {
+		return "", errors.New("request history heading or its localized action differs from its reference")
+	}
+	markup = heading.ReplaceAllString(markup, "$1")
+	return strings.Replace(markup, section, "\n"+action+"<h2>"+recent+"</h2>", 1), nil
+}
+
+// Assert the localized status, date, and full-row target before projecting the
+// same request onto the independent frozen body.
 func checkRequestListStage(markup, lang string) (string, error) {
 	label := "Proposal ready for review"
 	if lang == "da" {
 		label = "Tilbud klar til gennemgang"
 	}
-	link := `<a href="/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=` + lang + `">Fictional request</a>`
+	path := `/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=` + lang
+	link := `<a href="` + path + `">Fictional request</a>`
 	date := `<time datetime="2026-10-01T12:00:00Z">2026-10-01</time>`
-	detail := "<div>\n      " + link + "\n      " +
-		`<span class="request-list-status">` + label + "</span>\n    </div>"
-	const list = `<ul class="request-list">`
-	updated := "\n" + list + "\n  <li>\n    " + detail + "\n    " + date + "\n  </li>\n</ul>\n"
+	detail := `<a class="request-history-row" href="` + path + `">` + "\n      <span><strong>Fictional request</strong>\n      " +
+		`<span class="request-list-status">` + label + "</span></span>\n      " + date + "\n    </a>"
+	updated := "\n" + `<ul class="request-list client-request-history" role="list">` + "\n  <li>\n    " + detail + "\n  </li>\n</ul>\n"
 	if strings.Count(markup, updated) != 1 || strings.Count(markup, `class="request-list-status"`) != 1 {
 		return "", errors.New("request list label or placement differs from its independent reference")
 	}
-	return strings.Replace(markup, updated, list+"<li>"+link+date+"</li></ul>", 1), nil
+	return strings.Replace(markup, updated, `<ul class="request-list">`+"<li>"+link+date+"</li></ul>", 1), nil
 }
 
 // Verify the exact localized heading before restoring its original reference

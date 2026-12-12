@@ -3,12 +3,14 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
 var errDeliveryWindowRequired = errors.New("a delivery window is required")
+var errDeliverySharingUnavailable = fmt.Errorf("%w: delivery sharing unavailable", ErrDenied)
 
 // MissingDeliveryWindow applies to paid software, including older unclassified
 // quotes. A paid appointment has its own date and duration.
@@ -46,6 +48,13 @@ func (s *Foundation) proposalDeliveryGate(ctx context.Context, quote projectProp
 func (b *browser) renderDeliveryDraftError(w http.ResponseWriter, r *http.Request, status int, kind string) {
 	page := b.data(r, kind, "", "")
 	page.RequestID = r.PathValue("id")
+	if kind == "delivery-window-unavailable" {
+		page.Intro = ""
+		page.Title = "Offer sharing unavailable"
+		if page.Lang == "da" {
+			page.Title = "Tilbuddet kan ikke deles"
+		}
+	}
 	b.renderPortalPage(w, status, page)
 }
 

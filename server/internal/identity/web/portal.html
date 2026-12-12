@@ -49,20 +49,15 @@
 <p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
 <a class="operator-secondary" href="{{root}}/appointments/new?lang={{.Lang}}&amp;date={{.AppointmentDate}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
 {{else if .AppointmentHasSlots}}
+{{template "appointment-week-navigation" .}}
 <form method="post" action="{{root}}/appointments/new">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="reservation" value="{{.RequestID}}">
-  <fieldset class="booking-slots">
-    <legend>{{if eq .Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
-    {{template "appointment-week" .}}
-  </fieldset>
-  <div class="booking-action">
-    <p id="booking-selected-time" hidden></p>
-    <button type="submit" aria-describedby="booking-selected-time">{{if eq .Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
-  </div>
+  {{template "appointment-day" .}}
 </form>
 {{else}}
+{{template "appointment-week-navigation" .}}
 <p>{{if eq .Lang `da`}}Der er ingen ledige tider i denne uge.{{else}}There are no available times this week.{{end}}</p>
 {{end}}
 <p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dine aftaler{{else}}Back to your appointments{{end}}</a></p>
@@ -122,9 +117,15 @@
 <a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-feedback">{{if eq .Lang `da`}}Tilbage til feedback{{else}}Back to feedback{{end}}</a>
 {{else if eq .Kind `triage-invalid`}}<p role="alert">{{if eq .Lang `da`}}Denne side med forespørgsler kunne ikke åbnes. Gå tilbage til oversigten for at starte igen.{{else}}This inbox page could not be opened. Return to requests to start again.{{end}}</p><a class="button" href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if or (eq .Kind `proposal-invalid`) (eq .Kind `proposal-conflict`)}}<p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `proposal-conflict`}}Udkastet er ændret eller historikken er fuld. Intet er overskrevet. Åbn forespørgslen igen og sammenlign de gemte versioner.{{else}}Udkastet kunne ikke gemmes. Brug de angivne tegngrænser og hele DKK, og prøv igen fra forespørgslen.{{end}}{{else}}{{if eq .Kind `proposal-conflict`}}The draft has changed or its history is full. Nothing was overwritten. Reopen the request and compare saved versions.{{else}}The draft could not be saved. Use the stated character limits and whole DKK, and try again from the request.{{end}}{{end}}</p><a class="button" href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
+{{else if eq .Kind `pace-review-conflict`}}
+<p role="alert">{{if eq .Lang `da`}}Åbn forespørgslen igen for at se den aktuelle status.{{else}}Reopen the request to check its current review status.{{end}}</p>
+<a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
 {{else if eq .Kind `proposal-ordered`}}
 <p role="alert">{{if eq .Lang `da`}}Kunden har afgivet en ordre. Du kan stadig se de gemte tilbud i forespørgslen.{{else}}The customer has placed an order. You can still view the saved offers on the request.{{end}}</p>
 <a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
+{{else if eq .Kind `delivery-window-unavailable`}}
+<p role="alert">{{template "offer-delivery-sharing-unavailable" .}} {{if eq .Lang `da`}}Udkastet er gemt.{{else}}Your draft is saved.{{end}}</p>
+<a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#offer-editor-title">{{if eq .Lang `da`}}Åbn udkast{{else}}Open offer draft{{end}}</a>
 {{else if or (eq .Kind `delivery-window-share`) (eq .Kind `delivery-window-invalid`)}}
 <p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `delivery-window-share`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Angiv hele kalenderdage.{{end}}{{else}}{{if eq .Kind `delivery-window-share`}}Enter a delivery window before sharing the quote.{{else}}Enter the delivery window in whole calendar days.{{end}}{{end}}</p>
 <a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#proposal-delivery-days">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
@@ -166,9 +167,11 @@
       <h2 id="home-requests-heading">{{if eq $.Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
       <a class="button" href="{{root}}/requests/new?lang={{$.Lang}}">{{if eq $.Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
     </div>
-    <ul class="request-list" role="list">
+    <ul class="request-list client-request-history" role="list">
       {{range . -}}
-      <li><div><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">{{.Title}}</a><span class="request-list-status">{{.Stage}}</span></div></li>
+      <li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">
+        <span><strong>{{.Title}}</strong><span class="request-list-status">{{.Stage}}</span></span>
+      </a></li>
       {{end -}}
     </ul>
     <a class="home-all-requests" href="{{root}}/requests?lang={{$.Lang}}">{{template "client-requests-label" $}}</a>
@@ -242,7 +245,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
 <body>{{end}}
 
-{{define "appointment-week"}}
+{{define "appointment-week-navigation"}}
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
   {{$days := .AppointmentSlotDays}}
   {{if eq (len $days) 7}}
@@ -250,30 +253,38 @@
   {{end}}
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
-  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}</a>
+  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-indicator" aria-hidden="true"></span></a>
   {{else}}
-  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}</span>
+  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-context">{{if eq $.Lang `da`}}Ingen ledige tider{{else}}No available times{{end}}</span><span class="booking-day-indicator" aria-hidden="true"></span></span>
   {{end}}
   {{end}}
 </nav>
+{{end -}}
+
+{{define "appointment-day"}}
 <div class="booking-calendar">
   {{range $day := .AppointmentSlotDays}}
-  <div class="booking-day" role="group" aria-label="{{.Weekday}} {{.Label}}" data-selected="{{eq .Date $.AppointmentDate}}">
-    {{if eq .Date $.AppointmentDate}}
+  {{if eq .Date $.AppointmentDate}}
+  <div class="booking-day">
     <h2 id="booking-selected-day" tabindex="-1">{{template "appointment-day-label" .}}</h2>
-    {{else}}
-    <h2>{{template "appointment-day-label" .}}</h2>
-    {{end}}
     {{if .Slots}}
-    <div class="booking-slot-times">
-      {{range .Slots}}
-      <label><input type="radio" name="start" value="{{.Start}}" aria-label="{{$day.Weekday}} {{$day.Label}}, {{.Label}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
-      {{end}}
+    <fieldset class="booking-slots">
+      <legend>{{if eq $.Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
+      <div class="booking-slot-times">
+        {{range .Slots}}
+        <label><input type="radio" name="start" value="{{.Start}}" aria-label="{{$day.Weekday}} {{$day.Label}}, {{.Label}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
+        {{end}}
+      </div>
+    </fieldset>
+    <div class="booking-action">
+      <p id="booking-selected-time" hidden></p>
+      <button type="submit" aria-describedby="booking-selected-time">{{if eq $.Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
     </div>
     {{else}}
     <p class="booking-day-empty">{{if eq $.Lang `da`}}Ingen tider{{else}}No times{{end}}</p>
     {{end}}
   </div>
+  {{end}}
   {{end}}
 </div>
 {{end -}}
@@ -295,7 +306,8 @@
 {{else if .CompanyClient}}
 <div class="preview-mode">
   <strong>{{if eq .Lang "da"}}Virksomhedens arbejdsområde{{else}}Company workspace{{end}}</strong>
-  <span>{{if .CompanyOrderingEnabled}}{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}
+  <span>{{if .CompanyTestMode}}{{if eq .Lang "da"}}Betaling sker med testkort i Stripe. Der bliver ikke trukket penge.{{else}}Checkout uses Stripe test cards. No money is charged.{{end}}
+  {{else if .CompanyOrderingEnabled}}{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}
   {{else}}{{if eq .Lang "da"}}Du kan stadig sende forespørgsler, mens bestilling er på pause.{{else}}You can still submit requests while ordering is paused.{{end}}{{end}}</span>
   <form method="post" action="{{root}}/company/leave?lang={{.Lang}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">

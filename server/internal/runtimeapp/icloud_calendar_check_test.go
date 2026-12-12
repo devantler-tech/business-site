@@ -29,14 +29,14 @@ func TestICloudCalendarVerificationRequiresTheKnownBusyInterval(t *testing.T) {
 		periods    []booking.Interval
 		incomplete bool
 		revoked    bool
-		wantOK     bool
+		wantCause  string
 	}{
-		{name: "known marker", periods: []booking.Interval{{Start: start, End: end}}, wantOK: true},
-		{name: "coalesced provider result", periods: []booking.Interval{{Start: start.Add(-time.Minute), End: end}}, wantOK: true},
-		{name: "successful empty response"},
-		{name: "partial marker", periods: []booking.Interval{{Start: start, End: end.Add(-time.Minute)}}},
-		{name: "incomplete coverage", periods: []booking.Interval{{Start: start, End: end}}, incomplete: true},
-		{name: "access revoked", revoked: true},
+		{name: "known marker", periods: []booking.Interval{{Start: start, End: end}}},
+		{name: "coalesced provider result", periods: []booking.Interval{{Start: start.Add(-time.Minute), End: end}}},
+		{name: "successful empty response", wantCause: "expected busy interval absent"},
+		{name: "partial marker", periods: []booking.Interval{{Start: start, End: end.Add(-time.Minute)}}, wantCause: "expected busy interval absent"},
+		{name: "incomplete coverage", periods: []booking.Interval{{Start: start, End: end}}, incomplete: true, wantCause: "availability query failed"},
+		{name: "access revoked", revoked: true, wantCause: "availability query failed"},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			file := writeICloudFixture(t, valid, 0600)
@@ -55,8 +55,12 @@ func TestICloudCalendarVerificationRequiresTheKnownBusyInterval(t *testing.T) {
 				}), nil
 			}
 			err := verifyICloudCalendar(t.Context(), file, now, connect)
-			if trial.wantOK && err != nil || !trial.wantOK && !errors.Is(err, ErrICloudCalendarVerification) {
-				t.Fatalf("unexpected calendar verification outcome: %v", err)
+			if trial.wantCause == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if !errors.Is(err, ErrICloudCalendarVerification) || err.Error() != "could not verify iCloud Calendar free/busy: "+trial.wantCause {
+				t.Fatalf("unexpected calendar verification diagnostic: %v", err)
 			}
 		})
 	}

@@ -697,6 +697,12 @@ delete them. Signed-out problem reporting uses the default-off
 `PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
 gate. Apply v88 in the live and practice stores before serving this release.
 
+## v89 tracks workspace invitation delivery
+
+The portal records mail attempts and holds invitations whose email submission
+could not be confirmed. Existing delivery records and native setup invitations
+remain intact. Apply v89 before starting a runtime that reads those attempts.
+
 ## v90 reads the time an order's work started
 
 The web role can read the first recorded project start through a function
@@ -720,4 +726,21 @@ A Pace lease records the funding and repository of the selected feature. The
 database refuses a new window or a readiness report if that authority has
 changed. A window ends before any scheduled end of its funding. This migration
 keeps the existing worker gates. Apply v92 to the live and practice stores
+before serving this release.
+
+## v93 records company test checkout
+
+The order records whether the company uses Stripe test checkout. Test Checkout
+attempts, sessions and subscription invoices reference that order and stay in
+separate tables. The web role can add immutable checkout attempts and test
+invoices. It can record a checkout session and update its provider state. Pace
+requires a paid test invoice for the current cycle. Committed payment changes
+advance the work queue revision. Earlier internal orders retain their recorded
+funding. Apply v93 in the live and practice stores before serving this release.
+
+## v94 lets operators pause Pace requests for review
+
+The operator can pause an open feature for legal or technology review. A pause
+records the decision and ends that request's active lease. Resuming keeps the
+existing funding and queue checks. Apply v94 to the live and practice stores
 before serving this release.
