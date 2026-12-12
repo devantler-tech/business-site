@@ -101,6 +101,13 @@ func (p triagePageData) OrderToWorkStartTurnaround() string {
 	return p.elapsedBetween(p.Order.Placed, *p.Progress.FirstWorkAt)
 }
 
+func (p triagePageData) WorkStartToHandoffTurnaround() string {
+	if p.Order == nil || p.Progress.FirstWorkAt == nil || p.Progress.Handoff == nil {
+		return ""
+	}
+	return p.elapsedBetween(*p.Progress.FirstWorkAt, p.Progress.Handoff.At)
+}
+
 func (p triagePageData) elapsedBetween(start, end time.Time) string {
 	if start.IsZero() || end.IsZero() || end.Before(start) {
 		return ""
