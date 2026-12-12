@@ -389,8 +389,11 @@ operator reviews and saves it. Sharing still requires a separate operator action
 
 An `offers.draft.feedback` grant lets a machine read up to twenty reviewed offer versions
 on its own suggestions for an assigned request. It can compare suggested and reviewed
-prices and see whether the customer accepted or declined that version. Feedback does
-not include request text, customer identity or payment information.
+prices and see whether the customer accepted or declined that version. With
+`includePublication=true`, each row also reports whether the operator kept it private,
+shared it, withdrew it, or superseded it by sharing a different version. The customer
+decision still describes that exact version. Feedback is limited to prices, version
+references and these outcomes.
 
 A machine dedicated to reading customer delivery feedback has the
 `projects.feedback.read` grant and a `feedback_requests` array of one to twenty
