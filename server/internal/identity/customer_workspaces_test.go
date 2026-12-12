@@ -317,3 +317,33 @@ waiting:
 		t.Fatal("workspace switch did not finish after sign-out")
 	}
 }
+
+func TestRequestHistoryAndReceiptNameTheSelectedWorkspace(t *testing.T) {
+	b := newBrowserFixture(t)
+	requestFlag(t, b, true)
+	fixtureNamedWorkspaces(t, b, "request-history-workspace-customer")
+	firstID, secondID := secret(), secret()
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_requests (id,client_id,submission_key,product,title,brief)
+ VALUES ($1,'first-workspace',$2,'website','First project','Fictional request'),
+ ($3,'second-workspace',$4,'website','Second project','Fictional request')`, firstID, secret(), secondID, secret())
+
+	checkWorkspace := func(lang, id, label, name, otherName string) {
+		t.Helper()
+		for _, path := range []string{"/portal/requests", "/portal/requests/" + id} {
+			page := mustPage(t, b, path+"?lang="+lang)
+			if !strings.Contains(page, `<p class="client-workspace">`+label+` <strong>`+name+`</strong></p>`) || strings.Contains(page, otherName) {
+				t.Errorf("the %s request page %s did not show only the selected workspace", lang, path)
+			}
+		}
+	}
+	checkWorkspace("en", firstID, "Workspace", "First Studio", "Second Studio")
+
+	selection := url.Values{"workspace": {"second-workspace"}, "csrf_token": {b.csrf("/portal/workspaces?lang=da")}}
+	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=da", selection, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("could not open the second workspace: %d", status)
+	}
+	checkWorkspace("da", secondID, "Arbejdsområde", "Second Studio", "First Studio")
+	if status, page, _ := b.request(http.MethodGet, "/portal/requests/"+firstID+"?lang=da", nil, ""); status != http.StatusNotFound || strings.Contains(page, "First Studio") {
+		t.Fatalf("a receipt from the previous workspace returned %d or disclosed its workspace name", status)
+	}
+}
