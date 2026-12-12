@@ -1817,7 +1817,7 @@ main:has(> .client-home) {
   margin: 0;
 }
 
-@media (min-width: 46rem) {
+@media (width >= 46rem) {
   .operator-report-detail {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1837,7 +1837,7 @@ main:has(> .client-home) {
   list-style: none;
 }
 
-.hosting-decision-history li + li,
+.hosting-decision-history > :where(li + li),
 .hosting-decisions form {
   margin-block-start: 1.5rem;
   padding-block-start: 1.25rem;
