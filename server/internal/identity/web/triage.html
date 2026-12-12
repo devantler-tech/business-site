@@ -318,18 +318,34 @@
 
 <h2>{{if eq .Lang `da`}}Tidligere versioner{{else}}Saved versions{{end}}</h2>
 {{if and .SharingEnabled (not .OfferOrdered)}}<p>{{if eq .Lang `da`}}Kunden kan kun se den version, du udtrykkeligt deler. Nye udkast er private. Tilbagetrækning skjuler tilbuddet ved fremtidige sidevisninger, men fjerner ikke kopier, kunden allerede har set eller gemt.{{else}}The client can see only the version you explicitly share. New drafts stay private. Withdrawal hides the proposal on future page views, but cannot remove copies the client has already seen or saved.{{end}}</p>
-{{if .Visibility.Active}}<p>{{if eq .Lang `da`}}Delt version{{else}}Shared version{{end}}: {{.Visibility.Active}}</p><form method="post" action="{{template `request-inbox` $}}/{{(index .Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="submission_key" value="{{.SharingKey}}"><input type="hidden" name="expected_event" value="{{.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Visibility.Active}}"><input type="hidden" name="action" value="withdraw"><button type="submit">{{if eq .Lang `da`}}Træk delt tilbud tilbage{{else}}Withdraw shared proposal{{end}}</button></form>{{end}}{{end}}
-{{range .Proposals}}<article>
-{{- if eq .Version $.ReviewVersion}}<h3 id="review-offer-version" tabindex="-1">{{if eq $.Lang `da`}}Tilbud, version{{else}}Offer version{{end}} {{.Version}}</h3>
+{{if .Visibility.Active}}<p>{{if eq .Lang `da`}}Delt version{{else}}Shared version{{end}}: {{.Visibility.Active}}</p><form method="post" action="{{template `request-inbox` $}}/{{(index .Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="submission_key" value="{{.SharingKey}}"><input type="hidden" name="expected_event" value="{{.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Visibility.Active}}"><input type="hidden" name="action" value="withdraw"><button class="operator-secondary" type="submit">{{if eq .Lang `da`}}Træk delt tilbud tilbage{{else}}Withdraw shared proposal{{end}}</button></form>{{end}}{{end}}
+{{range .Proposals}}
+{{- $latest := eq .Version $.ExpectedVersion}}
+{{- $shared := eq .Version $.Visibility.Active}}
+{{- $review := eq .Version $.ReviewVersion}}
+{{- $earlier := not (or $latest $shared $review)}}
+<article>
+{{- if $review}}<h3 id="review-offer-version" tabindex="-1">{{if eq $.Lang `da`}}Tilbud, version{{else}}Offer version{{end}} {{.Version}}</h3>
 {{- else}}<h3>Version {{.Version}}</h3>{{end}}
+{{if $.SharingEnabled}}
+  {{if $shared}}<span class="operator-status">{{if eq $.Lang `da`}}Delt med kunden{{else}}Shared with customer{{end}}</span>
+  {{else if index $.Visibility.Shared .Version}}<span class="operator-status">{{if eq $.Lang `da`}}Tidligere delt{{else}}Previously shared{{end}}</span>
+  {{else if $latest}}<span class="operator-status">{{if eq $.Lang `da`}}Seneste udkast{{else}}Latest draft{{end}}</span>
+  {{else}}<span class="operator-status">{{if eq $.Lang `da`}}Privat udkast{{else}}Private draft{{end}}</span>{{end}}
+{{end}}
 <time datetime="{{.Prepared.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Prepared.UTC.Format `2006-01-02 15:04`}} UTC</time>
+{{if $earlier}}<details class="offer-terms">
+  <summary>{{if eq $.Lang `da`}}Vis tilbud{{else}}Show offer{{end}}</summary>
+{{end}}
 <dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .}}{{else}}{{template "proposal-service-en" .}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd><dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd><dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.MonthlyTerms}}</dd></dl>
 {{if not $.OfferOrdered}}{{if ne .RequestRevision (index $.Requests 0).Revision}}<p>{{if eq $.Lang `da`}}Kunden har ændret forespørgslen. Gem en ny version af tilbuddet, før du deler det.{{else}}The customer revised the request. Save a new offer version before sharing.{{end}}</p>{{else if and $.DeliveryRequired .MissingDeliveryWindow (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Enter a delivery window before sharing the quote.{{end}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-delivery-days">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det.{{else}}Add the update coverage before sharing the quote.{{end}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}?lang={{$.Lang}}&amp;reissue={{.Version}}#proposal-update-kind">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.SharingEnabled (not $.Cancelled) (not (index $.Visibility.Shared .Version))}}
   {{- if and (gt .Service.DeliveryDays 0) (not $.DeliveryShareReady)}}<p>{{template "offer-delivery-sharing-unavailable" $}}</p>
   {{- else -}}
   <form method="post" action="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>
   {{- end}}
-{{- end}}{{end}}</article>
+{{- end}}{{end}}
+{{if $earlier}}</details>{{end}}
+</article>
 {{else}}<p>{{if .Cancelled}}{{if eq .Lang `da`}}Ingen gemte udkast.{{else}}No saved drafts.{{end}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
 {{end}}
 {{else}}
