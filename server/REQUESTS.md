@@ -158,3 +158,18 @@ feature. A feature request uses the existing cancellation and retention flows.
 Operator triage shows whether the workspace has a confirmed monthly Pace
 payment for the feature. Eligibility for work still requires the separate
 queue checks under [ADR 0032](../docs/adr/0032-client-work-queue.md).
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+Free project requests additionally require false-default `portal-requests` on every
+operation. A receipt never authorizes a quote, agreement, payment or worker execution.
+The request flag's lifecycle is tracked in business-site#57. Requests are immutable;
+the runtime needs SELECT/INSERT only on that table, not UPDATE/DELETE or DDL.
+Read-only operator review additionally requires false-default `portal-triage`
+on every operation, plus current server-owned operator membership in its SQL.
+It never grants client impersonation or paid-work approval. Keep keyset pagination
+bounded and ordered by original submission time/ID with microsecond precision.
+The triage flag's retirement review is business-site#62, due 12 November 2026.

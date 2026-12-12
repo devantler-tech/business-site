@@ -146,3 +146,34 @@ clearance or permission for an agent to execute client work. The eighteen new
 EN/DA work documents have explicit state/form/fact expectations and common-frame
 and method-aware link controls. The 98 original document/body references that remain
 after the invoice and credit screens were retired are unchanged; they are not regenerated from the new renderer.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+The external invoice-record and bank-credit evidence modules (#117, #120) are
+retired by ADR 0030: Numina is the record for invoices and bank payments. Their
+v10–v12 tables stay as historical schema, nothing in the portal writes them, and
+earlier work approvals still reference them. New approvals bind the order's
+funding charge instead (#268, migration v19, `WORK-APPROVALS.md`). Their former
+gates `portal-invoices` and `portal-credit-reconciliation` no longer exist. Test
+fixtures in `retired_evidence_fixture_test.go` seed that historical evidence for
+migration-history tests.
+
+v14 appends immutable work approvals and terminal revocations plus a confined
+current selection after unchanged v1–v13. Keep exact
+agreement, complete invoice/funding evidence, both original membership incarnations,
+exclusive database expiry at 168 elapsed hours and actor/content-bound retries.
+Restored membership requires a fresh operator decision, not invented client
+consent. Superseded, revoked or expired decisions never revive. Runtime permission
+is SELECT/INSERT plus UPDATE only on the pointer's selection and generation,
+never its request/client keys or immutable history. The independent false-default
+`portal-work-approvals` flag has its own production setting, off unless set; review
+retirement under business-site#268 by 20 November 2026. The operator review UI reuses this domain
+policy and keeps revocation available after old funding, consent, membership or
+expiry is invalid. Buffer the frame and bind exact original durable session bytes,
+database expiry and current operator workspace/role after the last SDK wait, under
+the request transaction. Capture the maintained store/codec snapshot before taking
+that transaction, avoiding a second connection while one is held; the snapshot
+alone is never authority. No worker/API/MCP or production activation is added.

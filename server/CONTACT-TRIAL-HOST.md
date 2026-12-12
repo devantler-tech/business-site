@@ -89,3 +89,15 @@ paired timing, resource and candidate-recovery measurements are not passing resu
 This Go-only regression host neither renews that experiment nor activates production
 identity, customer intake or payments. The historical experiment and frozen
 evidence are distinct from these maintained correctness controls.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+The explicit developer-only `cmd/contact-trial-host` uses an inherited retained
+loopback TLS listener and bounded private setup pipe. It admits only Go/closed
+mode and seven required fields, never Node/worker fields or a candidate renderer.
+Keep migration, invitations, synthetic broker and collection outside this child;
+preserve the maintained authority and production runtime graph. Its real-process
+correctness controls are not comparative measurements or portal activation.

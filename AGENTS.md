@@ -68,18 +68,7 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   The isolated practice fixture still uses the shared customer routes and templates.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.
 - `deploy/` is the Kustomize package for the namespace-bound Platform WebApp contract;
-  read `deploy/README.md` before changing it. Shared manifests live in `deploy/base/`, prod-only
-  ones in `deploy/prod/` (the root `kustomization.yaml` includes only `prod/`), and
-  `deploy/dev/` patches the base for the dev deployment (#542). One runtime serves `devantler.tech` (public pages)
-  and `portal.devantler.tech` (the portal), routing by host so nothing appears twice, and it
-  grants no portal activation. Platform hostname approval and registration remain separate.
-  The source-owned runtime release/publisher callers are default-off behind the
-  explicit `RUNTIME_PUBLICATION_ENABLED` repository variable. Original main-CI
-  archive admission, the accepted original-image verifier and independent paired
-  publication readback are mandatory. Keep private dependencies and migration inputs absent;
-  the platform's projected `business-site-runtime` Secret supplies private portal inputs.
-  The production deployment package supplies the public upstream logout defaults.
-  The schema migration Job reads only the platform's `business-site-portal-db-migration` Secret.
+  read `deploy/README.md`, including its [agent rules](deploy/README.md#agent-rules), before changing it.
 - The platform serves devantler.tech from that signed runtime; GitHub Pages is retired
   (devantler-tech/platform#6177). `scripts/publishing-contract.test.sh` refuses any workflow that
   builds or deploys a Pages site. Both former Pages publishers remain only at historical

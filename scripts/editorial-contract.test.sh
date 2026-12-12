@@ -13,4 +13,5 @@ done
 [[ "$(cat "$root/.github/CODEOWNERS")" == '* @devantler-tech/maintainers' ]] || fail 'team ownership is missing'
 [[ "$(cat "$root/CLAUDE.md")" == '@AGENTS.md' ]] || fail 'Claude shim is not canonical'
 [[ "$(cat "$root/docs/CLAUDE.md")" == '@AGENTS.md' ]] || fail 'docs shim is not canonical'
+[[ "$(cat "$root/server/CLAUDE.md")" == $'# Portal server instructions for Claude Code\n\n@AGENTS.md' ]] || fail 'server shim is not canonical'
 printf 'editorial contract: PASS\n'

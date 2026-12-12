@@ -203,3 +203,17 @@ contracts. Neither is a completed collector. Unperformed timing, RSS, clean-buil
 holdout and same-state recovery measurements remain unperformed, not successful.
 The candidate's source-file-count failure is not a universal framework verdict.
 No customer, identity, payment or deployment decision is enabled by this inventory.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+The shared test-only maintenance inventory preserves the 98 original Go documents of the
+screens that still exist; #117 and #120 retired the 22 invoice and credit documents with
+their screens.
+The separate work-review inventory adds 18 actual EN/DA documents with explicit
+state, native-form and evidence expectations; retain both inventories.
+Keep its explicit task option separate from ordinary source checks; preserve
+all four remaining families, both languages, complete counts and negative controls. Markup
+inventory is not authenticated/browser proof or a completed comparison.
