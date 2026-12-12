@@ -63,8 +63,9 @@
 {{- $firstOffer := $.FirstOfferTurnaround}}
 {{- $order := $.OfferToOrderTurnaround}}
 {{- $start := $.OrderToWorkStartTurnaround}}
-{{- if or $firstOffer $order $start}}
-<dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid til tilbud, bestilling og opstart{{else}}Time to offer, order and work start{{end}}">
+{{- $delivery := $.WorkStartToHandoffTurnaround}}
+{{- if or $firstOffer $order $start $delivery}}
+<dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid mellem milepæle{{else}}Time between milestones{{end}}">
   {{- with $firstOffer}}
   <div>
     <dt>{{if eq $.Lang `da`}}Tid til første delte tilbud{{else}}Time to first shared offer{{end}}</dt>
@@ -80,6 +81,12 @@
   {{- with $start}}
   <div id="order-to-work-start">
     <dt>{{if eq $.Lang `da`}}Fra bestilling til opstart{{else}}Order to work start{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $delivery}}
+  <div id="work-start-to-handoff">
+    <dt>{{if eq $.Progress.Handoff.Outcome `partial`}}{{if eq $.Lang `da`}}Fra opstart til delvis levering{{else}}Work start to partial delivery{{end}}{{else}}{{if eq $.Lang `da`}}Fra opstart til levering{{else}}Work start to delivery{{end}}{{end}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}

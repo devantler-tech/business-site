@@ -45,6 +45,15 @@ func projectHandoffForm(t *testing.T, b *browserFixture, path, body string) url.
 	return form
 }
 
+func recordProjectHandoffAndRetry(t *testing.T, b *browserFixture, path string, form url.Values) {
+	t.Helper()
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, path+"/handoff", form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatal("handoff or its identical retry failed", status)
+		}
+	}
+}
+
 func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 	b := projectHandoffFixture(t)
 
@@ -80,11 +89,7 @@ func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 		t.Fatal("operator could not refresh the handoff form", status)
 	}
 	form = projectHandoffForm(t, b, operatorPath, body)
-	for range 2 {
-		if status, _, _ := b.request(http.MethodPost, operatorPath+"/handoff", form, b.site.URL); status != http.StatusSeeOther {
-			t.Fatal("handoff or its identical retry failed", status)
-		}
-	}
+	recordProjectHandoffAndRetry(t, b, operatorPath, form)
 	var finished int
 	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_work_events WHERE request_id=$1 AND kind='finished'`, proposalRequestID).Scan(&finished); err != nil || finished != 1 {
 		t.Fatalf("expected one finished event, got %d: %v", finished, err)
@@ -94,6 +99,9 @@ func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 	changed.Set("outcome", "partial")
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/handoff", changed, b.site.URL); status != http.StatusConflict {
 		t.Fatal("handoff retry changed the verified outcome", status)
+	}
+	if strings.Contains(mustPage(t, b, operatorPath), `id="work-start-to-handoff"`) {
+		t.Fatal("delivery timing appeared despite missing work start evidence")
 	}
 
 	status, body = signedInProjectCustomerView(b, clientPath)
@@ -147,5 +155,45 @@ func TestOperatorCanConfirmOnlyPartialDeliveryAfterWithdrawal(t *testing.T) {
 	status, body, _ = b.request(http.MethodGet, "/portal/requests/"+proposalRequestID, nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Part of the work was delivered") || strings.Contains(body, handoffReference) {
 		t.Fatal("customer could not distinguish a verified partial handoff from a full delivery", status)
+	}
+}
+
+func TestOperatorSeesTimeFromRecordedStartToVerifiedDelivery(t *testing.T) {
+	for _, outcome := range []string{"complete", "partial"} {
+		t.Run(outcome, func(t *testing.T) {
+			b := projectHandoffFixture(t)
+			owner := migrationDB(t)
+			fixtureExec(t, owner, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,recorded_at,operator_issuer,operator_subject)
+ SELECT request_id,client_id,1,$2,'in-progress',placed_at,'fixture','operator' FROM portal_orders WHERE request_id=$1`, proposalRequestID, secret())
+			seedProjectHandoffReady(t, owner)
+			operatorPath := "/portal/operator/requests/" + proposalRequestID
+			const durationID = `id="work-start-to-handoff"`
+			before := mustPage(t, b, operatorPath+"?lang=en")
+			if !strings.Contains(before, `id="order-to-work-start"`) || strings.Contains(before, durationID) {
+				t.Fatal("an unconfirmed handoff must leave delivery timing absent")
+			}
+			form := projectHandoffForm(t, b, operatorPath, before)
+			form.Set("outcome", outcome)
+			recordProjectHandoffAndRetry(t, b, operatorPath, form)
+			for _, labels := range []struct{ lang, complete, partial string }{
+				{"en", "Work start to delivery", "Work start to partial delivery"},
+				{"da", "Fra opstart til levering", "Fra opstart til delvis levering"},
+			} {
+				label := labels.complete
+				if outcome == "partial" {
+					label = labels.partial
+				}
+				body := mustPage(t, b, operatorPath+"?lang="+labels.lang)
+				_, delivery, found := strings.Cut(body, durationID)
+				delivery, _, _ = strings.Cut(delivery, "</div>")
+				if !found || !strings.Contains(delivery, "<dt>"+label+"</dt>") || !strings.Contains(delivery, " min</dd>") {
+					t.Fatalf("%s operator page did not show the %s delivery duration", labels.lang, outcome)
+				}
+			}
+			status, body := signedInProjectCustomerView(b, "/portal/requests/"+proposalRequestID)
+			if status != http.StatusOK || strings.Contains(body, durationID) {
+				t.Fatal("operator delivery timing leaked into the customer view", status)
+			}
+		})
 	}
 }
