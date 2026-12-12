@@ -58,7 +58,7 @@ func TestFairUseOneRequestInProgress(t *testing.T) {
 	client := b.client
 	triageSignIn(t, b, "fair-use-operator", "operator-workspace", "operator")
 	path := "/portal/operator/requests/" + proposalRequestID
-	if status, page, _ := b.request("GET", path+"?lang=da", nil, ""); status != 200 || !strings.Contains(page, "Pace: Fast · åben projektforespørgsel</p>") {
+	if status, page, _ := b.request("GET", path+"?lang=da", nil, ""); status != 200 || !strings.Contains(page, "Pace: Fast · åben forespørgsel</p>") {
 		t.Fatalf("the Danish offer page does not identify the open project request: %d", status)
 	}
 	_, page, _ := b.request("GET", path+"?lang=en", nil, "")
