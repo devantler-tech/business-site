@@ -126,16 +126,17 @@ func (p triagePageData) elapsedBetween(start, end time.Time) string {
 	if start.IsZero() || end.IsZero() || end.Before(start) {
 		return ""
 	}
-	elapsed := end.Sub(start)
-	if elapsed < time.Minute {
+	return formatTurnaroundMinutes(int64(end.Sub(start)/time.Minute), p.offerFollowUpLabel("h", "t"))
+}
+
+func formatTurnaroundMinutes(minutes int64, hourLabel string) string {
+	if minutes == 0 {
 		return "Under 1 min"
 	}
-	minutes := elapsed / time.Minute
 	if minutes < 60 {
 		return fmt.Sprintf("%d min", minutes)
 	}
 	hours := minutes / 60
-	hourLabel := p.offerFollowUpLabel("h", "t")
 	if hours >= 24 {
 		return fmt.Sprintf("%d d %d %s", hours/24, hours%24, hourLabel)
 	}

@@ -1852,6 +1852,28 @@ main:has(> .client-home) {
   font-weight: 400;
 }
 
+.operator-delivery-timing {
+  margin-block-start: 1rem;
+}
+
+.operator-delivery-table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  inline-size: 100%;
+}
+
+.operator-delivery-table :where(th, td) {
+  border-block-end: 1px solid var(--operator-rule);
+  padding-block: 0.65rem;
+  text-align: start;
+}
+
+.operator-delivery-table :where(th:not(:first-child), td) {
+  padding-inline-start: 0.6rem;
+  text-align: end;
+  white-space: nowrap;
+}
+
 .operator-panel h2 {
   margin: 0 0 0.9rem;
   font-size: 1.2rem;

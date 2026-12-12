@@ -45,6 +45,9 @@ type managementPage struct {
 	Stale            []staleWorkspaceInvitations
 	PaceUsage        paceUsageSummary
 
+	DeliveryTiming    []monthlyDeliveryStage
+	HasDeliveryTiming bool
+
 	BillingContactsAvailable bool
 	BillingContactLinked     bool
 	BillingContactEmail      string

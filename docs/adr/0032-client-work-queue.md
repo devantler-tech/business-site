@@ -176,6 +176,12 @@ Free introductory bookings are recorded in appointment history.
 - The monthly operator report counts features marked finished in Copenhagen
   time and features still open at month end, or at the time of viewing for the
   current month. An earlier cancellation excludes a request from both counts.
+- The same workspace report lists the median elapsed time and sample count for
+  each measured stage. A stage belongs to the Copenhagen month in which it
+  ends. The report uses the exact shared version chosen for the order, the first
+  recorded work start, and the review event attached to a verified handoff.
+  Stages without evidence contribute no sample. These intervals include time
+  spent waiting, so they cannot identify a wait reason or predict a delivery date.
 - The other bounds: one feature at a time per customer, ten open features, the request's length
   limit, the four-hour turn, and fixes only by the operator's decision.
 
