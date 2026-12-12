@@ -155,11 +155,12 @@ and the rules every area shares.
 The external invoice-record and bank-credit evidence modules (#117, #120) are
 retired by ADR 0030: Numina is the record for invoices and bank payments. Their
 v10–v12 tables stay as historical schema, nothing in the portal writes them, and
-earlier work approvals still reference them. New approvals bind the order's
-funding charge instead (#268, migration v19, `WORK-APPROVALS.md`). Their former
-gates `portal-invoices` and `portal-credit-reconciliation` no longer exist. Test
-fixtures in `retired_evidence_fixture_test.go` seed that historical evidence for
-migration-history tests.
+earlier work approvals still reference them. New invoice and card approvals
+bind the order's funding charge instead; internal approvals bind the order and its
+migration-owned workspace grant and create no charge (#268, migration v19,
+`WORK-APPROVALS.md`). Their former gates `portal-invoices` and
+`portal-credit-reconciliation` no longer exist. Test fixtures in
+`retired_evidence_fixture_test.go` seed that historical evidence for migration-history tests.
 
 v14 appends immutable work approvals and terminal revocations plus a confined
 current selection after unchanged v1–v13. Keep exact

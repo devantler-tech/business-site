@@ -20,8 +20,9 @@ ingress/cookie proof.
 
 ## Area rules
 
-Each area keeps its rules in the `## Agent rules` section of its own document. Read that section
-before you change the area; this file does not repeat them.
+Each area keeps its rules in the `## Agent rules` section of its own document. Before you change an
+area, read its whole document, starting with that section: other parts, such as a dated amendment
+required for a changed baseline, bind the change too. This file does not repeat them.
 
 | Area                                                                                          | Read before changing it                                        |
 |-----------------------------------------------------------------------------------------------|----------------------------------------------------------------|
