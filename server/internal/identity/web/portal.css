@@ -1881,6 +1881,17 @@ main:has(> .client-home) {
   margin: 0;
 }
 
+.operator-workspace-row,
+.operator-access-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.9rem 0.65rem;
+  border-block-start: 1px solid var(--operator-rule);
+  overflow-wrap: anywhere;
+}
+
 .client-workspace-list .operator-access-row {
   grid-template-columns: minmax(0, 1fr) auto;
   padding-inline: 0;
@@ -1910,17 +1921,6 @@ main:has(> .client-home) {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
   }
-}
-
-.operator-workspace-row,
-.operator-access-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 0.75rem 1.25rem;
-  padding: 0.9rem 0.65rem;
-  border-block-start: 1px solid var(--operator-rule);
-  overflow-wrap: anywhere;
 }
 
 .operator-workspace-dates {
