@@ -153,7 +153,7 @@
 {{end}}
 
 {{define "operator-activity"}}
-<form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit">
+<form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit#audit-events">
   <input type="hidden" name="lang" value="{{.Lang}}">
   {{if not .Search.HideRoutine}}<input type="hidden" name="activity" value="all">{{end}}
   <div class="operator-audit-query-controls">
@@ -180,8 +180,8 @@
 </form>
 <section class="operator-panel" aria-labelledby="audit-events">
   <div class="operator-panel-heading operator-actions">
-    <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
-    {{if .ActivityURL}}<a href="{{.ActivityURL}}">{{if .Search.HideRoutine}}{{if eq .Lang "da"}}Vis alle hændelser{{else}}Show all activity{{end}}{{else}}{{if eq .Lang "da"}}Skjul sidevisninger{{else}}Hide routine views{{end}}{{end}}</a>{{end}}
+    <h2 id="audit-events" tabindex="-1">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
+    {{if .ActivityURL}}<a href="{{.ActivityURL}}#audit-events">{{if .Search.HideRoutine}}{{if eq .Lang "da"}}Vis alle hændelser{{else}}Show all activity{{end}}{{else}}{{if eq .Lang "da"}}Skjul sidevisninger{{else}}Hide routine views{{end}}{{end}}</a>{{end}}
   </div>
   {{if .NameSearchMessage}}<p role="status">{{.NameSearchMessage}}</p>
   {{else if .Events}}
@@ -197,8 +197,8 @@
   {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
   {{if or .Newer .Older}}
   <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
-    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
-    {{if .Older}}<a class="operator-secondary" href="{{.Older}}">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
+    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}#audit-events">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
+    {{if .Older}}<a class="operator-secondary" href="{{.Older}}#audit-events">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
   </nav>
   {{end}}
 </section>

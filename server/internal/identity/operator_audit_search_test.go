@@ -166,12 +166,22 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 		strings.Contains(first, "a0000000-0000-4000-8000") || strings.Contains(first, "fixture-agent") {
 		t.Fatalf("first filtered audit page is incorrect: %d", status)
 	}
+	if !strings.Contains(first, `action="/portal/operator/audit#audit-events"`) {
+		t.Fatal("an audit search must open at its results")
+	}
 	older := auditPageLink(t, first, "Older events")
+	if !strings.HasSuffix(older, "#audit-events") {
+		t.Fatal("older audit events must open at the results")
+	}
 	status, second, _ := b.request("GET", older, nil, "")
 	if status != http.StatusOK || !strings.Contains(second, "North 01") || strings.Contains(second, "North 31") {
 		t.Fatalf("second audit page repeated or lost tied events: %d", status)
 	}
-	status, returned, _ := b.request("GET", auditPageLink(t, second, "Newer events"), nil, "")
+	newer := auditPageLink(t, second, "Newer events")
+	if !strings.HasSuffix(newer, "#audit-events") {
+		t.Fatal("newer audit events must open at the results")
+	}
+	status, returned, _ := b.request("GET", newer, nil, "")
 	if status != http.StatusOK || !strings.Contains(returned, "North 31") || strings.Contains(returned, "North 01") {
 		t.Fatalf("returning to newer events lost the filters: %d", status)
 	}

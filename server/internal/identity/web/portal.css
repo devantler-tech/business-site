@@ -2105,6 +2105,10 @@ main:has(> .client-home) {
   margin-inline-start: 0.75rem;
 }
 
+#audit-events {
+  scroll-margin-block-start: 1.25rem;
+}
+
 .operator-audit-pages {
   display: flex;
   flex-wrap: wrap;
