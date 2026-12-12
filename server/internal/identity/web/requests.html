@@ -372,8 +372,8 @@
         {{range .Progress.FeedbackChoices}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
       </select>
       <label for="feedback-details">{{if eq .Lang `da`}}Hvad vil du fortælle os?{{else}}What would you like us to know?{{end}}</label>
+      <p id="feedback-help" class="field-limit">{{if eq .Lang `da`}}Skriv en kort beskrivelse, hvis du har valgt et problem eller et spørgsmål.{{else}}Add a short description if you report a problem or ask a question.{{end}}</p>
       <textarea id="feedback-details" name="details" maxlength="1000" rows="4" aria-describedby="feedback-help"></textarea>
-      <p id="feedback-help" class="field-limit">{{if eq .Lang `da`}}Beskriv kort dit problem eller spørgsmål.{{else}}Briefly describe any problem or question.{{end}}</p>
       <button type="submit">Send feedback</button>
     </form>
     {{end}}
