@@ -50,7 +50,7 @@ func (b *browser) companyOperator(ctx context.Context) Principal {
 func (s *Foundation) companyWorkspaceReady(ctx context.Context) bool {
 	// Filing and following real internal projects does not depend on checkout.
 	return s != nil && s.pool != nil && s.pool.Stat().MaxConns() >= 2 &&
-		!s.operatorOnly && !s.isCustomerView() && s.ready(ctx)
+		!s.isCustomerView() && s.ready(ctx)
 }
 
 func (s *Foundation) companyOperatorAllowed(p Principal) bool {

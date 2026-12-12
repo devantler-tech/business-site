@@ -41,7 +41,7 @@ type supportMember struct {
 }
 
 func (s *Foundation) supportReady(ctx context.Context) bool {
-	if !s.ready(ctx) || s.operatorOnly {
+	if !s.ready(ctx) || s.isCustomerView() {
 		return false
 	}
 	enabled, err := s.flags.BooleanValue(ctx, "portal-support", false, openfeature.NewEvaluationContext("", nil))

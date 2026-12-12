@@ -138,7 +138,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			return nil, err
 		}
 	}
-	if !s.operatorOnly {
+	if !s.isCustomerView() {
 		routes = b.withCompanyWorkspace(table, routes)
 	}
 	secured := sm.LoadAndSave(routes)
@@ -768,7 +768,7 @@ func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry i
 	}
 	p := Principal{issuer: issuer, subject: subject, audience: b.foundation.broker.clientID, expires: time.Unix(expiry, 0), membershipIncarnation: incarnation}
 	if companyOperatorIncarnation != "" {
-		if previewIncarnation != "" || b.foundation.operatorOnly || b.foundation.isCustomerView() {
+		if previewIncarnation != "" || b.foundation.isCustomerView() {
 			return Principal{}
 		}
 		p.subject = companyClientSubject(subject)
