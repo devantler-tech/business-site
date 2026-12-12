@@ -77,6 +77,13 @@
     <dt>{{if .IsProblem}}{{if eq .Lang "da"}}Beskrivelse{{else}}Description{{end}}{{else}}{{if eq .Lang "da"}}Begrundelse{{else}}Reason{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Reason}}</dd>
     {{if .Report.Name}}<dt>{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</dt><dd>{{.Report.Name}}</dd>{{end}}
     {{if .Report.Email}}<dt>{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</dt><dd>{{.Report.Email}}</dd>{{end}}
+    {{if .Report.ReceiptStatus}}
+    {{/* cspell:words mailen afsendt */}}
+    <dt>{{if eq .Lang "da"}}Kvittering pr. e-mail{{else}}Email receipt{{end}}</dt>
+    <dd>{{if eq .Report.ReceiptStatus "sent"}}{{if eq .Lang "da"}}E-mailen er afsendt{{else}}Accepted by the mail server{{end}}
+      {{else if eq .Report.ReceiptStatus "follow-up"}}{{if eq .Lang "da"}}Kontrollér, om e-mailen blev sendt{{else}}Check email delivery{{end}}
+      {{else}}{{if eq .Lang "da"}}Afventer afsendelse{{else}}Waiting to send{{end}}{{end}}</dd>
+    {{end}}
   </dl>
   {{else if .Reports}}
   <ul class="request-list operator-report-list" role="list">
