@@ -779,8 +779,8 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 
 func rewindToCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `DROP FUNCTION `+paceReviewFunctions+`;
- DELETE FROM portal_schema_version WHERE version=94;`)
+	fixtureExec(t, owner, `DROP FUNCTION `+paceReviewFunctions+`,`+projectHandoffReadyAtFunction+`;
+ DELETE FROM portal_schema_version WHERE version IN (94,95);`)
 }
 
 func applyCompanyCheckoutTestMigrations(t *testing.T, owner, runtime *pgxpool.Pool, priorVersion int) {

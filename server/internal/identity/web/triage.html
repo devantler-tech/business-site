@@ -63,8 +63,10 @@
 {{- $firstOffer := $.FirstOfferTurnaround}}
 {{- $order := $.OfferToOrderTurnaround}}
 {{- $start := $.OrderToWorkStartTurnaround}}
+{{- $ready := $.WorkStartToReviewTurnaround}}
+{{- $review := $.ReviewToHandoffTurnaround}}
 {{- $delivery := $.WorkStartToHandoffTurnaround}}
-{{- if or $firstOffer $order $start $delivery}}
+{{- if or $firstOffer $order $start $ready $review $delivery}}
 <dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid mellem milepæle{{else}}Time between milestones{{end}}">
   {{- with $firstOffer}}
   <div>
@@ -81,6 +83,18 @@
   {{- with $start}}
   <div id="order-to-work-start">
     <dt>{{if eq $.Lang `da`}}Fra bestilling til opstart{{else}}Order to work start{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $ready}}
+  <div id="work-start-to-review">
+    <dt>{{if eq $.Lang `da`}}Fra opstart til klar til gennemgang{{else}}Work start to ready for review{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $review}}
+  <div id="review-to-handoff">
+    <dt>{{if eq $.Progress.Handoff.Outcome `partial`}}{{if eq $.Lang `da`}}Fra klar til gennemgang til delvis levering{{else}}Ready for review to partial delivery{{end}}{{else}}{{if eq $.Lang `da`}}Fra klar til gennemgang til levering{{else}}Ready for review to delivery{{end}}{{end}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}

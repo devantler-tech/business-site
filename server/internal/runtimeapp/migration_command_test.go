@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 94
+const migrationFixtureVersionCount = 95
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -718,6 +718,7 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  GRANT EXECUTE ON FUNCTION public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_order_work_start(text,text,text,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_validate_work_lease_window() TO portal_runtime;
  GRANT TRUNCATE ON portal_sessions TO portal_runtime`); err != nil {
 		t.Fatal("broader grant fixture failed")
@@ -770,6 +771,8 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND NOT has_function_privilege('portal_runtime','public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)','EXECUTE WITH GRANT OPTION')
  AND has_function_privilege('portal_runtime','public.portal_order_work_start(text,text,text,text,text,uuid)','EXECUTE')
  AND NOT has_function_privilege('portal_runtime','public.portal_order_work_start(text,text,text,text,text,uuid)','EXECUTE WITH GRANT OPTION')
+ AND has_function_privilege('portal_runtime','public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)','EXECUTE')
+ AND NOT has_function_privilege('portal_runtime','public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)','EXECUTE WITH GRANT OPTION')
  AND NOT has_table_privilege('portal_runtime','portal_work_leases','SELECT')
  AND NOT has_any_column_privilege('portal_runtime','portal_preview_receipts','SELECT,INSERT')
  AND (SELECT count(*) FROM portal_schema_version)=$1`, migrationFixtureVersionCount).Scan(&exact); err != nil || !exact {

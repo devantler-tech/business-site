@@ -108,6 +108,20 @@ func (p triagePageData) WorkStartToHandoffTurnaround() string {
 	return p.elapsedBetween(*p.Progress.FirstWorkAt, p.Progress.Handoff.At)
 }
 
+func (p triagePageData) WorkStartToReviewTurnaround() string {
+	if p.Progress.FirstWorkAt == nil || p.Progress.HandoffReadyAt == nil {
+		return ""
+	}
+	return p.elapsedBetween(*p.Progress.FirstWorkAt, *p.Progress.HandoffReadyAt)
+}
+
+func (p triagePageData) ReviewToHandoffTurnaround() string {
+	if p.Progress.HandoffReadyAt == nil || p.Progress.Handoff == nil {
+		return ""
+	}
+	return p.elapsedBetween(*p.Progress.HandoffReadyAt, p.Progress.Handoff.At)
+}
+
 func (p triagePageData) elapsedBetween(start, end time.Time) string {
 	if start.IsZero() || end.IsZero() || end.Before(start) {
 		return ""

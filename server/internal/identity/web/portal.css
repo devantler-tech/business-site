@@ -695,8 +695,15 @@ button:hover,
 }
 
 .request-detail-timing {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--line);
+}
+
+.request-detail-timing > div {
+  display: grid;
+  align-content: space-between;
+  gap: 0.25rem;
 }
 
 @media (width <= 38rem) {
