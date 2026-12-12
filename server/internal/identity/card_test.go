@@ -415,6 +415,47 @@ func TestPrivateCardSubscriptionChargesMonthlyInAdvance(t *testing.T) {
 	}
 }
 
+func TestPrivateCardRenewalUsesTheAcceptedPaceMonthAndAmount(t *testing.T) {
+	b, _ := cardOrderFixture(t, 0, 12500)
+	placeCardOrder(t, b)
+	order := orderID(t, b)
+	if status := sendEvent(t, b, "evt_pace_card_completed", "checkout.session.completed",
+		map[string]any{"id": "cs_test_1", "mode": "subscription", "payment_status": "no_payment_required", "subscription": "sub_pace_card"},
+		webhookSecret); status != 200 {
+		t.Fatalf("subscription completion returned %d", status)
+	}
+	var firstMonth time.Time
+	if err := b.pool.QueryRow(t.Context(), `SELECT monthly_from FROM portal_orders WHERE id=$1`, order).Scan(&firstMonth); err != nil {
+		t.Fatal(err)
+	}
+	changeMonth := firstMonth.AddDate(0, 1, 0)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+ VALUES ($1,$2,'pace-slow',50000,62500,$3,$4,'https://fixture.invalid','fixture-customer','en',
+ repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture')`, secret(), order, changeMonth, firstMonth.Add(time.Hour))
+	renew := func(id string, month time.Time, amount int64) {
+		t.Helper()
+		if status := sendEvent(t, b, "evt_"+id, "invoice.paid", map[string]any{
+			"id": id, "billing_reason": "subscription_cycle", "amount_paid": amount, "currency": "dkk",
+			"created": month.Add(time.Hour).Unix(),
+			"parent": map[string]any{"subscription_details": map[string]any{"subscription": "sub_pace_card",
+				"metadata": map[string]string{"portal_order": order}}},
+		}, webhookSecret); status != 200 {
+			t.Fatalf("renewal returned %d", status)
+		}
+	}
+	renew("in_pace_early", firstMonth, 62500)
+	renew("in_pace_stale", changeMonth, 12500)
+	if got := chargeStates(t, b); len(got) != 0 {
+		t.Fatalf("a price from the wrong month funded a charge: %v", got)
+	}
+	renew("in_pace_prior", firstMonth, 12500)
+	renew("in_pace_due", changeMonth, 62500)
+	if got := chargeStates(t, b); len(got) != 2 || got[monthPeriod(firstMonth)] != "settled" || got[monthPeriod(changeMonth)] != "settled" {
+		t.Fatalf("the old and changed prices did not settle their own months: %v", got)
+	}
+}
+
 // TestPrivateCardRetriesKeepEverySession covers a failed asynchronous payment
 // that can be restarted, a delayed payment on a replaced session, and the
 // closed gate.

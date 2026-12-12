@@ -440,7 +440,8 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	if err != nil {
 		return errTriageStorage
 	}
-	period := monthPeriod(billingMonth("card", time.Unix(invoice.Created, 0)))
+	created := time.Unix(invoice.Created, 0)
+	period := monthPeriod(billingMonth("card", created))
 	var after bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period).Scan(&after); err != nil {
 		return errTriageStorage
@@ -451,12 +452,12 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 		log.Printf("portal: card renewal after the order's end or withdrawal")
 		return nil
 	}
-	// A month after the client ended an add-on charges less.
-	addons, err := readOrderAddons(ctx, tx, o.ID)
-	if err != nil {
-		return err
+	var expected int64
+	if err := tx.QueryRow(ctx, `SELECT gross_minor FROM public.portal_pace_pricing($1,$2,$3)`,
+		o.ID, period, created).Scan(&expected); err != nil {
+		return errTriageStorage
 	}
-	return settleCardCharge(ctx, tx, o.ID, period, invoice.ID, invoice.AmountPaid, periodMonthly(o.MonthlyMinor, addons, period), invoice.Currency)
+	return settleCardCharge(ctx, tx, o.ID, period, invoice.ID, invoice.AmountPaid, expected, invoice.Currency)
 }
 
 // checkoutLines are a Checkout's lines: the order's own price, then one line
