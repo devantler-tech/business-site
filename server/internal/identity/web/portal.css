@@ -1104,7 +1104,7 @@ main:has(.booking-date) :where(h1) {
   text-decoration: none;
 }
 
-.booking-day-navigation > a:hover {
+.booking-day-navigation > a:where(:hover) {
   border-color: var(--accent);
 }
 
