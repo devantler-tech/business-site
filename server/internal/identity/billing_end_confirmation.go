@@ -120,7 +120,7 @@ func (p *requestPageData) reviewBillingEnds(last time.Time) {
 	managePace := o.latestPaceChange() != nil ||
 		p.PaceChange != nil && slices.ContainsFunc(p.PaceChange.Options, func(choice addonChoice) bool { return choice.ID == endPaceID })
 	for _, a := range o.Addons {
-		if a.Monthly() && a.LastMonth == nil && !(managePace && isPaceAddon(a)) {
+		if a.Monthly() && a.LastMonth == nil && (!managePace || !isPaceAddon(a)) {
 			p.BillingEndReviews = append(p.BillingEndReviews, reviewBillingEnd(*o, &a, last, p.Lang))
 		}
 	}
