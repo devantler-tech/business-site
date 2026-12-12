@@ -212,6 +212,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/company_stripe_browser_test.go',
     words: ['testbetaling'],
+  }, {
+    filename: 'server/internal/identity/{pace_agreement.go,pace_change.go,pace_change_test.go,web/requests.html}',
+    words: ['februar', 'fortsætter', 'fortrudt', 'fortrydelsesformular', 'januar', 'juli', 'juni', 'oktober', 'opsigelse', 'startdatoen', 'valg', 'ændring'],
   }]);
 });
 

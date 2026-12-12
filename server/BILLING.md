@@ -242,11 +242,11 @@ the sale of paces (#891).
   that still bill. The operator's request page shows the current tier and confirmed funding.
   Settlement at an earlier tier cannot authorize work under a newly purchased tier.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
-  monthly price and the first bill at that price. A purchase starts at the first unbilled renewal
-  after its withdrawal window. The agreement keeps a copy of the terms the customer saw. Withdrawing
-  before the change starts restores the earlier plan. Ending Pace takes effect at the first unbilled
-  renewal, cancels any future Pace change, and keeps hosting and other add-ons running. Confirmations
-  and withdrawal receipts go through the portal's mail sender.
+  monthly price and the first bill at that price. A purchase starts at the first renewal after its
+  withdrawal window that has yet to be billed. The agreement keeps a copy of the terms the customer saw.
+  Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
+  next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
+  other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
   refused (409, with the reason) while another of theirs is not marked finished. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once
