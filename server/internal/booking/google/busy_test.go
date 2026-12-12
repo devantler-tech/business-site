@@ -134,6 +134,18 @@ func assertAssertionDestination(t *testing.T, req *http.Request) {
 	}
 }
 
+func TestGoogleCalendarAcceptsOlderKeyMetadataWithThePinnedEndpoint(t *testing.T) {
+	valid := testCredentials(t)
+	older := json.RawMessage(strings.Replace(string(valid), "https://oauth2.googleapis.com/token", "https://accounts.google.com/o/oauth2/token", 1))
+	client, err := newBusy(fakeCalendar, older)
+	if err != nil {
+		t.Fatal("an older Google service-account key was refused")
+	}
+	if client.auth.TokenURL != "https://oauth2.googleapis.com/token" {
+		t.Fatal("key metadata changed the pinned token destination")
+	}
+}
+
 func TestGoogleCalendarRefusesCredentialAndDestinationChanges(t *testing.T) {
 	valid := testCredentials(t)
 	for _, supplied := range []json.RawMessage{
