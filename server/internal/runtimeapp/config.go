@@ -374,7 +374,15 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	}
 	serving = true
 	stopCalendar := startIntroductionCalendar(ctx, foundation, c.calendarFile)
-	return handler, func() { stopCalendar(); stopMail(); stopBilling(); stopPreview(); pool.Close() }, nil
+	stopCardPace := startCardPace(ctx, foundation, c.cards)
+	return handler, func() {
+		stopCalendar()
+		stopCardPace()
+		stopMail()
+		stopBilling()
+		stopPreview()
+		pool.Close()
+	}, nil
 }
 
 // linkUnifiedPreview connects the operator's customer view. It has no settings of its

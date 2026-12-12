@@ -758,3 +758,10 @@ insert these records. It cannot change or delete them. The Pace pricing reader
 runs with the caller's permissions. Work funding requires settlement at the
 price and tier in effect for the billed month. Apply v96 to the live and
 practice stores before serving this release.
+
+## v97 binds card Pace changes to a Stripe subscription
+
+The portal records the authorized card subscription and recurring Stripe price
+with the agreement. An immutable receipt records when the portal confirmed
+that Stripe applied the change. The runtime can read and insert these records.
+Apply v97 before starting a runtime that processes card Pace changes.

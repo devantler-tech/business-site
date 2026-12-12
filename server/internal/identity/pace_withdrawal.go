@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Foundation) withdrawInvoicePace(ctx context.Context, p Principal, request, order, change, lang string) error {
+func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request, order, change, lang string) error {
 	tx, client, err := s.beginClientProposalWrite(ctx, p, request)
 	if err != nil {
 		return err
@@ -18,7 +18,7 @@ func (s *Foundation) withdrawInvoicePace(ctx context.Context, p Principal, reque
 	if err != nil {
 		return err
 	}
-	if o.ID != order || o.Collection != "invoice" || o.CompanyTestCheckout {
+	if o.ID != order || (o.Collection != "invoice" && o.Collection != "card") || o.CompanyTestCheckout {
 		return pgx.ErrNoRows
 	}
 	index := slices.IndexFunc(o.PaceChanges, func(entry orderPaceChange) bool { return entry.ID == change })
@@ -59,6 +59,6 @@ func (b *browser) withdrawPaceChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	err := b.foundation.withdrawInvoicePace(ctx, b.principal(ctx), r.PathValue("id"), order, change, language(r))
+	err := b.foundation.withdrawOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, change, language(r))
 	b.paceMutationResult(w, r, "", err)
 }

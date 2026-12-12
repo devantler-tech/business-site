@@ -18,6 +18,7 @@ type orderPaceChange struct {
 	AddonMinor, MonthlyMinor int64
 	EffectiveMonth, Accepted time.Time
 	Withdrawn                *time.Time
+	AwaitingCardUpdate       bool
 }
 
 func (c orderPaceChange) Ending() bool             { return c.Addon == endPaceID }
@@ -37,8 +38,11 @@ func lastWithdrawalDay(accepted time.Time) string {
 func readPaceChanges(ctx context.Context, db interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, order string) ([]orderPaceChange, error) {
-	rows, err := db.Query(ctx, `SELECT p.id,p.addon_id,p.review_sha256,p.addon_minor,p.monthly_minor,p.effective_month,p.accepted_at,w.withdrawn_at
+	rows, err := db.Query(ctx, `SELECT p.id,p.addon_id,p.review_sha256,p.addon_minor,p.monthly_minor,p.effective_month,p.accepted_at,w.withdrawn_at,
+ i.change_id IS NOT NULL AND a.change_id IS NULL
  FROM portal_pace_changes p LEFT JOIN portal_pace_withdrawals w ON w.change_id=p.id
+ LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
+ LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
  WHERE p.order_id=$1 ORDER BY p.accepted_at,p.id COLLATE "C"`, order)
 	if err != nil {
 		return nil, errTriageStorage
@@ -53,29 +57,36 @@ func readPaceChanges(ctx context.Context, db interface {
 var errPaceReviewChanged = errors.New("pace price review changed")
 var endPaceTermsHash = fmt.Sprintf("%x", digest("portal-pace-end-v1"))
 
-func (s *Foundation) confirmInvoicePace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string) error {
+func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string) error {
 	tx, o, err := s.orderWrite(ctx, p, request, order, s.beginClientProposalWrite, false)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if o.Collection != "invoice" || o.CompanyTestCheckout {
+	if (o.Collection != "invoice" && o.Collection != "card") || o.CompanyTestCheckout {
 		return ErrDenied
+	}
+	ready := s.invoiceBillingReady
+	if o.Collection == "card" {
+		if !o.Subscribed {
+			return ErrDenied
+		}
+		ready = s.cardPaceReady
 	}
 	for _, change := range o.PaceChanges {
 		if change.ReviewHash == fingerprint && change.Addon == addon {
-			return s.commitOrder(ctx, p, tx, s.invoiceBillingReady)
+			return s.commitOrder(ctx, p, tx, ready)
 		}
 	}
 	ending := addon == endPaceID
-	if !s.invoiceBillingReady(ctx) {
-		return ErrDenied
-	}
-	canOrder := s.usesPaceOffer() && s.orderIntakeReady(ctx)
-	if !ending && !canOrder {
+	if !ready(ctx) {
 		return ErrDenied
 	}
 	now := s.orderBillingNow(o)
+	canOrder := s.usesPaceOffer() && s.orderIntakeReady(ctx) && !o.cardPaceNeedsConfirmation(now)
+	if !ending && !canOrder {
+		return ErrDenied
+	}
 	if o.End != nil || o.Withdrawn != nil || o.MonthlyMinor == 0 || o.MonthlyFrom.After(o.renewalMonth(now)) {
 		return errProposalConflict
 	}
@@ -96,17 +107,23 @@ func (s *Foundation) confirmInvoicePace(ctx context.Context, p Principal, reques
 	if (!ending && s.sender() == nil) || recipient == "" || portal == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
 		return errOrderConfirmation
 	}
+	changeID := secret()
 	if _, err = tx.Exec(ctx, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
  accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-		secret(), order, addon, quote.Selected.Price*100, quote.NewMinor, quote.EffectiveMonth,
+		changeID, order, addon, quote.Selected.Price*100, quote.NewMinor, quote.EffectiveMonth,
 		now, p.issuer, p.subject, lang, fingerprint, quote.TermsHash, recipient, subject, body); err != nil {
 		return errTriageStorage
 	}
-	if ending {
-		return s.commitOrder(ctx, p, tx, s.invoiceBillingReady)
+	if o.Collection == "card" {
+		if err := s.recordCardPaceIntent(ctx, tx, order, changeID, quote, now); err != nil {
+			return err
+		}
 	}
-	return s.commitOrderGuarded(ctx, p, tx, s.invoiceBillingReady, func() error {
+	if ending {
+		return s.commitOrder(ctx, p, tx, ready)
+	}
+	return s.commitOrderGuarded(ctx, p, tx, ready, func() error {
 		_, termsHash := s.termsFor(lang, true)
 		if !s.usesPaceOffer() || termsHash != quote.TermsHash {
 			return errPaceReviewChanged
@@ -131,7 +148,7 @@ func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	err := b.foundation.confirmInvoicePace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base())
+	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base())
 	b.paceMutationResult(w, r, addon, err)
 }
 
