@@ -484,6 +484,7 @@ func (v *customerViews) finish() {
 	}
 	v.open("/requests/" + website + "?lang=en&addon=" + addon[1])
 	v.submit("/requests/{id}/orders", website, func(form url.Values) { form.Set("collection", "invoice") })
+	v.withdrawPaceChange(website)
 	v.deliver(website)
 	v.open("/requests/" + website + "?lang=da")
 	v.open("/requests/" + website + "?lang=en")
@@ -544,6 +545,26 @@ func (v *customerViews) finish() {
 	}
 	if err := v.demo.QueryRow(v.t.Context(), `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil || orders != 2 {
 		v.t.Errorf("the customer view holds %d orders: %v", orders, err)
+	}
+}
+
+func (v *customerViews) withdrawPaceChange(website string) {
+	v.t.Helper()
+	current := currentMonth(time.Now())
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, current, website)
+	}
+	if err := v.b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
+		v.t.Fatal(err)
+	}
+	v.open("/requests/" + website + "?lang=en&pace=pace-medium")
+	v.submit("/requests/{id}/pace-change", website, nil)
+	v.submit("/requests/{id}/pace-change/withdrawal", website, nil)
+	if !strings.Contains(v.page[0], "Your latest Pace change was withdrawn.") {
+		v.t.Fatal("the customer could not read their Pace withdrawal")
+	}
+	if err := v.b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, false)); err != nil {
+		v.t.Fatal(err)
 	}
 }
 

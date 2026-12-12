@@ -57,6 +57,9 @@ func (s *Foundation) LinkOrderTerms(terms webapp.TermsSnapshot) error {
 }
 
 func (s *Foundation) usesPaceOffer() bool {
+	if s.isCustomerView() {
+		return s.previewAuthority.usesPaceOffer()
+	}
 	terms := s.orderTerms.Load()
 	return terms != nil && terms.PaceOffer
 }

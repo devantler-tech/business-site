@@ -39,3 +39,14 @@ CREATE TABLE portal_pace_mail_deliveries (
   delivered_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (change_id, kind)
 );
+
+-- A confirmed change or withdrawal can change eligibility for future work.
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_pace_changes
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
+
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_pace_withdrawals
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
