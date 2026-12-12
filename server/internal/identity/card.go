@@ -440,7 +440,7 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	if err != nil {
 		return errTriageStorage
 	}
-	period := monthPeriod(time.Unix(invoice.Created, 0).In(copenhagen))
+	period := monthPeriod(billingMonth("card", time.Unix(invoice.Created, 0)))
 	var after bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period).Scan(&after); err != nil {
 		return errTriageStorage

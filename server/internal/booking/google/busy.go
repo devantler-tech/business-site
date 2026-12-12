@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"mime"
 	"net"
@@ -22,10 +23,17 @@ import (
 )
 
 const (
-	tokenURL = "https://oauth2.googleapis.com/token"
-	busyURL  = "https://www.googleapis.com/calendar/v3/freeBusy"
-	scope    = "https://www.googleapis.com/auth/calendar.events.freebusy"
-	maxBody  = 1 << 20
+	tokenURL       = "https://oauth2.googleapis.com/token"
+	legacyTokenURL = "https://accounts.google.com/o/oauth2/token"
+	busyURL        = "https://www.googleapis.com/calendar/v3/freeBusy"
+	scope          = "https://www.googleapis.com/auth/calendar.events.freebusy"
+	maxBody        = 1 << 20
+)
+
+// Configuration errors identify only the rejected input category.
+var (
+	ErrCalendarID     = fmt.Errorf("%w: Google Calendar ID rejected", booking.ErrUnavailable)
+	ErrServiceAccount = fmt.Errorf("%w: Google service-account key rejected", booking.ErrUnavailable)
 )
 
 var calendarID = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,253}@[A-Za-z0-9.-]{1,253}$`)
@@ -52,6 +60,9 @@ func NewBusy(id string, credential json.RawMessage) (booking.BusyProvider, error
 }
 
 func newBusy(id string, credential json.RawMessage) (*busyClient, error) {
+	if !calendarID.MatchString(id) || len(id) > 254 {
+		return nil, ErrCalendarID
+	}
 	var key struct {
 		Type       string `json:"type"`
 		Email      string `json:"client_email"`
@@ -59,18 +70,21 @@ func newBusy(id string, credential json.RawMessage) (*busyClient, error) {
 		KeyID      string `json:"private_key_id"`
 		TokenURL   string `json:"token_uri"`
 	}
-	if !calendarID.MatchString(id) || len(id) > 254 || json.Unmarshal(credential, &key) != nil ||
-		key.Type != "service_account" || !accountEmail.MatchString(key.Email) || key.TokenURL != tokenURL || key.KeyID == "" {
-		return nil, booking.ErrUnavailable
+	// Older key files list the former OAuth endpoint. The actual JWT audience
+	// and network destination always use the pinned current endpoint below.
+	if json.Unmarshal(credential, &key) != nil || key.Type != "service_account" ||
+		!accountEmail.MatchString(key.Email) || key.KeyID == "" ||
+		(key.TokenURL != tokenURL && key.TokenURL != legacyTokenURL) {
+		return nil, ErrServiceAccount
 	}
 	block, tail := pem.Decode([]byte(key.PrivateKey))
 	if block == nil || block.Type != "PRIVATE KEY" || len(bytes.TrimSpace(tail)) != 0 {
-		return nil, booking.ErrUnavailable
+		return nil, ErrServiceAccount
 	}
 	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	signingKey, ok := parsed.(*rsa.PrivateKey)
 	if err != nil || !ok || signingKey.N.BitLen() < 2048 {
-		return nil, booking.ErrUnavailable
+		return nil, ErrServiceAccount
 	}
 	return &busyClient{
 		calendar: id,

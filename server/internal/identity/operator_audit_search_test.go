@@ -166,12 +166,22 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 		strings.Contains(first, "a0000000-0000-4000-8000") || strings.Contains(first, "fixture-agent") {
 		t.Fatalf("first filtered audit page is incorrect: %d", status)
 	}
+	if !strings.Contains(first, `action="/portal/operator/audit#audit-events"`) {
+		t.Fatal("an audit search must open at its results")
+	}
 	older := auditPageLink(t, first, "Older events")
+	if !strings.HasSuffix(older, "#audit-events") {
+		t.Fatal("older audit events must open at the results")
+	}
 	status, second, _ := b.request("GET", older, nil, "")
 	if status != http.StatusOK || !strings.Contains(second, "North 01") || strings.Contains(second, "North 31") {
 		t.Fatalf("second audit page repeated or lost tied events: %d", status)
 	}
-	status, returned, _ := b.request("GET", auditPageLink(t, second, "Newer events"), nil, "")
+	newer := auditPageLink(t, second, "Newer events")
+	if !strings.HasSuffix(newer, "#audit-events") {
+		t.Fatal("newer audit events must open at the results")
+	}
+	status, returned, _ := b.request("GET", newer, nil, "")
 	if status != http.StatusOK || !strings.Contains(returned, "North 31") || strings.Contains(returned, "North 01") {
 		t.Fatalf("returning to newer events lost the filters: %d", status)
 	}
@@ -315,4 +325,47 @@ func auditPageLink(t *testing.T, body, label string) string {
 		t.Fatalf("missing audit page link %q", label)
 	}
 	return html.UnescapeString(match[1])
+}
+
+func TestOperatorAuditHidesRoutineViewsWithoutLosingEvents(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	if _, err := b.pool.Exec(t.Context(), `
+ INSERT INTO portal_operator_audit(at,actor_issuer,actor_subject,actor_kind,action,outcome)
+ SELECT '2026-03-04 09:00Z'::timestamptz, $1, $2, 'operator', 'workspaces.rename', 'allowed'
+ FROM generate_series(1,26)
+ UNION ALL SELECT '2026-03-04 10:00Z'::timestamptz, $1, $2, 'operator', 'customers.view', 'allowed'
+ UNION ALL SELECT '2026-03-04 11:00Z'::timestamptz, $1, $2, 'operator', 'customers.accounts.view', 'refused'
+ UNION ALL SELECT '2026-03-04 12:00Z'::timestamptz, $1, $2, 'operator', 'audit.view', 'failed'
+ UNION ALL SELECT '2026-03-04 13:00Z'::timestamptz, $1, $2, 'operator', 'support.view', 'allowed'`,
+		b.f.issuer, operatorSubject); err != nil {
+		t.Fatal(err)
+	}
+	status, overview, _ := b.request("GET", "/portal/operator?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(overview, `/portal/operator/audit?lang=en" aria-current="false"`) {
+		t.Fatal("the operator navigation did not open the focused audit view")
+	}
+	path := "/portal/operator/audit?lang=en&actor=operator&from=2026-03-04&to=2026-03-04"
+	status, focused, _ := b.request("GET", path, nil, "")
+	if status != http.StatusOK || strings.Contains(focused, "<strong>View workspaces</strong>") ||
+		!strings.Contains(focused, "<strong>Rename workspace</strong>") ||
+		!strings.Contains(focused, "<strong>View customer accounts</strong>") ||
+		!strings.Contains(focused, "<strong>View audit log</strong>") ||
+		!strings.Contains(focused, "<strong>View customer portal for support</strong>") {
+		t.Fatalf("focused audit did not preserve changes, problems and support access: %d", status)
+	}
+	older, err := url.Parse(auditPageLink(t, focused, "Older events"))
+	if err != nil || older.Query().Has("activity") || older.Query().Get("actor") != "operator" {
+		t.Fatal("paging lost the audit view or actor filter")
+	}
+	all, err := url.Parse(auditPageLink(t, focused, "Show all activity"))
+	if err != nil || all.Query().Get("activity") != "all" || all.Query().Get("from") != "2026-03-04" {
+		t.Fatal("the full audit link did not preserve the date filter")
+	}
+	status, complete, _ := b.request("GET", all.String(), nil, "")
+	if status != http.StatusOK || !strings.Contains(complete, "<strong>View workspaces</strong>") {
+		t.Fatalf("the full audit did not include routine reads: %d", status)
+	}
+	if status, _, _ := b.request("GET", "/portal/operator/audit?activity=unexpected", nil, ""); status != http.StatusBadRequest {
+		t.Fatalf("an unsupported audit view returned %d", status)
+	}
 }

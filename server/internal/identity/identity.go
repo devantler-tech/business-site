@@ -110,10 +110,12 @@ func (b *Broker) verifiedToken(ctx context.Context, raw, nonce string) (*oidc.ID
 
 // Foundation has no in-memory identity/entitlement authority. New defaults off.
 type Foundation struct {
-	pool   *pgxpool.Pool
-	broker *Broker
-	flags  *openfeature.Client
-	cards  atomic.Pointer[CardBilling]
+	pool                  *pgxpool.Pool
+	broker                *Broker
+	flags                 *openfeature.Client
+	cards                 atomic.Pointer[CardBilling]
+	companyStripe         atomic.Pointer[CompanyStripeCheckout]
+	companyStripeRequired bool
 	// billingContacts reads the already linked Numina contact for card eligibility.
 	billingContacts atomic.Pointer[cardCountryReader]
 	// vatRate is the Stripe tax rate last confirmed as inclusive 25% VAT.

@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -277,7 +278,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return checkMaintenanceState(markup, maintenancePage(lang, view), task)
 	}
 	if name == "triage.html" {
-		markup, err = checkTriageOfferFollowUp(markup, lang, maintenanceCases[name][index%len(maintenanceCases[name])] == "sharing")
+		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
+		if err != nil {
+			return err
+		}
+		markup, err = checkTriageOfferHistoryDetails(markup, lang, state)
 		if err != nil {
 			return err
 		}
@@ -288,6 +294,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	}
 	if name == "requests.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		if !task && (state == "empty-list" || state == "populated-list") {
+			markup, err = checkRequestHistoryHeading(markup, lang)
+			if err != nil {
+				return err
+			}
+		}
 		if !task && state == "populated-list" {
 			markup, err = checkRequestListStage(markup, lang)
 			if err != nil {
@@ -304,10 +316,74 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return err
 	}
 	want := maintenanceBodyReferences(name, task)
-	if len(want) != count || got != want[index] {
+	if len(want) != count {
+		return errors.New("incomplete maintained page references")
+	}
+	expected := want[index]
+	if !task && name == "triage.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "empty-drafts" {
+		expected = maintenanceEmptyOfferHistoryDigests[lang]
+	}
+	if got != expected {
 		return errors.New("maintained page state differs from frozen reference")
 	}
 	return nil
+}
+
+var maintenanceEmptyOfferHistoryDigests = map[string]string{
+	"en": "1fea52c91db712ab66c2a43253b2575d6a78d0975b4c919bfd8541d31a38818c",
+	"da": "a743ec206d1b86ee5cdbe1c8901e5c5e525a9a544c64381ed0e6d1a7503e0c32",
+}
+
+// Verify the visible status and the withdraw button's presentation before the
+// unchanged reference checks all offer content and native form fields.
+func checkTriageOfferHistoryDetails(markup, lang, state string) (string, error) {
+	if state != "sharing" && state != "withdrawal" {
+		return markup, nil
+	}
+	draft, shared := "Latest draft", "Shared with customer"
+	if lang == "da" {
+		draft, shared = "Seneste udkast", "Delt med kunden"
+	}
+	status := draft
+	if state == "withdrawal" {
+		status = shared
+		const action = `name="action" value="withdraw">`
+		const styled = action + `<button class="operator-secondary" type="submit">`
+		if strings.Count(markup, styled) != 1 {
+			return "", errors.New("wrong withdraw button presentation")
+		}
+		markup = strings.Replace(markup, styled, action+`<button type="submit">`, 1)
+	}
+	const heading = "<article><h3>Version 1</h3>"
+	const date = "\n<time "
+	label := `<span class="operator-status">` + status + "</span>"
+	if strings.Count(markup, heading+label+date) != 1 {
+		return "", errors.New("wrong offer history status or placement")
+	}
+	return strings.Replace(markup, heading+label+date, heading+date, 1), nil
+}
+
+func TestContactMaintenanceOfferHistoryControls(t *testing.T) {
+	pages, err := renderedMaintenancePages("triage.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const secondary = `name="action" value="withdraw"><button class="operator-secondary" type="submit">`
+	for _, control := range []struct {
+		index       int
+		label, edit string
+	}{
+		{10, `<span class="operator-status">Latest draft</span>`, ""},
+		{11, secondary, `name="action" value="withdraw"><button type="submit">`},
+		{22, `<span class="operator-status">Seneste udkast</span>`, ""},
+		{23, `<span class="operator-status">Delt med kunden</span>`, `<span hidden>Delt med kunden</span>`},
+	} {
+		markup := pages[control.index].markup
+		edited := strings.Replace(markup, control.label, control.edit, 1)
+		if edited == markup || checkMaintenanceInventoryPage("triage.html", control.index, edited, *maintenanceTask) == nil {
+			t.Errorf("offer history inventory did not reject changed view %d", control.index)
+		}
+	}
 }
 
 // Verify the new inbox introductions and complete rows, then compare every
@@ -326,17 +402,29 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	intro, previous := "Oldest requests first.", "Review client briefs, oldest first. Reading a request does not approve work."
 	workspace, stage, service := "Unnamed workspace", "Request received", "Website"
 	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
-	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Search"
+	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Apply filters"
+	offerLabel, all, needsOffer, waiting := "Offer status", "All requests", "Needs an offer", "Waiting for customer"
 	if lang == "da" {
 		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
 		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
-		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Søg"
+		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Vis resultater"
+		offerLabel, all, needsOffer, waiting = "Status for tilbud", "Alle forespørgsler", "Kræver et tilbud", "Afventer kunden"
 	}
 	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
   <input type="hidden" name="lang" value="` + lang + `">
-  <label for="request-query">` + searchLabel + `</label>
-  <input id="request-query" name="q" type="search" value="" maxlength="120">
+  <div class="operator-request-field">
+    <label for="request-query">` + searchLabel + `</label>
+    <input id="request-query" name="q" type="search" value="" maxlength="120">
+  </div>
+  <div class="operator-request-field">
+    <label for="request-offer">` + offerLabel + `</label>
+    <select id="request-offer" name="offer">
+      <option value="">` + all + `</option>
+      <option value="needs-offer">` + needsOffer + `</option>
+      <option value="waiting">` + waiting + `</option>
+    </select>
+  </div>
   <div class="operator-actions">
     <button type="submit" class="operator-secondary">` + searchButton + `</button>
   </div>
@@ -412,23 +500,39 @@ func checkSignInRetryForm(markup, lang string) (string, error) {
 	return strings.Replace(markup, form, "", 1), nil
 }
 
-// Assert the new label and its placement before comparing the unchanged list
-// row with the independent frozen body.
+// Verify the heading action before projecting it to its original location.
+func checkRequestHistoryHeading(markup, lang string) (string, error) {
+	button, recent := "New request", "Recent requests"
+	if lang == "da" {
+		button, recent = "Ny forespørgsel", "Seneste forespørgsler"
+	}
+	action := `<a class="button" href="/portal/requests/new?lang=` + lang + `">` + button + `</a>`
+	heading := regexp.MustCompile(`<div class="request-history-heading">(<h1>[^<]+</h1>)\n` + regexp.QuoteMeta(action) + `</div>`)
+	section := "\n<h2>" + recent + "</h2>"
+	if len(heading.FindAllString(markup, -1)) != 1 || strings.Count(markup, action) != 1 || strings.Count(markup, section) != 1 {
+		return "", errors.New("request history heading or its localized action differs from its reference")
+	}
+	markup = heading.ReplaceAllString(markup, "$1")
+	return strings.Replace(markup, section, "\n"+action+"<h2>"+recent+"</h2>", 1), nil
+}
+
+// Assert the localized status, date, and full-row target before projecting the
+// same request onto the independent frozen body.
 func checkRequestListStage(markup, lang string) (string, error) {
 	label := "Proposal ready for review"
 	if lang == "da" {
 		label = "Tilbud klar til gennemgang"
 	}
-	link := `<a href="/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=` + lang + `">Fictional request</a>`
+	path := `/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=` + lang
+	link := `<a href="` + path + `">Fictional request</a>`
 	date := `<time datetime="2026-10-01T12:00:00Z">2026-10-01</time>`
-	detail := "<div>\n      " + link + "\n      " +
-		`<span class="request-list-status">` + label + "</span>\n    </div>"
-	const list = `<ul class="request-list">`
-	updated := "\n" + list + "\n  <li>\n    " + detail + "\n    " + date + "\n  </li>\n</ul>\n"
+	detail := `<a class="request-history-row" href="` + path + `">` + "\n      <span><strong>Fictional request</strong>\n      " +
+		`<span class="request-list-status">` + label + "</span></span>\n      " + date + "\n    </a>"
+	updated := "\n" + `<ul class="request-list client-request-history" role="list">` + "\n  <li>\n    " + detail + "\n  </li>\n</ul>\n"
 	if strings.Count(markup, updated) != 1 || strings.Count(markup, `class="request-list-status"`) != 1 {
 		return "", errors.New("request list label or placement differs from its independent reference")
 	}
-	return strings.Replace(markup, updated, list+"<li>"+link+date+"</li></ul>", 1), nil
+	return strings.Replace(markup, updated, `<ul class="request-list">`+"<li>"+link+date+"</li></ul>", 1), nil
 }
 
 // Verify the exact localized heading before restoring its original reference

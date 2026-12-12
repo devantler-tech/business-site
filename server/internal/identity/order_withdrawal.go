@@ -154,6 +154,9 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 	if err = s.commitOrder(ctx, p, tx, ready); err != nil {
 		return err
 	}
+	if o.CompanyTestCheckout {
+		return s.endCompanyCheckouts(ctx, o.ID)
+	}
 	if o.Collection == "card" && o.MonthlyMinor > 0 && s.endWithdrawnSubscription(ctx, o.ID) != nil {
 		// The withdrawal is recorded. The operator's page shows the
 		// unconfirmed end, to finish in the Stripe Dashboard.

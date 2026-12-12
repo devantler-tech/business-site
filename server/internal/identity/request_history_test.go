@@ -6,10 +6,37 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestCustomerRequestHistoryMakesTheWholeRowALink(t *testing.T) {
+	pages, err := renderedMaintenancePages("requests.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := maintenanceCases["requests.html"]
+	for i, lang := range []string{"en", "da"} {
+		page := pages[i*len(states)+slices.Index(states, "populated-list")].markup
+		path := "/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=" + lang
+		row := regexp.MustCompile(`(?s)<a class="request-history-row" href="` + regexp.QuoteMeta(path) + `">(.*?)</a>`)
+		matches := row.FindAllStringSubmatch(page, -1)
+		if len(matches) != 1 || strings.Count(page, `href="`+path+`"`) != 1 {
+			t.Fatalf("%s request history must offer one full-row link to the request", lang)
+		}
+		if !strings.Contains(matches[0][1], "Fictional request") ||
+			!strings.Contains(matches[0][1], `class="request-list-status"`) ||
+			!strings.Contains(matches[0][1], `<time datetime="2026-10-01T12:00:00Z">2026-10-01</time>`) {
+			t.Errorf("%s row leaves the title, status, or date outside the link", lang)
+		}
+		heading := regexp.MustCompile(`(?s)<div class="request-history-heading">\s*<h1>.*?</h1>\s*<a class="button" href="/portal/requests/new\?lang=` + lang + `">`)
+		if !heading.MatchString(page) {
+			t.Errorf("%s request history does not place New request beside the heading", lang)
+		}
+	}
+}
 
 func TestCustomerRequestHistoryCanOpenOlderReceipts(t *testing.T) {
 	b := acceptanceFixture(t)

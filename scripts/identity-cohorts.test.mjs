@@ -16,12 +16,12 @@ const commands = [
   "go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl",
   "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-core.jsonl",
   "go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl",
-  "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl",
+  "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl",
   "node ../scripts/identity-cohorts.mjs core commerce",
   "node ../scripts/identity-cohorts.mjs work private operator",
   "go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl",
   "go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-commerce.jsonl",
-  "go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl",
+  "go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl",
   "node ../scripts/identity-cohorts.mjs preview",
 ];
 // The observer's self-test needs npm; actual database evidence does not. Each
@@ -181,7 +181,6 @@ test("workflow refuses a pipeline without explicit bash pipefail", () => {
 const pkg = "example.test/identity";
 const privateNames = [
   "TestPrivateReader",
-  "TestServiceDecision",
   "TestProposalMutation",
   "TestSharingRead",
   "TestConsentReceipt",
@@ -190,7 +189,7 @@ const privateNames = [
   "TestCreditRead",
 ];
 const operatorNames = ["TestOperatorInbox", "TestContactRead", "TestMigrationGrants", "TestActualMigration"];
-const previewNames = ["TestOperatorCustomerViewIsTheCustomersPortal"];
+const previewNames = ["TestServiceDecision", "TestOperatorCustomerViewIsTheCustomersPortal"];
 const commerceNames = ["TestAddonsOrderAndInvoice", "TestCustomerRequestList", "TestPaidAppointmentOrder", "TestOrderRetry"];
 const workNames = [
   "TestWorkApproval",
@@ -229,7 +228,7 @@ function check(i = inventory, c = core, w = work, profiles = fullCoverage, p = p
   );
 }
 test("actual compiled inventory includes examples and fuzz seeds exactly once across complementary cohorts", () => {
-  assert.deepEqual(check(), { packages: 1, tests: 27, core: 4, commerce: 4, work: 6, private: 8, operator: 4, preview: 1 });
+  assert.deepEqual(check(), { packages: 1, tests: 27, core: 4, commerce: 4, work: 6, private: 7, operator: 4, preview: 2 });
 });
 test("all subtests stay within their selected parent and packages without test files remain explicit", () => {
   const empty = ["start", "skip"].map((Action) => ({ Action, Package: "example.test/no-tests" }));
@@ -245,7 +244,7 @@ test("all subtests stay within their selected parent and packages without test f
       [...commerce, ...empty],
       [...preview, ...empty],
     ),
-    { packages: 2, tests: 27, core: 4, commerce: 4, work: 6, private: 8, operator: 4, preview: 1 },
+    { packages: 2, tests: 27, core: 4, commerce: 4, work: 6, private: 7, operator: 4, preview: 2 },
   );
 });
 /** Verify a subset of families, each with one coverage profile, against the complete inventory. */
@@ -257,10 +256,10 @@ test("each job verifies its own cohorts against the complete inventory", () => {
     packages: 1, tests: 8, core: 4, commerce: 4, work: 0, private: 0, operator: 0, preview: 0,
   });
   assert.deepEqual(checkSubset(["work", "private", "operator"], [work, privateFlows, operatorFlows]), {
-    packages: 1, tests: 18, core: 0, commerce: 0, work: 6, private: 8, operator: 4, preview: 0,
+    packages: 1, tests: 17, core: 0, commerce: 0, work: 6, private: 7, operator: 4, preview: 0,
   });
   assert.deepEqual(checkSubset(["preview"], [preview]), {
-    packages: 1, tests: 1, core: 0, commerce: 0, work: 0, private: 0, operator: 0, preview: 1,
+    packages: 1, tests: 2, core: 0, commerce: 0, work: 0, private: 0, operator: 0, preview: 2,
   });
   assert.deepEqual(selectFamilies([]), ["core", "commerce", "work", "private", "operator", "preview"]);
   assert.deepEqual(selectFamilies(["operator", "private", "work"]), ["work", "private", "operator"]);
@@ -437,8 +436,8 @@ test("actual CLI diagnostics identify refusals without echoing evidence or priva
   };
   assert.equal(run().status, 0, "all unrelated inputs must be valid first");
   assert.match(run("core", "commerce").stdout, /: 8 tests in 1 packages; core=4, commerce=4;/);
-  assert.match(run("work", "private", "operator").stdout, /: 18 tests in 1 packages; work=6, private=8, operator=4;/);
-  assert.match(run("preview").stdout, /: 1 tests in 1 packages; preview=1;/);
+  assert.match(run("work", "private", "operator").stdout, /: 17 tests in 1 packages; work=6, private=7, operator=4;/);
+  assert.match(run("preview").stdout, /: 2 tests in 1 packages; preview=2;/);
   const unknown = run("FICTIONAL_PRIVATE_SENTINEL");
   assert.equal(unknown.status, 1);
   assert.equal(

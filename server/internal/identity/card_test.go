@@ -403,7 +403,7 @@ func TestPrivateCardSubscriptionChargesMonthlyInAdvance(t *testing.T) {
 	if sendEvent(t, b, "evt_sub", "checkout.session.completed", map[string]any{"id": "cs_test_2", "mode": "subscription", "payment_status": "no_payment_required", "amount_total": 0, "currency": "dkk", "subscription": "sub_1"}, webhookSecret) != 200 || len(chargeStates(t, b)) != 1 {
 		t.Fatal("subscription completion funded a month without its invoice")
 	}
-	if sendEvent(t, b, "evt_early", "invoice.paid", cycle, webhookSecret) != 200 || chargeStates(t, b)[monthPeriod(month.In(copenhagen))] != "settled" {
+	if sendEvent(t, b, "evt_early", "invoice.paid", cycle, webhookSecret) != 200 || chargeStates(t, b)[monthPeriod(month.UTC())] != "settled" {
 		t.Fatalf("the retried renewal did not fund its month: %v", chargeStates(t, b))
 	}
 	wrong := map[string]any{"id": "in_2", "billing_reason": "subscription_cycle", "amount_paid": 9999, "currency": "dkk", "created": anchor.AddDate(0, 1, 0).Add(time.Hour).Unix(), "parent": parent("sub_1", true)}

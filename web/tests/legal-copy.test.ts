@@ -17,6 +17,29 @@ test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on",
   }
 });
 
+test("the privacy notice describes the available customer portal features", () => {
+  const cases = [
+    { locale: "en", title: "The customer portal", access: /by invitation/,
+      features: /update your contact details, send project requests and respond to proposals/,
+      payments: /place orders|follow payments|orders and payment status|send.*to (Stripe|Numina)/ },
+    { locale: "da", title: "Kundeportalen", access: /efter invitation/,
+      features: /opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud/,
+      payments: /afgive ordrer|følge betalinger|ordrer og betalingsstatus|sender.*til (Stripe|Numina)/ },
+  ] as const;
+  for (const { locale, title, access, features, payments } of cases) {
+    const notice = legalPage("privacy", locale, true);
+    const portal = notice.sections.find(section => section.title === title);
+    assert.ok(portal);
+    const text = portal.blocks.join("\n");
+    assert.match(text, access);
+    assert.match(text, features);
+    assert.match(text, /Amazon SES/);
+    assert.doesNotMatch(text, payments);
+    assert.match(flat(notice), /Numina/);
+    assert.match(flat(notice), /Stripe/);
+  }
+});
+
 test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
 });
@@ -25,17 +48,20 @@ test("the revised offer aligns the hosting and Pace terms in both languages", ()
   const cases = [
     { locale: "en", hosting: /bug fixes, security updates and routine maintenance/,
       pace: /Pace is a separate monthly add-on.*features of any size/s,
-      price: /new total monthly price.*after you accept it/s, legacy: /Clearly bounded feature requests are included/,
+      price: /new monthly total\. I’ll wait for your approval before starting work on the change or charging the higher price/,
+      legacy: /Clearly bounded feature requests are included/,
       blanketQuote: /Work beyond the agreed scope gets its own fixed-price quote/ },
     { locale: "da", hosting: /fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse/,
       pace: /Pace er et særskilt månedligt tilvalg.*funktioner i alle størrelser/s,
-      price: /nye samlede månedspris.*når du har accepteret den/s, legacy: /Klart afgrænsede ønsker om nye funktioner er inkluderet/,
+      price: /nye samlede månedspris\. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris/,
+      legacy: /Klart afgrænsede ønsker om nye funktioner er inkluderet/,
       blanketQuote: /Arbejde ud over det aftalte omfang får sit eget fastpristilbud/ },
   ] as const;
   for (const item of cases) {
     const current = flat(legalPage("terms", item.locale, true, false));
     const revised = flat(legalPage("terms", item.locale, true, true));
     assert.match(current, item.legacy);
+    assert.doesNotMatch(current, item.price);
     assert.match(revised, item.hosting);
     assert.match(revised, item.pace);
     assert.match(revised, item.price);

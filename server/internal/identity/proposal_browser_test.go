@@ -61,6 +61,11 @@ func insertLegacyOfferDraft(t *testing.T, pool *pgxpool.Pool, version int, scope
 func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 	b := sharingFixture(t)
 	operator := b.client
+	path := "/portal/operator/requests/" + proposalRequestID
+	approvalCopy := []struct{ lang, note string }{
+		{"en", "Not approved for work"},
+		{"da", "Ikke godkendt til arbejde"},
+	}
 	savedDraft := proposalForm(t, b)
 	saveFixtureProposal(t, b, savedDraft)
 	savedShare := visibilityForm(t, b, "0", "2", "2", "share")
@@ -73,6 +78,11 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 		{"/proposal-visibility", visibilityForm(t, b, "1", "2", "2", "withdraw")},
 		{"/proposals", proposalForm(t, b)},
 	}
+	for _, copy := range approvalCopy {
+		if !strings.Contains(mustPage(t, b, path+"?lang="+copy.lang), copy.note) {
+			t.Errorf("%s request did not explain the work boundary before ordering", copy.lang)
+		}
+	}
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	triageSignIn(t, b, "order-history-client", "private-client-key", "client")
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != 303 {
@@ -83,7 +93,6 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 	placeInvoiceOrder(t, b)
 
 	b.client = operator
-	path := "/portal/operator/requests/" + proposalRequestID
 	for _, action := range pending {
 		if status, body, _ := b.request("POST", path+action.path, action.form, b.site.URL); status != 409 ||
 			!strings.Contains(body, "<h1>The offer is read-only</h1>") || !strings.Contains(body, "The customer has placed an order") {
@@ -107,6 +116,11 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 	insertLegacyOfferDraft(t, b.pool, 2, "A draft saved after order")
 	for _, enabled := range []bool{true, false} {
 		billingFlags(t, b, enabled)
+		for _, copy := range approvalCopy {
+			if strings.Contains(mustPage(t, b, path+"?lang="+copy.lang), copy.note) {
+				t.Errorf("%s ordered request still showed the pre-order work notice with billing enabled=%t", copy.lang, enabled)
+			}
+		}
 		body := mustPage(t, b, path+"?lang=en")
 		if !strings.Contains(body, "A draft saved after order") || !strings.Contains(body, "Offer history is read-only") {
 			t.Error("the ordered request did not explain why its offer history is read-only")
@@ -332,6 +346,50 @@ func saveFixtureProposal(t *testing.T, b *browserFixture, form url.Values) {
 	t.Helper()
 	if status, _, _ := b.request("POST", "/portal/operator/requests/"+proposalRequestID+"/proposals", form, b.site.URL); status != 303 {
 		t.Fatal("fixture proposal save failed")
+	}
+}
+
+func TestOfferActionsKeepTheInboxFilters(t *testing.T) {
+	b := proposalFixture(t)
+	sharingFlags(t, b, true, true, true, true, true)
+	const inbox = "/portal/operator/requests"
+	detail := inbox + "/" + proposalRequestID
+	query := url.Values{"lang": {"da"}, "offer": {"needs-offer"}, "q": {"Fictional proposal"}}
+	form := proposalForm(t, b)
+	for name, values := range workNativeForm(t, mustPage(t, b, detail+"?"+query.Encode()), "proposals") {
+		form[name] = values
+	}
+	if form.Get("inbox_offer") != query.Get("offer") || form.Get("inbox_search") != query.Get("q") {
+		t.Fatal("offer editor did not carry the selected inbox filters")
+	}
+	form.Set("inbox_offer", "unknown")
+	if status, _, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != 400 {
+		t.Fatalf("save accepted an invalid return filter: %d", status)
+	}
+	form.Set("inbox_offer", query.Get("offer"))
+	status, _, headers := b.request("POST", detail+"/proposals", form, b.site.URL)
+	location := detail + "?" + query.Encode() + "&review_version=1#review-offer-version"
+	if status != 303 || headers.Get("Location") != location {
+		t.Fatalf("save lost its filtered destination or saved version: %d %q", status, headers.Get("Location"))
+	}
+	back := regexp.MustCompile(`class="operator-request-back" href="([^"]+)"`).FindStringSubmatch(mustPage(t, b, location))
+	if len(back) != 2 {
+		t.Fatal("the saved offer did not link back to the inbox")
+	}
+	target, err := url.Parse(html.UnescapeString(back[1]))
+	if err != nil || target.Path != inbox || target.Query().Encode() != query.Encode() {
+		t.Fatalf("the saved offer did not preserve the inbox filters: %q, %v", back[1], err)
+	}
+	for _, action := range []string{"share", "withdraw"} {
+		visibility := workNativeForm(t, mustPage(t, b, location), "proposal-visibility")
+		if visibility.Get("action") != action {
+			t.Fatalf("expected the %s action after opening the offer", action)
+		}
+		status, _, headers := b.request("POST", detail+"/proposal-visibility", visibility, b.site.URL)
+		location = detail + "?" + query.Encode()
+		if status != 303 || headers.Get("Location") != location {
+			t.Fatalf("%s lost the filtered destination: %d %q", action, status, headers.Get("Location"))
+		}
 	}
 }
 

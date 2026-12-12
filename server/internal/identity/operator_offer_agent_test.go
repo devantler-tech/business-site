@@ -226,7 +226,7 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 		!strings.Contains(body, `"decision":"reviewed"`) || strings.Contains(body, "Booking integration") {
 		t.Fatalf("agent did not receive its own price feedback: %d", status)
 	}
-	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath, fixtureAgentToken(t, b, other))
+	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath+"?includePublication=true", fixtureAgentToken(t, b, other))
 	if status != http.StatusOK || body != "[]" {
 		t.Fatalf("another assigned agent saw pricing feedback that was not its own: %d", status)
 	}
@@ -247,8 +247,8 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, requestPath+"/proposal-decline", firstReview, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("customer could not decline the shared offer: %d", status)
 	}
-	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath, fixtureAgentToken(t, b, subject))
-	if status != http.StatusOK || !strings.Contains(body, `"decision":"declined"`) {
+	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath+"?includePublication=true", bearer)
+	if status != http.StatusOK || !strings.Contains(body, `"decision":"declined"`) || !strings.Contains(body, `"publication":"shared"`) {
 		t.Fatalf("feedback did not reflect the decision on the reviewed offer: %d", status)
 	}
 	editPath := requestPath + "/edit"
@@ -329,6 +329,83 @@ func acceptRevisedOffer(t *testing.T, b *browserFixture, path string, firstRevie
 		Scan(&declined, &accepted, &versions); err != nil || declined != 1 || accepted != 2 || versions != 2 {
 		t.Fatalf("the original decline, revised acceptance or offer history was lost: %v", err)
 	}
+}
+
+func TestAgentOfferFeedbackCanIncludePublication(t *testing.T) {
+	b := proposalFixture(t)
+	sharingFlags(t, b, true, true, true, true, true)
+	subject := customeridentity.DexSubject(fixtureAgentAudience, "")
+	raw, err := json.Marshal([]agentSubject{
+		{Issuer: b.f.issuer, Subject: subject, Grants: []string{agentOfferDraftRead, agentOfferFeedback}, OfferRequests: []string{proposalRequestID}},
+	})
+	if err != nil || b.svc.LinkAgents(t.Context(), fixtureAgentAudience, string(raw)) != nil {
+		t.Fatal("could not grant feedback for the assigned request")
+	}
+	revision, oneTime, monthly := 0, int64(1520000), int64(85000)
+	input := agentOfferDraftInput{
+		Key: secret(), Revision: &revision, Scope: "Fictional offer scope", Deliverables: "Fictional deliverable",
+		OneTimeMinor: &oneTime, MonthlyMinor: &monthly, OneTimeTerms: "Fictional terms", MonthlyTerms: "Fictional maintenance",
+	}
+	tx := beginFixtureTransaction(t.Context(), t, b.pool)
+	actor := Principal{issuer: b.f.issuer, subject: subject}
+	if err := appendAgentOfferDraft(t.Context(), tx, proposalRequestID, "private-client-key", actor, revision, input); err != nil {
+		t.Fatal(err)
+	}
+	var reviewID string
+	if err := tx.QueryRow(t.Context(), `SELECT review_id::text FROM portal_agent_offer_drafts WHERE submission_key=$1`, input.Key).Scan(&reviewID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	saveReview := func() {
+		t.Helper()
+		form := proposalForm(t, b)
+		form.Set("agent_draft_id", reviewID)
+		saveFixtureProposal(t, b, form)
+	}
+	feedbackPath := operatorAPIRoot + "/offer-drafts/" + proposalRequestID + "/feedback"
+	bearer := fixtureAgentToken(t, b, subject)
+	expectPublication := func(query string, want ...string) {
+		t.Helper()
+		status, body, headers := agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath+query, bearer)
+		var rows []struct {
+			Publication string `json:"publication"`
+			Decision    string `json:"decision"`
+		}
+		if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" ||
+			json.Unmarshal([]byte(body), &rows) != nil || len(rows) != len(want) ||
+			strings.Contains(body, "Fictional offer scope") || strings.Contains(body, "private-client-key") {
+			t.Fatalf("unexpected feedback response for %q: %d", query, status)
+		}
+		for i, publication := range want {
+			if rows[i].Publication != publication || rows[i].Decision != "reviewed" {
+				t.Errorf("feedback row %d for %q = %+v, want publication %q and reviewed decision", i, query, rows[i], publication)
+			}
+		}
+		if query != "?includePublication=true" && strings.Contains(body, `"publication"`) {
+			t.Fatal("feedback without the opt-in unexpectedly included publication")
+		}
+	}
+
+	saveReview()
+	expectPublication("", "")
+	expectPublication("?includePublication=false", "")
+	for _, query := range []string{"?includePublication=", "?includePublication=1", "?includePublication=true&includePublication=false"} {
+		if status, _, _ := agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath+query, bearer); status != http.StatusBadRequest {
+			t.Errorf("invalid includePublication parameter %q returned %d", query, status)
+		}
+	}
+	expectPublication("?includePublication=true", "private")
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	expectPublication("?includePublication=true", "shared")
+	saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+	expectPublication("?includePublication=true", "withdrawn")
+	saveReview()
+	saveVisibility(t, b, visibilityForm(t, b, "2", "2", "2", "share"))
+	saveReview()
+	saveVisibility(t, b, visibilityForm(t, b, "3", "3", "3", "share"))
+	expectPublication("?includePublication=true", "shared", "superseded", "withdrawn")
 }
 
 func TestAgentOfferReadsRecheckCapabilityAfterWaiting(t *testing.T) {

@@ -89,6 +89,34 @@ type cardConfig struct {
 	keyFile, webhookSecretFile, baseURL, taxRate string
 }
 
+type companyStripeConfig struct {
+	keyFile, webhookSecretFile, taxRate string
+}
+
+func readCompanyStripeConfig(getenv func(string) string, live cardConfig) (companyStripeConfig, error) {
+	cfg := companyStripeConfig{
+		keyFile:           getenv("PORTAL_COMPANY_STRIPE_KEY_FILE"),
+		webhookSecretFile: getenv("PORTAL_COMPANY_STRIPE_WEBHOOK_SECRET_FILE"),
+		taxRate:           getenv("PORTAL_COMPANY_STRIPE_TAX_RATE"),
+	}
+	if cfg == (companyStripeConfig{}) {
+		return cfg, nil
+	}
+	if !filepath.IsAbs(cfg.keyFile) || !filepath.IsAbs(cfg.webhookSecretFile) || !stripeTaxRate.MatchString(cfg.taxRate) {
+		return companyStripeConfig{}, ErrConfig
+	}
+	key, webhook := filepath.Clean(cfg.keyFile), filepath.Clean(cfg.webhookSecretFile)
+	if key == webhook {
+		return companyStripeConfig{}, ErrConfig
+	}
+	for _, path := range []string{live.keyFile, live.webhookSecretFile} {
+		if filepath.Clean(path) == key || filepath.Clean(path) == webhook {
+			return companyStripeConfig{}, ErrConfig
+		}
+	}
+	return cfg, nil
+}
+
 // readCardConfig reads the optional Stripe card path: both secret files and the
 // inclusive 25% VAT tax rate, or none of them. The API URL is optional and
 // HTTPS only.
@@ -115,20 +143,45 @@ func enableCardBilling(f *identity.Foundation, c cardConfig) error {
 	if c == (cardConfig{}) {
 		return nil
 	}
-	if os.Geteuid() <= 0 || os.Getegid() <= 0 {
-		return ErrConfig
+	key, secret, err := readStripeCredentials(c.keyFile, c.webhookSecretFile)
+	if err != nil {
+		return err
 	}
-	var values [2]string
-	for i, file := range []string{c.keyFile, c.webhookSecretFile} {
-		data, err := projectionBytes(file)
-		if err != nil {
-			return ErrConfig
-		}
-		values[i] = trimInputLineEnding(string(data))
-	}
-	client, err := stripe.New(c.baseURL, values[0], nil)
+	client, err := stripe.New(c.baseURL, key, nil)
 	if err != nil {
 		return ErrConfig
 	}
-	return f.EnableCardBilling(identity.CardBilling{Stripe: client, WebhookSecret: values[1], TaxRate: c.taxRate, Now: time.Now})
+	return f.EnableCardBilling(identity.CardBilling{Stripe: client, WebhookSecret: secret, TaxRate: c.taxRate, Now: time.Now})
+}
+
+func enableCompanyStripeCheckout(f *identity.Foundation, cfg companyStripeConfig) error {
+	if cfg == (companyStripeConfig{}) {
+		return nil
+	}
+	key, secret, err := readStripeCredentials(cfg.keyFile, cfg.webhookSecretFile)
+	if err != nil {
+		return err
+	}
+	client, err := stripe.NewSandbox(key, nil)
+	if err != nil {
+		return ErrConfig
+	}
+	return f.EnableCompanyStripeCheckout(identity.CompanyStripeCheckout{
+		Client: client, SigningSecret: secret, TaxRate: cfg.taxRate, Now: time.Now,
+	})
+}
+
+func readStripeCredentials(keyFile, secretFile string) (string, string, error) {
+	if os.Geteuid() <= 0 || os.Getegid() <= 0 {
+		return "", "", ErrConfig
+	}
+	key, err := projectionBytes(keyFile)
+	if err != nil {
+		return "", "", ErrConfig
+	}
+	secret, err := projectionBytes(secretFile)
+	if err != nil {
+		return "", "", ErrConfig
+	}
+	return trimInputLineEnding(string(key)), trimInputLineEnding(string(secret)), nil
 }

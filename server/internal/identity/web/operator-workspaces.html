@@ -15,14 +15,17 @@
         <option value="">{{if eq .Lang "da"}}Vælg et arbejdsområde{{else}}Choose a workspace{{end}}</option>
         {{range .Workspaces}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
       </select>
-      <small id="invite-workspace-help">{{if eq .Lang "da"}}Kunden får adgang til dette arbejdsområde ved første login.{{else}}The customer gains access to this workspace on their first sign-in.{{end}}</small>
     </div>
     {{end}}
     <div><label for="invite-name">{{if eq .Lang "da"}}Fulde navn{{else}}Full name{{end}}</label>
       <input id="invite-name" name="name" autocomplete="off" maxlength="200" required></div>
     <div><label for="invite-email">{{if eq .Lang "da"}}E-mail til login{{else}}Sign-in email{{end}}</label>
       <input id="invite-email" name="email" type="email" autocomplete="off" maxlength="254" required></div>
-    <p class="operator-help">{{if eq .Lang "da"}}Nye kunder får en e-mail til at oprette deres konto. Kunder med en konto får et link til login. Invitationen er gyldig i syv dage.{{else}}New customers receive a setup email. Customers with an account receive a sign-in link. The invitation is valid for seven days.{{end}}</p>
+    <p class="operator-help">
+      {{if eq .Lang "da"}}Vi sender et link til login eller til at oprette en konto.{{else}}We email a link to set up an account or sign in.{{end}}
+      <span id="invite-workspace-help">{{if eq .Lang "da"}}Kunder med andre arbejdsområder accepterer invitationen under Arbejdsområder.{{else}}Customers with other workspaces accept the invitation under Workspaces.{{end}}</span>
+      {{if eq .Lang "da"}}Invitationen udløber efter syv dage.{{else}}The invitation expires after seven days.{{end}}
+    </p>
     <div class="operator-actions"><button type="submit">{{if eq .Lang "da"}}Inviter kunde{{else}}Invite customer{{end}}</button>
       <a href="{{root}}/operator/customers?lang={{.Lang}}{{if .InviteWorkspace}}&amp;workspace={{.InviteWorkspace}}{{end}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a></div>
   </form>
@@ -64,7 +67,7 @@
   </form>
   <dl class="operator-pace-summary">
     <div>
-      <dt>{{if eq .Lang "da"}}Agenttid{{else}}Agent time{{end}}</dt>
+      <dt>{{if eq .Lang "da"}}Tid registreret af agenter i måneden{{else}}Recorded agent time this month{{end}}</dt>
       <dd>{{if .PaceUsage.Worked}}{{.PaceUsage.Worked}}{{else}}<span class="operator-pace-empty">{{if eq .Lang "da"}}Der er ikke registreret Pace-arbejde for denne måned.{{else}}No Pace work recorded for this month.{{end}}</span>{{end}}</dd>
     </div>
     <div>
@@ -72,6 +75,10 @@
       <dd>{{if .PaceUsage.Paid}}{{.PaceUsage.Paid}}{{else}}<span class="operator-pace-empty">{{if eq .Lang "da"}}Ingen Pace-betalinger for denne måned.{{else}}No settled Pace payments for this month.{{end}}</span>{{end}}</dd>
     </div>
     {{if .PaceUsage.PerHour}}
+    <div>
+      <dt>{{if eq .Lang "da"}}Tid dækket af månedens Pace{{else}}Agent time funded by this month's Pace{{end}}</dt>
+      <dd>{{.PaceUsage.FundedTime}}</dd>
+    </div>
     <div>
       <dt>{{if eq .Lang "da"}}Betalt Pace pr. betalt arbejdstime{{else}}Pace paid per funded hour{{end}}</dt>
       <dd>{{.PaceUsage.PerHour}}</dd>
@@ -318,7 +325,7 @@
   <p>{{if eq .Lang "da"}}Den planlagte oprydning kan slette oplysningerne efter opbevaringsdatoen, når adgang og fakturering er afsluttet.{{else}}Scheduled cleanup can remove records after the retention date once access and billing have ended.{{end}}</p>
   <ul class="operator-members">
     {{range .Closed}}
-    <li class="operator-access-row">
+    <li class="operator-access-row operator-closed-workspace-row">
       <strong>{{.Name}}</strong>
       <dl class="operator-workspace-dates">
         <div><dt>{{if eq $.Lang "da"}}Lukket{{else}}Closed{{end}}</dt><dd><time datetime="{{.ClosedDate}}">{{.ClosedDate}}</time></dd></div>

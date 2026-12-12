@@ -3,8 +3,8 @@ import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
-const privateFamily = /^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
-const previewFamily = /^TestOperatorCustomerView/;
+const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
+const previewFamily = /^Test(Service|OperatorCustomerView)/;
 const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
 const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)/;
 const testName = /^(Test|Example|Fuzz)\S*$/;

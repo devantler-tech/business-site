@@ -82,19 +82,30 @@ func billingMidnight(lang, collection string) string {
 
 // clientLastBilledMonth shares the provider's renewal clock with the receipt
 // and both customer cancellation paths.
-func (s *Foundation) clientLastBilledMonth(collection string) time.Time {
+func (s *Foundation) clientLastBilledMonth(o projectOrder) time.Time {
 	now := time.Now()
-	if collection == "card" {
+	if o.CompanyTestCheckout {
+		if cfg := s.companyStripe.Load(); cfg != nil {
+			now = cfg.Now()
+		}
+	} else if o.Collection == "card" {
 		if cfg := s.cardBilling(); cfg != nil {
 			now = cfg.Now()
 		}
 	}
-	return billingMonth(collection, now)
+	return o.renewalMonth(now)
+}
+
+func (o projectOrder) renewalMonth(now time.Time) time.Time {
+	if o.CompanyTestCheckout {
+		return billingMonth("card", now)
+	}
+	return billingMonth(o.Collection, now)
 }
 
 // EndFrom is the earliest month an operator may choose as the last billed one.
 // Earlier months may already be invoiced or charged.
-func (o projectOrder) EndFrom() string { return currentMonth(time.Now()).Format("2006-01") }
+func (o projectOrder) EndFrom() string { return o.renewalMonth(time.Now()).Format("2006-01") }
 
 // parseOrderEndForm admits exactly the operator's end form: the order and a
 // last billed month within ten years either way. endMonthlyBilling requires a
@@ -177,7 +188,7 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	if o.End == nil {
-		last := s.clientLastBilledMonth(o.Collection)
+		last := s.clientLastBilledMonth(o)
 		review := reviewBillingEnd(o, nil, last, confirmation.lang)
 		if !confirmation.matches(o.ID, review) {
 			return errBillingEndChanged
@@ -189,6 +200,9 @@ VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p
 	}
 	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {
 		return err
+	}
+	if o.CompanyTestCheckout {
+		return s.endCompanyCheckouts(ctx, o.ID)
 	}
 	if o.Collection == "card" && s.scheduleCardEnd(ctx, o.ID) != nil {
 		// The end is recorded, so the client's form is gone; the operator's
@@ -237,7 +251,7 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	ready := s.pathReady(o.Collection)
-	if o.End == nil && last.Before(currentMonth(time.Now())) {
+	if o.End == nil && last.Before(s.clientLastBilledMonth(o)) {
 		// Earlier months may already be invoiced or charged.
 		return errProposalConflict
 	}
@@ -253,6 +267,9 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	if err = commitProposalWrite(ctx, p, tx, ready); err != nil {
 		return err
+	}
+	if o.CompanyTestCheckout {
+		return s.endCompanyCheckouts(ctx, o.ID)
 	}
 	if o.Collection == "card" {
 		return s.scheduleCardEnd(ctx, o.ID)

@@ -27,6 +27,9 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 		if len(p.Proposals) > 0 {
 			latest := p.Proposals[0]
 			if latest.RequestRevision == p.Requests[0].Revision && p.Visibility.Shared[latest.Version] == nil {
+				if latest.Service.DeliveryDays > 0 && !p.DeliveryShareReady {
+					return &offerFollowUp{Label: p.offerFollowUpLabel("Sharing paused", "Deling sat på pause")}
+				}
 				if p.offerTermsNeedUpdate(latest) {
 					return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
 				}
@@ -62,7 +65,7 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 func (p triagePageData) offerTermsNeedUpdate(offer projectProposal) bool {
 	updateTermsConfigured := !offer.MissingUpdateTerms()
 	return (p.DeliveryRequired && offer.MissingDeliveryWindow()) ||
-		(!p.DeliveryRequired && offer.Service.DeliveryDays > 0) ||
+		(!p.DeliveryShareReady && offer.Service.DeliveryDays > 0) ||
 		(offer.StandaloneSoftware() && p.UpdateTermsEnabled != updateTermsConfigured)
 }
 
@@ -96,6 +99,27 @@ func (p triagePageData) OrderToWorkStartTurnaround() string {
 		return ""
 	}
 	return p.elapsedBetween(p.Order.Placed, *p.Progress.FirstWorkAt)
+}
+
+func (p triagePageData) WorkStartToHandoffTurnaround() string {
+	if p.Order == nil || p.Progress.FirstWorkAt == nil || p.Progress.Handoff == nil {
+		return ""
+	}
+	return p.elapsedBetween(*p.Progress.FirstWorkAt, p.Progress.Handoff.At)
+}
+
+func (p triagePageData) WorkStartToReviewTurnaround() string {
+	if p.Progress.FirstWorkAt == nil || p.Progress.HandoffReadyAt == nil {
+		return ""
+	}
+	return p.elapsedBetween(*p.Progress.FirstWorkAt, *p.Progress.HandoffReadyAt)
+}
+
+func (p triagePageData) ReviewToHandoffTurnaround() string {
+	if p.Progress.HandoffReadyAt == nil || p.Progress.Handoff == nil {
+		return ""
+	}
+	return p.elapsedBetween(*p.Progress.HandoffReadyAt, p.Progress.Handoff.At)
 }
 
 func (p triagePageData) elapsedBetween(start, end time.Time) string {

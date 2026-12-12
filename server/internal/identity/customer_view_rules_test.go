@@ -67,7 +67,6 @@ var customerViewCode = map[string]string{
 	// whole is read from there. The comparison of the pages covers each of them.
 	"appointment_paid.go confirmPaidAppointment": "stand-in",
 	"browser.go data":                                  "stand-in",
-	"browser.go home":                                  "stand-in",
 	"browser.go routes":                                "stand-in",
 	"contact.go suggestedContactEmail":                 "stand-in",
 	"contact_verification.go beginContactVerification": "stand-in",
@@ -149,7 +148,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		"cards": standIn, "billingContacts": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
 		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
-		"companyTransactions": notShown, "practiceEntryRetired": notShown,
+		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
 	}

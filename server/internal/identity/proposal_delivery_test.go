@@ -151,10 +151,23 @@ func TestMissingDeliveryWindowPreventsSharingAndOrdering(t *testing.T) {
 		draft.Set("delivery_days", "21")
 		saveFixtureProposal(t, b, draft)
 		billingFlags(t, b, true)
-		share := visibilityForm(t, b, "0", "2", "2", "share")
-		if status, _, _ := b.request(http.MethodPost, path+"/proposal-visibility", share, b.site.URL); status != http.StatusForbidden {
-			t.Errorf("sharing delivery wording before activation returned %d, want 403", status)
+		for _, trial := range []struct{ lang, followUp, notice, button string }{
+			{"en", "Sharing paused", "Sharing offers with a delivery time is currently unavailable.", "Share version 2 for review"},
+			{"da", "Deling sat på pause", "Deling af tilbud med leveringsfrist er ikke tilgængelig.", "Del version 2 til gennemgang"},
+		} {
+			body := mustPage(t, b, path+"?lang="+trial.lang)
+			if !strings.Contains(body, trial.followUp) || !strings.Contains(body, trial.notice) || strings.Contains(body, trial.button) {
+				t.Errorf("%s saved draft did not explain why sharing is unavailable", trial.lang)
+			}
+			share := visibilityForm(t, b, "0", "2", "2", "share")
+			share.Set("lang", trial.lang)
+			status, body, _ := b.request(http.MethodPost, path+"/proposal-visibility", share, b.site.URL)
+			if status != http.StatusForbidden || !strings.Contains(body, trial.notice) ||
+				!strings.Contains(body, path+"?lang="+trial.lang+"#offer-editor-title") {
+				t.Errorf("%s sharing refusal did not explain the restriction and link back to the draft: %d", trial.lang, status)
+			}
 		}
+		assertFixtureVisibilityCount(t.Context(), t, b, 0)
 		enableRequiredDeliveryWindows(t, b)
 		saveVisibility(t, b, visibilityForm(t, b, "0", "2", "2", "share"))
 	})

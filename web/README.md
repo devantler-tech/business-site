@@ -81,7 +81,7 @@ The runtime release admits only an original successful main CI build behind the 
 frontend. Signed immutable images and Git revisions remain recovery evidence. A merge/build is
 not live proof: verify the runtime release, its publication receipt and the visitor journeys.
 
-With Go 1.27.4, `bash scripts/package-runtime.sh --release` creates `runtime-dist/`;
+With Go 1.27.5, `bash scripts/package-runtime.sh --release` creates `runtime-dist/`;
 `--production-template` creates `runtime-production-dist/`. Both use Svelte and ignore ambient
 presentation inputs. The optional historical `--svelte` argument is a compatibility alias.
 CI tests each package, extracted archive and restricted container. Packaging does not deploy.

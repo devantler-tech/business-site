@@ -114,6 +114,19 @@ between the received date and brief. The validator then compares the rest of
 the request page against the existing frozen body. It rejects missing, hidden
 or duplicated follow-up entries.
 
+### Empty offer history
+
+The editor on a new request omits the empty offer history. The ordinary
+inventory records the two reviewed empty-draft bodies. The before-and-after
+comparison checked all 24 triage documents after removing only the exact
+localized empty-history block and normalizing the validated draft key.
+
+### Offer version labels
+
+The sharing and withdrawal views check the localized status beside the version
+heading. The withdrawal view also checks the button's secondary style. The
+inventory compares the rest of each view against its unchanged reference.
+
 ### Localized public navigation (2026-11-16, #652)
 
 The ordinary references now record the Danish brand link to `/da/` in all

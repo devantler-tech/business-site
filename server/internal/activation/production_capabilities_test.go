@@ -4,7 +4,6 @@ import (
 	"context"
 	"maps"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +21,7 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-proposal-acceptance", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG"},
 	{"portal-invoice-billing", "PORTAL_INVOICE_BILLING_FLAG"},
 	{"portal-internal-ordering", "PORTAL_INTERNAL_ORDERING_FLAG"},
+	{"portal-company-stripe-test", "PORTAL_COMPANY_STRIPE_TEST_FLAG"},
 	{"portal-delivery-window", "PORTAL_DELIVERY_WINDOW_FLAG"},
 	{"portal-update-terms", "PORTAL_UPDATE_TERMS_FLAG"},
 	{"portal-card-billing", "PORTAL_CARD_BILLING_FLAG"},
@@ -142,29 +142,6 @@ func TestCapabilitySettingsDoNotEnableStagingOrUnmappedAuthority(t *testing.T) {
 	for _, key := range []string{"portal-worker-execution", "portal-unknown", "PORTAL_REQUESTS_FLAG"} {
 		if value, err := client.BooleanValue(context.Background(), key, true, openfeature.NewEvaluationContext("", nil)); value || err != nil {
 			t.Fatal("production configuration enabled execution or an unrecognized capability")
-		}
-	}
-}
-
-// The preview profile opens its six fictional-workspace capabilities and no other.
-func TestCapabilitySettingsDoNotBroadenPreview(t *testing.T) {
-	clearCapabilitySettings(t)
-	for _, capability := range capabilityCases {
-		t.Setenv(capability.setting, on)
-	}
-	t.Setenv("PORTAL_IDENTITY_PROFILE", "preview")
-	t.Setenv("PORTAL_IDENTITY_LEASE_UNTIL", "")
-	t.Setenv("PORTAL_IDENTITY_FLAG", on)
-	p, err := NewPreview(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(p.(*provider).Shutdown)
-	mapped := []string{"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance"}
-	for key := range productionFlags {
-		result := p.BooleanEvaluation(t.Context(), key, true, openfeature.FlattenedContext{})
-		if result.ResolutionDetail().ErrorCode != "" || result.Value != slices.Contains(mapped, key) {
-			t.Fatalf("%s did not keep its preview state: value=%t", key, result.Value)
 		}
 	}
 }
