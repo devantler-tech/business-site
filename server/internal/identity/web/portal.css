@@ -1800,6 +1800,72 @@ main:has(> .client-home) {
   margin-block-start: 0.4rem;
 }
 
+.operator-report-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+}
+
+.operator-report-detail {
+  display: grid;
+  gap: 1rem 2rem;
+  margin-block-end: 0;
+}
+
+.operator-report-detail dt,
+.operator-report-detail dd {
+  margin: 0;
+}
+
+@media (width >= 46rem) {
+  .operator-report-detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .operator-report-description {
+    grid-column: 1 / -1;
+  }
+}
+
+.hosting-decisions {
+  margin-block-start: 1rem;
+  scroll-margin-block-start: 1rem;
+}
+
+.hosting-decision-history {
+  padding: 0;
+  list-style: none;
+}
+
+.hosting-decision-history > :where(li + li),
+.hosting-decisions form {
+  margin-block-start: 1.5rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.hosting-decision-history time {
+  color: var(--muted);
+}
+
+.hosting-decision-form {
+  max-inline-size: 42rem;
+}
+
+.hosting-decision-form > :is(h3, p) {
+  margin: 0;
+}
+
+.hosting-decision-form :is(select, textarea) {
+  display: block;
+  margin-block-start: 0.35rem;
+  max-inline-size: 100%;
+}
+
+.hosting-decision-form [hidden] {
+  display: none;
+}
+
 .issue-report-hint,
 .issue-report-privacy {
   margin-block: 0.3rem 0.6rem;
