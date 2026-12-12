@@ -1467,6 +1467,13 @@ a.operator-secondary:hover {
   line-height: 1.6;
 }
 
+.operator-billing > form {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+
 .operator-summary {
   margin-block-end: 1.25rem;
   padding: 0.8rem 1rem;
