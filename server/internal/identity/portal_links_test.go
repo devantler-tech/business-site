@@ -127,6 +127,35 @@ func TestPortalLinkNestedProposalMethod(t *testing.T) {
 	}
 }
 
+func TestPortalLinkAuditResultsAnchor(t *testing.T) {
+	const audit = "/portal/operator/audit"
+	const heading = `<h2 id="audit-events">Events</h2>`
+	for _, test := range []struct {
+		name, page, markup string
+		wantError          bool
+	}{
+		{"search form", audit, heading + `<form method="get" action="/portal/operator/audit#audit-events"><button>Search</button></form>`, false},
+		{"filtered audit link", audit, heading + `<a href="/portal/operator/audit?lang=da&amp;q=Fixture#audit-events">Events</a>`, false},
+		{"missing heading", audit, `<a href="/portal/operator/audit#audit-events">Events</a>`, true},
+		{"unrelated route", "/portal/operator/customers", heading + `<a href="/portal/operator/audit#audit-events">Events</a>`, true},
+		{"unknown fragment", audit, `<h2 id="another">Another</h2><a href="/portal/operator/audit#another">Events</a>`, true},
+		{"encoded path", audit, heading + `<a href="/portal/operator/%61%75%64%69%74#audit-events">Events</a>`, true},
+		{"encoded fragment", audit, heading + `<a href="/portal/operator/audit#%61%75%64%69%74-events">Events</a>`, true},
+		{"invalid query", audit, heading + `<a href="/portal/operator/audit?next=elsewhere#audit-events">Events</a>`, true},
+		{"changed submission method", audit, heading + `<form method="get" action="/portal/operator/audit#audit-events"><button formmethod="post">Search</button></form>`, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			output, _, err := validateRenderedLinks(linkPage{test.page, `<html><body>` + test.markup + `</body></html>`})
+			if (err != nil) != test.wantError {
+				t.Fatalf("audit anchor validation: want error=%t, got %v", test.wantError, err)
+			}
+			if !test.wantError && (!strings.Contains(output, "data-route-checked-") || !strings.Contains(output, "#audit-events")) {
+				t.Fatal("checked navigation did not retain the verified anchor")
+			}
+		})
+	}
+}
+
 func TestPortalLinkRequestContexts(t *testing.T) {
 	pages, err := renderedLinkPages("requests.html")
 	if err != nil {
@@ -681,7 +710,7 @@ func validateRenderedLinks(page linkPage) (string, int, error) {
 		}
 		target := base.ResolveReference(ref)
 		if target.Host == base.Host && (target.Path == "/portal" || strings.HasPrefix(target.Path, "/portal/")) {
-			if err := registeredLinkTarget(mux.ServeMux, method, target); err != nil {
+			if err := registeredLinkTarget(mux.ServeMux, method, target, base.Path, ids); err != nil {
 				return "", count, err
 			}
 		}
@@ -729,7 +758,7 @@ func validateRenderedLinks(page linkPage) (string, int, error) {
 				}
 				method = selected
 			}
-			if err := registeredLinkTarget(mux.ServeMux, method, target); err != nil {
+			if err := registeredLinkTarget(mux.ServeMux, method, target, base.Path, ids); err != nil {
 				return "", count, err
 			}
 			n.Attr[i].Key = "data-route-checked-" + attr.Key
@@ -769,11 +798,20 @@ func linkForm(n *html.Node, ids map[string]*html.Node) (*html.Node, string, erro
 	return form, method, nil
 }
 
-func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) error {
-	if target.RawPath != "" || target.Fragment != "" || (method != http.MethodGet && method != http.MethodPost) {
+func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pagePath string, ids map[string]*html.Node) error {
+	if target.RawPath != "" || (method != http.MethodGet && method != http.MethodPost) {
 		return errors.New("non-canonical private target")
 	}
-	r := httptest.NewRequest(method, target.String(), nil)
+	requestURL := *target
+	if target.Fragment != "" {
+		if method != http.MethodGet || pagePath != "/portal/operator/audit" || target.Path != pagePath ||
+			target.Fragment != "audit-events" || target.RawFragment != "" || ids[target.Fragment] == nil {
+			return errors.New("invalid private fragment target")
+		}
+		// The browser uses this heading locally and sends only the route and query.
+		requestURL.Fragment = ""
+	}
+	r := httptest.NewRequest(method, requestURL.String(), nil)
 	// Exercise the production public/private path boundary, not the mux's
 	// canonicalizing redirect. This synthetic artifact checks delegation only;
 	// it is never a replacement for public-page or authenticated HTTP proof.
