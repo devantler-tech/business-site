@@ -1336,6 +1336,7 @@ footer {
 footer .release-version {
   display: block;
   inline-size: fit-content;
+  margin-block-start: .75rem;
   padding-block: .3rem;
   font-size: .75rem;
   color: var(--muted);
