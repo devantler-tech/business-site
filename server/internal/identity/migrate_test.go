@@ -783,6 +783,20 @@ func rewindToCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version=94;`)
 }
 
+func applyCompanyCheckoutTestMigrations(t *testing.T, owner, runtime *pgxpool.Pool, priorVersion int) {
+	t.Helper()
+	ctx := t.Context()
+	if err := CheckSchemaCurrent(ctx, runtime); err == nil {
+		t.Fatalf("the current runtime admitted the v%d store before migration", priorVersion)
+	}
+	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, runtime); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func upgradePaceReviewFromCompanyCheckout(t *testing.T, b *browserFixture) {
 	t.Helper()
 	ctx := t.Context()
@@ -793,15 +807,7 @@ func upgradePaceReviewFromCompanyCheckout(t *testing.T, b *browserFixture) {
 		t.Fatal(err)
 	}
 	rewindToCompanyStripeFixture(t, owner)
-	if err := CheckSchemaCurrent(ctx, b.pool); err == nil {
-		t.Fatal("the current runtime admitted the v93 store before migration")
-	}
-	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckSchemaCurrent(ctx, b.pool); err != nil {
-		t.Fatal(err)
-	}
+	applyCompanyCheckoutTestMigrations(t, owner, b.pool, 93)
 	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
 		t.Fatal(err)
 	}
@@ -842,15 +848,7 @@ func TestMigrationPreservesPaidPaceWhenAddingCompanyCheckout(t *testing.T) {
 	if err := owner.QueryRow(ctx, paceLease).Scan(&originalChecksum, &originalRoutine); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckSchemaCurrent(ctx, b.pool); err == nil {
-		t.Fatal("the current runtime admitted the v92 store before migration")
-	}
-	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckSchemaCurrent(ctx, b.pool); err != nil {
-		t.Fatal(err)
-	}
+	applyCompanyCheckoutTestMigrations(t, owner, b.pool, 92)
 
 	var checksum string
 	var routine uint32
