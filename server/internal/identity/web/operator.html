@@ -181,7 +181,7 @@
 <section class="operator-panel" aria-labelledby="audit-events">
   <div class="operator-panel-heading operator-actions">
     <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
-    {{if .ActivityURL}}<a href="{{.ActivityURL}}">{{if .Search.HideRoutine}}{{if eq .Lang "da"}}Vis al aktivitet{{else}}Show all activity{{end}}{{else}}{{if eq .Lang "da"}}Skjul almindelige sidevisninger{{else}}Hide routine views{{end}}{{end}}</a>{{end}}
+    {{if .ActivityURL}}<a href="{{.ActivityURL}}">{{if .Search.HideRoutine}}{{if eq .Lang "da"}}Vis alle hændelser{{else}}Show all activity{{end}}{{else}}{{if eq .Lang "da"}}Skjul sidevisninger{{else}}Hide routine views{{end}}{{end}}</a>{{end}}
   </div>
   {{if .NameSearchMessage}}<p role="status">{{.NameSearchMessage}}</p>
   {{else if .Events}}
