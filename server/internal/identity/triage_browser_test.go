@@ -73,6 +73,82 @@ func TestOperatorOfferDetailShowsOnlyRelevantHistory(t *testing.T) {
 	}
 }
 
+func TestOperatorOfferHistoryKeepsCurrentVersionsExpanded(t *testing.T) {
+	for _, locale := range []struct {
+		lang, disclosure, latest, shared, previous string
+	}{
+		{"en", "Show offer", "Latest draft", "Shared with customer", "Previously shared"},
+		{"da", "Vis tilbud", "Seneste udkast", "Delt med kunden", "Tidligere delt"},
+	} {
+		t.Run(locale.lang, func(t *testing.T) {
+			for _, reviewVersion := range []int{0, 1} {
+				t.Run(fmt.Sprint(reviewVersion), func(t *testing.T) {
+					page := triagePageData{
+						pageData:         pageData{Lang: locale.lang},
+						Requests:         []projectRequest{{ID: proposalRequestID, Revision: 1}},
+						Detail:           true,
+						ProposalsEnabled: true,
+						SharingEnabled:   true,
+						ExpectedVersion:  4,
+						ReviewVersion:    reviewVersion,
+						Visibility:       proposalVisibility{Active: 3, Shared: map[int]*proposalShare{2: {}, 3: {}}},
+						Proposals: []projectProposal{
+							{Version: 4, RequestRevision: 1, Scope: "Current private scope"},
+							{Version: 3, RequestRevision: 1, Scope: "Customer-visible scope"},
+							{Version: 2, RequestRevision: 1, Scope: "Earlier shared scope"},
+							{Version: 1, RequestRevision: 1, Scope: "Earlier private scope"},
+						},
+					}
+					var markup strings.Builder
+					if err := browserPage.ExecuteTemplate(&markup, "triage.html", page); err != nil {
+						t.Fatal(err)
+					}
+					body := markup.String()
+					for _, version := range []struct {
+						number    int
+						status    string
+						collapsed bool
+						scope     string
+					}{
+						{4, locale.latest, false, "Current private scope"},
+						{3, locale.shared, false, "Customer-visible scope"},
+						{2, locale.previous, true, "Earlier shared scope"},
+						{1, "", reviewVersion != 1, "Earlier private scope"},
+					} {
+						heading := fmt.Sprintf("<h3>Version %d</h3>", version.number)
+						if version.number == reviewVersion {
+							heading = `id="review-offer-version"`
+						}
+						_, section, found := strings.Cut(body, heading)
+						section, _, closed := strings.Cut(section, "</article>")
+						if !found || !closed || !strings.Contains(section, version.scope) {
+							t.Fatalf("version %d or its scope is missing", version.number)
+						}
+						if version.status != "" && !strings.Contains(section, version.status) {
+							t.Errorf("version %d has no %q label", version.number, version.status)
+						}
+						disclosure := `<details class="offer-terms">`
+						if got := strings.Contains(section, disclosure); got != version.collapsed {
+							t.Errorf("version %d collapsed = %v, want %v", version.number, got, version.collapsed)
+						}
+						if version.collapsed {
+							_, content, _ := strings.Cut(section, disclosure)
+							inside, _, _ := strings.Cut(content, "</details>")
+							if !strings.Contains(inside, "<summary>"+locale.disclosure+"</summary>") ||
+								!strings.Contains(inside, version.scope) {
+								t.Errorf("version %d cannot reveal details from its localized disclosure", version.number)
+							}
+						}
+						if version.number == 1 && !strings.Contains(section, `name="proposal_version" value="1"`) {
+							t.Error("earlier private version lost its existing sharing action")
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestOperatorOrderDescribesPaymentProvider(t *testing.T) {
 	for _, example := range []struct {
 		lang, name, collection, paymentCopy string

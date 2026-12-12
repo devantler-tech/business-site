@@ -278,7 +278,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return checkMaintenanceState(markup, maintenancePage(lang, view), task)
 	}
 	if name == "triage.html" {
-		markup, err = checkTriageOfferFollowUp(markup, lang, maintenanceCases[name][index%len(maintenanceCases[name])] == "sharing")
+		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
+		if err != nil {
+			return err
+		}
+		markup, err = checkTriageOfferHistoryDetails(markup, lang, state)
 		if err != nil {
 			return err
 		}
@@ -327,6 +332,58 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 var maintenanceEmptyOfferHistoryDigests = map[string]string{
 	"en": "1fea52c91db712ab66c2a43253b2575d6a78d0975b4c919bfd8541d31a38818c",
 	"da": "a743ec206d1b86ee5cdbe1c8901e5c5e525a9a544c64381ed0e6d1a7503e0c32",
+}
+
+// Verify the visible status and the withdraw button's presentation before the
+// unchanged reference checks all offer content and native form fields.
+func checkTriageOfferHistoryDetails(markup, lang, state string) (string, error) {
+	if state != "sharing" && state != "withdrawal" {
+		return markup, nil
+	}
+	draft, shared := "Latest draft", "Shared with customer"
+	if lang == "da" {
+		draft, shared = "Seneste udkast", "Delt med kunden"
+	}
+	status := draft
+	if state == "withdrawal" {
+		status = shared
+		const action = `name="action" value="withdraw">`
+		const styled = action + `<button class="operator-secondary" type="submit">`
+		if strings.Count(markup, styled) != 1 {
+			return "", errors.New("wrong withdraw button presentation")
+		}
+		markup = strings.Replace(markup, styled, action+`<button type="submit">`, 1)
+	}
+	const heading = "<article><h3>Version 1</h3>"
+	const date = "\n<time "
+	label := `<span class="operator-status">` + status + "</span>"
+	if strings.Count(markup, heading+label+date) != 1 {
+		return "", errors.New("wrong offer history status or placement")
+	}
+	return strings.Replace(markup, heading+label+date, heading+date, 1), nil
+}
+
+func TestContactMaintenanceOfferHistoryControls(t *testing.T) {
+	pages, err := renderedMaintenancePages("triage.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const secondary = `name="action" value="withdraw"><button class="operator-secondary" type="submit">`
+	for _, control := range []struct {
+		index       int
+		label, edit string
+	}{
+		{10, `<span class="operator-status">Latest draft</span>`, ""},
+		{11, secondary, `name="action" value="withdraw"><button type="submit">`},
+		{22, `<span class="operator-status">Seneste udkast</span>`, ""},
+		{23, `<span class="operator-status">Delt med kunden</span>`, `<span hidden>Delt med kunden</span>`},
+	} {
+		markup := pages[control.index].markup
+		edited := strings.Replace(markup, control.label, control.edit, 1)
+		if edited == markup || checkMaintenanceInventoryPage("triage.html", control.index, edited, *maintenanceTask) == nil {
+			t.Errorf("offer history inventory did not reject changed view %d", control.index)
+		}
+	}
 }
 
 // Verify the new inbox introductions and complete rows, then compare every
