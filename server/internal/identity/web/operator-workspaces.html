@@ -11,7 +11,7 @@
     {{else}}
     <div>
       <label for="invite-workspace">{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}}</label>
-      <select id="invite-workspace" name="workspace" required>
+      <select id="invite-workspace" name="workspace" aria-describedby="invite-workspace-help" required>
         <option value="">{{if eq .Lang "da"}}Vælg et arbejdsområde{{else}}Choose a workspace{{end}}</option>
         {{range .Workspaces}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
       </select>
@@ -21,15 +21,11 @@
       <input id="invite-name" name="name" autocomplete="off" maxlength="200" required></div>
     <div><label for="invite-email">{{if eq .Lang "da"}}E-mail til login{{else}}Sign-in email{{end}}</label>
       <input id="invite-email" name="email" type="email" autocomplete="off" maxlength="254" required></div>
-    <p class="operator-help">{{if eq .Lang "da"}}
-      Vi sender et link til login eller til at oprette en konto.
-      Kunder med andre arbejdsområder accepterer invitationen under Arbejdsområder.
-      Invitationen udløber efter syv dage.
-    {{else}}
-      We email a link to set up an account or sign in.
-      Customers with other workspaces accept the invitation under Workspaces.
-      The invitation expires after seven days.
-    {{end}}</p>
+    <p class="operator-help">
+      {{if eq .Lang "da"}}Vi sender et link til login eller til at oprette en konto.{{else}}We email a link to set up an account or sign in.{{end}}
+      <span id="invite-workspace-help">{{if eq .Lang "da"}}Kunder med andre arbejdsområder accepterer invitationen under Arbejdsområder.{{else}}Customers with other workspaces accept the invitation under Workspaces.{{end}}</span>
+      {{if eq .Lang "da"}}Invitationen udløber efter syv dage.{{else}}The invitation expires after seven days.{{end}}
+    </p>
     <div class="operator-actions"><button type="submit">{{if eq .Lang "da"}}Inviter kunde{{else}}Invite customer{{end}}</button>
       <a href="{{root}}/operator/customers?lang={{.Lang}}{{if .InviteWorkspace}}&amp;workspace={{.InviteWorkspace}}{{end}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a></div>
   </form>
