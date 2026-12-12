@@ -76,7 +76,10 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Vurderingen'],
   }, {
     filename: 'server/internal/identity/web/triage.html',
-    words: ['Genoptag', 'hostingprisen', 'teknologi'],
+    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi'],
+  }, {
+    filename: 'server/internal/identity/{project_handoff_test.go,web/triage.html}',
+    words: ['delvis'],
   }, {
     filename: 'server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}',
     words: ['forbrug'],
