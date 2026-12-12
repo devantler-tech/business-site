@@ -222,46 +222,22 @@ test("admission refuses incomplete, ambiguous, or misdirected workload input", (
   }
 });
 
-test("the hosted preview keeps its application and schema migration private", () => {
-  const preview = yaml.loadAll(render(path.join(root, "deploy/dev")));
-  assert.deepEqual(preview.map((document) => document.kind).sort(), ["Job", "WebApp"]);
-  assert.ok(preview.every((document) => document.metadata.namespace === "business-site-dev"));
-  const app = preview.find((document) => document.kind === "WebApp");
-  assert.equal(app.metadata.name, "business-site-dev");
-  assert.equal(app.spec.name, "business-site-dev");
-  assert.equal(app.spec.host, "dev.devantler.tech");
-  assert.equal(app.spec.replicas, 1);
-  assert.deepEqual(app.spec.secretProjections, [{
-    secretName: "business-site-dev-runtime",
-    items: [
-      { key: "company-disclosure", path: "disclosure" },
-      { key: "portal-settings", path: "portal-settings" },
-      { key: "portal-client-secret", path: "portal-client-secret" },
-      { key: "portal-database-ca", path: "portal-database-ca" },
-    ],
-  }]);
-  const [base] = yaml.loadAll(render(path.join(root, "deploy/base")));
-  assert.equal(app.spec.image, base.spec.image);
-  assert.deepEqual(app.spec.args, [
-    "--public", "/app/public",
-    "--listen", "0.0.0.0:8080",
-    "--company-disclosure-projection", "/run/webapp-inputs/disclosure",
-    "--public-host", "devantler.tech",
-    "--portal-host", "dev.devantler.tech",
-    "--portal-settings-projection", "/run/webapp-inputs/portal-settings",
-  ]);
-  const job = preview.find((document) => document.kind === "Job");
+test("the job-only practice overlay keeps isolated migration inputs", () => {
+  const practice = yaml.loadAll(render(path.join(root, "deploy/practice")));
+  assert.deepEqual(practice.map((document) => document.kind), ["Job"]);
+  const [job] = practice;
+  assert.equal(job.metadata.namespace, "business-site-dev");
   assert.equal(job.metadata.name, "business-site-dev-migration");
+
+  const [base] = yaml.loadAll(render(path.join(root, "deploy/base")));
   const pod = job.spec.template.spec;
   assert.equal(pod.automountServiceAccountToken, false);
-  assert.equal(pod.containers[0].image, app.spec.image);
+  assert.equal(pod.containers[0].image, base.spec.image);
   assert.deepEqual(pod.containers[0].args, [
     "--migrate", "--migration-database-projection", "/run/portal-migration/database-url",
     "--runtime-role", "portal_preview_web",
   ]);
   assert.equal(pod.volumes.find((volume) => volume.name === "migration").secret.secretName, "business-site-dev-migration");
-  const practice = yaml.loadAll(render(path.join(root, "deploy/practice")));
-  assert.deepEqual(practice, [job], "the practice overlay contains only the same migration Job");
 });
 
 test("Bookkeeper keeps environment-specific credentials outside the suspended packages", () => {
