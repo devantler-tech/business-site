@@ -9,9 +9,9 @@ import (
 )
 
 type paceUsageSummary struct {
-	Month, Worked, Paid, PerHour   string
-	FeaturesFinished, OpenFeatures int64
-	ShowActivity, CurrentMonth     bool
+	Month, Worked, Paid, FundedTime, PerHour string
+	FeaturesFinished, OpenFeatures           int64
+	ShowActivity, CurrentMonth               bool
 }
 
 func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, months []string) error {
@@ -44,6 +44,7 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 	usage.Month = month
 	usage.ShowActivity = month <= currentMonth
 	usage.CurrentMonth = month == currentMonth
+	usage.Worked = paceUsageTime(micros, unit)
 	if gross > 0 {
 		net, _, ok := splitVAT(gross)
 		if !ok {
@@ -56,24 +57,28 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 		}
 		usage.Paid = strings.Join(names, ", ") + " · " + paceAmount(paid, page.Lang)
 		if fundedMicros > 0 {
+			usage.FundedTime = paceUsageTime(fundedMicros, unit)
 			rate := new(big.Rat).SetFrac64(time.Hour.Microseconds(), fundedMicros)
 			usage.PerHour = paceAmount(rate.Mul(rate, paid), page.Lang)
 		}
 	}
-	if micros > 0 {
-		minutes := micros / time.Minute.Microseconds()
-		switch {
-		case minutes == 0:
-			usage.Worked = "<1 min"
-		case minutes < 60:
-			usage.Worked = fmt.Sprintf("%d min", minutes)
-		case minutes%60 == 0:
-			usage.Worked = fmt.Sprintf("%d %s", minutes/60, unit)
-		default:
-			usage.Worked = fmt.Sprintf("%d %s %d min", minutes/60, unit, minutes%60)
-		}
-	}
 	return nil
+}
+
+func paceUsageTime(micros int64, unit string) string {
+	minutes := micros / time.Minute.Microseconds()
+	switch {
+	case micros <= 0:
+		return ""
+	case minutes == 0:
+		return "<1 min"
+	case minutes < 60:
+		return fmt.Sprintf("%d min", minutes)
+	case minutes%60 == 0:
+		return fmt.Sprintf("%d %s", minutes/60, unit)
+	default:
+		return fmt.Sprintf("%d %s %d min", minutes/60, unit, minutes%60)
+	}
 }
 
 func paceAmount(amount *big.Rat, lang string) string {
