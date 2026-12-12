@@ -396,7 +396,43 @@ var paceChangesTables string
 //go:embed pace-agreement-funding.sql
 var paceAgreementFundingSchema string
 
-var paceChangesSchema = paceChangesTables + "\n" + paceAgreementFundingSchema
+var paceChangesSchema = paceChangesTables + "\n" + paceAgreementFundingSchema + "\n" + buildPaceAgreementFunding()
+
+// Keep the v93 eligibility and company checkout rules. v96 changes which
+// price counts for each month and how a previous payment can fund a renewal.
+func buildPaceAgreementFunding() string {
+	const signature = "CREATE OR REPLACE FUNCTION public.portal_pace_funding("
+	_, base, found := strings.Cut(companyStripeSchema, signature)
+	const oldCharge = "\n      AND charge.gross_minor=sponsor.monthly_minor-coalesce(("
+	const paidOrder = "\n    ORDER BY charge.period DESC"
+	start, paid, qualified := strings.Cut(base, oldCharge)
+	_, rest, ordered := strings.Cut(paid, paidOrder)
+	const oldAddonEnd = "\n    AND NOT EXISTS (SELECT 1 FROM public.portal_addon_ends e\n"
+	const tierOrder = "\n  ORDER BY array_position"
+	links, ending, foundEnd := strings.Cut(rest, oldAddonEnd)
+	_, tail, remaining := strings.Cut(ending, tierOrder)
+	if !found || !qualified || !ordered || !foundEnd || !remaining {
+		panic("Pace agreement funding migration source changed")
+	}
+	routine := signature + start + "\n      AND billed.addon_id=current_price.addon_id AND billed.gross_minor=charge.gross_minor" +
+		paidOrder + links + tierOrder + tail
+	replacements := []string{
+		"o.company_test_checkout, o.monthly_minor,", "o.company_test_checkout,",
+		"substr(a.addon_id,6)", "substr(current_price.addon_id,6)",
+		"JOIN public.portal_order_addons a ON a.order_id=sponsor.id",
+		"CROSS JOIN LATERAL public.portal_pace_pricing(sponsor.id,to_char(sponsor.month,'YYYY-MM'),at_time) current_price",
+		"FROM public.portal_order_charges charge",
+		"FROM public.portal_order_charges charge\n    CROSS JOIN LATERAL public.portal_pace_pricing(sponsor.id,charge.period,at_time) billed",
+		"a.kind='monthly' AND a.quantity=1 AND a.addon_id IN", "current_price.addon_id IN",
+		"'],a.addon_id),", "'],current_price.addon_id),",
+	}
+	for i := 0; i < len(replacements); i += 2 {
+		if strings.Count(routine, replacements[i]) != 1 {
+			panic("Pace agreement funding migration source changed")
+		}
+	}
+	return strings.NewReplacer(replacements...).Replace(routine)
+}
 
 //go:embed card-pace.sql
 var cardPaceSchema string

@@ -61,10 +61,7 @@ func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *tim
 func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 	b, recorder, tierClock, renewal := openCardPaceFixture(t)
 	order := orderID(t, b)
-	fields := paceInvoiceForm(t, b, "pace-slow")
-	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != 303 {
-		t.Fatalf("the card Pace confirmation returned %d", status)
-	}
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
 	var change string
 	if err := b.pool.QueryRow(t.Context(), `SELECT change_id FROM portal_card_pace_intents WHERE order_id=$1`, order).Scan(&change); err != nil {
 		t.Fatal("the card agreement did not record its Stripe intent", err)
@@ -111,10 +108,7 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 	b, recorder, tierClock, _ := openCardPaceFixture(t)
 	*tierClock = time.Now()
-	fields := paceInvoiceForm(t, b, "pace-slow")
-	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != 303 {
-		t.Fatalf("the card Pace confirmation returned %d", status)
-	}
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
 	page := mustPage(t, b, invoicePacePath+"?lang=en")
 	form := workNativeForm(t, page, "requests/"+proposalRequestID+"/pace-change/withdrawal")
 	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change/withdrawal", form, b.site.URL); status != 303 {

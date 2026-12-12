@@ -132,29 +132,38 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	})
 }
 
+func confirmedPaceOrder(r *http.Request, actionFields ...string) (string, bool) {
+	order := r.PostForm.Get("order")
+	return order, onlyFields(r, append([]string{"order", "confirmation"}, actionFields...)...) &&
+		r.PostForm.Get("confirmation") == "yes" && opaqueRequestID.MatchString(order)
+}
+
 func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
-	if !onlyFields(r, "order", "pace", "pace_review", "confirmation") || r.PostForm.Get("confirmation") != "yes" {
-		b.render(w, r, 400, "error", "", "")
-		return
-	}
-	order, addon, fingerprint := r.PostForm.Get("order"), r.PostForm.Get("pace"), r.PostForm.Get("pace_review")
+	order, confirmed := confirmedPaceOrder(r, "pace", "pace_review")
+	addon, fingerprint := r.PostForm.Get("pace"), r.PostForm.Get("pace_review")
 	offer, valid := findAddon(addon)
-	if !opaqueRequestID.MatchString(order) || !billingEndFingerprint.MatchString(fingerprint) ||
+	if !confirmed || !billingEndFingerprint.MatchString(fingerprint) ||
 		(addon != endPaceID && (!valid || offer.Tier == "")) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
-	ctx, request, lang := r.Context(), r.PathValue("id"), language(r)
-	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), request, order, addon, fingerprint, lang, b.origin+b.base())
+	ctx := r.Context()
+	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base())
+	b.paceMutationResult(w, r, addon, err)
+}
+
+func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, addon string, err error) {
+	query := url.Values{"lang": {language(r)}}
 	switch {
 	case errors.Is(err, errPaceReviewChanged):
-		query := url.Values{"lang": {lang}, "pace": {addon}, "pace-review": {"changed"}}
-		http.Redirect(w, r, "/portal/requests/"+request+"?"+query.Encode()+"#pace-review", http.StatusSeeOther)
+		query.Set("pace", addon)
+		query.Set("pace-review", "changed")
 	case err == nil:
-		http.Redirect(w, r, "/portal/requests/"+request+"?lang="+lang+"#pace-review", http.StatusSeeOther)
 	default:
 		b.clientOrderResult(w, r, err)
+		return
 	}
+	http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?"+query.Encode()+"#pace-review", http.StatusSeeOther)
 }
 
 func paceConfirmationMail(quote paceChangeReview, accepted time.Time, lang, portal, request string) (string, string) {

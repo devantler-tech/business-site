@@ -54,13 +54,18 @@ func paceInvoiceForm(t *testing.T, b *browserFixture, pace string) url.Values {
 	return fields
 }
 
+func submitPaceChange(t *testing.T, b *browserFixture, fields url.Values) {
+	t.Helper()
+	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("Pace confirmation returned %d", status)
+	}
+}
+
 func TestInvoicePaceConfirmationPreservesPaidMonthAndReplays(t *testing.T) {
 	b, current := invoicePaceFixture(t)
 	fields := paceInvoiceForm(t, b, "pace-medium")
 	for i := 0; i < 2; i++ {
-		if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusSeeOther {
-			t.Fatalf("confirmation attempt %d returned %d", i+1, status)
-		}
+		submitPaceChange(t, b, fields)
 	}
 
 	var count int
@@ -88,15 +93,11 @@ func TestInvoicePaceConfirmationSendsTheAgreedTermsOnce(t *testing.T) {
 	sender := mailFixture(t, b)
 	before := len(deliverFixtureMail(t, b, sender))
 	fields := paceInvoiceForm(t, b, "pace-medium")
-	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("confirmation returned %d", status)
-	}
+	submitPaceChange(t, b, fields)
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms("Different approved terms for a later order.", fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
-	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("repeat confirmation returned %d", status)
-	}
+	submitPaceChange(t, b, fields)
 	messages := deliverFixtureMail(t, b, sender)
 	if len(messages) != before+1 {
 		t.Fatalf("a confirmed amendment sent %d messages, want one", len(messages)-before)
@@ -118,9 +119,7 @@ func TestInvoicePaceConfirmationSendsTheAgreedTermsOnce(t *testing.T) {
 func TestInvoicePaceWithdrawalRestoresTheEarlierPlan(t *testing.T) {
 	b, _ := invoicePaceFixture(t)
 	fields := paceInvoiceForm(t, b, "pace-medium")
-	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("confirmation returned %d", status)
-	}
+	submitPaceChange(t, b, fields)
 	status, body, _ := b.request("GET", invoicePacePath+"?lang=en", nil, "")
 	_, form, ok := strings.Cut(body, `action="`+invoicePacePath+`/pace-change/withdrawal"`)
 	form, _, _ = strings.Cut(form, "</form>")
@@ -142,9 +141,7 @@ func TestInvoicePaceWithdrawalRestoresTheEarlierPlan(t *testing.T) {
 	}
 	// A browser may retry the original POST after the withdrawal. It cannot
 	// schedule the withdrawn change again.
-	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("the original confirmation replay returned %d", status)
-	}
+	submitPaceChange(t, b, fields)
 	var starts time.Time
 	if err := b.pool.QueryRow(t.Context(), `SELECT effective_month FROM portal_pace_changes WHERE id=$1`, withdraw.Get("change")).Scan(&starts); err != nil {
 		t.Fatal(err)
@@ -187,9 +184,7 @@ func TestInvoicePaceConfirmationRechecksConcurrentQuotes(t *testing.T) {
 	go send(first, initial)
 	waitForFixtureProposalWrite(ctx, t, db, proposalRequestID)
 	go send(second, subsequent)
-	waitForFixtureDatabaseLock(ctx, t, db, `SELECT count(*)=2 FROM pg_locks
- WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
- AND classid=1869820518 AND objid=hashtext($1)::oid AND objsubid=2 AND NOT granted`, proposalRequestID)
+	waitForFixtureDatabaseLock(ctx, t, db, bothWaiting, proposalRequestID)
 	if err := lock.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -213,9 +208,7 @@ func TestInvoicePaceConfirmationRechecksConcurrentQuotes(t *testing.T) {
 func TestInvoicePaceEndKeepsHostingAndTheOtherAddon(t *testing.T) {
 	b, current := invoicePaceFixture(t)
 	upgrade := paceInvoiceForm(t, b, "pace-medium")
-	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", upgrade, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("the upgrade returned %d", status)
-	}
+	submitPaceChange(t, b, upgrade)
 	// Reproduce a purchase whose withdrawal window crossed the next renewal.
 	// Its schedule must stay canceled even when that later month arrives.
 	upgradeMonth := current.AddDate(0, 2, 0)
@@ -224,9 +217,7 @@ func TestInvoicePaceEndKeepsHostingAndTheOtherAddon(t *testing.T) {
 		t.Fatal(err)
 	}
 	fields := paceInvoiceForm(t, b, "pace-none")
-	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("ending Pace returned %d", status)
-	}
+	submitPaceChange(t, b, fields)
 	next := current.AddDate(0, 1, 0)
 	if err := b.svc.recordDueCharges(t.Context(), upgradeMonth.Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -268,5 +259,20 @@ func TestInvoicePaceChangedTermsRequireAFreshReview(t *testing.T) {
 	var count int
 	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_pace_changes`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("stale terms produced %d agreements: %v", count, err)
+	}
+}
+
+func TestInvoicePaceCanEndWhileNewOrdersArePaused(t *testing.T) {
+	b, _ := invoicePaceFixture(t)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-medium"))
+	names := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-order-intake-paused")
+	values := make([]any, len(names))
+	for i := range values {
+		values[i] = true
+	}
+	setFixturePortalFlags(t, b, names, values)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-none"))
+	if page := mustPage(t, b, invoicePacePath+"?lang=en"); !strings.Contains(page, "Pace ends from") {
+		t.Fatal("the customer could not end Pace while new orders were paused")
 	}
 }
