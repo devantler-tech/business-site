@@ -305,10 +305,11 @@
       "get": {
         "operationId": "offers.draft.feedback",
         "summary": "Read price feedback on the caller's own suggestions",
-        "description": "Requires the exact request assignment and an explicit feedback grant. Prices are in DKK minor units. A reviewed offer may still be private. No briefs, identities or payment data are returned.",
+        "description": "Requires the exact request assignment and an explicit feedback grant. Prices are in DKK minor units. Use includePublication to distinguish private, shared, withdrawn and superseded offer versions. Customer decisions are reported separately.",
         "security": [{ "agentBearer": [] }],
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Z2-7]{26}$" } }
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Z2-7]{26}$" } },
+          { "name": "includePublication", "in": "query", "schema": { "type": "boolean", "default": false } }
         ],
         "responses": {
           "200": {
@@ -577,7 +578,12 @@
           "suggestedMonthlyMinor": { "type": "integer", "minimum": 0 },
           "reviewedOneTimeMinor": { "type": "integer", "minimum": 0 },
           "reviewedMonthlyMinor": { "type": "integer", "minimum": 0 },
-          "decision": { "type": "string", "enum": ["reviewed", "accepted", "declined"] }
+          "decision": { "type": "string", "enum": ["reviewed", "accepted", "declined"] },
+          "publication": {
+            "type": "string",
+            "enum": ["private", "shared", "withdrawn", "superseded"],
+            "description": "Returned when includePublication is true. Describes the operator's sharing history for this version, independent of the customer decision."
+          }
         }
       },
       "OfferDraftBrief": {
