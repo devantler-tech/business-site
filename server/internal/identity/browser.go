@@ -809,14 +809,10 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 		Area: "home", Current: "page", Requests: page.RequestsEnabled,
 		Appointments: page.AppointmentsEnabled, Workspaces: b.customerWorkspacePicker(ctx),
 	}
-	if p.isClientPreview() {
-		page.Client = previewWorkspaceName(page.Lang)
-	} else {
-		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
-		if err != nil {
-			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-			return
-		}
+	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
 	}
 	// A name read or a display flag evaluation may complete after revocation.
 	current, currentRole, err := b.foundation.membership(ctx, p)
