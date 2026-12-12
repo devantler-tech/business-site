@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -88,6 +90,37 @@ func TestOperatorInboxLinksOnlyToPendingDeliveryReview(t *testing.T) {
 	recordProjectHandoffAndRetry(t, b, operatorPath, form)
 	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
 		t.Fatal("a confirmed delivery remained on the inbox as awaiting review")
+	}
+}
+
+func TestOperatorInboxRechecksGatesAfterEvaluatingDeliveryReviews(t *testing.T) {
+	for _, gate := range []string{"portal-requests", "portal-triage", "portal-proposal-sharing", "portal-proposal-acceptance"} {
+		t.Run(gate, func(t *testing.T) {
+			b := projectHandoffFixture(t)
+			seedProjectHandoffReady(t, migrationDB(t))
+			pause := installReadProvider(t, b, "portal-project-progress", 1,
+				"portal-project-progress", "portal-invoice-billing", "portal-proposal-acceptance")
+			release := onceRelease(pause.release)
+			result, _ := startBrowserRequest(t, b, http.MethodGet, "/portal/operator/requests", nil, "", release)
+			select {
+			case <-pause.blocked:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the inbox did not reach delivery review eligibility")
+			}
+			names := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
+			values := []any{true, true, true, true, true, true, true, true}
+			values[slices.Index(names, gate)] = false
+			setFixturePortalFlags(t, b, names, values)
+			release()
+			select {
+			case got := <-result:
+				if got.status != http.StatusForbidden || strings.Contains(got.body, "Fictional proposal request") {
+					t.Fatalf("the inbox read before the gate closed was returned: %d", got.status)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the inbox did not respond after the gate closed")
+			}
+		})
 	}
 }
 

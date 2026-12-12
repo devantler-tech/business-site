@@ -374,7 +374,9 @@ func (b *browser) loadInboxDeliveryReviews(r *http.Request, requests []projectRe
 			return ErrDenied
 		}
 	}
-	if !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", s.pool) {
+	// The inbox already contains offer decisions. Recheck their gates and the
+	// inbox's own gates even when the optional review lookup was skipped.
+	if !s.acceptanceReady(ctx) || !s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", s.pool) {
 		return ErrDenied
 	}
 	for i := range requests {
