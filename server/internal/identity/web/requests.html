@@ -444,7 +444,8 @@
       <select name="pace" id="pace-plan" required>
         <option value="">{{if eq $.Lang "da"}}Vælg plan{{else}}Select a plan{{end}}</option>
         {{range .Options}}
-        <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Title $.Lang}}{{if .Price}} · {{.Price}} DKK{{end}}</option>
+        {{$label := .Title $.Lang}}{{if .Price}}{{$label = printf "%s · %d DKK" $label .Price}}{{end}}
+        {{if .Selected}}<option value="{{.ID}}" selected>{{$label}}</option>{{else}}<option value="{{.ID}}">{{$label}}</option>{{end}}
         {{end}}
       </select>
     </label>
