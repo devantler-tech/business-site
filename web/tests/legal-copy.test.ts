@@ -17,6 +17,29 @@ test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on",
   }
 });
 
+test("the privacy notice describes the available customer portal features", () => {
+  const cases = [
+    { locale: "en", title: "The customer portal", access: /by invitation/,
+      features: /update your contact details, send project requests and respond to proposals/,
+      payments: /place orders|follow payments|orders and payment status|send.*to (Stripe|Numina)/ },
+    { locale: "da", title: "Kundeportalen", access: /efter invitation/,
+      features: /opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud/,
+      payments: /afgive ordrer|følge betalinger|ordrer og betalingsstatus|sender.*til (Stripe|Numina)/ },
+  ] as const;
+  for (const { locale, title, access, features, payments } of cases) {
+    const notice = legalPage("privacy", locale, true);
+    const portal = notice.sections.find(section => section.title === title);
+    assert.ok(portal);
+    const text = portal.blocks.join("\n");
+    assert.match(text, access);
+    assert.match(text, features);
+    assert.match(text, /Amazon SES/);
+    assert.doesNotMatch(text, payments);
+    assert.match(flat(notice), /Numina/);
+    assert.match(flat(notice), /Stripe/);
+  }
+});
+
 test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
 });
