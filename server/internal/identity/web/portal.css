@@ -890,6 +890,50 @@ main:has(.request-composer) {
   white-space: nowrap;
 }
 
+.checkout-addons {
+  margin-block-end: 1rem;
+}
+
+.checkout-pace-label {
+  display: block;
+  margin-block-end: 0.35rem;
+  font-weight: 650;
+}
+
+.checkout-addon-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 44px;
+  padding-block: 0.55rem;
+  border-block-start: 1px solid var(--line);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.checkout-addon-row > .request-feature-price {
+  max-inline-size: 7rem;
+  text-align: end;
+  white-space: normal;
+}
+
+.request-features .checkout-addon-description {
+  margin: 0 0 0.85rem 1.65rem;
+}
+
+.checkout-addon-quantity {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.85rem 1.65rem;
+}
+
+.checkout-addon-quantity > select {
+  min-block-size: 44px;
+}
+
 .request-composer [hidden] {
   display: none !important;
 }
