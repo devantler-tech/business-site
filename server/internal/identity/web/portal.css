@@ -186,6 +186,44 @@ main > section > #project-progress:first-child {
   margin-block-start: 1.25rem;
 }
 
+.request-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.request-history-heading h1 {
+  margin: 0;
+}
+
+.request-list.client-request-history li {
+  display: block;
+  padding: 0;
+}
+
+.request-list .request-history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: 0.25rem 1rem;
+  min-block-size: 44px;
+  padding: 0.8rem 0.6rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.request-history-row strong {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.request-history-row:hover,
+.request-history-row:focus-visible {
+  background: light-dark(#eff6f1, #1c3024);
+}
+
 .audit li {
   padding: 0.75rem 0;
   overflow-wrap: anywhere;
@@ -309,6 +347,10 @@ main > section > #project-progress:first-child {
 
   .request-history-pages {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .request-list .request-history-row {
     grid-template-columns: minmax(0, 1fr);
   }
 }
