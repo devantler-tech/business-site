@@ -148,10 +148,10 @@ var paces = []string{"fast", "medium", "slow"}
 func clientPace(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, client string, now time.Time) (string, error) {
-	const month = `CASE WHEN o.collection='card' THEN $2::date ELSE $3::date END`
-	rows, err := q.Query(ctx, `SELECT a.addon_id FROM portal_order_addons a JOIN portal_orders o ON o.id=a.order_id WHERE a.kind='monthly'
- AND NOT EXISTS (SELECT 1 FROM portal_addon_ends x WHERE x.order_id=a.order_id AND x.addon_id=a.addon_id AND x.last_month<`+month+`)
- AND `+monthlyOrderBeforeEnd+month+`)`, client, billingMonth("card", now), billingMonth("invoice", now))
+	const month = `CASE WHEN o.collection='card' OR o.company_test_checkout THEN $2::date ELSE $3::date END`
+	rows, err := q.Query(ctx, `SELECT pricing.addon_id FROM portal_orders o
+ CROSS JOIN LATERAL public.portal_pace_pricing(o.id,to_char(`+month+`,'YYYY-MM'),$4) pricing
+ WHERE pricing.addon_id IS NOT NULL AND `+monthlyOrderBeforeEnd+month+`)`, client, billingMonth("card", now), billingMonth("invoice", now), now)
 	if err != nil {
 		return "", errTriageStorage
 	}

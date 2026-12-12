@@ -101,10 +101,9 @@ func (o projectOrder) Refunds() bool { return o.Owed != nil && o.Paid != nil && 
 func readWithdrawal(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	var at time.Time
 	err := tx.QueryRow(ctx, `SELECT w.withdrawn_at,(SELECT max(x.cancel_at) FROM portal_withdrawal_cancellations x WHERE x.order_id=w.order_id),
- EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=w.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL),
  (SELECT s.owed_minor FROM portal_withdrawal_settlements s WHERE s.order_id=w.order_id),
  (SELECT sum(c.gross_minor)::bigint FROM portal_order_charges c WHERE c.order_id=w.order_id AND c.state='settled')
- FROM portal_order_withdrawals w WHERE w.order_id=$1`, o.ID).Scan(&at, &o.WithdrawalEnd, &o.Subscribed, &o.Owed, &o.Paid)
+ FROM portal_order_withdrawals w WHERE w.order_id=$1`, o.ID).Scan(&at, &o.WithdrawalEnd, &o.Owed, &o.Paid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

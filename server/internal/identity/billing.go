@@ -213,9 +213,14 @@ func (s *Foundation) recordInvoicePeriods(ctx context.Context, order invoiceOrde
 		if err != nil {
 			return err
 		}
+		changes, err := readPaceChanges(ctx, tx, order.Order)
+		if err != nil {
+			return err
+		}
+		pricing := projectOrder{MonthlyMinor: monthly, Addons: addons, PaceChanges: changes}
 		for m := monthlyFrom; !m.After(current) && (lastMonth == nil || !m.After(*lastMonth)); m = m.AddDate(0, 1, 0) {
 			period := monthPeriod(m)
-			periods[period] = periodMonthly(monthly, addons, period)
+			periods[period], _ = pricing.monthlyPricing(period)
 		}
 	}
 	for period, gross := range periods {
@@ -589,15 +594,28 @@ func (s *Foundation) invoiceItems(ctx context.Context, cfg InvoiceBilling, c bil
 		return nil, err
 	}
 	description := invoiceLine(c.Order.Scope)
+	items := periodAddons(addons, c.Period)
 	if c.Period != "acceptance" {
 		description += " — " + c.Period
+		changes, err := readPaceChanges(ctx, s.pool, c.Order.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(changes) > 0 {
+			pricing := projectOrder{MonthlyMinor: c.Order.MonthlyMinor, Addons: addons, PaceChanges: changes}
+			var agreedGross int64
+			agreedGross, items = pricing.monthlyPricing(c.Period)
+			if agreedGross != c.GrossMinor {
+				return nil, errChargeHeld
+			}
+		}
 	} else {
 		// The unit price already includes the discount; the line names it.
 		description = launchLine(description, "da", c.Order.Launch)
 	}
 	base := c.GrossMinor
 	var lines []numina.Line
-	for _, a := range periodAddons(addons, c.Period) {
+	for _, a := range items {
 		net, _, ok := splitVAT(a.UnitMinor)
 		if !ok {
 			return nil, errors.New("portal: an add-on price has no exact VAT split")

@@ -73,7 +73,7 @@ var customerViewCode = map[string]string{
 	"customer_workspaces.go openCustomerWorkspace":     "stand-in",
 	"launch.go openLaunchPlace":                        "stand-in",
 	"order.go placeOrder":                              "stand-in",
-	"order_terms.go termsFor":                          "stand-in",
+	"order_terms.go publishedOrderTerms":               "stand-in",
 }
 
 // TestCustomerViewDiffersOnlyWhereItSaysWhy finds a new way to tell the view apart.

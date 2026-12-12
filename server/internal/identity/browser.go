@@ -438,6 +438,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change", b.confirmPaceChange)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change/withdrawal", b.withdrawPaceChange)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/order-end", b.confirmBillingEnd(false))
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/withdrawal", b.withdrawClientOrder)
 	routes.handle(companyCustomerAudience, "POST /portal/requests", b.submitRequest)

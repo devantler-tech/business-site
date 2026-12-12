@@ -44,6 +44,7 @@ type projectOrder struct {
 	WithdrawalEnd              *time.Time   // when Stripe ends a withdrawn order's subscription
 	Launch                     *launchPlace // the launch place whose discount the one-time price includes
 	Addons                     []orderAddon // the standard add-ons the prices include
+	PaceChanges                []orderPaceChange
 	appointment                appointmentOrderSelection
 	companyAddonRemovalPending bool
 }
@@ -403,15 +404,19 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	var place *int
 	var l launchPlace
 	err := tx.QueryRow(ctx, `SELECT o.id,o.acceptance_id,o.collection,a.proposal_version,o.one_time_minor,o.monthly_minor,o.monthly_from,o.placed_at,o.early_start_at,(SELECT x.completed_at FROM portal_order_completions x WHERE x.order_id=o.id),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
- coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout
+ coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout,
+ EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=o.id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL)
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
-		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout)
+		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed)
 	if place != nil {
 		l.Place = *place
 		o.Launch = &l
 	}
 	if err == nil {
 		o.Addons, err = readOrderAddons(ctx, tx, o.ID)
+	}
+	if err == nil {
+		o.PaceChanges, err = readPaceChanges(ctx, tx, o.ID)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return projectOrder{}, err
