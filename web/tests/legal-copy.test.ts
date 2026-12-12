@@ -20,6 +20,7 @@ test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on",
 test("the portal notice describes account access and project requests in both languages", () => {
   const cases = [
     { locale: "en", title: "The customer portal", invitation: /by invitation/,
+      available: /update your contact details, send project requests and respond to proposals/,
       profile: /save a contact profile/, purpose: /secure your access/,
       requests: /^If you send a project request or respond to a proposal,/m,
       requestPurpose: /use these records to discuss and prepare the work you request/,
@@ -30,6 +31,7 @@ test("the portal notice describes account access and project requests in both la
       backupRetention: /Cloudflare stores backups of the portal and sign-in databases for 30 days/,
       transactions: /place orders|follow payments|send.*to (Stripe|Numina)/ },
     { locale: "da", title: "Kundeportalen", invitation: /efter invitation/,
+      available: /opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud/,
       profile: /gemmer en kontaktprofil/, purpose: /beskytte din adgang/,
       requests: /^Hvis du sender en projektforespørgsel eller svarer på et tilbud,/m,
       requestPurpose: /bruger oplysningerne til at drøfte og forberede det arbejde, du beder om/,
@@ -46,6 +48,7 @@ test("the portal notice describes account access and project requests in both la
     assert.ok(portal);
     const text = portal.blocks.filter(block => typeof block === "string").join("\n");
     assert.match(text, item.invitation);
+    assert.match(text, item.available);
     assert.match(text, item.profile);
     assert.match(text, item.purpose);
     assert.match(text, item.requests);
