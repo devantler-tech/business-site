@@ -510,6 +510,75 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	}
 }
 
+func TestCompanyOperatorRetriesPendingAddonRemovalInSandbox(t *testing.T) {
+	b := newCompanyMonthlyCheckoutFixture(t)
+	now := time.Now().UTC()
+	const session = "cs_test_company_addon_retry"
+	const subscription = "sub_company_addon_retry"
+	const item = "si_company_pace"
+	var removals atomic.Int32
+	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
+			t.Error("the company add-on used another Stripe key")
+		}
+		var payload string
+		switch r.URL.Path {
+		case "/v1/tax_rates/txr_fixture":
+			payload = `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`
+		case "/v1/checkout/sessions":
+			if err := r.ParseForm(); err != nil {
+				return nil, err
+			}
+			data, err := json.Marshal(map[string]any{
+				"id": session, "url": "https://checkout.stripe.com/c/pay/" + session,
+				"mode": "subscription", "livemode": false, "client_reference_id": r.PostForm.Get("client_reference_id"),
+				"expires_at": now.Add(time.Hour).Unix(),
+			})
+			if err != nil {
+				return nil, err
+			}
+			payload = string(data)
+		case "/v1/subscriptions/" + subscription:
+			payload = `{"id":"` + subscription + `","livemode":false,"items":{"data":[{"id":"` + item + `","price":{"product":{"metadata":{"portal_addon":"pace-slow"}}}}]}}`
+		case "/v1/subscription_items/" + item:
+			if r.Method != http.MethodDelete {
+				t.Error("expected removal of only the named add-on")
+			}
+			if removals.Add(1) == 1 {
+				return nil, errors.New("Stripe Test mode did not confirm the first removal")
+			}
+			payload = `{"id":"` + item + `","deleted":true}`
+		default:
+			return nil, errors.New("unexpected test Stripe route")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
+	})
+	request, action := placeCompanyFixtureOrder(t, b, "Company add-on retry", "0", "125", "pace-slow:1:500")
+	receipt := "/portal/requests/" + request
+	end := workNativeForm(t, mustPage(t, b, receipt+"?lang=en"), "addon-end")
+	end.Set("confirmation", "yes")
+	event := `{"id":"evt_company_addon_retry","type":"checkout.session.completed","livemode":false,"data":{"object":{
+"id":"` + session + `","mode":"subscription","livemode":false,"currency":"dkk","client_reference_id":"` + end.Get("order") + `",
+"subscription":"` + subscription + `","payment_status":"no_payment_required"}}}`
+	if status := postCompanyStripeEvent(t, b, companyStripeWebhookPath, event, companyMonthlySigningSecret, now); status != http.StatusOK {
+		t.Fatalf("the signed subscription completion returned %d", status)
+	}
+	if status, _, _ := b.request(http.MethodPost, receipt+"/addon-end", end, b.site.URL); status != http.StatusServiceUnavailable || removals.Load() != 1 {
+		t.Fatalf("expected one unconfirmed removal, got HTTP %d and %d attempts", status, removals.Load())
+	}
+	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-internal-ordering", "portal-invoice-billing", "portal-company-stripe-test"),
+		[]any{true, true, true, true, true, true, true, false, true})
+	detail := "/portal/operator/requests/" + request
+	retry := workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "addon-removals")
+	action(detail+"/addon-removals", retry)
+	action(detail+"/addon-removals", retry)
+	page := mustPage(t, b, detail+"?lang=en")
+	if removals.Load() != 2 || strings.Contains(page, "Ask Stripe again") {
+		t.Fatalf("expected a confirmed sandbox retry, got %d attempts", removals.Load())
+	}
+}
+
 func TestCompanyEndExpiresCheckoutCreatedConcurrently(t *testing.T) {
 	b := newCompanyMonthlyCheckoutFixture(t)
 	now := time.Now().UTC()

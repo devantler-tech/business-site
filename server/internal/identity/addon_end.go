@@ -135,10 +135,14 @@ func (s *Foundation) operatorAddonRemovals(ctx context.Context, p Principal, id,
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if err = commitProposalWrite(ctx, p, tx, s.orderReady); err != nil {
+	ready, remove := s.orderReady, s.scheduleAddonRemovals
+	if o.CompanyTestCheckout {
+		ready, remove = s.internalOrderingReady, s.removeCompanySubscriptionAddons
+	}
+	if err = commitProposalWrite(ctx, p, tx, ready); err != nil {
 		return err
 	}
-	return s.scheduleAddonRemovals(ctx, o.ID)
+	return remove(ctx, o.ID)
 }
 
 // onlyFields parses a form that carries the CSRF token, the language and

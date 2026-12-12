@@ -45,6 +45,7 @@ type projectOrder struct {
 	Launch                     *launchPlace // the launch place whose discount the one-time price includes
 	Addons                     []orderAddon // the standard add-ons the prices include
 	appointment                appointmentOrderSelection
+	companyAddonRemovalPending bool
 }
 
 type appointmentOrderSelection struct {
@@ -52,9 +53,11 @@ type appointmentOrderSelection struct {
 	Revision    int
 }
 
-// AddonRemovalPending reports an ended add-on that a card order's
-// subscription may still charge: Stripe has not confirmed its removal.
+// AddonRemovalPending reports an ended add-on that Stripe may still charge.
 func (o projectOrder) AddonRemovalPending() bool {
+	if o.CompanyTestCheckout {
+		return o.companyAddonRemovalPending
+	}
 	for _, a := range o.Addons {
 		if o.Collection == "card" && a.LastMonth != nil && a.Removed == nil {
 			return true
@@ -415,6 +418,11 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	}
 	if err != nil {
 		return projectOrder{}, errTriageStorage
+	}
+	if o.CompanyTestCheckout {
+		if err = tx.QueryRow(ctx, "SELECT EXISTS ("+companyAddonRemovalsQuery+")", o.ID).Scan(&o.companyAddonRemovalPending); err != nil {
+			return projectOrder{}, errTriageStorage
+		}
 	}
 	rows, err := tx.Query(ctx, `SELECT c.period,c.state,coalesce(c.provider_ref,''),c.identity,c.provider_number,c.gross_minor,c.sent,coalesce((SELECT min(r.reason) FROM portal_charge_reversals r WHERE r.order_id=c.order_id AND r.period=c.period),'') FROM portal_order_charges c WHERE c.order_id=$1 ORDER BY c.period='acceptance' DESC,c.period DESC LIMIT 120`, o.ID)
 	if err != nil {

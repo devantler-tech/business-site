@@ -104,6 +104,14 @@ func (s *Foundation) finishClosingCompanyCheckouts(ctx context.Context, cfg *Com
 	return result
 }
 
+// The operator's retry form and the sandbox removal use the same pending set.
+const companyAddonRemovalsQuery = `SELECT c.subscription_id,e.addon_id FROM portal_addon_ends e
+ JOIN portal_company_stripe_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
+ WHERE e.order_id=$1 AND c.state<>'closed'
+   AND NOT EXISTS (SELECT 1 FROM portal_order_ends x WHERE x.order_id=e.order_id)
+   AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id)
+   AND NOT EXISTS (SELECT 1 FROM portal_addon_removals r WHERE r.order_id=e.order_id AND r.addon_id=e.addon_id)`
+
 // removeCompanySubscriptionAddons applies already recorded add-on ends only
 // to the corresponding test subscription.
 func (s *Foundation) removeCompanySubscriptionAddons(ctx context.Context, order string) error {
@@ -111,12 +119,7 @@ func (s *Foundation) removeCompanySubscriptionAddons(ctx context.Context, order 
 	if cfg == nil || !s.ready(ctx) {
 		return ErrDenied
 	}
-	pending, err := s.pendingAddonRemovals(ctx, order, `SELECT c.subscription_id,e.addon_id FROM portal_addon_ends e
- JOIN portal_company_stripe_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
- WHERE e.order_id=$1 AND c.state<>'closed'
-   AND NOT EXISTS (SELECT 1 FROM portal_order_ends x WHERE x.order_id=e.order_id)
-   AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id)
-   AND NOT EXISTS (SELECT 1 FROM portal_addon_removals r WHERE r.order_id=e.order_id AND r.addon_id=e.addon_id)`)
+	pending, err := s.pendingAddonRemovals(ctx, order, companyAddonRemovalsQuery)
 	if err != nil {
 		return err
 	}
