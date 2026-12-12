@@ -45,6 +45,15 @@ func projectHandoffForm(t *testing.T, b *browserFixture, path, body string) url.
 	return form
 }
 
+func recordProjectHandoffAndRetry(t *testing.T, b *browserFixture, path string, form url.Values) {
+	t.Helper()
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, path+"/handoff", form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatal("handoff or its identical retry failed", status)
+		}
+	}
+}
+
 func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 	b := projectHandoffFixture(t)
 
@@ -80,11 +89,7 @@ func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 		t.Fatal("operator could not refresh the handoff form", status)
 	}
 	form = projectHandoffForm(t, b, operatorPath, body)
-	for range 2 {
-		if status, _, _ := b.request(http.MethodPost, operatorPath+"/handoff", form, b.site.URL); status != http.StatusSeeOther {
-			t.Fatal("handoff or its identical retry failed", status)
-		}
-	}
+	recordProjectHandoffAndRetry(t, b, operatorPath, form)
 	var finished int
 	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_work_events WHERE request_id=$1 AND kind='finished'`, proposalRequestID).Scan(&finished); err != nil || finished != 1 {
 		t.Fatalf("expected one finished event, got %d: %v", finished, err)
@@ -169,11 +174,7 @@ func TestOperatorSeesTimeFromRecordedStartToVerifiedDelivery(t *testing.T) {
 			}
 			form := projectHandoffForm(t, b, operatorPath, before)
 			form.Set("outcome", outcome)
-			for range 2 {
-				if status, _, _ := b.request(http.MethodPost, operatorPath+"/handoff", form, b.site.URL); status != http.StatusSeeOther {
-					t.Fatal("handoff or its identical retry failed", status)
-				}
-			}
+			recordProjectHandoffAndRetry(t, b, operatorPath, form)
 			for _, labels := range []struct{ lang, complete, partial string }{
 				{"en", "Work start to delivery", "Work start to partial delivery"},
 				{"da", "Fra opstart til levering", "Fra opstart til delvis levering"},
