@@ -2,7 +2,8 @@
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
-{{$tracking := or .Progress.Handoff .Progress.Status}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}<main id="main"><div class="intro"><h1>{{if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $tracking $offerReady $featureReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>
+{{$tracking := or .Progress.Handoff .Progress.Status}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}<main id="main"><div class="intro">{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1>{{if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $tracking $offerReady $featureReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
+<a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></div>{{end}}
 {{if $offerReady}}<div class="offer-review-entry"><p>{{.ReceiptStage}}</p>{{if $serviceArea}}{{template "checkout-service-area" .}}{{end}}{{if $orderGuidance}}{{template "before-order" .}}{{end}}{{template "review-current-offer" .}}</div>{{else if and (not (or .LeadWithAcceptance $tracking $featureReceipt)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive an offer.{{end}}{{else if and .Review .CanDecline}}{{if eq .Lang `da`}}Gennemgå tilbuddet, og vælg, om du vil acceptere det.{{else}}Review the offer and decide if it works for you.{{end}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .FormError `invalid`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
@@ -138,20 +139,27 @@
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Denne formular er allerede brugt til en anden forespørgsel. Den oprindelige er uændret. Åbn en ny formular for at sende et andet projekt.{{else}}This form was already used for different request content. The original is unchanged. Open a new form to send a different project.{{end}}</p><a href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
 {{else}}
 {{- $paged := or .HistoryNewer .HistoryOlder}}
-<a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>{{if not $paged}}<h2>{{if eq .Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>{{end}}
+{{if not $paged}}<h2>{{if eq .Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>{{end}}
 {{if .Current}}
-<ul class="request-list">
+<ul class="request-list client-request-history" role="list">
   {{range .Current}}<li>
-    <div>
-      <a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a>
-      {{with $.ListStage .}}<span class="request-list-status">{{.}}</span>{{end}}
-    </div>
-    <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time>
+    <a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
+      <span><strong>{{.Title}}</strong>
+      {{with $.ListStage .}}<span class="request-list-status">{{.}}</span>{{end}}</span>
+      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time>
+    </a>
   </li>{{end}}
 </ul>
 {{else if .CancelledRequests}}{{if not $paged}}<p>{{if eq .Lang `da`}}Du har ingen aktuelle forespørgsler.{{else}}You have no current requests.{{end}}</p>{{end}}{{else}}<p>{{if eq .Lang `da`}}Du har ikke sendt en forespørgsel endnu.{{else}}You have not sent a request yet.{{end}}</p>{{end}}
 {{- with .CancelledRequests}}
-<details class="cancelled-requests"><summary>{{if eq $.Lang `da`}}Annullerede forespørgsler{{else}}Cancelled requests{{end}}{{if not $paged}} ({{len .}}){{end}}</summary><ul class="request-list">{{range .}}<li><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">{{.Title}}</a><time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time></li>{{end}}</ul></details>
+<details class="cancelled-requests"><summary>{{if eq $.Lang `da`}}Annullerede forespørgsler{{else}}Cancelled requests{{end}}{{if not $paged}} ({{len .}}){{end}}</summary>
+  <ul class="request-list client-request-history" role="list">
+    {{range .}}<li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
+      <strong>{{.Title}}</strong>
+      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time>
+    </a></li>{{end}}
+  </ul>
+</details>
 {{- end}}
 {{if $paged}}
 <nav class="request-history-pages" aria-label="{{if eq .Lang `da`}}Sider med forespørgsler{{else}}Request pages{{end}}">
