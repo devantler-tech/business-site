@@ -62,10 +62,6 @@
   line-height: 1.6;
 }
 
-.cancellation-confirm input {
-  margin-inline-end: 0.5rem;
-}
-
 .preview-mode {
   display: flex;
   flex-wrap: wrap;
@@ -522,11 +518,19 @@ input:not([type="hidden"], [type="checkbox"]) {
   color: var(--ink);
 }
 
-label[for="confirm-proposal"] {
+label[for="confirm-proposal"],
+.cancellation-confirm label {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
   line-height: 1.6;
+}
+
+.cancellation-confirm label {
+  box-sizing: border-box;
+  min-block-size: 44px;
+  padding-block: 0.35rem;
+  cursor: pointer;
 }
 
 input[type="checkbox"] {
