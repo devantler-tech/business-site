@@ -143,11 +143,21 @@ func parseAddons(values []string, product string, hosting bool) ([]orderAddon, b
 	return result, true
 }
 
-// selectedAddons reads the add-ons the client ticked on the receipt page: an
-// "addon" value per add-on and an optional "units-<id>" for its quantity.
+// selectedAddons reads the checkout choices. Ordinary add-ons and older links
+// use "addon" values. The editor uses a separate, optional "pace" value.
 func selectedAddons(query url.Values, product string, hosting bool) ([]addonChoice, []orderAddon, bool) {
-	values := make([]string, 0, len(query["addon"]))
-	for _, id := range query["addon"] {
+	ids := query["addon"]
+	validPace := len(query["pace"]) <= 1
+	if id := query.Get("pace"); id != "" {
+		offer, known := findAddon(id)
+		validPace = validPace && known && offer.Tier != ""
+		if validPace {
+			ids = append(slices.Clone(ids), id)
+		}
+	}
+
+	values := make([]string, 0, len(ids))
+	for _, id := range ids {
 		units := query.Get("units-" + id)
 		if units == "" {
 			units = "1"
@@ -159,13 +169,14 @@ func selectedAddons(query url.Values, product string, hosting bool) ([]addonChoi
 		values = append(values, id+":"+units+":"+price)
 	}
 	chosen, valid := parseAddons(values, product, hosting)
+	valid = valid && validPace
 	if !valid {
 		chosen = nil
 	}
 	// An invalid choice stays ticked, so the client can correct it.
 	var choices []addonChoice
 	for _, a := range availableAddons(product, hosting) {
-		c := addonChoice{addonOffer: a, Quantity: 1, Selected: slices.Contains(query["addon"], a.ID)}
+		c := addonChoice{addonOffer: a, Quantity: 1, Selected: slices.Contains(ids, a.ID)}
 		if n, err := strconv.Atoi(query.Get("units-" + a.ID)); err == nil && n >= 1 && n <= a.units() {
 			c.Quantity = n
 		}

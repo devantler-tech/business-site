@@ -228,7 +228,49 @@
 {{- end -}}
 {{define "checkout-addon-editor"}}
 {{if .AddonChoices}}
-<form id="checkout-addons" method="get" action="{{root}}/requests/{{.Request.ID}}#order-summary"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="reviewed-addons" value="{{.ReviewedAddonValues}}"><fieldset><legend>{{if eq .Lang `da`}}Tilvalg{{else}}Add-ons{{end}}</legend>{{if .AddonsInvalid}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Den kombination af tilvalg er ikke mulig. Vælg højst ét pace og et af de viste antal, og gennemgå prisen.{{else}}That combination of add-ons is not possible. Choose at most one pace and one of the shown numbers, then review the total.{{end}}</p>{{end}}{{range .AddonChoices}}<p><label>{{if .Selected}}<input type="checkbox" name="addon" value="{{.ID}}" checked>{{else}}<input type="checkbox" name="addon" value="{{.ID}}">{{end}}{{.Title $.Lang}}: {{.Price}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</label>{{if gt .Max 1}} <label>{{if eq $.Lang `da`}}Antal{{else}}Number{{end}} <select name="units-{{.ID}}">{{$q := .Quantity}}{{range .Units}}{{if eq . $q}}<option value="{{.}}" selected>{{.}}</option>{{else}}<option value="{{.}}">{{.}}</option>{{end}}{{end}}</select></label>{{end}}<br><span class="request-brief">{{.Description $.Lang}}</span></p>{{end}}</fieldset><button type="submit">{{if eq .Lang `da`}}Gennemgå prisen{{else}}Review total{{end}}</button></form>
+{{$choices := .CheckoutAddonGroups}}
+<form id="checkout-addons" class="checkout-addons" method="get" action="{{root}}/requests/{{.Request.ID}}#order-summary">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <input type="hidden" name="reviewed-addons" value="{{.ReviewedAddonValues}}">
+  {{if .AddonsInvalid}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Den kombination af tilvalg er ikke mulig. Ret dine tilvalg, og gennemgå prisen.{{else}}That combination of add-ons is not possible. Change your choices and review the total.{{end}}</p>{{end}}
+  {{with $choices.Paces}}
+  <div class="request-form">
+    <label class="checkout-pace-label" for="checkout-pace">{{if eq $.Lang `da`}}Pace (valgfrit){{else}}Pace (optional){{end}}</label>
+    <select id="checkout-pace" name="pace" aria-describedby="checkout-pace-hint">
+      <option value="">{{if eq $.Lang `da`}}Intet pace{{else}}No Pace{{end}}</option>
+      {{$period := "a month"}}{{if eq $.Lang `da`}}{{$period = "om måneden"}}{{end}}
+      {{range .}}
+      {{$label := printf "%s · %d DKK %s" (.Title $.Lang) .Price $period}}
+      {{if .Selected}}<option value="{{.ID}}" selected>{{$label}}</option>{{else}}<option value="{{.ID}}">{{$label}}</option>{{end}}
+      {{end}}
+    </select>
+    <p id="checkout-pace-hint">{{if eq $.Lang `da`}}Pace dækker nye funktioner af enhver størrelse, én ad gangen. Fast Pace kommer før Medium Pace og Slow Pace. Der loves ingen leveringstid.{{else}}Pace covers new features of any size, one at a time. Fast Pace gets first priority, followed by Medium and Slow. Delivery timing depends on the work and available capacity.{{end}}</p>
+  </div>
+  {{end}}
+  {{with $choices.Extras}}
+  <fieldset class="request-features">
+    <legend>{{if eq $.Lang `da`}}Tilvalg{{else}}Add-ons{{end}}</legend>
+    {{range .}}
+    <div>
+      <label class="checkout-addon-row">{{if .Selected}}<input type="checkbox" name="addon" value="{{.ID}}" checked>{{else}}<input type="checkbox" name="addon" value="{{.ID}}">{{end}}
+        <span>{{.Title $.Lang}}</span>
+        <span class="request-feature-price">{{.Price}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</span>
+      </label>
+      <p class="checkout-addon-description">{{.Description $.Lang}}</p>
+      {{if gt .Max 1}}
+      {{$quantityLabel := "Quantity"}}{{if eq $.Lang `da`}}{{$quantityLabel = "Antal"}}{{end}}
+      <label class="checkout-addon-quantity">{{$quantityLabel}}
+        <select name="units-{{.ID}}" aria-label="{{$quantityLabel}} · {{.Title $.Lang}}">
+        {{$quantity := .Quantity}}{{range .Units}}{{if eq . $quantity}}<option value="{{.}}" selected>{{.}}</option>{{else}}<option value="{{.}}">{{.}}</option>{{end}}{{end}}
+        </select>
+      </label>
+      {{end}}
+    </div>
+    {{end}}
+  </fieldset>
+  {{end}}
+  <button type="submit">{{if eq .Lang `da`}}Gennemgå prisen{{else}}Review total{{end}}</button>
+</form>
 {{end}}
 {{template "checkout-addon-navigation" .}}
 {{end -}}

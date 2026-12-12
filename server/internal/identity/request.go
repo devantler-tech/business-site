@@ -642,6 +642,33 @@ func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 	}
 }
 
+type checkoutAddonGroups struct {
+	Paces  []addonChoice
+	Extras []addonChoice
+}
+
+func (p requestPageData) CheckoutAddonGroups() checkoutAddonGroups {
+	var groups checkoutAddonGroups
+	var selected int
+	for _, choice := range p.AddonChoices {
+		if choice.Tier == "" {
+			groups.Extras = append(groups.Extras, choice)
+			continue
+		}
+		groups.Paces = append(groups.Paces, choice)
+		if choice.Selected {
+			selected++
+		}
+	}
+	// A link with conflicting tiers needs a new, explicit choice.
+	if selected > 1 {
+		for i := range groups.Paces {
+			groups.Paces[i].Selected = false
+		}
+	}
+	return groups
+}
+
 // ReviewedAddonValues carries the last reviewed selection between editor requests.
 func (p requestPageData) ReviewedAddonValues() string {
 	values := make([]string, 0, len(p.ReviewedAddons))
