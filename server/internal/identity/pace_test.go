@@ -57,10 +57,14 @@ func TestFairUseOneRequestInProgress(t *testing.T) {
 	}
 	client := b.client
 	triageSignIn(t, b, "fair-use-operator", "operator-workspace", "operator")
-	_, page, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
+	path := "/portal/operator/requests/" + proposalRequestID
+	if status, page, _ := b.request("GET", path+"?lang=da", nil, ""); status != 200 || !strings.Contains(page, "Pace: Fast · åben projektforespørgsel</p>") {
+		t.Fatalf("the Danish offer page does not identify the open project request: %d", status)
+	}
+	_, page, _ := b.request("GET", path+"?lang=en", nil, "")
 	csrf := csrfInput.FindStringSubmatch(page)
-	if len(csrf) != 2 || !strings.Contains(page, "Pace: Fast · this request is in progress") || !strings.Contains(page, ">Mark the request finished</button>") {
-		t.Fatal("the operator does not see the client's pace and the request in progress")
+	if len(csrf) != 2 || !strings.Contains(page, "Pace: Fast · open project request</p>") || !strings.Contains(page, ">Mark the request finished</button>") {
+		t.Fatal("the operator does not see the client's pace, open project request, and finish action")
 	}
 	finished := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}}
 	for range 2 {
@@ -68,7 +72,7 @@ func TestFairUseOneRequestInProgress(t *testing.T) {
 			t.Fatalf("marking the request finished=%d", status)
 		}
 	}
-	if _, page, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(page, "this request finished on") || strings.Contains(page, "Mark the request finished") {
+	if _, page, _ = b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(page, "this request finished on") || strings.Contains(page, "Mark the request finished") {
 		t.Fatal("the finished request is not shown as finished")
 	}
 	b.client = client
