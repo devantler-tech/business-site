@@ -194,15 +194,6 @@ main > section > #project-progress:first-child {
   gap: 1rem;
 }
 
-.request-history-heading h1 {
-  margin: 0;
-}
-
-.request-list.client-request-history li {
-  display: block;
-  padding: 0;
-}
-
 .request-list .request-history-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
@@ -236,6 +227,11 @@ main > section > #project-progress:first-child {
   justify-content: space-between;
   gap: 1rem;
   overflow-wrap: anywhere;
+}
+
+.client-request-history > li {
+  display: block;
+  padding: 0;
 }
 
 .client-hosting-tasks {
@@ -469,6 +465,10 @@ h1 {
   letter-spacing: -0.04em;
   line-height: 1.08;
   margin: 0 0 1.2rem;
+}
+
+.request-history-heading > h1 {
+  margin: 0;
 }
 
 h2 {
