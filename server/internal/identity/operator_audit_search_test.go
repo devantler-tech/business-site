@@ -331,10 +331,10 @@ func TestOperatorAuditHidesRoutineViewsWithoutLosingEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, overview, _ := b.request("GET", "/portal/operator?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(overview, `/portal/operator/audit?lang=en&amp;activity=changes`) {
+	if status != http.StatusOK || !strings.Contains(overview, `/portal/operator/audit?lang=en" aria-current="false"`) {
 		t.Fatal("the operator navigation did not open the focused audit view")
 	}
-	path := "/portal/operator/audit?activity=changes&lang=en&actor=operator&from=2026-03-04&to=2026-03-04"
+	path := "/portal/operator/audit?lang=en&actor=operator&from=2026-03-04&to=2026-03-04"
 	status, focused, _ := b.request("GET", path, nil, "")
 	if status != http.StatusOK || strings.Contains(focused, "<strong>View workspaces</strong>") ||
 		!strings.Contains(focused, "<strong>Rename workspace</strong>") ||
@@ -344,11 +344,11 @@ func TestOperatorAuditHidesRoutineViewsWithoutLosingEvents(t *testing.T) {
 		t.Fatalf("focused audit did not preserve changes, problems and support access: %d", status)
 	}
 	older, err := url.Parse(auditPageLink(t, focused, "Older events"))
-	if err != nil || older.Query().Get("activity") != "changes" || older.Query().Get("actor") != "operator" {
+	if err != nil || older.Query().Has("activity") || older.Query().Get("actor") != "operator" {
 		t.Fatal("paging lost the audit view or actor filter")
 	}
 	all, err := url.Parse(auditPageLink(t, focused, "Show all activity"))
-	if err != nil || all.Query().Get("activity") != "" || all.Query().Get("from") != "2026-03-04" {
+	if err != nil || all.Query().Get("activity") != "all" || all.Query().Get("from") != "2026-03-04" {
 		t.Fatal("the full audit link did not preserve the date filter")
 	}
 	status, complete, _ := b.request("GET", all.String(), nil, "")

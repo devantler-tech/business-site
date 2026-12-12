@@ -19,7 +19,7 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		{"/", "/operator", "page", "Operator workspace", "Workspaces"},
 		{"/operator/customers", "/operator/customers", "page", "Arbejdsområder", "Aktive arbejdsområder"},
 		{"/operator/invitations/new", "/operator/customers", "location", "Invite a customer", `aria-describedby="invite-workspace-help"`},
-		{"/operator/audit", "/operator/audit", "page", "Revisionslog", "Se arbejdsområder"},
+		{"/operator/audit", "/operator/audit", "page", "Revisionslog", "Vis alle hændelser"},
 	} {
 		lang := "en"
 		if page.path == "/operator/customers" || page.path == "/operator/audit" {
@@ -37,6 +37,13 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		} {
 			if !strings.Contains(body, fragment) {
 				t.Errorf("%s missing %q", page.path, fragment)
+			}
+		}
+		if page.path == "/operator/audit" {
+			all := auditPageLink(t, body, "Vis alle hændelser")
+			status, activity, _ := b.request("GET", all, nil, "")
+			if status != http.StatusOK || !strings.Contains(activity, "<strong>Se arbejdsområder</strong>") {
+				t.Fatalf("full audit activity did not display the workspace view: %d", status)
 			}
 		}
 		if strings.Contains(body, `href="/portal/operator/requests?lang=`) {

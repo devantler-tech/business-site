@@ -48,7 +48,7 @@
     {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
     {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
     {{end}}{{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Indberetninger{{else}}Issue reports{{end}}</a></li>
-    {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}&amp;activity=changes" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
+    {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
   </ul>
   {{if .CSRF}}
   <form method="post" action="{{root}}/logout?lang={{.Lang}}">
@@ -139,7 +139,7 @@
   </li>
   {{end}}
   <li>
-    <a href="{{root}}/operator/audit?lang={{.Lang}}&amp;activity=changes"><strong>{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</strong>
+    <a href="{{root}}/operator/audit?lang={{.Lang}}"><strong>{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</strong>
       <span>{{if eq .Lang "da"}}Se handlinger fra operatører og agenter.{{else}}See actions by operators and agents.{{end}}</span></a>
   </li>
 </ul>
@@ -155,7 +155,7 @@
 {{define "operator-activity"}}
 <form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit">
   <input type="hidden" name="lang" value="{{.Lang}}">
-  {{if .Search.HideRoutine}}<input type="hidden" name="activity" value="changes">{{end}}
+  {{if not .Search.HideRoutine}}<input type="hidden" name="activity" value="all">{{end}}
   <div class="operator-audit-query-controls">
     <div>
       <label class="operator-audit-label" for="audit-query">{{if eq .Lang "da"}}Søg i revisionsloggen{{else}}Search audit log{{end}}</label>
@@ -175,7 +175,7 @@
   {{end}}
   <div class="operator-actions">
     <button type="submit">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
-    <a href="{{root}}/operator/audit?lang={{.Lang}}{{if .Search.HideRoutine}}&amp;activity=changes{{end}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
+    <a href="{{root}}/operator/audit?lang={{.Lang}}{{if not .Search.HideRoutine}}&amp;activity=all{{end}}">{{if eq .Lang "da"}}Nulstil filtre{{else}}Clear filters{{end}}</a>
   </div>
 </form>
 <section class="operator-panel" aria-labelledby="audit-events">

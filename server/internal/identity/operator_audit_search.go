@@ -111,9 +111,9 @@ func readAuditSearch(rawQuery string) (auditSearch, error) {
 	}
 	f := auditSearch{Query: strings.TrimSpace(query.Get("q")), Actor: query.Get("actor"), Outcome: query.Get("outcome"), From: query.Get("from"), To: query.Get("to")}
 	switch query.Get("activity") {
-	case "changes":
-		f.HideRoutine = true
 	case "":
+		f.HideRoutine = true
+	case "all":
 	default:
 		return auditSearch{}, errOperatorInput
 	}
@@ -172,8 +172,8 @@ func auditDate(value string, through bool) (*time.Time, error) {
 
 func (f auditSearch) values(lang string) url.Values {
 	params := url.Values{"lang": {lang}}
-	if f.HideRoutine {
-		params.Set("activity", "changes")
+	if !f.HideRoutine {
+		params.Set("activity", "all")
 	}
 	if f.ByPerson {
 		params.Set("by", "person")
