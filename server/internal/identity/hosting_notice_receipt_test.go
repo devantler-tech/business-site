@@ -11,24 +11,30 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/mail/fixture"
 )
 
+func hostingReceiptForm(t *testing.T, b *browserFixture, lang string) url.Values {
+	t.Helper()
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-hosting-notices"}, []any{true, true})
+	return url.Values{
+		"submission_key": {secret()}, "lang": {lang}, "category": {"other"},
+		"location": {"https://hosting.example.invalid/item"}, "reason": {"A fictional report."},
+		"reporter_name": {"Fictional Reporter"}, "reporter_email": {"reporter@example.invalid"},
+		"confirmed": {"yes"}, "csrf_token": {b.csrf(hostingNoticePath)},
+	}
+}
+
+func submitHostingReceiptNotice(t *testing.T, b *browserFixture, form url.Values) {
+	t.Helper()
+	if status, _, _ := b.request(http.MethodPost, hostingNoticePath, form, b.site.URL); status != http.StatusCreated {
+		t.Fatalf("notice returned %d, want %d", status, http.StatusCreated)
+	}
+}
+
 func TestHostingNoticeEmailsOnePrivateReceiptAfterRetry(t *testing.T) {
 	b := newBrowserFixture(t)
 	sender := mailFixture(t, b)
-	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-hosting-notices"}, []any{true, true})
-	const path = "/portal/hosting/report"
-	const reference = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
-	const recipient = "reporter@example.invalid"
-	const location = "https://hosting.example.invalid/view"
-	const reason = "A fictional allegation supplies the reason for this notice."
-	form := url.Values{
-		"submission_key": {reference}, "lang": {"da"}, "category": {"other"},
-		"location": {location}, "reason": {reason}, "reporter_name": {"Fictional Reporter"},
-		"reporter_email": {recipient}, "confirmed": {"yes"}, "csrf_token": {b.csrf(path)},
-	}
+	form := hostingReceiptForm(t, b, "da")
 	for range 2 {
-		if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusCreated {
-			t.Fatalf("notice and identical retry returned %d", status)
-		}
+		submitHostingReceiptNotice(t, b, form)
 	}
 	if sent := sender.messages(); len(sent) != 0 {
 		t.Fatal("submission waited for an email instead of recording a receipt")
@@ -44,11 +50,12 @@ func TestHostingNoticeEmailsOnePrivateReceiptAfterRetry(t *testing.T) {
 		}
 	}
 	sent := sender.messages()
-	if len(sent) != 1 || sent[0].To != recipient || !strings.Contains(sent[0].Body, reference) ||
+	if len(sent) != 1 || sent[0].To != form.Get("reporter_email") || !strings.Contains(sent[0].Body, form.Get("submission_key")) ||
 		!strings.Contains(sent[0].Subject, "indberetning") {
 		t.Fatalf("expected one Danish receipt to the supplied address, got %d", len(sent))
 	}
-	for _, value := range []string{location, reason, form.Get("reporter_name")} {
+	for _, field := range []string{"location", "reason", "reporter_name"} {
+		value := form.Get(field)
 		if strings.Contains(sent[0].Body, value) || strings.Contains(sent[0].Subject, value) {
 			t.Fatal("the acknowledgement included a detail from the report")
 		}
@@ -65,18 +72,9 @@ func TestHostingNoticeDoesNotResendUnconfirmedMail(t *testing.T) {
 	if err := b.svc.EnableMail(sender); err != nil {
 		t.Fatal(err)
 	}
-	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-hosting-notices"}, []any{true, true})
-	const path = "/portal/hosting/report"
-	const reference = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
-	form := url.Values{
-		"submission_key": {reference}, "lang": {"en"}, "category": {"other"},
-		"location": {"https://hosting.example.invalid/item"}, "reason": {"A fictional report."},
-		"reporter_name": {"Fictional Reporter"}, "reporter_email": {"reporter@example.invalid"},
-		"confirmed": {"yes"}, "csrf_token": {b.csrf(path)},
-	}
-	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusCreated {
-		t.Fatalf("notice returned %d", status)
-	}
+	form := hostingReceiptForm(t, b, "en")
+	reference := form.Get("submission_key")
+	submitHostingReceiptNotice(t, b, form)
 	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-hosting-notices"}, []any{true, false})
 	if err := b.svc.SendQueuedMail(t.Context()); err != nil || len(receiver.Messages()) != 0 {
 		t.Fatal("the paused feature sent a receipt")
@@ -102,31 +100,18 @@ func TestHostingNoticeDoesNotResendUnconfirmedMail(t *testing.T) {
 func TestHostingNoticeEmailLimitKeepsAnonymousReportingAvailable(t *testing.T) {
 	b := newBrowserFixture(t)
 	sender := mailFixture(t, b)
-	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-hosting-notices"}, []any{true, true})
-	const path = "/portal/hosting/report"
-	form := url.Values{
-		"lang": {"en"}, "category": {"other"}, "location": {"https://hosting.example.invalid/item"},
-		"reason": {"A fictional report."}, "reporter_name": {"Fictional Reporter"},
-		"reporter_email": {"reporter@example.invalid"}, "confirmed": {"yes"}, "csrf_token": {b.csrf(path)},
-	}
+	form := hostingReceiptForm(t, b, "en")
 	for range 3 {
+		submitHostingReceiptNotice(t, b, form)
 		form.Set("submission_key", secret())
-		if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusCreated {
-			t.Fatalf("individual notice returned %d", status)
-		}
 	}
-	form.Set("submission_key", secret())
 	form.Set("reporter_email", "REPORTER@example.invalid")
-	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusCreated {
-		t.Fatalf("delivery activity changed the public receipt: %d", status)
-	}
+	submitHostingReceiptNotice(t, b, form)
 	form.Set("submission_key", secret())
 	form.Set("category", "child-safety")
 	form.Del("reporter_name")
 	form.Del("reporter_email")
-	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusCreated {
-		t.Fatalf("the receipt limit stopped an anonymous notice: %d", status)
-	}
+	submitHostingReceiptNotice(t, b, form)
 	if err := b.svc.SendQueuedMail(t.Context()); err != nil || len(sender.messages()) != 3 {
 		t.Fatal("same-address email exceeded its delivery limit or included the anonymous notice")
 	}
