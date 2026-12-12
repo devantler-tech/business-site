@@ -16,9 +16,9 @@ const issueReportViewAction = "issue-reports.view"
 const issueReportPageSize = 30
 
 type issueReportRow struct {
-	ID, Host, Location, Reason, Name, Email string
-	Category                                reportCategory
-	Received                                time.Time
+	ID, Host, Location, Reason, Name, Email, ReceiptStatus string
+	Category                                               reportCategory
+	Received                                               time.Time
 }
 
 func (r issueReportRow) Date() string { return r.Received.In(copenhagen).Format("2006-01-02 15:04") }
@@ -51,9 +51,14 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 			}
 			setOperatorTarget(ctx, id)
 			var report issueReportRow
-			err := b.foundation.pool.QueryRow(ctx, `SELECT id,received_at,category,location,reason,reporter_name,reporter_email
- FROM portal_issue_reports WHERE kind=$1 AND id=$2`, kind, id).
-				Scan(&report.ID, &report.Received, &report.Category, &report.Location, &report.Reason, &report.Name, &report.Email)
+			err := b.foundation.pool.QueryRow(ctx, `SELECT r.id,r.received_at,r.category,r.location,r.reason,r.reporter_name,r.reporter_email,
+ CASE WHEN r.kind<>'hosting' OR r.reporter_email='' THEN ''
+      WHEN n.sent_at IS NOT NULL THEN 'sent'
+      WHEN n.report_id IS NULL OR n.submission_unconfirmed OR n.attempt_count>=3 THEN 'follow-up'
+      ELSE 'pending' END
+ FROM portal_issue_reports r LEFT JOIN portal_hosting_notice_receipts n ON r.id=n.report_id
+ WHERE r.kind=$1 AND r.id=$2`, kind, id).
+				Scan(&report.ID, &report.Received, &report.Category, &report.Location, &report.Reason, &report.Name, &report.Email, &report.ReceiptStatus)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, errOperatorInput
 			}

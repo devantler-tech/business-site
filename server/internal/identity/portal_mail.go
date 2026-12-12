@@ -222,10 +222,10 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	return nil
 }
 
-// SendQueuedMail processes pending workspace invitations and order email.
+// SendQueuedMail processes workspace invitations, order email and hosting receipts.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
 // Order email retries a failed or unrecorded submission on the next pass.
-// The portal identity gate and a shared lock control both dispatchers.
+// The portal identity gate and a shared lock control the dispatchers.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	m := s.sender()
 	if m == nil {
@@ -235,7 +235,7 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 		return nil
 	}
 	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
-		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m))
+		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m), s.sendHostingNoticeReceipts(ctx, conn, m))
 	})
 }
 

@@ -238,6 +238,11 @@ func (s *Foundation) storeIssueReport(ctx context.Context, kind reportKind, form
 		if inserted.RowsAffected() != 1 {
 			return errIssueReportBusy
 		}
+		if kind == hostingReport && form.Email != "" {
+			if _, err := tx.Exec(ctx, `INSERT INTO portal_hosting_notice_receipts(report_id) VALUES($1)`, form.Key); err != nil {
+				return err
+			}
+		}
 	default:
 		return err
 	}
