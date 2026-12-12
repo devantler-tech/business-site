@@ -479,14 +479,23 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
 	client, err := b.foundation.requestClient(ctx, p)
-	if err == nil && len(rows) > 0 && (id == "" || sharing && (page.SharedProposal == nil || acceptance && !page.CanDecline)) {
+	if err != nil {
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
+	}
+	if len(rows) > 0 && (id == "" || sharing && (page.SharedProposal == nil || acceptance && !page.CanDecline)) {
 		page.RecordedStages, err = b.foundation.readRequestStages(ctx, client, rows)
 		if err != nil {
 			b.triageError(w, r, err)
 			return
 		}
 	}
-	if err == nil && receipt.Ordered {
+	if receipt.Ordered {
 		agreement, agreementErr := b.foundation.readCustomerOrderAgreement(ctx, p, client, id)
 		if agreementErr != nil {
 			b.triageError(w, r, agreementErr)
@@ -505,7 +514,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		}
 	}
 	var html bytes.Buffer
-	if err != nil || b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")

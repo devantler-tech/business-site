@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -374,7 +375,17 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.acceptanceError(w, r, 400)
 		return
 	}
-	review, err := b.foundation.prepareProposalReview(r.Context(), b.principal(r.Context()), r.PathValue("id"))
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current {
+		b.triageError(w, r, ErrDenied)
+		return
+	}
+	r = r.WithContext(ctx)
+	p := b.principal(ctx)
+	tasks := b.clientTasks(ctx, "requests")
+	tasks.Current = "location"
+	review, err := b.foundation.prepareProposalReview(ctx, p, r.PathValue("id"))
 	if err != nil {
 		b.acceptanceResult(w, r, err)
 		return
@@ -392,7 +403,17 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	rows, err := b.foundation.readRequests(r.Context(), b.principal(r.Context()), r.PathValue("id"))
+	client, err := b.foundation.requestClient(ctx, p)
+	if err != nil {
+		b.triageError(w, r, err)
+		return
+	}
+	workspace, err := b.foundation.clientWorkspaceName(ctx, p, client, language(r))
+	if err != nil {
+		b.triageError(w, r, errTriageStorage)
+		return
+	}
+	rows, err := b.foundation.readRequests(ctx, p, r.PathValue("id"))
 	if err != nil || len(rows) != 1 {
 		b.triageError(w, r, ErrDenied)
 		return
@@ -402,6 +423,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := b.requestPage(r, "review", rows[0], nil, "")
+	page.Client, page.ClientTasks = workspace, tasks
 	page.AcceptanceEnabled = true
 	page.CanDecline = true
 	page.DeliveryMissing = errors.Is(deliveryErr, errDeliveryWindowRequired)
@@ -413,9 +435,12 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		page.CardCountryHold = cardCountryHold
 		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), false)
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
+	var body bytes.Buffer
+	if b.templates().ExecuteTemplate(&body, "requests.html", page) != nil {
+		b.triageError(w, r, errTriageStorage)
+		return
+	}
+	b.writeRequestDocument(w, r, http.StatusOK, &body, snapshot, client)
 }
 
 // confirmProposal records an explicit server-bound decision, not a payment or order.
