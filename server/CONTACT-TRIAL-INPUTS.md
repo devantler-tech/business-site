@@ -83,3 +83,14 @@ RSS/process/build observations, every failure, maintenance/holdout/browser proof
 and same-state rollback. Freeze and review that complete runner before collecting
 comparative samples. This receipt does not prove a budget, extend the observation
 window, select a framework, activate the portal or authorize customer data/payments.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+The offline `cmd/contact-trial-inputs` checks frozen source identities for #213.
+Preserve its closed presentation
+path boundary, dependency/document hashes, complete failed-read refusal and
+exclusive private receipt. It neither builds nor executes inspected revisions;
+source admission is not complete trial evidence or deployment authority.
