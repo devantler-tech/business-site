@@ -30,6 +30,7 @@ type projectOrder struct {
 	ID, Acceptance, Collection string
 	Version                    int
 	UpdatesAcknowledged        bool
+	CompanyTestCheckout        bool
 	OneTimeMinor, MonthlyMinor int64
 	MonthlyFrom, Placed        time.Time
 	Charges                    []orderCharge
@@ -44,6 +45,7 @@ type projectOrder struct {
 	Launch                     *launchPlace // the launch place whose discount the one-time price includes
 	Addons                     []orderAddon // the standard add-ons the prices include
 	appointment                appointmentOrderSelection
+	companyAddonRemovalPending bool
 }
 
 type appointmentOrderSelection struct {
@@ -51,9 +53,11 @@ type appointmentOrderSelection struct {
 	Revision    int
 }
 
-// AddonRemovalPending reports an ended add-on that a card order's
-// subscription may still charge: Stripe has not confirmed its removal.
+// AddonRemovalPending reports an ended add-on that Stripe may still charge.
 func (o projectOrder) AddonRemovalPending() bool {
+	if o.CompanyTestCheckout {
+		return o.companyAddonRemovalPending
+	}
 	for _, a := range o.Addons {
 		if o.Collection == "card" && a.LastMonth != nil && a.Removed == nil {
 			return true
@@ -220,6 +224,16 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if !s.orderIntakeReady(ctx) {
 		return projectOrder{}, errOrderIntakePaused
 	}
+	companyTestCheckout := internal && s.companyStripeEnabled(ctx)
+	if internal {
+		if !s.companyOrderIntakeReady(ctx) {
+			return projectOrder{}, errOrderIntakePaused
+		}
+		baseReady := ready
+		ready = func(ctx context.Context) bool {
+			return baseReady(ctx) && s.companyOrderIntakeReady(ctx) && s.companyStripeEnabled(ctx) == companyTestCheckout
+		}
+	}
 	ready, err = s.proposalDeliveryGate(ctx, current.Proposal, ready)
 	if err != nil {
 		return projectOrder{}, err
@@ -316,10 +330,10 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if current.Proposal.ContentFormat == 2 {
 		serviceFormat = 2
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,placed_at,early_start_at,service_content_format,appointment_reservation_id,appointment_revision,update_terms_acknowledged_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),NULLIF($15,0),$16)`,
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,placed_at,early_start_at,service_content_format,appointment_reservation_id,appointment_revision,update_terms_acknowledged_at,company_test_checkout)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),NULLIF($15,0),$16,$17)`,
 		orderID, id, client, current.ID, p.issuer, p.subject, collection, oneTime, monthly, firstOfNextMonth(placed), placed, early, serviceFormat,
-		selection.Reservation, selection.Revision, updateAcknowledgedAt); err != nil {
+		selection.Reservation, selection.Revision, updateAcknowledgedAt, companyTestCheckout); err != nil {
 		if appointment {
 			return projectOrder{}, creditWriteError(err)
 		}
@@ -389,9 +403,9 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	var place *int
 	var l launchPlace
 	err := tx.QueryRow(ctx, `SELECT o.id,o.acceptance_id,o.collection,a.proposal_version,o.one_time_minor,o.monthly_minor,o.monthly_from,o.placed_at,o.early_start_at,(SELECT x.completed_at FROM portal_order_completions x WHERE x.order_id=o.id),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
- coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL
+ coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
-		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged)
+		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout)
 	if place != nil {
 		l.Place = *place
 		o.Launch = &l
@@ -404,6 +418,11 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	}
 	if err != nil {
 		return projectOrder{}, errTriageStorage
+	}
+	if o.CompanyTestCheckout {
+		if err = tx.QueryRow(ctx, "SELECT EXISTS ("+companyAddonRemovalsQuery+")", o.ID).Scan(&o.companyAddonRemovalPending); err != nil {
+			return projectOrder{}, errTriageStorage
+		}
 	}
 	rows, err := tx.Query(ctx, `SELECT c.period,c.state,coalesce(c.provider_ref,''),c.identity,c.provider_number,c.gross_minor,c.sent,coalesce((SELECT min(r.reason) FROM portal_charge_reversals r WHERE r.order_id=c.order_id AND r.period=c.period),'') FROM portal_order_charges c WHERE c.order_id=$1 ORDER BY c.period='acceptance' DESC,c.period DESC LIMIT 120`, o.ID)
 	if err != nil {
@@ -565,6 +584,11 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 		// The receipt offers to start the payment again if this fails.
 		if checkoutErr := b.foundation.ensureCheckouts(r.Context(), order.ID, b.origin+b.base(), language(r)); checkoutErr != nil {
 			log.Printf("portal: card checkout not created")
+		}
+	}
+	if err == nil && order.CompanyTestCheckout {
+		if checkoutErr := b.foundation.ensureCompanyStripeCheckouts(r.Context(), order.ID, b.origin+b.base(), language(r)); checkoutErr != nil {
+			log.Print("portal: company test checkout not created")
 		}
 	}
 	b.clientOrderResult(w, r, err)

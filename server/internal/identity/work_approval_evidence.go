@@ -125,6 +125,9 @@ func readInitialWorkFunding(ctx context.Context, tx pgx.Tx, order fundingOrder, 
 	var workspace string
 	err := tx.QueryRow(ctx, `SELECT internal_funding_workspace FROM portal_orders o
  WHERE id=$1 AND internal_funding_workspace=$2
+ AND (NOT o.company_test_checkout OR EXISTS (
+   SELECT 1 FROM portal_company_stripe_checkouts c WHERE c.order_id=o.id AND c.state='paid'
+     AND c.purpose=CASE WHEN o.one_time_minor>0 THEN 'one-time' ELSE 'monthly' END))
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)`, order.ID, client).Scan(&workspace)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return workFunding{}, errProposalConflict

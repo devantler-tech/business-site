@@ -149,7 +149,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		"cards": standIn, "billingContacts": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
 		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
-		"companyTransactions": notShown, "practiceEntryRetired": notShown,
+		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
 	}

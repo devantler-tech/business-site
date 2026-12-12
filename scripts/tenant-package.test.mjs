@@ -332,7 +332,7 @@ test("the rendered network policy allows only the two billing APIs on HTTPS", ()
   assert.equal(network.spec.enableDefaultDeny, undefined);
 });
 
-test("the billing keys synchronize through the same namespaced store without being projected", () => {
+test("live billing credentials stay in their own named Secrets", () => {
   const docs = yaml.loadAll(render());
   const store = docs.find((d) => d?.kind === "SecretStore");
   const app = docs.find((d) => d?.kind === "WebApp");
@@ -341,9 +341,8 @@ test("the billing keys synchronize through the same namespaced store without bei
   assert.deepEqual(secret("business-site-stripe").spec.secretStoreRef, { name: store.metadata.name, kind: "SecretStore" });
   assert.deepEqual(secret("business-site-numina").spec.data.map((d) => d.secretKey), ["api-key"]);
   assert.deepEqual(secret("business-site-stripe").spec.data.map((d) => d.secretKey), ["api-key", "webhook-secret"]);
-  // The platform WebApp mounts one Secret, never optionally: the platform's
-  // business-site-runtime. The billing keys are not in it, so a missing billing
-  // entry cannot stop the public pages from starting.
+  // The runtime has one required projection. Company Test mode uses the
+  // dedicated files in that projection, where the Platform initially supplies empty values.
   assert.deepEqual(app.spec.secretProjections.map((p) => p.secretName), ["business-site-runtime"]);
   assert.ok(!app.spec.secretProjections.some((p) => /numina|stripe/.test(p.secretName)));
 });
@@ -365,6 +364,7 @@ test("the rendered package projects the platform's runtime Secret with portal se
     items: [
       "disclosure", "portal-settings", "portal-client-secret", "portal-database-ca",
       "smtp-username", "smtp-password", "portal-zitadel-token", "portal-stalwart-booking",
+      "portal-company-stripe-key", "portal-company-stripe-webhook-secret",
     ].map((path) => ({ key: path === "disclosure" ? disclosure.spec.data[0].secretKey : path, path })),
   }]);
   // Each projected file the runtime reads is a path the projection actually supplies.
@@ -448,6 +448,14 @@ for (const [name, mutate] of [
   ["a missing Stalwart booking item", (d) => {
     const projection = d[0].spec.secretProjections[0];
     projection.items = projection.items.filter((item) => item.key !== "portal-stalwart-booking");
+  }],
+  ["a missing company Stripe API key item", (d) => {
+    const projection = d[0].spec.secretProjections[0];
+    projection.items = projection.items.filter((item) => item.key !== "portal-company-stripe-key");
+  }],
+  ["a company Stripe signing secret at a different path", (d) => {
+    const items = d[0].spec.secretProjections[0].items;
+    items.find((item) => item.key === "portal-company-stripe-webhook-secret").path = "stripe-webhook-secret";
   }],
   ["a migration credential item", (d) => { d[0].spec.secretProjections[0].items.push({ key: "migration-database", path: "migration-database" }); }],
   ["a renamed settings path", (d) => { d[0].spec.secretProjections[0].items[1].path = "settings"; }],
