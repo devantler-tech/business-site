@@ -45,6 +45,8 @@ func TestOperatorRecordsDeliveredWorkAtCloseout(t *testing.T) {
 	}
 	if body := mustPage(t, b, operatorPath); !strings.Contains(body, evidence) {
 		t.Fatal("the operator could not read the delivery record")
+	} else if strings.Contains(body, `id="work-start-to-review"`) || strings.Contains(body, `id="review-to-handoff"`) {
+		t.Fatal("a manual closeout displayed timing for a review that did not occur")
 	}
 
 	status, body = signedInProjectCustomerView(b, clientPath)

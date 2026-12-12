@@ -163,35 +163,62 @@ func TestOperatorSeesTimeFromRecordedStartToVerifiedDelivery(t *testing.T) {
 		t.Run(outcome, func(t *testing.T) {
 			b := projectHandoffFixture(t)
 			owner := migrationDB(t)
+			fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=placed_at-interval '30 minutes' WHERE request_id=$1`, proposalRequestID)
 			fixtureExec(t, owner, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,recorded_at,operator_issuer,operator_subject)
  SELECT request_id,client_id,1,$2,'in-progress',placed_at,'fixture','operator' FROM portal_orders WHERE request_id=$1`, proposalRequestID, secret())
 			seedProjectHandoffReady(t, owner)
+			fixtureExec(t, owner, `UPDATE portal_work_events e SET recorded_at=o.placed_at+interval '8 minutes'
+ FROM portal_orders o WHERE (e.request_id,e.client_id)=(o.request_id,o.client_id) AND e.kind='ready' AND o.request_id=$1`, proposalRequestID)
 			operatorPath := "/portal/operator/requests/" + proposalRequestID
 			const durationID = `id="work-start-to-handoff"`
+			const startToReviewID = `id="work-start-to-review"`
+			const reviewToHandoffID = `id="review-to-handoff"`
 			before := mustPage(t, b, operatorPath+"?lang=en")
-			if !strings.Contains(before, `id="order-to-work-start"`) || strings.Contains(before, durationID) {
+			if !strings.Contains(before, `id="order-to-work-start"`) || strings.Contains(before, durationID) || strings.Contains(before, reviewToHandoffID) {
 				t.Fatal("an unconfirmed handoff must leave delivery timing absent")
 			}
 			form := projectHandoffForm(t, b, operatorPath, before)
 			form.Set("outcome", outcome)
 			recordProjectHandoffAndRetry(t, b, operatorPath, form)
-			for _, labels := range []struct{ lang, complete, partial string }{
-				{"en", "Work start to delivery", "Work start to partial delivery"},
-				{"da", "Fra opstart til levering", "Fra opstart til delvis levering"},
+			fixtureExec(t, owner, `UPDATE portal_project_handoffs h SET verified_at=e.recorded_at+interval '7 minutes'
+ FROM portal_work_events e WHERE h.ready_event=e.seq AND h.request_id=$1`, proposalRequestID)
+			fixtureExec(t, owner, `INSERT INTO portal_work_events(request_id,client_id,fence,submission_key,kind,note,reference,recorded_at)
+ SELECT h.request_id,h.client_id,e.fence,$2,'ready',$3,$4,e.recorded_at+interval '1 minute'
+ FROM portal_project_handoffs h JOIN portal_work_events e ON e.seq=h.ready_event WHERE h.request_id=$1`,
+				proposalRequestID, secret(), handoffNote, handoffReference)
+			var readyAtBound bool
+			if err := b.pool.QueryRow(t.Context(), `SELECT
+ public.portal_project_handoff_ready_at(h.request_id,h.client_id,h.ready_event,m.issuer,m.subject,m.incarnation) IS NULL
+ AND public.portal_project_handoff_ready_at(h.request_id,'unrelated-workspace',h.finished_event,m.issuer,m.subject,m.incarnation) IS NULL
+ AND public.portal_project_handoff_ready_at(h.request_id,h.client_id,h.finished_event,m.issuer,'unrelated-operator',m.incarnation) IS NULL
+ AND NOT has_table_privilege(current_user,'portal_work_events','SELECT')
+ FROM portal_project_handoffs h CROSS JOIN portal_memberships m
+ WHERE h.request_id=$1 AND m.subject='handoff-operator'`, proposalRequestID).Scan(&readyAtBound); err != nil || !readyAtBound {
+				t.Fatal("a different handoff, workspace, or viewer could read the recorded review time", err)
+			}
+			for _, labels := range []struct{ lang, complete, partial, ready, verified, verifiedPartial string }{
+				{"en", "Work start to delivery", "Work start to partial delivery", "Work start to ready for review", "Ready for review to delivery", "Ready for review to partial delivery"},
+				{"da", "Fra opstart til levering", "Fra opstart til delvis levering", "Fra opstart til klar til gennemgang", "Fra klar til gennemgang til levering", "Fra klar til gennemgang til delvis levering"},
 			} {
-				label := labels.complete
+				label, verified := labels.complete, labels.verified
 				if outcome == "partial" {
-					label = labels.partial
+					label, verified = labels.partial, labels.verifiedPartial
 				}
 				body := mustPage(t, b, operatorPath+"?lang="+labels.lang)
-				_, delivery, found := strings.Cut(body, durationID)
-				delivery, _, _ = strings.Cut(delivery, "</div>")
-				if !found || !strings.Contains(delivery, "<dt>"+label+"</dt>") || !strings.Contains(delivery, " min</dd>") {
-					t.Fatalf("%s operator page did not show the %s delivery duration", labels.lang, outcome)
+				for _, interval := range []struct{ id, label, duration string }{
+					{durationID, label, "15 min"},
+					{startToReviewID, labels.ready, "8 min"},
+					{reviewToHandoffID, verified, "7 min"},
+				} {
+					_, row, found := strings.Cut(body, interval.id)
+					row, _, _ = strings.Cut(row, "</div>")
+					if !found || !strings.Contains(row, "<dt>"+interval.label+"</dt>") || !strings.Contains(row, "<dd>"+interval.duration+"</dd>") {
+						t.Fatalf("%s operator page did not show %s from the verified handoff events", labels.lang, interval.label)
+					}
 				}
 			}
 			status, body := signedInProjectCustomerView(b, "/portal/requests/"+proposalRequestID)
-			if status != http.StatusOK || strings.Contains(body, durationID) {
+			if status != http.StatusOK || strings.Contains(body, durationID) || strings.Contains(body, startToReviewID) || strings.Contains(body, reviewToHandoffID) {
 				t.Fatal("operator delivery timing leaked into the customer view", status)
 			}
 		})

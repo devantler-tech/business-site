@@ -115,6 +115,10 @@ illegal request, a new infrastructure technology or a higher hosting price.
 `ready` is the worker's claim and asks for the operator's check. An agent's word alone never
 completes work.
 
+After a verified handoff, the operator can see the time from the first recorded work start to
+that handoff's recorded ready event, then from ready to verified delivery. A manual closeout can
+show time to delivery when a start is recorded. Each interval comes from its own evidence.
+
 ### Worker API and grants
 
 Four calls under the operator API, with the same dispatch, audit and contract checks: claim, current,

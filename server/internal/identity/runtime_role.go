@@ -140,7 +140,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')
- AND (SELECT count(*)=35
+ AND (SELECT count(*)=36
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -162,6 +162,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_work_time(text)'::regprocedure,
                  'public.portal_pace_funded_time(text,text)'::regprocedure,
                  'public.portal_project_handoff_candidate(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)'::regprocedure,
                  'public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)'::regprocedure,
                  'public.portal_confirm_handoff_and_queue_review(text,text,text,text,uuid,bigint,bigint,text,text)'::regprocedure,
                  'public.portal_review_invitation_candidates(text)'::regprocedure,
