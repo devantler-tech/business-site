@@ -398,6 +398,10 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					}
 					if view.kind == "operator-audit" {
 						page := auditSearchPage{pageData: d}
+						path := b.visible("/portal/operator/audit")
+						other := auditSearch{Query: "Fixture", ByPerson: true, HideRoutine: !view.events}
+						page.ActivityURL = path + "?" + other.values(lang).Encode()
+						page.Search = auditSearch{Query: "Fixture", ByPerson: true, HideRoutine: view.events}
 						if view.events {
 							page.Events = []auditDisplayEvent{
 								{At: request.Submitted, Actor: "You", Action: "Invite customer", Target: "Fictional workspace", Outcome: "allowed"},
@@ -881,6 +885,12 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) er
 				return errors.New("invalid target customer account")
 			}
 		case "page", "q":
+			if key == "q" && pattern == "GET /portal/operator/audit" {
+				if _, err := readAuditSearch(target.RawQuery); err != nil {
+					return errors.New("invalid audit search query")
+				}
+				continue
+			}
 			if pattern == "GET "+customerAccountsPath {
 				if _, _, err := readCustomerSearch(query); err != nil {
 					return errors.New("invalid customer search query")
@@ -904,7 +914,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) er
 				continue
 			}
 			fallthrough
-		case "actor", "outcome", "from", "to", "before":
+		case "actor", "outcome", "from", "to", "before", "by", "activity":
 			if pattern != "GET /portal/operator/audit" {
 				return errors.New("invalid audit search target")
 			}
