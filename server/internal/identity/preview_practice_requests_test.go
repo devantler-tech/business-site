@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"context"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -11,13 +10,7 @@ import (
 
 func TestPracticeRequestFollowsTheOperatorOfferFlow(t *testing.T) {
 	b := newBrowserFixture(t)
-	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
-		t.Fatal(err)
-	}
-	demo, _ := unifiedPreviewFixture(t, b.pool)
-	if err := b.svc.LinkClientPreview(demo, func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }); err != nil {
-		t.Fatal(err)
-	}
+	demo := linkBrowserPractice(t, b)
 	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-requests", "portal-triage",
 		"portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance"},
 		[]any{true, true, true, true, true, true})

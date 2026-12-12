@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestPreviewRoutesAreClosedOnTheOrdinaryPortal(t *testing.T) {
@@ -218,6 +219,17 @@ func TestConcurrentPreviewTransitionsConsumeTheSourceSessionOnce(t *testing.T) {
 func practiceBrowserFixture(t *testing.T) *browserFixture {
 	t.Helper()
 	b := newBrowserFixture(t)
+	linkBrowserPractice(t, b)
+	b.mu.Lock()
+	b.handler = browserHandler(t, b.svc, b.site.URL+"/portal/callback")
+	b.mu.Unlock()
+	b.as(sharedOperator)
+	b.finish(b.start())
+	return b
+}
+
+func linkBrowserPractice(t *testing.T, b *browserFixture) *pgxpool.Pool {
+	t.Helper()
 	demo, _ := unifiedPreviewFixture(t, b.pool)
 	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
 		t.Fatal(err)
@@ -225,12 +237,7 @@ func practiceBrowserFixture(t *testing.T) *browserFixture {
 	if err := b.svc.LinkClientPreview(demo, func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }); err != nil {
 		t.Fatal(err)
 	}
-	b.mu.Lock()
-	b.handler = browserHandler(t, b.svc, b.site.URL+"/portal/callback")
-	b.mu.Unlock()
-	b.as(sharedOperator)
-	b.finish(b.start())
-	return b
+	return demo
 }
 
 func requirePreviewCookieRetired(t *testing.T, b *browserFixture, portal *url.URL, cookies []*http.Cookie, path string) {

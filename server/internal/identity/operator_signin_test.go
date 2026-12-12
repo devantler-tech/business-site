@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/cookiejar"
@@ -90,13 +89,7 @@ func TestLinkOperatorsAcceptsOnlySupportedDexSubjects(t *testing.T) {
 func TestPrivatePracticeStoreRefusesOrdinaryCustomerIdentities(t *testing.T) {
 	b := newBrowserFixture(t)
 	existing := enroll(t, b.svc, b.f, customerSubject, "fixture-client", "client")
-	demo, _ := unifiedPreviewFixture(t, b.pool)
-	if err := b.svc.LinkOperators([]string{sharedOperator}); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.LinkClientPreview(demo, func(ctx context.Context) error { return CheckSchemaCurrent(ctx, demo) }); err != nil {
-		t.Fatal(err)
-	}
+	demo := linkBrowserPractice(t, b)
 	// Even a customer principal matching a membership in the fictional
 	// database must arrive through the operator's bound practice session.
 	err := demo.QueryRow(t.Context(), `INSERT INTO portal_memberships(issuer,subject,client_id,role)
