@@ -478,6 +478,13 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 
 	checkCycles(1)
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "slow", monthPeriod(firstMonth))
+	upgradePaceReviewFromCompanyCheckout(t, b)
+	bill("in_fixture_first", "subscription_cycle", firstMonth, total, http.StatusOK)
+	checkCycles(1)
+	assertPaceFunding(t, b, feature, operatorWorkspace, now, "slow", monthPeriod(firstMonth))
+	if fixtureQueueRevision(t.Context(), t, b.pool) != paidCycle {
+		t.Fatal("upgrading Pace review and replaying the recorded invoice must preserve the work queue revision")
+	}
 	next := firstMonth.AddDate(0, 1, 0)
 	now = next.Add(time.Hour)
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "", "")

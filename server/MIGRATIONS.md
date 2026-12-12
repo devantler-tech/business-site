@@ -737,3 +737,10 @@ invoices. It can record a checkout session and update its provider state. Pace
 requires a paid test invoice for the current cycle. Committed payment changes
 advance the work queue revision. Earlier internal orders retain their recorded
 funding. Apply v93 in the live and practice stores before serving this release.
+
+## v94 lets operators pause Pace requests for review
+
+The operator can pause an open feature for legal or technology review. A pause
+records the decision and ends that request's active lease. Resuming keeps the
+existing funding and queue checks. Apply v94 to the live and practice stores
+before serving this release.

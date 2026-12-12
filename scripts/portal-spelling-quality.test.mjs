@@ -69,6 +69,15 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
+    filename: 'server/internal/identity/{pace_review_test.go,web/triage.html}',
+    words: ['juridisk', 'vurdering'],
+  }, {
+    filename: 'server/internal/identity/pace_review{,_test}.go',
+    words: ['Vurderingen'],
+  }, {
+    filename: 'server/internal/identity/web/triage.html',
+    words: ['Genoptag', 'hostingprisen', 'teknologi'],
+  }, {
     filename: 'server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}',
     words: ['forbrug'],
   }, {

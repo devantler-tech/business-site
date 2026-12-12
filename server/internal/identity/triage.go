@@ -236,8 +236,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
 		if !b.practice && rows[0].Closed == nil {
-			page.PaceFunding, err = b.paceTriageFunding(r, rows[0])
-			if err != nil {
+			if err := b.loadPaceTriage(r, rows[0], &page); err != nil {
 				b.triageError(w, r, err)
 				return
 			}
@@ -418,6 +417,7 @@ type triagePageData struct {
 	BillingEnabled       bool
 	Order                *projectOrder
 	Feature              *featureState // the client's pace and this request's closure
+	PaceReview           *paceReview
 	CanFinishFeature     bool
 	Hosting              *hostingCoverage
 	HostingAgreements    []proposalAcceptance
