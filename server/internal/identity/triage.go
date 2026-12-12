@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -40,17 +41,22 @@ func (s *Foundation) triageOperator(ctx context.Context, p Principal) error {
 	if p.issuer == previewQuoteIssuer {
 		return s.practiceQuoteAuthority(ctx, p, s.pool)
 	}
-	_, role, err := s.membership(ctx, p)
+	_, err := s.triageMembership(ctx, p)
+	return err
+}
+
+func (s *Foundation) triageMembership(ctx context.Context, p Principal) (string, error) {
+	workspace, role, err := s.membership(ctx, p)
 	if err != nil {
 		if errors.Is(err, ErrDenied) {
-			return ErrDenied
+			return "", ErrDenied
 		}
-		return errTriageStorage
+		return "", errTriageStorage
 	}
 	if role != "operator" {
-		return ErrDenied
+		return "", ErrDenied
 	}
-	return nil
+	return workspace, nil
 }
 
 // Cursors choose a bounded position only; they carry no identity or authority.
@@ -78,11 +84,12 @@ func encodeTriageCursor(d projectRequest) string {
 }
 
 type operatorInboxStatus struct {
-	Workspace     string
-	Stage         requestStage
-	Draft         bool
-	SharingOpen   bool
-	DecisionsOpen bool
+	Workspace      string
+	Stage          requestStage
+	Draft          bool
+	SharingOpen    bool
+	DecisionsOpen  bool
+	ReviewDelivery bool
 }
 
 func (s operatorInboxStatus) Label(lang string) string {
@@ -230,6 +237,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	page := b.triagePage(r, rows, id, q.Get("cursor"))
 	page.PracticeAvailable = b.foundation.clientPreview != nil
+	if id == "" && !b.practice {
+		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if id != "" && rows[0].ProjectOrder != "" {
 		page.CanFinishFeature = !b.practice && proposalsEnabled && rows[0].Closed == nil
 		page.Boundary = ""
@@ -321,6 +334,60 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = b.templates().ExecuteTemplate(w, "triage.html", page)
+}
+
+// Only inspect orders on the displayed page. The detail page still verifies
+// the current event and obtains the evidence when the operator opens it.
+func (b *browser) loadInboxDeliveryReviews(r *http.Request, requests []projectRequest) error {
+	var ids []string
+	for _, request := range requests {
+		if request.Ordered && request.Closed == nil && request.ProjectOrder == "" && request.Inbox.DecisionsOpen {
+			ids = append(ids, request.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current {
+		return ErrDenied
+	}
+	s := b.foundation
+	ready := func() bool {
+		return s.operatorProjectProgressReady(ctx) && s.acceptanceReady(ctx) && s.portalOrdersReady(ctx)
+	}
+	p := snapshot.original.principal
+	workspace, err := s.triageMembership(ctx, p)
+	if err != nil {
+		return err
+	}
+	var reviews []string
+	if ready() {
+		rows, err := s.pool.Query(ctx, `SELECT q.id FROM portal_requests q WHERE q.id=ANY($1)
+ AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+ AND EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$2,$3,$4::uuid))`,
+			ids, p.issuer, p.subject, p.membershipIncarnation)
+		if err != nil {
+			return errTriageStorage
+		}
+		reviews, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return errTriageStorage
+		}
+		if !ready() {
+			return ErrDenied
+		}
+	}
+	// The inbox already contains offer decisions. Recheck their gates and the
+	// inbox's own gates even when the optional review lookup was skipped.
+	if !s.acceptanceReady(ctx) || !s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", s.pool) {
+		return ErrDenied
+	}
+	for i := range requests {
+		requests[i].Inbox.ReviewDelivery = slices.Contains(reviews, requests[i].ID)
+	}
+	return nil
 }
 
 // triagePage builds presentation only, after showTriage's current authority and

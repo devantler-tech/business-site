@@ -320,6 +320,12 @@ main > section > #project-progress:first-child {
   font-weight: 650;
 }
 
+.operator-inbox-review {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+
 @media (width <= 540px) {
   .operator-inbox-state {
     justify-items: start;

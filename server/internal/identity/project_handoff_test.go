@@ -1,11 +1,15 @@
 package identity
 
 import (
+	"context"
+	"html"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -51,6 +55,108 @@ func recordProjectHandoffAndRetry(t *testing.T, b *browserFixture, path string, 
 		if status, _, _ := b.request(http.MethodPost, path+"/handoff", form, b.site.URL); status != http.StatusSeeOther {
 			t.Fatal("handoff or its identical retry failed", status)
 		}
+	}
+}
+
+func TestOperatorInboxLinksOnlyToPendingDeliveryReview(t *testing.T) {
+	b := projectHandoffFixture(t)
+	const inbox = "/portal/operator/requests"
+	operatorPath := inbox + "/" + proposalRequestID
+	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
+		t.Fatal("an order without a ready delivery appeared as awaiting review")
+	}
+	seedProjectHandoffReady(t, migrationDB(t))
+	review := regexp.MustCompile(`href="([^"]*#review-delivery)">([^<]+)</a>`)
+	for _, language := range []struct{ code, label string }{{"en", "Review delivery"}, {"da", "Gennemgå leveringen"}} {
+		page := mustPage(t, b, inbox+"?lang="+language.code+"&q=Fictional+proposal")
+		link := review.FindStringSubmatch(page)
+		query := url.Values{"lang": {language.code}, "q": {"Fictional proposal"}}
+		if len(link) != 3 || html.UnescapeString(link[1]) != operatorPath+"?"+query.Encode()+"#review-delivery" || link[2] != language.label {
+			t.Fatalf("%s inbox did not link to the pending review", language.code)
+		}
+		if strings.Contains(page, handoffReference) || strings.Contains(page, handoffNote) {
+			t.Fatalf("%s inbox exposed private delivery evidence", language.code)
+		}
+	}
+	if page := mustPage(t, b, inbox+"?q=Unrelated"); strings.Contains(page, "#review-delivery") {
+		t.Fatal("review action appeared outside its matching search result")
+	}
+	flagNames := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
+	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, false})
+	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
+		t.Fatal("review action appeared while project progress was disabled")
+	}
+	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, true})
+	form := projectHandoffForm(t, b, operatorPath, mustPage(t, b, operatorPath))
+	recordProjectHandoffAndRetry(t, b, operatorPath, form)
+	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
+		t.Fatal("a confirmed delivery remained on the inbox as awaiting review")
+	}
+}
+
+func TestOperatorInboxRechecksGatesAfterEvaluatingDeliveryReviews(t *testing.T) {
+	for _, gate := range []string{"portal-requests", "portal-triage", "portal-proposal-sharing", "portal-proposal-acceptance"} {
+		t.Run(gate, func(t *testing.T) {
+			b := projectHandoffFixture(t)
+			seedProjectHandoffReady(t, migrationDB(t))
+			pause := installReadProvider(t, b, "portal-project-progress", 1,
+				"portal-project-progress", "portal-invoice-billing", "portal-proposal-acceptance")
+			result, release := startPausedOperatorInbox(t, b, pause.blocked, pause.release)
+			names := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
+			values := []any{true, true, true, true, true, true, true, true}
+			values[slices.Index(names, gate)] = false
+			setFixturePortalFlags(t, b, names, values)
+			release()
+			select {
+			case got := <-result:
+				if got.status != http.StatusForbidden || strings.Contains(got.body, "Fictional proposal request") {
+					t.Fatalf("the inbox read before the gate closed was returned: %d", got.status)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the inbox did not respond after the gate closed")
+			}
+		})
+	}
+}
+
+func startPausedOperatorInbox(t *testing.T, b *browserFixture, blocked, resume chan struct{}) (<-chan contactResponse, func()) {
+	t.Helper()
+	release := onceRelease(resume)
+	result, _ := startBrowserRequest(t, b, http.MethodGet, "/portal/operator/requests", nil, "", release)
+	select {
+	case <-blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the inbox did not reach the requested checkpoint")
+	}
+	return result, release
+}
+
+func TestOperatorInboxReportsUnavailableMembershipAfterLoadingRequests(t *testing.T) {
+	b := projectHandoffFixture(t)
+	migrator := migrationDB(t)
+	seedProjectHandoffReady(t, migrator)
+	pause := installCompletedRead(t, b, "SELECT client_id,role,incarnation::text FROM portal_memberships")
+	// The handler checks membership once before the request list, and that
+	// read checks it both before and after querying the list.
+	pause.blockAt = 3
+	result, release := startPausedOperatorInbox(t, b, pause.blocked, pause.release)
+	fixtureExec(t, migrator, `REVOKE SELECT ON portal_memberships FROM portal_runtime`)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := migrator.Exec(ctx, `GRANT SELECT ON portal_memberships TO portal_runtime`); err != nil {
+			t.Error("fixture storage privilege cleanup failed", err)
+		}
+	})
+	release()
+	select {
+	case got := <-result:
+		if got.status != http.StatusServiceUnavailable || strings.Contains(got.body, "Fictional proposal request") ||
+			strings.Contains(got.body, "permission denied for table") {
+			t.Fatalf("the inbox membership outage was not sanitized as unavailable: %d", got.status)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the inbox did not respond after the membership lookup failed")
 	}
 }
 
