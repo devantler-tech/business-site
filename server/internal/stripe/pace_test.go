@@ -96,7 +96,7 @@ func TestApplyPaceChangeCanEndPaceWithoutEndingHosting(t *testing.T) {
 	}
 }
 
-func TestApplyPaceChangeCanVerifyTheEndOfAnUnstartedPlan(t *testing.T) {
+func TestApplyPaceChangeCanVerifyTheEndOfAFuturePlan(t *testing.T) {
 	fixture := newPaceSubscriptionFixture(t)
 	fixture.change.Before, fixture.change.After = fixture.change.Before[:2], fixture.change.After[:2]
 	fixture.change.Price = ""
