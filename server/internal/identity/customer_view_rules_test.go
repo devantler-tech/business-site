@@ -67,7 +67,6 @@ var customerViewCode = map[string]string{
 	// whole is read from there. The comparison of the pages covers each of them.
 	"appointment_paid.go confirmPaidAppointment": "stand-in",
 	"browser.go data":                                  "stand-in",
-	"browser.go home":                                  "stand-in",
 	"browser.go routes":                                "stand-in",
 	"contact.go suggestedContactEmail":                 "stand-in",
 	"contact_verification.go beginContactVerification": "stand-in",

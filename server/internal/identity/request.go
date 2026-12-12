@@ -789,21 +789,18 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	tasks := b.clientTasks(ctx, "requests")
 	tasks.Current = "location"
 	enabled := b.foundation.paceWorkEnabled(ctx)
-	client, err := b.foundation.requestClient(ctx, b.principal(ctx))
+	p := b.principal(ctx)
+	client, err := b.foundation.requestClient(ctx, p)
 	if err != nil {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
 	page := b.requestPage(r, "new", draft, nil, problem)
 	page.ClientTasks = tasks
-	if page.ClientPreview {
-		page.Client = previewWorkspaceName(page.Lang)
-	} else {
-		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
-		if err != nil {
-			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-			return
-		}
+	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
 	}
 	if enabled {
 		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client)

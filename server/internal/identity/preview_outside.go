@@ -84,6 +84,14 @@ func (s *Foundation) previewContactEmail() string {
 	return "client@example.com"
 }
 
+// clientWorkspaceName provides the same workspace label throughout the client portal.
+func (s *Foundation) clientWorkspaceName(ctx context.Context, p Principal, workspace, lang string) (string, error) {
+	if p.isClientPreview() {
+		return previewWorkspaceName(lang), nil
+	}
+	return workspaceDisplayName(ctx, s.pool, workspace)
+}
+
 func previewWorkspaceName(lang string) string {
 	if lang == "da" {
 		return "Arbejdsområde til test"
