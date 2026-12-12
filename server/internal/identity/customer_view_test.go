@@ -353,14 +353,46 @@ func (v *customerViews) submit(pattern, id string, change func(url.Values)) {
 	}
 }
 
+func (v *customerViews) returnToCurrentWorkspace() {
+	v.t.Helper()
+	const picker = "/workspaces?lang=en"
+	const home = "/?lang=en"
+	v.open(picker)
+	for _, page := range v.page {
+		if !strings.Contains(page, `href="`+home+`">Return to workspace`) {
+			v.t.Fatal("the current workspace has no direct return link")
+		}
+	}
+	v.open(home)
+
+	// Each fixture exposes a single current workspace. Submit the legacy form
+	// directly so the switch endpoint remains covered as well as the new link.
+	v.open(picker)
+	const action = "/workspaces/open"
+	if !slices.Contains(v.posts, action) {
+		v.t.Fatal("workspace switching is missing from the customer routes")
+	}
+	choices := []string{"fixture-customer", previewWorkspace}
+	if status := v.both(http.MethodPost, action, func(page string) url.Values {
+		logout := workNativeForm(v.t, page, `logout(?:\?[^"]*)?`)
+		choice := choices[0]
+		choices = choices[1:]
+		return url.Values{"workspace": {choice}, "csrf_token": {logout.Get("csrf_token")}}
+	}); status != http.StatusSeeOther {
+		v.t.Fatalf("the workspace switch returned %d", status)
+	}
+	delete(v.todo, action)
+	if status := v.each(http.MethodGet, v.target, nil); status != http.StatusOK {
+		v.t.Fatalf("the workspace switch did not return to the selected workspace: %d", status)
+	}
+}
+
 // begin and finish do everything a customer can do, as a customer and in the view.
 func (v *customerViews) begin() {
 	v.t.Helper()
 	website, app, service := v.requests["website"], v.requests["app"], v.requests["service"]
 	v.open("/?lang=en")
-	v.open("/workspaces?lang=en")
-	// The form that names the workspace is the one difference in what is sent.
-	v.submit("/workspaces/open", "", nil)
+	v.returnToCurrentWorkspace()
 	v.open("/contact?lang=en")
 	v.submit("/contact", "", func(form url.Values) {
 		form.Set("name", "Fictional Client")
