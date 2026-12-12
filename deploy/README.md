@@ -15,17 +15,10 @@ The whole directory is published as one artifact and split into Kustomize overla
   synchronization, both database migration Jobs and the retention CronJob.
 - [`bookkeeper/`](bookkeeper/README.md) holds the separate voucher collector, with an
   independently published image and a suspended schedule.
-- `dev/` (#542) packages one portal replica and a migration Job for
-  `business-site-dev`. Both use the release's pinned image. The platform supplies
-  `business-site-dev-runtime` for the portal, `business-site-dev-migration` for
-  schema changes, and the restricted database and sign-in client. The platform's
-  authenticated proxy and network policies control access to `dev.devantler.tech`
-  (devantler-tech/platform#6126).
-- `practice/` renders the standalone migration Job with the same inputs and
-  release image as `dev/`. The production overlay reuses its
-  `practice-job/` template for the operator's client preview.
+- `practice/` renders only the isolated practice database migration Job. It uses
+  the image pinned in `base/webapp.yaml` and the separate migration inputs. The
+  production overlay reuses the `practice-job/` template.
 
-`kubectl kustomize deploy/dev` must render the WebApp and migration Job.
 `kubectl kustomize deploy/practice` must render only that Job.
 `deploy` and `deploy/prod` must render identical output.
 
@@ -490,9 +483,9 @@ requirements. No deployed portal or new credential scope is implied by this sour
 
 ## Agent rules
 
-Shared manifests live in `deploy/base/`, prod-only ones in `deploy/prod/` (the root
-`kustomization.yaml` includes only `prod/`), and `deploy/dev/` patches the base for the dev
-deployment (#542). One runtime serves `devantler.tech` (public pages) and `portal.devantler.tech`
+Shared manifests live in `deploy/base/`, and production manifests live in `deploy/prod/`.
+The root `kustomization.yaml` includes only `prod/`.
+One runtime serves `devantler.tech` (public pages) and `portal.devantler.tech`
 (the portal), routing by host so nothing appears twice, and it grants no portal activation. Platform
 hostname approval and registration remain separate. The source-owned runtime release/publisher
 callers are default-off behind the explicit `RUNTIME_PUBLICATION_ENABLED` repository variable.
