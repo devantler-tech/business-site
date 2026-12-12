@@ -96,6 +96,9 @@ func TestPaceChangeQuotePreservesRecordedMonthsAndOtherAddons(t *testing.T) {
 	if r.Selected == nil || r.Selected.ID != "pace-medium" || r.CurrentMinor != 62400 || r.NewMinor != 159900 || r.Starts() != "2027-02" {
 		t.Fatalf("quote = %+v, want the recorded December price and the February total without statistics", r)
 	}
+	if r.StartsLabel("da") != "februar 2027" || r.StartsLabel("en") != "February 2027" {
+		t.Fatal("the first charged month should be readable in both languages")
+	}
 	for _, invalid := range [][]string{{"statistics"}, {"pace-unknown"}, {"pace-slow"}, {"pace-medium", "pace-fast"}} {
 		if r := quotePaceChange(o, "website", month, invalid); r.Selected != nil || r.NewMinor != 0 {
 			t.Errorf("selection %q produced a quote", invalid)

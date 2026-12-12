@@ -437,7 +437,7 @@
     </div>
     <div>
       <dt>{{if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
-      <dd><time datetime="{{.Starts}}">{{.Starts}}</time></dd>
+      <dd><time datetime="{{.Starts}}">{{.StartsLabel $.Lang}}</time></dd>
     </div>
   </dl>
   <details class="order-terms">

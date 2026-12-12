@@ -682,6 +682,12 @@ button:hover,
   font-weight: 650;
 }
 
+.pace-plan-review summary {
+  min-block-size: 44px;
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+
 .order-payment-methods {
   display: grid;
   min-width: 0;

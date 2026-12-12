@@ -3,6 +3,7 @@ package identity
 import (
 	"net/url"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -18,6 +19,17 @@ type paceChangeReview struct {
 func (r paceChangeReview) CurrentDKK() int64 { return r.CurrentMinor / 100 }
 func (r paceChangeReview) NewDKK() int64     { return r.NewMinor / 100 }
 func (r paceChangeReview) Starts() string    { return monthPeriod(r.EffectiveMonth) }
+
+func (r paceChangeReview) StartsLabel(lang string) string {
+	if lang == "da" {
+		months := [...]string{
+			"januar", "februar", "marts", "april", "maj", "juni",
+			"juli", "august", "september", "oktober", "november", "december",
+		}
+		return months[r.EffectiveMonth.Month()-1] + " " + strconv.Itoa(r.EffectiveMonth.Year())
+	}
+	return r.EffectiveMonth.Format("January 2006")
+}
 
 func (p *requestPageData) reviewPaceChange(month time.Time, query url.Values, terms *orderTermsCopy) {
 	o := p.Order
