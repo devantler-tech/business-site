@@ -61,6 +61,11 @@ func insertLegacyOfferDraft(t *testing.T, pool *pgxpool.Pool, version int, scope
 func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 	b := sharingFixture(t)
 	operator := b.client
+	path := "/portal/operator/requests/" + proposalRequestID
+	approvalCopy := []struct{ lang, note string }{
+		{"en", "Not approved for work"},
+		{"da", "Ikke godkendt til arbejde"},
+	}
 	savedDraft := proposalForm(t, b)
 	saveFixtureProposal(t, b, savedDraft)
 	savedShare := visibilityForm(t, b, "0", "2", "2", "share")
@@ -73,6 +78,11 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 		{"/proposal-visibility", visibilityForm(t, b, "1", "2", "2", "withdraw")},
 		{"/proposals", proposalForm(t, b)},
 	}
+	for _, copy := range approvalCopy {
+		if !strings.Contains(mustPage(t, b, path+"?lang="+copy.lang), copy.note) {
+			t.Errorf("%s request did not explain the work boundary before ordering", copy.lang)
+		}
+	}
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	triageSignIn(t, b, "order-history-client", "private-client-key", "client")
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != 303 {
@@ -83,7 +93,6 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 	placeInvoiceOrder(t, b)
 
 	b.client = operator
-	path := "/portal/operator/requests/" + proposalRequestID
 	for _, action := range pending {
 		if status, body, _ := b.request("POST", path+action.path, action.form, b.site.URL); status != 409 ||
 			!strings.Contains(body, "<h1>The offer is read-only</h1>") || !strings.Contains(body, "The customer has placed an order") {
@@ -107,6 +116,11 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 	insertLegacyOfferDraft(t, b.pool, 2, "A draft saved after order")
 	for _, enabled := range []bool{true, false} {
 		billingFlags(t, b, enabled)
+		for _, copy := range approvalCopy {
+			if strings.Contains(mustPage(t, b, path+"?lang="+copy.lang), copy.note) {
+				t.Errorf("%s ordered request still showed the pre-order work notice with billing enabled=%t", copy.lang, enabled)
+			}
+		}
 		body := mustPage(t, b, path+"?lang=en")
 		if !strings.Contains(body, "A draft saved after order") || !strings.Contains(body, "Offer history is read-only") {
 			t.Error("the ordered request did not explain why its offer history is read-only")
