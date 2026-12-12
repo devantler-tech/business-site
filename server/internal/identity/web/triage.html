@@ -356,11 +356,9 @@
       </p>
     </div>
     <div class="operator-inbox-state">
-      {{if .Inbox.ReviewDelivery}}
-      <strong><a class="operator-inbox-review" aria-label="{{if eq $.Lang `da`}}Gennemgå leveringen for {{else}}Review delivery for {{end}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}{{if $.Search}}&amp;q={{urlquery $.Search}}{{end}}#review-delivery">{{if eq $.Lang `da`}}Gennemgå leveringen{{else}}Review delivery{{end}}</a></strong>
-      {{else}}
-      <strong>{{.Inbox.Label $.Lang}}</strong>
-      {{end}}
+      <strong>{{if .Inbox.ReviewDelivery -}}
+        <a class="operator-inbox-review" aria-label="{{if eq $.Lang `da`}}Gennemgå leveringen for {{else}}Review delivery for {{end}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}?lang={{$.Lang}}{{if $.Search}}&amp;q={{urlquery $.Search}}{{end}}#review-delivery">{{if eq $.Lang `da`}}Gennemgå leveringen{{else}}Review delivery{{end}}</a>
+      {{- else}}{{.Inbox.Label $.Lang}}{{end}}</strong>
       <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Submitted.UTC.Format `2006-01-02 15:04`}} UTC</time>
     </div>
   </li>
