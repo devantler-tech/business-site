@@ -575,6 +575,10 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 			found bool
 		}{{"needs-offer", needsOffer}, {"waiting", waiting}} {
 			page := mustPage(t, b, inbox+"?offer="+filter.value)
+			if strings.Count(page, `<option value="`+filter.value+`"`) != 1 ||
+				!strings.Contains(page, `<option value="`+filter.value+`" selected>`) {
+				t.Fatalf("the inbox did not preserve the selected offer filter %s", filter.value)
+			}
 			if strings.Contains(page, inbox+"/"+proposalRequestID) != filter.found {
 				t.Fatalf("request did not match its offer state for %s", filter.value)
 			}

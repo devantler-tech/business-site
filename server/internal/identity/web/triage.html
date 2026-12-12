@@ -358,8 +358,8 @@
     <label for="request-offer">{{if eq .Lang `da`}}Status for tilbud{{else}}Offer status{{end}}</label>
     <select id="request-offer" name="offer">
       <option value="">{{if eq .Lang `da`}}Alle forespørgsler{{else}}All requests{{end}}</option>
-      <option value="needs-offer"{{if eq .OfferFilter "needs-offer"}} selected{{end}}>{{if eq .Lang `da`}}Kræver et tilbud{{else}}Needs an offer{{end}}</option>
-      <option value="waiting"{{if eq .OfferFilter "waiting"}} selected{{end}}>{{if eq .Lang `da`}}Afventer kunden{{else}}Waiting for customer{{end}}</option>
+      {{$needsOffer := "Needs an offer"}}{{if eq .Lang `da`}}{{$needsOffer = "Kræver et tilbud"}}{{end}}{{if eq .OfferFilter `needs-offer`}}<option value="needs-offer" selected>{{$needsOffer}}</option>{{else}}<option value="needs-offer">{{$needsOffer}}</option>{{end}}
+      {{$waiting := "Waiting for customer"}}{{if eq .Lang `da`}}{{$waiting = "Afventer kunden"}}{{end}}{{if eq .OfferFilter `waiting`}}<option value="waiting" selected>{{$waiting}}</option>{{else}}<option value="waiting">{{$waiting}}</option>{{end}}
     </select>
   </div>
   <div class="operator-actions">
