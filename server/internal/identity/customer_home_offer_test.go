@@ -28,6 +28,12 @@ func TestCustomerHomeShowsRecentRequestsForTheCurrentWorkspace(t *testing.T) {
 			strings.Contains(body, "A fictional first iteration") {
 			t.Fatalf("the overview did not give the workspace's request status and actions in %s: %d", trial.lang, status)
 		}
+		linkStart := `<a class="request-history-row" href="` + requestPath + "?lang=" + trial.lang + `">`
+		_, afterLink, linked := strings.Cut(body, linkStart)
+		row, _, closed := strings.Cut(afterLink, "</a>")
+		if !linked || !closed || !strings.Contains(row, "Fictional proposal request") || !strings.Contains(row, trial.stage) {
+			t.Fatalf("the recent request link did not contain both its title and status in %s", trial.lang)
+		}
 	}
 
 	requestFlag(t, b, false)

@@ -172,9 +172,11 @@
       <h2 id="home-requests-heading">{{if eq $.Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
       <a class="button" href="{{root}}/requests/new?lang={{$.Lang}}">{{if eq $.Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
     </div>
-    <ul class="request-list" role="list">
+    <ul class="request-list client-request-history" role="list">
       {{range . -}}
-      <li><div><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">{{.Title}}</a><span class="request-list-status">{{.Stage}}</span></div></li>
+      <li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">
+        <span><strong>{{.Title}}</strong><span class="request-list-status">{{.Stage}}</span></span>
+      </a></li>
       {{end -}}
     </ul>
     <a class="home-all-requests" href="{{root}}/requests?lang={{$.Lang}}">{{template "client-requests-label" $}}</a>
