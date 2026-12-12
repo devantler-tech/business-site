@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"html"
 	"net/http"
 	"net/url"
@@ -121,6 +122,41 @@ func TestOperatorInboxRechecksGatesAfterEvaluatingDeliveryReviews(t *testing.T) 
 				t.Fatal("the inbox did not respond after the gate closed")
 			}
 		})
+	}
+}
+
+func TestOperatorInboxReportsUnavailableMembershipAfterLoadingRequests(t *testing.T) {
+	b := projectHandoffFixture(t)
+	migrator := migrationDB(t)
+	seedProjectHandoffReady(t, migrator)
+	pause := installCompletedRead(t, b, "SELECT client_id,role,incarnation::text FROM portal_memberships")
+	// The handler checks membership once before the request list, and that
+	// read checks it both before and after querying the list.
+	pause.blockAt = 3
+	release := onceRelease(pause.release)
+	result, _ := startBrowserRequest(t, b, http.MethodGet, "/portal/operator/requests", nil, "", release)
+	select {
+	case <-pause.blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the inbox did not complete its main membership reads")
+	}
+	fixtureExec(t, migrator, `REVOKE SELECT ON portal_memberships FROM portal_runtime`)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := migrator.Exec(ctx, `GRANT SELECT ON portal_memberships TO portal_runtime`); err != nil {
+			t.Error("fixture storage privilege cleanup failed", err)
+		}
+	})
+	release()
+	select {
+	case got := <-result:
+		if got.status != http.StatusServiceUnavailable || strings.Contains(got.body, "Fictional proposal request") ||
+			strings.Contains(got.body, "permission denied for table") {
+			t.Fatalf("the inbox membership outage was not sanitized as unavailable: %d", got.status)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the inbox did not respond after the membership lookup failed")
 	}
 }
 

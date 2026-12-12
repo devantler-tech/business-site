@@ -41,17 +41,22 @@ func (s *Foundation) triageOperator(ctx context.Context, p Principal) error {
 	if p.issuer == previewQuoteIssuer {
 		return s.practiceQuoteAuthority(ctx, p, s.pool)
 	}
-	_, role, err := s.membership(ctx, p)
+	_, err := s.triageMembership(ctx, p)
+	return err
+}
+
+func (s *Foundation) triageMembership(ctx context.Context, p Principal) (string, error) {
+	workspace, role, err := s.membership(ctx, p)
 	if err != nil {
 		if errors.Is(err, ErrDenied) {
-			return ErrDenied
+			return "", ErrDenied
 		}
-		return errTriageStorage
+		return "", errTriageStorage
 	}
 	if role != "operator" {
-		return ErrDenied
+		return "", ErrDenied
 	}
-	return nil
+	return workspace, nil
 }
 
 // Cursors choose a bounded position only; they carry no identity or authority.
@@ -353,9 +358,9 @@ func (b *browser) loadInboxDeliveryReviews(r *http.Request, requests []projectRe
 		return s.operatorProjectProgressReady(ctx) && s.acceptanceReady(ctx) && s.portalOrdersReady(ctx)
 	}
 	p := snapshot.original.principal
-	workspace, role, err := s.membership(ctx, p)
-	if err != nil || role != "operator" {
-		return ErrDenied
+	workspace, err := s.triageMembership(ctx, p)
+	if err != nil {
+		return err
 	}
 	var reviews []string
 	if ready() {
