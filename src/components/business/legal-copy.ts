@@ -242,7 +242,7 @@ const terms = (revisedOffer: boolean) => ({
     ],
   },
   da: {
-    title: 'Handelsbetingelser for projekter og hosting',
+    title: 'Vilkår for projekter og hosting',
     description: 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
     intro: 'Disse betingelser gælder, når du aftaler et projekt eller hosting med Devantler Tech. Dit skriftlige tilbud beskriver detaljerne i dit projekt. Er der uoverensstemmelse mellem tilbuddet og betingelserne, gælder tilbuddet, men intet tilbud forringer dine rettigheder som privatkunde.',
     updated: 'Senest opdateret 22. november 2026.',
