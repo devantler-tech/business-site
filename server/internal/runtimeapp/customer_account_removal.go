@@ -97,7 +97,7 @@ type customerRemovalJournalProjection struct {
 type restoredRemovalJournalProjection struct {
 	customerRemovalJournalProjection
 	SessionToken string    `json:"sessionToken,omitempty"`
-	ExpiresAt    time.Time `json:"expiresAt,omitzero"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 }
 
 func readCustomerRemovalJournal(filename, expectedScope, restoreNamespace string) (*journal.Journal, error) {
