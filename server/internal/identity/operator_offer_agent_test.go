@@ -179,6 +179,24 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 		!strings.Contains(body, "Booking integration") || !strings.Contains(body, `value="15200"`) {
 		t.Fatal("the operator could not load the agent suggestion into the editable offer form")
 	}
+	// cspell:words Katalogets grundpris
+	for _, offer := range []struct {
+		language, page, reference string
+	}{
+		{"en", body, "Current catalogue base price"},
+		{"da", mustPage(t, b, detail+"?lang=da&draft=agent"), "Katalogets aktuelle grundpris"},
+	} {
+		for _, price := range []struct{ field, draft, catalogue string }{
+			{"one-time", "15200", "15000"},
+			{"monthly", "850", "800"},
+		} {
+			reference := price.field + "-reference"
+			if !strings.Contains(offer.page, `value="`+price.draft+`" aria-describedby="`+reference+`"`) ||
+				!strings.Contains(offer.page, `id="`+reference+`" class="field-limit">`+offer.reference+" "+price.catalogue+" DKK.") {
+				t.Errorf("%s %s price must keep the agent value and describe it with the current catalogue price", offer.language, price.field)
+			}
+		}
+	}
 	returnLink := "href=\"?lang=en&offer=needs-offer&q=Fictional+proposal&cursor=" + cursor + "#offer-editor-title\">Return to original draft"
 	if !strings.Contains(html.UnescapeString(body), returnLink) {
 		t.Fatal("leaving the agent suggestion lost the inbox page or filters")
@@ -207,8 +225,13 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	form.Set("one_time_dkk", "16000")
 	form.Set("monthly_dkk", "850")
 	form.Set("one_time_terms", "One scoped implementation")
-	form.Set("monthly_terms", "Hosting and maintenance")
 	form.Set("service_kind", "software")
+	if status, corrected, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != http.StatusBadRequest ||
+		!strings.Contains(corrected, `value="16000" aria-describedby="one-time-reference"`) ||
+		!strings.Contains(corrected, "Current catalogue base price 15000 DKK.") {
+		t.Fatal("correcting an agent-based draft must retain the operator's edited price and its catalogue reference")
+	}
+	form.Set("monthly_terms", "Hosting and maintenance")
 	selected := form.Get("agent_draft_id")
 	form.Set("agent_draft_id", "1f43bccd-9f4f-4f91-8bd5-1c386831093d")
 	if status, _, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != http.StatusConflict {
