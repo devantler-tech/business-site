@@ -27,13 +27,9 @@ func TestNewHostedOrderRequiresItsProjectSchedule(t *testing.T) {
 		!strings.Contains(body, "Hosting checkout is unavailable until the data processing agreement is ready.") {
 		t.Errorf("hosted project without its schedule showed an unexpected checkout state: %d", status)
 	}
-	var acceptance string
-	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).Scan(&acceptance); err != nil {
-		t.Fatal(err)
-	}
 	_, legacyTerms := b.svc.termsFor("en", true)
 	form := url.Values{"csrf_token": {b.csrf("/portal/contact")}, "lang": {"en"},
-		"acceptance": {acceptance}, "terms_hash": {legacyTerms}, "collection": {"invoice"}}
+		"acceptance": {fixtureAcceptanceID(t, b)}, "terms_hash": {legacyTerms}, "collection": {"invoice"}}
 	status, _, _ = b.request(http.MethodPost, path+"/orders", form, b.site.URL)
 	var orders, confirmations int
 	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_orders),

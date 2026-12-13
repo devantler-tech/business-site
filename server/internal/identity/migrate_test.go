@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words smallint
+
 import (
 	"context"
 	"errors"
@@ -788,6 +790,7 @@ func rewindHostedProcessingScheduleFixture(t *testing.T, owner *pgxpool.Pool) {
 	fixtureExec(t, owner, `ALTER TABLE public.portal_proposals
  DROP COLUMN processing_schedule_en, DROP COLUMN processing_schedule_da;
  DROP FUNCTION public.portal_processing_schedule_hash(text,text,text);
+ DROP FUNCTION public.portal_proposal_terms_hash(text,smallint,text,smallint,text);
  DELETE FROM portal_schema_version WHERE version=101;`)
 }
 

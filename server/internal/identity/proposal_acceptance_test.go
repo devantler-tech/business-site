@@ -129,6 +129,15 @@ func TestAcceptanceRejectsForgedFormsAndOtherClients(t *testing.T) {
 }
 
 // assertAcceptanceCount observes the durable ledger rather than a response claim.
+func fixtureAcceptanceID(t *testing.T, b *browserFixture) string {
+	t.Helper()
+	var id string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func assertAcceptanceCount(t *testing.T, b *browserFixture, want int) {
 	t.Helper()
 	var count int
