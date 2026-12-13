@@ -34,6 +34,10 @@ func TestOperatorInvitesExistingMemberToSecondWorkspace(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/workspaces", create, b.site.URL); status != http.StatusOK {
 		t.Fatalf("creating the second workspace returned %d", status)
 	}
+	create.Set("name", "Studio East")
+	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/workspaces/rename", create, b.site.URL); status != http.StatusOK {
+		t.Fatalf("naming the second workspace returned %d", status)
+	}
 	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/invitations?focus=workspace&lang=da", form, b.site.URL); status != http.StatusOK {
 		t.Fatalf("inviting an existing workspace member returned %d", status)
 	}
@@ -44,8 +48,10 @@ func TestOperatorInvitesExistingMemberToSecondWorkspace(t *testing.T) {
 	if created.Load() != 0 || len(mail) != 1 || mail[0].To != form.Get("email") {
 		t.Fatal("the existing account did not get one email about the new workspace")
 	}
-	if !strings.Contains(mail[0].Body, "Acceptér invitation under Arbejdsområder") {
-		t.Fatal("the Danish invitation did not explain how to accept a second workspace")
+	if !strings.Contains(mail[0].Body, "Arbejdsområde: Studio East\n") ||
+		!strings.Contains(mail[0].Body, "Acceptér invitation under Arbejdsområder") ||
+		strings.Contains(mail[0].Body, "first-workspace") {
+		t.Fatal("the Danish invitation did not name the intended workspace and explain how to accept it")
 	}
 
 	b.signOut()
@@ -57,7 +63,7 @@ func TestOperatorInvitesExistingMemberToSecondWorkspace(t *testing.T) {
 	const choices = "/portal/workspaces?lang=da"
 	status, body, _ := b.request(http.MethodGet, choices, nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "first-workspace") ||
-		!strings.Contains(body, form.Get("workspace")) || !strings.Contains(body, "Acceptér invitation") {
+		!strings.Contains(body, "Studio East") || !strings.Contains(body, "Acceptér invitation") {
 		t.Fatalf("the Danish workspace picker did not show both workspaces and the invitation action: %d", status)
 	}
 	open := url.Values{"workspace": {form.Get("workspace")}, "csrf_token": {b.csrf(choices)}}
@@ -123,6 +129,10 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 	if status, page, _ := b.request("GET", workspacePage, nil, ""); status != http.StatusOK || !strings.Contains(page, "Retrying email") {
 		t.Fatalf("the workspace did not show that delivery would retry: %d", status)
 	}
+	rename := url.Values{"workspace": {"new-workspace"}, "name": {"Studio North"}, "csrf_token": {token}}
+	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/workspaces/rename", rename, b.site.URL); status != http.StatusOK {
+		t.Fatalf("renaming the workspace while its email was queued returned %d", status)
+	}
 	sender.fail = false
 	for range 2 {
 		if err := b.svc.SendQueuedMail(ctx); err != nil {
@@ -137,13 +147,15 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 		t.Fatalf("the workspace did not show delivery: %d", status)
 	}
 
-	if !strings.Contains(mail[0].Body, "go to Workspaces and choose Accept invitation") {
-		t.Fatal("the English invitation did not explain how to accept a second workspace")
+	if !strings.Contains(mail[0].Body, "Workspace: Studio North\n") ||
+		!strings.Contains(mail[0].Body, "go to Workspaces and choose Accept invitation") ||
+		strings.Contains(mail[0].Body, "New studio") || strings.Contains(mail[0].Body, "new-workspace") {
+		t.Fatal("the English invitation did not use the current display name and explain how to accept it")
 	}
 	entry := workspaceInvitationEntry(t, b.site.URL, mail[0].Body, "/portal/")
 	b.client.Jar = customerJar
 	status, page, _ := b.request(http.MethodGet, entry, nil, "")
-	if status != http.StatusOK || !strings.Contains(page, "New studio") || !strings.Contains(page, "Accept invitation") {
+	if status != http.StatusOK || !strings.Contains(page, "Studio North") || !strings.Contains(page, "Accept invitation") {
 		t.Fatalf("the email did not open the invitation in the customer's existing session: %d", status)
 	}
 	open := url.Values{"workspace": {"new-workspace"}, "csrf_token": {b.csrf(entry)}}
@@ -151,7 +163,7 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 		t.Fatalf("the signed-in customer could not accept the invitation: %d", status)
 	}
 	status, page, _ = b.request("GET", "/portal/", nil, "")
-	if status != http.StatusOK || !strings.Contains(page, "New studio") || strings.Contains(page, "client-b") {
+	if status != http.StatusOK || !strings.Contains(page, "Studio North") || strings.Contains(page, "client-b") {
 		t.Fatalf("accepting the invitation did not open the new workspace: %d", status)
 	}
 }
@@ -188,8 +200,12 @@ func queueReturningCustomerNotice(t *testing.T, send mailerFunc) *browserFixture
 func TestWorkspaceInvitationHoldsUnconfirmedMail(t *testing.T) {
 	ctx := t.Context()
 	attempts := 0
-	b := queueReturningCustomerNotice(t, func(context.Context, mail.Message) error {
+	b := queueReturningCustomerNotice(t, func(_ context.Context, message mail.Message) error {
 		attempts++
+		if !strings.Contains(message.Body, "invited to a workspace") || strings.Contains(message.Body, "client-b") ||
+			strings.Contains(message.Body, "Workspace:") {
+			t.Error("an invitation to an unnamed workspace must use the generic wording")
+		}
 		return mail.ErrDeliveryUnconfirmed
 	})
 	if err := b.svc.SendQueuedMail(ctx); !errors.Is(err, mail.ErrDeliveryUnconfirmed) {
