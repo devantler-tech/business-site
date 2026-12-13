@@ -248,7 +248,7 @@ func (b *browser) withCSRF(handler http.Handler) http.Handler {
 func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
-	case path == hostingNoticePath || path == hostingNoticeInbox:
+	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath:
 		return s.hostingNoticesReady(ctx)
 	case path == issueReportPath:
 		return r.Method == http.MethodGet || r.Method == http.MethodHead || s.issueReportsReady(ctx)
@@ -375,6 +375,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
 	routes.handle(operatorAudience, "GET "+hostingNoticeInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "POST "+hostingNoticeInbox, b.recordHostingNoticeDecision)
+	routes.handle(operatorAudience, "POST "+hostingNoticeOutcomePath, b.queueHostingNoticeOutcome)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)

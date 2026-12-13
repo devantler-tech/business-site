@@ -16,21 +16,23 @@ const issueReportViewAction = "issue-reports.view"
 const issueReportPageSize = 30
 
 type issueReportRow struct {
-	ID, Host, Location, Reason, Name, Email, ReceiptStatus string
-	Category                                               reportCategory
-	Received                                               time.Time
+	ID, Host, Location, Reason, Name, Email, Locale, ReceiptStatus string
+	Category                                                       reportCategory
+	Received                                                       time.Time
 }
 
 func (r issueReportRow) Date() string { return r.Received.In(copenhagen).Format("2006-01-02 15:04") }
 
 type operatorIssueReportsPage struct {
 	pageData
-	Reports          []issueReportRow
-	Report           *issueReportRow
-	Next             string
-	IsProblem        bool
-	Decisions        []hostingNoticeDecision
-	DecisionRevision int
+	Reports             []issueReportRow
+	Report              *issueReportRow
+	Next                string
+	IsProblem           bool
+	Decisions           []hostingNoticeDecision
+	DecisionRevision    int
+	OutcomeEmailBody    string
+	OutcomeEmailSubject string
 }
 
 func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
@@ -53,14 +55,14 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 			}
 			setOperatorTarget(ctx, id)
 			var report issueReportRow
-			err := b.foundation.pool.QueryRow(ctx, `SELECT r.id,r.received_at,r.category,r.location,r.reason,r.reporter_name,r.reporter_email,
+			err := b.foundation.pool.QueryRow(ctx, `SELECT r.id,r.received_at,r.category,r.location,r.reason,r.reporter_name,r.reporter_email,r.locale,
  CASE WHEN r.kind<>'hosting' OR r.reporter_email='' THEN ''
       WHEN n.sent_at IS NOT NULL THEN 'sent'
       WHEN n.report_id IS NULL OR n.submission_unconfirmed OR n.attempt_count>=3 THEN 'follow-up'
       ELSE 'pending' END
  FROM portal_issue_reports r LEFT JOIN portal_hosting_notice_receipts n ON r.id=n.report_id
  WHERE r.kind=$1 AND r.id=$2`, kind, id).
-				Scan(&report.ID, &report.Received, &report.Category, &report.Location, &report.Reason, &report.Name, &report.Email, &report.ReceiptStatus)
+				Scan(&report.ID, &report.Received, &report.Category, &report.Location, &report.Reason, &report.Name, &report.Email, &report.Locale, &report.ReceiptStatus)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, errOperatorInput
 			}
@@ -75,7 +77,14 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 					return nil, err
 				}
 				if len(page.Decisions) > 0 {
-					page.DecisionRevision = page.Decisions[0].Revision
+					latest := page.Decisions[0]
+					page.DecisionRevision = latest.Revision
+					if report.Email != "" && latest.DeliveryStatus == "" {
+						message := (hostingNoticeOutcome{reportID: report.ID, locale: report.Locale, recipient: report.Email,
+							outcome: latest.Outcome, redress: latest.Redress, revision: latest.Revision}).message()
+						page.OutcomeEmailBody = message.Body
+						page.OutcomeEmailSubject = message.Subject
+					}
 				}
 			}
 		} else if err := b.listIssueReports(ctx, &page, kind, query.Get("after")); err != nil {

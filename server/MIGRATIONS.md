@@ -765,3 +765,20 @@ The portal records the authorized card subscription and recurring Stripe price
 with the agreement. An immutable receipt records when the portal confirmed
 that Stripe applied the change. The runtime can read and insert these records.
 Apply v97 before starting a runtime that processes card Pace changes.
+
+## v100 tracks email outcomes for hosted-content reports
+
+A human operator previews and approves a reporter email for a saved decision.
+The delivery record references the exact decision revision. It uses the
+address and language already on the report and keeps no copy of either or of
+the message. Deleting the case also deletes its delivery records. The web
+role can record an approval and update delivery state. It cannot change which
+decision was approved or delete the record.
+
+The reporter receives the outcome, case reference and operator-reviewed
+instructions for challenging the decision. The message omits the reported
+URL, original report and private case reasoning. The case displays a pending
+or sent status and asks for follow-up if an SMTP submission is unconfirmed or
+the three attempts have been used. A migration or a decision saved before it
+does not queue an email. The hosted-content release gate controls both the
+operator action and dispatch.

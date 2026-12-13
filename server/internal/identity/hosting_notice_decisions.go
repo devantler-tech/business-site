@@ -17,7 +17,7 @@ const hostingDecisionAction = "hosting-reports.decision.record"
 type hostingNoticeDecision struct {
 	Revision                       int
 	Outcome, Facts, Basis, Measure string
-	Redress                        string
+	Redress, DeliveryStatus        string
 	Recorded                       time.Time
 }
 
@@ -73,8 +73,7 @@ func (b *browser) recordHostingNoticeDecision(w http.ResponseWriter, r *http.Req
 	})
 
 	if status == http.StatusOK {
-		query := url.Values{"lang": {language(r)}, "report": {reportID}}
-		http.Redirect(w, r, b.visible(hostingNoticeInbox)+"?"+query.Encode()+"#hosting-decisions", http.StatusSeeOther)
+		b.redirectHostingDecisionCase(w, r, reportID)
 		return
 	}
 	page := b.data(r, "hosting-decision-error", "", "")
@@ -88,6 +87,11 @@ func (b *browser) recordHostingNoticeDecision(w http.ResponseWriter, r *http.Req
 	}
 	page.Intro = ""
 	b.renderPortalPage(w, status, page)
+}
+
+func (b *browser) redirectHostingDecisionCase(w http.ResponseWriter, r *http.Request, reportID string) {
+	query := url.Values{"lang": {language(r)}, "report": {reportID}}
+	http.Redirect(w, r, b.visible(hostingNoticeInbox)+"?"+query.Encode()+"#hosting-decisions", http.StatusSeeOther)
 }
 
 func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d hostingNoticeDecision) error {
@@ -128,14 +132,19 @@ func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d ho
 }
 
 func (b *browser) hostingNoticeDecisions(ctx context.Context, id string) ([]hostingNoticeDecision, error) {
-	rows, err := b.foundation.pool.Query(ctx, `SELECT revision,outcome,facts,basis,measure,redress,recorded_at
- FROM portal_hosting_notice_decisions WHERE report_id=$1 ORDER BY revision DESC`, id)
+	rows, err := b.foundation.pool.Query(ctx, `SELECT d.revision,d.outcome,d.facts,d.basis,d.measure,d.redress,d.recorded_at,
+ CASE WHEN o.report_id IS NULL THEN ''
+      WHEN o.state='sent' THEN 'sent'
+      WHEN o.state='unconfirmed' OR o.attempt_count>=3 THEN 'follow-up'
+      ELSE 'pending' END
+ FROM portal_hosting_notice_decisions d LEFT JOIN portal_hosting_notice_outcomes o USING(report_id,revision)
+ WHERE d.report_id=$1 ORDER BY d.revision DESC`, id)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (hostingNoticeDecision, error) {
 		var d hostingNoticeDecision
-		err := row.Scan(&d.Revision, &d.Outcome, &d.Facts, &d.Basis, &d.Measure, &d.Redress, &d.Recorded)
+		err := row.Scan(&d.Revision, &d.Outcome, &d.Facts, &d.Basis, &d.Measure, &d.Redress, &d.Recorded, &d.DeliveryStatus)
 		return d, err
 	})
 }
