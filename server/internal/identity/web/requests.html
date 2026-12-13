@@ -113,7 +113,7 @@
 <input type="hidden" name="context_key" value="{{.Review.Key}}">
 <input type="hidden" name="confirm" value="yes">
 <button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{if eq .Lang `da`}}Afvis tilbud{{else}}Decline offer{{end}}</button>
-<p id="offer-decline-note">{{if eq .Lang `da`}}Din forespørgsel forbliver åben. Hvis du endnu ikke har accepteret et tilbud, kan du redigere forespørgslen efter afvisningen.{{else}}Your request stays open. If you haven’t accepted an offer, you can edit your request after declining.{{end}}</p>
+<p id="offer-decline-note">{{if eq .Lang `da`}}Din forespørgsel forbliver åben. Hvis du endnu ikke har accepteret et tilbud, kan du ændre forespørgslen, når du har afvist tilbuddet.{{else}}Your request stays open. If you haven’t accepted an offer, you can edit your request after declining.{{end}}</p>
 </form>{{end -}}
 </section>{{end}}
 {{if and .OrderAcceptance .OrderTerms $paymentOffered -}}
