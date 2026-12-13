@@ -24,9 +24,8 @@ captured, and killed afterwards even on failure, so the preview port is freed.
 Application paths below are relative to the repository root.
 
 - **Pages and blog posts:** Svelte routes live in `web/src/routes/`. Journal posts live in `src/content/docs/blog/`.
-- **Projects:** edit bilingual `src/data/public-products.json`; set changes also update the
-  `public-products:` inventory in `src/content/docs/projects/active.mdx` and refresh GitHub stars.
-  That MDX is legacy metadata, not rendered descriptions. Production checks both languages.
+- **Projects:** edit bilingual `src/data/public-products.json`. Changes to the product set also update
+  `src/data/projects-inventory.txt` and refresh GitHub stars. Production checks both languages.
   Keep KSail brief and linked to ksail.devantler.tech; never duplicate its docs.
 - **CV:** `src/data/cv.ts` is the single source; the PDF is rendered at build time (see the README).
 - **Architecture decisions:** every ADR for this repository lives in `adr/`, numbered `NNNN-title.md`.
