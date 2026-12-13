@@ -8,6 +8,7 @@ const previewFamily = /^Test(Service|OperatorCustomerView)/;
 const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
 const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
 const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
+const brokerFamily = /^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */
@@ -53,7 +54,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "work", "private", "operator", "preview", "journeys"];
+const families = ["core", "commerce", "work", "private", "operator", "preview", "journeys", "broker"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -72,7 +73,8 @@ function familyOf(test) {
   if (previewFamily.test(test)) return "preview";
   if (operatorFamily.test(test)) return "operator";
   if (commerceFamily.test(test)) return "commerce";
-  return journeysFamily.test(test) ? "journeys" : "core";
+  if (journeysFamily.test(test)) return "journeys";
+  return brokerFamily.test(test) ? "broker" : "core";
 }
 
 /** Verify the selected real executions against the complete current compiled module inventory. */
