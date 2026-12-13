@@ -68,7 +68,32 @@
 {{if not (or .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}En registreret accept bekræfter kun dette tilbud. Den starter ikke arbejde eller bekræfter betaling.{{else}}Recorded acceptance confirms only this proposal. It does not start work or confirm payment.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{end -}}
 {{with .SharedProposal}}<h3>Version {{.Version}}</h3>
-<dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .}}{{else}}{{template "proposal-service-en" .}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd><dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd><dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.OneTimeTerms}}</dd>{{if not $.OrderAcceptance}}{{with $.Launch}}<dt>{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}</dt><dd>−{{.DiscountDKK}} DKK ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd><dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt><dd>{{.PriceDKK}} DKK</dd><dd class="request-brief">{{.LaunchText $.Lang}}</dd>{{end}}{{end}}<dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.MonthlyTerms}}</dd></dl>{{end}}{{if and .AddonChoices (not .OrderAcceptance)}}<h3>{{if eq .Lang `da`}}Tilvalg ved bestilling{{else}}Add-ons when you order{{end}}</h3>
+{{$offer := .}}{{$launch := and (not $.OrderAcceptance) $.Launch}}
+<dl class="offer-prices">
+  <div>
+    {{with $launch}}
+    <dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt>
+    <dd>{{.PriceDKK}} DKK</dd>
+    <dd class="offer-price-note">{{if eq $.Lang `da`}}Normalpris{{else}}Original price{{end}}: {{$offer.OneTimeDKK}} DKK</dd>
+    <dd class="offer-price-note">{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}: −{{.DiscountDKK}} DKK ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd>
+    {{else}}
+    <dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt>
+    <dd>{{.OneTimeDKK}} DKK</dd>
+    {{end}}
+  </div>
+  <div>
+    <dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt>
+    <dd>{{.MonthlyDKK}} DKK</dd>
+  </div>
+</dl>
+{{with $launch}}<p class="request-brief">{{.LaunchText $.Lang}}</p>{{end}}
+<dl class="request-receipt">
+  {{if eq $.Lang `da`}}{{template "proposal-service-da" .}}{{else}}{{template "proposal-service-en" .}}{{end}}
+  <dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd>
+  <dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd>
+  {{with .OneTimeTerms}}<dt>{{if eq $.Lang `da`}}Vilkår for engangspris{{else}}One-time price terms{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
+  {{with .MonthlyTerms}}<dt>{{if eq $.Lang `da`}}Vilkår for månedspris{{else}}Monthly price terms{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
+</dl>{{end}}{{if and .AddonChoices (not .OrderAcceptance)}}<h3>{{if eq .Lang `da`}}Tilvalg ved bestilling{{else}}Add-ons when you order{{end}}</h3>
 <ul>{{range .AddonChoices}}<li>{{.Title $.Lang}}: {{.Price}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}{{if gt .Max 1}}{{if eq $.Lang `da`}} pr. stk.{{else}} each{{end}}{{end}}</li>{{end}}</ul>{{end}}
 {{if and (not $offerReady) .CanAccept $orderGuidance}}{{template "before-order" .}}{{end -}}
 {{if and (or .Review .CanAccept) .SharedProposal .SharedProposal.Service.DeliveryDays}}<p>{{if eq .Lang `da`}}Leveringsfristen begynder efter fortrydelsesfristens udløb. Hvis du beder om tidlig start, regnes fristen fra den dag, du afgiver ordren.{{else}}The delivery window begins after the withdrawal period ends, or after the order is placed if you request an early start.{{end}}</p>{{end -}}

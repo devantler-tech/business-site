@@ -1167,6 +1167,33 @@ main:has(.request-composer) {
   }
 }
 
+.offer-prices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: 0.75rem 1.5rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--line);
+}
+
+.offer-prices dt {
+  margin-block: 0 0.25rem;
+  color: var(--muted);
+}
+
+.offer-prices dd {
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.offer-prices .offer-price-note {
+  margin-block-start: 0.35rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
 .booking-date {
   display: flex;
   flex-wrap: wrap;
