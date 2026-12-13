@@ -49,7 +49,7 @@ func linkCustomerRemoval(foundation *identity.Foundation, directory customerDire
 	if err != nil {
 		return err
 	}
-	store, err := readCustomerRemovalJournal(c.journal, "")
+	store, err := readCustomerRemovalJournal(c.journal, "", "")
 	if err != nil || foundation.LinkCustomerAccountDeletion(remover, store) != nil {
 		return ErrConfig
 	}
@@ -94,12 +94,22 @@ type customerRemovalJournalProjection struct {
 	EnvelopeKey string `json:"envelopeKey"`
 }
 
-func readCustomerRemovalJournal(filename, expectedScope string) (*journal.Journal, error) {
-	var inputs customerRemovalJournalProjection
-	if !readPrivateJSONProjection(filename, &inputs) {
+type restoredRemovalJournalProjection struct {
+	customerRemovalJournalProjection
+	SessionToken string    `json:"sessionToken,omitempty"`
+	ExpiresAt    time.Time `json:"expiresAt,omitzero"`
+}
+
+func readCustomerRemovalJournal(filename, expectedScope, restoreNamespace string) (*journal.Journal, error) {
+	var inputs restoredRemovalJournalProjection
+	projection := any(&inputs)
+	if restoreNamespace == "" {
+		projection = &inputs.customerRemovalJournalProjection
+	}
+	if !readPrivateJSONProjection(filename, projection) {
 		return nil, ErrConfig
 	}
-	return inputs.open(expectedScope)
+	return inputs.open(expectedScope, restoreNamespace)
 }
 
 func (inputs customerRemovalJournalProjection) scope() string {
@@ -107,17 +117,23 @@ func (inputs customerRemovalJournalProjection) scope() string {
 	return hex.EncodeToString(scope[:])
 }
 
-func (inputs customerRemovalJournalProjection) open(expectedScope string) (*journal.Journal, error) {
-	if !validRemovalCredential(inputs.Access) || !validRemovalCredential(inputs.Secret) ||
-		(expectedScope != "" && inputs.scope() != expectedScope) {
+func (inputs restoredRemovalJournalProjection) open(expectedScope, restoreNamespace string) (*journal.Journal, error) {
+	if (expectedScope != "" && inputs.scope() != expectedScope) || (restoreNamespace != "" && expectedScope == "") {
 		return nil, ErrConfig
+	}
+	auth, err := inputs.credentials(restoreNamespace, time.Now())
+	if err != nil {
+		return nil, err
 	}
 	var index, envelope [32]byte
 	if !decodeRemovalKey(index[:], inputs.IndexKey) || !decodeRemovalKey(envelope[:], inputs.EnvelopeKey) {
 		return nil, ErrConfig
 	}
 	credentials := aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
-		return aws.Credentials{AccessKeyID: inputs.Access, SecretAccessKey: inputs.Secret}, nil
+		if auth.CanExpire && !auth.Expires.After(time.Now()) {
+			return aws.Credentials{}, ErrConfig
+		}
+		return auth, nil
 	})
 	store, err := journal.NewR2(inputs.Account, inputs.Bucket, inputs.Namespace, index, envelope, credentials)
 	if err != nil {
@@ -126,10 +142,28 @@ func (inputs customerRemovalJournalProjection) open(expectedScope string) (*jour
 	return store, nil
 }
 
+func (inputs restoredRemovalJournalProjection) credentials(restoreNamespace string, now time.Time) (aws.Credentials, error) {
+	temporary := inputs.SessionToken != "" || !inputs.ExpiresAt.IsZero()
+	if !validRemovalCredential(inputs.Access) || !validRemovalCredential(inputs.Secret) {
+		return aws.Credentials{}, ErrConfig
+	}
+	// The web runtime and registration command use the existing projection.
+	// Temporary sessions are confined to the named restore.
+	if temporary && (restoreNamespace == "" || inputs.Namespace != restoreNamespace ||
+		len(inputs.SessionToken) > 8192 || !validRemovalCredential(inputs.SessionToken) ||
+		!inputs.ExpiresAt.After(now) || inputs.ExpiresAt.After(now.Add(time.Hour))) {
+		return aws.Credentials{}, ErrConfig
+	}
+	return aws.Credentials{
+		AccessKeyID: inputs.Access, SecretAccessKey: inputs.Secret, SessionToken: inputs.SessionToken,
+		CanExpire: temporary, Expires: inputs.ExpiresAt,
+	}, nil
+}
+
 // RegisterCustomerRemovalJournal writes and verifies the journal's registration.
 // Only the separate one-shot provisioning command calls it.
 func RegisterCustomerRemovalJournal(ctx context.Context, filename string) error {
-	store, err := readCustomerRemovalJournal(filename, "")
+	store, err := readCustomerRemovalJournal(filename, "", "")
 	if err != nil {
 		return err
 	}
