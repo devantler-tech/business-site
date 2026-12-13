@@ -140,8 +140,10 @@ Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMi
 `bufferBeforeMinutes`, `bufferAfterMinutes`, `cancellationMinutes` and `cancellationTermsVersion`.
 `policy.closedDates` and `policy.openings` are optional local-date restrictions. An opening has
 `date`, `startMinute` and `endMinute`, with the minutes counted from midnight in Copenhagen.
-Restart the portal to rotate the projection. Before activation, verify a known busy interval,
-proper refusal after revocation, and a create and cancellation in the dedicated calendar.
+Restart the portal to rotate the projection. If the file cannot be read or validated at startup,
+sign-in and appointment history stay available. New introductory bookings and calendar
+reconciliation resume after a restart with a valid projection. Before activation, verify a known
+busy interval, proper refusal after revocation, and a create and cancellation in the dedicated calendar.
 
 Run the signed runtime with only `--verify-stalwart-calendar-projection /path/to/stalwart.json`
 for the initial connection check. The confined JSON contains the Stalwart connection fields

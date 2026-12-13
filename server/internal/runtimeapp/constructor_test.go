@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/isolated"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
 // Only the fixed synthetic, loopback runtime fixture may feed either test.
@@ -169,6 +170,50 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 			}
 			if discoveries.Load() != before {
 				t.Error("rejected database identity reached broker discovery")
+			}
+		})
+	}
+	if projected {
+		t.Run("unavailable booking projection", func(t *testing.T) {
+			configuredPortalWithUnavailableCalendar(ctx, t, cfg, api)
+		})
+	}
+}
+
+func configuredPortalWithUnavailableCalendar(ctx context.Context, t *testing.T, cfg Config, api *openfeature.EvaluationAPI) {
+	t.Helper()
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, name := range []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"} {
+		flags[name] = memprovider.InMemoryFlag{
+			Key: name, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true},
+		}
+	}
+	if err := api.SetProviderAndWait(t.Context(), memprovider.NewInMemoryProvider(flags)); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	malformed := filepath.Join(dir, "malformed.json")
+	if err := os.WriteFile(malformed, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"malformed.json", "missing.json"} {
+		t.Run(name, func(t *testing.T) {
+			cfg.calendarFile = filepath.Join(dir, name)
+			handler, shutdown, err := Portal(ctx, cfg, api.NewClient())
+			defer shutdown()
+			if err != nil || handler == nil {
+				t.Fatal("calendar configuration prevented portal startup", err)
+			}
+			signIn := httptest.NewRecorder()
+			handler.ServeHTTP(signIn, httptest.NewRequest(http.MethodGet, "https://app.example.invalid/portal/sign-in", nil))
+			destination, err := url.Parse(signIn.Header().Get("Location"))
+			if err != nil || signIn.Code != http.StatusSeeOther || destination.Scheme+"://"+destination.Host != cfg.issuer {
+				t.Fatalf("shared sign-in did not open the configured broker: %d", signIn.Code)
+			}
+			booking := httptest.NewRecorder()
+			handler.ServeHTTP(booking, httptest.NewRequest(http.MethodGet, "https://app.example.invalid/portal/appointments/new", nil))
+			if booking.Code != http.StatusNotFound {
+				t.Fatalf("the unconfigured booking page became available: %d", booking.Code)
 			}
 		})
 	}
