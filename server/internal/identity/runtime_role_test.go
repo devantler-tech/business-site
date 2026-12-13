@@ -54,6 +54,8 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"missing hosting decision INSERT", "REVOKE INSERT ON portal_hosting_notice_decisions FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"editable hosting decision", "GRANT UPDATE(facts) ON portal_hosting_notice_decisions TO portal_runtime; SET ROLE portal_runtime", false},
 		{"deletable hosting decision", "GRANT DELETE ON portal_hosting_notice_decisions TO portal_runtime; SET ROLE portal_runtime", false},
+		{"missing hosting outcome delivery update", "REVOKE UPDATE(state) ON portal_hosting_notice_outcomes FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"editable hosting outcome revision", "GRANT UPDATE(revision) ON portal_hosting_notice_outcomes TO portal_runtime; SET ROLE portal_runtime", false},
 		{"missing test checkout state update", "REVOKE UPDATE(state) ON portal_company_stripe_checkouts FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"missing test checkout attempt insert", "REVOKE INSERT(stripe_key) ON portal_company_stripe_checkout_intents FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"editable test checkout attempt", "GRANT UPDATE(selection) ON portal_company_stripe_checkout_intents TO portal_runtime; SET ROLE portal_runtime", false},

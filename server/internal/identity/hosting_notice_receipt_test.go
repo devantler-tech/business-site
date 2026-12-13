@@ -62,8 +62,8 @@ func TestHostingNoticeEmailsOnePrivateReceiptAfterRetry(t *testing.T) {
 	}
 }
 
-func TestHostingNoticeDoesNotResendUnconfirmedMail(t *testing.T) {
-	b := newBrowserFixture(t)
+func enableUnconfirmedHostingMail(t *testing.T, b *browserFixture) *fixture.Server {
+	t.Helper()
 	receiver := fixture.Start(t, true, "")
 	sender, err := mail.New(receiver.Addr, fixture.Username, fixture.Password, mail.DefaultFrom, receiver.Roots)
 	if err != nil {
@@ -72,6 +72,12 @@ func TestHostingNoticeDoesNotResendUnconfirmedMail(t *testing.T) {
 	if err := b.svc.EnableMail(sender); err != nil {
 		t.Fatal(err)
 	}
+	return receiver
+}
+
+func TestHostingNoticeDoesNotResendUnconfirmedMail(t *testing.T) {
+	b := newBrowserFixture(t)
+	receiver := enableUnconfirmedHostingMail(t, b)
 	form := hostingReceiptForm(t, b, "en")
 	reference := form.Get("submission_key")
 	submitHostingReceiptNotice(t, b, form)
@@ -128,8 +134,8 @@ func TestHostingNoticeReceiptMigrationPreservesEarlierReportsWithoutQueuingMail(
 	runtime := fixtureDB(t)
 	owner := migrationDB(t)
 	ctx := t.Context()
-	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_decisions,public.portal_hosting_notice_receipts;
- DELETE FROM portal_schema_version WHERE version IN (98,99);
+	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_outcomes,public.portal_hosting_notice_decisions,public.portal_hosting_notice_receipts;
+ DELETE FROM portal_schema_version WHERE version IN (98,99,100);
  INSERT INTO portal_issue_reports(id,kind,locale,category,location,reason,reporter_name,reporter_email,input_hash)
  VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','hosting','en','other','https://hosting.example.invalid/item',
  'An earlier fictional notice.','Fictional Reporter','reporter@example.invalid',decode(repeat('00',32),'hex'));`)

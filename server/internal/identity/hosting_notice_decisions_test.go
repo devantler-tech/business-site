@@ -23,6 +23,11 @@ func hostingDecisionForm(token, id string) url.Values {
 	}
 }
 
+func purgeHostingFixtureCase(t *testing.T, id string) {
+	t.Helper()
+	fixtureExec(t, migrationDB(t), `DELETE FROM portal_issue_reports WHERE id=$1`, id)
+}
+
 func TestHostingNoticeDecisionKeepsOrderedHistoryAndRejectsChangedRetries(t *testing.T) {
 	b := newBrowserFixture(t)
 	id := submitDecisionNotice(t, b)
@@ -57,10 +62,9 @@ func TestHostingNoticeDecisionKeepsOrderedHistoryAndRejectsChangedRetries(t *tes
 		strings.Contains(page, "<fictional>") || !strings.Contains(page, "Beslutninger") {
 		t.Fatal("the case does not show both decisions in order as plain text")
 	}
-	owner := migrationDB(t)
-	fixtureExec(t, owner, `DELETE FROM portal_issue_reports WHERE id=$1`, id)
+	purgeHostingFixtureCase(t, id)
 	var remaining int
-	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_hosting_notice_decisions WHERE report_id=$1`, id).Scan(&remaining); err != nil || remaining != 0 {
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT count(*) FROM portal_hosting_notice_decisions WHERE report_id=$1`, id).Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("purging the notice left %d decision records: %v", remaining, err)
 	}
 }
