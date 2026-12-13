@@ -210,7 +210,11 @@
   <ul class="operator-members">
     {{range .Detail.Members}}
     <li class="operator-access-row">
+      {{if .AccountURL}}
+      <a class="operator-person operator-person-link" href="{{.AccountURL}}"><strong>{{.Person.Name}}</strong>{{with .Person.Email}}<span>{{.}}</span>{{end}}</a>
+      {{else}}
       {{template "operator-person" .Person}}
+      {{end}}
       <span class="operator-status">{{if eq .Role "operator"}}{{$.Operator}}{{else if .Revoked}}{{if eq $.Lang "da"}}Ingen adgang{{else}}No access{{end}}{{else}}{{if eq $.Lang "da"}}Aktiv{{else}}Active{{end}}{{end}}</span>
       {{if eq .Role "client"}}
       <div class="operator-actions">
