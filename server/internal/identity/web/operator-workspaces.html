@@ -350,6 +350,16 @@
     {{template "operator-back-to-workspaces" .}}
   </div>
   <p>{{if eq .Lang "da"}}Den planlagte oprydning kan slette oplysningerne efter opbevaringsdatoen, når adgang og fakturering er afsluttet.{{else}}Scheduled cleanup can remove records after the retention date once access and billing have ended.{{end}}</p>
+  <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customers">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="view" value="closed">
+    <label for="closed-workspace-query">{{if eq .Lang "da"}}Søg efter lukkede arbejdsområder{{else}}Find a closed workspace{{end}}</label>
+    <input id="closed-workspace-query" name="q" type="search" value="{{.Query}}" maxlength="100">
+    <div class="operator-actions">
+      <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
+      {{if .Query}}<a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
+    </div>
+  </form>
   <ul class="operator-members">
     {{range .Closed}}
     <li class="operator-access-row operator-closed-workspace-row">
@@ -359,15 +369,25 @@
         <div><dt>{{if eq $.Lang "da"}}Opbevaring udløber{{else}}Retention ends{{end}}</dt><dd><time datetime="{{.RetentionDate}}">{{.RetentionDate}}</time></dd></div>
       </dl>
       {{if eq .PurgeState "eligible"}}
-      <a class="operator-secondary" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;view=purge-confirm&amp;workspace={{.ID}}" aria-label="{{if eq $.Lang `da`}}Slet permanent – {{.Name}}{{else}}Delete permanently – {{.Name}}{{end}}">{{if eq $.Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</a>
+      <a class="operator-secondary" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;view=purge-confirm&amp;workspace={{.ID}}{{if $.Query}}&amp;q={{$.Query}}{{end}}{{if gt $.ClosedPage 1}}&amp;page={{$.ClosedPage}}{{end}}" aria-label="{{if eq $.Lang `da`}}Slet permanent – {{.Name}}{{else}}Delete permanently – {{.Name}}{{end}}">{{if eq $.Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</a>
       {{else if eq .PurgeState "access"}}
       <span class="operator-help">{{if eq $.Lang "da"}}Adgang er stadig åben{{else}}Access is still open{{end}}</span>
       {{else if eq .PurgeState "records"}}
       <span class="operator-help">{{if eq $.Lang "da"}}Oplysninger skal bevares{{else}}Records require retention{{end}}</span>
       {{end}}
     </li>
+    {{else}}
+    {{if .ClosedPrevious}}<li>{{if eq .Lang "da"}}Ingen lukkede arbejdsområder på denne side.{{else}}No closed workspaces on this page.{{end}}</li>
+    {{else if .Query}}<li>{{if eq .Lang "da"}}Ingen lukkede arbejdsområder matcher din søgning.{{else}}No closed workspaces match your search.{{end}}</li>
     {{else}}<li>{{if eq .Lang "da"}}Ingen lukkede arbejdsområder.{{else}}No closed workspaces.{{end}}</li>{{end}}
+    {{end}}
   </ul>
+  {{if or .ClosedPrevious .ClosedNext}}
+  <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider med lukkede arbejdsområder{{else}}Closed workspace pages{{end}}">
+    {{if .ClosedPrevious}}<a class="operator-secondary" href="{{.ClosedPrevious}}">{{if eq .Lang "da"}}Forrige side{{else}}Previous page{{end}}</a>{{end}}
+    {{if .ClosedNext}}<a class="operator-secondary" href="{{.ClosedNext}}">{{if eq .Lang "da"}}Næste side{{else}}Next page{{end}}</a>{{end}}
+  </nav>
+  {{end}}
 </section>
 {{end}}
 
@@ -394,12 +414,12 @@
     </div>
     <div class="operator-actions">
       <button class="operator-danger-button" type="submit">{{if eq .Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</button>
-      <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
+      <a href="{{.ClosedBackURL}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
     </div>
   </form>
   {{else}}
   <p>{{if eq .Lang "da"}}Dette arbejdsområde kan ikke slettes før tid.{{else}}This workspace is ineligible for early deletion.{{end}}</p>
-  <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
+  <a href="{{.ClosedBackURL}}">{{if eq .Lang "da"}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
   {{end}}
 </section>
 {{end}}
