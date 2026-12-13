@@ -96,7 +96,7 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 	}
 	ctx := oidc.ClientContext(context.Background(), broker.Client())
 	if !projected {
-		assertPortalWaitsForMigration(t, ctx, cfg, api.NewClient(), migrator)
+		assertPortalWaitsForMigration(ctx, t, cfg, api.NewClient(), migrator)
 		if discoveries.Load() != 0 {
 			t.Fatal("startup contacted the broker before its migration was available")
 		}
@@ -174,7 +174,7 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 	}
 }
 
-func assertPortalWaitsForMigration(t *testing.T, ctx context.Context, cfg Config, flags *openfeature.Client, migrator *pgxpool.Pool) {
+func assertPortalWaitsForMigration(ctx context.Context, t *testing.T, cfg Config, flags *openfeature.Client, migrator *pgxpool.Pool) {
 	t.Helper()
 	var version int
 	var checksum string
