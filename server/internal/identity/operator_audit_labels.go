@@ -40,7 +40,7 @@ func (e auditSearchEvent) display(lang string, viewer Principal, broker string, 
 	case "agent":
 		actor = "Agent"
 	}
-	return auditDisplayEvent{At: e.At, Actor: actor, Action: auditActionLabel(lang, e.Action),
+	return auditDisplayEvent{At: e.At.In(copenhagen), Actor: actor, Action: auditActionLabel(lang, e.Action),
 		Target: e.displayTarget(lang, broker, profiles), Outcome: e.Outcome}
 }
 

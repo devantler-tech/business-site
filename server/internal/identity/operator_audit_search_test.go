@@ -197,6 +197,51 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 	}
 }
 
+func TestOperatorAuditUsesCopenhagenDatesAndTimes(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	fixtureExec(t, b.pool, `
+ INSERT INTO portal_operator_audit(at,actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ SELECT event_at,$1,'fixture-operator','operator','workspaces.rename','calendar-fixture','allowed'
+ FROM (VALUES
+   ('2026-03-28 22:59Z'::timestamptz), ('2026-03-28 23:00Z'::timestamptz),
+   ('2026-03-29 21:59Z'::timestamptz), ('2026-03-29 22:00Z'::timestamptz),
+   ('2026-10-24 21:59Z'::timestamptz), ('2026-10-25 00:30Z'::timestamptz),
+   ('2026-10-25 01:30Z'::timestamptz), ('2026-10-25 23:00Z'::timestamptz)
+ ) changes(event_at)`, b.f.issuer)
+
+	for _, day := range []struct {
+		lang, date, help string
+		expected         []string
+		excluded         []string
+	}{
+		{"en", "2026-03-29", "Dates use Copenhagen time.",
+			[]string{
+				`datetime="2026-03-28T23:00:00Z">2026-03-29 00:00 CET</time>`,
+				`datetime="2026-03-29T21:59:00Z">2026-03-29 23:59 CEST</time>`,
+			}, []string{"2026-03-28T22:59:00Z", "2026-03-29T22:00:00Z"}},
+		{"da", "2026-10-25", "Datoer følger dansk tid.",
+			[]string{
+				`datetime="2026-10-25T00:30:00Z">2026-10-25 02:30 CEST</time>`,
+				`datetime="2026-10-25T01:30:00Z">2026-10-25 02:30 CET</time>`,
+			}, []string{"2026-10-24T21:59:00Z", "2026-10-25T23:00:00Z"}},
+	} {
+		page := mustPage(t, b, "/portal/operator/audit?q=calendar-fixture&lang="+day.lang+"&from="+day.date+"&to="+day.date)
+		if !strings.Contains(page, day.help) || strings.Count(page, `aria-describedby="audit-date-zone"`) != 2 {
+			t.Errorf("%s date filters did not explain their time zone", day.lang)
+		}
+		for _, event := range day.expected {
+			if !strings.Contains(page, event) {
+				t.Errorf("%s audit page is missing %q", day.lang, event)
+			}
+		}
+		for _, timestamp := range day.excluded {
+			if strings.Contains(page, timestamp) {
+				t.Errorf("%s date filter included %s from a neighboring Copenhagen date", day.lang, timestamp)
+			}
+		}
+	}
+}
+
 func TestOperatorAuditShowsPeopleAndUnavailableTargets(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	subject := customeridentity.DexSubject("fixture-customer", customeridentity.ZitadelConnectorID)
