@@ -307,6 +307,21 @@ func (c *Client) GetTaxRate(ctx context.Context, id string) (TaxRate, error) {
 	return response.TaxRate, nil
 }
 
+// CheckSandboxTaxRate requires the VAT-inclusive rate used by company Test mode checkout.
+func (c *Client) CheckSandboxTaxRate(ctx context.Context, id string) error {
+	if !c.IsSandbox() {
+		return errors.New("stripe: company checkout requires Test mode")
+	}
+	rate, err := c.GetTaxRate(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !rate.Active || !rate.Inclusive || rate.Percentage != 25 {
+		return errors.New("stripe: invalid company checkout tax rate")
+	}
+	return nil
+}
+
 // CancelSubscriptionNow ends a subscription immediately, without proration,
 // and returns when Stripe ended it.
 func (c *Client) CancelSubscriptionNow(ctx context.Context, subscription string) (time.Time, error) {
