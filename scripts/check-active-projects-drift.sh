@@ -53,15 +53,6 @@
 #                          going unrepresented on the site. (This check reads
 #                          only the tracked .gitmodules file, so it needs no
 #                          submodule checkout and stays network-free.)
-#   - Homepage featured  — the homepage intentionally promotes a curated subset
-#                          of Active Projects, but both surfaces are hand-written.
-#                          We extract the literal LinkCard titles from only the
-#                          Featured Projects section and require that set to be a
-#                          subset of the linked H2 titles on Active Projects. A
-#                          stale or renamed featured card therefore fails CI,
-#                          while projects that are active but not featured remain
-#                          valid. Dynamic blog LinkCards are outside the section
-#                          and cannot enter the comparison.
 #
 # GITHUB_WORKSPACE names the portfolio checkout. SITE_ROOT selects an extracted
 # website checkout; portfolio gitlinks still come from GITHUB_WORKSPACE.
@@ -72,12 +63,11 @@ repo_root="${GITHUB_WORKSPACE:-$(cd "$script_dir/.." && pwd)}"
 site_root="${SITE_ROOT:-$repo_root}"
 
 mdx="$site_root/src/content/docs/projects/active.mdx"
-homepage="$site_root/src/content/docs/index.mdx"
 actions_dir="$repo_root/github/devantler-tech/.github-public/actions"
 rw_workflows_dir="$repo_root/github/devantler-tech/.github-public/.github/workflows"
 gitmodules="$repo_root/.gitmodules"
 content_dir="$site_root/src/content"
-homepage_parity_checker="$script_dir/check-homepage-project-parity.mjs"
+web_source="$site_root/web/src"
 public_catalogue="$site_root/src/data/public-products.json"
 
 # Anchor each H2 section on the source repo URL it links to — unique and stable.
@@ -91,12 +81,11 @@ die_missing() {
 }
 
 [ -f "$mdx" ] || die_missing "active.mdx" "$mdx"
-[ -f "$homepage" ] || die_missing "homepage index.mdx" "$homepage"
-[ -f "$homepage_parity_checker" ] || die_missing "homepage parity checker" "$homepage_parity_checker"
 [ -f "$public_catalogue" ] || die_missing "Public product catalogue" "$public_catalogue"
 [ -d "$actions_dir" ] || die_missing "maintained automation actions" "$actions_dir"
 [ -d "$rw_workflows_dir" ] || die_missing "maintained automation workflows" "$rw_workflows_dir"
 [ -d "$content_dir" ] || die_missing "docs content directory" "$content_dir"
+[ -d "$web_source" ] || die_missing "Svelte application source" "$web_source"
 
 # --- Retired repos: no page may still link to one -----------------------------
 #
@@ -125,7 +114,7 @@ for entry in "${retired_repo_urls[@]}"; do
   # distinguish no matches from an incomplete read. Similar repo names are valid.
   retired_name="${retired_url##*/}"
   retired_pattern="https://github[.]com/devantler-tech/${retired_name}([.]git)?([^[:alnum:]_.-]|$)"
-  if hits=$(grep -rEliI -- "$retired_pattern" "$site_root/src"); then
+  if hits=$(grep -rEliI -- "$retired_pattern" "$site_root/src" "$web_source"); then
     while IFS= read -r hit; do
       echo "::error file=${hit#"$repo_root"/}::Retired-repo link: this page links to '${retired_url}', \
 which is retired. Link '${replacement_url}' instead." >&2
@@ -163,12 +152,6 @@ done
 
 if [ "$fail" -eq 0 ]; then
   echo "OK: no page links to a retired repo (${#retired_repo_urls[@]} pinned)."
-fi
-
-# The homepage/Active Projects relation is semantic MDX, so parse its AST rather
-# than guessing at comments, code fences, JSX attributes, or JavaScript strings.
-if ! node "$homepage_parity_checker" "$homepage" "$mdx"; then
-  fail=1
 fi
 
 [ -f "$gitmodules" ] || die_missing ".gitmodules" "$gitmodules"

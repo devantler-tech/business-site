@@ -2,7 +2,7 @@
 
 ## `matrix.png`
 
-Committed splash-hero background for `docs/src/content/docs/index.mdx`.
+Homepage hero background for the English and Danish Svelte pages.
 
 - **Origin:** generated once by `docs/scripts/generate-hero.py` (Pillow / `PIL`), a manual
   offline generator that was never wired into CI.
