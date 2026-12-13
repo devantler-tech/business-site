@@ -443,7 +443,7 @@
     {{template "offer-correction-message" .}}
     {{else if .UseAgentDraft}}
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i et forslag fra en agent. Gennemgå omfang, priser og vilkår, før du gemmer.{{else}}Starting from an agent draft. Review the scope, prices and terms before saving.{{end}}</p>
-    <p><a href="?lang={{.Lang}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til det oprindelige udkast{{else}}Return to original draft{{end}}</a></p>
+    <p><a href="{{template `request-inbox-query` .}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til det oprindelige udkast{{else}}Return to original draft{{end}}</a></p>
     {{else if $saved}}
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i version{{else}}Starting from version{{end}} {{$draft.Version}}.</p>
     {{else if .GeneratedOK}}

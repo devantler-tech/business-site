@@ -374,7 +374,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			return
 		}
 		if !page.CanEditOffer() || page.ExpectedVersion != correction.draft.Expected || rows[0].Revision != correction.draft.RequestRevision {
-			b.proposalMutationResult(w, r, errProposalConflict, "proposal-conflict")
+			b.proposalInboxError(w, r, errProposalConflict, "proposal-conflict", correction.filters)
 			return
 		}
 		page.OfferCorrection = correction

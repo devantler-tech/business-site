@@ -298,7 +298,7 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		b.proposalMutationResult(w, r, err, "sharing-conflict")
+		b.proposalInboxError(w, r, err, "sharing-conflict", filter)
 		return
 	}
 	http.Redirect(w, r, filter.url(b.requestInbox()+"/"+r.PathValue("id"), language(r)), http.StatusSeeOther)

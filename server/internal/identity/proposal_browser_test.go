@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"html"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -472,6 +473,13 @@ func TestOfferActionsKeepTheInboxPageAndFilters(t *testing.T) {
 	if !strings.Contains(returned, "Fictional proposal request") || strings.Contains(returned, "Fictional proposal earlier request") {
 		t.Fatal("the inbox return link opened a different page of results")
 	}
+	form.Set("submission_key", secret())
+	assertOfferInboxConflict(t, b, detail+"/proposals", form, inbox, query)
+
+	share := workNativeForm(t, mustPage(t, b, location), "proposal-visibility")
+	share.Set("expected_event", "5")
+	assertOfferInboxConflict(t, b, detail+"/proposal-visibility", share, inbox, query)
+
 	for _, action := range []string{"share", "withdraw"} {
 		visibility := workNativeForm(t, mustPage(t, b, location), "proposal-visibility")
 		if visibility.Get("action") != action {
@@ -482,6 +490,14 @@ func TestOfferActionsKeepTheInboxPageAndFilters(t *testing.T) {
 		if status != 303 || headers.Get("Location") != location {
 			t.Fatalf("%s lost the filtered destination: %d %q", action, status, headers.Get("Location"))
 		}
+	}
+}
+
+func assertOfferInboxConflict(t *testing.T, b *browserFixture, path string, form url.Values, inbox string, query url.Values) {
+	t.Helper()
+	status, body, _ := b.request("POST", path, form, b.site.URL)
+	if status != http.StatusConflict || !strings.Contains(html.UnescapeString(body), "href=\""+inbox+"?"+query.Encode()+"\"") {
+		t.Fatalf("the conflict response lost the inbox page or filters: HTTP %d", status)
 	}
 }
 

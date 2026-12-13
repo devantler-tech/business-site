@@ -382,7 +382,7 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := b.foundation.persistProposal(r.Context(), p, id, d); err != nil {
-		b.proposalMutationResult(w, r, err, "proposal-conflict")
+		b.proposalInboxError(w, r, err, "proposal-conflict", filter)
 		return
 	}
 	// A successful save, including an identical retry, identifies Expected+1.
