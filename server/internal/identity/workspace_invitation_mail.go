@@ -118,6 +118,9 @@ func (notice workspaceInvitationNotice) message(token []byte) mail.Message {
 	entry := notice.signIn
 	if root, ok := strings.CutSuffix(entry, "/sign-in"); ok {
 		entry = root + "/"
+		if notice.lang == "da" {
+			entry += "?lang=da"
+		}
 	}
 	return mail.Message{ID: "workspace-invitation-" + hex.EncodeToString(token), To: notice.recipient,
 		Subject: subject, Body: body + entry + "\n"}

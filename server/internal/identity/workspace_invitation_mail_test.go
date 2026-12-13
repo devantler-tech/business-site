@@ -50,17 +50,18 @@ func TestOperatorInvitesExistingMemberToSecondWorkspace(t *testing.T) {
 
 	b.signOut()
 	b.as(customer)
-	callback := b.startAt(workspaceInvitationEntry(t, b.site.URL, mail[0].Body))
-	if status, _, headers := b.request(http.MethodGet, callback, nil, ""); status != http.StatusSeeOther || headers.Get("Location") != "/portal/?lang=en" {
-		t.Fatalf("the email did not complete the shared sign-in for a signed-out customer: %d", status)
+	callback := b.startAt(workspaceInvitationEntry(t, b.site.URL, mail[0].Body, "/portal/?lang=da"))
+	if status, _, headers := b.request(http.MethodGet, callback, nil, ""); status != http.StatusSeeOther || headers.Get("Location") != "/portal/?lang=da" {
+		t.Fatalf("the email did not complete the shared sign-in in Danish: %d", status)
 	}
-	const choices = "/portal/workspaces?lang=en"
+	const choices = "/portal/workspaces?lang=da"
 	status, body, _ := b.request(http.MethodGet, choices, nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "first-workspace") || !strings.Contains(body, form.Get("workspace")) {
-		t.Fatalf("the workspace picker did not include both workspaces: %d", status)
+	if status != http.StatusOK || !strings.Contains(body, "first-workspace") ||
+		!strings.Contains(body, form.Get("workspace")) || !strings.Contains(body, "Acceptér invitation") {
+		t.Fatalf("the Danish workspace picker did not show both workspaces and the invitation action: %d", status)
 	}
 	open := url.Values{"workspace": {form.Get("workspace")}, "csrf_token": {b.csrf(choices)}}
-	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=en", open, b.site.URL); status != http.StatusSeeOther {
+	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=da", open, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("opening the invited workspace returned %d", status)
 	}
 	if got := b.memberships(customer, "client"); got != 2 {
@@ -139,7 +140,7 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 	if !strings.Contains(mail[0].Body, "go to Workspaces and choose Accept invitation") {
 		t.Fatal("the English invitation did not explain how to accept a second workspace")
 	}
-	entry := workspaceInvitationEntry(t, b.site.URL, mail[0].Body)
+	entry := workspaceInvitationEntry(t, b.site.URL, mail[0].Body, "/portal/")
 	b.client.Jar = customerJar
 	status, page, _ := b.request(http.MethodGet, entry, nil, "")
 	if status != http.StatusOK || !strings.Contains(page, "New studio") || !strings.Contains(page, "Accept invitation") {
@@ -155,12 +156,12 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 	}
 }
 
-func workspaceInvitationEntry(t *testing.T, origin, body string) string {
+func workspaceInvitationEntry(t *testing.T, origin, body, wantPath string) string {
 	t.Helper()
 	_, link, found := strings.Cut(strings.TrimSpace(body), "\n\n")
 	entry, sameSite := strings.CutPrefix(link, origin)
-	if !found || !sameSite || entry != "/portal/" {
-		t.Fatal("the invitation did not link to the portal entry")
+	if !found || !sameSite || entry != wantPath {
+		t.Fatal("the invitation did not link to the expected localized portal entry")
 	}
 	return entry
 }
