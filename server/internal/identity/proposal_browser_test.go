@@ -401,24 +401,59 @@ func saveFixtureProposal(t *testing.T, b *browserFixture, form url.Values) {
 	}
 }
 
-func TestOfferActionsKeepTheInboxFilters(t *testing.T) {
+func TestOfferActionsKeepTheInboxPageAndFilters(t *testing.T) {
 	b := proposalFixture(t)
 	sharingFlags(t, b, true, true, true, true, true)
 	const inbox = "/portal/operator/requests"
 	detail := inbox + "/" + proposalRequestID
 	query := url.Values{"lang": {"da"}, "offer": {"needs-offer"}, "q": {"Fictional proposal"}}
+	for i := range triagePageSize {
+		id := strings.Repeat("B", 25) + string(rune('A'+i))
+		seedTriageRequest(t, b, id, "Fictional proposal earlier request", time.Date(2026, 1, 1, 12, 0, 0, i, time.UTC))
+	}
+	first := mustPage(t, b, inbox+"?"+query.Encode())
+	next := regexp.MustCompile(`href="([^"]+)" rel="next"`).FindStringSubmatch(first)
+	if len(next) != 2 {
+		t.Fatal("the filtered inbox did not offer a second page")
+	}
+	nextURL, err := url.Parse(html.UnescapeString(next[1]))
+	if err != nil || nextURL.Query().Get("cursor") == "" {
+		t.Fatalf("the second page did not have a cursor: %q, %v", next[1], err)
+	}
+	query.Set("cursor", nextURL.Query().Get("cursor"))
+	second := mustPage(t, b, nextURL.String())
+	row := regexp.MustCompile(`class="operator-inbox-title" href="(` + regexp.QuoteMeta(detail) + `[^"]+)"`).FindStringSubmatch(second)
+	if len(row) != 2 {
+		t.Fatal("the second page did not show the expected request")
+	}
+	rowURL, err := url.Parse(html.UnescapeString(row[1]))
+	if err != nil || rowURL.Query().Encode() != query.Encode() {
+		t.Fatalf("opening a request lost the page or its filters: %q, %v", row[1], err)
+	}
+	page := mustPage(t, b, rowURL.String())
+	translated := rowURL.Query()
+	translated.Set("lang", "en")
+	if !strings.Contains(html.UnescapeString(page), detail+"?"+translated.Encode()) {
+		t.Fatal("switching languages lost the inbox page")
+	}
 	form := proposalForm(t, b)
-	for name, values := range workNativeForm(t, mustPage(t, b, detail+"?"+query.Encode()), "proposals") {
+	for name, values := range workNativeForm(t, page, "proposals") {
 		form[name] = values
 	}
-	if form.Get("inbox_offer") != query.Get("offer") || form.Get("inbox_search") != query.Get("q") {
-		t.Fatal("offer editor did not carry the selected inbox filters")
+	if form.Get("inbox_offer") != query.Get("offer") || form.Get("inbox_search") != query.Get("q") ||
+		form.Get("inbox_cursor") != query.Get("cursor") {
+		t.Fatal("offer editor did not carry the selected inbox page and filters")
 	}
 	form.Set("inbox_offer", "unknown")
 	if status, _, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != 400 {
 		t.Fatalf("save accepted an invalid return filter: %d", status)
 	}
 	form.Set("inbox_offer", query.Get("offer"))
+	form.Set("inbox_cursor", "invalid")
+	if status, _, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != 400 {
+		t.Fatalf("save accepted an invalid return cursor: %d", status)
+	}
+	form.Set("inbox_cursor", query.Get("cursor"))
 	status, _, headers := b.request("POST", detail+"/proposals", form, b.site.URL)
 	location := detail + "?" + query.Encode() + "&review_version=1#review-offer-version"
 	if status != 303 || headers.Get("Location") != location {
@@ -430,7 +465,11 @@ func TestOfferActionsKeepTheInboxFilters(t *testing.T) {
 	}
 	target, err := url.Parse(html.UnescapeString(back[1]))
 	if err != nil || target.Path != inbox || target.Query().Encode() != query.Encode() {
-		t.Fatalf("the saved offer did not preserve the inbox filters: %q, %v", back[1], err)
+		t.Fatalf("the saved offer did not preserve the inbox page and filters: %q, %v", back[1], err)
+	}
+	returned := mustPage(t, b, target.String())
+	if !strings.Contains(returned, "Fictional proposal request") || strings.Contains(returned, "Fictional proposal earlier request") {
+		t.Fatal("the inbox return link opened a different page of results")
 	}
 	for _, action := range []string{"share", "withdraw"} {
 		visibility := workNativeForm(t, mustPage(t, b, location), "proposal-visibility")
