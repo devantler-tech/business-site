@@ -513,6 +513,7 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 func checkSignInRetry(markup, lang string) (string, error) {
 	label := "Sign in with another account"
 	guidance := "If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>."
+	// cspell:words vælge
 	if lang == "da" {
 		label = "Log ind med en anden konto"
 		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>."
