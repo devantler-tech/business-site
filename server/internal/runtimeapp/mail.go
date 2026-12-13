@@ -2,6 +2,7 @@ package runtimeapp
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"net/mail"
 	"os"
@@ -68,12 +69,11 @@ func startMail(f *identity.Foundation, c mailConfig) (func(), error) {
 	var reviewAddress string
 	if c.reviewAddressFile != "" {
 		data, err := projectionBytes(c.reviewAddressFile)
-		if err != nil {
-			return nil, ErrConfig
-		}
-		reviewAddress = trimInputLineEnding(string(data))
-		if !pmail.ValidReviewInvitationAddress(reviewAddress) {
-			return nil, ErrConfig
+		address := trimInputLineEnding(string(data))
+		if err == nil && pmail.ValidReviewInvitationAddress(address) {
+			reviewAddress = address
+		} else {
+			slog.Warn("portal: review invitation delivery is unavailable")
 		}
 	}
 	if err = f.EnableMail(sender); err != nil {

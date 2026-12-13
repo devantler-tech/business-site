@@ -1,8 +1,14 @@
 package runtimeapp
 
 import (
+	"bytes"
+	"log/slog"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/devantler-tech/business-site/server/internal/identity"
 )
 
 func TestMailConfigIsOptionalAndStrict(t *testing.T) {
@@ -53,5 +59,52 @@ func TestMailConfigIsOptionalAndStrict(t *testing.T) {
 	}
 	if _, err := startMail(nil, mailConfig{usernameFile: filepath.Join(t.TempDir(), "absent"), passwordFile: "/absent", addr: "email-smtp.eu-central-1.amazonaws.com:587", from: "no-reply@devantler.tech"}); err == nil {
 		t.Fatal("a missing credential file started mail")
+	}
+}
+
+func TestUnavailableReviewAddressKeepsTransactionalMail(t *testing.T) {
+	dir := t.TempDir()
+	cfg := mailConfig{
+		usernameFile: filepath.Join(dir, "sender"),
+		passwordFile: filepath.Join(dir, "password"),
+		addr:         "127.0.0.1:587",
+		from:         "sender@example.invalid",
+	}
+	for _, file := range []string{cfg.usernameFile, cfg.passwordFile} {
+		if err := os.WriteFile(file, []byte("fixture-mail-credential"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var events bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&events, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	const invalidAddress = "fixture-review@example.invalid"
+	for _, name := range []string{"missing", "malformed"} {
+		t.Run(name, func(t *testing.T) {
+			events.Reset()
+			cfg.reviewAddressFile = filepath.Join(dir, name)
+			if name == "malformed" {
+				if err := os.WriteFile(cfg.reviewAddressFile, []byte(invalidAddress), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// A closed foundation registers the sender without contacting SMTP.
+			foundation := &identity.Foundation{}
+			stop, err := startMail(foundation, cfg)
+			if err != nil || stop == nil {
+				t.Fatal("the unavailable review address stopped transactional mail", err)
+			}
+			stop()
+			if err := foundation.SendQueuedMail(t.Context()); err != nil {
+				t.Fatal("transactional sender was not registered", err)
+			}
+			if lines := events.String(); !strings.Contains(lines, "review invitation delivery is unavailable") ||
+				strings.Contains(lines, invalidAddress) || strings.Contains(lines, cfg.reviewAddressFile) {
+				t.Fatal("expected a warning without private destination details")
+			}
+		})
 	}
 }
