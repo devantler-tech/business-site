@@ -708,6 +708,17 @@ function assertAdmissionCI(workflow) {
   assert.equal(source.with["persist-credentials"], false);
   assert.equal(source.with.path, ".tenant-policy-source");
   assert.equal(source.with["sparse-checkout"], undefined);
+  const goSetups = job.steps.filter((step) => step.uses?.startsWith("actions/setup-go@"));
+  assert.equal(goSetups.length, 2);
+  const [compilerGo, admissionGo] = goSetups;
+  assert.equal(compilerGo.with["go-version-file"], ".tenant-policy-source/scripts/tests/webapp-compiler/go.mod");
+  assert.notEqual(compilerGo.with.cache, false);
+  assert.deepEqual(compilerGo.with["cache-dependency-path"]?.trim().split(/\s+/), [
+    ".tenant-policy-source/scripts/tests/webapp-compiler/go.sum",
+    ".tenant-policy-source/scripts/tests/tenant-webapp-admission/go.sum",
+  ]);
+  assert.equal(admissionGo.with["go-version-file"], ".tenant-policy-source/scripts/tests/tenant-webapp-admission/go.mod");
+  assert.equal(admissionGo.with.cache, false, "only the first toolchain setup should restore the shared Go cache");
   const compile = job.steps.find((step) => step.id === "generated-workloads");
   const check = job.steps.find((step) => step.id === "tenant-admission");
   assert.ok(job.steps.indexOf(source) < job.steps.indexOf(compile) && job.steps.indexOf(compile) < job.steps.indexOf(check));
@@ -743,6 +754,7 @@ test("the policy check is required and uses an immutable read-only Platform sour
     (job) => { job.if = false; },
     (job) => { job.permissions.contents = "write"; },
     (job) => { job.steps.find((step) => step.with?.repository === "devantler-tech/platform").with.ref = "main"; },
+    (job) => { job.steps.find((step) => step.with?.["go-version-file"]?.endsWith("tenant-webapp-admission/go.mod")).with.cache = true; },
     (job) => { job.steps.find((step) => step.id === "generated-workloads").if = false; },
     (job) => { job.steps.find((step) => step.id === "generated-workloads")["continue-on-error"] = true; },
     (job) => { job.steps.find((step) => step.id === "tenant-admission").env.ADMISSION_DIRECTORY = "fixtures"; },
