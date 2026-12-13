@@ -1386,6 +1386,14 @@
       "words": ["ændringerne", "Rediger"]
     },
     {
+      "filename": "server/internal/identity/contact_maintenance_test.go",
+      "words": ["Rediger"]
+    },
+    {
+      "filename": "server/internal/identity/{contact_maintenance_test,proposal_browser_test}.go",
+      "words": ["tabindex"]
+    },
+    {
       "filename": "server/internal/identity/{operator_audit_labels.go,web/operator.html,web/portal.html}",
       "words": ["virksomhedens"]
     },
