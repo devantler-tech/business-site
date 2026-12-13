@@ -536,7 +536,7 @@
   {{else if or (eq $field "one-time") (eq $field "monthly")}}
     {{if eq .Lang "da"}}Angiv prisen i hele kroner mellem 0 og 10.000.000.{{else}}Enter a whole DKK amount between 0 and 10,000,000.{{end}}
   {{else if eq $field "proposal-delivery-days"}}
-    {{if eq .Lang "da"}}Angiv leveringsfristen i hele kalenderdage mellem 1 og 32.767.{{else}}Enter a delivery window between 1 and 32,767 whole calendar days.{{end}}
+    {{if eq .Lang "da"}}Angiv leveringsfristen i hele kalenderdage mellem 1 og 32.767.{{else}}Enter the delivery window in whole calendar days, from 1 to 32,767.{{end}}
   {{else if eq $field "proposal-service-kind"}}
     {{if eq .Lang "da"}}Ret ydelsestypen eller oplysningerne om konsultationen.{{else}}Check the service type and consultation details.{{end}}
   {{else if eq $field "proposal-update-kind"}}
