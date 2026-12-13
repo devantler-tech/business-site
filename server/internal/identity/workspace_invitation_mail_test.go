@@ -139,13 +139,13 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 	}
 }
 
-type workspaceInvitationMailerFunc func(context.Context, mail.Message) error
+type mailerFunc func(context.Context, mail.Message) error
 
-func (send workspaceInvitationMailerFunc) Send(ctx context.Context, message mail.Message) error {
+func (send mailerFunc) Send(ctx context.Context, message mail.Message) error {
 	return send(ctx, message)
 }
 
-func queueReturningCustomerNotice(t *testing.T, send workspaceInvitationMailerFunc) *browserFixture {
+func queueReturningCustomerNotice(t *testing.T, send mailerFunc) *browserFixture {
 	t.Helper()
 	b := newOperatorBrowserFixture(t)
 	inviteDirectory(t, b, true, false, nil)

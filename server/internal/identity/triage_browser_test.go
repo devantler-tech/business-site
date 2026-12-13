@@ -364,7 +364,7 @@ func TestOperatorInboxStableBoundedPagination(t *testing.T) {
 	// Expected ordering follows PostgreSQL's text collation, not insertion order.
 	// Use the fixture IDs sorted independently below, retaining time precision.
 	sort.Strings(ids)
-	link := regexp.MustCompile(`href="/portal/operator/requests/([A-Z2-7]{26})\?lang=en"`)
+	link := regexp.MustCompile(`href="/portal/operator/requests/([A-Z2-7]{26})\?lang=en(?:&amp;cursor=[A-Za-z0-9_-]+)?"`)
 	next := regexp.MustCompile(`href="([^"]+)" rel="next"`)
 	path, seen, page := "/portal/operator/requests", []string{}, 0
 	for {
@@ -533,9 +533,11 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 	}
 	nextURL := html.UnescapeString(next[1])
 	parsed, err := url.Parse(nextURL)
-	if err != nil || parsed.Query().Get("q") != needle || parsed.Query().Get("offer") != "needs-offer" {
-		t.Fatal("next page lost the active search or offer filter")
+	if err != nil || parsed.Query().Get("q") != needle || parsed.Query().Get("offer") != "needs-offer" ||
+		parsed.Query().Get("cursor") == "" {
+		t.Fatal("next page lost its position, search or offer filter")
 	}
+	query.Set("cursor", parsed.Query().Get("cursor"))
 	second := mustPage(t, b, nextURL)
 	detailURL := regexp.MustCompile(`href="(` + inbox + `/` + latest + `\?[^"]+)"`).FindStringSubmatch(second)
 	if strings.Count(second, `class="operator-inbox-title"`) != 2 || len(detailURL) != 2 ||
@@ -545,7 +547,7 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 	detailPath := html.UnescapeString(detailURL[1])
 	parsed, err = url.Parse(detailPath)
 	if err != nil || parsed.Query().Encode() != query.Encode() {
-		t.Fatal("request link lost the active search or offer filter")
+		t.Fatal("request link lost the page or its filters")
 	}
 	alternate := regexp.MustCompile(`href="([^"]+)" lang="da">Dansk`).FindStringSubmatch(second)
 	if len(alternate) != 2 || !strings.Contains(mustPage(t, b, html.UnescapeString(alternate[1])), inbox+"/"+latest) {
@@ -558,7 +560,7 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 	}
 	parsed, err = url.Parse(html.UnescapeString(back[1]))
 	if err != nil || parsed.Path != inbox || parsed.Query().Encode() != query.Encode() {
-		t.Fatal("request detail did not return to the filtered results")
+		t.Fatal("request detail did not return to the same filtered page")
 	}
 	for _, invalid := range []string{"offer=expired", "offer=needs-offer&offer=waiting"} {
 		if status, _, _ := b.request(http.MethodGet, inbox+"?"+invalid, nil, ""); status != http.StatusBadRequest {
@@ -569,6 +571,9 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 	if status, body, _ := b.request(http.MethodGet, inbox+"?"+query.Encode(), nil, ""); status != http.StatusForbidden ||
 		strings.Contains(body, inbox+"/"+latest) {
 		t.Fatalf("customer could filter the operator inbox: %d", status)
+	}
+	if status, _, _ := b.request(http.MethodGet, detailPath, nil, ""); status != http.StatusForbidden {
+		t.Fatalf("customer opened a request with an operator inbox cursor: %d", status)
 	}
 }
 

@@ -29,22 +29,35 @@ type triageCursor struct {
 type triageListQuery struct {
 	Search      string
 	OfferFilter string
+	Cursor      string
 }
 
-func submittedInboxFilters(form url.Values) triageListQuery {
-	return triageListQuery{Search: form.Get("inbox_search"), OfferFilter: form.Get("inbox_offer")}
+func (b *browser) submittedInboxQuery(w http.ResponseWriter, r *http.Request) (triageListQuery, bool) {
+	filter := triageListQuery{
+		Search:      r.PostForm.Get("inbox_search"),
+		OfferFilter: r.PostForm.Get("inbox_offer"),
+		Cursor:      r.PostForm.Get("inbox_cursor"),
+	}
+	if _, valid := filter.validate(); !valid {
+		b.render(w, r, http.StatusBadRequest, "triage-invalid", "", "")
+		return triageListQuery{}, false
+	}
+	return filter, true
 }
 
-func (q triageListQuery) valid() bool {
+func (q triageListQuery) validate() (triageCursor, bool) {
 	if !validTriageSearch(q.Search) {
-		return false
+		return triageCursor{}, false
 	}
 	switch q.OfferFilter {
 	case "", "needs-offer", "waiting":
-		return true
 	default:
-		return false
+		return triageCursor{}, false
 	}
+	if q.Cursor == "" {
+		return triageCursor{}, true
+	}
+	return parseTriageCursor(q.Cursor)
 }
 
 func (s *Foundation) triageReady(ctx context.Context) bool {
@@ -220,18 +233,16 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		return
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
-	var cursor triageCursor
-	filter := triageListQuery{Search: q.Get("q"), OfferFilter: q.Get("offer")}
-	valid := err == nil && len(q["q"]) <= 1 && len(q["offer"]) <= 1 && filter.valid()
-	if values, present := q["cursor"]; present {
-		valid = valid && id == "" && len(values) == 1
-		if valid {
-			cursor, valid = parseTriageCursor(values[0])
-		}
-	}
-	if !valid {
+	filter := triageListQuery{Search: q.Get("q"), OfferFilter: q.Get("offer"), Cursor: q.Get("cursor")}
+	cursor, valid := filter.validate()
+	if err != nil || !valid || len(q["q"]) > 1 || len(q["offer"]) > 1 ||
+		(q.Has("cursor") && (len(q["cursor"]) != 1 || filter.Cursor == "")) {
 		b.render(w, r, 400, "triage-invalid", "", "")
 		return
+	}
+	if id != "" {
+		// On a detail route the cursor is only the position to return to.
+		cursor = triageCursor{}
 	}
 	if correction != nil {
 		filter = correction.filters
@@ -265,7 +276,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		b.triageError(w, r, err)
 		return
 	}
-	page := b.triagePage(r, rows, id, q.Get("cursor"), filter)
+	page := b.triagePage(r, rows, id, filter)
 	page.PracticeAvailable = b.foundation.clientPreview != nil
 	if id == "" && !b.practice {
 		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
@@ -363,7 +374,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			return
 		}
 		if !page.CanEditOffer() || page.ExpectedVersion != correction.draft.Expected || rows[0].Revision != correction.draft.RequestRevision {
-			b.proposalMutationResult(w, r, errProposalConflict, "proposal-conflict")
+			b.proposalInboxError(w, r, errProposalConflict, "proposal-conflict", correction.filters)
 			return
 		}
 		page.OfferCorrection = correction
@@ -434,7 +445,7 @@ func (b *browser) loadInboxDeliveryReviews(r *http.Request, requests []projectRe
 
 // triagePage builds presentation only, after showTriage's current authority and
 // bounded data reads. The link contract uses the same cursor/language builder.
-func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor string, filter triageListQuery) triagePageData {
+func (b *browser) triagePage(r *http.Request, rows []projectRequest, id string, filter triageListQuery) triagePageData {
 	page := triagePageData{pageData: b.data(r, "triage", "", ""), Requests: rows, Detail: id != "", triageListQuery: filter}
 	page.Title = "Project request inbox"
 	page.Intro = "Oldest requests first."
@@ -454,15 +465,17 @@ func (b *browser) triagePage(r *http.Request, rows []projectRequest, id, cursor 
 	}
 	if len(rows) > triagePageSize {
 		page.Requests = rows[:triagePageSize]
-		page.Next = b.visible(filter.url(b.requestInbox(), encodeTriageCursor(rows[triagePageSize-1]), page.Lang))
+		next := filter
+		next.Cursor = encodeTriageCursor(rows[triagePageSize-1])
+		page.Next = b.visible(next.url(b.requestInbox(), page.Lang))
 	}
 	other := "da"
 	if page.Lang == "da" {
 		other = "en"
 	}
-	page.LanguageURL = b.visible(filter.url(b.requestInbox(), cursor, other))
+	page.LanguageURL = b.visible(filter.url(b.requestInbox(), other))
 	if id != "" {
-		page.LanguageURL = b.visible(filter.url(b.requestInbox()+"/"+id, "", other))
+		page.LanguageURL = b.visible(filter.url(b.requestInbox()+"/"+id, other))
 		page.Title = rows[0].Title
 		page.Intro = ""
 	}
@@ -482,10 +495,10 @@ func validTriageSearch(value string) bool {
 		utf8.RuneCountInString(value) <= 120 && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
-func (q triageListQuery) url(path, cursor, lang string) string {
+func (q triageListQuery) url(path, lang string) string {
 	values := url.Values{"lang": {lang}}
-	if cursor != "" {
-		values.Set("cursor", cursor)
+	if q.Cursor != "" {
+		values.Set("cursor", q.Cursor)
 	}
 	if q.OfferFilter != "" {
 		values.Set("offer", q.OfferFilter)

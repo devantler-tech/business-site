@@ -249,7 +249,8 @@ func (b *browser) withCSRF(handler http.Handler) http.Handler {
 func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
-	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath:
+	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath ||
+		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath:
 		return s.hostingNoticesReady(ctx)
 	case path == issueReportPath:
 		return r.Method == http.MethodGet || r.Method == http.MethodHead || s.issueReportsReady(ctx)
@@ -377,6 +378,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET "+hostingNoticeInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "POST "+hostingNoticeInbox, b.recordHostingNoticeDecision)
 	routes.handle(operatorAudience, "POST "+hostingNoticeOutcomePath, b.queueHostingNoticeOutcome)
+	routes.handle(operatorAudience, "POST "+hostingNoticeRecipientPath, b.operatorIssueReports)
+	routes.handle(operatorAudience, "POST "+hostingNoticeStatementPath, b.queueHostingNoticeStatement)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
@@ -876,6 +879,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 
 type pageData struct {
 	HostingNoticesEnabled, IssueReportsEnabled bool
+	InboxReturnURL                             string
 
 	ReviewPreferencesAvailable                                                                                                       bool
 	ReviewInvitationsOptedOut                                                                                                        bool
@@ -979,6 +983,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if path == "/portal/sign-in/retry" {
 		path = "/portal/sign-in"
+	}
+	if path == hostingNoticeRecipientPath {
+		path = hostingNoticeInbox
 	}
 	if kind == "appointment-cancellation-error" {
 		path = "/portal/appointments"

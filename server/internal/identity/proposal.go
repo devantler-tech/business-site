@@ -99,7 +99,7 @@ func parseProposal(r *http.Request) (projectProposal, string) {
 		}
 		switch name {
 		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days", "processing_schedule_en", "processing_schedule_da":
-		case "inbox_offer", "inbox_search":
+		case "inbox_offer", "inbox_search", "inbox_cursor":
 		default:
 			return projectProposal{}, "invalid-form"
 		}
@@ -364,9 +364,8 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "proposal-invalid", "", "")
 		return
 	}
-	filter := submittedInboxFilters(r.PostForm)
-	if !filter.valid() {
-		b.render(w, r, http.StatusBadRequest, "triage-invalid", "", "")
+	filter, valid := b.submittedInboxQuery(w, r)
+	if !valid {
 		return
 	}
 	id := r.PathValue("id")
@@ -383,11 +382,11 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := b.foundation.persistProposal(r.Context(), p, id, d); err != nil {
-		b.proposalMutationResult(w, r, err, "proposal-conflict")
+		b.proposalInboxError(w, r, err, "proposal-conflict", filter)
 		return
 	}
 	// A successful save, including an identical retry, identifies Expected+1.
-	location := filter.url(b.requestInbox()+"/"+id, "", language(r)) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
+	location := filter.url(b.requestInbox()+"/"+id, language(r)) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
 	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 
