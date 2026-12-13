@@ -263,11 +263,9 @@ The About page offers the CV as an A4 PDF at `/pdfs/nikolai-emil-damm-cv.pdf`. I
 file: the native content builder renders it during `npm run build` and before `npm run dev`
 from `src/data/cv.ts`, using the same palette and installed font packages.
 
-`src/data/cv.ts` is the single source for the CV. The detailed background in
-`src/content/docs/about.mdx` retains a hand-written experience roster.
-`scripts/check-cv-drift.mjs` (run in CI) fails when that roster and the data disagree on a role title,
-period, or organisation line. When the content changes,
-bump the `updated` date in `src/data/cv.ts` so the PDF says when it last changed.
+`src/data/cv.ts` is the single source for the CV. The production build checks the generated
+PDF and the download link on both About pages. When the content changes, bump the `updated`
+date in `src/data/cv.ts` so the PDF says when it last changed.
 
 ## Blog editorial standard
 
