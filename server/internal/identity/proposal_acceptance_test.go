@@ -557,15 +557,15 @@ func TestOfferReviewKeepsWorkspaceContext(t *testing.T) {
 	owner := migrationDB(t)
 	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES ('private-client-key') ON CONFLICT DO NOTHING`)
 	fixtureExec(t, owner, `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES ('private-client-key','First Studio')`)
-	for _, lang := range []string{"en", "da"} {
-		label := "Workspace"
-		if lang == "da" {
-			label = "Arbejdsområde"
-		}
+	for _, trial := range []struct{ lang, workspace, oneTime, monthly, scope string }{
+		{"en", "Workspace", "One-time price", "Monthly price", "Scope"},
+		{"da", "Arbejdsområde", "Engangspris", "Månedspris", "Omfang"},
+	} {
+		lang := trial.lang
 		request := acceptanceReviewForm(t, b)
 		request.Set("lang", lang)
 		status, body, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-review", request, b.site.URL)
-		workspace := strings.Index(body, `<p class="client-workspace">`+label+` <strong>First Studio</strong></p>`)
+		workspace := strings.Index(body, `<p class="client-workspace">`+trial.workspace+` <strong>First Studio</strong></p>`)
 		confirm := strings.Index(body, `id="confirm-proposal"`)
 		navigation := `href="/portal/requests?lang=` + lang + `" aria-current="location"`
 		if !strings.Contains(body, navigation) {
@@ -573,6 +573,12 @@ func TestOfferReviewKeepsWorkspaceContext(t *testing.T) {
 		}
 		if status != http.StatusOK || workspace < 0 || confirm < workspace {
 			t.Errorf("the %s offer review returned %d or did not keep the workspace visible before confirmation", lang, status)
+		}
+		oneTime := strings.Index(body, "<dt>"+trial.oneTime+"</dt>")
+		monthly := strings.Index(body, "<dt>"+trial.monthly+"</dt>")
+		scope := strings.Index(body, "<dt>"+trial.scope+"</dt>")
+		if oneTime < 0 || monthly <= oneTime || scope <= monthly || confirm <= scope {
+			t.Errorf("the %s offer review must show both prices before scope and confirmation", lang)
 		}
 	}
 }
