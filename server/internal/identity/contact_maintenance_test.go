@@ -250,7 +250,7 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		}
 	}
 	if name == "portal.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "no-access" {
-		normalized, err := checkSignInRetryForm(markup, lang)
+		normalized, err := checkSignInRetry(markup, lang)
 		if err != nil {
 			return err
 		}
@@ -509,11 +509,14 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	return strings.Replace(markup, inbox, boundary+`<ul class="request-list">`+strings.Repeat(originalRow, rows)+"</ul>", 1), nil
 }
 
-// Validate the new action before comparing the remainder of the old page.
-func checkSignInRetryForm(markup, lang string) (string, error) {
+// Validate the native retry action and its adjacent guidance before comparing the rest of the page.
+func checkSignInRetry(markup, lang string) (string, error) {
 	label := "Sign in with another account"
+	guidance := "If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>."
+	// cspell:words vælge
 	if lang == "da" {
 		label = "Log ind med en anden konto"
+		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>."
 	}
 	form := `
 <form method="post" action="/portal/sign-in/retry?lang=` + lang + `">
@@ -521,10 +524,11 @@ func checkSignInRetryForm(markup, lang string) (string, error) {
   <button class="button" type="submit">` + label + `</button>
 </form>
 `
-	if strings.Count(markup, form) != 1 {
-		return "", errors.New("sign-in retry form differs from its native contract")
+	retry := form + "\n<p>" + guidance + "</p>\n\n"
+	if strings.Count(markup, retry) != 1 {
+		return "", errors.New("sign-in retry form or GitHub guidance differs from its reference")
 	}
-	return strings.Replace(markup, form, "", 1), nil
+	return strings.Replace(markup, retry, "", 1), nil
 }
 
 // Verify the heading action before projecting it to its original location.

@@ -100,7 +100,10 @@
 {{if .CSRF}}<form method="post" action="{{root}}/sign-in/retry?lang={{.Lang}}">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <button class="button" type="submit">{{if eq .Lang `da`}}Log ind med en anden konto{{else}}Sign in with another account{{end}}</button>
-</form>{{end}}
+</form>
+{{/* cspell:words vælge */}}
+<p>{{if eq .Lang `da`}}Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>.{{else}}If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>.{{end}}</p>
+{{end}}
 {{with .IdentityHost}}<details>
   <summary>{{if eq $.Lang `da`}}Fjern konti fra denne browser{{else}}Remove remembered accounts{{end}}</summary>
   <p>{{if eq $.Lang `da`}}Slet cookies for <strong>{{.}}</strong> i din browsers indstillinger. Log ind igen.{{else}}Clear site data for <strong>{{.}}</strong> in your browser settings to remove the remembered accounts on this browser.{{end}}</p>
