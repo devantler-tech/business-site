@@ -45,10 +45,7 @@ func (b *browser) saveHostingNoticeOutcome(ctx context.Context, id string, revis
 		return errTriageStorage
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if !b.operatorMutationAllowed(ctx, tx) {
-		return ErrDenied
-	}
-	if err := lockHostingDecision(ctx, tx, id); err != nil {
+	if err := b.lockHostingDecisionForOperator(ctx, tx, id); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO portal_hosting_notice_outcomes(report_id,revision)

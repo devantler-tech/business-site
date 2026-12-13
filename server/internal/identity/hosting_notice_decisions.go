@@ -101,10 +101,7 @@ func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d ho
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if !b.operatorMutationAllowed(ctx, tx) {
-		return ErrDenied
-	}
-	if err := lockHostingDecision(ctx, tx, id); err != nil {
+	if err := b.lockHostingDecisionForOperator(ctx, tx, id); err != nil {
 		return err
 	}
 	// The revision key arbitrates concurrent saves. After a conflict, a fresh
@@ -133,6 +130,13 @@ func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d ho
 		return ErrDenied
 	}
 	return tx.Commit(ctx)
+}
+
+func (b *browser) lockHostingDecisionForOperator(ctx context.Context, tx pgx.Tx, id string) error {
+	if !b.operatorMutationAllowed(ctx, tx) {
+		return ErrDenied
+	}
+	return lockHostingDecision(ctx, tx, id)
 }
 
 // The dispatcher claims the exact decision under the same short transaction
