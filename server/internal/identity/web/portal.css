@@ -1377,7 +1377,7 @@ main:has(.booking-date) :where(h1) {
   padding-block-start: 0.5rem;
 }
 
-@media (max-width: 39rem) {
+@media (width <= 39rem) {
   .booking-agenda-day {
     grid-template-columns: minmax(0, 1fr);
   }
