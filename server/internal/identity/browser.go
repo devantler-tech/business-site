@@ -876,6 +876,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 
 type pageData struct {
 	HostingNoticesEnabled, IssueReportsEnabled bool
+	InboxReturnURL                             string
 
 	ReviewPreferencesAvailable                                                                                                       bool
 	ReviewInvitationsOptedOut                                                                                                        bool

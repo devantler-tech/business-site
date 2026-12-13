@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -172,10 +173,15 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	if !strings.Contains(body, "<h1>Fictional proposal request</h1>") || !strings.Contains(body, `href="#offer-editor-title"`) {
 		t.Fatal("the operator detail did not identify this request and link to its editor")
 	}
-	status, body, _ = b.request("GET", detail+"?lang=en&draft=agent", nil, "")
+	cursor := encodeTriageCursor(projectRequest{ID: strings.Repeat("B", 26), Submitted: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)})
+	status, body, _ = b.request("GET", detail+"?lang=en&offer=needs-offer&q=Fictional+proposal&cursor="+cursor+"&draft=agent", nil, "")
 	if status != http.StatusOK || !strings.Contains(body, "Starting from an agent draft") ||
 		!strings.Contains(body, "Booking integration") || !strings.Contains(body, `value="15200"`) {
 		t.Fatal("the operator could not load the agent suggestion into the editable offer form")
+	}
+	returnLink := "href=\"?lang=en&offer=needs-offer&q=Fictional+proposal&cursor=" + cursor + "#offer-editor-title\">Return to original draft"
+	if !strings.Contains(html.UnescapeString(body), returnLink) {
+		t.Fatal("leaving the agent suggestion lost the inbox page or filters")
 	}
 	input["scope"] = "Changed scope using the same key"
 	if status := save(proposalRequestID, input); status != http.StatusBadRequest {
