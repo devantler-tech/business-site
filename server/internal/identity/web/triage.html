@@ -424,12 +424,15 @@
 {{define "request-inbox-query"}}?lang={{.Lang}}{{if .OfferFilter}}&amp;offer={{.OfferFilter}}{{end}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}{{if .Cursor}}&amp;cursor={{.Cursor}}{{end}}{{end -}}
 {{define "offer-inbox-context"}}{{if .OfferFilter}}<input type="hidden" name="inbox_offer" value="{{.OfferFilter}}">{{end}}{{if .Search}}<input type="hidden" name="inbox_search" value="{{.Search}}">{{end}}{{if .Cursor}}<input type="hidden" name="inbox_cursor" value="{{.Cursor}}">{{end}}{{end -}}
 {{define "offer-editor"}}
-{{/* cspell:words katalogpriser behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag */ -}}
+{{/* cspell:words katalogpriser grundpris behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag */ -}}
 {{$draft := .DraftProposal}}
 {{$inputs := .OfferInputs -}}
 {{$invalid := .InvalidOfferFields -}}
-{{$saved := and $draft $draft.Version}}{{$priceReference := and $saved $draft.CataloguePriceKey}}
+{{$saved := and $draft $draft.Version}}
 {{$appointment := eq $inputs.service_kind "appointment"}}
+{{$savedReference := and $saved $draft.CataloguePriceKey}}
+{{$currentReference := and .GeneratedOK (not $appointment) $inputs.agent_draft_id (not $inputs.catalogue_price_key)}}
+{{$priceReference := or $currentReference $savedReference}}
 {{$software := or (eq $inputs.service_kind "software") (and (not .OfferCorrection) (not $saved) (not $appointment) .GeneratedOK) -}}
 {{$placeholder := not (or $software $appointment) -}}
 {{$expanded := or .OfferCorrection (not $inputs.one_time_terms) $appointment -}}
@@ -471,12 +474,14 @@
     <div class="offer-price-fields">
       <div>
         <label for="one-time">{{if eq .Lang "da"}}Engangspris (DKK){{else}}One-time price (DKK){{end}}</label>
-        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.one_time_dkk}}" aria-describedby="{{if $priceReference}}one-time-reference{{end}}" required {{if $invalid.one_time}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $priceReference}}
+        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.one_time_dkk}}" aria-describedby="{{if $priceReference}}one-time-reference{{end}}" required {{if $invalid.one_time}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $currentReference}}
+        <p id="one-time-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets aktuelle grundpris{{else}}Current catalogue base price{{end}} {{.Generated.OneTimeDKK}} DKK.</p>{{else if $savedReference}}
         <p id="one-time-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueOneTimeDKK}} DKK.</p>{{end}}
       </div>
       <div>
         <label for="monthly">{{if eq .Lang "da"}}Pris pr. måned (DKK){{else}}Monthly price (DKK){{end}}</label>
-        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.monthly_dkk}}" aria-describedby="{{if $priceReference}}monthly-reference{{end}}" required {{if $invalid.monthly}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $priceReference}}
+        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.monthly_dkk}}" aria-describedby="{{if $priceReference}}monthly-reference{{end}}" required {{if $invalid.monthly}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $currentReference}}
+        <p id="monthly-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets aktuelle grundpris{{else}}Current catalogue base price{{end}} {{.Generated.MonthlyDKK}} DKK.</p>{{else if $savedReference}}
         <p id="monthly-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueMonthlyDKK}} DKK.</p>{{end}}
       </div>
     </div>
