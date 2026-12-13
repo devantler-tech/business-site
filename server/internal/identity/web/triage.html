@@ -404,6 +404,7 @@
 {{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "offer-editor"}}
+{{/* cspell:words katalogpriser */ -}}
 {{$draft := .DraftProposal}}
 {{$saved := and $draft $draft.Version}}{{$priceReference := and $saved $draft.CataloguePriceKey}}
 {{$classified := and $draft (eq $draft.ContentFormat 2) -}}
@@ -456,13 +457,17 @@
         <p id="monthly-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueMonthlyDKK}} DKK.</p>{{end}}
       </div>
     </div>
-    {{- with .CatalogueOptionPrices}}
+    {{- with .CataloguePriceComparison}}
     <div class="offer-catalogue-options">
       <p><strong>{{if eq $.Lang "da"}}Priser på tilvalg{{else}}Catalogue prices for requested options{{end}}</strong></p>
       <dl>
-        {{range .}}<div class="offer-catalogue-option"><dt>{{.Title}}</dt><dd>{{.PriceDKK}} DKK {{if eq .Kind "monthly"}}{{if eq $.Lang "da"}}pr. måned{{else}}per month{{end}}{{else}}{{if eq $.Lang "da"}}i alt{{else}}once{{end}}{{end}}</dd></div>{{end}}
+        {{range .Options}}<div class="offer-catalogue-option"><dt>{{.Title}}</dt><dd>{{.PriceDKK}} DKK {{if eq .Kind "monthly"}}{{if eq $.Lang "da"}}pr. måned{{else}}per month{{end}}{{else}}{{if eq $.Lang "da"}}i alt{{else}}once{{end}}{{end}}</dd></div>{{end}}
       </dl>
-      <p class="offer-catalogue-note">{{if eq $.Lang "da"}}Tilvalg koster ekstra. Priserne er inkl. moms.{{else}}Options cost extra. Prices include VAT.{{end}}</p>
+      <dl class="offer-catalogue-totals">
+        <div class="offer-catalogue-option"><dt>{{if eq $.Lang "da"}}Engangspris med tilvalg{{else}}One-time total with options{{end}}</dt><dd>{{.OneTimeWithOptions}} DKK</dd></div>
+        <div class="offer-catalogue-option"><dt>{{if eq $.Lang "da"}}Månedspris med tilvalg{{else}}Monthly total with options{{end}}</dt><dd>{{.MonthlyWithOptions}} DKK</dd></div>
+      </dl>
+      <p class="offer-catalogue-note">{{if eq $.Lang "da"}}Katalogpriser med alle viste tilvalg, inkl. moms og før rabat.{{else}}Catalogue prices with all listed options, including VAT and before discounts.{{end}}</p>
     </div>
     {{- end}}
     <div data-offer-delivery>

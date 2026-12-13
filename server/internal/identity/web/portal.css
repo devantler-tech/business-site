@@ -884,6 +884,17 @@ form.pace-plan-choice label {
   margin: 0;
 }
 
+.offer-catalogue-totals {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 0.45rem;
+  font-weight: 650;
+}
+
+.offer-catalogue-totals .offer-catalogue-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+
 .offer-catalogue-options .offer-catalogue-note {
   color: var(--muted);
 }

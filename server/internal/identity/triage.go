@@ -532,11 +532,30 @@ func (p triagePageData) OfferOrdered() bool {
 	return p.Detail && len(p.Requests) == 1 && p.Requests[0].Ordered
 }
 
-func (p triagePageData) CatalogueOptionPrices() []catalogueOptionPrice {
+type cataloguePriceComparison struct {
+	Options                                []catalogueOptionPrice
+	OneTimeWithOptions, MonthlyWithOptions int64
+}
+
+func (p triagePageData) CataloguePriceComparison() *cataloguePriceComparison {
 	if !p.GeneratedOK || len(p.Requests) != 1 {
 		return nil
 	}
-	return requestedCatalogueOptions(p.Requests[0], p.Lang)
+	options := requestedCatalogueOptions(p.Requests[0], p.Lang)
+	if len(options) == 0 {
+		return nil
+	}
+	comparison := cataloguePriceComparison{
+		Options: options, OneTimeWithOptions: p.Generated.OneTimeDKK(), MonthlyWithOptions: p.Generated.MonthlyDKK(),
+	}
+	for _, option := range options {
+		if option.Kind == "monthly" {
+			comparison.MonthlyWithOptions += option.PriceDKK()
+		} else {
+			comparison.OneTimeWithOptions += option.PriceDKK()
+		}
+	}
+	return &comparison
 }
 
 // Cancelled reports that the customer cancelled the request this page is about.

@@ -10,7 +10,10 @@ unshared versions remain private to the operator.
 Following [ADR 0030](../docs/adr/0030-numina-first-billing.md), a request for a website,
 web app or web service starts the **Edit offer** form with a draft in the page language.
 The form fills in the scope, deliverables, terms and VAT-inclusive starting prices from
-the published catalogue. It also shows reference prices for requested add-ons.
+the published catalogue. It shows reference prices for eligible requested add-ons
+and the one-time and monthly catalogue totals if the customer selects them all.
+These reference totals include VAT and exclude discounts. Only the editable
+prices are saved as the offer's base prices.
 
 The operator can adjust the draft for the request, choose **Save private draft**, then
 share that exact version for review. The same form can start from an available agent
