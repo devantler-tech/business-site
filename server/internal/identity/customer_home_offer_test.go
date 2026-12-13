@@ -160,16 +160,24 @@ func TestCustomerPagesKeepTheSharedOfferReviewableDuringPrivateEdits(t *testing.
 
 	changeAccount("consent-client")
 	for _, locale := range []struct {
-		lang, unavailable, ready string
+		lang, unavailable, ready, action string
 	}{
-		{"en", "Offer unavailable for review", "Proposal ready for review"},
-		{"da", "Tilbud kan ikke gennemgås", "Tilbud klar til gennemgang"},
+		{"en", "Offer unavailable for review", "Proposal ready for review", "Review your offer"},
+		{"da", "Tilbud kan ikke gennemgås", "Tilbud klar til gennemgang", "Gennemgå dit tilbud"},
 	} {
 		for _, route := range []string{"/portal/", "/portal/requests", path} {
 			body := mustPage(t, b, route+"?lang="+locale.lang)
 			if strings.Contains(body, locale.unavailable) || !strings.Contains(body, locale.ready) ||
 				strings.Contains(body, draft.Get("scope")) {
 				t.Fatalf("%s %s did not keep the shared offer available without exposing the replacement", locale.lang, route)
+			}
+			if route == "/portal/" {
+				action := `<li class="workspace-primary-action"><a href="` + path + "?lang=" + locale.lang + `">`
+				_, content, found := strings.Cut(body, action)
+				link, _, closed := strings.Cut(content, "</a>")
+				if !found || !closed || !strings.Contains(link, locale.action) {
+					t.Fatalf("%s overview lost the review action for the last shared offer", locale.lang)
+				}
 			}
 		}
 		if body := mustPage(t, b, path+"?lang="+locale.lang); !strings.Contains(body, "A fictional first iteration") || !strings.Contains(body, review) {
