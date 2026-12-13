@@ -186,7 +186,8 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			}
 			if (strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") || strings.HasPrefix(r.URL.Path, practiceRequestInbox+"/")) &&
 				strings.HasSuffix(r.URL.Path, "/proposals") {
-				// The six quote fields allow 7,600 runes that can use up to
+				// The common offer fields and either appointment terms or a
+				// hosting schedule allow 7,600 runes that can use up to
 				// 12 URL-encoded bytes each, plus the form's other fields.
 				limit = 96 * 1024
 			}

@@ -59,6 +59,9 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			draft.Set("service_kind", "software")
 			draft.Set("delivery_days", "21")
 			draft.Set("monthly_dkk", trial.monthly)
+			if trial.monthly != "0" {
+				addFixtureProcessingSchedule(draft)
+			}
 			saveFixtureProposal(t, b, draft)
 			saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 			triageSignIn(t, b, "delivery-window-customer", "private-client-key", "client")

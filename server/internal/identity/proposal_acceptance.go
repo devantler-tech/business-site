@@ -42,8 +42,15 @@ func (s *Foundation) acceptanceReady(ctx context.Context) bool {
 // proposalContentHash binds the typed, normalized stored content, not browser
 // assertions or ambiguous delimiter concatenation. It is not a legal signature.
 func proposalContentHash(d projectProposal) (string, error) {
+	if d.Processing != (processingSchedule{}) && (d.MonthlyMinor <= 0 || d.Service.Kind == proposalServiceAppointment || !d.Processing.complete()) {
+		return "", errProposalConflict
+	}
 	if d.ContentFormat == 2 {
-		return serviceProposalContentHash(d)
+		hash, err := serviceProposalContentHash(d)
+		if err != nil {
+			return "", err
+		}
+		return d.Processing.bind(hash)
 	}
 	if d.ContentFormat < 0 || d.ContentFormat > 1 || d.Service != (proposalServiceTerms{}) {
 		return "", errProposalConflict
@@ -57,7 +64,7 @@ func proposalContentHash(d projectProposal) (string, error) {
 		return "", errTriageStorage
 	}
 	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	return d.Processing.bind(hex.EncodeToString(sum[:]))
 }
 
 // beginClientProposalWrite locks the request before current client membership,

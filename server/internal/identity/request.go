@@ -449,7 +449,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				var terms *orderTermsCopy
 				var termsHash string
 				if intakeOpen && b.foundation.usesPaceOffer() {
-					terms, termsHash = b.foundation.termsFor(page.Lang, true)
+					terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
 				}
 				cardPace := page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
 				page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace)
@@ -461,7 +461,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.CardCountryHold = !page.CardOption
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
-			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), hostedOrder)
+			page.OrderTerms, page.OrderTermsHash = b.foundation.termsForOrder(language(r), hostedOrder, proposal)
 			page.ProcessingAgreementMissing = hostedOrder && intakeOpen && page.OrderTerms == nil
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
