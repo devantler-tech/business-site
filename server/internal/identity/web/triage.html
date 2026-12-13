@@ -430,9 +430,9 @@
 {{$invalid := .InvalidOfferFields -}}
 {{$saved := and $draft $draft.Version}}
 {{$appointment := eq $inputs.service_kind "appointment"}}
-{{$savedReference := and $saved $draft.CataloguePriceKey}}
-{{$currentReference := and .GeneratedOK (not $appointment) $inputs.agent_draft_id (not $inputs.catalogue_price_key)}}
-{{$priceReference := or $currentReference $savedReference}}
+{{$savedReference := and $saved $draft.CataloguePriceKey -}}
+{{$currentReference := and .GeneratedOK (not $appointment) $inputs.agent_draft_id (not $inputs.catalogue_price_key) -}}
+{{$priceReference := or $currentReference $savedReference -}}
 {{$software := or (eq $inputs.service_kind "software") (and (not .OfferCorrection) (not $saved) (not $appointment) .GeneratedOK) -}}
 {{$placeholder := not (or $software $appointment) -}}
 {{$expanded := or .OfferCorrection (not $inputs.one_time_terms) $appointment -}}
