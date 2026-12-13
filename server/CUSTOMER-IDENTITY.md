@@ -437,7 +437,9 @@ profile and an enabled flag (see [the settings file](../deploy/README.md#portal-
 
 Open the customer's workspace in the operator portal and send the invitation there.
 ZITADEL sends account setup to new users. For an existing user, the portal queues
-an email with the shared sign-in link as it saves the invitation. The workspace
+an email with the portal link as it saves the invitation. The portal uses a valid
+customer session or opens the shared sign-in. Customers who already have a
+workspace can accept the invitation from Workspaces. The workspace
 shows the status of the portal notice. The worker makes up to three attempts
 for definite failures while the invitation remains valid. It holds an unconfirmed
 submission for review. Check delivery before contacting the customer again.
