@@ -38,6 +38,8 @@ workflow triage-stale-issues
 workflow validate-go-project
 workflow validate-go-project-ci
 workflow validate-go-project-readonly
+workflow validate-megalinter
+workflow validate-retired-repo-links
 
 submodule applications/ascoachingogvaner grouped
 submodule applications/bookkeeper omitted
