@@ -128,8 +128,8 @@ Pages publication is retired; see docs/adr/0003-source-owned-publication.md.
 
 ## Content boundaries
 
-Read `docs/README.md` before editing public content. Pages and journal posts live in
-`src/content/docs/`; this authored content collection is not the contributor-docs directory.
+Read `docs/README.md` before editing public content. Public page routes live in `web/src/routes/`.
+Journal posts and legacy catalogue metadata live in `src/content/docs/`.
 Edit bilingual catalogue descriptions in `src/data/public-products.json`; set changes must also
 update the inventory in `src/content/docs/projects/active.mdx` and the dated stars snapshot.
 Keep KSail brief and linked to ksail.devantler.tech rather than duplicating its documentation.
