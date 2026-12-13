@@ -21,6 +21,7 @@ type projectProposal struct {
 	ContentFormat                                                  int
 	Service                                                        proposalServiceTerms
 	Updates                                                        proposalUpdateTerms
+	Processing                                                     processingSchedule
 	Version, Expected                                              int
 	RequestRevision                                                int
 	CataloguePriceKey, AgentDraftID                                string
@@ -97,7 +98,7 @@ func parseProposal(r *http.Request) (projectProposal, string) {
 			return projectProposal{}, "invalid-form"
 		}
 		switch name {
-		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days":
+		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days", "processing_schedule_en", "processing_schedule_da":
 		case "inbox_offer", "inbox_search", "inbox_cursor":
 		default:
 			return projectProposal{}, "invalid-form"
@@ -147,6 +148,10 @@ func parseProposal(r *http.Request) (projectProposal, string) {
 		return d, "proposal-update-kind"
 	}
 	d.Updates = updates
+	d.Processing = normalizeProcessingSchedule(r.PostForm.Get("processing_schedule_en"), r.PostForm.Get("processing_schedule_da"))
+	if d.Processing != (processingSchedule{}) && (d.MonthlyMinor == 0 || d.Service.Kind == proposalServiceAppointment || !d.Processing.complete()) {
+		return d, "processing-schedule"
+	}
 	for _, field := range []struct {
 		name, control string
 		limit         int
@@ -165,7 +170,7 @@ func parseProposal(r *http.Request) (projectProposal, string) {
 	return d, ""
 }
 
-const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COALESCE(p.duration_minutes,0),COALESCE(p.appointment_terms_en,''),COALESCE(p.appointment_terms_da,''),COALESCE(p.appointment_terms_sha256,''),COALESCE(p.content_sha256,''),COALESCE(p.delivery_days,0),COALESCE(p.update_kind,''),COALESCE(p.update_scope,''),COALESCE(p.update_days,0)`
+const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COALESCE(p.duration_minutes,0),COALESCE(p.appointment_terms_en,''),COALESCE(p.appointment_terms_da,''),COALESCE(p.appointment_terms_sha256,''),COALESCE(p.content_sha256,''),COALESCE(p.delivery_days,0),COALESCE(p.update_kind,''),COALESCE(p.update_scope,''),COALESCE(p.update_days,0),COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,'')`
 
 const proposalColumns = `p.version,p.expected_version,p.submission_key,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,p.prepared_at,p.request_revision,` + proposalServiceColumns
 
@@ -182,7 +187,7 @@ func proposalScanTargets(d *projectProposal) []any {
 
 func proposalServiceScanTargets(d *projectProposal) []any {
 	return []any{&d.ContentFormat, &d.Service.Kind, &d.Service.DurationMinutes, &d.Service.AppointmentTermsEN, &d.Service.AppointmentTermsDA,
-		&d.Service.AppointmentTermsSHA256, &d.ContentSHA256, &d.Service.DeliveryDays, &d.Updates.Kind, &d.Updates.Scope, &d.Updates.Days}
+		&d.Service.AppointmentTermsSHA256, &d.ContentSHA256, &d.Service.DeliveryDays, &d.Updates.Kind, &d.Updates.Scope, &d.Updates.Days, &d.Processing.English, &d.Processing.Danish}
 }
 
 // readProposals independently scopes history to the existing request/client and
@@ -275,7 +280,7 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 	}
 	saved, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM portal_proposals p WHERE p.request_id=$1 AND p.client_id=$2 AND p.submission_key=$3`, id, client, d.Key))
 	if err == nil {
-		if saved.RequestRevision != d.RequestRevision || saved.Expected != d.Expected || saved.Scope != d.Scope || saved.Deliverables != d.Deliverables || saved.Currency != d.Currency || saved.OneTimeMinor != d.OneTimeMinor || saved.MonthlyMinor != d.MonthlyMinor || saved.OneTimeTerms != d.OneTimeTerms || saved.MonthlyTerms != d.MonthlyTerms || saved.ContentFormat != d.ContentFormat || saved.Service != d.Service || saved.Updates != d.Updates || saved.ContentSHA256 != d.ContentSHA256 {
+		if saved.RequestRevision != d.RequestRevision || saved.Expected != d.Expected || saved.Scope != d.Scope || saved.Deliverables != d.Deliverables || saved.Currency != d.Currency || saved.OneTimeMinor != d.OneTimeMinor || saved.MonthlyMinor != d.MonthlyMinor || saved.OneTimeTerms != d.OneTimeTerms || saved.MonthlyTerms != d.MonthlyTerms || saved.ContentFormat != d.ContentFormat || saved.Service != d.Service || saved.Updates != d.Updates || saved.Processing != d.Processing || saved.ContentSHA256 != d.ContentSHA256 {
 			return errProposalConflict
 		}
 	} else {
@@ -310,9 +315,9 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		values := []any{id, client, version + 1, d.Expected, d.Key, p.issuer, p.subject, d.Scope, d.Deliverables, d.Currency, d.OneTimeMinor, d.MonthlyMinor, d.OneTimeTerms, d.MonthlyTerms}
 		values = append(values, proposalServiceValues(d)...)
 		values = append(values, d.Updates.values()...)
-		values = append(values, revision, d.CataloguePriceKey, startingOne, startingMonthly, d.AgentDraftID)
-		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor,agent_draft_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid)`, values...); err != nil {
+		values = append(values, revision, d.CataloguePriceKey, startingOne, startingMonthly, d.AgentDraftID, d.Processing.English, d.Processing.Danish)
+		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor,agent_draft_id,processing_schedule_en,processing_schedule_da)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid,NULLIF($31,''),NULLIF($32,''))`, values...); err != nil {
 			return errTriageStorage
 		}
 	}

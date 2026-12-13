@@ -60,6 +60,7 @@ if (offerEditor) {
   const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms } = offerEditor.elements;
   const appointment = offerEditor.querySelector('[data-offer-appointment]');
   const updates = offerEditor.querySelector('[data-offer-updates]');
+  const processing = offerEditor.querySelector('#processing-schedule');
   const refreshOffer = () => {
     const paidConsultation = service.value === 'appointment';
     delivery.closest('[data-offer-delivery]').hidden = paidConsultation;
@@ -70,6 +71,11 @@ if (offerEditor) {
       field.required = paidConsultation;
     }
     hostingTerms.required = monthly.valueAsNumber > 0;
+    if (processing) {
+      const hideProcessing = paidConsultation || !(monthly.valueAsNumber > 0);
+      processing.hidden = hideProcessing && !processing.querySelector('[aria-invalid="true"]');
+      processing.disabled = processing.hidden;
+    }
     if (updates) {
       updates.hidden = paidConsultation || !(setup.valueAsNumber > 0 && monthly.valueAsNumber === 0);
       for (const field of updates.querySelectorAll('input, select, textarea')) {

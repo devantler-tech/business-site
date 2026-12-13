@@ -67,6 +67,7 @@ func TestOrderedRequestKeepsItsOffersReadOnly(t *testing.T) {
 		{"da", "Ikke godkendt til arbejde"},
 	}
 	savedDraft := proposalForm(t, b)
+	addFixtureProcessingSchedule(savedDraft)
 	saveFixtureProposal(t, b, savedDraft)
 	savedShare := visibilityForm(t, b, "0", "2", "2", "share")
 	saveVisibility(t, b, savedShare)

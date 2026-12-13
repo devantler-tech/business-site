@@ -183,7 +183,11 @@ func cardOrderWithoutCountryFixture(t *testing.T, oneTime, monthly int64) (*brow
 	cardFlags(t, b, true)
 	seedTriageRequest(t, b, proposalRequestID, "Fictional card request", time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 	operator := enroll(t, b.svc, b.f, "card-operator", "operator-workspace", "operator")
-	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, projectProposal{Key: secret(), Scope: "Fictional card scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: oneTime, MonthlyMinor: monthly, OneTimeTerms: "One iteration", MonthlyTerms: "Hosting"}); err != nil {
+	draft := projectProposal{Key: secret(), Scope: "Fictional card scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: oneTime, MonthlyMinor: monthly, OneTimeTerms: "One iteration", MonthlyTerms: "Hosting"}
+	if monthly > 0 {
+		draft.Processing = fixtureProcessingSchedule
+	}
+	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, draft); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{Key: secret(), ExpectedProposal: 1, Proposal: 1, Action: "share"}, nil); err != nil {

@@ -346,7 +346,18 @@
 <details class="offer-terms">
   <summary>{{if eq $.Lang `da`}}Vis tilbud{{else}}Show offer{{end}}</summary>
 {{end}}
-<dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .}}{{else}}{{template "proposal-service-en" .}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd><dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd><dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK{{template "offer-catalogue-change" (.OneTimeCatalogueChange $.Lang)}}</dd><dd class="request-brief">{{.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK{{template "offer-catalogue-change" (.MonthlyCatalogueChange $.Lang)}}</dd><dd class="request-brief">{{.MonthlyTerms}}</dd></dl>
+<dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-details-da" .}}{{else}}{{template "proposal-service-details-en" .}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd><dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd><dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK{{template "offer-catalogue-change" (.OneTimeCatalogueChange $.Lang)}}</dd><dd class="request-brief">{{.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK{{template "offer-catalogue-change" (.MonthlyCatalogueChange $.Lang)}}</dd><dd class="request-brief">{{.MonthlyTerms}}</dd></dl>
+{{- with .Processing}}{{if .English}}
+<details class="offer-terms">
+  <summary>{{if eq $.Lang `da`}}Projektets behandlingsbilag{{else}}Project processing schedule{{end}}</summary>
+  <dl class="request-receipt">
+    <dt lang="en">English</dt>
+    <dd lang="en" class="request-brief">{{.English}}</dd>
+    <dt lang="da">Dansk</dt>
+    <dd lang="da" class="request-brief">{{.Danish}}</dd>
+  </dl>
+</details>
+{{- end}}{{end}}
 {{if not $.OfferOrdered}}{{if ne .RequestRevision (index $.Requests 0).Revision}}<p>{{if eq $.Lang `da`}}Kunden har ændret forespørgslen. Gem en ny version af tilbuddet, før du deler det.{{else}}The customer revised the request. Save a new offer version before sharing.{{end}}</p>{{else if and $.DeliveryRequired .MissingDeliveryWindow (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Enter a delivery window before sharing the quote.{{end}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#proposal-delivery-days">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms (not $.Cancelled)}}<p>{{if eq $.Lang `da`}}Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det.{{else}}Add the update coverage before sharing the quote.{{end}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#proposal-update-kind">{{if eq $.Lang `da`}}Brug som nyt udkast{{else}}Prepare new version{{end}}</a>{{else if and $.SharingEnabled (not $.Cancelled) (not (index $.Visibility.Shared .Version))}}
   {{- if and (gt .Service.DeliveryDays 0) (not $.DeliveryShareReady)}}<p>{{template "offer-delivery-sharing-unavailable" $}}</p>
   {{- else -}}
@@ -406,12 +417,14 @@
   </div>
 </main>{{template "portal-footer" .}}
 {{/* cspell:words urlquery */ -}}
+{{define "proposal-service-details-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
+{{define "proposal-service-details-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
+{{define "proposal-service-en"}}{{template "proposal-service-details-en" .}}{{with .Processing.English}}<dt>Project processing schedule</dt><dd class="request-brief">{{.}}</dd>{{end}}{{end -}}
+{{define "proposal-service-da"}}{{template "proposal-service-details-da" .}}{{with .Processing.Danish}}<dt>Projektets behandlingsbilag</dt><dd class="request-brief">{{.}}</dd>{{end}}{{end -}}
 {{define "request-inbox-query"}}?lang={{.Lang}}{{if .OfferFilter}}&amp;offer={{.OfferFilter}}{{end}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}{{if .Cursor}}&amp;cursor={{.Cursor}}{{end}}{{end -}}
 {{define "offer-inbox-context"}}{{if .OfferFilter}}<input type="hidden" name="inbox_offer" value="{{.OfferFilter}}">{{end}}{{if .Search}}<input type="hidden" name="inbox_search" value="{{.Search}}">{{end}}{{if .Cursor}}<input type="hidden" name="inbox_cursor" value="{{.Cursor}}">{{end}}{{end -}}
-{{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
-{{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "offer-editor"}}
-{{/* cspell:words katalogpriser */ -}}
+{{/* cspell:words katalogpriser behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag */ -}}
 {{$draft := .DraftProposal}}
 {{$inputs := .OfferInputs -}}
 {{$invalid := .InvalidOfferFields -}}
@@ -493,6 +506,14 @@
       <label for="monthly-terms">{{if eq .Lang "da"}}Vilkår for hosting og vedligeholdelse{{else}}Hosting and maintenance terms{{end}}</label>
       <textarea id="monthly-terms" name="monthly_terms" rows="3" maxlength="1200" data-character-limit="600" aria-describedby="monthly-terms-help" {{if $invalid.monthly_terms}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >{{$inputs.monthly_terms}}</textarea>
       <p id="monthly-terms-help" class="field-limit">{{if eq .Lang "da"}}Udfyld feltet ved en månedspris over 0 DKK.{{else}}Required if the monthly price is above 0 DKK.{{end}}</p>
+      <fieldset id="processing-schedule" class="offer-section" aria-describedby="processing-schedule-help" tabindex="-1">
+        <legend>{{if eq .Lang "da"}}Projektets behandlingsbilag{{else}}Project processing schedule{{end}}</legend>
+        <p id="processing-schedule-help" class="field-limit">{{if eq .Lang "da"}}Udfyld begge sprog, hvis du vil tilbyde kunden hosting. Beskriv parterne, behandlingens formål og varighed, hvilke oplysninger og personer den omfatter, underdatabehandlere, sikkerhed og frister for udlevering eller sletning.{{else}}Complete both languages for customer hosting. Name the parties, the purpose and duration, the data and people covered, the subprocessors, the safeguards, and the periods for return or deletion.{{end}}</p>
+        <label for="processing-schedule-en">{{if eq .Lang "da"}}Engelsk bilag{{else}}English schedule{{end}}</label>
+        <textarea id="processing-schedule-en" name="processing_schedule_en" rows="4" maxlength="4000" data-character-limit="2000" {{if $invalid.processing_schedule}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.processing_schedule_en}}</textarea>
+        <label for="processing-schedule-da">{{if eq .Lang "da"}}Dansk bilag{{else}}Danish schedule{{end}}</label>
+        <textarea id="processing-schedule-da" name="processing_schedule_da" rows="4" maxlength="4000" data-character-limit="2000" {{if $invalid.processing_schedule}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.processing_schedule_da}}</textarea>
+      </fieldset>
       <label for="proposal-service-kind">{{if eq .Lang "da"}}Ydelsestype{{else}}Service type{{end}}</label>
       <select id="proposal-service-kind" name="service_kind" required {{if $invalid.proposal_service_kind}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>
         <option value="" {{if $placeholder}}selected{{end}}>{{if eq .Lang "da"}}Vælg en type{{else}}Choose a type{{end}}</option>
@@ -542,6 +563,8 @@
     {{if eq .Lang "da"}}Tilføj vilkår for månedsprisen.{{else}}Add terms for the monthly price.{{end}}
   {{else if or (eq $field "one-time") (eq $field "monthly")}}
     {{if eq .Lang "da"}}Angiv prisen i hele kroner mellem 0 og 10.000.000.{{else}}Enter a whole DKK amount between 0 and 10,000,000.{{end}}
+  {{else if eq $field "processing-schedule"}}
+    {{if eq .Lang "da"}}Udfyld begge bilag med op til 2.000 tegn hver, eller fjern dem, hvis tilbuddet er uden hosting.{{else}}Enter both schedules using up to 2,000 characters each, or clear them for an offer without hosting.{{end}}
   {{else if eq $field "proposal-delivery-days"}}
     {{if eq .Lang "da"}}Angiv leveringsfristen i hele kalenderdage mellem 1 og 32.767.{{else}}Enter the delivery window in whole calendar days, from 1 to 32,767.{{end}}
   {{else if eq $field "proposal-service-kind"}}

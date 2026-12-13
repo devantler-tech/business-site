@@ -61,6 +61,7 @@ func (p triagePageData) OfferInputs() map[string]string {
 		"scope": draft.Scope, "deliverables": draft.Deliverables,
 		"one_time_dkk": strconv.FormatInt(draft.OneTimeDKK(), 10), "monthly_dkk": strconv.FormatInt(draft.MonthlyDKK(), 10),
 		"one_time_terms": draft.OneTimeTerms, "monthly_terms": draft.MonthlyTerms,
+		"processing_schedule_en": draft.Processing.English, "processing_schedule_da": draft.Processing.Danish,
 		"update_kind": draft.Updates.Kind, "update_scope": draft.Updates.Scope,
 		"catalogue_price_key": draft.CataloguePriceKey, "agent_draft_id": draft.AgentDraftID,
 	}

@@ -134,6 +134,10 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	if status, _, _ := b.request(http.MethodPost, "/contact", contact, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional contact was not saved: %d", status)
 	}
+	danishOrder := mustPage(t, b, path+"?lang=da")
+	if !strings.Contains(danishOrder, "et eksempel på hosting i portalen") {
+		t.Fatal("Danish practice checkout omitted the project processing schedule")
+	}
 	purchase := workNativeForm(t, mustPage(t, b, path+"?lang=en"), "orders")
 	checkCustomerViewRelease(t, b, demo, path+"/orders", purchase)
 	checkCheckoutServiceArea(t, b, path, `id="order-boundary"`)
@@ -153,8 +157,9 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	}
 	// Mail for the order stays in the fictional outbox: the view can't send any.
 	if status, agreement, _ := b.request(http.MethodGet, path+"/agreement", nil, ""); status != http.StatusOK ||
-		!strings.Contains(agreement, fixtureTermsEN) || !strings.Contains(agreement, fixtureTermsDA) {
-		t.Fatalf("the practice order did not retain both documents: %d", status)
+		!strings.Contains(agreement, fixtureTermsEN) || !strings.Contains(agreement, fixtureTermsDA) ||
+		!strings.Contains(agreement, "fictional data to demonstrate hosting in the portal") {
+		t.Fatalf("the practice order did not retain its terms and project processing schedule: %d", status)
 	}
 	if err := b.svc.clientPreview.SendQueuedMail(ctx); err == nil {
 		t.Fatal("the customer view sent mail")
