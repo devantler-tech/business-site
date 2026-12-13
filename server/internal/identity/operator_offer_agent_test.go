@@ -221,10 +221,10 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 		t.Fatal("the operator form did not identify the draft it loaded")
 	}
 	form.Set("scope", "Booking integration")
-	form.Set("deliverables", "A date picker and appointment overview")
+	form.Set("deliverables", "A date picker with a private walkthrough")
 	form.Set("one_time_dkk", "16000")
 	form.Set("monthly_dkk", "850")
-	form.Set("one_time_terms", "One scoped implementation")
+	form.Set("one_time_terms", "One scoped implementation with a private handoff")
 	form.Set("service_kind", "software")
 	if status, corrected, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != http.StatusBadRequest ||
 		!strings.Contains(corrected, `value="16000" aria-describedby="one-time-reference"`) ||
@@ -252,10 +252,18 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	status, body, headers := agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath, fixtureAgentToken(t, b, subject))
 	if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" ||
 		!strings.Contains(body, `"suggestedOneTimeMinor":1520000`) || !strings.Contains(body, `"reviewedOneTimeMinor":1600000`) ||
-		!strings.Contains(body, `"decision":"reviewed"`) || strings.Contains(body, "Booking integration") {
+		!strings.Contains(body, `"decision":"reviewed"`) || strings.Contains(body, "Booking integration") ||
+		strings.Contains(body, `"editedFields"`) {
 		t.Fatalf("agent did not receive its own price feedback: %d", status)
 	}
-	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath+"?includePublication=true", fixtureAgentToken(t, b, other))
+	feedbackWithEdits := feedbackPath + "?includePublication=true&includeEditedFields=true"
+	status, body, headers = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackWithEdits, fixtureAgentToken(t, b, subject))
+	if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" ||
+		!strings.Contains(body, `"editedFields":["deliverables","oneTimeTerms"]`) || !strings.Contains(body, `"publication":"private"`) ||
+		strings.Contains(body, "private walkthrough") || strings.Contains(body, "private handoff") {
+		t.Fatalf("feedback did not identify edits without exposing reviewed text: %d", status)
+	}
+	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackWithEdits, fixtureAgentToken(t, b, other))
 	if status != http.StatusOK || body != "[]" {
 		t.Fatalf("another assigned agent saw pricing feedback that was not its own: %d", status)
 	}
@@ -390,6 +398,10 @@ func TestAgentOfferFeedbackCanIncludePublication(t *testing.T) {
 	saveReview := func() {
 		t.Helper()
 		form := proposalForm(t, b)
+		form.Set("scope", input.Scope)
+		form.Set("deliverables", input.Deliverables)
+		form.Set("one_time_terms", input.OneTimeTerms)
+		form.Set("monthly_terms", input.MonthlyTerms)
 		form.Set("agent_draft_id", reviewID)
 		saveFixtureProposal(t, b, form)
 	}
@@ -420,9 +432,20 @@ func TestAgentOfferFeedbackCanIncludePublication(t *testing.T) {
 	saveReview()
 	expectPublication("", "")
 	expectPublication("?includePublication=false", "")
-	for _, query := range []string{"?includePublication=", "?includePublication=1", "?includePublication=true&includePublication=false"} {
+	status, body, _ := agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath+"?includeEditedFields=true", bearer)
+	if status != http.StatusOK || !strings.Contains(body, `"editedFields":[]`) || strings.Contains(body, `"publication"`) {
+		t.Fatalf("an unchanged review did not return an explicit empty edit list: %d", status)
+	}
+	status, body, _ = agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath+"?includeEditedFields=false", bearer)
+	if status != http.StatusOK || strings.Contains(body, `"editedFields"`) {
+		t.Fatalf("feedback returned edit details despite an explicit opt-out: %d", status)
+	}
+	for _, query := range []string{
+		"?includePublication=", "?includePublication=1", "?includePublication=true&includePublication=false",
+		"?includeEditedFields=", "?includeEditedFields=1", "?includeEditedFields=true&includeEditedFields=false",
+	} {
 		if status, _, _ := agentRequest(t, b, b.site.Client(), http.MethodGet, feedbackPath+query, bearer); status != http.StatusBadRequest {
-			t.Errorf("invalid includePublication parameter %q returned %d", query, status)
+			t.Errorf("invalid feedback parameter %q returned %d", query, status)
 		}
 	}
 	expectPublication("?includePublication=true", "private")

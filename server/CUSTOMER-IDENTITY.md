@@ -392,8 +392,11 @@ on its own suggestions for an assigned request. It can compare suggested and rev
 prices and see whether the customer accepted or declined that version. With
 `includePublication=true`, each row also reports whether the operator kept it private,
 shared it, withdrew it, or superseded it by sharing a different version. The customer
-decision still describes that exact version. Feedback is limited to prices, version
-references and these outcomes.
+decision still describes that exact version. With `includeEditedFields=true`, each row
+lists the scope, deliverables, one-time terms and monthly terms whose text differs from
+the machine's suggestion. The list is empty when all four fields match. Feedback
+includes prices, version references, outcomes and field names, while the text stays
+private.
 
 A machine dedicated to reading customer delivery feedback has the
 `projects.feedback.read` grant and a `feedback_requests` array of one to twenty
