@@ -97,6 +97,6 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(page.responseStatus())
 	_, _ = w.Write(html.Bytes())
 }

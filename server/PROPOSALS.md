@@ -47,8 +47,10 @@ units, never floating point. Final tax and contractual terms require separate re
 Typed appointment drafts also record the duration in whole minutes and separate
 English and Danish appointment terms, each limited to 2,000 Unicode code points.
 
+If an input needs correcting, the editor keeps the unsaved entries and links to
+the field to check. The original request and draft versions still apply.
 Saving returns to that request with every prior snapshot unchanged, latest first.
-Its original submission time and inbox position do not change. The complete
+The original request submission time and inbox position are preserved. The complete
 history holds at most 50 versions; preparation closes at that limit. Conflicts
 direct the operator to reopen the request and compare versions, never overwrite
 them. Storage failure returns unavailable, not an empty successful history.

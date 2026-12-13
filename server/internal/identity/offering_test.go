@@ -30,8 +30,8 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 				"one_time_dkk": {strconv.FormatInt(d.OneTimeDKK(), 10)}, "monthly_dkk": {strconv.FormatInt(d.MonthlyDKK(), 10)}}
 			r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			parsed, valid := parseProposal(r)
-			if !valid || parsed.Scope != d.Scope || parsed.OneTimeMinor != d.OneTimeMinor || parsed.MonthlyMinor != d.MonthlyMinor || parsed.MonthlyTerms != d.MonthlyTerms {
+			parsed, invalidField := parseProposal(r)
+			if invalidField != "" || parsed.Scope != d.Scope || parsed.OneTimeMinor != d.OneTimeMinor || parsed.MonthlyMinor != d.MonthlyMinor || parsed.MonthlyTerms != d.MonthlyTerms {
 				t.Fatalf("%s/%s generated version is not a valid proposal form", product, lang)
 			}
 		}
