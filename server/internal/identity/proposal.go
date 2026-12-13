@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -34,6 +35,30 @@ func (d projectProposal) MonthlyDKK() int64 { return d.MonthlyMinor / 100 }
 
 func (d projectProposal) CatalogueOneTimeDKK() int64 { return d.CatalogueOneTimeMinor / 100 }
 func (d projectProposal) CatalogueMonthlyDKK() int64 { return d.CatalogueMonthlyMinor / 100 }
+
+func (d projectProposal) OneTimeCatalogueChange(lang string) string {
+	return d.cataloguePriceChange(lang, d.OneTimeDKK(), d.CatalogueOneTimeDKK())
+}
+
+func (d projectProposal) MonthlyCatalogueChange(lang string) string {
+	return d.cataloguePriceChange(lang, d.MonthlyDKK(), d.CatalogueMonthlyDKK())
+}
+
+// cspell:words katalogpris lavere højere
+func (d projectProposal) cataloguePriceChange(lang string, price, catalogue int64) string {
+	if d.CataloguePriceKey == "" || price == catalogue {
+		return ""
+	}
+	label, lower, higher := "Catalogue", "lower", "higher"
+	if lang == "da" {
+		label, lower, higher = "Katalogpris", "lavere", "højere"
+	}
+	difference, direction := price-catalogue, higher
+	if difference < 0 {
+		difference, direction = -difference, lower
+	}
+	return fmt.Sprintf("%s %d DKK · %d DKK %s", label, catalogue, difference, direction)
+}
 
 func (s *Foundation) proposalsReady(ctx context.Context) bool {
 	if !s.triageReady(ctx) {
