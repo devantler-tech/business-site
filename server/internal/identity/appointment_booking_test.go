@@ -128,6 +128,39 @@ func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
 	}
 }
 
+func TestIntroductionWeekNavigationOpensTheFirstAvailableDay(t *testing.T) {
+	b, monday, _ := introductionBrowserFixture(t)
+	mondayDate := monday.Format(time.DateOnly)
+	tuesday := monday.AddDate(0, 0, 1)
+	previous := monday.AddDate(0, 0, -7).Format(time.DateOnly)
+	b.svc.introBooking.policy.ClosedDates = []string{mondayDate}
+	for _, lang := range []string{"en", "da"} {
+		page := mustPage(t, b, introductionPickerPath+"?date="+previous+"&lang="+lang)
+		if !strings.Contains(page, `?week=`+mondayDate+`&amp;lang=`+lang+`"`) {
+			t.Fatalf("%s week navigation did not keep week and date selection distinct", lang)
+		}
+		page = mustPage(t, b, introductionPickerPath+"?week="+mondayDate+"&lang="+lang)
+		if !strings.Contains(page, `id="booking-date" name="date" type="date" value="`+tuesday.Format(time.DateOnly)+`"`) ||
+			!strings.Contains(page, `name="start" value="`+tuesday.UTC().Format(time.RFC3339)+`"`) ||
+			!strings.Contains(page, `?week=`+previous+`&amp;lang=`+lang+`"`) {
+			t.Fatalf("%s did not open the first day with bookable times", lang)
+		}
+	}
+	for _, query := range []string{"?week=", "?week=invalid", "?week=" + mondayDate + "&date=" + mondayDate} {
+		if status, _, _ := b.request(http.MethodGet, introductionPickerPath+query, nil, ""); status != http.StatusNotFound {
+			t.Fatalf("invalid or ambiguous week returned %d", status)
+		}
+	}
+	b.svc.introBooking.provider = appointmentBusyFunc(func(context.Context, booking.Interval) (booking.BusySnapshot, error) {
+		return booking.BusySnapshot{}, booking.ErrUnavailable
+	})
+	status, page, _ := b.request(http.MethodGet, introductionPickerPath+"?week="+mondayDate+"&lang=da", nil, "")
+	if status != http.StatusServiceUnavailable || !strings.Contains(page, `?lang=da&amp;week=`+mondayDate+`"`) ||
+		strings.Contains(page, `name="start"`) {
+		t.Fatal("retry lost the selected week or displayed unverified times")
+	}
+}
+
 func TestIntroductionPickerShowsOneEmptyStateForAnUnavailableWeek(t *testing.T) {
 	first := time.Date(2026, 12, 7, 0, 0, 0, 0, copenhagen)
 	week := booking.Interval{Start: first, End: first.AddDate(0, 0, 7)}
@@ -146,7 +179,7 @@ func TestIntroductionPickerShowsOneEmptyStateForAnUnavailableWeek(t *testing.T) 
 		}
 		body := rendered.String()
 		if strings.Count(body, trial.message) != 1 || strings.Contains(body, `class="booking-day"`) ||
-			strings.Contains(body, `name="start"`) || !strings.Contains(body, "date=2026-12-14&amp;lang="+trial.lang) {
+			strings.Contains(body, `name="start"`) || !strings.Contains(body, "week=2026-12-14&amp;lang="+trial.lang) {
 			t.Errorf("%s unavailable week should show one message and keep week navigation", trial.lang)
 		}
 	}

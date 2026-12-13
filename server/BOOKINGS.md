@@ -6,7 +6,8 @@ configuration and independent feature settings are required. The booking keeps i
 client portal, separate from project requests and offers.
 
 The picker shows a Monday-to-Sunday calendar with the available start times
-for each day. The date field jumps to the week containing that date.
+for each day. Previous week and Next week select the first day with bookable
+times. Choosing a date keeps that date selected.
 
 ## Operator policy
 
