@@ -461,7 +461,7 @@ func TestProposalDetailCanReopenTheLatestPrivateDraft(t *testing.T) {
 	if !strings.Contains(page, `href="#latest-private-offer">Gennemgå gemt udkast</a>`) {
 		t.Fatal("the latest private draft could not be opened from the request header")
 	}
-	_, article, found := strings.Cut(page, `<article id="latest-private-offer" tabindex="-1"><h3>Version 2</h3>`)
+	_, article, found := strings.Cut(page, `<article><div id="latest-private-offer" tabindex="-1"><h3>Version 2</h3></div>`)
 	draftBody, _, closed := strings.Cut(article, "</article>")
 	if !found || !closed || !strings.Contains(draftBody, "Private revision of the fictional proposal") ||
 		!strings.Contains(draftBody, "Del version 2 til gennemgang") {

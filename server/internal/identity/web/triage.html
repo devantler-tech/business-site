@@ -330,9 +330,10 @@
 {{- $shared := eq .Version $.Visibility.Active -}}
 {{- $review := eq .Version $.ReviewVersion -}}
 {{- $earlier := not (or $latest $shared $review) -}}
-<article{{if eq .Version $draft}} id="latest-private-offer" tabindex="-1"{{end}}>
+{{- $privateDraft := eq .Version $draft -}}
+<article>{{if $privateDraft}}<div id="latest-private-offer" tabindex="-1">{{end}}
 {{- if $review}}<h3 id="review-offer-version" tabindex="-1">{{if eq $.Lang `da`}}Tilbud, version{{else}}Offer version{{end}} {{.Version}}</h3>
-{{- else}}<h3>Version {{.Version}}</h3>{{end}}
+{{- else}}<h3>Version {{.Version}}</h3>{{end}}{{if $privateDraft}}</div>{{end}}
 {{- if $.SharingEnabled -}}
   {{- if $shared}}<span class="operator-status">{{if eq $.Lang `da`}}Delt med kunden{{else}}Shared with customer{{end}}</span>
   {{- else if index $.Visibility.Shared .Version}}<span class="operator-status">{{if eq $.Lang `da`}}Tidligere delt{{else}}Previously shared{{end}}</span>

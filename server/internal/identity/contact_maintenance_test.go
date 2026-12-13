@@ -350,7 +350,7 @@ func checkTriageSavedDraftAction(markup, lang string) (string, error) {
 	actions := `<div class="operator-actions">` + "\n        " +
 		`<a class="button" href="#latest-private-offer">` + review + "</a>\n        " +
 		`<a class="operator-secondary" href="#offer-editor-title">` + edit + "</a>\n      </div>"
-	const target = `<article id="latest-private-offer" tabindex="-1"><h3>Version 1</h3>`
+	const target = `<article><div id="latest-private-offer" tabindex="-1"><h3>Version 1</h3></div>`
 	if strings.Count(markup, actions+headingEnd) != 1 || strings.Count(markup, target) != 1 {
 		return "", errors.New("wrong saved-draft actions or request heading placement")
 	}
