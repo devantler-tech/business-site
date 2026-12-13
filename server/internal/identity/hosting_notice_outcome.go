@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"strconv"
 	"time"
 
@@ -34,8 +33,7 @@ func (b *browser) queueHostingNoticeOutcome(w http.ResponseWriter, r *http.Reque
 		return nil, b.saveHostingNoticeOutcome(ctx, reportID, int(revision))
 	})
 	if status == http.StatusOK {
-		query := url.Values{"lang": {language(r)}, "report": {reportID}}
-		http.Redirect(w, r, b.visible(hostingNoticeInbox)+"?"+query.Encode()+"#hosting-decisions", http.StatusSeeOther)
+		b.redirectHostingDecisionCase(w, r, reportID)
 		return
 	}
 	b.writeOperatorActionPage(w, r, status, body)
@@ -107,9 +105,8 @@ func (s *Foundation) sendHostingNoticeOutcomes(ctx context.Context, conn *pgx.Co
 	rows, err := conn.Query(ctx, `SELECT o.report_id,o.revision,r.locale,r.reporter_email,d.outcome,d.redress
  FROM portal_hosting_notice_outcomes o JOIN portal_hosting_notice_decisions d USING(report_id,revision)
  JOIN portal_issue_reports r ON r.id=o.report_id
- WHERE r.kind='hosting' AND r.reporter_email<>'' AND o.sent_at IS NULL
- AND NOT o.submission_unconfirmed AND o.attempt_count<3
- ORDER BY o.last_attempt_at NULLS FIRST,o.queued_at,o.report_id,o.revision LIMIT 20`)
+ WHERE r.kind='hosting' AND r.reporter_email<>'' AND o.state='pending' AND o.attempt_count<3
+ ORDER BY o.attempt_count>0,o.state_changed_at,o.report_id,o.revision LIMIT 20`)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -137,8 +134,8 @@ func (s *Foundation) sendHostingNoticeOutcome(ctx context.Context, conn *pgx.Con
 	// Reserve before SMTP. If the process or reply is lost, the case shows
 	// follow-up and the dispatcher will not risk sending the outcome twice.
 	claimed, err := conn.Exec(delivery, `UPDATE portal_hosting_notice_outcomes
- SET attempt_count=attempt_count+1,last_attempt_at=clock_timestamp(),submission_unconfirmed=true
- WHERE report_id=$1 AND revision=$2 AND sent_at IS NULL AND NOT submission_unconfirmed AND attempt_count<3`,
+ SET attempt_count=attempt_count+1,state='unconfirmed',state_changed_at=clock_timestamp()
+ WHERE report_id=$1 AND revision=$2 AND state='pending' AND attempt_count<3`,
 		outcome.reportID, outcome.revision)
 	if err != nil {
 		return errTriageStorage
@@ -153,9 +150,12 @@ func (s *Foundation) sendHostingNoticeOutcome(ctx context.Context, conn *pgx.Con
 	if errors.Is(sendErr, mail.ErrDeliveryUnconfirmed) {
 		return sendErr
 	}
-	if _, err := conn.Exec(ctx, `UPDATE portal_hosting_notice_outcomes
- SET sent_at=CASE WHEN $3 THEN clock_timestamp() ELSE NULL END,submission_unconfirmed=false
- WHERE report_id=$1 AND revision=$2 AND submission_unconfirmed`, outcome.reportID, outcome.revision, sendErr == nil); err != nil {
+	state := "pending"
+	if sendErr == nil {
+		state = "sent"
+	}
+	if _, err := conn.Exec(ctx, `UPDATE portal_hosting_notice_outcomes SET state=$3,state_changed_at=clock_timestamp()
+ WHERE report_id=$1 AND revision=$2 AND state='unconfirmed'`, outcome.reportID, outcome.revision, state); err != nil {
 		return errTriageStorage
 	}
 	return sendErr

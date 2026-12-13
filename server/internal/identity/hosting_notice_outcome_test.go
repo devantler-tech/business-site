@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
-	"github.com/devantler-tech/business-site/server/internal/mail/fixture"
 )
 
 func TestHostingNoticeOutcomeRequiresOperatorApprovalAndSendsOnePrivateEmail(t *testing.T) {
@@ -26,10 +25,7 @@ func TestHostingNoticeOutcomeRequiresOperatorApprovalAndSendsOnePrivateEmail(t *
 		t.Fatalf("customer outcome request returned %d, want forbidden", status)
 	}
 	triageSignIn(t, b, "fixture-notice-operator", "operator-workspace", "operator")
-	decision := hostingDecisionForm(b.csrf(inbox), id)
-	if status, _, _ := b.request(http.MethodPost, hostingNoticeInbox, decision, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("saving a decision returned %d", status)
-	}
+	decision := saveHostingFixtureDecision(t, b, id)
 	if err := b.svc.SendQueuedMail(t.Context()); err != nil || len(sender.messages()) != 1 {
 		t.Fatal("saving the decision should leave only the original receipt to send")
 	}
@@ -80,22 +76,12 @@ func TestHostingNoticeOutcomeRequiresOperatorApprovalAndSendsOnePrivateEmail(t *
 
 func TestHostingNoticeOutcomeHoldsLostSMTPReplyAndPurgesWithTheCase(t *testing.T) {
 	b := newBrowserFixture(t)
-	receiver := fixture.Start(t, true, "")
-	sender, err := mail.New(receiver.Addr, fixture.Username, fixture.Password, mail.DefaultFrom, receiver.Roots)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.EnableMail(sender); err != nil {
-		t.Fatal(err)
-	}
+	receiver := enableUnconfirmedHostingMail(t, b)
 	id := submitDecisionNotice(t, b)
 	inbox := hostingNoticeInbox + "?report=" + id
 	dispatch := hostingNoticeInbox + "/send-outcome"
 	triageSignIn(t, b, "fixture-notice-outcome-operator", "operator-workspace", "operator")
-	decision := hostingDecisionForm(b.csrf(inbox), id)
-	if status, _, _ := b.request(http.MethodPost, hostingNoticeInbox, decision, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("saving a decision returned %d", status)
-	}
+	saveHostingFixtureDecision(t, b, id)
 	form := url.Values{"csrf_token": {b.csrf(inbox)}, "lang": {"en"}, "report": {id}, "revision": {"1"}}
 	if status, _, _ := b.request(http.MethodPost, dispatch, form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("approval returned %d", status)
@@ -117,11 +103,19 @@ func TestHostingNoticeOutcomeHoldsLostSMTPReplyAndPurgesWithTheCase(t *testing.T
 	if page := mustPage(t, b, inbox); !strings.Contains(page, "Check outcome email delivery") {
 		t.Fatal("the operator cannot see that the outcome needs follow-up")
 	}
-	owner := migrationDB(t)
-	fixtureExec(t, owner, `DELETE FROM portal_issue_reports WHERE id=$1`, id)
+	purgeHostingFixtureCase(t, id)
 	var remaining int
-	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_hosting_notice_outcomes WHERE report_id=$1`, id).
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT count(*) FROM portal_hosting_notice_outcomes WHERE report_id=$1`, id).
 		Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("purging the case left %d outcome records: %v", remaining, err)
 	}
+}
+
+func saveHostingFixtureDecision(t *testing.T, b *browserFixture, id string) url.Values {
+	t.Helper()
+	form := hostingDecisionForm(b.csrf(hostingNoticeInbox+"?report="+id), id)
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeInbox, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("saving a decision returned %d", status)
+	}
+	return form
 }

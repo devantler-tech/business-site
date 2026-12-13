@@ -62,8 +62,8 @@ func TestHostingNoticeEmailsOnePrivateReceiptAfterRetry(t *testing.T) {
 	}
 }
 
-func TestHostingNoticeDoesNotResendUnconfirmedMail(t *testing.T) {
-	b := newBrowserFixture(t)
+func enableUnconfirmedHostingMail(t *testing.T, b *browserFixture) *fixture.Server {
+	t.Helper()
 	receiver := fixture.Start(t, true, "")
 	sender, err := mail.New(receiver.Addr, fixture.Username, fixture.Password, mail.DefaultFrom, receiver.Roots)
 	if err != nil {
@@ -72,6 +72,12 @@ func TestHostingNoticeDoesNotResendUnconfirmedMail(t *testing.T) {
 	if err := b.svc.EnableMail(sender); err != nil {
 		t.Fatal(err)
 	}
+	return receiver
+}
+
+func TestHostingNoticeDoesNotResendUnconfirmedMail(t *testing.T) {
+	b := newBrowserFixture(t)
+	receiver := enableUnconfirmedHostingMail(t, b)
 	form := hostingReceiptForm(t, b, "en")
 	reference := form.Get("submission_key")
 	submitHostingReceiptNotice(t, b, form)

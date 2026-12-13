@@ -73,8 +73,7 @@ func (b *browser) recordHostingNoticeDecision(w http.ResponseWriter, r *http.Req
 	})
 
 	if status == http.StatusOK {
-		query := url.Values{"lang": {language(r)}, "report": {reportID}}
-		http.Redirect(w, r, b.visible(hostingNoticeInbox)+"?"+query.Encode()+"#hosting-decisions", http.StatusSeeOther)
+		b.redirectHostingDecisionCase(w, r, reportID)
 		return
 	}
 	page := b.data(r, "hosting-decision-error", "", "")
@@ -88,6 +87,11 @@ func (b *browser) recordHostingNoticeDecision(w http.ResponseWriter, r *http.Req
 	}
 	page.Intro = ""
 	b.renderPortalPage(w, status, page)
+}
+
+func (b *browser) redirectHostingDecisionCase(w http.ResponseWriter, r *http.Request, reportID string) {
+	query := url.Values{"lang": {language(r)}, "report": {reportID}}
+	http.Redirect(w, r, b.visible(hostingNoticeInbox)+"?"+query.Encode()+"#hosting-decisions", http.StatusSeeOther)
 }
 
 func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d hostingNoticeDecision) error {
@@ -130,8 +134,8 @@ func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d ho
 func (b *browser) hostingNoticeDecisions(ctx context.Context, id string) ([]hostingNoticeDecision, error) {
 	rows, err := b.foundation.pool.Query(ctx, `SELECT d.revision,d.outcome,d.facts,d.basis,d.measure,d.redress,d.recorded_at,
  CASE WHEN o.report_id IS NULL THEN ''
-      WHEN o.sent_at IS NOT NULL THEN 'sent'
-      WHEN o.submission_unconfirmed OR o.attempt_count>=3 THEN 'follow-up'
+      WHEN o.state='sent' THEN 'sent'
+      WHEN o.state='unconfirmed' OR o.attempt_count>=3 THEN 'follow-up'
       ELSE 'pending' END
  FROM portal_hosting_notice_decisions d LEFT JOIN portal_hosting_notice_outcomes o USING(report_id,revision)
  WHERE d.report_id=$1 ORDER BY d.revision DESC`, id)
