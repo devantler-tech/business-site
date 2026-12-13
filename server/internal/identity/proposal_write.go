@@ -7,9 +7,22 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var errProposalOrdered = errors.New("request already has an order")
+
+// classifyWriteError maps a unique-key race to a conflict and hides other storage errors.
+func classifyWriteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var conflict *pgconn.PgError
+	if errors.As(err, &conflict) && conflict.Code == "23505" {
+		return errProposalConflict
+	}
+	return errTriageStorage
+}
 
 // Check under the request lock so an order and a change to its offer cannot race.
 func rejectOrderedProposalChange(ctx context.Context, tx pgx.Tx, id, client string) error {

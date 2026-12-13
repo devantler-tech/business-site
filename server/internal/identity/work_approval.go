@@ -205,7 +205,7 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 		secret(), id, client, input.Key, input.Expected, evidence.Acceptance, evidence.Order.ID, f.Period, evidence.Proposal.Version, evidence.Event, evidence.Hash, f.NetMinor, f.VATMinor, f.GrossMinor, evidence.Acceptor.Issuer, evidence.Acceptor.Subject, evidence.Acceptor.Incarnation, p.issuer, p.subject, evidence.Actor.Client, evidence.Actor.Incarnation, data, hash)
 	saved, err = scanWorkApproval(row)
 	if err != nil {
-		return workApprovalReceipt{}, creditWriteError(err)
+		return workApprovalReceipt{}, classifyWriteError(err)
 	}
 	if evidence.Proposal.ContentFormat == 2 {
 		if err := bindServiceFulfillment(ctx, tx, serviceFulfillment{
@@ -231,7 +231,7 @@ func moveWorkPointer(ctx context.Context, tx pgx.Tx, id, client, approval string
  ON CONFLICT(request_id) DO UPDATE SET approval_id=EXCLUDED.approval_id,generation=EXCLUDED.generation
  WHERE portal_work_current.client_id=EXCLUDED.client_id AND portal_work_current.generation=$4`, id, client, approval, expected)
 	if err != nil {
-		return creditWriteError(err)
+		return classifyWriteError(err)
 	}
 	if tag.RowsAffected() != 1 {
 		return errProposalConflict
@@ -241,7 +241,7 @@ func moveWorkPointer(ctx context.Context, tx pgx.Tx, id, client, approval string
 
 func appendWorkRevocation(ctx context.Context, tx pgx.Tx, id, client string, p Principal, input workRevocationInput, reason string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO portal_work_revocations(approval_id,request_id,client_id,submission_key,expected_generation,reason,operator_issuer,operator_subject) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, input.Approval, id, client, input.Key, input.Expected, reason, p.issuer, p.subject)
-	return creditWriteError(err)
+	return classifyWriteError(err)
 }
 
 // revokeWorkApproval needs current operator access, never valid old funding or

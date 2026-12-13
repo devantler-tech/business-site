@@ -441,7 +441,7 @@ func TestSettledFundingDoesNotGrantEarlyStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	_, acceptance, err := currentInvoiceAcceptance(ctx, tx, proposalRequestID, client)
+	_, acceptance, err := currentProposalAcceptance(ctx, tx, proposalRequestID, client)
 	if err != nil {
 		t.Fatal(err)
 	}

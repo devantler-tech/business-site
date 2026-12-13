@@ -82,7 +82,7 @@ func (holds appointmentHoldPolicy) confirmIntroduction(ctx context.Context, tx p
  (client_id,sequence,reservation_id,revision,cancellation_notice_minutes,cancellation_terms_version)
  VALUES($1,$2,$3,$4,$5,$6) RETURNING cancellable_until`,
 		client, sequence+1, reservation, revision, notice, holds.policy.CancellationTermsVersion).Scan(&hold.cancellableUntil); err != nil {
-		return appointmentHold{}, creditWriteError(err)
+		return appointmentHold{}, classifyWriteError(err)
 	}
 	if err := holds.queueCalendarCreation(ctx, tx, reservation, revision); err != nil {
 		return appointmentHold{}, err
@@ -121,7 +121,7 @@ func cancelIntroductionGuarded(ctx context.Context, tx pgx.Tx, reservation, clie
  WHERE reservation_id=$1 AND client_id=$2 AND revision=$3 AND clock_timestamp()<=cancellable_until`,
 		reservation, client, revision)
 	if err != nil {
-		return appointmentHold{}, creditWriteError(err)
+		return appointmentHold{}, classifyWriteError(err)
 	}
 	if result.RowsAffected() != 1 {
 		return appointmentHold{}, errProposalConflict

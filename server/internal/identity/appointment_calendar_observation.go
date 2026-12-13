@@ -38,7 +38,7 @@ func reconcileAppointmentCalendar(ctx context.Context, pool *pgxpool.Pool, reser
 	// lock. It serializes creation and removal through provider I/O.
 	connection, release, err := holdSessionLock(ctx, pool, calendarReconciliationLock, reservation)
 	if err != nil {
-		return creditWriteError(err)
+		return classifyWriteError(err)
 	}
 	defer release()
 
@@ -86,7 +86,7 @@ SELECT EXISTS(SELECT 1 FROM attempt) FROM timely`, reservation, event.Slot.Start
 		return booking.ErrUnavailable
 	}
 	if err != nil {
-		return creditWriteError(err)
+		return classifyWriteError(err)
 	}
 	if busyBeforeCreation {
 		return nil
@@ -120,7 +120,7 @@ SELECT EXISTS(SELECT 1 FROM attempt) FROM timely`, reservation, event.Slot.Start
  ON CONFLICT (reservation_id) DO NOTHING`, reservation, outcome, tag, current.event.Slot.Start)
 		return err
 	})
-	return creditWriteError(err)
+	return classifyWriteError(err)
 }
 
 // Recheck before spending the one ambiguous-write-safe attempt. Once an

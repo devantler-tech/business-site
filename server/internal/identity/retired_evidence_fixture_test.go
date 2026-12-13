@@ -11,9 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// These are the retired invoice-record (#117) and bank-credit (#120) writers,
-// kept only so work-approval tests can seed the historical evidence that work
-// approval still reads until #268. Production code can no longer write it.
+// Historical invoice and bank-credit fixtures exercise retained migration data
+// and check how approval and review behave when historical records are present.
 
 var errInvoiceComponents = errors.New("invoice components are required")
 
@@ -72,7 +71,7 @@ func (s *Foundation) persistInvoice(ctx context.Context, p Principal, id string,
 		if sequence != d.Expected || sequence >= 50 {
 			return errProposalConflict
 		}
-		review, acceptance, err := currentInvoiceAcceptance(ctx, tx, id, client)
+		review, acceptance, err := currentProposalAcceptance(ctx, tx, id, client)
 		if err != nil {
 			return err
 		}
@@ -130,7 +129,7 @@ func (s *Foundation) persistCredit(ctx context.Context, p Principal, id string, 
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO portal_credit_revisions(source,reference,request_id,client_id,invoice_sequence,revision,expected_revision,submission_key,state,amount_minor,note,operator_issuer,operator_subject) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, d.Source, d.Reference, id, client, invoice, revision+1, d.Expected, d.Key, d.State, d.AmountMinor, d.Note, p.issuer, p.subject)
 	if err != nil {
-		return creditWriteError(err)
+		return classifyWriteError(err)
 	}
 	return commitProposalWrite(ctx, p, tx, s.acceptanceReady)
 }
@@ -160,7 +159,7 @@ func reserveCreditTransfer(ctx context.Context, tx pgx.Tx, id, client string, in
 		return errProposalConflict
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO portal_credit_transfers(source,reference,request_id,client_id,invoice_sequence,ordinal) VALUES($1,$2,$3,$4,$5,$6)`, d.Source, d.Reference, id, client, invoice, ordinal+1)
-	return creditWriteError(err)
+	return classifyWriteError(err)
 }
 
 // recordFixtureInvoice writes one historical invoice record (sequence 1) for
@@ -190,4 +189,105 @@ func recordFixtureCredit(t *testing.T, b *browserFixture, expected int, amountMi
 func evidenceFixtureOperator(t *testing.T, b *browserFixture) Principal {
 	t.Helper()
 	return enroll(t, b.svc, b.f, "evidence-fixture-"+secret()[:8], "operator-workspace", "operator")
+}
+
+type projectInvoice struct {
+	Sequence, Expected, Version, Event        int
+	Key, Acceptance, Hash, Reference, Purpose string
+	AmountMinor                               int64
+	NetMinor, VATMinor                        pgtype.Int8
+	Recorded                                  time.Time
+	Current                                   bool
+}
+
+const invoiceColumns = `i.sequence,i.expected_sequence,i.submission_key,i.acceptance_id,i.proposal_version,i.visibility_event,i.content_hash,i.reference,i.purpose,i.amount_minor,i.recorded_at,i.net_minor,i.vat_minor`
+
+// scanInvoice materializes the explicit private invoice columns, preserving storage errors.
+func scanInvoice(row pgx.Row) (projectInvoice, error) {
+	var d projectInvoice
+	err := row.Scan(&d.Sequence, &d.Expected, &d.Key, &d.Acceptance, &d.Version, &d.Event, &d.Hash, &d.Reference, &d.Purpose, &d.AmountMinor, &d.Recorded, &d.NetMinor, &d.VATMinor)
+	return d, err
+}
+
+type creditRevision struct {
+	Source, Reference, Key, State, Note string
+	Revision, Expected                  int
+	AmountMinor                         int64
+	Recorded                            time.Time
+}
+
+type creditTransfer struct {
+	Latest  creditRevision
+	History []creditRevision
+}
+
+type creditHistory struct {
+	Invoice   projectInvoice
+	Transfers []creditTransfer
+	Total     int64
+	Unsettled bool
+}
+
+const creditColumns = `source,reference,submission_key,state,note,revision,expected_revision,amount_minor,recorded_at`
+
+func scanCredit(row pgx.Row) (creditRevision, error) {
+	var d creditRevision
+	err := row.Scan(&d.Source, &d.Reference, &d.Key, &d.State, &d.Note, &d.Revision, &d.Expected, &d.AmountMinor, &d.Recorded)
+	return d, err
+}
+
+// boundCreditInvoice derives the client and accepted-version binding from the
+// stored invoice. Historical money remains recordable after a re-quote/withdrawal.
+func boundCreditInvoice(ctx context.Context, tx pgx.Tx, id, client string, invoice int) (projectInvoice, error) {
+	d, err := scanInvoice(tx.QueryRow(ctx, `SELECT `+invoiceColumns+` FROM portal_invoices i WHERE request_id=$1 AND client_id=$2 AND sequence=$3`, id, client, invoice))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return d, err
+	}
+	if err != nil {
+		return d, errTriageStorage
+	}
+	_, acceptance, err := currentProposalAcceptance(ctx, tx, id, client)
+	if err != nil && !errors.Is(err, errProposalConflict) {
+		return d, err
+	}
+	d.Current = acceptance != "" && d.Acceptance == acceptance
+	return d, nil
+}
+
+// readCreditHistory reads the exact invoice and complete credit evidence within
+// its caller's request-locked transaction. It neither authorizes nor commits;
+// the owner must perform its final authority check before releasing the result.
+func readCreditHistory(ctx context.Context, tx pgx.Tx, id, client string, invoice int) (creditHistory, error) {
+	d, err := boundCreditInvoice(ctx, tx, id, client, invoice)
+	if err != nil {
+		return creditHistory{}, err
+	}
+	h := creditHistory{Invoice: d}
+	rows, err := tx.Query(ctx, `SELECT `+creditColumns+` FROM portal_credit_revisions WHERE request_id=$1 AND client_id=$2 AND invoice_sequence=$3 ORDER BY source,reference,revision DESC LIMIT 513`, id, client, invoice)
+	if err != nil {
+		return creditHistory{}, errTriageStorage
+	}
+	count := 0
+	for rows.Next() {
+		d, err := scanCredit(rows)
+		if err != nil {
+			rows.Close()
+			return creditHistory{}, errTriageStorage
+		}
+		count++
+		if len(h.Transfers) == 0 || h.Transfers[len(h.Transfers)-1].Latest.Source != d.Source || h.Transfers[len(h.Transfers)-1].Latest.Reference != d.Reference {
+			h.Transfers = append(h.Transfers, creditTransfer{Latest: d})
+			if d.State == "confirmed" {
+				h.Total += d.AmountMinor
+			}
+			h.Unsettled = h.Unsettled || d.State == "unverified" || d.State == "disputed"
+		}
+		last := &h.Transfers[len(h.Transfers)-1]
+		last.History = append(last.History, d)
+	}
+	rows.Close()
+	if rows.Err() != nil || count > 512 || len(h.Transfers) > 32 {
+		return creditHistory{}, errTriageStorage
+	}
+	return h, nil
 }
