@@ -109,7 +109,7 @@
 {{end}}
 
 {{define "hosting-decisions"}}
-{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne */}}
+{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne erstattet */}}
 <section class="operator-panel hosting-decisions" id="hosting-decisions" aria-labelledby="hosting-decisions-heading">
   <h2 id="hosting-decisions-heading">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</h2>
   {{if .OutcomeEmailBody}}
@@ -143,6 +143,7 @@
       </dl>
       {{if .DeliveryStatus}}
       <p>{{if eq .DeliveryStatus "sent"}}{{if eq $.Lang "da"}}Beslutningen er sendt til indberetteren.{{else}}Outcome email sent.{{end}}
+      {{else if eq .DeliveryStatus "superseded"}}{{if eq $.Lang "da"}}Erstattet inden afsendelse.{{else}}Replaced before sending.{{end}}
       {{else if eq .DeliveryStatus "follow-up"}}{{if eq $.Lang "da"}}Kontrollér afsendelsen af beslutningen.{{else}}Check outcome email delivery.{{end}}
       {{else}}{{if eq $.Lang "da"}}Beslutningen afventer afsendelse.{{else}}Outcome email queued.{{end}}{{end}}</p>
       {{end}}

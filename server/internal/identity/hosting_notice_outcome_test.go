@@ -1,11 +1,13 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
 )
@@ -108,6 +110,106 @@ func TestHostingNoticeOutcomeHoldsLostSMTPReplyAndPurgesWithTheCase(t *testing.T
 	if err := migrationDB(t).QueryRow(t.Context(), `SELECT count(*) FROM portal_hosting_notice_outcomes WHERE report_id=$1`, id).
 		Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("purging the case left %d outcome records: %v", remaining, err)
+	}
+}
+
+func TestHostingNoticeOutcomeSkipsAnEarlierDecisionBeforeDispatch(t *testing.T) {
+	b := newBrowserFixture(t)
+	sender := mailFixture(t, b)
+	report := hostingReceiptForm(t, b, "en")
+	submitHostingReceiptNotice(t, b, report)
+	id := report.Get("submission_key")
+	inbox := hostingNoticeInbox + "?report=" + id
+	triageSignIn(t, b, "fixture-notice-revision-operator", "operator-workspace", "operator")
+	decision := saveHostingFixtureDecision(t, b, id)
+	if err := b.svc.SendQueuedMail(t.Context()); err != nil || len(sender.messages()) != 1 {
+		t.Fatal("the fixture must send only the original receipt before approval")
+	}
+	queue := url.Values{"csrf_token": {b.csrf(inbox)}, "lang": {"en"}, "report": {id}, "revision": {"1"}}
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeOutcomePath, queue, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("first outcome approval returned %d", status)
+	}
+	// Retain the previous outcome as if a dispatcher selected it before the
+	// operator committed a higher revision.
+	earlier := hostingNoticeOutcome{reportID: id, locale: "en", recipient: report.Get("reporter_email"),
+		outcome: decision.Get("outcome"), redress: decision.Get("redress"), revision: 1}
+	decision.Set("revision", "1")
+	decision.Set("redress", "Request a review of the revised decision.")
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeInbox, decision, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("saving the newer revision returned %d", status)
+	}
+	connection, err := b.svc.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimErr := b.svc.sendHostingNoticeOutcome(t.Context(), connection.Conn(), sender, earlier)
+	connection.Release()
+	if claimErr != nil || len(sender.messages()) != 1 {
+		t.Fatal("a previously selected outcome for the superseded revision reached email delivery")
+	}
+	queue.Set("revision", "2")
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeOutcomePath, queue, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("revised outcome approval returned %d", status)
+	}
+	if err := b.svc.SendQueuedMail(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	messages := sender.messages()
+	if len(messages) != 2 || !strings.Contains(messages[1].Body, decision.Get("redress")) {
+		t.Fatal("only the approved revised decision should be sent after the original receipt")
+	}
+	if page := mustPage(t, b, inbox); !strings.Contains(page, "Replaced before sending") ||
+		!strings.Contains(page, "Outcome email sent") || strings.Contains(page, "Outcome email queued") {
+		t.Fatal("the case must distinguish the superseded email from the one actually sent")
+	}
+}
+
+func TestHostingNoticeOutcomeClaimSeesARevisionCommittedWhileWaiting(t *testing.T) {
+	b := newBrowserFixture(t)
+	id := submitDecisionNotice(t, b)
+	inbox := hostingNoticeInbox + "?report=" + id
+	triageSignIn(t, b, "fixture-notice-lock-operator", "operator-workspace", "operator")
+	saveHostingFixtureDecision(t, b, id)
+	queue := url.Values{"csrf_token": {b.csrf(inbox)}, "lang": {"en"}, "report": {id}, "revision": {"1"}}
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeOutcomePath, queue, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("outcome approval returned %d", status)
+	}
+	migrator := migrationDB(t)
+	updating := beginFixtureTransaction(t.Context(), t, migrator)
+	if err := lockHostingDecision(t.Context(), updating, id); err != nil {
+		t.Fatal(err)
+	}
+	fixtureExec(t, updating, `INSERT INTO portal_hosting_notice_decisions(report_id,revision,outcome,facts,basis,measure,redress)
+ VALUES($1,2,'no-restriction','New fictional facts','','','Contact us to request a review.')`, id)
+	connection, err := b.svc.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := connection.Conn().PgConn().PID()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	type claimResult struct {
+		claimed bool
+		err     error
+	}
+	result := make(chan claimResult, 1)
+	go func() {
+		defer connection.Release()
+		claimed, err := claimHostingNoticeOutcome(ctx, connection.Conn(), hostingNoticeOutcome{reportID: id, revision: 1})
+		result <- claimResult{claimed: claimed, err: err}
+	}()
+	waitForFixtureDatabaseLock(ctx, t, migrator,
+		`SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND pid=$1 AND NOT granted)`, pid)
+	if err := updating.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case outcome := <-result:
+		if outcome.err != nil || outcome.claimed {
+			t.Fatalf("the claim failed to skip the superseded revision: %+v", outcome)
+		}
+	case <-ctx.Done():
+		t.Fatal("the email claim did not finish after the decision committed")
 	}
 }
 

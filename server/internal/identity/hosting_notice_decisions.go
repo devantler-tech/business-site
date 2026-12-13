@@ -13,6 +13,7 @@ import (
 )
 
 const hostingDecisionAction = "hosting-reports.decision.record"
+const hostingDecisionLock = 1869820536
 
 type hostingNoticeDecision struct {
 	Revision                       int
@@ -95,13 +96,13 @@ func (b *browser) redirectHostingDecisionCase(w http.ResponseWriter, r *http.Req
 }
 
 func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d hostingNoticeDecision) error {
-	tx, err := b.foundation.pool.Begin(ctx)
+	tx, err := b.foundation.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if !b.operatorMutationAllowed(ctx, tx) {
-		return ErrDenied
+	if err := b.lockHostingDecisionForOperator(ctx, tx, id); err != nil {
+		return err
 	}
 	// The revision key arbitrates concurrent saves. After a conflict, a fresh
 	// statement can distinguish an identical replay from a competing decision.
@@ -131,10 +132,28 @@ func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d ho
 	return tx.Commit(ctx)
 }
 
+func (b *browser) lockHostingDecisionForOperator(ctx context.Context, tx pgx.Tx, id string) error {
+	if !b.operatorMutationAllowed(ctx, tx) {
+		return ErrDenied
+	}
+	return lockHostingDecision(ctx, tx, id)
+}
+
+// The dispatcher claims the exact decision under the same short transaction
+// lock. A commit before the claim can supersede an email still awaiting delivery.
+func lockHostingDecision(ctx context.Context, tx pgx.Tx, id string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int,hashtext($2))`, hostingDecisionLock, id); err != nil {
+		return errTriageStorage
+	}
+	return nil
+}
+
 func (b *browser) hostingNoticeDecisions(ctx context.Context, id string) ([]hostingNoticeDecision, error) {
 	rows, err := b.foundation.pool.Query(ctx, `SELECT d.revision,d.outcome,d.facts,d.basis,d.measure,d.redress,d.recorded_at,
  CASE WHEN o.report_id IS NULL THEN ''
       WHEN o.state='sent' THEN 'sent'
+      WHEN o.state='pending' AND EXISTS(SELECT 1 FROM portal_hosting_notice_decisions later
+           WHERE later.report_id=d.report_id AND later.revision>d.revision) THEN 'superseded'
       WHEN o.state='unconfirmed' OR o.attempt_count>=3 THEN 'follow-up'
       ELSE 'pending' END
  FROM portal_hosting_notice_decisions d LEFT JOIN portal_hosting_notice_outcomes o USING(report_id,revision)
