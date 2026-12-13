@@ -1153,6 +1153,20 @@ main:has(.request-composer) {
   grid-column: 2;
 }
 
+.proposal-summary label[for="confirm-proposal"] {
+  margin-block: 0.9rem;
+}
+
+@media (width <= 39rem) {
+  .proposal-summary .request-receipt {
+    display: block;
+  }
+
+  .proposal-summary dt {
+    margin-block-start: 1rem;
+  }
+}
+
 .offer-prices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1162,7 +1176,7 @@ main:has(.request-composer) {
   border-block: 1px solid var(--line);
 }
 
-.proposal-summary .offer-prices dt {
+.offer-prices dt {
   margin-block: 0 0.25rem;
   color: var(--muted);
 }
@@ -1178,20 +1192,6 @@ main:has(.request-composer) {
   color: var(--muted);
   font-size: 0.9rem;
   font-weight: 400;
-}
-
-.proposal-summary label[for="confirm-proposal"] {
-  margin-block: 0.9rem;
-}
-
-@media (width <= 39rem) {
-  .proposal-summary .request-receipt {
-    display: block;
-  }
-
-  .proposal-summary dt {
-    margin-block-start: 1rem;
-  }
 }
 
 .booking-date {
