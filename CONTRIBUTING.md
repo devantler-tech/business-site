@@ -39,8 +39,7 @@ Application paths are relative to the repository root:
 
 - Business-page translations and offer copy live under `src/components/business/`; preserve both
   languages and do not invent prices, promises, client outcomes or company facts.
-- Supporting pages and Journal posts live in `src/content/docs/`. This is the Starlight content
-  collection, not the contributor-documentation directory. Follow the
+- Journal posts use Markdown files under `src/content/docs/blog/`. Follow the
   [editorial standard](docs/README.md#blog-editorial-standard) before changing a post.
 - Catalogue descriptions belong in `src/data/public-products.json`. Changes to the set also need
   its legacy inventory and dated stars snapshot; follow the
@@ -52,7 +51,7 @@ Application paths are relative to the repository root:
 - Contributor reference and architecture decisions live in `docs/`. Do not hand-edit generated
   `dist/`, the CV PDF, generated snapshots or dependency lockfiles; follow the documented generator.
 
-For a first change, correct a small paragraph or link in an existing page, preserving its MDX
+For a first change, correct a small paragraph or link in an existing page, preserving its Markdown
 frontmatter and asset attribution. Preview the affected page with
 `npm run dev -- --host 127.0.0.1`, then stop the server with Ctrl+C. New or unreleased UI/content
 uses the existing default-off release-flag procedure; a documentation change is not activation

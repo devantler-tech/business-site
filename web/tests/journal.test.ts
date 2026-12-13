@@ -30,7 +30,7 @@ test("maintained parsing handles Markdown formatting, date ties, drafts and topi
   const dir = mkdtempSync(join(tmpdir(), "journal-fixture-"));
   try {
     writeFileSync(join(dir, "b.md"), post("Bravo"));
-    writeFileSync(join(dir, "a.mdx"), post("Alpha"));
+    writeFileSync(join(dir, "a.md"), post("Alpha"));
     writeFileSync(join(dir, "new.md"), post("Newest", "2026-02-01"));
     writeFileSync(join(dir, "draft.md"), post("Draft", "2026-03-01", "draft: true\n"));
     const posts = readJournal(pathToFileURL(dir + "/"));
@@ -70,13 +70,13 @@ for (const [name, invalid] of [
     assert.throws(() => readJournal(pathToFileURL(dir + "/")), /Journal|YAML/);
   } finally { rmSync(dir, { recursive:true, force:true }); }
 });
-test("conflicting Markdown and MDX routes fail rather than duplicate a published destination", async () => {
+test("a legacy Journal source extension fails the build", async () => {
   const { readJournal } = await adapter();
-  const dir = mkdtempSync(join(tmpdir(), "journal-duplicate-"));
+  const dir = mkdtempSync(join(tmpdir(), "journal-source-extension-"));
   try {
-    writeFileSync(join(dir, "same.md"), post("One"));
-    writeFileSync(join(dir, "same.mdx"), post("Two"));
-    assert.throws(() => readJournal(pathToFileURL(dir + "/")), /Journal.*duplicate/);
+    writeFileSync(join(dir, "current.md"), post("Current"));
+    writeFileSync(join(dir, "legacy.mdx"), post("Legacy"));
+    assert.throws(() => readJournal(pathToFileURL(dir + "/")), /Journal posts must use \.md files/);
   } finally { rmSync(dir, { recursive:true, force:true }); }
 });
 test("browse choices preserve the ten recent posts and count-ranked topics from the actual collection", async () => {
