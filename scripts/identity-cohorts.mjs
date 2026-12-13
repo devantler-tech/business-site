@@ -3,11 +3,11 @@ import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
-const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
+const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)/;
 const previewFamily = /^Test(Service|OperatorCustomerView)/;
 const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
-const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)/;
-const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview)/;
+const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
+const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */

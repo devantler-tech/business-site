@@ -14,15 +14,15 @@ const workflow = load(readFileSync(".github/workflows/ci.yaml", "utf8"));
 const commands = [
   "node --test scripts/identity-cohorts.test.mjs",
   "go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl",
-  "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-core.jsonl",
+  "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-core.jsonl",
   "go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl",
-  "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl",
+  "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl",
   "node ../scripts/identity-cohorts.mjs core commerce",
   "node ../scripts/identity-cohorts.mjs work private operator",
   "go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl",
-  "go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-commerce.jsonl",
+  "go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl",
   "go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl",
-  "go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl",
+  "go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl",
   "node ../scripts/identity-cohorts.mjs preview journeys",
 ];
 // The observer's self-test needs npm; actual database evidence does not. Each
@@ -271,6 +271,17 @@ test("customer, company and practice journeys have a separate budget from core a
   assert.equal(result.tests, names.length);
   assert.equal(result.journeys, journeys.length);
   assert.throws(() => checkSubset(["journeys"], [execution([...journeys, sales[0]])], listed), "commerce tests cannot run twice");
+});
+test("requests, record retention and message delivery stay in their respective groups", () => {
+  const sales = ["TestProjectRequestClientIsolationAndEscaping", "TestPaceRequestKeepsItsProjectOnRetry"];
+  const retention = ["TestRetentionKeepsEvidenceOtherClientsNeed", "TestRestoredCustomerRemovalProtectsOperators"];
+  const delivery = ["TestWorkspaceInvitationHoldsUnconfirmedMail", "TestReviewDispatchRespectsOptOutAfterListingCandidates"];
+  const listed = [
+    event("start"),
+    ...[...sales, ...retention, ...delivery].map((name) => event("output", { Output: name + "\n" })),
+    event("pass"),
+  ];
+  assert.equal(checkSubset(["commerce", "private", "journeys"], [execution(sales), execution(retention), execution(delivery)], listed).tests, 6);
 });
 test("each job verifies its own cohorts against the complete inventory", () => {
   assert.deepEqual(checkSubset(["core", "commerce"], [core, commerce]), {
