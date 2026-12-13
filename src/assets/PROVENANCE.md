@@ -29,11 +29,10 @@ itself; the former `/agentic-engineering/` reference page redirects to it (#697)
 
 ## `editorial/*.webp`
 
-Conceptual journal and project cover illustrations generated with the built-in image-generation
-tool on 2026-10-07. The complete prompt set is in [editorial/PROMPTS.md](editorial/PROMPTS.md).
-They share a charcoal/green workshop palette and use subject-specific metaphors: workflows,
-local clusters, cloud infrastructure, assistant dialogue, software craft, ownership, developer
-setup and data research. The original generic series is retained for its site subjects.
+The original workshop illustrations were generated with the built-in image-generation tool on
+2026-10-07. The source retains `workflows.webp` and `cloud-fleet.webp` for the Projects content.
+[editorial/PROMPTS.md](editorial/PROMPTS.md) records the complete original prompt set, including
+the illustrations that were retired.
 
 The topic-specific `editorial/journal-*.webp` covers and `data-product-research.webp` were generated
 with the built-in image tool on 2026-10-09, matching the original workshop series as a style
@@ -48,7 +47,7 @@ losslessly re-encoding an identical cover cannot make it unique.
 These are illustrations, not photographs of company equipment, factual architecture diagrams,
 customer examples or product screenshots. The real founder photograph, KSail interface captures
 and authored research/process diagrams retain their evidential role. Covers are compressed to
-1440-pixel-wide WebP; Astro generates responsive delivery assets.
+1440-pixel-wide WebP. The site build generates responsive delivery assets.
 
 ## `ascoaching-homepage.jpg`
 
