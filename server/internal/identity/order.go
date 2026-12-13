@@ -340,7 +340,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		orderID, id, client, current.ID, p.issuer, p.subject, collection, oneTime, monthly, firstOfNextMonth(placed), placed, early, serviceFormat,
 		selection.Reservation, selection.Revision, updateAcknowledgedAt, companyTestCheckout); err != nil {
 		if appointment {
-			return projectOrder{}, creditWriteError(err)
+			return projectOrder{}, classifyWriteError(err)
 		}
 		return projectOrder{}, errTriageStorage
 	}

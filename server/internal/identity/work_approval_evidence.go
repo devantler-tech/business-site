@@ -211,7 +211,7 @@ func readSettledOrderFunding(ctx context.Context, tx pgx.Tx, o fundingOrder) (wo
 // collectWorkEvidence reads only under the caller's request lock. The current
 // viewer and original approving actor can be different authorized operators.
 func collectWorkEvidence(ctx context.Context, tx pgx.Tx, id, client string, actor, viewer workMember) (workEvidence, []byte, string, error) {
-	review, acceptance, err := currentInvoiceAcceptance(ctx, tx, id, client)
+	review, acceptance, err := currentProposalAcceptance(ctx, tx, id, client)
 	if err != nil {
 		return workEvidence{}, nil, "", err
 	}

@@ -161,6 +161,24 @@ func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (p
 	return review, nil
 }
 
+// currentProposalAcceptance checks consent for the current shared proposal
+// while the caller holds the request lock.
+func currentProposalAcceptance(ctx context.Context, tx pgx.Tx, id, client string) (proposalReview, string, error) {
+	review, err := currentProposalReview(ctx, tx, id, client)
+	if err != nil {
+		return proposalReview{}, "", err
+	}
+	var acceptance string
+	err = tx.QueryRow(ctx, `SELECT id FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3 AND visibility_event=$4 AND content_hash=$5`, id, client, review.Proposal.Version, review.Event, review.Hash).Scan(&acceptance)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return proposalReview{}, "", errProposalConflict
+	}
+	if err != nil {
+		return proposalReview{}, "", errTriageStorage
+	}
+	return review, acceptance, nil
+}
+
 func (s *Foundation) commitClientProposal(ctx context.Context, p Principal, tx pgx.Tx, deadline time.Time) error {
 	return s.commitClientProposalGuarded(ctx, p, tx, deadline, nil)
 }
