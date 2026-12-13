@@ -292,9 +292,10 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	}
 	foundation := identity.New(pool, broker, flags)
 	foundation.RetirePracticeEntry()
-	if err := configureIntroductionCalendar(startup, foundation, c.calendarFile); err != nil {
-		pool.Close()
-		return nil, closed, err
+	calendarFile := c.calendarFile
+	if err := configureIntroductionCalendar(startup, foundation, calendarFile); err != nil {
+		slog.Warn("portal: introductory appointment configuration is unavailable")
+		calendarFile = ""
 	}
 	foundation.LinkReleaseVersion(c.releaseVersion)
 	if c.orderTerms != (webapp.TermsSnapshot{}) {
@@ -373,7 +374,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	serving = true
-	stopCalendar := startIntroductionCalendar(ctx, foundation, c.calendarFile)
+	stopCalendar := startIntroductionCalendar(ctx, foundation, calendarFile)
 	stopCardPace := startCardPace(ctx, foundation, c.cards)
 	return handler, func() {
 		stopCalendar()
