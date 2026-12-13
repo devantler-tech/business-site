@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -35,7 +36,9 @@ type operatorIssueReportsPage struct {
 	OutcomeEmailBody    string
 	OutcomeEmailSubject string
 	CustomerWorkspace   string
+	NoticeLanguage      string
 	CustomerRecipient   *hostingNoticeRecipient
+	CustomerStatement   mail.Message
 }
 
 func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
@@ -52,17 +55,18 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 		if err != nil || len(query["report"]) > 1 || len(query["after"]) > 1 || query.Has("workspace") {
 			return nil, errOperatorInput
 		}
-		id, customerWorkspace := query.Get("report"), ""
+		id, customerWorkspace, noticeLanguage := query.Get("report"), "", language(r)
 		if r.URL.Path == hostingNoticeRecipientPath {
-			if len(query) != 0 || !onlyFields(r, "report", "workspace") {
+			if len(query) != 0 || !onlyFields(r, "report", "workspace", "notice_lang") {
 				return nil, errOperatorInput
 			}
 			id, customerWorkspace = r.PostForm.Get("report"), r.PostForm.Get("workspace")
-			if !opaqueRequestID.MatchString(id) || !validWorkspaceDisplayName(customerWorkspace) {
+			noticeLanguage = r.PostForm.Get("notice_lang")
+			if !opaqueRequestID.MatchString(id) || !validWorkspaceDisplayName(customerWorkspace) || (noticeLanguage != "en" && noticeLanguage != "da") {
 				return nil, errOperatorInput
 			}
 		}
-		page := operatorIssueReportsPage{pageData: b.operatorData(r, "operator-issue-reports", workspace), IsProblem: kind == problemReport}
+		page := operatorIssueReportsPage{pageData: b.operatorData(r, "operator-issue-reports", workspace), IsProblem: kind == problemReport, NoticeLanguage: noticeLanguage}
 		if id != "" {
 			if query.Has("after") || !opaqueRequestID.MatchString(id) {
 				return nil, errOperatorInput
@@ -98,6 +102,9 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 						page.CustomerRecipient, err = b.foundation.hostingNoticeRecipient(ctx, operator.principal, customerWorkspace)
 						if err != nil {
 							return nil, err
+						}
+						if page.CustomerRecipient != nil {
+							page.CustomerStatement = page.CustomerRecipient.statement(id, noticeLanguage, latest)
 						}
 					}
 					if report.Email != "" && latest.DeliveryStatus == "" {

@@ -109,7 +109,7 @@
 {{end}}
 
 {{define "hosting-decisions"}}
-{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne erstattet Berørt */}}
+{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne erstattet Berørt Beskedens */}}
 <section class="operator-panel hosting-decisions" id="hosting-decisions" aria-labelledby="hosting-decisions-heading">
   <h2 id="hosting-decisions-heading">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</h2>
   {{if .OutcomeEmailBody}}
@@ -137,13 +137,31 @@
     <input type="hidden" name="report" value="{{.Report.ID}}">
     <label for="hosting-customer-workspace">{{if eq .Lang "da"}}Arbejdsområdets navn{{else}}Workspace name{{end}}</label>
     <input id="hosting-customer-workspace" name="workspace" value="{{.CustomerWorkspace}}" maxlength="100" required>
-    <button class="button" type="submit">{{if eq .Lang "da"}}Find kundens kontakt{{else}}Find customer contact{{end}}</button>
-    {{if .CustomerRecipient}}
-    <p><strong>{{.CustomerRecipient.Workspace}}</strong> · {{.CustomerRecipient.Email}}</p>
-    {{else if .CustomerWorkspace}}
+    <label for="hosting-customer-language">{{if eq .Lang "da"}}Beskedens sprog{{else}}Notice language{{end}}</label>
+    <select id="hosting-customer-language" name="notice_lang">
+      {{if eq .NoticeLanguage `da`}}
+      <option lang="en" value="en">English</option>
+      <option lang="da" value="da" selected>Dansk</option>
+      {{else}}
+      <option lang="en" value="en" selected>English</option>
+      <option lang="da" value="da">Dansk</option>
+      {{end}}
+    </select>
+    <button class="button" type="submit">{{if eq .Lang "da"}}Se kundens besked{{else}}Preview customer notice{{end}}</button>
+    {{if and .CustomerWorkspace (not .CustomerRecipient)}}
     <p>{{if eq .Lang "da"}}Ingen bekræftet kontakt for dette navn. Kontrollér arbejdsområdets navn og kontaktoplysninger.{{else}}No verified contact matched this name. Check the workspace and its contact details.{{end}}</p>
     {{end}}
   </form>
+  {{if .CustomerRecipient}}
+  <section id="hosting-customer-message" class="hosting-decision-form" aria-labelledby="hosting-customer-message-title">
+    <h3 id="hosting-customer-message-title">{{if eq .Lang "da"}}Besked til kunden{{else}}Notice to the customer{{end}}</h3>
+    <dl class="request-receipt hosting-outcome-message">
+      <dt>{{if eq .Lang "da"}}Til{{else}}To{{end}}</dt><dd><strong>{{.CustomerRecipient.Workspace}}</strong> · {{.CustomerStatement.To}}</dd>
+      <dt>{{if eq .Lang "da"}}Emne{{else}}Subject{{end}}</dt><dd lang="{{.NoticeLanguage}}">{{.CustomerStatement.Subject}}</dd>
+      <dt>{{if eq .Lang "da"}}Besked{{else}}Message{{end}}</dt><dd class="request-brief" lang="{{.NoticeLanguage}}">{{.CustomerStatement.Body}}</dd>
+    </dl>
+  </section>
+  {{end}}
   {{end}}
   {{if .Decisions}}
   <ol class="hosting-decision-history" role="list">

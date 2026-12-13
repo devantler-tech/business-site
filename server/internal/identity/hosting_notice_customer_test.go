@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words begrænsning
+
 import (
 	"net/http"
 	"net/url"
@@ -9,7 +11,9 @@ import (
 
 func TestHostingNoticePreviewsOnlyTheSelectedVerifiedCustomer(t *testing.T) {
 	b := acceptedServiceQuoteFixture(t, proposalServiceSoftware)
-	id := submitDecisionNotice(t, b)
+	report := hostingReceiptForm(t, b, "en")
+	submitHostingReceiptNotice(t, b, report)
+	id := report.Get("submission_key")
 	b.signOut()
 	b.as("proposal-operator")
 	b.finish(b.start())
@@ -26,23 +30,39 @@ func TestHostingNoticePreviewsOnlyTheSelectedVerifiedCustomer(t *testing.T) {
 	const lookupPath = "/portal/operator/hosting-reports/find-customer"
 	lookup := func(lang, workspace string) string {
 		t.Helper()
-		form := url.Values{"csrf_token": {b.csrf(inbox)}, "lang": {lang}, "report": {id}, "workspace": {workspace}}
+		form := url.Values{"csrf_token": {b.csrf(inbox)}, "lang": {"en"}, "notice_lang": {lang}, "report": {id}, "workspace": {workspace}}
 		status, body, _ := b.request(http.MethodPost, lookupPath, form, b.site.URL)
 		if status != http.StatusOK {
 			t.Fatalf("the workspace lookup returned %d", status)
 		}
 		return body
 	}
-	if body := mustPage(t, b, inbox); strings.Contains(body, "client@example.invalid") || !strings.Contains(body, "Find customer contact") {
+	if body := mustPage(t, b, inbox); strings.Contains(body, "client@example.invalid") || !strings.Contains(body, notice) {
 		t.Fatal("the case did not require a separate workspace selection")
 	}
 	if status, _, _ := b.request(http.MethodPost, lookupPath, url.Values{"report": {id}, "workspace": {"Fictional Bakery"}}, b.site.URL); status != http.StatusForbidden {
 		t.Fatalf("the lookup without CSRF returned %d", status)
 	}
+	invalid := url.Values{"csrf_token": {b.csrf(inbox)}, "lang": {"en"}, "notice_lang": {"de"}, "report": {id}, "workspace": {"Fictional Bakery"}}
+	if status, body, _ := b.request(http.MethodPost, lookupPath, invalid, b.site.URL); status != http.StatusBadRequest || strings.Contains(body, "client@example.invalid") {
+		t.Fatalf("an unsupported notice language was accepted: %d", status)
+	}
 	for _, lang := range []string{"en", "da"} {
 		page := lookup(lang, "Fictional Bakery")
-		if !strings.Contains(page, notice) || !strings.Contains(page, "client@example.invalid") || !strings.Contains(page, "Fictional Bakery") {
+		section, ok := hostingCustomerPreviewSection(page)
+		if !ok || !strings.Contains(page, notice) || !strings.Contains(section, "client@example.invalid") || !strings.Contains(section, "Fictional Bakery") {
 			t.Fatalf("%s did not show the verified recipient on the selected workspace", lang)
+		}
+		subject := map[string]string{"en": "Reasons for a hosting restriction", "da": "Begrundelse for en begrænsning af hosting"}[lang]
+		for _, required := range []string{subject, `lang="` + lang + `"`, id, decision.Get("facts"), decision.Get("basis"), decision.Get("measure"), decision.Get("redress")} {
+			if !strings.Contains(section, required) {
+				t.Fatalf("%s customer preview is missing an approved detail", lang)
+			}
+		}
+		for _, private := range []string{report.Get("location"), report.Get("reason"), report.Get("reporter_name"), report.Get("reporter_email")} {
+			if private != "" && strings.Contains(section, private) {
+				t.Fatalf("%s customer preview contains private reporter information", lang)
+			}
 		}
 	}
 	if page := lookup("en", "Other workspace"); strings.Contains(page, "client@example.invalid") {
@@ -66,6 +86,15 @@ func TestHostingNoticePreviewsOnlyTheSelectedVerifiedCustomer(t *testing.T) {
 	if status, page, _ := b.request(http.MethodPost, lookupPath, form, b.site.URL); status != http.StatusForbidden || strings.Contains(page, notice) {
 		t.Fatalf("the customer could access the operator lookup, status %d", status)
 	}
+}
+
+func hostingCustomerPreviewSection(page string) (string, bool) {
+	_, tail, found := strings.Cut(page, `id="hosting-customer-message"`)
+	if !found {
+		return "", false
+	}
+	section, _, closed := strings.Cut(tail, "</section>")
+	return section, closed
 }
 
 func seedHostingNoticeCustomer(t *testing.T) {

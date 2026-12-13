@@ -3,12 +3,43 @@ package identity
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
 )
 
 type hostingNoticeRecipient struct {
 	Workspace, Email string
+}
+
+// Render only the operator's recorded decision and the independently resolved
+// customer contact. The public report's text, contact details and URL are excluded.
+// cspell:words begrænsning hostingydelse indberetning Begrundelse gennemgået truffet Tiltag Fakta Regel aftalevilkår klager
+func (r hostingNoticeRecipient) statement(reportID, lang string, decision hostingNoticeDecision) mail.Message {
+	subject := "Reasons for a hosting restriction"
+	intro := "We reviewed a report about content on your hosted service and made the decision below."
+	workspace, reference := "Workspace", "Case reference"
+	measure, facts, basis, redress := "Restriction, scope and duration", "Facts and reasoning", "Law or agreement term", "How to challenge the decision"
+	if lang == "da" {
+		subject = "Begrundelse for en begrænsning af hosting"
+		intro = "Vi har gennemgået en indberetning om indhold på din hostingydelse og truffet beslutningen nedenfor."
+		workspace, reference = "Arbejdsområde", "Sagens reference"
+		measure, facts, basis, redress = "Tiltag, omfang og varighed", "Fakta og begrundelse", "Regel eller aftalevilkår", "Sådan klager du over beslutningen"
+	}
+	return mail.Message{
+		ID: "hosting-statement-" + reportID + "-" + strconv.Itoa(decision.Revision),
+		To: r.Email, Subject: subject,
+		Body: strings.Join([]string{
+			intro,
+			workspace + ": " + r.Workspace + "\n" + reference + ": " + reportID,
+			measure + "\n" + decision.Measure,
+			facts + "\n" + decision.Facts,
+			basis + "\n" + decision.Basis,
+			redress + "\n" + decision.Redress,
+		}, "\n\n") + "\n",
+	}
 }
 
 // The operator confirms the workspace against the hosted project. The submitted
