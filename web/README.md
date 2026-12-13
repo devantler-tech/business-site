@@ -33,8 +33,8 @@ heading fragments and native continuation links. Do not invent Danish articles o
 The maintained content remains under `src/content/docs/`. `src/data/build-content.mjs`
 compiles Markdown with Satteri, YAML metadata and Expressive Code, resolves local images with
 Sharp, and renders the CV from `src/data/cv.ts` with the existing PDFKit layout/font packages.
-It never executes MDX imports or expressions. The template index derives cards from the actual
-maintained collection. Legacy catalogue/CV metadata still serves cross-product drift checks.
+The template index derives cards from the maintained Markdown collection. Legacy catalogue/CV
+metadata still serves cross-product drift checks.
 
 Ignored `.generated/` records bind full bodies, heading IDs, copy payloads, tables, adjacent
 navigation, metadata, committed dates, RSS and assets to the actual source fingerprint. Capture

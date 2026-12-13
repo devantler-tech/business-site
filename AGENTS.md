@@ -23,9 +23,8 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   bookmark-preserving redirects listed in `web/src/retired-guides.ts`. Link to a template's
   repository rather than adding a guide page for it.
 - `src/data/build-content.mjs` compiles the maintained Markdown with Satteri, YAML metadata,
-  Expressive Code, Sharp and the existing CV renderer. It never evaluates MDX. Historical
-  `.mdx` filenames remain content inputs, not executable components. Catalogue/CV legacy
-  metadata remains available to the cross-product drift guards; it is not another web application.
+  Expressive Code, Sharp and the existing CV renderer. Journal sources use `.md` files.
+  Catalogue/CV legacy metadata remains available to the cross-product drift guards.
 - `scripts/build-journal-reference.sh` prepares source-bound content under ignored
   `.generated/`; the normal build invokes it automatically. Use it before standalone
   `web/` builds. Complete own-source Git history, before/after input fingerprints, exact

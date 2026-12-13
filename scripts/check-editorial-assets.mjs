@@ -31,7 +31,7 @@ export async function imageDigest(path) {
 export async function readJournalCovers(repository) {
   const blog = join(repository, 'src/content/docs/blog');
   const covers = [];
-  for (const file of readdirSync(blog).filter(name => /\.mdx?$/.test(name))) {
+  for (const file of readdirSync(blog).filter(name => name.endsWith('.md'))) {
     const source = readFileSync(join(blog, file), 'utf8');
     const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
     assert.ok(frontmatter, `${file}: parseable frontmatter required`);
@@ -39,7 +39,7 @@ export async function readJournalCovers(repository) {
     assert.equal(typeof cover?.image, 'string', `${file}: local cover image required`);
     const path = resolve(blog, cover.image);
     assert.ok(path.startsWith(join(repository, 'src/assets') + '/'), `${file}: cover must remain a local source asset`);
-    covers.push({ slug: file.replace(/\.mdx?$/, ''), path, alt: cover.alt, digest: await imageDigest(path) });
+    covers.push({ slug: file.slice(0, -3), path, alt: cover.alt, digest: await imageDigest(path) });
   }
   return covers;
 }
