@@ -128,6 +128,22 @@ func commitProposalWrite(ctx context.Context, p Principal, tx pgx.Tx, ready func
 	return nil
 }
 
+func (b *browser) proposalInboxError(w http.ResponseWriter, r *http.Request, err error, kind string, filter triageListQuery) {
+	if !errors.Is(err, errProposalConflict) {
+		b.proposalMutationResult(w, r, err, kind)
+		return
+	}
+	page := b.data(r, kind, "", "")
+	inbox := b.requestInbox()
+	page.InboxReturnURL = b.visible(filter.url(inbox, page.Lang))
+	other := "da"
+	if page.Lang == "da" {
+		other = "en"
+	}
+	page.LanguageURL = b.visible(filter.url(inbox, other))
+	b.renderPortalPage(w, http.StatusConflict, page)
+}
+
 // proposalMutationResult preserves the shared conflict, missing-record and
 // unavailable responses while each form keeps its own conflict presentation.
 func (b *browser) proposalMutationResult(w http.ResponseWriter, r *http.Request, err error, conflict string) {

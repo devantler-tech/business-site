@@ -16,10 +16,10 @@ const hostingDecisionAction = "hosting-reports.decision.record"
 const hostingDecisionLock = 1869820536
 
 type hostingNoticeDecision struct {
-	Revision                       int
-	Outcome, Facts, Basis, Measure string
-	Redress, DeliveryStatus        string
-	Recorded                       time.Time
+	Revision                                 int
+	Outcome, Facts, Basis, Measure           string
+	Redress, DeliveryStatus, StatementStatus string
+	Recorded                                 time.Time
 }
 
 func (d hostingNoticeDecision) Date() string {
@@ -96,14 +96,11 @@ func (b *browser) redirectHostingDecisionCase(w http.ResponseWriter, r *http.Req
 }
 
 func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d hostingNoticeDecision) error {
-	tx, err := b.foundation.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := b.beginHostingDecisionMutation(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := b.lockHostingDecisionForOperator(ctx, tx, id); err != nil {
-		return err
-	}
 	// The revision key arbitrates concurrent saves. After a conflict, a fresh
 	// statement can distinguish an identical replay from a competing decision.
 	result, err := tx.Exec(ctx, `INSERT INTO portal_hosting_notice_decisions(report_id,revision,outcome,facts,basis,measure,redress)
@@ -132,11 +129,20 @@ func (b *browser) saveHostingNoticeDecision(ctx context.Context, id string, d ho
 	return tx.Commit(ctx)
 }
 
-func (b *browser) lockHostingDecisionForOperator(ctx context.Context, tx pgx.Tx, id string) error {
-	if !b.operatorMutationAllowed(ctx, tx) {
-		return ErrDenied
+func (b *browser) beginHostingDecisionMutation(ctx context.Context, id string) (pgx.Tx, error) {
+	tx, err := b.foundation.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return nil, errTriageStorage
 	}
-	return lockHostingDecision(ctx, tx, id)
+	if !b.operatorMutationAllowed(ctx, tx) {
+		_ = tx.Rollback(ctx)
+		return nil, ErrDenied
+	}
+	if err := lockHostingDecision(ctx, tx, id); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	return tx, nil
 }
 
 // The dispatcher claims the exact decision under the same short transaction
@@ -155,15 +161,23 @@ func (b *browser) hostingNoticeDecisions(ctx context.Context, id string) ([]host
       WHEN o.state='pending' AND EXISTS(SELECT 1 FROM portal_hosting_notice_decisions later
            WHERE later.report_id=d.report_id AND later.revision>d.revision) THEN 'superseded'
       WHEN o.state='unconfirmed' OR o.attempt_count>=3 THEN 'follow-up'
+      ELSE 'pending' END,
+ CASE WHEN s.report_id IS NULL THEN ''
+      WHEN s.state='sent' THEN 'sent'
+      WHEN s.state IN ('pending','blocked') AND EXISTS(SELECT 1 FROM portal_hosting_notice_decisions later
+           WHERE later.report_id=d.report_id AND later.revision>d.revision) THEN 'superseded'
+      WHEN s.state='blocked' THEN 'blocked'
+      WHEN s.state='unconfirmed' OR s.attempt_count>=3 THEN 'follow-up'
       ELSE 'pending' END
  FROM portal_hosting_notice_decisions d LEFT JOIN portal_hosting_notice_outcomes o USING(report_id,revision)
+ LEFT JOIN portal_hosting_notice_statements s USING(report_id,revision)
  WHERE d.report_id=$1 ORDER BY d.revision DESC`, id)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (hostingNoticeDecision, error) {
 		var d hostingNoticeDecision
-		err := row.Scan(&d.Revision, &d.Outcome, &d.Facts, &d.Basis, &d.Measure, &d.Redress, &d.Recorded, &d.DeliveryStatus)
+		err := row.Scan(&d.Revision, &d.Outcome, &d.Facts, &d.Basis, &d.Measure, &d.Redress, &d.Recorded, &d.DeliveryStatus, &d.StatementStatus)
 		return d, err
 	})
 }

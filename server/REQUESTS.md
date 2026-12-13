@@ -78,7 +78,9 @@ filter for offers to prepare or offers awaiting a customer decision. Both apply
 before pagination. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
 Timestamp/opaque-ID keyset pagination uses microsecond precision and fixed
-`C` text collation. Switching EN/DA retains the filters and page position.
+`C` text collation. The filters and page position survive changing language,
+opening a request, saving or sharing its offer and returning to the inbox.
+Applying new filters starts at the first page.
 This is a live list, not a frozen snapshot; newer requests can appear on later
 pages without shifting records already read. Detail pages display escaped inert
 briefs, never contact profiles or internal client identifiers. A missing record
