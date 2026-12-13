@@ -148,8 +148,9 @@ web startup independently checks this boundary and refuses incomplete grants.
 The web role may also read the ledger (SELECT only on `portal_schema_version`, which
 holds version numbers and checksums, never records). Web startup refuses to serve the
 portal until the ledger holds every migration that release embeds, with unchanged
-checksums. A new web revision and its migration job start together, so the revision
-serves only after its job has finished. A ledger with later versions is accepted,
+checksums. A new web revision waits briefly when the ledger contains only an intact
+prefix of the expected migrations. It checks runtime privileges before serving.
+A ledger with later versions is accepted,
 so an older release keeps serving while a newer one migrates. The job itself refuses
 a ledger newer than the versions it embeds, so roll back to such a release only if
 it is compatible.

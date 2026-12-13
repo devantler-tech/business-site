@@ -69,7 +69,7 @@ func ReplayRestoredCustomerRemovals(ctx context.Context, filename string) (strin
 	if err != nil || len(settings.ConnConfig.Fallbacks) != 0 || settings.ConnConfig.TLSConfig == nil || settings.ConnConfig.TLSConfig.InsecureSkipVerify {
 		return "", ErrConfig
 	}
-	pool, err := connectPortalStore(ctx, settings)
+	pool, err := connectPortalStore(ctx, settings, portalStoreCommand)
 	if err != nil {
 		return "", ErrConfig
 	}
