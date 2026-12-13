@@ -263,12 +263,13 @@ the sale of paces (#891).
   under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal checks each price against the agreed
   tier and amount.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
-  refused (409, with the reason) while another of theirs is not marked finished. The check
+  refused (409, with the reason) while another of theirs is still in progress. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once
   cannot both pass. A retry of the same submission is not a second request.
-- **Finished.** The operator marks a request finished, or not going ahead, on its page
-  (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26). The client
-  can then send the next request. Without hosting there is no limit; such requests are quoted.
+- **Finished.** An operator-verified handoff or closeout lets the client send the next request.
+  The operator can also mark a request finished or confirm it will not go ahead
+  (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26).
+  Without hosting there is no limit on requests for quotes.
 - Both need the order gates. With them off there are no orders and no limit.
 
 ## Ending and reversing orders
