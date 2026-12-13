@@ -37,11 +37,12 @@
     <label class="booking-date-label" for="booking-date">{{if eq .Lang `da`}}Dato{{else}}Date{{end}}</label>
     <input id="booking-date" name="date" type="date" value="{{.AppointmentDate}}" min="{{.AppointmentFirstDate}}" max="{{.AppointmentLastDate}}" required>
   </div>
-  <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis uge{{else}}Show week{{end}}</button>
+  <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis dag{{else}}Show day{{end}}</button>
 </form>
-{{if or .AppointmentPreviousDay .AppointmentNextDay}}
+{{if or .AppointmentPreviousDay .AppointmentNextDay (not .AppointmentShowWeek)}}
 <nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
 {{with .AppointmentPreviousDay}}<a href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
+{{if not .AppointmentShowWeek}}<a href="{{root}}/appointments/new?week={{.AppointmentDate}}&amp;lang={{.Lang}}">{{if eq .Lang `da`}}Hele ugen{{else}}Whole week{{end}}</a>{{end}}
 {{with .AppointmentNextDay}}<a href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
 </nav>
 {{end}}
@@ -50,11 +51,11 @@
 <a class="operator-secondary" href="{{.AppointmentRetryURL}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
 {{else if .AppointmentHasSlots}}
 {{template "appointment-week-navigation" .}}
-<form method="post" action="{{root}}/appointments/new">
+<form class="booking-picker" data-view="{{if .AppointmentShowWeek}}week{{else}}day{{end}}" method="post" action="{{root}}/appointments/new">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="reservation" value="{{.RequestID}}">
-  {{template "appointment-day" .}}
+  {{if .AppointmentShowWeek}}{{template "appointment-week" .}}{{else}}{{template "appointment-day" .}}{{end}}
 </form>
 {{else}}
 {{template "appointment-week-navigation" .}}
@@ -264,39 +265,66 @@
   {{end}}
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
-  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-indicator" aria-hidden="true"></span></a>
+  <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if and (not $.AppointmentShowWeek) (eq .Date $.AppointmentDate)}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-indicator" aria-hidden="true"></span></a>
   {{else}}
-  <span aria-current="{{if eq .Date $.AppointmentDate}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-context">{{if eq $.Lang `da`}}Ingen ledige tider{{else}}No available times{{end}}</span><span class="booking-day-indicator" aria-hidden="true"></span></span>
+  <span aria-current="{{if and (not $.AppointmentShowWeek) (eq .Date $.AppointmentDate)}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-context">{{if eq $.Lang `da`}}Ingen ledige tider{{else}}No available times{{end}}</span><span class="booking-day-indicator" aria-hidden="true"></span></span>
   {{end}}
   {{end}}
 </nav>
 {{end -}}
 
+{{define "appointment-week"}}
+<fieldset class="booking-slots">
+  <legend>{{if eq .Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
+  <div class="booking-week-agenda">
+    {{range .AppointmentSlotDays}}
+    <div class="booking-agenda-day">
+      <h2>{{template "appointment-day-label" .}}</h2>
+      {{if .Slots}}
+      {{template "appointment-slots" .}}
+      {{else}}
+      <p class="booking-day-empty">{{if eq $.Lang `da`}}Ingen ledige tider{{else}}No available times{{end}}</p>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+</fieldset>
+{{template "appointment-action" .Lang}}
+{{end -}}
+
 {{define "appointment-day"}}
 <div class="booking-calendar">
-  {{range $day := .AppointmentSlotDays}}
+  {{range .AppointmentSlotDays}}
   {{if eq .Date $.AppointmentDate}}
   <div class="booking-day">
     <h2 id="booking-selected-day" tabindex="-1">{{template "appointment-day-label" .}}</h2>
     {{if .Slots}}
     <fieldset class="booking-slots">
       <legend>{{if eq $.Lang `da`}}Vælg en tid{{else}}Choose a time{{end}}</legend>
-      <div class="booking-slot-times">
-        {{range .Slots}}
-        <label><input type="radio" name="start" value="{{.Start}}" aria-label="{{$day.Weekday}} {{$day.Label}}, {{.Label}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
-        {{end}}
-      </div>
+      {{template "appointment-slots" .}}
     </fieldset>
-    <div class="booking-action">
-      <p id="booking-selected-time" hidden></p>
-      <button type="submit" aria-describedby="booking-selected-time">{{if eq $.Lang `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
-    </div>
+    {{template "appointment-action" $.Lang}}
     {{else}}
     <p class="booking-day-empty">{{if eq $.Lang `da`}}Ingen tider{{else}}No times{{end}}</p>
     {{end}}
   </div>
   {{end}}
   {{end}}
+</div>
+{{end -}}
+
+{{define "appointment-slots"}}
+<div class="booking-slot-times">
+  {{range .Slots}}
+  <label><input type="radio" name="start" value="{{.Start}}" aria-label="{{$.Weekday}} {{$.Label}}, {{.Label}}" required><time datetime="{{.Start}}">{{.Label}}</time></label>
+  {{end}}
+</div>
+{{end -}}
+
+{{define "appointment-action"}}
+<div class="booking-action">
+  <p id="booking-selected-time" hidden></p>
+  <button type="submit" aria-describedby="booking-selected-time">{{if eq . `da`}}Reservér tid{{else}}Reserve this time{{end}}</button>
 </div>
 {{end -}}
 

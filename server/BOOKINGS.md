@@ -223,6 +223,11 @@ recovery for an expired hold with a payment remain part of the activation work.
 
 ## Customer appointment history
 
+The free introduction picker groups the week's available start times by day.
+Customers can select any offered time or open a single date from the week
+navigation. Both views submit the same reservation form and recheck availability
+before a time is held.
+
 The read-only appointment history shows confirmed and cancelled introductory
 calls and recorded fixed-quote consultations for the signed-in customer's
 workspace. Consultations appear only after the exact held slot is committed

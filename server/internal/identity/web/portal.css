@@ -1227,6 +1227,7 @@ main:has(.booking-date) :where(h1) {
 
 .booking-weeks {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem;
   margin-block-end: 1.5rem;
@@ -1349,18 +1350,56 @@ main:has(.booking-date) :where(h1) {
   font-size: 0.85rem;
 }
 
+.booking-picker[data-view="week"] {
+  margin-block-end: 1.25rem;
+}
+
+.booking-week-agenda {
+  border-block-start: 1px solid var(--line);
+}
+
+.booking-agenda-day {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 0.18fr) 1fr;
+  gap: 0.5rem 1rem;
+  align-items: start;
+  padding-block: 0.85rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.booking-agenda-day h2 {
+  margin: 0;
+  padding-block-start: 0.4rem;
+  font-size: 1rem;
+}
+
+.booking-agenda-day .booking-day-empty {
+  padding-block-start: 0.5rem;
+}
+
+@media (max-width: 39rem) {
+  .booking-agenda-day {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .booking-agenda-day :is(h2, .booking-day-empty) {
+    padding-block-start: 0;
+  }
+}
+
 .booking-action {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
   margin-block-start: 1rem;
-  padding-block: 0.65rem 0;
+  padding-block: 0.65rem max(0.65rem, env(safe-area-inset-bottom));
   border-block-start: 1px solid var(--line);
   background: var(--bg);
 }
 
-.booking-day:has(input[name="start"]:checked) .booking-action {
+.booking-day:has(input[name="start"]:checked) .booking-action,
+.booking-picker[data-view="week"]:has(input[name="start"]:checked) .booking-action {
   position: sticky;
   inset-block-end: 0;
   z-index: 1;

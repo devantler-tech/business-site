@@ -80,12 +80,15 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 	page.AppointmentAvailabilityUnavailable = err != nil
 	page.AppointmentSlotDays = groupAppointmentSlots(week.Days, slots, page.Lang)
 	page.AppointmentHasSlots = err == nil && len(slots) > 0
+	page.AppointmentShowWeek = requestedDate == ""
 	page.AppointmentDate = week.displayDate(requestedDate, page.AppointmentSlotDays)
-	selection := "&date=" + page.AppointmentDate
+	var selection string
+	if weekDate != "" {
+		selection = "&week=" + weekDate
+	} else if requestedDate != "" {
+		selection = "&date=" + page.AppointmentDate
+	}
 	if page.AppointmentAvailabilityUnavailable {
-		if weekDate != "" {
-			selection = "&week=" + weekDate
-		}
 		page.AppointmentRetryURL = b.visible("/portal/appointments/new") + "?lang=" + page.Lang + selection
 	}
 	page.LanguageURL += selection
