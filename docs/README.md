@@ -149,10 +149,8 @@ Projects presents up to six curated, stars-ranked maintained tools, followed by 
 website example and a hosting card that links to the hosting offer on Home. KSail's product introduction explains setup, deployment and operation rather
 than leading with a dashboard. The real desktop cluster-overview capture is an optional link,
 with private details masked and the redaction disclosed in both languages. Historical English
-references and diagrams remain in the closed “Earlier research” disclosure, without a feature
-heading, hero or section-index link. Legacy catalogue metadata remains in
-`src/content/docs/projects/completed.mdx` for drift/provenance checks. The legacy
-active/completed URLs redirect to the public catalogue or historical disclosure of `/projects/`; the
+references and the data-space diagram appear in the closed “Earlier research” disclosure.
+The legacy active/completed URLs redirect to the public catalogue or historical disclosure of `/projects/`. The
 documentation sidebar links only to that canonical page. Browser redirects preserve incoming
 heading fragments, which land on the corresponding public tool, website example or research content.
 The site has no technical guides (#697). Each former guide address in `web/src/retired-guides.ts`
