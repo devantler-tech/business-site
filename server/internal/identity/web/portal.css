@@ -143,6 +143,11 @@
   overflow-wrap: anywhere;
 }
 
+.offer-catalogue-change {
+  display: block;
+  margin-block-start: 0.2rem;
+}
+
 main > section > #project-progress:first-child {
   margin-block-start: 0;
   border-block-start: 0;
