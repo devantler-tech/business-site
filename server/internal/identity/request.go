@@ -721,10 +721,6 @@ func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
 }
 
-func (p requestPageData) OfferUnavailable() bool {
-	return p.receiptStage() == "proposal-unavailable"
-}
-
 func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:
@@ -741,8 +737,6 @@ func (p requestPageData) receiptStage() requestStage {
 		return "proposal-accepted"
 	case p.SharedProposal != nil && slices.Contains(p.Request.DeclinedVersions, int32(p.SharedProposal.Version)):
 		return "proposal-declined"
-	case p.RecordedStages[p.Request.ID] == "proposal-unavailable":
-		return "proposal-unavailable"
 	case p.SharedProposal != nil:
 		return "proposal-ready"
 	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":

@@ -166,15 +166,17 @@ func TestWorkEligibilityCompletedOrderWithoutSelectedApproval(t *testing.T) {
 	}
 }
 
-func TestWorkEligibilityChangedAgreementAndMembershipPause(t *testing.T) {
-	for _, change := range []string{"scope", "acceptor-revoked", "expired"} {
+func TestWorkEligibilityPrivateDraftMembershipAndExpiry(t *testing.T) {
+	for _, change := range []string{"private-draft", "acceptor-revoked", "expired"} {
 		t.Run(change, func(t *testing.T) {
 			b, op := approvalFixture(t)
 			saved := savedApproval(t, b, op)
 			setEligibilityFlags(t, b, eligibilityFlags())
+			want := eligibilityApprovalPaused
 			switch change {
-			case "scope":
+			case "private-draft":
 				insertLegacyOfferDraft(t, b.pool, 1, "Changed fictional scope")
+				want = eligibilityConfirmationPending
 			case "acceptor-revoked":
 				if err := b.svc.Revoke(t.Context(), b.f.issuer, "credit-fixture-client"); err != nil {
 					t.Fatal(err)
@@ -185,8 +187,8 @@ func TestWorkEligibilityChangedAgreementAndMembershipPause(t *testing.T) {
 				}
 			}
 			page, err := b.svc.readWorkEligibility(t.Context(), op, triageCursor{})
-			if err != nil || len(page.Items) != 1 || page.Items[0].State != eligibilityApprovalPaused || page.Items[0].Approval != saved.ID {
-				t.Fatalf("changed authority remained available for service: %+v %v", page, err)
+			if err != nil || len(page.Items) != 1 || page.Items[0].State != want || page.Items[0].Approval != saved.ID {
+				t.Fatalf("expected work eligibility %q, got %+v: %v", want, page, err)
 			}
 		})
 	}

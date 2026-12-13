@@ -83,9 +83,9 @@ func TestOperatorSeesAnUnansweredOfferAndItsShareTime(t *testing.T) {
 	draft.Set("scope", "A different fictional scope")
 	saveFixtureProposal(t, b, draft)
 	body := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en")
-	if !strings.Contains(body, "Share the current draft") || strings.Contains(body, "Waiting for customer decision") ||
-		!strings.Contains(body, "Time to first shared offer") {
-		t.Fatal("an unshared replacement still left the operator waiting on the customer")
+	if !strings.Contains(body, "Share version 2 for review") || !strings.Contains(body, "Waiting for customer decision") ||
+		!strings.Contains(body, `datetime="`+shared.UTC().Format(time.RFC3339)+`"`) || !strings.Contains(body, "Time to first shared offer") {
+		t.Fatal("the private draft hid the active offer or its share time")
 	}
 }
 
