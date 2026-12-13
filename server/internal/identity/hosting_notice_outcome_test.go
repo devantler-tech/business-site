@@ -52,11 +52,7 @@ func TestHostingNoticeOutcomeRequiresOperatorApprovalAndSendsOnePrivateEmail(t *
 		t.Fatal("a temporary failure should leave the outcome pending")
 	}
 	sender.fail = false
-	for range 2 {
-		if err := b.svc.SendQueuedMail(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	sendFixtureMailTwice(t, b)
 	messages := sender.messages()
 	if len(messages) != 2 {
 		t.Fatalf("wanted a receipt and one outcome, got %d messages", len(messages))
