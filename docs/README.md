@@ -320,13 +320,12 @@ Keep this lane single-flight—maintain or measure the current post before start
 
 Projects selects up to six curated public tools alongside the public website example and hosting.
 Historical links remain available separately.
-`src/data/public-products.json` holds the full curated bilingual descriptions. The
-`public-products:` inventory in `src/content/docs/projects/active.mdx` is checked against this JSON;
-that MDX file holds legacy portfolio metadata, not the public description-editing surface.
-The production contract verifies the rendered catalogue. Shared Actions and reusable workflows
-live in `.github`; historical automation bookmarks now identify that maintained entry rather than
-advertising a retired repository. Repository licences govern reuse; World at Ruin is a pre-alpha game
-whose source is available for study, not unrestricted reuse or hosting.
+`src/data/public-products.json` holds the full curated bilingual descriptions. Keep the product set
+in `src/data/projects-inventory.txt` in sync. The drift check also accounts for every portfolio
+submodule and compares the Actions and reusable workflows with the shared automation revision
+pinned by the monorepo. The production contract verifies the rendered catalogue. Historical
+automation bookmarks lead to the maintained `.github` catalogue. Repository licences govern
+reuse. The source of the pre-alpha game World at Ruin is available for study.
 
 `src/data/github-stars.json` is generated with an explicit UTC observation date. Cards sort by GitHub
 stars descending, then repository name. In the legacy rollback, its leading six cards are visible

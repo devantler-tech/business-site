@@ -70,6 +70,7 @@ jobs:
               - '.github/workflows/**'
             active-projects:
               - 'src/content/**'
+              - 'src/data/projects-inventory.txt'
               - 'src/data/public-products.json'
               - 'web/src/**'
               - 'scripts/check-active-projects-drift.sh'
