@@ -95,8 +95,8 @@ func TestServiceQuoteTemplateOperatorUsesOneEditorWithExplicitAppointmentSelecti
 					values.Set("appointment_terms_da", "Aftalte danske vilkår for ydelsen")
 					request := httptest.NewRequest("POST", serviceQuoteAttr(form, "action"), strings.NewReader(values.Encode()))
 					request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-					proposal, ok := parseProposal(request)
-					if !ok || proposal.ContentFormat != 2 || proposal.Service.Kind != proposalServiceAppointment || proposal.Service.DurationMinutes != 45 || proposal.Service.AppointmentTermsEN != "Agreed English appointment terms" || proposal.Service.AppointmentTermsDA != "Aftalte danske vilkår for ydelsen" {
+					proposal, invalidField := parseProposal(request)
+					if invalidField != "" || proposal.ContentFormat != 2 || proposal.Service.Kind != proposalServiceAppointment || proposal.Service.DurationMinutes != 45 || proposal.Service.AppointmentTermsEN != "Agreed English appointment terms" || proposal.Service.AppointmentTermsDA != "Aftalte danske vilkår for ydelsen" {
 						t.Fatalf("form %d does not carry the explicit appointment to the native parser", i)
 					}
 				}

@@ -208,14 +208,14 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 }
 
 func (b *browser) triageList(w http.ResponseWriter, r *http.Request) {
-	b.showTriage(w, r, "")
+	b.showTriage(w, r, "", nil)
 }
 
 func (b *browser) triageDetail(w http.ResponseWriter, r *http.Request) {
-	b.showTriage(w, r, r.PathValue("id"))
+	b.showTriage(w, r, r.PathValue("id"), nil)
 }
 
-func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) {
+func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, correction *offerCorrection) {
 	p := b.principal(r.Context())
 	if err := b.foundation.triageOperator(r.Context(), p); err != nil {
 		b.triageError(w, r, err)
@@ -234,6 +234,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 	if !valid {
 		b.render(w, r, 400, "triage-invalid", "", "")
 		return
+	}
+	if correction != nil {
+		filter = correction.filters
 	}
 	// Optional display evaluations may wait even when they return false/error.
 	// Complete them before private reads retain their own current-access checks.
@@ -356,12 +359,24 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string) 
 			return
 		}
 	}
+	if correction != nil {
+		if err := b.foundation.proposalOperator(r.Context(), p); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		if !page.CanEditOffer() || page.ExpectedVersion != correction.draft.Expected || rows[0].Revision != correction.draft.RequestRevision {
+			b.proposalMutationResult(w, r, errProposalConflict, "proposal-conflict")
+			return
+		}
+		page.OfferCorrection = correction
+		page.ProposalKey = correction.draft.Key
+	}
 	if hostingEnabled {
 		b.showHostingReview(w, r, id, page)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(page.responseStatus())
 	_ = b.templates().ExecuteTemplate(w, "triage.html", page)
 }
 
@@ -504,6 +519,7 @@ type triagePageData struct {
 	GeneratedOK          bool
 	AgentDraft           *projectProposal
 	UseAgentDraft        bool
+	OfferCorrection      *offerCorrection
 	ExpectedVersion      int
 	ReviewVersion        int
 	ProposalKey          string

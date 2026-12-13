@@ -275,6 +275,58 @@ func TestProposalRejectsInvalidAndForgedForms(t *testing.T) {
 	}
 }
 
+// cspell:words månedsprisen
+func TestProposalCorrectionKeepsUnsavedEdits(t *testing.T) {
+	b := proposalFixture(t)
+	path := "/portal/operator/requests/" + proposalRequestID + "/proposals"
+	for i, tc := range []struct{ lang, message string }{
+		{"en", "Add terms for the monthly price."},
+		{"da", "Tilføj vilkår for månedsprisen."},
+	} {
+		form := proposalForm(t, b)
+		form.Set("lang", tc.lang)
+		form.Set("scope", "Review <this> scope & retain it")
+		form.Set("one_time_dkk", "4200")
+		form.Set("monthly_terms", "")
+		form.Set("inbox_search", "Fictional proposal")
+		status, body, headers := b.request("POST", path, form, b.site.URL)
+		if status != 400 || headers.Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s invalid draft returned %d", tc.lang, status)
+		}
+		for _, want := range []string{tc.message, `action="` + path + `"`, `href="#monthly-terms"`, `Review &lt;this&gt; scope &amp; retain it`,
+			`value="4200"`, `name="expected_version" value="` + form.Get("expected_version") + `"`,
+			`name="submission_key" value="` + form.Get("submission_key") + `"`, `name="inbox_search" value="Fictional proposal"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s correction form is missing %q", tc.lang, want)
+			}
+		}
+		var count int
+		if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_proposals WHERE request_id=$1`, proposalRequestID).Scan(&count); err != nil || count != i {
+			t.Fatalf("invalid draft changed the saved history: count=%d, %v", count, err)
+		}
+		form.Set("monthly_terms", "Hosting and routine maintenance")
+		saveFixtureProposal(t, b, form)
+	}
+}
+
+func TestProposalCorrectionCannotReplaceANewerDraft(t *testing.T) {
+	b := proposalFixture(t)
+	stale := proposalForm(t, b)
+	stale.Set("monthly_terms", "")
+	current := proposalForm(t, b)
+	current.Set("scope", "Newer saved scope")
+	saveFixtureProposal(t, b, current)
+
+	status, body, _ := b.request("POST", "/portal/operator/requests/"+proposalRequestID+"/proposals", stale, b.site.URL)
+	if status != 409 || strings.Contains(body, `name="submission_key"`) {
+		t.Fatalf("stale draft gained a correction form: %d", status)
+	}
+	var count int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_proposals WHERE request_id=$1 AND scope=$2`, proposalRequestID, current.Get("scope")).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("newer saved draft lost: count=%d, %v", count, err)
+	}
+}
+
 func TestProposalGatesAndCurrentOperatorAuthority(t *testing.T) {
 	b := proposalFixture(t)
 	f := proposalForm(t, b)

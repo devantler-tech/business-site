@@ -137,10 +137,10 @@
 {{else if eq .Kind `delivery-window-unavailable`}}
 <p role="alert">{{template "offer-delivery-sharing-unavailable" .}} {{if eq .Lang `da`}}Udkastet er gemt.{{else}}Your draft is saved.{{end}}</p>
 <a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#offer-editor-title">{{if eq .Lang `da`}}Åbn udkast{{else}}Open offer draft{{end}}</a>
-{{else if or (eq .Kind `delivery-window-share`) (eq .Kind `delivery-window-invalid`)}}
-<p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `delivery-window-share`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Angiv hele kalenderdage.{{end}}{{else}}{{if eq .Kind `delivery-window-share`}}Enter a delivery window before sharing the quote.{{else}}Enter the delivery window in whole calendar days.{{end}}{{end}}</p>
+{{else if eq .Kind `delivery-window-share`}}
+<p role="alert">{{if eq .Lang `da`}}Angiv en leveringsfrist, før du deler tilbuddet.{{else}}Enter a delivery window before sharing the quote.{{end}}</p>
 <a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#proposal-delivery-days">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
-{{else if or (eq .Kind `update-terms-share`) (eq .Kind `update-terms-invalid`)}}
+{{else if eq .Kind `update-terms-share`}}
 <p role="alert">{{if eq .Lang `da`}}Vælg, hvilke opdateringer tilbuddet omfatter. Udfyld omfang og varighed, hvis yderligere opdateringer er inkluderet.{{else}}Choose which updates the quote includes. Enter the scope and duration if additional updates are included.{{end}}</p>
 <a class="button" href="{{template `request-inbox` .}}/{{.RequestID}}?lang={{.Lang}}#proposal-update-kind">{{if eq .Lang `da`}}Åbn udkast{{else}}Open quote draft{{end}}</a>
 {{else if or (eq .Kind `sharing-invalid`) (eq .Kind `sharing-conflict`)}}<p role="alert">{{if eq .Lang `da`}}Delingen kunne ikke ændres. Intet er overskrevet. Åbn forespørgslen igen og kontrollér versionen og den aktuelle deling.{{else}}Sharing could not be changed. Nothing was overwritten. Reopen the request and check its version and current sharing state.{{end}}</p><a class="button" href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>

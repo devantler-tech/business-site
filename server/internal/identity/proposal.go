@@ -63,65 +63,81 @@ func proposalNumber(raw string, ceiling int) (int, bool) {
 	return n, err == nil && n <= ceiling
 }
 
-func parseProposal(r *http.Request) (projectProposal, bool) {
+func parseProposal(r *http.Request) (projectProposal, string) {
 	if err := r.ParseForm(); err != nil {
-		return projectProposal{}, false
+		return projectProposal{}, "invalid-form"
 	}
 	for name, values := range r.PostForm {
 		if len(values) != 1 {
-			return projectProposal{}, false
+			return projectProposal{}, "invalid-form"
 		}
 		switch name {
 		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days":
 		case "inbox_offer", "inbox_search":
 		default:
-			return projectProposal{}, false
+			return projectProposal{}, "invalid-form"
 		}
 	}
 	version, vok := proposalNumber(r.PostForm.Get("expected_version"), 49)
-	one, ook := proposalNumber(r.PostForm.Get("one_time_dkk"), 10000000)
-	monthly, mok := proposalNumber(r.PostForm.Get("monthly_dkk"), 10000000)
-	d := projectProposal{Key: r.PostForm.Get("submission_key"), Expected: version, Currency: r.PostForm.Get("currency"), OneTimeMinor: int64(one) * 100, MonthlyMinor: int64(monthly) * 100}
+	d := projectProposal{Key: r.PostForm.Get("submission_key"), Expected: version, Currency: r.PostForm.Get("currency")}
+	if !vok || d.Currency != "DKK" || !opaqueRequestID.MatchString(d.Key) {
+		return projectProposal{}, "invalid-form"
+	}
 	d.CataloguePriceKey = r.PostForm.Get("catalogue_price_key")
 	d.AgentDraftID = r.PostForm.Get("agent_draft_id")
 	if key := d.CataloguePriceKey; key != "" && (len(key) != 64 || strings.Trim(key, "0123456789abcdef") != "") {
-		return projectProposal{}, false
+		return projectProposal{}, "invalid-form"
 	}
 	if d.AgentDraftID != "" && (d.CataloguePriceKey != "" || !validAgentDraftID(d.AgentDraftID)) {
-		return projectProposal{}, false
+		return projectProposal{}, "invalid-form"
 	}
 	if r.PostForm.Has("request_revision") {
 		var ok bool
 		d.RequestRevision, ok = proposalNumber(r.PostForm.Get("request_revision"), 99999999)
 		if !ok {
-			return projectProposal{}, false
+			return projectProposal{}, "invalid-form"
 		}
 	}
+	one, ok := proposalNumber(r.PostForm.Get("one_time_dkk"), 10000000)
+	if !ok {
+		return d, "one-time"
+	}
+	monthly, ok := proposalNumber(r.PostForm.Get("monthly_dkk"), 10000000)
+	if !ok {
+		return d, "monthly"
+	}
+	d.OneTimeMinor, d.MonthlyMinor = int64(one)*100, int64(monthly)*100
 	format, service, serviceOK := parseProposalService(r.PostForm)
 	if !serviceOK {
-		return projectProposal{}, false
+		if raw := r.PostForm.Get("delivery_days"); raw != "" {
+			if days, ok := proposalNumber(raw, maxProposalDeliveryDays); !ok || days == 0 {
+				return d, "proposal-delivery-days"
+			}
+		}
+		return d, "proposal-service-kind"
 	}
 	d.ContentFormat, d.Service = format, service
 	updates, updatesOK := parseProposalUpdateTerms(r.PostForm)
 	if !updatesOK || (updates.Kind != "" && (service.Kind != proposalServiceSoftware || !d.StandaloneSoftware())) {
-		return projectProposal{}, false
+		return d, "proposal-update-kind"
 	}
 	d.Updates = updates
 	for _, field := range []struct {
-		name   string
-		limit  int
-		target *string
+		name, control string
+		limit         int
+		target        *string
 	}{
-		{"scope", 1200, &d.Scope}, {"deliverables", 1200, &d.Deliverables}, {"one_time_terms", 600, &d.OneTimeTerms}, {"monthly_terms", 600, &d.MonthlyTerms},
+		{"scope", "scope", 1200, &d.Scope}, {"deliverables", "deliverables", 1200, &d.Deliverables},
+		{"one_time_terms", "one-time-terms", 600, &d.OneTimeTerms}, {"monthly_terms", "monthly-terms", 600, &d.MonthlyTerms},
 	} {
 		text := strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get(field.name), "\r\n", "\n"), "\r", "\n")
 		omitMonthlyTerms := field.name == "monthly_terms" && d.MonthlyMinor == 0 && text == ""
 		if !omitMonthlyTerms && !validRequestText(text, field.limit, true) {
-			return projectProposal{}, false
+			return d, field.control
 		}
 		*field.target = strings.TrimSpace(text)
 	}
-	return d, vok && ook && mok && d.Currency == "DKK" && opaqueRequestID.MatchString(d.Key)
+	return d, ""
 }
 
 const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COALESCE(p.duration_minutes,0),COALESCE(p.appointment_terms_en,''),COALESCE(p.appointment_terms_da,''),COALESCE(p.appointment_terms_sha256,''),COALESCE(p.content_sha256,''),COALESCE(p.delivery_days,0),COALESCE(p.update_kind,''),COALESCE(p.update_scope,''),COALESCE(p.update_days,0)`
@@ -313,24 +329,20 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, err)
 		return
 	}
-	d, valid := parseProposal(r)
-	if !valid {
-		if raw := r.PostForm.Get("delivery_days"); raw != "" {
-			if days, ok := proposalNumber(raw, maxProposalDeliveryDays); !ok || days == 0 {
-				b.renderDeliveryDraftError(w, r, http.StatusBadRequest, "delivery-window-invalid")
-				return
-			}
-		}
-		if r.PostForm.Get("update_kind") != "" || r.PostForm.Get("update_scope") != "" || r.PostForm.Get("update_days") != "" {
-			b.renderDeliveryDraftError(w, r, http.StatusBadRequest, "update-terms-invalid")
-			return
-		}
+	d, invalidField := parseProposal(r)
+	if invalidField == "invalid-form" {
 		b.render(w, r, 400, "proposal-invalid", "", "")
 		return
 	}
 	filter := submittedInboxFilters(r.PostForm)
 	if !filter.valid() {
 		b.render(w, r, http.StatusBadRequest, "triage-invalid", "", "")
+		return
+	}
+	id := r.PathValue("id")
+	if invalidField != "" {
+		correction := offerCorrection{Field: invalidField, form: r.PostForm, draft: d, filters: filter}
+		b.showTriage(w, r, id, &correction)
 		return
 	}
 	if d.Updates.Kind != "" {
@@ -340,7 +352,6 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	id := r.PathValue("id")
 	if err := b.foundation.persistProposal(r.Context(), p, id, d); err != nil {
 		b.proposalMutationResult(w, r, err, "proposal-conflict")
 		return
