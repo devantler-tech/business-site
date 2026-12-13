@@ -3,10 +3,12 @@ import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
-const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
+const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)/;
 const previewFamily = /^Test(Service|OperatorCustomerView)/;
 const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
-const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)/;
+const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
+const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
+const brokerFamily = /^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */
@@ -52,7 +54,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "work", "private", "operator", "preview"];
+const families = ["core", "commerce", "work", "private", "operator", "preview", "journeys", "broker"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -70,7 +72,9 @@ function familyOf(test) {
   if (privateFamily.test(test)) return "private";
   if (previewFamily.test(test)) return "preview";
   if (operatorFamily.test(test)) return "operator";
-  return commerceFamily.test(test) ? "commerce" : "core";
+  if (commerceFamily.test(test)) return "commerce";
+  if (journeysFamily.test(test)) return "journeys";
+  return brokerFamily.test(test) ? "broker" : "core";
 }
 
 /** Verify the selected real executions against the complete current compiled module inventory. */
@@ -87,7 +91,7 @@ export function checkCohorts(outputs, coverage, selected = families) {
   }
   const inventory = parse(outputs[0], true);
   const results = outputs.slice(1).map((output) => parse(output));
-  const counts = { core: 0, commerce: 0, work: 0, private: 0, operator: 0, preview: 0 };
+  const counts = Object.fromEntries(families.map((family) => [family, 0]));
   for (const [index, result] of results.entries()) {
     const cohort = selected[index];
     assert.deepEqual([...result.keys()].sort(), [...inventory.keys()].sort(), "every module package must be examined");
@@ -114,7 +118,7 @@ export function checkCohorts(outputs, coverage, selected = families) {
   );
   return {
     packages: inventory.size,
-    tests: counts.core + counts.commerce + counts.work + counts.private + counts.operator + counts.preview,
+    tests: selected.reduce((total, family) => total + counts[family], 0),
     ...counts,
   };
 }
