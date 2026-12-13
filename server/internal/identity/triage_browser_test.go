@@ -782,8 +782,7 @@ func triageSignIn(t *testing.T, b *browserFixture, subject, client, role string)
 	return b.client
 }
 
-// beginTriageSignIn completes invitation/PKCE preparation before a cohort
-// chooses the real signed JWT deadline and exchanges each prepared callback.
+// beginTriageSignIn prepares the invitation and browser proof before callback exchange.
 func beginTriageSignIn(t *testing.T, b *browserFixture, subject, client, role string) string {
 	t.Helper()
 	clientCopy := *b.site.Client()

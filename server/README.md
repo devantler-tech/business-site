@@ -61,11 +61,12 @@ page's `form-action` policy to every redirect through upstream providers. The
 portal retains its strict policy and knows only its configured broker; it does
 not allow arbitrary form destinations or maintain a social-provider origin list.
 
-Opaque SCS sessions are stored in PostgreSQL with hashed storage keys, rotated
-across sign-in, destroyed on logout, and bounded by both token expiry and a
-30-minute absolute lifetime. A completed login keeps its opaque cookie across
-browser restarts only until that same deadline; unfinished sign-ins remain
-session-only. Visiting the public website does not sign out or extend the
+Opaque SCS sessions are stored in PostgreSQL with hashed storage keys. A verified,
+unexpired sign-in proof starts a new portal session with a 30-minute absolute
+deadline. Logout destroys the session. Contact confirmation preserves its
+original deadline. A completed login keeps its opaque cookie across browser
+restarts until that deadline. Unfinished sign-ins remain session-only.
+Visiting the public website does not sign out or extend the
 session. The portal's website links preserve English/Danish, and returning with
 a valid session opens the workspace directly. A new authorization can reuse the
 provider's SSO session subject to its existing authentication/MFA policy.
