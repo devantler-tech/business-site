@@ -782,3 +782,7 @@ or sent status and asks for follow-up if an SMTP submission is unconfirmed or
 the three attempts have been used. A migration or a decision saved before it
 does not queue an email. The hosted-content release gate controls both the
 operator action and dispatch.
+
+## v101 binds the processing schedule to hosted proposals
+
+The migration adds optional English and Danish schedule text to the immutable proposal row. Existing proposal digests remain valid. New hosted proposal digests cover the schedule when it is present. Apply v101 to the live and practice stores before serving this release.

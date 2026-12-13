@@ -214,7 +214,11 @@ func billingFlags(t *testing.T, b *browserFixture, billing any) {
 // as the signed-in client, with invoice billing switched on.
 func billingFixture(t *testing.T) *browserFixture {
 	t.Helper()
-	b := acceptanceFixture(t)
+	return acceptFixtureForBilling(t, acceptanceFixture(t))
+}
+
+func acceptFixtureForBilling(t *testing.T, b *browserFixture) *browserFixture {
+	t.Helper()
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != 303 {
 		t.Fatalf("acceptance=%d", status)
 	}

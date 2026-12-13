@@ -129,6 +129,15 @@ func TestAcceptanceRejectsForgedFormsAndOtherClients(t *testing.T) {
 }
 
 // assertAcceptanceCount observes the durable ledger rather than a response claim.
+func fixtureAcceptanceID(t *testing.T, b *browserFixture) string {
+	t.Helper()
+	var id string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func assertAcceptanceCount(t *testing.T, b *browserFixture, want int) {
 	t.Helper()
 	var count int
@@ -434,7 +443,11 @@ func TestAcceptanceStorageDenialAndV9PreserveHistory(t *testing.T) {
 // acceptanceFixture shares a fictional proposal before signing in its own client.
 func acceptanceFixture(t *testing.T) *browserFixture {
 	t.Helper()
-	b := sharingFixture(t)
+	return acceptanceFixtureForDraft(t, sharingFixture(t))
+}
+
+func acceptanceFixtureForDraft(t *testing.T, b *browserFixture) *browserFixture {
+	t.Helper()
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	triageSignIn(t, b, "consent-client", "private-client-key", "client")
