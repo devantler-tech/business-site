@@ -98,8 +98,8 @@ func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
 	selected := start.AddDate(0, 0, 2).Format(time.DateOnly)
 	b.svc.introBooking.policy.ClosedDates = []string{selected}
 	for _, trial := range []struct{ lang, other, label, slotDate string }{
-		{"en", "da", "Show week", start.Format("Mon 2 Jan")},
-		{"da", "en", "Vis uge", "Man " + start.Format("02.01")},
+		{"en", "da", "Show day", start.Format("Mon 2 Jan")},
+		{"da", "en", "Vis dag", "Man " + start.Format("02.01")},
 	} {
 		path := introductionPickerPath + "?lang=" + trial.lang + "&date=" + selected
 		status, body, _ := b.request(http.MethodGet, path, nil, "")
@@ -107,6 +107,7 @@ func TestIntroductionPickerLetsCustomersJumpToADate(t *testing.T) {
 			!strings.Contains(body, `id="booking-date" name="date" type="date" value="`+selected+`"`) ||
 			!strings.Contains(body, `min="`+today.Format(time.DateOnly)+`" max="`+last+`"`) ||
 			!strings.Contains(body, `?lang=`+trial.other+`&amp;date=`+selected+`"`) ||
+			!strings.Contains(body, `?week=`+selected+`&amp;lang=`+trial.lang+`"`) ||
 			!strings.Contains(body, `?date=`+start.Format(time.DateOnly)+`&amp;lang=`+trial.lang+`#booking-selected-day"`) ||
 			strings.Count(body, `id="booking-selected-day"`) != 1 ||
 			!strings.Contains(body, trial.label) || strings.Count(body, `class="booking-day"`) != 1 {
@@ -132,9 +133,11 @@ func TestIntroductionWeekNavigationOpensTheFirstAvailableDay(t *testing.T) {
 	b, monday, _ := introductionBrowserFixture(t)
 	mondayDate := monday.Format(time.DateOnly)
 	tuesday := monday.AddDate(0, 0, 1)
+	saturday := time.Date(monday.Year(), monday.Month(), monday.Day()+5, 9, 0, 0, 0, copenhagen)
 	previous := monday.AddDate(0, 0, -7).Format(time.DateOnly)
 	b.svc.introBooking.policy.ClosedDates = []string{mondayDate}
-	for _, lang := range []string{"en", "da"} {
+	for _, trial := range []struct{ lang, other string }{{"en", "da"}, {"da", "en"}} {
+		lang := trial.lang
 		page := mustPage(t, b, introductionPickerPath+"?date="+previous+"&lang="+lang)
 		if !strings.Contains(page, `?week=`+mondayDate+`&amp;lang=`+lang+`"`) {
 			t.Fatalf("%s week navigation did not keep week and date selection distinct", lang)
@@ -142,8 +145,13 @@ func TestIntroductionWeekNavigationOpensTheFirstAvailableDay(t *testing.T) {
 		page = mustPage(t, b, introductionPickerPath+"?week="+mondayDate+"&lang="+lang)
 		if !strings.Contains(page, `id="booking-date" name="date" type="date" value="`+tuesday.Format(time.DateOnly)+`"`) ||
 			!strings.Contains(page, `name="start" value="`+tuesday.UTC().Format(time.RFC3339)+`"`) ||
+			!strings.Contains(page, `name="start" value="`+saturday.UTC().Format(time.RFC3339)+`"`) ||
+			strings.Contains(page, `name="start" value="`+monday.UTC().Format(time.RFC3339)+`"`) ||
+			strings.Count(page, `class="booking-action"`) != 1 ||
+			strings.Contains(page, `aria-current="date"`) ||
+			!strings.Contains(page, `?lang=`+trial.other+`&amp;week=`+mondayDate+`"`) ||
 			!strings.Contains(page, `?week=`+previous+`&amp;lang=`+lang+`"`) {
-			t.Fatalf("%s did not open the first day with bookable times", lang)
+			t.Fatalf("%s week did not offer Tuesday and Saturday together with one reservation action", lang)
 		}
 	}
 	for _, query := range []string{"?week=", "?week=invalid", "?week=" + mondayDate + "&date=" + mondayDate} {
@@ -241,8 +249,10 @@ func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url
 func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	b, start, _ := introductionBrowserFixture(t)
 	b.svc.introBooking.policy.Openings[0].Start = 9 * time.Hour
-	form := firstIntroductionForm(t, b, start)
 	const path = introductionPickerPath
+	page := mustPage(t, b, path+"?lang=en&week="+start.Format(time.DateOnly))
+	form := workNativeForm(t, page, "appointments/new")
+	form.Set("start", start.UTC().Format(time.RFC3339))
 	beforeWorkEnds := time.Date(start.Year(), start.Month(), start.Day(), 16, 15, 0, 0, copenhagen)
 	outside := cloneValues(form)
 	outside.Set("start", beforeWorkEnds.UTC().Format(time.RFC3339))
