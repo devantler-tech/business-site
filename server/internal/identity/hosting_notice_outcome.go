@@ -40,13 +40,16 @@ func (b *browser) queueHostingNoticeOutcome(w http.ResponseWriter, r *http.Reque
 }
 
 func (b *browser) saveHostingNoticeOutcome(ctx context.Context, id string, revision int) error {
-	tx, err := b.foundation.pool.Begin(ctx)
+	tx, err := b.foundation.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return errTriageStorage
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if !b.operatorMutationAllowed(ctx, tx) {
 		return ErrDenied
+	}
+	if err := lockHostingDecision(ctx, tx, id); err != nil {
+		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO portal_hosting_notice_outcomes(report_id,revision)
  SELECT d.report_id,d.revision FROM portal_hosting_notice_decisions d JOIN portal_issue_reports r ON r.id=d.report_id
@@ -106,6 +109,7 @@ func (s *Foundation) sendHostingNoticeOutcomes(ctx context.Context, conn *pgx.Co
  FROM portal_hosting_notice_outcomes o JOIN portal_hosting_notice_decisions d USING(report_id,revision)
  JOIN portal_issue_reports r ON r.id=o.report_id
  WHERE r.kind='hosting' AND r.reporter_email<>'' AND o.state='pending' AND o.attempt_count<3
+ AND NOT EXISTS(SELECT 1 FROM portal_hosting_notice_decisions later WHERE later.report_id=o.report_id AND later.revision>o.revision)
  ORDER BY o.attempt_count>0,o.state_changed_at,o.report_id,o.revision LIMIT 20`)
 	if err != nil {
 		return errTriageStorage
@@ -131,16 +135,11 @@ func (s *Foundation) sendHostingNoticeOutcomes(ctx context.Context, conn *pgx.Co
 func (s *Foundation) sendHostingNoticeOutcome(ctx context.Context, conn *pgx.Conn, sender Mailer, outcome hostingNoticeOutcome) error {
 	delivery, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	// Reserve before SMTP. If the process or reply is lost, the case shows
-	// follow-up and the dispatcher will not risk sending the outcome twice.
-	claimed, err := conn.Exec(delivery, `UPDATE portal_hosting_notice_outcomes
- SET attempt_count=attempt_count+1,state='unconfirmed',state_changed_at=clock_timestamp()
- WHERE report_id=$1 AND revision=$2 AND state='pending' AND attempt_count<3`,
-		outcome.reportID, outcome.revision)
+	claimed, err := claimHostingNoticeOutcome(delivery, conn, outcome)
 	if err != nil {
-		return errTriageStorage
+		return err
 	}
-	if claimed.RowsAffected() != 1 {
+	if !claimed {
 		return nil
 	}
 	sendErr := ErrDenied
@@ -159,4 +158,32 @@ func (s *Foundation) sendHostingNoticeOutcome(ctx context.Context, conn *pgx.Con
 		return errTriageStorage
 	}
 	return sendErr
+}
+
+func claimHostingNoticeOutcome(ctx context.Context, conn *pgx.Conn, outcome hostingNoticeOutcome) (bool, error) {
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return false, errTriageStorage
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockHostingDecision(ctx, tx, outcome.reportID); err != nil {
+		return false, err
+	}
+	// The batch may have selected an earlier revision. Reserve and commit before
+	// SMTP so an uncertain submission stays visible without a second send.
+	claimed, err := tx.Exec(ctx, `UPDATE portal_hosting_notice_outcomes o
+ SET attempt_count=attempt_count+1,state='unconfirmed',state_changed_at=clock_timestamp()
+ WHERE o.report_id=$1 AND o.revision=$2 AND o.state='pending' AND o.attempt_count<3
+ AND NOT EXISTS(SELECT 1 FROM portal_hosting_notice_decisions later WHERE later.report_id=o.report_id AND later.revision>o.revision)`,
+		outcome.reportID, outcome.revision)
+	if err != nil {
+		return false, errTriageStorage
+	}
+	if claimed.RowsAffected() != 1 {
+		return false, nil
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, errTriageStorage
+	}
+	return true, nil
 }
