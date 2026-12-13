@@ -100,6 +100,33 @@
     {{end}}
   </dl>
 </section>
+{{if .DeliveryTiming}}
+{{/* cspell:words leveringstider trin tæller hvor tiderne medianer målte sluttede */}}
+<section class="operator-panel operator-delivery-timing" aria-labelledby="monthly-delivery-timing">
+  <h2 id="monthly-delivery-timing">{{if eq .Lang "da"}}Leveringstider{{else}}Delivery timing{{end}}</h2>
+  {{if .HasDeliveryTiming}}
+  <p>{{if eq .Lang "da"}}Trin tæller i den måned, hvor de slutter. Tiderne er medianer.{{else}}Stages count in the month they end. Times are medians.{{end}}</p>
+  <table class="operator-delivery-table" aria-labelledby="monthly-delivery-timing">
+    <thead><tr>
+      <th scope="col">{{if eq .Lang "da"}}Trin{{else}}Stage{{end}}</th>
+      <th scope="col">Median</th>
+      <th scope="col">{{if eq .Lang "da"}}Antal{{else}}Count{{end}}</th>
+    </tr></thead>
+    <tbody>
+      {{range .DeliveryTiming}}
+      <tr>
+        <th scope="row">{{.Label}}</th>
+        <td>{{if .Typical}}{{.Typical}}{{else}}—{{end}}</td>
+        <td>{{.Completed}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p>{{if eq .Lang "da"}}Ingen målte trin sluttede i denne måned.{{else}}No measured stages ended this month.{{end}}</p>
+  {{end}}
+</section>
+{{end}}
 {{end}}
 
 {{define "operator-workspace-list"}}

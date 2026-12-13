@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -42,6 +43,7 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 		page.Title, unit = "Pace-forbrug", "t"
 	}
 	usage.Month = month
+	page.LanguageURL += "&workspace=" + url.QueryEscape(workspace) + "&view=pace-usage&month=" + month
 	usage.ShowActivity = month <= currentMonth
 	usage.CurrentMonth = month == currentMonth
 	usage.Worked = paceUsageTime(micros, unit)
@@ -62,7 +64,7 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 			usage.PerHour = paceAmount(rate.Mul(rate, paid), page.Lang)
 		}
 	}
-	return nil
+	return b.readMonthlyDeliveryTiming(ctx, page)
 }
 
 func paceUsageTime(micros int64, unit string) string {
