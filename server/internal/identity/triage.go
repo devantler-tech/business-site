@@ -116,8 +116,7 @@ type operatorInboxStatus struct {
 func (s operatorInboxStatus) Label(lang string) string {
 	var en, da string
 	switch {
-	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-ready" ||
-		s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined" || s.Stage == "proposal-unavailable"):
+	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined"):
 		en, da = "Draft offer", "Udkast til tilbud"
 	case s.Stage == "request-received" && s.SharingOpen:
 		en, da = "Needs an offer", "Mangler tilbud"
@@ -181,9 +180,8 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  AND ($8='' OR q.client_id=$8)
  AND ($3<>'' OR $11='' OR strpos(lower(`+requestCurrentTitle+`),lower($11))>0 OR strpos(lower(wsp.display_name),lower($11))>0)
  AND ($3<>'' OR $12='' OR
-  ($12='needs-offer' AND $9 AND (inbox.stage IN ('request-received','proposal-declined','proposal-withdrawn','proposal-unavailable')
-   OR inbox.stage='proposal-ready' AND inbox.draft)) OR
-  ($12='waiting' AND $10 AND inbox.stage='proposal-ready' AND NOT inbox.draft))
+  ($12='needs-offer' AND $9 AND inbox.stage IN ('request-received','proposal-declined','proposal-withdrawn')) OR
+  ($12='waiting' AND $10 AND inbox.stage='proposal-ready'))
  ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
 		p.membershipIncarnation, scope, sharing, acceptance, filter.Search, filter.OfferFilter)
 	if err != nil {

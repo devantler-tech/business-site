@@ -231,8 +231,8 @@ func TestAcceptanceContextsAreBoundedAndHistoricalRetriesSurviveReconnect(t *tes
 		t.Fatal("reconnect changed the original receipt", err)
 	}
 	rows, canAccept, err := svc.readProposalAcceptances(t.Context(), p, proposalRequestID)
-	if err != nil || canAccept || len(rows) != 1 || rows[0].Current || rows[0].Proposal.Scope != rotated.Proposal.Scope {
-		t.Fatal("revision reused historical consent", err)
+	if err != nil || canAccept || len(rows) != 1 || !rows[0].Current || rows[0].Proposal.Scope != rotated.Proposal.Scope {
+		t.Fatal("the private draft displaced the current acceptance", err)
 	}
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID, nil, "")
 	if status != 200 || strings.Contains(body, d.Scope) || strings.Contains(body, "Version 2") || strings.Contains(body, "Review before accepting") {
@@ -241,14 +241,21 @@ func TestAcceptanceContextsAreBoundedAndHistoricalRetriesSurviveReconnect(t *tes
 	assertAcceptanceCount(t, b, 1)
 }
 
-// TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces observes both
+// TestAcceptanceRealConcurrentDuplicatesAndOfferChanges observes both
 // real database lock orders and exactly-once receipt identity for duplicate retries.
-func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T) {
-	for _, change := range []string{"draft", "withdrawal"} {
+func TestAcceptanceRealConcurrentDuplicatesAndOfferChanges(t *testing.T) {
+	for _, change := range []string{"draft", "share", "withdrawal"} {
 		for _, consentFirst := range []bool{true, false} {
 			t.Run(change+map[bool]string{true: "/consent-first", false: "/change-first"}[consentFirst], func(t *testing.T) {
 				b, p, review := preparedConsentFixture(t, "race-consent-client")
 				op := enroll(t, b.svc, b.f, "race-consent-operator", "operator-workspace", "operator")
+				draft := review.Proposal
+				draft.Key, draft.Expected, draft.Scope = secret(), 1, "Fictional replacement"
+				if change == "share" {
+					if err := b.svc.persistProposal(t.Context(), op, proposalRequestID, draft); err != nil {
+						t.Fatal(err)
+					}
+				}
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
 				migrator := migrationDB(t)
@@ -259,11 +266,12 @@ func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T)
 					consent <- err
 				}
 				changeProposal := func() {
-					if change == "draft" {
-						d := review.Proposal
-						d.Key, d.Expected, d.Scope = secret(), 1, "Fictional replacement"
-						mutate <- b.svc.persistProposal(ctx, op, proposalRequestID, d)
-					} else {
+					switch change {
+					case "draft":
+						mutate <- b.svc.persistProposal(ctx, op, proposalRequestID, draft)
+					case "share":
+						mutate <- b.svc.persistVisibilityChecked(ctx, op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}, nil)
+					default:
 						mutate <- b.svc.persistVisibilityChecked(ctx, op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}, nil)
 					}
 				}
@@ -286,17 +294,19 @@ func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T)
 					t.Fatal("competing operator mutation failed", err)
 				}
 				err := <-consent
-				if (consentFirst && err != nil) || (!consentFirst && !errors.Is(err, errProposalConflict)) {
+				wantConsent := consentFirst || change == "draft"
+				if (wantConsent && err != nil) || (!wantConsent && !errors.Is(err, errProposalConflict)) {
 					t.Fatal("serialization admitted stale consent or lost first decision", err)
 				}
 				want := 0
-				if consentFirst {
+				if wantConsent {
 					want = 1
 				}
 				assertAcceptanceCount(t, b, want)
 				rows, canAccept, err := b.svc.readProposalAcceptances(ctx, p, proposalRequestID)
-				if err != nil || canAccept || (len(rows) == 1 && rows[0].Current) {
-					t.Fatal("changed proposal kept consent applicability", err)
+				current := len(rows) == 1 && rows[0].Current
+				if err != nil || canAccept != (change == "share") || current != (change == "draft") {
+					t.Fatal("the original decision no longer matches the active share", err)
 				}
 			})
 		}

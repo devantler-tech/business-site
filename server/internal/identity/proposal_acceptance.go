@@ -110,8 +110,8 @@ func (s *Foundation) beginClientProposalWrite(ctx context.Context, p Principal, 
 	return tx, client, nil
 }
 
-// currentProposalReview returns no unshared contents or draft number on conflict. A
-// cancelled request has no current quote, so it can be neither accepted nor ordered.
+// currentProposalReview uses the latest explicit share or withdrawal. A private
+// draft does not change it, and a cancelled request has no current offer.
 func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (proposalReview, error) {
 	var review proposalReview
 	cancelled, err := requestCancelled(ctx, tx, id, client)
@@ -121,12 +121,17 @@ func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (p
 	if cancelled {
 		return proposalReview{}, errProposalConflict
 	}
-	var latest, selected int
+	var selected int
 	var action string
-	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT max(version) FROM portal_proposals WHERE request_id=$1 AND client_id=$2),0),COALESCE((SELECT event FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),0),COALESCE((SELECT proposal_version FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),0),COALESCE((SELECT action FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),'')`, id, client).Scan(&latest, &review.Event, &selected, &action); err != nil {
+	err = tx.QueryRow(ctx, `SELECT event,proposal_version,action FROM portal_proposal_visibility
+ WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1`, id, client).Scan(&review.Event, &selected, &action)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return proposalReview{}, errProposalConflict
+	}
+	if err != nil {
 		return proposalReview{}, errTriageStorage
 	}
-	if latest == 0 || latest != selected || action != "share" {
+	if action != "share" {
 		return proposalReview{}, errProposalConflict
 	}
 	d, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM portal_proposals p WHERE p.request_id=$1 AND p.client_id=$2 AND p.version=$3`, id, client, selected))
