@@ -101,6 +101,10 @@ func TestPortalLinkRejections(t *testing.T) {
 		"misplaced cursor":              `<a href="/portal/contact?cursor=invalid">Contact</a>`,
 		"misplaced workspace":           `<a href="/portal/contact?workspace=sample">Contact</a>`,
 		"invalid invitation workspace":  `<a href="/portal/operator/invitations/new?workspace=%0A">Invite</a>`,
+		"closed page zero":              `<a href="/portal/operator/customers?view=closed&amp;page=0">Closed</a>`,
+		"invalid closed search":         `<a href="/portal/operator/customers?view=closed&amp;q=first%0A%20archive">Closed</a>`,
+		"misplaced closed page":         `<a href="/portal/operator/customers?view=close&amp;workspace=sample&amp;page=2">Close</a>`,
+		"paged purge without workspace": `<a href="/portal/operator/customers?view=purge-confirm&amp;page=2">Delete</a>`,
 		"invalid Pace usage month":      `<a href="/portal/operator/customers?workspace=sample&amp;view=pace-usage&amp;month=2026-13">Usage</a>`,
 		"misplaced Pace usage month":    `<a href="/portal/operator/customers?workspace=sample&amp;view=close&amp;month=2026-03">Close</a>`,
 		"Pace usage without workspace":  `<a href="/portal/operator/customers?view=pace-usage&amp;month=2026-03">Usage</a>`,
@@ -469,6 +473,13 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 						Purge:       &closed,
 						Stale:       []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
 						PaceUsage:   paceUsageSummary{Month: "2026-03", Worked: "20 min"},
+					}
+					if view == "closed" || view == "purge-confirm" {
+						data.Query = "Fictional & archive"
+						data.ClosedPage = 2
+						data.ClosedPrevious = b.closedWorkspaceURL(lang, data.Query, 1)
+						data.ClosedNext = b.closedWorkspaceURL(lang, data.Query, 3)
+						data.ClosedBackURL = b.closedWorkspaceURL(lang, data.Query, data.ClosedPage)
 					}
 					return templates.ExecuteTemplate(w, name, cleanupPage{managementPage: data, CleanupCount: 1, CleanupFingerprint: "fictional-preview"})
 				})
@@ -929,7 +940,11 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				}
 				continue
 			}
-			if pattern == "GET "+customerAccountsPath {
+			view := query.Get("view")
+			closedWorkspaceSearch := pattern == "GET "+customerWorkspacePath &&
+				(view == "closed" && !query.Has("workspace") ||
+					view == "purge-confirm" && validCustomerWorkspace(query.Get("workspace")))
+			if pattern == "GET "+customerAccountsPath || closedWorkspaceSearch {
 				if _, _, err := readCustomerSearch(query); err != nil {
 					return errors.New("invalid customer search query")
 				}
