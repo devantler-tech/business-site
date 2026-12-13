@@ -2268,6 +2268,17 @@ main:has(> .client-home) {
   overflow-wrap: anywhere;
 }
 
+.operator-person-link {
+  align-content: center;
+  min-block-size: 44px;
+  text-decoration: none;
+}
+
+.operator-person-link strong {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 .operator-person > span {
   color: var(--muted);
 }

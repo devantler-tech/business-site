@@ -75,10 +75,11 @@ type (
 		Notice    string                   `json:"-"`
 	}
 	workspaceMember struct {
-		Subject string                   `json:"subject"`
-		Role    string                   `json:"role"`
-		Revoked bool                     `json:"revoked"`
-		Person  customeridentity.Profile `json:"-"`
+		Subject    string                   `json:"subject"`
+		Role       string                   `json:"role"`
+		Revoked    bool                     `json:"revoked"`
+		Person     customeridentity.Profile `json:"-"`
+		AccountURL string                   `json:"-"`
 	}
 	workspaceView struct {
 		ID         string            `json:"id"`
