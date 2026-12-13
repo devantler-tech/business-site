@@ -80,6 +80,9 @@ func (o projectOrder) BaseMonthlyDKK() int64 {
 func (o projectOrder) OneTimeDKK() int64 { return o.OneTimeMinor / 100 }
 func (o projectOrder) MonthlyDKK() int64 { return o.MonthlyMinor / 100 }
 
+// PlacedDay is the local calendar date on which the client placed the order.
+func (o projectOrder) PlacedDay() string { return o.Placed.In(copenhagen).Format(time.DateOnly) }
+
 // MonthlyStart is the first billed month, as YYYY-MM.
 func (o projectOrder) MonthlyStart() string { return o.MonthlyFrom.Format("2006-01") }
 
