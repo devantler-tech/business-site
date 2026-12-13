@@ -538,7 +538,9 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .tenant-policy-source/scripts/tests/webapp-compiler/go.mod
-          cache-dependency-path: .tenant-policy-source/scripts/tests/webapp-compiler/go.sum
+          cache-dependency-path: |
+            .tenant-policy-source/scripts/tests/webapp-compiler/go.sum
+            .tenant-policy-source/scripts/tests/tenant-webapp-admission/go.sum
       - name: Compile the generated production WebApp children
         id: generated-workloads
         shell: bash
@@ -558,7 +560,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .tenant-policy-source/scripts/tests/tenant-webapp-admission/go.mod
-          cache-dependency-path: .tenant-policy-source/scripts/tests/tenant-webapp-admission/go.sum
+          cache: false # The compiler setup already restores the shared Go cache.
       - name: Setup Node.js for fixture generation
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
