@@ -109,7 +109,7 @@
 {{end}}
 
 {{define "hosting-decisions"}}
-{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne erstattet */}}
+{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne erstattet Berørt */}}
 <section class="operator-panel hosting-decisions" id="hosting-decisions" aria-labelledby="hosting-decisions-heading">
   <h2 id="hosting-decisions-heading">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</h2>
   {{if .OutcomeEmailBody}}
@@ -128,6 +128,22 @@
   </form>
   {{else if and .Decisions (not .Report.Email)}}
   <p>{{if eq .Lang "da"}}Indberetningen har ingen kontaktadresse.{{else}}The reporter did not provide an email address.{{end}}</p>
+  {{end}}
+  {{if and .Decisions (eq (index .Decisions 0).Outcome `restriction`)}}
+  <form class="operator-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports/find-customer#hosting-customer-review" aria-labelledby="hosting-customer-review">
+    <h3 id="hosting-customer-review">{{if eq .Lang "da"}}Berørt kunde{{else}}Affected customer{{end}}</h3>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="report" value="{{.Report.ID}}">
+    <label for="hosting-customer-workspace">{{if eq .Lang "da"}}Arbejdsområdets navn{{else}}Workspace name{{end}}</label>
+    <input id="hosting-customer-workspace" name="workspace" value="{{.CustomerWorkspace}}" maxlength="100" required>
+    <button class="button" type="submit">{{if eq .Lang "da"}}Find kundens kontakt{{else}}Find customer contact{{end}}</button>
+    {{if .CustomerRecipient}}
+    <p><strong>{{.CustomerRecipient.Workspace}}</strong> · {{.CustomerRecipient.Email}}</p>
+    {{else if .CustomerWorkspace}}
+    <p>{{if eq .Lang "da"}}Ingen bekræftet kontakt for dette navn. Kontrollér arbejdsområdets navn og kontaktoplysninger.{{else}}No verified contact matched this name. Check the workspace and its contact details.{{end}}</p>
+    {{end}}
+  </form>
   {{end}}
   {{if .Decisions}}
   <ol class="hosting-decision-history" role="list">

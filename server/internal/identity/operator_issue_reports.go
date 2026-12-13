@@ -14,6 +14,7 @@ import (
 const hostingNoticeViewAction = "hosting-reports.view"
 const issueReportViewAction = "issue-reports.view"
 const issueReportPageSize = 30
+const hostingNoticeRecipientPath = hostingNoticeInbox + "/find-customer"
 
 type issueReportRow struct {
 	ID, Host, Location, Reason, Name, Email, Locale, ReceiptStatus string
@@ -33,6 +34,8 @@ type operatorIssueReportsPage struct {
 	DecisionRevision    int
 	OutcomeEmailBody    string
 	OutcomeEmailSubject string
+	CustomerWorkspace   string
+	CustomerRecipient   *hostingNoticeRecipient
 }
 
 func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
@@ -41,15 +44,26 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 		kind, action = problemReport, issueReportViewAction
 	}
 	status, body := b.operatorCall(r, action, func(ctx context.Context, workspace string) ([]byte, error) {
-		if humanOperatorAuthority(ctx) == nil {
+		operator := humanOperatorAuthority(ctx)
+		if operator == nil {
 			return nil, ErrDenied
 		}
 		query, err := url.ParseQuery(r.URL.RawQuery)
-		if err != nil || len(query["report"]) > 1 || len(query["after"]) > 1 {
+		if err != nil || len(query["report"]) > 1 || len(query["after"]) > 1 || query.Has("workspace") {
 			return nil, errOperatorInput
 		}
+		id, customerWorkspace := query.Get("report"), ""
+		if r.URL.Path == hostingNoticeRecipientPath {
+			if len(query) != 0 || !onlyFields(r, "report", "workspace") {
+				return nil, errOperatorInput
+			}
+			id, customerWorkspace = r.PostForm.Get("report"), r.PostForm.Get("workspace")
+			if !opaqueRequestID.MatchString(id) || !validWorkspaceDisplayName(customerWorkspace) {
+				return nil, errOperatorInput
+			}
+		}
 		page := operatorIssueReportsPage{pageData: b.operatorData(r, "operator-issue-reports", workspace), IsProblem: kind == problemReport}
-		if id := query.Get("report"); id != "" {
+		if id != "" {
 			if query.Has("after") || !opaqueRequestID.MatchString(id) {
 				return nil, errOperatorInput
 			}
@@ -79,6 +93,13 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 				if len(page.Decisions) > 0 {
 					latest := page.Decisions[0]
 					page.DecisionRevision = latest.Revision
+					if latest.Outcome == "restriction" && customerWorkspace != "" {
+						page.CustomerWorkspace = customerWorkspace
+						page.CustomerRecipient, err = b.foundation.hostingNoticeRecipient(ctx, operator.principal, customerWorkspace)
+						if err != nil {
+							return nil, err
+						}
+					}
 					if report.Email != "" && latest.DeliveryStatus == "" {
 						message := (hostingNoticeOutcome{reportID: report.ID, locale: report.Locale, recipient: report.Email,
 							outcome: latest.Outcome, redress: latest.Redress, revision: latest.Revision}).message()

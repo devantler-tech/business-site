@@ -376,6 +376,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET "+hostingNoticeInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "POST "+hostingNoticeInbox, b.recordHostingNoticeDecision)
 	routes.handle(operatorAudience, "POST "+hostingNoticeOutcomePath, b.queueHostingNoticeOutcome)
+	routes.handle(operatorAudience, "POST "+hostingNoticeRecipientPath, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
@@ -978,6 +979,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if path == "/portal/sign-in/retry" {
 		path = "/portal/sign-in"
+	}
+	if path == hostingNoticeRecipientPath {
+		path = hostingNoticeInbox
 	}
 	if kind == "appointment-cancellation-error" {
 		path = "/portal/appointments"
