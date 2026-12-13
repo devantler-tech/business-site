@@ -406,26 +406,29 @@
 {{define "offer-editor"}}
 {{/* cspell:words katalogpriser */ -}}
 {{$draft := .DraftProposal}}
+{{$inputs := .OfferInputs -}}
+{{$invalid := .InvalidOfferFields -}}
 {{$saved := and $draft $draft.Version}}{{$priceReference := and $saved $draft.CataloguePriceKey}}
-{{$classified := and $draft (eq $draft.ContentFormat 2) -}}
-{{$appointment := and $classified (eq $draft.Service.Kind "appointment")}}
-{{$software := or (and (not $saved) .GeneratedOK) (and $classified (eq $draft.Service.Kind "software")) -}}
+{{$appointment := eq $inputs.service_kind "appointment"}}
+{{$software := or (eq $inputs.service_kind "software") (and (not .OfferCorrection) (not $saved) (not $appointment) .GeneratedOK) -}}
 {{$placeholder := not (or $software $appointment) -}}
-{{$expanded := or (not $draft) (and $draft (not $draft.OneTimeTerms)) $appointment -}}
-{{$updates := and $draft $draft.Updates.Kind -}}
-{{$included := and $draft (eq $draft.Updates.Kind "included") -}}
-{{$statutory := and $draft $draft.Updates.StatutoryOnly -}}
+{{$expanded := or .OfferCorrection (not $inputs.one_time_terms) $appointment -}}
+{{$updates := or $inputs.update_kind (and .OfferCorrection (eq .OfferCorrection.Field "proposal-update-kind")) -}}
+{{$included := eq $inputs.update_kind "included" -}}
+{{$statutory := eq $inputs.update_kind "statutory" -}}
 <form class="request-form operator-form offer-editor" method="post" action="{{template `request-inbox` .}}/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title">
   <div>
     <h2 id="offer-editor-title" tabindex="-1">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h2>
-    {{if .UseAgentDraft}}
+    {{if .OfferCorrection}}
+    {{template "offer-correction-message" .}}
+    {{else if .UseAgentDraft}}
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i et forslag fra en agent. Gennemgå omfang, priser og vilkår, før du gemmer.{{else}}Starting from an agent draft. Review the scope, prices and terms before saving.{{end}}</p>
     <p><a href="?lang={{.Lang}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til det oprindelige udkast{{else}}Return to original draft{{end}}</a></p>
     {{else if $saved}}
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i version{{else}}Starting from version{{end}} {{$draft.Version}}.</p>
     {{else if .GeneratedOK}}
     <p>{{if eq .Lang "da"}}Vi har udfyldt et forslag med katalogets priser inkl. moms. Tilpas det til kundens opgave.{{else}}The starting offer uses the catalogue prices including VAT. Adjust it to the client’s request.{{end}}</p>
-    {{end}}{{if and .AgentDraft (not .UseAgentDraft)}}
+    {{end}}{{if and .AgentDraft (not .OfferCorrection) (not .UseAgentDraft)}}
     <p><a href="?lang={{.Lang}}&amp;draft=agent#offer-editor-title">{{if eq .Lang "da"}}Gennemgå det seneste forslag fra en agent{{else}}Review latest agent draft{{end}}</a></p>{{end}}
   </div>
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -433,27 +436,27 @@
   <input type="hidden" name="submission_key" value="{{.ProposalKey}}">
   <input type="hidden" name="expected_version" value="{{.ExpectedVersion}}">{{with (index .Requests 0).Revision}}
   <input type="hidden" name="request_revision" value="{{.}}">{{end}}
-  <input type="hidden" name="currency" value="DKK">{{if and $draft $draft.CataloguePriceKey}}
-  <input type="hidden" name="catalogue_price_key" value="{{$draft.CataloguePriceKey}}">{{end}}{{if and $draft $draft.AgentDraftID}}
-  <input type="hidden" name="agent_draft_id" value="{{$draft.AgentDraftID}}">{{end}}
+  <input type="hidden" name="currency" value="DKK">{{with $inputs.catalogue_price_key}}
+  <input type="hidden" name="catalogue_price_key" value="{{.}}">{{end}}{{with $inputs.agent_draft_id}}
+  <input type="hidden" name="agent_draft_id" value="{{.}}">{{end}}
   <fieldset class="offer-section">
     <legend>{{if eq .Lang "da"}}Omfang{{else}}Scope{{end}}</legend>
     <label for="scope">{{if eq .Lang "da"}}Hvad skal løses?{{else}}What will you do?{{end}}</label>
-    <textarea id="scope" name="scope" rows="4" maxlength="2400" data-character-limit="1200" required>{{with $draft}}{{.Scope}}{{end}}</textarea>
+    <textarea id="scope" name="scope" rows="4" maxlength="2400" data-character-limit="1200" required {{if $invalid.scope}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.scope}}</textarea>
     <label for="deliverables">{{if eq .Lang "da"}}Hvad modtager kunden?{{else}}What will the client receive?{{end}}</label>
-    <textarea id="deliverables" name="deliverables" rows="4" maxlength="2400" data-character-limit="1200" required>{{with $draft}}{{.Deliverables}}{{end}}</textarea>
+    <textarea id="deliverables" name="deliverables" rows="4" maxlength="2400" data-character-limit="1200" required {{if $invalid.deliverables}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.deliverables}}</textarea>
   </fieldset>
   <fieldset class="offer-section">
     <legend>{{if eq .Lang "da"}}Pris og levering{{else}}Price and delivery{{end}}</legend>
     <div class="offer-price-fields">
       <div>
         <label for="one-time">{{if eq .Lang "da"}}Engangspris (DKK){{else}}One-time price (DKK){{end}}</label>
-        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{with $draft}}{{.OneTimeDKK}}{{end}}" aria-describedby="{{if $priceReference}}one-time-reference{{end}}" required>{{if $priceReference}}
+        <input id="one-time" name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.one_time_dkk}}" aria-describedby="{{if $priceReference}}one-time-reference{{end}}" required {{if $invalid.one_time}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $priceReference}}
         <p id="one-time-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueOneTimeDKK}} DKK.</p>{{end}}
       </div>
       <div>
         <label for="monthly">{{if eq .Lang "da"}}Pris pr. måned (DKK){{else}}Monthly price (DKK){{end}}</label>
-        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{if $draft}}{{$draft.MonthlyDKK}}{{else}}0{{end}}" aria-describedby="{{if $priceReference}}monthly-reference{{end}}" required>{{if $priceReference}}
+        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.monthly_dkk}}" aria-describedby="{{if $priceReference}}monthly-reference{{end}}" required {{if $invalid.monthly}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $priceReference}}
         <p id="monthly-reference" class="field-limit">{{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueMonthlyDKK}} DKK.</p>{{end}}
       </div>
     </div>
@@ -472,19 +475,19 @@
     {{- end}}
     <div data-offer-delivery>
       <label for="proposal-delivery-days">{{if eq .Lang "da"}}Leveringsfrist for software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>
-      <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{with $draft}}{{with .Service.DeliveryDays}}{{.}}{{end}}{{end}}">
+      <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{$inputs.delivery_days}}" {{if $invalid.proposal_delivery_days}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >
     </div>
   </fieldset>
   <details class="offer-terms" {{if $expanded}}open{{end}}>
     <summary>{{if eq .Lang "da"}}Vilkår og ydelsestype{{else}}Terms and service type{{end}}</summary>
     <div class="offer-section">
       <label for="one-time-terms">{{if eq .Lang "da"}}Vilkår for engangsydelsen{{else}}One-time terms{{end}}</label>
-      <textarea id="one-time-terms" name="one_time_terms" rows="3" maxlength="1200" data-character-limit="600" required>{{with $draft}}{{.OneTimeTerms}}{{end}}</textarea>
+      <textarea id="one-time-terms" name="one_time_terms" rows="3" maxlength="1200" data-character-limit="600" required {{if $invalid.one_time_terms}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.one_time_terms}}</textarea>
       <label for="monthly-terms">{{if eq .Lang "da"}}Vilkår for hosting og vedligeholdelse{{else}}Hosting and maintenance terms{{end}}</label>
-      <textarea id="monthly-terms" name="monthly_terms" rows="3" maxlength="1200" data-character-limit="600" aria-describedby="monthly-terms-help">{{with $draft}}{{.MonthlyTerms}}{{end}}</textarea>
+      <textarea id="monthly-terms" name="monthly_terms" rows="3" maxlength="1200" data-character-limit="600" aria-describedby="monthly-terms-help" {{if $invalid.monthly_terms}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >{{$inputs.monthly_terms}}</textarea>
       <p id="monthly-terms-help" class="field-limit">{{if eq .Lang "da"}}Udfyld feltet ved en månedspris over 0 DKK.{{else}}Required if the monthly price is above 0 DKK.{{end}}</p>
       <label for="proposal-service-kind">{{if eq .Lang "da"}}Ydelsestype{{else}}Service type{{end}}</label>
-      <select id="proposal-service-kind" name="service_kind" required>
+      <select id="proposal-service-kind" name="service_kind" required {{if $invalid.proposal_service_kind}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>
         <option value="" {{if $placeholder}}selected{{end}}>{{if eq .Lang "da"}}Vælg en type{{else}}Choose a type{{end}}</option>
         <option value="software" {{if $software}}selected{{end}}>{{if eq .Lang "da"}}Softwarearbejde{{else}}Software work{{end}}</option>
         <option value="appointment" {{if $appointment}}selected{{end}}>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</option>
@@ -492,11 +495,11 @@
       <fieldset class="offer-section" data-offer-appointment>
         <legend>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</legend>
         <label for="proposal-appointment-minutes">{{if eq .Lang "da"}}Varighed (minutter){{else}}Duration (minutes){{end}}</label>
-        <input id="proposal-appointment-minutes" name="appointment_minutes" type="number" min="1" max="1440" step="1" value="{{if $appointment}}{{$draft.Service.DurationMinutes}}{{end}}">
+        <input id="proposal-appointment-minutes" name="appointment_minutes" type="number" min="1" max="1440" step="1" value="{{$inputs.appointment_minutes}}">
         <label for="proposal-appointment-terms-en">{{if eq .Lang "da"}}Konsultationsvilkår (engelsk){{else}}Consultation terms (English){{end}}</label>
-        <textarea id="proposal-appointment-terms-en" name="appointment_terms_en" rows="3" maxlength="4000" data-character-limit="2000">{{if $appointment}}{{$draft.Service.AppointmentTermsEN}}{{end}}</textarea>
+        <textarea id="proposal-appointment-terms-en" name="appointment_terms_en" rows="3" maxlength="4000" data-character-limit="2000">{{$inputs.appointment_terms_en}}</textarea>
         <label for="proposal-appointment-terms-da">{{if eq .Lang "da"}}Konsultationsvilkår (dansk){{else}}Consultation terms (Danish){{end}}</label>
-        <textarea id="proposal-appointment-terms-da" name="appointment_terms_da" rows="3" maxlength="4000" data-character-limit="2000">{{if $appointment}}{{$draft.Service.AppointmentTermsDA}}{{end}}</textarea>
+        <textarea id="proposal-appointment-terms-da" name="appointment_terms_da" rows="3" maxlength="4000" data-character-limit="2000">{{$inputs.appointment_terms_da}}</textarea>
       </fieldset>
     </div>
   </details>
@@ -505,15 +508,15 @@
     <summary>{{if eq .Lang "da"}}Opdateringer til software uden hosting{{else}}Updates for software without hosting{{end}}</summary>
     <div class="offer-section">
       <label for="proposal-update-kind">{{if eq .Lang "da"}}Hvilke opdateringer følger med?{{else}}Which updates are included?{{end}}</label>
-      <select id="proposal-update-kind" name="update_kind">
+      <select id="proposal-update-kind" name="update_kind" {{if $invalid.proposal_update_kind}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >
         <option value="">{{if eq .Lang "da"}}Vælg ved software uden hosting{{else}}Choose for software without hosting{{end}}</option>
         <option value="included" {{if $included}}selected{{end}}>{{if eq .Lang "da"}}Yderligere opdateringer inkluderet{{else}}Additional updates included{{end}}</option>
         <option value="statutory" {{if $statutory}}selected{{end}}>{{if eq .Lang "da"}}Kun lovpligtige opdateringer{{else}}Statutory updates only{{end}}</option>
       </select>
       <label for="proposal-update-scope">{{if eq .Lang "da"}}Yderligere opdateringer{{else}}Additional updates{{end}}</label>
-      <textarea id="proposal-update-scope" name="update_scope" rows="3" maxlength="1200" data-character-limit="600">{{with $draft}}{{.Updates.Scope}}{{end}}</textarea>
+      <textarea id="proposal-update-scope" name="update_scope" rows="3" maxlength="1200" data-character-limit="600">{{$inputs.update_scope}}</textarea>
       <label for="proposal-update-days">{{if eq .Lang "da"}}Dækning efter levering (kalenderdage){{else}}Coverage after delivery (calendar days){{end}}</label>
-      <input id="proposal-update-days" name="update_days" type="number" min="1" max="32767" step="1" value="{{with $draft}}{{with .Updates.Days}}{{.}}{{end}}{{end}}">
+      <input id="proposal-update-days" name="update_days" type="number" min="1" max="32767" step="1" value="{{$inputs.update_days}}">
     </div>
   </details>
   {{end}}
@@ -521,6 +524,28 @@
     <button type="submit">{{if eq .Lang "da"}}Gem privat udkast{{else}}Save private draft{{end}}</button>
   </div>
 </form>
+{{end -}}
+
+{{define "offer-correction-message"}}
+{{/* cspell:words månedsprisen leveringsfristen ydelsestypen konsultationen teksten Tjek tegngrænsen påkrævet */ -}}
+{{$field := .OfferCorrection.Field}}
+<div role="alert" id="offer-correction" class="form-error" tabindex="-1" autofocus>
+  <p><strong>{{if eq .Lang "da"}}Udkastet er endnu ikke gemt.{{else}}The draft is still unsaved.{{end}}</strong></p>
+  <p><a href="#{{.InvalidOfferInput}}">{{if .OfferCorrection.MissingMonthlyTerms}}
+    {{if eq .Lang "da"}}Tilføj vilkår for månedsprisen.{{else}}Add terms for the monthly price.{{end}}
+  {{else if or (eq $field "one-time") (eq $field "monthly")}}
+    {{if eq .Lang "da"}}Angiv prisen i hele kroner mellem 0 og 10.000.000.{{else}}Enter a whole DKK amount between 0 and 10,000,000.{{end}}
+  {{else if eq $field "proposal-delivery-days"}}
+    {{if eq .Lang "da"}}Angiv leveringsfristen i hele kalenderdage mellem 1 og 32.767.{{else}}Enter the delivery window in whole calendar days, from 1 to 32,767.{{end}}
+  {{else if eq $field "proposal-service-kind"}}
+    {{if eq .Lang "da"}}Ret ydelsestypen eller oplysningerne om konsultationen.{{else}}Check the service type and consultation details.{{end}}
+  {{else if eq $field "proposal-update-kind"}}
+    {{if eq .InvalidOfferInput "proposal-update-kind"}}{{if eq .Lang "da"}}Ret oplysningerne om softwareopdateringer.{{else}}Check the software update terms.{{end}}
+    {{else}}{{if eq .Lang "da"}}Vilkår for softwareopdateringer gælder kun for software uden hosting. Gennemgå ydelsestypen og prisen.{{else}}Software update terms apply only to software without hosting. Check the service type and price.{{end}}{{end}}
+  {{else}}
+    {{if eq .Lang "da"}}Ret teksten i feltet. Tjek tegngrænsen, og udfyld feltet, hvis det er påkrævet.{{else}}Check this field for required text and the character limit.{{end}}
+  {{end}}</a></p>
+</div>
 {{end -}}
 
 {{define "request-inbox"}}{{if .PracticeRequests}}{{root}}/operator/practice/requests{{else}}{{root}}/operator/requests{{end}}{{end -}}
