@@ -36,34 +36,47 @@ func (p triagePageData) InvalidOfferInput() string {
 	return c.Field
 }
 
-func (p triagePageData) OfferInputs() url.Values {
+func (p triagePageData) InvalidOfferFields() map[string]bool {
+	field := p.InvalidOfferInput()
+	if field == "" {
+		return nil
+	}
+	return map[string]bool{strings.ReplaceAll(field, "-", "_"): true}
+}
+
+func (p triagePageData) OfferInputs() map[string]string {
 	if p.OfferCorrection != nil {
-		return p.OfferCorrection.form
+		form := p.OfferCorrection.form
+		values := make(map[string]string, len(form))
+		for name := range form {
+			values[name] = form.Get(name)
+		}
+		return values
 	}
 	draft := p.DraftProposal()
 	if draft == nil {
-		return url.Values{"monthly_dkk": {"0"}}
+		return map[string]string{"monthly_dkk": "0"}
 	}
-	values := url.Values{
-		"scope": {draft.Scope}, "deliverables": {draft.Deliverables},
-		"one_time_dkk": {strconv.FormatInt(draft.OneTimeDKK(), 10)}, "monthly_dkk": {strconv.FormatInt(draft.MonthlyDKK(), 10)},
-		"one_time_terms": {draft.OneTimeTerms}, "monthly_terms": {draft.MonthlyTerms},
-		"update_kind": {draft.Updates.Kind}, "update_scope": {draft.Updates.Scope},
-		"catalogue_price_key": {draft.CataloguePriceKey}, "agent_draft_id": {draft.AgentDraftID},
+	values := map[string]string{
+		"scope": draft.Scope, "deliverables": draft.Deliverables,
+		"one_time_dkk": strconv.FormatInt(draft.OneTimeDKK(), 10), "monthly_dkk": strconv.FormatInt(draft.MonthlyDKK(), 10),
+		"one_time_terms": draft.OneTimeTerms, "monthly_terms": draft.MonthlyTerms,
+		"update_kind": draft.Updates.Kind, "update_scope": draft.Updates.Scope,
+		"catalogue_price_key": draft.CataloguePriceKey, "agent_draft_id": draft.AgentDraftID,
 	}
 	if draft.ContentFormat == 2 {
-		values.Set("service_kind", string(draft.Service.Kind))
+		values["service_kind"] = string(draft.Service.Kind)
 		if draft.Service.Kind == proposalServiceAppointment {
-			values.Set("appointment_minutes", strconv.Itoa(draft.Service.DurationMinutes))
-			values.Set("appointment_terms_en", draft.Service.AppointmentTermsEN)
-			values.Set("appointment_terms_da", draft.Service.AppointmentTermsDA)
+			values["appointment_minutes"] = strconv.Itoa(draft.Service.DurationMinutes)
+			values["appointment_terms_en"] = draft.Service.AppointmentTermsEN
+			values["appointment_terms_da"] = draft.Service.AppointmentTermsDA
 		}
 	}
 	for name, number := range map[string]int{
 		"delivery_days": draft.Service.DeliveryDays, "update_days": draft.Updates.Days,
 	} {
 		if number > 0 {
-			values.Set(name, strconv.Itoa(number))
+			values[name] = strconv.Itoa(number)
 		}
 	}
 	return values
