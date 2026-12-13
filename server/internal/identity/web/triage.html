@@ -10,7 +10,12 @@
         <h1>{{.Title}}</h1>
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
-      {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
+      {{$draft := .LatestOfferDraftForReview}}{{if $draft -}}
+      <div class="operator-actions">
+        <a class="button" href="#latest-private-offer">{{if eq $.Lang `da`}}Gennemgå gemt udkast{{else}}Review saved draft{{end}}</a>
+        {{if $.CanEditOffer}}<a class="operator-secondary" href="#offer-editor-title">{{if eq $.Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>{{end}}
+      </div>
+      {{- else if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
       {{- else if .CanFinishFeature}}
       <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/finished">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -325,9 +330,10 @@
 {{- $shared := eq .Version $.Visibility.Active -}}
 {{- $review := eq .Version $.ReviewVersion -}}
 {{- $earlier := not (or $latest $shared $review) -}}
-<article>
+{{- $privateDraft := eq .Version $draft -}}
+<article>{{if $privateDraft}}<div id="latest-private-offer" tabindex="-1">{{end}}
 {{- if $review}}<h3 id="review-offer-version" tabindex="-1">{{if eq $.Lang `da`}}Tilbud, version{{else}}Offer version{{end}} {{.Version}}</h3>
-{{- else}}<h3>Version {{.Version}}</h3>{{end}}
+{{- else}}<h3>Version {{.Version}}</h3>{{end}}{{if $privateDraft}}</div>{{end}}
 {{- if $.SharingEnabled -}}
   {{- if $shared}}<span class="operator-status">{{if eq $.Lang `da`}}Delt med kunden{{else}}Shared with customer{{end}}</span>
   {{- else if index $.Visibility.Shared .Version}}<span class="operator-status">{{if eq $.Lang `da`}}Tidligere delt{{else}}Previously shared{{end}}</span>
