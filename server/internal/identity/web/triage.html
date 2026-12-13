@@ -12,7 +12,7 @@
       </div>
       {{$draft := .LatestOfferDraftForReview}}{{if $draft -}}
       <div class="operator-actions">
-        <a class="button" href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;review_version={{$draft}}#review-offer-version">{{if eq $.Lang `da`}}Gennemgå gemt udkast{{else}}Review saved draft{{end}}</a>
+        <a class="button" href="#latest-private-offer">{{if eq $.Lang `da`}}Gennemgå gemt udkast{{else}}Review saved draft{{end}}</a>
         {{if $.CanEditOffer}}<a class="operator-secondary" href="#offer-editor-title">{{if eq $.Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>{{end}}
       </div>
       {{- else if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
@@ -330,7 +330,7 @@
 {{- $shared := eq .Version $.Visibility.Active -}}
 {{- $review := eq .Version $.ReviewVersion -}}
 {{- $earlier := not (or $latest $shared $review) -}}
-<article>
+<article{{if eq .Version $draft}} id="latest-private-offer" tabindex="-1"{{end}}>
 {{- if $review}}<h3 id="review-offer-version" tabindex="-1">{{if eq $.Lang `da`}}Tilbud, version{{else}}Offer version{{end}} {{.Version}}</h3>
 {{- else}}<h3>Version {{.Version}}</h3>{{end}}
 {{- if $.SharingEnabled -}}

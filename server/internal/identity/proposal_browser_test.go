@@ -458,21 +458,13 @@ func TestProposalDetailCanReopenTheLatestPrivateDraft(t *testing.T) {
 	draft.Set("scope", "Private revision of the fictional proposal")
 	saveFixtureProposal(t, b, draft)
 	page := mustPage(t, b, detail+"?lang=da"+query)
-	link := regexp.MustCompile(`href="([^"]+)">Gennemgå gemt udkast</a>`).FindStringSubmatch(page)
-	if len(link) != 2 {
+	if !strings.Contains(page, `href="#latest-private-offer">Gennemgå gemt udkast</a>`) {
 		t.Fatal("the latest private draft could not be opened from the request header")
 	}
-	target, err := url.Parse(html.UnescapeString(link[1]))
-	if err != nil || target.Path != detail || target.Fragment != "review-offer-version" {
-		t.Fatal("the review link did not select a version on this request")
-	}
-	want := url.Values{"lang": {"da"}, "offer": {"waiting"}, "q": {"Fictional proposal"}, "review_version": {"2"}}
-	if target.Query().Encode() != want.Encode() {
-		t.Fatal("the review link lost the version, language or inbox filters")
-	}
-	review := mustPage(t, b, target.String())
-	assertOfferReviewHeading(t, review, "Tilbud, version 2")
-	if !strings.Contains(review, "Private revision of the fictional proposal") || !strings.Contains(review, "Del version 2 til gennemgang") {
+	_, article, found := strings.Cut(page, `<article id="latest-private-offer" tabindex="-1"><h3>Version 2</h3>`)
+	draftBody, _, closed := strings.Cut(article, "</article>")
+	if !found || !closed || !strings.Contains(draftBody, "Private revision of the fictional proposal") ||
+		!strings.Contains(draftBody, "Del version 2 til gennemgang") {
 		t.Fatal("the review did not show the private version and its explicit share action")
 	}
 	assertFixtureVisibilityCount(t.Context(), t, b, 1)

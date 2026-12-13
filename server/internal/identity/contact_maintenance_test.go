@@ -348,13 +348,15 @@ func checkTriageSavedDraftAction(markup, lang string) (string, error) {
 	}
 	const headingEnd = "\n    </div>\n<section"
 	actions := `<div class="operator-actions">` + "\n        " +
-		`<a class="button" href="/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=` + lang + `&amp;review_version=1#review-offer-version">` + review + "</a>\n        " +
+		`<a class="button" href="#latest-private-offer">` + review + "</a>\n        " +
 		`<a class="operator-secondary" href="#offer-editor-title">` + edit + "</a>\n      </div>"
-	if strings.Count(markup, actions+headingEnd) != 1 {
+	const target = `<article id="latest-private-offer" tabindex="-1"><h3>Version 1</h3>`
+	if strings.Count(markup, actions+headingEnd) != 1 || strings.Count(markup, target) != 1 {
 		return "", errors.New("wrong saved-draft actions or request heading placement")
 	}
 	original := `<a class="button" href="#offer-editor-title">` + edit + "</a>"
-	return strings.Replace(markup, actions+headingEnd, original+headingEnd, 1), nil
+	markup = strings.Replace(markup, actions+headingEnd, original+headingEnd, 1)
+	return strings.Replace(markup, target, "<article><h3>Version 1</h3>", 1), nil
 }
 
 // Verify the visible status and the withdraw button's presentation before the
@@ -397,7 +399,7 @@ func TestContactMaintenanceOfferHistoryControls(t *testing.T) {
 		label, edit string
 	}{
 		{10, `<span class="operator-status">Latest draft</span>`, ""},
-		{10, `review_version=1#review-offer-version"`, `review_version=2#review-offer-version"`},
+		{10, `id="latest-private-offer" tabindex="-1"><h3>Version 1`, `id="latest-private-offer" tabindex="-1"><h3>Version 2`},
 		{22, `>Gennemgå gemt udkast</a>`, ` hidden>Gennemgå gemt udkast</a>`},
 		{11, secondary, `name="action" value="withdraw"><button type="submit">`},
 		{22, `<span class="operator-status">Seneste udkast</span>`, ""},
