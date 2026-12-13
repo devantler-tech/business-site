@@ -128,8 +128,8 @@ func TestHostingNoticeReceiptMigrationPreservesEarlierReportsWithoutQueuingMail(
 	runtime := fixtureDB(t)
 	owner := migrationDB(t)
 	ctx := t.Context()
-	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_decisions,public.portal_hosting_notice_receipts;
- DELETE FROM portal_schema_version WHERE version IN (98,99);
+	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_outcomes,public.portal_hosting_notice_decisions,public.portal_hosting_notice_receipts;
+ DELETE FROM portal_schema_version WHERE version IN (98,99,100);
  INSERT INTO portal_issue_reports(id,kind,locale,category,location,reason,reporter_name,reporter_email,input_hash)
  VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','hosting','en','other','https://hosting.example.invalid/item',
  'An earlier fictional notice.','Fictional Reporter','reporter@example.invalid',decode(repeat('00',32),'hex'));`)

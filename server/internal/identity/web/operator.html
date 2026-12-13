@@ -109,9 +109,26 @@
 {{end}}
 
 {{define "hosting-decisions"}}
-{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed */}}
+{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne */}}
 <section class="operator-panel hosting-decisions" id="hosting-decisions" aria-labelledby="hosting-decisions-heading">
   <h2 id="hosting-decisions-heading">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</h2>
+  {{if .OutcomeEmailBody}}
+  <form class="operator-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports/send-outcome" aria-labelledby="send-hosting-outcome">
+    <h3 id="send-hosting-outcome">{{if eq .Lang "da"}}Besked til indberetteren{{else}}Email to the reporter{{end}}</h3>
+    <dl class="request-receipt hosting-outcome-message">
+      <dt>{{if eq .Lang "da"}}Til{{else}}To{{end}}</dt><dd>{{.Report.Email}}</dd>
+      <dt>{{if eq .Lang "da"}}Emne{{else}}Subject{{end}}</dt><dd lang="{{.Report.Locale}}">{{.OutcomeEmailSubject}}</dd>
+      <dt>{{if eq .Lang "da"}}Besked{{else}}Message{{end}}</dt><dd class="request-brief" lang="{{.Report.Locale}}">{{.OutcomeEmailBody}}</dd>
+    </dl>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="report" value="{{.Report.ID}}">
+    <input type="hidden" name="revision" value="{{.DecisionRevision}}">
+    <button class="button" type="submit">{{if eq .Lang "da"}}Send beslutning{{else}}Send outcome email{{end}}</button>
+  </form>
+  {{else if and .Decisions (not .Report.Email)}}
+  <p>{{if eq .Lang "da"}}Indberetningen har ingen kontaktadresse.{{else}}The reporter did not provide an email address.{{end}}</p>
+  {{end}}
   {{if .Decisions}}
   <ol class="hosting-decision-history" role="list">
     {{range .Decisions}}
@@ -124,6 +141,11 @@
         {{with .Measure}}<dt>{{if eq $.Lang "da"}}Tiltag, omfang og varighed{{else}}Measure, scope and duration{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
         <dt>{{if eq $.Lang "da"}}Klagevejledning{{else}}How to challenge the decision{{end}}</dt><dd class="request-brief">{{.Redress}}</dd>
       </dl>
+      {{if .DeliveryStatus}}
+      <p>{{if eq .DeliveryStatus "sent"}}{{if eq $.Lang "da"}}Beslutningen er sendt til indberetteren.{{else}}Outcome email sent.{{end}}
+      {{else if eq .DeliveryStatus "follow-up"}}{{if eq $.Lang "da"}}Kontrollér afsendelsen af beslutningen.{{else}}Check outcome email delivery.{{end}}
+      {{else}}{{if eq $.Lang "da"}}Beslutningen afventer afsendelse.{{else}}Outcome email queued.{{end}}{{end}}</p>
+      {{end}}
     </li>
     {{end}}
   </ol>
