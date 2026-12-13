@@ -702,8 +702,11 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p Principal
+	var sessionDeadline time.Time
 	if contactFlow {
-		p, err = b.foundation.confirmContact(ctx, b.principal(r.Context()), binding, raw, nonce)
+		original := b.principal(r.Context())
+		sessionDeadline = original.expires
+		p, err = b.foundation.confirmContact(ctx, original, binding, raw, nonce)
 	} else {
 		p, err = b.foundation.completeSignInProof(ctx, nonce, raw, true)
 	}
@@ -723,19 +726,23 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
+	now := time.Now()
+	if !contactFlow {
+		sessionDeadline = now.Add(b.sessions.Lifetime).Truncate(time.Second)
+	}
+	if !now.Before(p.expires) || !now.Before(sessionDeadline) {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
 	b.sessions.Put(r.Context(), "issuer", p.issuer)
 	b.sessions.Put(r.Context(), "subject", p.subject)
-	b.sessions.Put(r.Context(), "expires", p.expires.Unix())
+	b.sessions.Put(r.Context(), "expires", sessionDeadline.Unix())
 	b.sessions.Put(r.Context(), "membership_incarnation", p.membershipIncarnation)
 	b.sessions.Put(r.Context(), "customer_signed_in", b.foundation.isCustomerSignIn(p.subject))
 	b.sessions.Put(r.Context(), "lang", lang)
-	deadline := time.Now().Add(30 * time.Minute)
-	if p.expires.Before(deadline) {
-		deadline = p.expires
-	}
-	b.sessions.SetDeadline(r.Context(), deadline)
-	// Keep only the opaque reference across browser restarts, bounded by the
-	// original server/token deadline. Incomplete sign-ins stay session-only.
+	b.sessions.SetDeadline(r.Context(), sessionDeadline)
+	// Retain the opaque reference until the portal deadline. The broker proof
+	// was consumed at sign-in or confirmation. Incomplete sign-ins stay session-only.
 	b.sessions.RememberMe(r.Context(), true)
 	if lang != "da" {
 		lang = "en"
