@@ -70,14 +70,12 @@ bash scripts/dependency-overrides.test.sh
 bash scripts/audit-dependencies.test.sh
 bash scripts/publishing-contract.test.sh
 bash scripts/check-active-projects-drift.test.sh
-bash scripts/check-cv-drift.test.sh
-node scripts/check-cv-drift.mjs src/content/docs/about.mdx src/data/cv.ts
 git diff --check
 ```
 
-The build must finish successfully, emit `dist/` and pass the actual source/visitor checks. The
-Bash fixtures and CV check must exit zero. The cross-product drift fixtures are local tests;
-the real check against other products runs in the monorepo, not in a standalone clone.
+The build must finish successfully, emit `dist/` and pass the source and visitor checks,
+including the CV download. The Bash fixtures must exit zero. The monorepo runs the live
+cross-product inventory check.
 
 Preview the built result with `npm run preview -- --host 127.0.0.1`. Check English/Danish Home,
 About and Projects, Journal and technical navigation, existing project redirects/bookmarks,

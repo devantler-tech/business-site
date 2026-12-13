@@ -47,7 +47,9 @@ func acceptedServiceQuoteFixture(t *testing.T, kind proposalServiceKind) *browse
 	}
 	b := proposalFixture(t)
 	sharingFlags(t, b, true, true, true, true, true)
-	saveFixtureProposal(t, b, serviceProposalForm(t, b, kind))
+	form := serviceProposalForm(t, b, kind)
+	addFixtureProcessingSchedule(form)
+	saveFixtureProposal(t, b, form)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	triageSignIn(t, b, "consent-client", "private-client-key", "client")

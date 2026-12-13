@@ -42,7 +42,18 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 	}
 	config := b.foundation.introBooking
 	now := time.Now().In(copenhagen)
-	week, valid := introductionSearchWeek(now, r.URL.Query().Get("date"), config.policy.HorizonDays)
+	query := r.URL.Query()
+	requestedDate := query.Get("date")
+	weekDate := query.Get("week")
+	if query.Has("week") && (query.Has("date") || weekDate == "") {
+		http.NotFound(w, r)
+		return
+	}
+	searchDate := requestedDate
+	if weekDate != "" {
+		searchDate = weekDate
+	}
+	week, valid := introductionSearchWeek(now, searchDate, config.policy.HorizonDays)
 	if !valid {
 		http.NotFound(w, r)
 		return
@@ -69,8 +80,15 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 	page.AppointmentAvailabilityUnavailable = err != nil
 	page.AppointmentSlotDays = groupAppointmentSlots(week.Days, slots, page.Lang)
 	page.AppointmentHasSlots = err == nil && len(slots) > 0
-	page.AppointmentDate = week.Selected.Format(time.DateOnly)
-	page.LanguageURL += "&date=" + page.AppointmentDate
+	page.AppointmentDate = week.displayDate(requestedDate, page.AppointmentSlotDays)
+	selection := "&date=" + page.AppointmentDate
+	if page.AppointmentAvailabilityUnavailable {
+		if weekDate != "" {
+			selection = "&week=" + weekDate
+		}
+		page.AppointmentRetryURL = b.visible("/portal/appointments/new") + "?lang=" + page.Lang + selection
+	}
+	page.LanguageURL += selection
 	page.AppointmentFirstDate = now.Format(time.DateOnly)
 	page.AppointmentLastDate = now.AddDate(0, 0, config.policy.HorizonDays-1).Format(time.DateOnly)
 	page.RequestID = secret()
@@ -101,6 +119,17 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 type appointmentWeek struct {
 	Selected        time.Time
 	Days, Available booking.Interval
+}
+
+func (week appointmentWeek) displayDate(requestedDate string, days []appointmentSlotDay) string {
+	if requestedDate == "" {
+		for _, day := range days {
+			if len(day.Slots) > 0 {
+				return day.Date
+			}
+		}
+	}
+	return week.Selected.Format(time.DateOnly)
 }
 
 func introductionSearchWeek(now time.Time, date string, horizon int) (appointmentWeek, bool) {

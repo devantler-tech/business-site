@@ -17,6 +17,9 @@ func TestOperatorRecordsDeliveredWorkAtCloseout(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, "Record delivered work") {
 		t.Fatalf("the operator could not record delivery outside the work queue: %d", status)
 	}
+	if strings.Contains(body, `href="#review-delivery"`) {
+		t.Fatal("a manual closeout was presented as a pending delivery review")
+	}
 	form := workNativeForm(t, body, "closeout")
 	form.Set("outcome", "partial")
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/closeout", form, b.site.URL); status != http.StatusBadRequest {
@@ -45,6 +48,8 @@ func TestOperatorRecordsDeliveredWorkAtCloseout(t *testing.T) {
 	}
 	if body := mustPage(t, b, operatorPath); !strings.Contains(body, evidence) {
 		t.Fatal("the operator could not read the delivery record")
+	} else if strings.Contains(body, `id="work-start-to-review"`) || strings.Contains(body, `id="review-to-handoff"`) {
+		t.Fatal("a manual closeout displayed timing for a review that did not occur")
 	}
 
 	status, body = signedInProjectCustomerView(b, clientPath)

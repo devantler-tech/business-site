@@ -389,8 +389,11 @@ operator reviews and saves it. Sharing still requires a separate operator action
 
 An `offers.draft.feedback` grant lets a machine read up to twenty reviewed offer versions
 on its own suggestions for an assigned request. It can compare suggested and reviewed
-prices and see whether the customer accepted or declined that version. Feedback does
-not include request text, customer identity or payment information.
+prices and see whether the customer accepted or declined that version. With
+`includePublication=true`, each row also reports whether the operator kept it private,
+shared it, withdrew it, or superseded it by sharing a different version. The customer
+decision still describes that exact version. Feedback is limited to prices, version
+references and these outcomes.
 
 A machine dedicated to reading customer delivery feedback has the
 `projects.feedback.read` grant and a `feedback_requests` array of one to twenty
@@ -434,7 +437,9 @@ profile and an enabled flag (see [the settings file](../deploy/README.md#portal-
 
 Open the customer's workspace in the operator portal and send the invitation there.
 ZITADEL sends account setup to new users. For an existing user, the portal queues
-an email with the shared sign-in link as it saves the invitation. The workspace
+an email with the portal link in the invitation’s language. The portal uses a valid
+customer session or opens the shared sign-in. Customers who already have a
+workspace can accept the invitation from Workspaces. The workspace
 shows the status of the portal notice. The worker makes up to three attempts
 for definite failures while the invitation remains valid. It holds an unconfirmed
 submission for review. Check delivery before contacting the customer again.
@@ -614,3 +619,60 @@ same restored databases, private service routes, and network isolation.
 It requires the independent journal scope supplied by the recovery controller.
 It opens no listener and returns a receipt for that exact restore run and
 journal only after replay succeeds.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+`cmd/customer-identity-config` explicitly prepares dormant native ZITADEL/Dex
+documents with no network, user, secret-value or activation operations. Read
+`CUSTOMER-IDENTITY.md`. Preserve skipped first-instance bootstrap, closed user and
+organization registration, supported embedded login selection, exact HTTPS
+callbacks, code/S256 flows, independent secrets and strict verified-email/TLS
+semantics. Source payload tests are not actual broker/MFA/recovery acceptance.
+The combined executable's exclusive `--identity-materialize` command reuses that
+same owner-file phase producer. Require a valid package identity, exactly one input
+transport and all four selected identity options exactly once; refuse every web,
+disclosure, inspection or migration option before private I/O. Its separate
+`--identity-projection` input pins and rechecks one closed atomic
+projection generation, with non-root root/current-user ownership and primary-group
+read admission. Broad mount-root bits additionally require a fresh kernel
+read-only check on the retained descriptor; generation and file restrictions stay
+strict. Never mix it with ordinary `--identity-inputs`; ordinary owner-file
+refusals remain unchanged. It never starts services, provisions an API client or
+activates access. Keep diagnostics and success output
+free of private values, and retain compiled-command controls for all five phases.
+On macOS, ordinary tests use owned read-only disk images and bounded native
+commands. The existing Docker smoke command invokes the separately tagged Go
+integration case for both actual source image profiles. Require all ten phase/mount
+results and their real copied-file metadata; no missing or skipped test is a pass.
+The production-profile smoke command also exercises the pinned customer Dex image
+against disposable PostgreSQL and an HTTPS discovery fixture. Require actual TLS
+refusal and retained signing keys after restart. This runs no customer login.
+
+Preserve issuer/subject identity, nonce/authorized-party checks, atomic database
+consumption, current membership and concrete record client scopes. A token's
+email/groups or browser fields cannot assign a role. Operators come from the exact
+customer Dex subjects in `PORTAL_OPERATOR_SUBJECTS`. Customers and operators use
+the same ZITADEL sign-in once its operator identity is configured. The legacy
+`platform` connector is admitted during rollout. Check the connector in the verified
+subject and require current operator membership and the configured grant.
+`Invite`/`Revoke` are trusted
+control-plane provisioning methods, not permission to expose unauthenticated APIs.
+Browser routes use maintained code exchange/PKCE, durable opaque sessions,
+token-based CSRF, current membership and accessible EN/DA forms. Keep the
+production release gate off until monorepo#3936 and #3939's real-provider,
+deployment, recovery and privacy prerequisites clear. Synthetic source tests
+do not grant production activation.
+Use the injected OpenFeature SDK client and false-default `portal-identity`
+boolean on every operation; missing/error/type-mismatched evaluation denies.
+Do not introduce a custom environment-flag parser or cache an earlier on verdict.
+The executable's optional staging composition uses maintained OpenFeature from-env
+v0.1.6, mapping only identity and requiring an operator lease of at most ten minutes.
+Environment rotation requires restarting the process; expiry, cancellation and SDK
+shutdown revoke retained clients. Test the compiled command, real disposable
+database and synthetic TLS broker. No service or production activation is implied.
+Check SDK READY before and after each identity evaluation; ERROR/STALE can otherwise
+still evaluate through the SDK. Keep private activation values out of build assets,
+images, receipts and logs, and keep other work decisions independently closed.

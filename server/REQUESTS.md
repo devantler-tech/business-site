@@ -73,8 +73,14 @@ membership, including in its data query and after reading rows. Client sessions,
 revoked or downgraded memberships and expired sessions cannot read the inbox.
 
 The list shows twenty titles, offering types and original UTC submission times
-per page, oldest first. Timestamp/opaque-ID keyset pagination uses microsecond
-precision and fixed `C` text collation. Switching EN/DA retains the page position.
+per page, oldest first. Operators can search by request title or workspace and
+filter for offers to prepare or offers awaiting a customer decision. Both apply
+before pagination. Reopened requests return to offer preparation. A private draft
+leaves the shared offer awaiting the customer's decision.
+Timestamp/opaque-ID keyset pagination uses microsecond precision and fixed
+`C` text collation. The filters and page position survive changing language,
+opening a request, saving or sharing its offer and returning to the inbox.
+Applying new filters starts at the first page.
 This is a live list, not a frozen snapshot; newer requests can appear on later
 pages without shifting records already read. Detail pages display escaped inert
 briefs, never contact profiles or internal client identifiers. A missing record
@@ -158,3 +164,18 @@ feature. A feature request uses the existing cancellation and retention flows.
 Operator triage shows whether the workspace has a confirmed monthly Pace
 payment for the feature. Eligibility for work still requires the separate
 queue checks under [ADR 0032](../docs/adr/0032-client-work-queue.md).
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+Free project requests additionally require false-default `portal-requests` on every
+operation. A receipt never authorizes a quote, agreement, payment or worker execution.
+The request flag's lifecycle is tracked in business-site#57. Requests are immutable;
+the runtime needs SELECT/INSERT only on that table, not UPDATE/DELETE or DDL.
+Read-only operator review additionally requires false-default `portal-triage`
+on every operation, plus current server-owned operator membership in its SQL.
+It never grants client impersonation or paid-work approval. Keep keyset pagination
+bounded and ordered by original submission time/ID with microsecond precision.
+The triage flag's retirement review is business-site#62, due 12 November 2026.

@@ -172,7 +172,7 @@ to checking current membership; later handlers must preserve the same boundary.
 
 ## Build and run the combined package
 
-From a clean repository root, with Git, Bash, Node 24/npm 11, exact Go 1.27.4 and a fresh
+From a clean repository root, with Git, Bash, Node 24/npm 11, exact Go 1.27.5 and a fresh
 `runtime-dist` output directory:
 
 ```sh
@@ -467,16 +467,6 @@ none, and with each one off alone. It takes the routes and the switches from the
 and `TestOperatorCustomerViewHasWhatThePortalHas` a new link that the view lacks. A new
 customer action needs a step in the comparison's walk.
 
-### Isolated client preview identity profile
-
-`PORTAL_IDENTITY_PROFILE=preview` binds the portal to `dev.devantler.tech`, a
-dedicated broker audience and one verified operator subject. It requires a
-projected sign-in credential and verified TLS to a PostgreSQL service in the
-preview namespace with its own database and web role. The profile supports
-identity and project flows. Real card and invoice collection, email, customer
-provisioning and work approvals stay closed. The simulated checkout is tracked
-in [#689](https://github.com/devantler-tech/business-site/issues/689).
-
 ### Production public-content template
 
 Use `bash scripts/package-runtime.sh --release --production-template --svelte` to build
@@ -598,7 +588,7 @@ See [the distribution decision](../docs/adr/0005-signed-runtime-container.md).
 
 ## Actual database tests
 
-Use Go 1.27.4, the `psql` client and a **fresh disposable** PostgreSQL 17 service matching
+Use Go 1.27.5, the `psql` client and a **fresh disposable** PostgreSQL 17 service matching
 the [CI fixture](../.github/workflows/ci.yaml): its synthetic owner is `portal_fixture_owner`
 with the test-only password `fixture-only`, allowed to create the fixture roles and databases.
 The constructor test uses that exact owner too; an arbitrary privileged account is insufficient.
@@ -623,14 +613,20 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip \
-  '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' \
+core_exclusions='^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
+core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
+core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
   | tee test-core.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-commerce.jsonl
+commerce_tests='^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))' | tee test-broker.jsonl
 node ../scripts/identity-cohorts.mjs
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
@@ -638,17 +634,21 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs six complementary module-wide cohorts covering core,
-commerce, work, private, operator and preview tests. The compiled inventory
+The ordinary suite runs nine complementary module-wide cohorts covering core,
+commerce, work, private, operator, contact and migration, preview, journeys and
+the identity broker. The compiled inventory
 includes examples and fuzz seeds and requires every test to pass exactly once
-across the six families. Each cohort retains its own atomic coverage profile.
+across the nine families. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 
-In CI, the identity job verifies core and commerce. The flows job uses two
+In CI, the identity job verifies core runtime behavior, commerce and the broker,
+including browser sessions and membership boundaries. The flows job uses three
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, private and operator, and its preview runner
-verifies the customer and operator preview tests. The cohort verifier checks
-each runner's results against the complete compiled inventory. Packaging and
+Its flows runner verifies work and private tests, including privacy retention.
+The operator runner verifies operator tests and contact and migration tests in separate
+processes. The preview runner checks service and operator preview parity, then
+portal journeys, invitations and review delivery with a separate package deadline. The cohort
+verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
 refusal/journey controls without charging startup to the ordinary package's
@@ -672,8 +672,8 @@ uses verified TLS through a synthetic loopback database gateway and discovers a
 synthetic TLS broker; complete dependencies must still leave every private route closed.
 It does not migrate through the runtime role or activate real providers.
 
-The optional complete Go quality launcher verifies Go 1.27.4 and golangci-lint 2.14.0
-built with Go 1.27.4 before running the entire module. It fails if version/build
+The optional complete Go quality launcher verifies Go 1.27.5 and golangci-lint 2.14.0
+built with Go 1.27.5 before running the entire module. It fails if version/build
 metadata is missing or differs, never installs tools, and preserves linter failures.
 `--no-config` prevents ambient machine configuration from suppressing diagnostics.
 The two zero-valued display limits show every diagnostic; they disable no rule.

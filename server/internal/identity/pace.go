@@ -56,34 +56,42 @@ func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string) 
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[paceProjectOption])
 }
 
-// paceTriagePayment checks the original operator session after the final flag
-// evaluation before allowing the request detail to show payment evidence.
-func (b *browser) paceTriageFunding(r *http.Request, request projectRequest) (string, error) {
+// loadPaceTriage checks the original operator session after reading funding
+// and review controls and evaluating the flags.
+func (b *browser) loadPaceTriage(r *http.Request, request projectRequest, page *triagePageData) error {
 	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
 	defer cancel()
 	if !ok {
-		return "", ErrDenied
+		return ErrDenied
 	}
 	s, p := b.foundation, snapshot.original.principal
 	funding := ""
+	var review *paceReview
 	if s.paceWorkEnabled(ctx) {
 		source, err := s.confirmedPaceFunding(ctx, p, request)
 		if err != nil {
-			return "", err
+			return err
 		}
 		funding = source
+		if p.membershipIncarnation != "" && s.proposalsReady(ctx) {
+			review, err = s.readPaceReview(ctx, p, request.ID)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	if !s.triageReady(ctx) {
-		return "", ErrDenied
+		return ErrDenied
 	}
 	operator, role, err := s.membership(ctx, p)
 	if err != nil && !errors.Is(err, ErrDenied) {
-		return "", errTriageStorage
+		return errTriageStorage
 	}
 	if role != "operator" || !b.durableSnapshotAllowed(ctx, snapshot, operator, "operator", s.pool) {
-		return "", ErrDenied
+		return ErrDenied
 	}
-	return funding, nil
+	page.PaceFunding, page.PaceReview = funding, review
+	return nil
 }
 
 // confirmedPaceFunding reads the sponsoring order for triage. The work queue
@@ -140,10 +148,10 @@ var paces = []string{"fast", "medium", "slow"}
 func clientPace(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, client string, now time.Time) (string, error) {
-	const month = `CASE WHEN o.collection='card' THEN $2::date ELSE $3::date END`
-	rows, err := q.Query(ctx, `SELECT a.addon_id FROM portal_order_addons a JOIN portal_orders o ON o.id=a.order_id WHERE a.kind='monthly'
- AND NOT EXISTS (SELECT 1 FROM portal_addon_ends x WHERE x.order_id=a.order_id AND x.addon_id=a.addon_id AND x.last_month<`+month+`)
- AND `+monthlyOrderBeforeEnd+month+`)`, client, billingMonth("card", now), billingMonth("invoice", now))
+	const month = `CASE WHEN o.collection='card' OR o.company_test_checkout THEN $2::date ELSE $3::date END`
+	rows, err := q.Query(ctx, `SELECT pricing.addon_id FROM portal_orders o
+ CROSS JOIN LATERAL public.portal_pace_pricing(o.id,to_char(`+month+`,'YYYY-MM'),$4) pricing
+ WHERE pricing.addon_id IS NOT NULL AND `+monthlyOrderBeforeEnd+month+`)`, client, billingMonth("card", now), billingMonth("invoice", now), now)
 	if err != nil {
 		return "", errTriageStorage
 	}

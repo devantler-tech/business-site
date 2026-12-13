@@ -358,7 +358,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		}
 		billing = invoiceOption || cardOption || internalOption
 	}
-	intakeOpen := billing && b.foundation.orderIntakeReady(ctx)
+	intakeOpen := billing && b.foundation.orderIntakeReady(ctx) &&
+		(!internalOption || b.foundation.companyOrderIntakeReady(ctx))
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
 	page.HistoryNewer, page.HistoryOlder = newer, older
@@ -413,6 +414,23 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					page.CheckoutRestart = page.CheckoutRestart || c.Replaceable()
 				}
 			}
+			if page.Order != nil && page.Order.CompanyTestCheckout && page.Order.Withdrawn == nil {
+				if cfg := b.foundation.companyStripe.Load(); cfg != nil && b.foundation.companyStripeEnabled(ctx) {
+					monthly := page.Order.MonthlyMinor
+					if page.Order.End != nil {
+						monthly = 0
+					}
+					for _, purpose := range cardPurposes(page.Order.OneTimeMinor, monthly) {
+						checkout, _, err := readLatestCompanyCheckout(ctx, b.foundation.pool, page.Order.ID, purpose, cfg.Now())
+						if err != nil {
+							b.triageError(w, r, errTriageStorage)
+							return
+						}
+						page.Checkouts = append(page.Checkouts, checkout)
+						page.CheckoutRestart = page.CheckoutRestart || checkout.Replaceable()
+					}
+				}
+			}
 			for _, a := range page.Acceptances {
 				if intakeOpen && page.Order == nil && a.Current && (a.Proposal.OneTimeMinor > 0 || a.Proposal.MonthlyMinor > 0) &&
 					(!requireDeliveryWindow || !a.Proposal.MissingDeliveryWindow()) && !updateTermsBlocked(a.Proposal) {
@@ -428,7 +446,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
 				page.BillingEndChanged = r.URL.Query().Get("billing-end") == "changed"
-				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(page.Order.Collection))
+				var terms *orderTermsCopy
+				var termsHash string
+				if intakeOpen && b.foundation.usesPaceOffer() {
+					terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
+				}
+				cardPace := page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
+				page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace)
+				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(*page.Order))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
 			if cardOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
@@ -436,7 +461,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.CardCountryHold = !page.CardOption
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
-			page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), hostedOrder)
+			page.OrderTerms, page.OrderTermsHash = b.foundation.termsForOrder(language(r), hostedOrder, proposal)
 			page.ProcessingAgreementMissing = hostedOrder && intakeOpen && page.OrderTerms == nil
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
@@ -454,14 +479,23 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
 	client, err := b.foundation.requestClient(ctx, p)
-	if err == nil && len(rows) > 0 && (id == "" || sharing && (page.SharedProposal == nil || acceptance && !page.CanDecline)) {
+	if err != nil {
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
+	}
+	if len(rows) > 0 && (id == "" || sharing && (page.SharedProposal == nil || acceptance && !page.CanDecline)) {
 		page.RecordedStages, err = b.foundation.readRequestStages(ctx, client, rows)
 		if err != nil {
 			b.triageError(w, r, err)
 			return
 		}
 	}
-	if err == nil && receipt.Ordered {
+	if receipt.Ordered {
 		agreement, agreementErr := b.foundation.readCustomerOrderAgreement(ctx, p, client, id)
 		if agreementErr != nil {
 			b.triageError(w, r, agreementErr)
@@ -480,7 +514,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		}
 	}
 	var html bytes.Buffer
-	if err != nil || b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
@@ -586,6 +620,7 @@ type requestPageData struct {
 	EditingAddons     bool          // show the add-on editor without the order action
 	BillingEndReviews []billingEndReview
 	BillingEndChanged bool
+	PaceChange        *paceChangeReview
 	Hosting           *clientHosting
 	Cancellable       bool // nothing recorded here stands in the way of a cancellation
 	Cancellation      requestCancellation
@@ -624,6 +659,33 @@ func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 	}
 }
 
+type checkoutAddonGroups struct {
+	Paces  []addonChoice
+	Extras []addonChoice
+}
+
+func (p requestPageData) CheckoutAddonGroups() checkoutAddonGroups {
+	var groups checkoutAddonGroups
+	var selected int
+	for _, choice := range p.AddonChoices {
+		if choice.Tier == "" {
+			groups.Extras = append(groups.Extras, choice)
+			continue
+		}
+		groups.Paces = append(groups.Paces, choice)
+		if choice.Selected {
+			selected++
+		}
+	}
+	// A link with conflicting tiers needs a new, explicit choice.
+	if selected > 1 {
+		for i := range groups.Paces {
+			groups.Paces[i].Selected = false
+		}
+	}
+	return groups
+}
+
 // ReviewedAddonValues carries the last reviewed selection between editor requests.
 func (p requestPageData) ReviewedAddonValues() string {
 	values := make([]string, 0, len(p.ReviewedAddons))
@@ -659,10 +721,6 @@ func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
 }
 
-func (p requestPageData) OfferUnavailable() bool {
-	return p.receiptStage() == "proposal-unavailable"
-}
-
 func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:
@@ -679,8 +737,6 @@ func (p requestPageData) receiptStage() requestStage {
 		return "proposal-accepted"
 	case p.SharedProposal != nil && slices.Contains(p.Request.DeclinedVersions, int32(p.SharedProposal.Version)):
 		return "proposal-declined"
-	case p.RecordedStages[p.Request.ID] == "proposal-unavailable":
-		return "proposal-unavailable"
 	case p.SharedProposal != nil:
 		return "proposal-ready"
 	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":
@@ -744,13 +800,19 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	tasks := b.clientTasks(ctx, "requests")
 	tasks.Current = "location"
 	enabled := b.foundation.paceWorkEnabled(ctx)
-	client, err := b.foundation.requestClient(ctx, b.principal(ctx))
+	p := b.principal(ctx)
+	client, err := b.foundation.requestClient(ctx, p)
 	if err != nil {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
 	page := b.requestPage(r, "new", draft, nil, problem)
 	page.ClientTasks = tasks
+	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
+	}
 	if enabled {
 		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client)
 		if err != nil {

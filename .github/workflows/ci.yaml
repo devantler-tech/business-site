@@ -70,13 +70,11 @@ jobs:
               - '.github/workflows/**'
             active-projects:
               - 'src/content/**'
+              - 'src/data/projects-inventory.txt'
               - 'src/data/public-products.json'
-              - 'src/data/cv.ts'
+              - 'web/src/**'
               - 'scripts/check-active-projects-drift.sh'
               - 'scripts/check-active-projects-drift.test.sh'
-              - 'scripts/check-homepage-project-parity.mjs'
-              - 'scripts/check-cv-drift.mjs'
-              - 'scripts/check-cv-drift.test.sh'
               - 'package.json'
               - 'package-lock.json'
               - '.github/workflows/ci.yaml'
@@ -96,7 +94,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -132,7 +130,7 @@ jobs:
         run: npm run build
       - name: Build entirely unset production
         working-directory: .
-        run: env -u FEATURE_CLIENT_PORTFOLIO -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_FEATURED_PORTFOLIO -u FEATURE_COMPANY_IDENTITY npm run build
+        run: env -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_COMPANY_IDENTITY npm run build
       - name: Verify the published Journal presentation
         working-directory: .
         run: node scripts/check-journal-presentation.mjs dist
@@ -172,7 +170,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Test audit wrapper
@@ -194,7 +192,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Test audit wrapper
@@ -229,22 +227,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: package-lock.json
-      - name: Install MDX parser dependencies
+      - name: Install project inventory checker dependencies
         working-directory: .
         run: npm ci
       # The monorepo validates the real pinned sibling products. This source
       # repository retains all hermetic negative controls, not a fake live census.
       - name: Self-test the drift checker
         run: bash scripts/check-active-projects-drift.test.sh
-      - name: Self-test the CV drift checker
-        run: bash scripts/check-cv-drift.test.sh
-      - name: Check the About page and CV data for drift
-        run: node scripts/check-cv-drift.mjs src/content/docs/about.mdx src/data/cv.ts
 
   test-repository-contracts:
     runs-on: ubuntu-latest
@@ -296,7 +290,7 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - name: Setup Node.js for portal quality
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -389,7 +383,7 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - name: Setup Node.js for cohort verification
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Test actual served request-character controls
@@ -418,25 +412,28 @@ jobs:
           go vet ./...
       - name: List the complete compiled ordinary test inventory
         run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
-      - name: Test broker and durable access boundary
+      - name: Test core runtime behavior
         shell: bash
-        run: go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-core.jsonl
+        run: go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-core.jsonl
       - name: Test requests, orders and appointments
         shell: bash
-        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-commerce.jsonl
-      - name: Verify every core and commerce test ran exactly once
-        run: node ../scripts/identity-cohorts.mjs core commerce
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+      - name: Test broker, browser sessions and membership boundaries
+        shell: bash
+        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))' | tee test-broker.jsonl
+      - name: Verify every core, commerce and broker test ran exactly once
+        run: node ../scripts/identity-cohorts.mjs core commerce broker
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
-  # The preview walkthrough has its own fixture so it cannot exhaust the operator test budget.
+  # Operators and preview journeys each have a separate fixture and job budget.
   test-portal-flows:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        cohort: [flows, preview]
+        cohort: [flows, operator, preview]
     permissions:
       contents: read
     defaults:
@@ -472,7 +469,7 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - name: Setup Node.js for cohort verification
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Provision isolated test database roles
@@ -485,24 +482,35 @@ jobs:
         if: matrix.cohort == 'flows'
         shell: bash
         run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-      - name: Test private and service flows
+      - name: Test private flows and privacy retention
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
-      - name: Test operator, contact and migration flows
+        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl
+      - name: Verify every work and private test ran exactly once
         if: matrix.cohort == 'flows'
+        run: node ../scripts/identity-cohorts.mjs work private
+      - name: Test operator flows
+        if: matrix.cohort == 'operator'
         shell: bash
-        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
-      - name: Verify every work, private and operator test ran exactly once
-        if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work private operator
-      - name: Test customer and operator preview parity
+        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+      - name: Test contact and migration flows
+        if: matrix.cohort == 'operator'
+        shell: bash
+        run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
+      - name: Verify every operator, contact and migration test ran exactly once
+        if: matrix.cohort == 'operator'
+        run: node ../scripts/identity-cohorts.mjs operator contact-migration
+      - name: Test service flows and preview parity
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl
-      - name: Verify every preview test ran exactly once
+        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
+      - name: Test portal journeys, invitations and review delivery
         if: matrix.cohort == 'preview'
-        run: node ../scripts/identity-cohorts.mjs preview
+        shell: bash
+        run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
+      - name: Verify every preview and journey test ran exactly once
+        if: matrix.cohort == 'preview'
+        run: node ../scripts/identity-cohorts.mjs preview journeys
 
   test-tenant-admission:
     runs-on: ubuntu-latest
@@ -521,14 +529,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: 25dc8d22079e07b337d108df20b1d1c7f90aad00 # Platform #6712
+          ref: cf4a9b46a90a3f05892bfa3615d35d0865fc4854 # Platform #7232
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .tenant-policy-source/scripts/tests/webapp-compiler/go.mod
-          cache-dependency-path: .tenant-policy-source/scripts/tests/webapp-compiler/go.sum
+          cache-dependency-path: |
+            .tenant-policy-source/scripts/tests/webapp-compiler/go.sum
+            .tenant-policy-source/scripts/tests/tenant-webapp-admission/go.sum
       - name: Compile the generated production WebApp children
         id: generated-workloads
         shell: bash
@@ -548,9 +558,9 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .tenant-policy-source/scripts/tests/tenant-webapp-admission/go.mod
-          cache-dependency-path: .tenant-policy-source/scripts/tests/tenant-webapp-admission/go.sum
+          cache: false # The compiler setup already restores the shared Go cache.
       - name: Setup Node.js for fixture generation
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -593,7 +603,7 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - name: Setup Node.js for combined package
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -728,7 +738,7 @@ jobs:
       - test-combined-runtime
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@b6b39d14ce467b7a7e058328eaa4ad1727df49a6 # v24.0.0
+        uses: devantler-tech/.github/actions/aggregate-job-checks@c397bbc3bee9ec3fc5c87570ec957664f2a39df9 # v26.10.3
         with:
           job-results: >-
             ${{ needs.changes.result }}
@@ -767,7 +777,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@b6b39d14ce467b7a7e058328eaa4ad1727df49a6 # v24.0.0
+        uses: devantler-tech/.github/actions/aggregate-job-checks@c397bbc3bee9ec3fc5c87570ec957664f2a39df9 # v26.10.3
         with:
           check-workflow-startup: "true"
           job-results: >-
@@ -825,7 +835,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Download only this successful CI run's tested image

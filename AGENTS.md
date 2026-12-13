@@ -68,18 +68,7 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   The isolated practice fixture still uses the shared customer routes and templates.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.
 - `deploy/` is the Kustomize package for the namespace-bound Platform WebApp contract;
-  read `deploy/README.md` before changing it. Shared manifests live in `deploy/base/`, prod-only
-  ones in `deploy/prod/` (the root `kustomization.yaml` includes only `prod/`), and
-  `deploy/dev/` patches the base for the dev deployment (#542). One runtime serves `devantler.tech` (public pages)
-  and `portal.devantler.tech` (the portal), routing by host so nothing appears twice, and it
-  grants no portal activation. Platform hostname approval and registration remain separate.
-  The source-owned runtime release/publisher callers are default-off behind the
-  explicit `RUNTIME_PUBLICATION_ENABLED` repository variable. Original main-CI
-  archive admission, the accepted original-image verifier and independent paired
-  publication readback are mandatory. Keep private dependencies and migration inputs absent;
-  the platform's projected `business-site-runtime` Secret supplies private portal inputs.
-  The production deployment package supplies the public upstream logout defaults.
-  The schema migration Job reads only the platform's `business-site-portal-db-migration` Secret.
+  read `deploy/README.md`, including its [agent rules](deploy/README.md#agent-rules), before changing it.
 - The platform serves devantler.tech from that signed runtime; GitHub Pages is retired
   (devantler-tech/platform#6177). `scripts/publishing-contract.test.sh` refuses any workflow that
   builds or deploys a Pages site. Both former Pages publishers remain only at historical
@@ -119,14 +108,12 @@ node --test scripts/tenant-package.test.mjs
 node scripts/tenant-runtime-smoke.test.mjs
 bash scripts/package-go-notices.test.sh
 bash scripts/check-active-projects-drift.test.sh
-bash scripts/check-cv-drift.test.sh
-node scripts/check-cv-drift.mjs src/content/docs/about.mdx src/data/cv.ts
 ```
 
 Audit dependency changes with `scripts/audit-dependencies.sh` from the repository root. The real
 cross-product drift check runs in the monorepo against its pinned site and maintained `.github` catalogue;
-standalone CI exercises the checker's hermetic fixtures and the actual CV. Do not substitute
-fixtures for the aggregator's cross-product validation or weaken a failing check.
+standalone CI exercises the checker's hermetic fixtures. The production build verifies the CV download.
+Do not substitute fixtures for the aggregator's cross-product validation or weaken a failing check.
 
 Exercise English/Danish Home, About and Projects, journal navigation, old project and
 retired-guide redirects/bookmarks, the CV, keyboard disclosures, mobile layouts and synchronized
@@ -139,10 +126,10 @@ Pages publication is retired; see docs/adr/0003-source-owned-publication.md.
 
 ## Content boundaries
 
-Read `docs/README.md` before editing public content. Pages and journal posts live in
-`src/content/docs/`; this authored content collection is not the contributor-docs directory.
+Read `docs/README.md` before editing public content. Public page routes live in `web/src/routes/`.
+Journal posts live in `src/content/docs/blog/`.
 Edit bilingual catalogue descriptions in `src/data/public-products.json`; set changes must also
-update the inventory in `src/content/docs/projects/active.mdx` and the dated stars snapshot.
+update `src/data/projects-inventory.txt` and the dated stars snapshot.
 Keep KSail brief and linked to ksail.devantler.tech rather than duplicating its documentation.
 `src/data/cv.ts` is the CV source; builds generate the PDF.
 

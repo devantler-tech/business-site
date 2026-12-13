@@ -6,7 +6,8 @@ configuration and independent feature settings are required. The booking keeps i
 client portal, separate from project requests and offers.
 
 The picker shows a Monday-to-Sunday calendar with the available start times
-for each day. The date field jumps to the week containing that date.
+for each day. Previous week and Next week select the first day with bookable
+times. Choosing a date keeps that date selected.
 
 ## Operator policy
 
@@ -139,8 +140,10 @@ Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMi
 `bufferBeforeMinutes`, `bufferAfterMinutes`, `cancellationMinutes` and `cancellationTermsVersion`.
 `policy.closedDates` and `policy.openings` are optional local-date restrictions. An opening has
 `date`, `startMinute` and `endMinute`, with the minutes counted from midnight in Copenhagen.
-Restart the portal to rotate the projection. Before activation, verify a known busy interval,
-proper refusal after revocation, and a create and cancellation in the dedicated calendar.
+Restart the portal to rotate the projection. If the file cannot be read or validated at startup,
+sign-in and appointment history stay available. New introductory bookings and calendar
+reconciliation resume after a restart with a valid projection. Before activation, verify a known
+busy interval, proper refusal after revocation, and a create and cancellation in the dedicated calendar.
 
 Run the signed runtime with only `--verify-stalwart-calendar-projection /path/to/stalwart.json`
 for the initial connection check. The confined JSON contains the Stalwart connection fields
@@ -184,7 +187,8 @@ For an initial Google access check, run the signed production runtime with
 only that option. The confined JSON contains `calendarId` and
 `serviceAccount`, the contents of the mixed booking projection's
 `googleAvailability` object. The command checks a fifteen-minute window and
-prints only a success receipt. Booking can stay closed during this check.
+prints only a success receipt to standard output. Booking can stay closed
+during this check.
 
 For an initial iCloud access check, pass only
 `--verify-icloud-calendar-projection /path/to/icloud-calendar.json` to the signed runtime.
@@ -194,6 +198,10 @@ Supply both timestamps in RFC 3339 to the second. Use a marker with no personal
 details. The checker requests only free/busy around that interval and prints a
 generic success receipt only if the expected interval is present. Use the same
 collection and delegated account as the booking projection.
+
+On failure, both checks can identify the stage that stopped verification.
+These diagnostics omit file paths, credentials, calendar identifiers, provider
+responses and event details.
 
 Before opening production booking, verify delegated access and supported
 free/busy behavior for both selected personal calendars. Check a known

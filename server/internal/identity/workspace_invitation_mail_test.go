@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func TestOperatorInvitesExistingMemberToSecondWorkspace(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/workspaces", create, b.site.URL); status != http.StatusOK {
 		t.Fatalf("creating the second workspace returned %d", status)
 	}
-	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/invitations?focus=workspace&lang=en", form, b.site.URL); status != http.StatusOK {
+	if status, _, _ := b.request(http.MethodPost, operatorAPIRoot+"/invitations?focus=workspace&lang=da", form, b.site.URL); status != http.StatusOK {
 		t.Fatalf("inviting an existing workspace member returned %d", status)
 	}
 	if err := b.svc.SendQueuedMail(t.Context()); err != nil {
@@ -43,17 +44,24 @@ func TestOperatorInvitesExistingMemberToSecondWorkspace(t *testing.T) {
 	if created.Load() != 0 || len(mail) != 1 || mail[0].To != form.Get("email") {
 		t.Fatal("the existing account did not get one email about the new workspace")
 	}
+	if !strings.Contains(mail[0].Body, "Acceptér invitation under Arbejdsområder") {
+		t.Fatal("the Danish invitation did not explain how to accept a second workspace")
+	}
 
 	b.signOut()
 	b.as(customer)
-	b.finish(b.start())
-	const choices = "/portal/workspaces?lang=en"
+	callback := b.startAt(workspaceInvitationEntry(t, b.site.URL, mail[0].Body, "/portal/?lang=da"))
+	if status, _, headers := b.request(http.MethodGet, callback, nil, ""); status != http.StatusSeeOther || headers.Get("Location") != "/portal/?lang=da" {
+		t.Fatalf("the email did not complete the shared sign-in in Danish: %d", status)
+	}
+	const choices = "/portal/workspaces?lang=da"
 	status, body, _ := b.request(http.MethodGet, choices, nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "first-workspace") || !strings.Contains(body, form.Get("workspace")) {
-		t.Fatalf("the workspace picker did not include both workspaces: %d", status)
+	if status != http.StatusOK || !strings.Contains(body, "first-workspace") ||
+		!strings.Contains(body, form.Get("workspace")) || !strings.Contains(body, "Acceptér invitation") {
+		t.Fatalf("the Danish workspace picker did not show both workspaces and the invitation action: %d", status)
 	}
 	open := url.Values{"workspace": {form.Get("workspace")}, "csrf_token": {b.csrf(choices)}}
-	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=en", open, b.site.URL); status != http.StatusSeeOther {
+	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=da", open, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("opening the invited workspace returned %d", status)
 	}
 	if got := b.memberships(customer, "client"); got != 2 {
@@ -77,12 +85,12 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 		t.Fatalf("new account did not rely on the native setup email: %v", err)
 	}
 	customer := customeridentity.DexSubject("customer-42", customeridentity.ZitadelConnectorID)
-	b.signOut()
+	operatorJar := b.client.Jar
+	b.client.Jar, _ = cookiejar.New(nil)
 	b.as(customer)
 	b.finish(b.start())
-	b.signOut()
-	b.as(operatorSubject)
-	b.finish(b.startAt(operatorLink))
+	customerJar := b.client.Jar
+	b.client.Jar = operatorJar
 	token := b.csrf("/portal/operator/customers")
 	closeForm := url.Values{"workspace": {"client-b"}, "confirm": {"client-b"}, "csrf_token": {token}}
 	if status, _, _ := b.request("POST", operatorAPIRoot+"/workspaces/delete", closeForm, b.site.URL); status != http.StatusOK {
@@ -122,30 +130,49 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 		}
 	}
 	mail := sender.messages()
-	if len(mail) != 1 || mail[0].To != form.Get("email") ||
-		!strings.Contains(mail[0].Body, "sign in") || !strings.Contains(mail[0].Body, b.site.URL+"/portal/sign-in") {
-		t.Fatalf("returning customer did not receive a single shared-login invitation: %d messages", len(mail))
+	if len(mail) != 1 || mail[0].To != form.Get("email") {
+		t.Fatalf("returning customer did not receive a single portal invitation: %d messages", len(mail))
 	}
 	if status, page, _ := b.request("GET", workspacePage, nil, ""); status != http.StatusOK || !strings.Contains(page, "Email sent") {
 		t.Fatalf("the workspace did not show delivery: %d", status)
 	}
 
-	b.signOut()
-	b.as(customer)
-	b.finish(b.start())
-	status, page, _ := b.request("GET", "/portal/", nil, "")
+	if !strings.Contains(mail[0].Body, "go to Workspaces and choose Accept invitation") {
+		t.Fatal("the English invitation did not explain how to accept a second workspace")
+	}
+	entry := workspaceInvitationEntry(t, b.site.URL, mail[0].Body, "/portal/")
+	b.client.Jar = customerJar
+	status, page, _ := b.request(http.MethodGet, entry, nil, "")
+	if status != http.StatusOK || !strings.Contains(page, "New studio") || !strings.Contains(page, "Accept invitation") {
+		t.Fatalf("the email did not open the invitation in the customer's existing session: %d", status)
+	}
+	open := url.Values{"workspace": {"new-workspace"}, "csrf_token": {b.csrf(entry)}}
+	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=en", open, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the signed-in customer could not accept the invitation: %d", status)
+	}
+	status, page, _ = b.request("GET", "/portal/", nil, "")
 	if status != http.StatusOK || !strings.Contains(page, "New studio") || strings.Contains(page, "client-b") {
-		t.Fatalf("the shared login did not land in the newly invited workspace: %d", status)
+		t.Fatalf("accepting the invitation did not open the new workspace: %d", status)
 	}
 }
 
-type workspaceInvitationMailerFunc func(context.Context, mail.Message) error
+func workspaceInvitationEntry(t *testing.T, origin, body, wantPath string) string {
+	t.Helper()
+	_, link, found := strings.Cut(strings.TrimSpace(body), "\n\n")
+	entry, sameSite := strings.CutPrefix(link, origin)
+	if !found || !sameSite || entry != wantPath {
+		t.Fatal("the invitation did not link to the expected localized portal entry")
+	}
+	return entry
+}
 
-func (send workspaceInvitationMailerFunc) Send(ctx context.Context, message mail.Message) error {
+type mailerFunc func(context.Context, mail.Message) error
+
+func (send mailerFunc) Send(ctx context.Context, message mail.Message) error {
 	return send(ctx, message)
 }
 
-func queueReturningCustomerNotice(t *testing.T, send workspaceInvitationMailerFunc) *browserFixture {
+func queueReturningCustomerNotice(t *testing.T, send mailerFunc) *browserFixture {
 	t.Helper()
 	b := newOperatorBrowserFixture(t)
 	inviteDirectory(t, b, true, false, nil)

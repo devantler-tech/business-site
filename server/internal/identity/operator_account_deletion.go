@@ -37,7 +37,7 @@ type CustomerAccountDeletion interface {
 // LinkCustomerAccountDeletion installs an independently guarded deletion capability.
 // It must run before serving requests and leaves browser authorization unchanged.
 func (s *Foundation) LinkCustomerAccountDeletion(deletion CustomerAccountDeletion, journal CustomerAccountDeletionJournal) error {
-	if s == nil || deletion == nil || journal == nil || s.customers == nil || s.operatorOnly {
+	if s == nil || deletion == nil || journal == nil || s.customers == nil || s.isCustomerView() {
 		return ErrDenied
 	}
 	s.customerDeletion = deletion

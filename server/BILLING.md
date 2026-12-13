@@ -2,9 +2,39 @@
 
 [ADR 0030](../docs/adr/0030-numina-first-billing.md) decides how the portal collects money:
 Numina, the registered bookkeeping system, issues invoices and matches bank payments, and
-Stripe only collects cards. This page describes what the source does today. Nothing here runs
-in production: the gates below remain false by default and require their own
+Stripe only collects cards. Customer payment gates default to off and require
 explicit production settings and the separate reviewed activation under #21.
+
+## Company test payments
+
+Operators enter the company workspace, submit requests and review offers with
+their ordinary login. New company orders on the production portal require Stripe
+test checkout. Pause checkout by leaving `PORTAL_COMPANY_STRIPE_TEST_FLAG` off.
+Company workspace access stays available if checkout is paused or its sandbox
+settings are incomplete or invalid.
+
+Use the company sandbox's restricted test API key, test-mode webhook signing
+secret, and inclusive 25% Danish VAT tax rate. The settings are
+`PORTAL_COMPANY_STRIPE_KEY_FILE`, `PORTAL_COMPANY_STRIPE_WEBHOOK_SECRET_FILE` and
+`PORTAL_COMPANY_STRIPE_TAX_RATE`. In Stripe Test mode, create a Snapshot webhook
+for Your account with API version `2026-11-18.endive`. The portal's
+`/stripe/company-test-webhook` endpoint receives `checkout.session.completed`,
+`checkout.session.expired`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed` and `invoice.paid`. One-time settlement
+and paid subscription cycles are recorded in the company test tables, outside
+customer billing and accounting.
+
+Each test checkout attempt saves its Stripe request before making the call. A
+retry uses the saved request within Stripe's idempotency window. After that
+window, a signed event can still reconcile an uncertain attempt. The portal
+waits for Stripe to confirm expiry or failure before offering a replacement.
+Company test subscriptions and their cancellations use the UTC renewal month.
+
+The production runtime's standalone `--verify-company-stripe-test-projection`
+accepts a private JSON file with `apiKey` and `taxRate`. It reads the configured
+rate from Stripe and verifies that the rate is active, inclusive, 25% and in
+Test mode with a single read-only API request. A successful checkout and signed
+webhook are verified under Platform #7239.
 
 ## Orders: one collection path
 
@@ -215,9 +245,23 @@ time is promised. The public terms still describe the earlier offer; they change
 the sale of paces (#891).
 
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
-  that still bill: no withdrawal and no end before this month. It is derived, not stored, so it
-  follows orders, ends and withdrawals without a separate record. The operator's request page
-  shows it.
+  that still bill. The operator's request page shows the current tier and confirmed funding.
+  Settlement at an earlier tier cannot authorize work under a newly purchased tier.
+- **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
+  monthly price and the first bill at that price. A purchase starts at the first renewal after its
+  withdrawal window that has yet to be billed. The agreement keeps a copy of the terms the customer saw.
+  Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
+  next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
+  other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
+- **Changing Pace on a card subscription.** Eligible card orders show the same price and terms
+  review. The portal records the exact recurring Stripe price and existing subscription when the
+  customer agrees. The card worker waits for the withdrawal window to close and changes only the
+  Pace item before the first agreed renewal, without changing the amount of an existing invoice.
+  After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
+  before it records the change. The signed renewal event only funds the changed plan after that
+  confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default, and active monthly Stripe prices
+  under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal checks each price against the agreed
+  tier and amount.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
   refused (409, with the reason) while another of theirs is not marked finished. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once
@@ -336,7 +380,7 @@ Each is queued in the same transaction as the order or withdrawal that causes it
 (`portal_mail_outbox`, migration v23), once per order and kind, to the client's contact address.
 New orders require a configured sender, complete terms and a contact address;
 otherwise the order and its side effects roll back. The client can read the full
-terms before ordering, and a changed terms reference requires a fresh review.
+terms before ordering, and a changed terms reference requires a fresh review. For a new customer order with hosting, checkout requires both the approved standard processing agreement and the project schedule from the accepted offer. The confirmation freezes both in the language used at checkout.
 An existing order's retry acknowledges the original order without replacing its
 frozen confirmation, even after the terms or contact change. Withdrawal itself
 does not depend on those new-order prerequisites. Its receipt uses the current
@@ -418,8 +462,8 @@ orders and answers the webhook with `404`, so Stripe retries until it is on agai
 Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site/stripe`:
 
 - property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions
-  and Subscriptions and read access to Invoices and Tax Rates, or `rk_test_…` from a Stripe
-  sandbox for development;
+  and Subscriptions and read access to Invoices and Tax Rates. Card Pace also needs Prices read
+  access. Use an `rk_test_…` key from a Stripe sandbox for development;
 - property `webhook-secret`: the `whsec_…` signing secret of a webhook endpoint at
   `https://portal.devantler.tech/stripe/webhook`, created with API version
   `2026-10-28.endive` and the events `checkout.session.completed`,
@@ -469,3 +513,40 @@ stops after its last month, refused and repeated end forms, a card subscription 
 renewal after a failed first request, a refund and a dispute that stop funding, another
 integration's refund ignored, and a subscription Stripe ended on its own. `internal/numina` and `internal/stripe` test the clients. Real Numina
 sandbox and Stripe test-mode proof against the real services are launch steps.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+v16 appends orders, per-period charges and the Numina contact map after unchanged
+v1–v15. Orders and the contact map are SELECT/INSERT; charges
+add UPDATE for their state. Every step requires the acceptance gates plus false-default
+`portal-invoice-billing`, explicitly configured in production by
+`PORTAL_INVOICE_BILLING_FLAG`. Record a charge's identity
+before any Numina call, find a lost creation by its memo before retrying, settle only on
+`paid` with nothing outstanding, and hold what the path must not decide (no contact
+profile, a customer outside Denmark). The Numina key never reaches logs or diagnostics.
+v17 appends the card path's Checkout Sessions and applied Stripe events. The false-default
+`portal-card-billing` gate has the independent production setting
+`PORTAL_CARD_BILLING_FLAG`. Fund a card order only from a
+signature-verified webhook for its exact Checkout Session or subscription invoice and amount,
+apply each event once, never from a browser return, and never also invoice it in Numina. The
+webhook alone bypasses sessions and CSRF; keep its body bound and signature check first.
+v18 appends order ends, Stripe-confirmed subscription ends and charge reversals, each
+SELECT/INSERT only. Never bill after an order's last month, count a refunded or disputed charge
+as funding, or trust a reversal or end that does not resolve to the portal's own stored session,
+invoice or subscription. v19 binds every new work approval to its order's settled funding charge,
+never refunded or disputed, through composite keys; earlier approvals keep their invoice binding. v20
+adds the client as an order end's source: the client ends monthly billing after the current
+month, recorded once with the client's identity under the request's client lock. v21 records
+a client's withdrawal within 14 days and Stripe's confirmed end of its card subscription, both
+SELECT/INSERT only; a withdrawn order is never billed or charged again and funds no work
+approval, and its subscription end takes precedence over one scheduled earlier. v22 records the
+client's optional request to start early, dated with the order; without it no work is approved
+within the withdrawal period. After a withdrawal that followed an early start, the operator
+records the amount owed once, and a completion record ends the right of withdrawal. v23 queues
+the order confirmation and withdrawal receipt with what causes them and sends them through the
+site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. The exclusive
+`--retention-purge` job deletes a former client's records 3 years after their last membership
+ended (`identity.RetentionYears`), as the migration role; never give the runtime DELETE for it.

@@ -69,6 +69,18 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
+    filename: 'server/internal/identity/{pace_review_test.go,web/triage.html}',
+    words: ['juridisk', 'vurdering'],
+  }, {
+    filename: 'server/internal/identity/pace_review{,_test}.go',
+    words: ['Vurderingen'],
+  }, {
+    filename: 'server/internal/identity/web/triage.html',
+    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi'],
+  }, {
+    filename: 'server/internal/identity/{project_handoff_test.go,web/triage.html}',
+    words: ['delvis'],
+  }, {
     filename: 'server/internal/identity/{operator_pace_usage.go,operator_pace_usage_test.go,web/operator-workspaces.html}',
     words: ['forbrug'],
   }, {
@@ -82,7 +94,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['tabular-nums'],
   }, {
     filename: 'server/internal/identity/offerings.json',
-    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'betydning', 'databehandling', 'enkelte', 'fejlrettelser', 'hostet', 'leveringsdato', 'omfanget', 'oplyser', 'prioriteringen', 'større', 'størrelser', 'udgifter', 'udvikling'],
+    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'betydning', 'databehandling', 'enkelte', 'fejlrettelser', 'hostet', 'hostingpris', 'højere', 'leveringsdato', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'større', 'størrelser', 'udgifter', 'udvikling'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],
@@ -177,6 +189,12 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}',
     words: ['ændringerne', 'Rediger'],
   }, {
+    filename: 'server/internal/identity/contact_maintenance_test.go',
+    words: ['Rediger'],
+  }, {
+    filename: 'server/internal/identity/{contact_maintenance_test,proposal_browser_test}.go',
+    words: ['tabindex'],
+  }, {
     filename: 'server/internal/identity/{operator_audit_labels.go,web/operator.html,web/portal.html}',
     words: ['virksomhedens'],
   }, {
@@ -185,6 +203,27 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/web/portal.html',
     words: ['almindelige', 'ordrer', 'projektkø', 'tilgængeligt'],
+  }, {
+    filename: 'server/internal/{identity/company_stripe_browser_test.go,stripe/sandbox_test.go,stripe/stripe.go}',
+    words: ['livemode'],
+  }, {
+    filename: 'server/internal/identity/runtime_role.go',
+    words: ['attnum'],
+  }, {
+    filename: 'server/internal/identity/web/{portal,requests}.html',
+    words: ['penge', 'testbetaling', 'testkort'],
+  }, {
+    filename: 'server/internal/identity/web/requests.html',
+    words: ['foregår', 'testmiljø'],
+  }, {
+    filename: 'server/internal/identity/company_stripe_browser_test.go',
+    words: ['testbetaling'],
+  }, {
+    filename: 'server/internal/identity/{pace_agreement.go,pace_change.go,pace_change_test.go,web/requests.html}',
+    words: ['februar', 'fortsætter', 'fortrudt', 'fortrydelsesformular', 'januar', 'juli', 'juni', 'oktober', 'opsigelse', 'startdatoen', 'valg', 'ændring'],
+  }, {
+    filename: 'server/internal/stripe/pace{,_test}.go',
+    words: ['livemode', 'sched'],
   }]);
 });
 

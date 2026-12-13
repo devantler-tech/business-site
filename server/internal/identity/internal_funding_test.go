@@ -129,10 +129,7 @@ func TestCustomerCannotChooseInternalFunding(t *testing.T) {
 		t.Fatalf("ordinary customer was offered internal ordering: %d", status)
 	}
 	_, termsHash := b.svc.termsFor("en", false)
-	var acceptance string
-	if err := b.pool.QueryRow(t.Context(), "SELECT id FROM portal_proposal_acceptances WHERE request_id=$1", proposalRequestID).Scan(&acceptance); err != nil {
-		t.Fatal(err)
-	}
+	acceptance := fixtureAcceptanceID(t, b)
 	form := url.Values{
 		"csrf_token": {b.csrf("/portal/contact")},
 		"lang":       {"en"},
@@ -174,10 +171,7 @@ func TestInternalOrderCanRecordAcceptedHostingWithoutCharges(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(page, "Record hosting period") {
 		t.Fatalf("operator did not see the hosting action: %d", status)
 	}
-	var acceptance string
-	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).Scan(&acceptance); err != nil {
-		t.Fatal(err)
-	}
+	acceptance := fixtureAcceptanceID(t, b)
 	start, end := time.Now().UTC().Add(-time.Hour), time.Now().UTC().Add(time.Hour)
 	period := url.Values{"csrf_token": {hostingFormField(t, page, "csrf_token")}, "period_id": {hostingFormField(t, page, "period_id")}, "acceptance_id": {acceptance},
 		"start_date": {start.Format(time.DateOnly)}, "start_time": {start.Format("15:04")},

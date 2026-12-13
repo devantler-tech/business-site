@@ -111,3 +111,14 @@ GOTOOLCHAIN=local go test -race ./internal/contacttrial ./cmd/contact-trial-repo
 These synthetic command, pairing, uncertainty, malformed-input, failure-retention
 and private-file controls do not collect real trial evidence or replace the
 ordinary portal/database correctness suite.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+The explicit offline `cmd/contact-trial-report` tool analyzes only the frozen
+paired timing format. Preserve
+whole-journey pairing, failure retention, closed bounded input and private output.
+Its overall decision remains inconclusive; it neither collects trial evidence nor
+activates portal behavior. ADR 0014/0015 and the full #213 runner remain separate.

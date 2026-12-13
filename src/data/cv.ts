@@ -1,6 +1,4 @@
-// Single source of truth for the CV. The About page renders its header, meta cards and skills
-// from it, the PDF endpoint renders all of it, and scripts/check-cv-drift.mjs keeps the page's
-// hand-written experience roster in step with the roles below.
+// The build renders this CV as the PDF linked from both About pages.
 
 export interface Role {
   title: string;

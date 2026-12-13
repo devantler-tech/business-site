@@ -15,14 +15,17 @@
         <option value="">{{if eq .Lang "da"}}Vælg et arbejdsområde{{else}}Choose a workspace{{end}}</option>
         {{range .Workspaces}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
       </select>
-      <small id="invite-workspace-help">{{if eq .Lang "da"}}Kunden får adgang til dette arbejdsområde ved første login.{{else}}The customer gains access to this workspace on their first sign-in.{{end}}</small>
     </div>
     {{end}}
     <div><label for="invite-name">{{if eq .Lang "da"}}Fulde navn{{else}}Full name{{end}}</label>
       <input id="invite-name" name="name" autocomplete="off" maxlength="200" required></div>
     <div><label for="invite-email">{{if eq .Lang "da"}}E-mail til login{{else}}Sign-in email{{end}}</label>
       <input id="invite-email" name="email" type="email" autocomplete="off" maxlength="254" required></div>
-    <p class="operator-help">{{if eq .Lang "da"}}Nye kunder får en e-mail til at oprette deres konto. Kunder med en konto får et link til login. Invitationen er gyldig i syv dage.{{else}}New customers receive a setup email. Customers with an account receive a sign-in link. The invitation is valid for seven days.{{end}}</p>
+    <p class="operator-help">
+      {{if eq .Lang "da"}}Vi sender et link til login eller til at oprette en konto.{{else}}We email a link to set up an account or sign in.{{end}}
+      <span id="invite-workspace-help">{{if eq .Lang "da"}}Kunder med andre arbejdsområder accepterer invitationen under Arbejdsområder.{{else}}Customers with other workspaces accept the invitation under Workspaces.{{end}}</span>
+      {{if eq .Lang "da"}}Invitationen udløber efter syv dage.{{else}}The invitation expires after seven days.{{end}}
+    </p>
     <div class="operator-actions"><button type="submit">{{if eq .Lang "da"}}Inviter kunde{{else}}Invite customer{{end}}</button>
       <a href="{{root}}/operator/customers?lang={{.Lang}}{{if .InviteWorkspace}}&amp;workspace={{.InviteWorkspace}}{{end}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a></div>
   </form>
@@ -64,7 +67,7 @@
   </form>
   <dl class="operator-pace-summary">
     <div>
-      <dt>{{if eq .Lang "da"}}Agenttid{{else}}Agent time{{end}}</dt>
+      <dt>{{if eq .Lang "da"}}Tid registreret af agenter i måneden{{else}}Recorded agent time this month{{end}}</dt>
       <dd>{{if .PaceUsage.Worked}}{{.PaceUsage.Worked}}{{else}}<span class="operator-pace-empty">{{if eq .Lang "da"}}Der er ikke registreret Pace-arbejde for denne måned.{{else}}No Pace work recorded for this month.{{end}}</span>{{end}}</dd>
     </div>
     <div>
@@ -72,6 +75,10 @@
       <dd>{{if .PaceUsage.Paid}}{{.PaceUsage.Paid}}{{else}}<span class="operator-pace-empty">{{if eq .Lang "da"}}Ingen Pace-betalinger for denne måned.{{else}}No settled Pace payments for this month.{{end}}</span>{{end}}</dd>
     </div>
     {{if .PaceUsage.PerHour}}
+    <div>
+      <dt>{{if eq .Lang "da"}}Tid dækket af månedens Pace{{else}}Agent time funded by this month's Pace{{end}}</dt>
+      <dd>{{.PaceUsage.FundedTime}}</dd>
+    </div>
     <div>
       <dt>{{if eq .Lang "da"}}Betalt Pace pr. betalt arbejdstime{{else}}Pace paid per funded hour{{end}}</dt>
       <dd>{{.PaceUsage.PerHour}}</dd>
@@ -93,6 +100,33 @@
     {{end}}
   </dl>
 </section>
+{{if .DeliveryTiming}}
+{{/* cspell:words leveringstider trin tæller hvor tiderne medianer målte sluttede */}}
+<section class="operator-panel operator-delivery-timing" aria-labelledby="monthly-delivery-timing">
+  <h2 id="monthly-delivery-timing">{{if eq .Lang "da"}}Leveringstider{{else}}Delivery timing{{end}}</h2>
+  {{if .HasDeliveryTiming}}
+  <p>{{if eq .Lang "da"}}Trin tæller i den måned, hvor de slutter. Tiderne er medianer.{{else}}Stages count in the month they end. Times are medians.{{end}}</p>
+  <table class="operator-delivery-table" aria-labelledby="monthly-delivery-timing">
+    <thead><tr>
+      <th scope="col">{{if eq .Lang "da"}}Trin{{else}}Stage{{end}}</th>
+      <th scope="col">Median</th>
+      <th scope="col">{{if eq .Lang "da"}}Antal{{else}}Count{{end}}</th>
+    </tr></thead>
+    <tbody>
+      {{range .DeliveryTiming}}
+      <tr>
+        <th scope="row">{{.Label}}</th>
+        <td>{{if .Typical}}{{.Typical}}{{else}}—{{end}}</td>
+        <td>{{.Completed}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p>{{if eq .Lang "da"}}Ingen målte trin sluttede i denne måned.{{else}}No measured stages ended this month.{{end}}</p>
+  {{end}}
+</section>
+{{end}}
 {{end}}
 
 {{define "operator-workspace-list"}}
@@ -316,24 +350,44 @@
     {{template "operator-back-to-workspaces" .}}
   </div>
   <p>{{if eq .Lang "da"}}Den planlagte oprydning kan slette oplysningerne efter opbevaringsdatoen, når adgang og fakturering er afsluttet.{{else}}Scheduled cleanup can remove records after the retention date once access and billing have ended.{{end}}</p>
+  <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customers">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="view" value="closed">
+    <label for="closed-workspace-query">{{if eq .Lang "da"}}Søg efter lukkede arbejdsområder{{else}}Find a closed workspace{{end}}</label>
+    <input id="closed-workspace-query" name="q" type="search" value="{{.Query}}" maxlength="100">
+    <div class="operator-actions">
+      <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
+      {{if .Query}}<a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
+    </div>
+  </form>
   <ul class="operator-members">
     {{range .Closed}}
-    <li class="operator-access-row">
+    <li class="operator-access-row operator-closed-workspace-row">
       <strong>{{.Name}}</strong>
       <dl class="operator-workspace-dates">
         <div><dt>{{if eq $.Lang "da"}}Lukket{{else}}Closed{{end}}</dt><dd><time datetime="{{.ClosedDate}}">{{.ClosedDate}}</time></dd></div>
         <div><dt>{{if eq $.Lang "da"}}Opbevaring udløber{{else}}Retention ends{{end}}</dt><dd><time datetime="{{.RetentionDate}}">{{.RetentionDate}}</time></dd></div>
       </dl>
       {{if eq .PurgeState "eligible"}}
-      <a class="operator-secondary" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;view=purge-confirm&amp;workspace={{.ID}}" aria-label="{{if eq $.Lang `da`}}Slet permanent – {{.Name}}{{else}}Delete permanently – {{.Name}}{{end}}">{{if eq $.Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</a>
+      <a class="operator-secondary" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;view=purge-confirm&amp;workspace={{.ID}}{{if $.Query}}&amp;q={{$.Query}}{{end}}{{if gt $.ClosedPage 1}}&amp;page={{$.ClosedPage}}{{end}}" aria-label="{{if eq $.Lang `da`}}Slet permanent – {{.Name}}{{else}}Delete permanently – {{.Name}}{{end}}">{{if eq $.Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</a>
       {{else if eq .PurgeState "access"}}
       <span class="operator-help">{{if eq $.Lang "da"}}Adgang er stadig åben{{else}}Access is still open{{end}}</span>
       {{else if eq .PurgeState "records"}}
       <span class="operator-help">{{if eq $.Lang "da"}}Oplysninger skal bevares{{else}}Records require retention{{end}}</span>
       {{end}}
     </li>
+    {{else}}
+    {{if .ClosedPrevious}}<li>{{if eq .Lang "da"}}Ingen lukkede arbejdsområder på denne side.{{else}}No closed workspaces on this page.{{end}}</li>
+    {{else if .Query}}<li>{{if eq .Lang "da"}}Ingen lukkede arbejdsområder matcher din søgning.{{else}}No closed workspaces match your search.{{end}}</li>
     {{else}}<li>{{if eq .Lang "da"}}Ingen lukkede arbejdsområder.{{else}}No closed workspaces.{{end}}</li>{{end}}
+    {{end}}
   </ul>
+  {{if or .ClosedPrevious .ClosedNext}}
+  <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider med lukkede arbejdsområder{{else}}Closed workspace pages{{end}}">
+    {{if .ClosedPrevious}}<a class="operator-secondary" href="{{.ClosedPrevious}}">{{if eq .Lang "da"}}Forrige side{{else}}Previous page{{end}}</a>{{end}}
+    {{if .ClosedNext}}<a class="operator-secondary" href="{{.ClosedNext}}">{{if eq .Lang "da"}}Næste side{{else}}Next page{{end}}</a>{{end}}
+  </nav>
+  {{end}}
 </section>
 {{end}}
 
@@ -360,12 +414,12 @@
     </div>
     <div class="operator-actions">
       <button class="operator-danger-button" type="submit">{{if eq .Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</button>
-      <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
+      <a href="{{.ClosedBackURL}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
     </div>
   </form>
   {{else}}
   <p>{{if eq .Lang "da"}}Dette arbejdsområde kan ikke slettes før tid.{{else}}This workspace is ineligible for early deletion.{{end}}</p>
-  <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
+  <a href="{{.ClosedBackURL}}">{{if eq .Lang "da"}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
   {{end}}
 </section>
 {{end}}

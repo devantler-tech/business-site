@@ -138,7 +138,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			return nil, err
 		}
 	}
-	if !s.operatorOnly {
+	if !s.isCustomerView() {
 		routes = b.withCompanyWorkspace(table, routes)
 	}
 	secured := sm.LoadAndSave(routes)
@@ -161,6 +161,10 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			b.stripeWebhook(w, r)
 			return
 		}
+		if r.URL.Path == companyStripeWebhookPath {
+			b.companyStripeWebhook(w, r)
+			return
+		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
 			// A 1,200-character Unicode brief can expand under native form encoding.
@@ -175,9 +179,15 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// The explanation and the exact address may contain encoded Unicode.
 				limit = 54 * 1024
 			}
+			if r.Method == http.MethodPost && r.URL.Path == hostingNoticeInbox {
+				// Four text fields allow 4,500 Unicode code points combined. A
+				// form can encode each as four percent-escaped UTF-8 bytes.
+				limit = 54 * 1024
+			}
 			if (strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") || strings.HasPrefix(r.URL.Path, practiceRequestInbox+"/")) &&
 				strings.HasSuffix(r.URL.Path, "/proposals") {
-				// The six quote fields allow 7,600 runes that can use up to
+				// The common offer fields and either appointment terms or a
+				// hosting schedule allow 7,600 runes that can use up to
 				// 12 URL-encoded bytes each, plus the form's other fields.
 				limit = 96 * 1024
 			}
@@ -239,7 +249,8 @@ func (b *browser) withCSRF(handler http.Handler) http.Handler {
 func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
-	case path == hostingNoticePath || path == hostingNoticeInbox:
+	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath ||
+		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath:
 		return s.hostingNoticesReady(ctx)
 	case path == issueReportPath:
 		return r.Method == http.MethodGet || r.Method == http.MethodHead || s.issueReportsReady(ctx)
@@ -365,6 +376,10 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
 	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
 	routes.handle(operatorAudience, "GET "+hostingNoticeInbox, b.operatorIssueReports)
+	routes.handle(operatorAudience, "POST "+hostingNoticeInbox, b.recordHostingNoticeDecision)
+	routes.handle(operatorAudience, "POST "+hostingNoticeOutcomePath, b.queueHostingNoticeOutcome)
+	routes.handle(operatorAudience, "POST "+hostingNoticeRecipientPath, b.operatorIssueReports)
+	routes.handle(operatorAudience, "POST "+hostingNoticeStatementPath, b.queueHostingNoticeStatement)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
@@ -414,6 +429,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-end", b.endOrder)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-completion", b.completeOrder)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/finished", b.finishRequest)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/pace-review", b.submitPaceReview)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/addon-end", b.confirmBillingEnd(true))
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/withdrawal-settlement", b.settleWithdrawal)
@@ -433,6 +449,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change", b.confirmPaceChange)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change/withdrawal", b.withdrawPaceChange)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/order-end", b.confirmBillingEnd(false))
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/withdrawal", b.withdrawClientOrder)
 	routes.handle(companyCustomerAudience, "POST /portal/requests", b.submitRequest)
@@ -761,7 +779,7 @@ func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry i
 	}
 	p := Principal{issuer: issuer, subject: subject, audience: b.foundation.broker.clientID, expires: time.Unix(expiry, 0), membershipIncarnation: incarnation}
 	if companyOperatorIncarnation != "" {
-		if previewIncarnation != "" || b.foundation.operatorOnly || b.foundation.isCustomerView() {
+		if previewIncarnation != "" || b.foundation.isCustomerView() {
 			return Principal{}
 		}
 		p.subject = companyClientSubject(subject)
@@ -804,14 +822,10 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 		Area: "home", Current: "page", Requests: page.RequestsEnabled,
 		Appointments: page.AppointmentsEnabled, Workspaces: b.customerWorkspacePicker(ctx),
 	}
-	if p.isClientPreview() {
-		page.Client = previewWorkspaceName(page.Lang)
-	} else {
-		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
-		if err != nil {
-			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-			return
-		}
+	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
 	}
 	// A name read or a display flag evaluation may complete after revocation.
 	current, currentRole, err := b.foundation.membership(ctx, p)
@@ -865,6 +879,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 
 type pageData struct {
 	HostingNoticesEnabled, IssueReportsEnabled bool
+	InboxReturnURL                             string
 
 	ReviewPreferencesAvailable                                                                                                       bool
 	ReviewInvitationsOptedOut                                                                                                        bool
@@ -882,6 +897,7 @@ type pageData struct {
 	AppointmentSlotDays                                                                                                              []appointmentSlotDay
 	AppointmentHasSlots                                                                                                              bool
 	AppointmentAvailabilityUnavailable                                                                                               bool
+	AppointmentRetryURL                                                                                                              string
 	AppointmentDate, AppointmentFirstDate, AppointmentLastDate                                                                       string
 	AppointmentPreviousDay, AppointmentNextDay                                                                                       string
 	AppointmentBookingEnabled                                                                                                        bool
@@ -892,7 +908,7 @@ type pageData struct {
 	ClientTasks                                                                                                                      clientTaskNavigation
 	NextOffer                                                                                                                        *homeOfferAction
 	RecentRequests                                                                                                                   []homeRequestSummary
-	CompanyAvailable, CompanyClient, CompanyOrderingEnabled                                                                          bool
+	CompanyAvailable, CompanyClient, CompanyOrderingEnabled, CompanyTestMode                                                         bool
 }
 
 type clientTaskNavigation struct {
@@ -939,7 +955,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind != "sign-out-handoff" && inCompanyWorkspace(r.Context()) {
 		d.CompanyClient = true
 		funded, _ := r.Context().Value(companyFundingContextKey{}).(bool)
-		d.CompanyOrderingEnabled = funded && b.foundation.internalOrderingReady(r.Context()) && b.foundation.orderIntakeReady(r.Context())
+		d.CompanyOrderingEnabled = funded && b.foundation.companyOrderIntakeReady(r.Context())
+		d.CompanyTestMode = d.CompanyOrderingEnabled && b.foundation.companyStripeEnabled(r.Context())
 		if d.CSRF == "" {
 			d.CSRF = nosurf.Token(r)
 		}
@@ -967,6 +984,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if path == "/portal/sign-in/retry" {
 		path = "/portal/sign-in"
 	}
+	if path == hostingNoticeRecipientPath {
+		path = hostingNoticeInbox
+	}
 	if kind == "appointment-cancellation-error" {
 		path = "/portal/appointments"
 	}
@@ -977,7 +997,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "triage-invalid" || kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
 		path = b.requestInbox()
 	}
-	if kind == "proposal-ordered" || b.practice && (kind == "delivery-window-share" || kind == "delivery-window-invalid" || kind == "update-terms-share" || kind == "update-terms-invalid") {
+	if kind == "proposal-ordered" || kind == "pace-review-conflict" || kind == "delivery-window-unavailable" ||
+		b.practice && (kind == "delivery-window-share" || kind == "delivery-window-invalid" || kind == "update-terms-share" || kind == "update-terms-invalid") {
 		path = b.requestInbox() + "/" + r.PathValue("id")
 	}
 	if kind == "included-task-error" {

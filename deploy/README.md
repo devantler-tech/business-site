@@ -15,17 +15,10 @@ The whole directory is published as one artifact and split into Kustomize overla
   synchronization, both database migration Jobs and the retention CronJob.
 - [`bookkeeper/`](bookkeeper/README.md) holds the separate voucher collector, with an
   independently published image and a suspended schedule.
-- `dev/` (#542) packages one portal replica and a migration Job for
-  `business-site-dev`. Both use the release's pinned image. The platform supplies
-  `business-site-dev-runtime` for the portal, `business-site-dev-migration` for
-  schema changes, and the restricted database and sign-in client. The platform's
-  authenticated proxy and network policies control access to `dev.devantler.tech`
-  (devantler-tech/platform#6126).
-- `practice/` renders the standalone migration Job with the same inputs and
-  release image as `dev/`. The production overlay reuses its
-  `practice-job/` template for the operator's client preview.
+- `practice/` renders only the isolated practice database migration Job. It uses
+  the image pinned in `base/webapp.yaml` and the separate migration inputs. The
+  production overlay reuses the `practice-job/` template.
 
-`kubectl kustomize deploy/dev` must render the WebApp and migration Job.
 `kubectl kustomize deploy/practice` must render only that Job.
 `deploy` and `deploy/prod` must render identical output.
 
@@ -73,15 +66,20 @@ needs an image built from current source, as CI supplies.
 
 The WebApp projects the one Secret the platform composes in this namespace,
 `business-site-runtime`, read-only at `/run/webapp-inputs` with mode 0440 and the
-application's primary group. It admits exactly eight items: `company-disclosure` as
+application's primary group. It admits exactly ten items: `company-disclosure` as
 `disclosure`, and `portal-settings`, `portal-client-secret`, `portal-database-ca`,
-`smtp-username`, `smtp-password`, `portal-zitadel-token` and `portal-stalwart-booking` at their own names. While sign-in is off,
+`smtp-username`, `smtp-password`, `portal-zitadel-token`, `portal-stalwart-booking`,
+`portal-company-stripe-key` and `portal-company-stripe-webhook-secret` at their own names. While sign-in is off,
 `portal-settings` holds only a `#` comment line, so the portal reads none of the other
 portal items. Serving needs both the disclosure and the settings file: without that
 Secret or any projected item the Pods do not start, so the Secret must exist before
 this package is applied.
 The Platform supplies an empty booking file until a connection is configured.
 The portal reads it only when its booking projection setting names the file.
+The Platform supplies empty company Stripe files before this package applies.
+The production overlay mounts both files. The development overlay retains its
+own four inputs. Company checkout stays paused until the separate Test mode
+activation configures the projected key, signing secret and tax rate.
 
 The application-owned namespaced `openbao` SecretStore and its ExternalSecret stay
 declared but are no longer projected; removing them is a later cleanup. The
@@ -482,3 +480,17 @@ old inert hostname; the staging-hostname change requires a subsequent verified p
 consumption. Its receipt is recorded on #102, not inferred from this source directory.
 Issue #102 retains platform registration, rollback, live acceptance and the separate private-portal
 requirements. No deployed portal or new credential scope is implied by this source configuration.
+
+## Agent rules
+
+Shared manifests live in `deploy/base/`, and production manifests live in `deploy/prod/`.
+The root `kustomization.yaml` includes only `prod/`.
+One runtime serves `devantler.tech` (public pages) and `portal.devantler.tech`
+(the portal), routing by host so nothing appears twice, and it grants no portal activation. Platform
+hostname approval and registration remain separate. The source-owned runtime release/publisher
+callers are default-off behind the explicit `RUNTIME_PUBLICATION_ENABLED` repository variable.
+Original main-CI archive admission, the accepted original-image verifier and independent paired
+publication readback are mandatory. Keep private dependencies and migration inputs absent; the
+platform's projected `business-site-runtime` Secret supplies private portal inputs. The production
+deployment package supplies the public upstream logout defaults. The schema migration Job reads only
+the platform's `business-site-portal-db-migration` Secret.

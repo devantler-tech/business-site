@@ -222,10 +222,10 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	return nil
 }
 
-// SendQueuedMail processes pending workspace invitations and order email.
+// SendQueuedMail processes workspace invitations, order email and hosting notices.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
 // Order email retries a failed or unrecorded submission on the next pass.
-// The portal identity gate and a shared lock control both dispatchers.
+// The portal identity gate and a shared lock control the dispatchers.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	m := s.sender()
 	if m == nil {
@@ -235,31 +235,59 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 		return nil
 	}
 	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
-		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m))
+		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m),
+			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m))
 	})
 }
 
 func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
-	rows, err := conn.Query(ctx, `SELECT o.id,o.recipient,o.subject,o.body FROM portal_mail_outbox o WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id) ORDER BY o.queued_at,o.id LIMIT 20`)
+	rows, err := conn.Query(ctx, `SELECT id,recipient,subject,body,change_id,kind FROM (
+ SELECT o.id::text,o.recipient,o.subject,o.body,o.queued_at,'' AS change_id,'' AS kind
+ FROM portal_mail_outbox o WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id)
+ UNION ALL
+ SELECT p.id::text,p.recipient,p.mail_subject,p.mail_body,p.accepted_at,p.id::text,'confirmation'
+ FROM portal_pace_changes p WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation')
+ UNION ALL
+ SELECT w.id::text,w.recipient,w.mail_subject,w.mail_body,w.withdrawn_at,w.change_id,'withdrawal'
+ FROM portal_pace_withdrawals w WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
+ ) waiting ORDER BY queued_at,id LIMIT 20`)
 	if err != nil {
 		return errTriageStorage
 	}
-	queued, err := pgx.CollectRows(rows, pgx.RowToStructByPos[mail.Message])
+	type queuedMail struct {
+		message        mail.Message
+		changeID, kind string
+	}
+	queued, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (queuedMail, error) {
+		var item queuedMail
+		msg := &item.message
+		err := row.Scan(&msg.ID, &msg.To, &msg.Subject, &msg.Body, &item.changeID, &item.kind)
+		return item, err
+	})
 	if err != nil {
 		return errTriageStorage
 	}
-	for _, msg := range queued {
+	for _, item := range queued {
 		if !s.ready(ctx) {
 			return nil
 		}
-		if err = m.Send(ctx, msg); err != nil {
+		if err = m.Send(ctx, item.message); err != nil {
 			return err
 		}
-		if _, err = conn.Exec(ctx, `INSERT INTO portal_mail_deliveries(outbox_id) VALUES($1) ON CONFLICT DO NOTHING`, msg.ID); err != nil {
+		if err = recordOrderMailDelivery(ctx, conn, item.message.ID, item.changeID, item.kind); err != nil {
 			return errTriageStorage
 		}
 	}
 	return nil
+}
+
+func recordOrderMailDelivery(ctx context.Context, conn *pgx.Conn, id, change, kind string) error {
+	if change == "" {
+		_, err := conn.Exec(ctx, `INSERT INTO portal_mail_deliveries(outbox_id) VALUES($1) ON CONFLICT DO NOTHING`, id)
+		return err
+	}
+	_, err := conn.Exec(ctx, `INSERT INTO portal_pace_mail_deliveries(change_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, change, kind)
+	return err
 }
 
 // RunMail sends queued email at once and then on every tick until ctx ends.

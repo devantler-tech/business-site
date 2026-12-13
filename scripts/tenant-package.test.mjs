@@ -222,46 +222,22 @@ test("admission refuses incomplete, ambiguous, or misdirected workload input", (
   }
 });
 
-test("the hosted preview keeps its application and schema migration private", () => {
-  const preview = yaml.loadAll(render(path.join(root, "deploy/dev")));
-  assert.deepEqual(preview.map((document) => document.kind).sort(), ["Job", "WebApp"]);
-  assert.ok(preview.every((document) => document.metadata.namespace === "business-site-dev"));
-  const app = preview.find((document) => document.kind === "WebApp");
-  assert.equal(app.metadata.name, "business-site-dev");
-  assert.equal(app.spec.name, "business-site-dev");
-  assert.equal(app.spec.host, "dev.devantler.tech");
-  assert.equal(app.spec.replicas, 1);
-  assert.deepEqual(app.spec.secretProjections, [{
-    secretName: "business-site-dev-runtime",
-    items: [
-      { key: "company-disclosure", path: "disclosure" },
-      { key: "portal-settings", path: "portal-settings" },
-      { key: "portal-client-secret", path: "portal-client-secret" },
-      { key: "portal-database-ca", path: "portal-database-ca" },
-    ],
-  }]);
-  const [base] = yaml.loadAll(render(path.join(root, "deploy/base")));
-  assert.equal(app.spec.image, base.spec.image);
-  assert.deepEqual(app.spec.args, [
-    "--public", "/app/public",
-    "--listen", "0.0.0.0:8080",
-    "--company-disclosure-projection", "/run/webapp-inputs/disclosure",
-    "--public-host", "devantler.tech",
-    "--portal-host", "dev.devantler.tech",
-    "--portal-settings-projection", "/run/webapp-inputs/portal-settings",
-  ]);
-  const job = preview.find((document) => document.kind === "Job");
+test("the job-only practice overlay keeps isolated migration inputs", () => {
+  const practice = yaml.loadAll(render(path.join(root, "deploy/practice")));
+  assert.deepEqual(practice.map((document) => document.kind), ["Job"]);
+  const [job] = practice;
+  assert.equal(job.metadata.namespace, "business-site-dev");
   assert.equal(job.metadata.name, "business-site-dev-migration");
+
+  const [base] = yaml.loadAll(render(path.join(root, "deploy/base")));
   const pod = job.spec.template.spec;
   assert.equal(pod.automountServiceAccountToken, false);
-  assert.equal(pod.containers[0].image, app.spec.image);
+  assert.equal(pod.containers[0].image, base.spec.image);
   assert.deepEqual(pod.containers[0].args, [
     "--migrate", "--migration-database-projection", "/run/portal-migration/database-url",
     "--runtime-role", "portal_preview_web",
   ]);
   assert.equal(pod.volumes.find((volume) => volume.name === "migration").secret.secretName, "business-site-dev-migration");
-  const practice = yaml.loadAll(render(path.join(root, "deploy/practice")));
-  assert.deepEqual(practice, [job], "the practice overlay contains only the same migration Job");
 });
 
 test("Bookkeeper keeps environment-specific credentials outside the suspended packages", () => {
@@ -332,7 +308,7 @@ test("the rendered network policy allows only the two billing APIs on HTTPS", ()
   assert.equal(network.spec.enableDefaultDeny, undefined);
 });
 
-test("the billing keys synchronize through the same namespaced store without being projected", () => {
+test("live billing credentials stay in their own named Secrets", () => {
   const docs = yaml.loadAll(render());
   const store = docs.find((d) => d?.kind === "SecretStore");
   const app = docs.find((d) => d?.kind === "WebApp");
@@ -341,9 +317,8 @@ test("the billing keys synchronize through the same namespaced store without bei
   assert.deepEqual(secret("business-site-stripe").spec.secretStoreRef, { name: store.metadata.name, kind: "SecretStore" });
   assert.deepEqual(secret("business-site-numina").spec.data.map((d) => d.secretKey), ["api-key"]);
   assert.deepEqual(secret("business-site-stripe").spec.data.map((d) => d.secretKey), ["api-key", "webhook-secret"]);
-  // The platform WebApp mounts one Secret, never optionally: the platform's
-  // business-site-runtime. The billing keys are not in it, so a missing billing
-  // entry cannot stop the public pages from starting.
+  // The runtime has one required projection. Company Test mode uses the
+  // dedicated files in that projection, where the Platform initially supplies empty values.
   assert.deepEqual(app.spec.secretProjections.map((p) => p.secretName), ["business-site-runtime"]);
   assert.ok(!app.spec.secretProjections.some((p) => /numina|stripe/.test(p.secretName)));
 });
@@ -365,6 +340,7 @@ test("the rendered package projects the platform's runtime Secret with portal se
     items: [
       "disclosure", "portal-settings", "portal-client-secret", "portal-database-ca",
       "smtp-username", "smtp-password", "portal-zitadel-token", "portal-stalwart-booking",
+      "portal-company-stripe-key", "portal-company-stripe-webhook-secret",
     ].map((path) => ({ key: path === "disclosure" ? disclosure.spec.data[0].secretKey : path, path })),
   }]);
   // Each projected file the runtime reads is a path the projection actually supplies.
@@ -448,6 +424,14 @@ for (const [name, mutate] of [
   ["a missing Stalwart booking item", (d) => {
     const projection = d[0].spec.secretProjections[0];
     projection.items = projection.items.filter((item) => item.key !== "portal-stalwart-booking");
+  }],
+  ["a missing company Stripe API key item", (d) => {
+    const projection = d[0].spec.secretProjections[0];
+    projection.items = projection.items.filter((item) => item.key !== "portal-company-stripe-key");
+  }],
+  ["a company Stripe signing secret at a different path", (d) => {
+    const items = d[0].spec.secretProjections[0].items;
+    items.find((item) => item.key === "portal-company-stripe-webhook-secret").path = "stripe-webhook-secret";
   }],
   ["a migration credential item", (d) => { d[0].spec.secretProjections[0].items.push({ key: "migration-database", path: "migration-database" }); }],
   ["a renamed settings path", (d) => { d[0].spec.secretProjections[0].items[1].path = "settings"; }],
@@ -724,6 +708,17 @@ function assertAdmissionCI(workflow) {
   assert.equal(source.with["persist-credentials"], false);
   assert.equal(source.with.path, ".tenant-policy-source");
   assert.equal(source.with["sparse-checkout"], undefined);
+  const goSetups = job.steps.filter((step) => step.uses?.startsWith("actions/setup-go@"));
+  assert.equal(goSetups.length, 2);
+  const [compilerGo, admissionGo] = goSetups;
+  assert.equal(compilerGo.with["go-version-file"], ".tenant-policy-source/scripts/tests/webapp-compiler/go.mod");
+  assert.notEqual(compilerGo.with.cache, false);
+  assert.deepEqual(compilerGo.with["cache-dependency-path"]?.trim().split(/\s+/), [
+    ".tenant-policy-source/scripts/tests/webapp-compiler/go.sum",
+    ".tenant-policy-source/scripts/tests/tenant-webapp-admission/go.sum",
+  ]);
+  assert.equal(admissionGo.with["go-version-file"], ".tenant-policy-source/scripts/tests/tenant-webapp-admission/go.mod");
+  assert.equal(admissionGo.with.cache, false, "only the first toolchain setup should restore the shared Go cache");
   const compile = job.steps.find((step) => step.id === "generated-workloads");
   const check = job.steps.find((step) => step.id === "tenant-admission");
   assert.ok(job.steps.indexOf(source) < job.steps.indexOf(compile) && job.steps.indexOf(compile) < job.steps.indexOf(check));
@@ -759,6 +754,7 @@ test("the policy check is required and uses an immutable read-only Platform sour
     (job) => { job.if = false; },
     (job) => { job.permissions.contents = "write"; },
     (job) => { job.steps.find((step) => step.with?.repository === "devantler-tech/platform").with.ref = "main"; },
+    (job) => { job.steps.find((step) => step.with?.["go-version-file"]?.endsWith("tenant-webapp-admission/go.mod")).with.cache = true; },
     (job) => { job.steps.find((step) => step.id === "generated-workloads").if = false; },
     (job) => { job.steps.find((step) => step.id === "generated-workloads")["continue-on-error"] = true; },
     (job) => { job.steps.find((step) => step.id === "tenant-admission").env.ADMISSION_DIRECTORY = "fixtures"; },

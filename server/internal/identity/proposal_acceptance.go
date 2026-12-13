@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -41,8 +42,15 @@ func (s *Foundation) acceptanceReady(ctx context.Context) bool {
 // proposalContentHash binds the typed, normalized stored content, not browser
 // assertions or ambiguous delimiter concatenation. It is not a legal signature.
 func proposalContentHash(d projectProposal) (string, error) {
+	if d.Processing != (processingSchedule{}) && (d.MonthlyMinor <= 0 || d.Service.Kind == proposalServiceAppointment || !d.Processing.complete()) {
+		return "", errProposalConflict
+	}
 	if d.ContentFormat == 2 {
-		return serviceProposalContentHash(d)
+		hash, err := serviceProposalContentHash(d)
+		if err != nil {
+			return "", err
+		}
+		return d.Processing.bind(hash)
 	}
 	if d.ContentFormat < 0 || d.ContentFormat > 1 || d.Service != (proposalServiceTerms{}) {
 		return "", errProposalConflict
@@ -56,7 +64,7 @@ func proposalContentHash(d projectProposal) (string, error) {
 		return "", errTriageStorage
 	}
 	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	return d.Processing.bind(hex.EncodeToString(sum[:]))
 }
 
 // beginClientProposalWrite locks the request before current client membership,
@@ -109,8 +117,8 @@ func (s *Foundation) beginClientProposalWrite(ctx context.Context, p Principal, 
 	return tx, client, nil
 }
 
-// currentProposalReview returns no unshared contents or draft number on conflict. A
-// cancelled request has no current quote, so it can be neither accepted nor ordered.
+// currentProposalReview uses the latest explicit share or withdrawal. A private
+// draft does not change it, and a cancelled request has no current offer.
 func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (proposalReview, error) {
 	var review proposalReview
 	cancelled, err := requestCancelled(ctx, tx, id, client)
@@ -120,12 +128,17 @@ func currentProposalReview(ctx context.Context, tx pgx.Tx, id, client string) (p
 	if cancelled {
 		return proposalReview{}, errProposalConflict
 	}
-	var latest, selected int
+	var selected int
 	var action string
-	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT max(version) FROM portal_proposals WHERE request_id=$1 AND client_id=$2),0),COALESCE((SELECT event FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),0),COALESCE((SELECT proposal_version FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),0),COALESCE((SELECT action FROM portal_proposal_visibility WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1),'')`, id, client).Scan(&latest, &review.Event, &selected, &action); err != nil {
+	err = tx.QueryRow(ctx, `SELECT event,proposal_version,action FROM portal_proposal_visibility
+ WHERE request_id=$1 AND client_id=$2 ORDER BY event DESC LIMIT 1`, id, client).Scan(&review.Event, &selected, &action)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return proposalReview{}, errProposalConflict
+	}
+	if err != nil {
 		return proposalReview{}, errTriageStorage
 	}
-	if latest == 0 || latest != selected || action != "share" {
+	if action != "share" {
 		return proposalReview{}, errProposalConflict
 	}
 	d, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM portal_proposals p WHERE p.request_id=$1 AND p.client_id=$2 AND p.version=$3`, id, client, selected))
@@ -374,7 +387,17 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.acceptanceError(w, r, 400)
 		return
 	}
-	review, err := b.foundation.prepareProposalReview(r.Context(), b.principal(r.Context()), r.PathValue("id"))
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current {
+		b.triageError(w, r, ErrDenied)
+		return
+	}
+	r = r.WithContext(ctx)
+	p := b.principal(ctx)
+	tasks := b.clientTasks(ctx, "requests")
+	tasks.Current = "location"
+	review, err := b.foundation.prepareProposalReview(ctx, p, r.PathValue("id"))
 	if err != nil {
 		b.acceptanceResult(w, r, err)
 		return
@@ -392,7 +415,17 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	rows, err := b.foundation.readRequests(r.Context(), b.principal(r.Context()), r.PathValue("id"))
+	client, err := b.foundation.requestClient(ctx, p)
+	if err != nil {
+		b.triageError(w, r, err)
+		return
+	}
+	workspace, err := b.foundation.clientWorkspaceName(ctx, p, client, language(r))
+	if err != nil {
+		b.triageError(w, r, errTriageStorage)
+		return
+	}
+	rows, err := b.foundation.readRequests(ctx, p, r.PathValue("id"))
 	if err != nil || len(rows) != 1 {
 		b.triageError(w, r, ErrDenied)
 		return
@@ -402,6 +435,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := b.requestPage(r, "review", rows[0], nil, "")
+	page.Client, page.ClientTasks = workspace, tasks
 	page.AcceptanceEnabled = true
 	page.CanDecline = true
 	page.DeliveryMissing = errors.Is(deliveryErr, errDeliveryWindowRequired)
@@ -413,9 +447,12 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		page.CardCountryHold = cardCountryHold
 		page.OrderTerms, page.OrderTermsHash = b.foundation.termsFor(language(r), false)
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
+	var body bytes.Buffer
+	if b.templates().ExecuteTemplate(&body, "requests.html", page) != nil {
+		b.triageError(w, r, errTriageStorage)
+		return
+	}
+	b.writeRequestDocument(w, r, http.StatusOK, &body, snapshot, client)
 }
 
 // confirmProposal records an explicit server-bound decision, not a payment or order.

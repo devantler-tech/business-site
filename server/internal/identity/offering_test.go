@@ -30,8 +30,8 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 				"one_time_dkk": {strconv.FormatInt(d.OneTimeDKK(), 10)}, "monthly_dkk": {strconv.FormatInt(d.MonthlyDKK(), 10)}}
 			r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			parsed, valid := parseProposal(r)
-			if !valid || parsed.Scope != d.Scope || parsed.OneTimeMinor != d.OneTimeMinor || parsed.MonthlyMinor != d.MonthlyMinor || parsed.MonthlyTerms != d.MonthlyTerms {
+			parsed, invalidField := parseProposal(r)
+			if invalidField != "" || parsed.Scope != d.Scope || parsed.OneTimeMinor != d.OneTimeMinor || parsed.MonthlyMinor != d.MonthlyMinor || parsed.MonthlyTerms != d.MonthlyTerms {
 				t.Fatalf("%s/%s generated version is not a valid proposal form", product, lang)
 			}
 		}
@@ -60,6 +60,10 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 
 func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 	b := proposalFixture(t)
+	approval := map[string]string{
+		"en": "I’ll wait for your approval before starting work on the change or charging the higher price.",
+		"da": "Jeg venter på din godkendelse, før jeg går i gang med ændringen",
+	}
 	for _, pace := range []bool{false, true} {
 		if pace {
 			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
@@ -70,6 +74,7 @@ func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 			status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
 			if status != http.StatusOK || strings.Contains(body, html.EscapeString(offerings.PaceHosting[lang])) != pace ||
 				strings.Contains(body, html.EscapeString(offerings.Hosting[lang])) == pace ||
+				strings.Contains(body, approval[lang]) != pace ||
 				!strings.Contains(body, `value="15000"`) || !strings.Contains(body, `value="800"`) {
 				t.Fatalf("%s generated proposal does not match the admitted offer (Pace=%t)", lang, pace)
 			}
@@ -191,6 +196,8 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	starting := workNativeForm(t, body, "proposals")
 	if !strings.Contains(body, "<dt>Contact form</dt><dd>1500 DKK once</dd>") ||
 		!strings.Contains(body, "<dt>Slow Pace</dt><dd>500 DKK per month</dd>") ||
+		!strings.Contains(body, "<dt>One-time total with options</dt><dd>16500 DKK</dd>") ||
+		!strings.Contains(body, "<dt>Monthly total with options</dt><dd>1300 DKK</dd>") ||
 		strings.Contains(body, ">2500 DKK once</dd>") ||
 		!strings.Contains(body, `name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="15000"`) ||
 		!strings.Contains(body, `name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="800"`) {
@@ -198,7 +205,9 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	}
 	if status, danish, _ := b.request(http.MethodGet, request+"?lang=da", nil, ""); status != http.StatusOK ||
 		!strings.Contains(danish, "<dt>Kontaktformular</dt><dd>1500 DKK i alt</dd>") ||
-		!strings.Contains(danish, "500 DKK pr. måned") {
+		!strings.Contains(danish, "500 DKK pr. måned") ||
+		!strings.Contains(danish, "<dt>Engangspris med tilvalg</dt><dd>16500 DKK</dd>") ||
+		!strings.Contains(danish, "<dt>Månedspris med tilvalg</dt><dd>1300 DKK</dd>") {
 		t.Fatal("the option prices were not localized in the Danish editor")
 	}
 	suggestion := starting.Get("catalogue_price_key")
@@ -235,6 +244,7 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	assertClientProposal(t, b, "15200 DKK", suggestion)
 	assertClientProposal(t, b, "850 DKK", "15000 DKK")
+	assertClientProposal(t, b, "15200 DKK", "16500 DKK")
 }
 
 func TestProposalEditsKeepTheOriginalCataloguePrices(t *testing.T) {
