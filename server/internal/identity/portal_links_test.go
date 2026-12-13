@@ -102,7 +102,7 @@ func TestPortalLinkRejections(t *testing.T) {
 		"misplaced workspace":           `<a href="/portal/contact?workspace=sample">Contact</a>`,
 		"invalid invitation workspace":  `<a href="/portal/operator/invitations/new?workspace=%0A">Invite</a>`,
 		"closed page zero":              `<a href="/portal/operator/customers?view=closed&amp;page=0">Closed</a>`,
-		"invalid closed search":         `<a href="/portal/operator/customers?view=closed&amp;q=first%0Aarchive">Closed</a>`,
+		"invalid closed search":         `<a href="/portal/operator/customers?view=closed&amp;q=first%0A%20archive">Closed</a>`,
 		"misplaced closed page":         `<a href="/portal/operator/customers?view=close&amp;workspace=sample&amp;page=2">Close</a>`,
 		"paged purge without workspace": `<a href="/portal/operator/customers?view=purge-confirm&amp;page=2">Delete</a>`,
 		"invalid Pace usage month":      `<a href="/portal/operator/customers?workspace=sample&amp;view=pace-usage&amp;month=2026-13">Usage</a>`,

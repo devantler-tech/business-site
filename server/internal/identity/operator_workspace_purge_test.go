@@ -18,18 +18,18 @@ func TestOperatorFindsOlderClosedWorkspaces(t *testing.T) {
  SELECT 'archive-' || i, 'More recent archive ' || i, '2026-03-20T12:00:00Z'::timestamptz
  FROM generate_series(1,104) AS i;
  INSERT INTO portal_workspace_settings(workspace_id,display_name,closed_at)
- VALUES ('old-archive', 'Nord & Syd archive', '2026-01-03T12:00:00Z'),
-        ('active-archive', 'Nord & Syd active', NULL)`); err != nil {
+ VALUES ('old-archive', 'North & South archive', '2026-01-03T12:00:00Z'),
+        ('active-archive', 'North & South active', NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	const directory = "/portal/operator/customers?view=closed"
 	status, page, _ := b.request(http.MethodGet, directory+"&lang=en", nil, "")
-	if status != http.StatusOK || strings.Contains(page, "Nord &amp; Syd archive") ||
+	if status != http.StatusOK || strings.Contains(page, "North &amp; South archive") ||
 		strings.Count(page, "More recent archive ") < 25 || !strings.Contains(page, "Next page") {
 		t.Fatalf("the first page did not show newer workspaces with a way to continue: %d", status)
 	}
 	status, page, _ = b.request(http.MethodGet, directory+"&lang=en&page=5", nil, "")
-	if status != http.StatusOK || !strings.Contains(page, "Nord &amp; Syd archive") ||
+	if status != http.StatusOK || !strings.Contains(page, "North &amp; South archive") ||
 		!strings.Contains(page, "2029-01-03") || !strings.Contains(page, "Previous page") ||
 		strings.Contains(page, "Next page") || !strings.Contains(page, "workspace=old-archive&amp;page=5") {
 		t.Fatalf("the last page did not show the old workspace, retention date and eligible deletion action: %d", status)
@@ -38,9 +38,9 @@ func TestOperatorFindsOlderClosedWorkspaces(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(page, `href="/portal/operator/customers?lang=en&amp;page=5&amp;view=closed"`) {
 		t.Fatalf("cancelling the confirmation would lose the archived workspace page: %d", status)
 	}
-	status, page, _ = b.request(http.MethodGet, directory+"&lang=da&q=nord+%26+syd", nil, "")
-	if status != http.StatusOK || !strings.Contains(page, "Nord &amp; Syd archive") ||
-		strings.Contains(page, "Nord &amp; Syd active") || strings.Contains(page, "More recent archive ") ||
+	status, page, _ = b.request(http.MethodGet, directory+"&lang=da&q=north+%26+south", nil, "")
+	if status != http.StatusOK || !strings.Contains(page, "North &amp; South archive") ||
+		strings.Contains(page, "North &amp; South active") || strings.Contains(page, "More recent archive ") ||
 		!strings.Contains(page, "Slet permanent") {
 		t.Fatalf("the localized search did not return only matching closed workspaces: %d", status)
 	}
