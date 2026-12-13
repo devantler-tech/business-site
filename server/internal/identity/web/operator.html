@@ -326,7 +326,7 @@
     {{range .Events}}
     <li>
       <div><strong>{{.Action}}</strong><span class="operator-status">{{if eq $.Lang "da"}}{{if eq .Outcome "allowed"}}Tilladt{{else if eq .Outcome "refused"}}Afvist{{else}}Fejl{{end}}{{else}}{{if eq .Outcome "allowed"}}Allowed{{else if eq .Outcome "refused"}}Refused{{else}}Failed{{end}}{{end}}</span></div>
-      <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</time>
+      <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.Format "2006-01-02 15:04 MST"}}</time>
       <p>{{.Actor}}{{if .Target}} <span class="operator-audit-target">· <strong>{{.Target}}</strong></span>{{end}}</p>
     </li>
     {{end}}
@@ -359,14 +359,15 @@
     </select>
   </div>
   <div>
-    <label class="operator-audit-label" for="audit-from">{{if eq .Lang "da"}}Fra (UTC){{else}}From (UTC){{end}}</label>
-    <input id="audit-from" name="from" type="date" value="{{.Search.From}}">
+    <label class="operator-audit-label" for="audit-from">{{if eq .Lang "da"}}Fra{{else}}From{{end}}</label>
+    <input id="audit-from" name="from" type="date" value="{{.Search.From}}" aria-describedby="audit-date-zone">
   </div>
   <div>
-    <label class="operator-audit-label" for="audit-to">{{if eq .Lang "da"}}Til og med (UTC){{else}}Through (UTC){{end}}</label>
-    <input id="audit-to" name="to" type="date" value="{{.Search.To}}">
+    <label class="operator-audit-label" for="audit-to">{{if eq .Lang "da"}}Til og med{{else}}Through{{end}}</label>
+    <input id="audit-to" name="to" type="date" value="{{.Search.To}}" aria-describedby="audit-date-zone">
   </div>
 </div>
+<p id="audit-date-zone" class="field-limit">{{if eq .Lang "da"}}Datoer følger dansk tid.{{else}}Dates use Copenhagen time.{{end}}</p>
 {{end}}
 
 {{define "audit-choice"}}{{if .Selected}}<option value="{{.Value}}" selected>{{.Label}}</option>{{else}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}

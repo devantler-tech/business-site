@@ -160,7 +160,7 @@ func auditDate(value string, through bool) (*time.Time, error) {
 	if value == "" {
 		return nil, nil
 	}
-	date, err := time.Parse(auditSearchDate, value)
+	date, err := time.ParseInLocation(auditSearchDate, value, copenhagen)
 	if err != nil || date.Format(auditSearchDate) != value {
 		return nil, errOperatorInput
 	}
