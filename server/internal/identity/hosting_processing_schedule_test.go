@@ -1,10 +1,14 @@
 package identity
 
+// cspell:words behandlingsbilag
+
 import (
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 var fixtureProcessingSchedule = processingSchedule{
@@ -66,5 +70,60 @@ func TestOperatorSavesCompleteProcessingScheduleWithOfferVersion(t *testing.T) {
 	form.Set("processing_schedule_en", "Different processing instructions")
 	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusConflict {
 		t.Fatalf("same-key retry with another schedule returned %d", status)
+	}
+}
+
+func TestOperatorReviewsTheScheduleForEachSavedOffer(t *testing.T) {
+	b := proposalFixture(t)
+	schedules := []processingSchedule{
+		{English: "First instructions for <A> & <B>.", Danish: "Aftale til test. Projekt A."},
+		{English: "Revised instructions for <A> & <B>.", Danish: "Aftale til test. Projekt B."},
+	}
+	for _, schedule := range schedules {
+		form := serviceProposalForm(t, b, proposalServiceSoftware)
+		form.Set("processing_schedule_en", schedule.English)
+		form.Set("processing_schedule_da", schedule.Danish)
+		saveFixtureProposal(t, b, form)
+	}
+	for _, trial := range []struct{ lang, heading, label string }{
+		{"en", "Offer version 1", "Project processing schedule"},
+		{"da", "Tilbud, version 1", "Projektets behandlingsbilag"},
+	} {
+		page := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?review_version=1&lang="+trial.lang)
+		doc, err := html.Parse(strings.NewReader(page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]processingSchedule{trial.heading: schedules[0], "Version 2": schedules[1]}
+		for _, offer := range serviceQuoteElements(doc, "article") {
+			headings := serviceQuoteElements(offer, "h3")
+			if len(headings) != 1 {
+				continue
+			}
+			heading := serviceQuoteText(headings[0])
+			schedule, expected := want[heading]
+			if !expected {
+				continue
+			}
+			content := serviceQuoteText(offer)
+			if strings.Count(content, schedule.English) > 1 || strings.Count(content, schedule.Danish) > 1 {
+				t.Fatalf("%s %s repeats the saved schedule", trial.lang, heading)
+			}
+			for _, details := range serviceQuoteElements(offer, "details") {
+				summaries := serviceQuoteElements(details, "summary")
+				if len(summaries) != 1 || serviceQuoteText(summaries[0]) != trial.label {
+					continue
+				}
+				fields := serviceQuoteElements(details, "dd")
+				if len(fields) != 2 || serviceQuoteAttr(fields[0], "lang") != "en" || serviceQuoteText(fields[0]) != schedule.English ||
+					serviceQuoteAttr(fields[1], "lang") != "da" || serviceQuoteText(fields[1]) != schedule.Danish {
+					t.Fatalf("%s %s did not show both texts from its saved version", trial.lang, heading)
+				}
+				delete(want, heading)
+			}
+		}
+		if len(want) != 0 {
+			t.Fatalf("%s saved offers are missing their schedule in the review", trial.lang)
+		}
 	}
 }
