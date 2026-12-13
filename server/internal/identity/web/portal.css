@@ -2225,11 +2225,6 @@ main:has(> .client-home) {
   background: var(--operator-subtle);
 }
 
-.operator-workspace-row:hover strong,
-.operator-workspace-row:focus-visible strong {
-  text-decoration: underline;
-}
-
 .operator-workspace-counts {
   display: flex;
   align-items: center;
@@ -2277,6 +2272,11 @@ main:has(> .client-home) {
 .operator-person-link strong {
   text-decoration: underline;
   text-underline-offset: 0.15em;
+}
+
+.operator-workspace-row:hover strong,
+.operator-workspace-row:focus-visible strong {
+  text-decoration: underline;
 }
 
 .operator-person > span {
