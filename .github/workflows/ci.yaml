@@ -495,13 +495,17 @@ jobs:
       - name: Verify every work and private test ran exactly once
         if: matrix.cohort == 'flows'
         run: node ../scripts/identity-cohorts.mjs work private
-      - name: Test operator, contact and migration flows
+      - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
-        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
-      - name: Verify every operator test ran exactly once
+        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+      - name: Test contact and migration flows
         if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs operator
+        shell: bash
+        run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
+      - name: Verify every operator, contact and migration test ran exactly once
+        if: matrix.cohort == 'operator'
+        run: node ../scripts/identity-cohorts.mjs operator contact-migration
       - name: Test service flows and preview parity
         if: matrix.cohort == 'preview'
         shell: bash

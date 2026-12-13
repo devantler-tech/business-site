@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
 const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)/;
 const previewFamily = /^Test(Service|OperatorCustomerView)/;
-const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
+const operatorFamily = /^TestOperator/;
+const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
 const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
 const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
 const brokerFamily = /^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))/;
@@ -54,7 +55,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "work", "private", "operator", "preview", "journeys", "broker"];
+const families = ["core", "commerce", "work", "private", "operator", "contact-migration", "preview", "journeys", "broker"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -72,6 +73,7 @@ function familyOf(test) {
   if (privateFamily.test(test)) return "private";
   if (previewFamily.test(test)) return "preview";
   if (operatorFamily.test(test)) return "operator";
+  if (contactMigrationFamily.test(test)) return "contact-migration";
   if (commerceFamily.test(test)) return "commerce";
   if (journeysFamily.test(test)) return "journeys";
   return brokerFamily.test(test) ? "broker" : "core";
