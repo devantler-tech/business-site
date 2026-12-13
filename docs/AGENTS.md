@@ -14,7 +14,6 @@ CI runs them (Node 24 with npm 11).
 | Production build — gates every site PR | `npm ci && npm --prefix web ci && npm run build` |
 | Project checker fixtures (actual cross-product drift runs in the monorepo) | `bash scripts/check-active-projects-drift.test.sh` |
 | Publisher boundaries (one runtime publisher, no GitHub Pages) | `bash scripts/publishing-contract.test.sh` |
-| CV drift | `bash scripts/check-cv-drift.test.sh && node --disable-warning=ExperimentalWarning scripts/check-cv-drift.mjs src/content/docs/about.mdx src/data/cv.ts` |
 | Dependency audit (when `package*.json` changes) | `./scripts/audit-dependencies.test.sh && ./scripts/audit-dependencies.sh` |
 
 A browser check (`npm run preview`) must be started in the background with its PID
@@ -24,15 +23,14 @@ captured, and killed afterwards even on failure, so the preview port is freed.
 
 Application paths below are relative to the repository root.
 
-- **Pages and blog posts:** `src/content/docs/`, with posts in `src/content/docs/blog/`.
+- **Pages and blog posts:** Svelte routes live in `web/src/routes/`. Journal posts live in `src/content/docs/blog/`.
 - **Projects:** edit bilingual `src/data/public-products.json`; set changes also update the
   `public-products:` inventory in `src/content/docs/projects/active.mdx` and refresh GitHub stars.
   That MDX is legacy metadata, not rendered descriptions. Production checks both languages.
   Keep KSail brief and linked to ksail.devantler.tech; never duplicate its docs.
 - **CV:** `src/data/cv.ts` is the single source; the PDF is rendered at build time (see the README).
 - **Architecture decisions:** every ADR for this repository lives in `adr/`, numbered `NNNN-title.md`.
-- **Scripts:** `scripts/`, in bash (the existing `.mjs` checks parse MDX with the site's own
-  toolchain) — never Python.
+- **Scripts:** `scripts/`, in Bash and JavaScript.
 
 ## Content rules
 
