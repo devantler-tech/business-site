@@ -95,11 +95,8 @@ also supplies the sharing image. Built-page checks verify the portrait and profi
 Selected work uses the same Svelte visitor presentation on Home and Projects in both languages.
 AS Coaching og Vaner includes a real public homepage capture, a compact responsive thumbnail
 linked to its original local JPEG in a new tab, and a separate link to the public website.
-The retained historical reference describes the Wedding App's documented local guest demo after sign-in, with names, date,
-venue/address, countdown values and the venue background removed before capture. The card
-explicitly labels it an anonymized demo and does not link to the private invitation site.
-No production account or guest invitation code is used. Built-page checks verify the normal
-website example and both rollback thumbnails, their readable larger images and localized visit action.
+Built-page checks verify the website example, its thumbnail, the readable full capture and the
+localized visit action.
 
 Home puts plain-language quality and security highlights before prices and one compact public website example.
 Projects leads with up to six curated, maintained public tools, followed by the compact website example and hosting.
@@ -111,24 +108,11 @@ and wider-work navigation, not raw code files or workflows. The journal and exis
 describes verified practices rather than universal coverage, certification, vulnerability-free
 software or unlimited maintenance. Project-specific checks and ongoing support remain scoped.
 
-`FEATURE_CLIENT_PORTFOLIO` defaults to true in ordinary production builds.
-`FEATURE_CLIENT_PORTFOLIO=false` is a temporary build-time rollback to the previous presentation;
-it requires a rebuild and publication, not a browser setting. CI builds enabled, explicit-false
-and entirely-unset states and uploads only the final normal production output.
-`scripts/check-client-facing.mjs` exercises the emitted EN/DA visitor pages;
-`scripts/client-rollout.test.mjs` guards the production default and actual CI invocation.
-A merge to this repository's `main` counts as published only after a runtime release, its
-verified publication receipt and visitor verification. After live visitor verification, remove this short-lived release flag.
-
 ### Featured portfolio (#5)
 
-`FEATURE_FEATURED_PORTFOLIO` defaults to true after the separately reviewed implementation and
-activation. `FEATURE_FEATURED_PORTFOLIO=false` is a temporary build-time rollback that requires
-rebuilding and republishing, not a browser setting. Normal English/Danish Home and Projects show
-the actual public AS Coaching og Vaner website as a compact example and remove personal/family
-framing and the anonymous Wedding App demo from these business entrypoints. It does not invent
-a paid commission, endorsement or measured client outcome. Original technical inventory and
-historical bookmarks remain available; the wider public-work link leads to the organization.
+The English and Danish Home and Projects pages show the public AS Coaching og Vaner website as a
+compact example. The original technical inventory and historical bookmarks remain available.
+The wider public-work link leads to the organization.
 
 Projects selects up to six curated maintained tools from complete public GitHub metadata,
 ordered by descending stars and repository-name ties. A smaller curated set is published without
@@ -146,13 +130,8 @@ CI refreshes the ranking each time it builds the production image, and a runtime
 the image built from its `main` revision, so the date shown changes with each runtime release.
 There is no separate daily refresh; the displayed observation time is the freshness signal, not a
 promised SLA.
-Implementation, activation, caller adoption, bilingual live proof and release-flag cleanup stay
-tracked on #5. The disabled Codex chat schedule is unrelated and remains disabled.
-
-Every build runs ranking, rollout and publisher-boundary controls plus emitted bilingual-page
-checks. CI builds enabled, explicit false and entirely unset states before uploading normal
-production output. Existing quality/security, prices, inquiry, theme, historical-bookmark and image checks
-remain active in the new presentation.
+Every build verifies the emitted English and Danish pages, including rankings, prices, inquiry,
+appearance, historical bookmarks and images.
 
 The same Svelte shell serves Home, About, Projects and the English Journal.
 All main, topic and author archives remain local; the main archive has five-post pagination,
@@ -343,10 +322,8 @@ Keep this lane single-flight—maintain or measure the current post before start
 
 ## Public product catalogue
 
-Normal Projects output selects up to six curated public tools as described under Featured portfolio,
-alongside the public website example and hosting, with historical links available separately. The old “Built in the open” shelf of
-tools, libraries, templates and source-available inspiration appears only when both
-`FEATURE_CLIENT_PORTFOLIO` and `FEATURE_FEATURED_PORTFOLIO` are explicitly false.
+Projects selects up to six curated public tools alongside the public website example and hosting.
+Historical links remain available separately.
 `src/data/public-products.json` holds the full curated bilingual descriptions. The
 `public-products:` inventory in `src/content/docs/projects/active.mdx` is checked against this JSON;
 that MDX file holds legacy portfolio metadata, not the public description-editing surface.
