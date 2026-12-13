@@ -304,12 +304,13 @@
     "/operator/api/offer-drafts/{id}/feedback": {
       "get": {
         "operationId": "offers.draft.feedback",
-        "summary": "Read price feedback on the caller's own suggestions",
-        "description": "Requires the exact request assignment and an explicit feedback grant. Prices are in DKK minor units. Use includePublication to distinguish private, shared, withdrawn and superseded offer versions. Customer decisions are reported separately.",
+        "summary": "Read review feedback on the caller's own suggestions",
+        "description": "Requires the exact request assignment and an explicit feedback grant. Prices are in DKK minor units. Use includePublication for sharing history, and includeEditedFields to identify which text fields differ from the suggestion. Customer decisions are reported separately.",
         "security": [{ "agentBearer": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Z2-7]{26}$" } },
-          { "name": "includePublication", "in": "query", "schema": { "type": "boolean", "default": false } }
+          { "name": "includePublication", "in": "query", "schema": { "type": "boolean", "default": false } },
+          { "name": "includeEditedFields", "in": "query", "schema": { "type": "boolean", "default": false } }
         ],
         "responses": {
           "200": {
@@ -583,6 +584,13 @@
             "type": "string",
             "enum": ["private", "shared", "withdrawn", "superseded"],
             "description": "Returned when includePublication is true. Describes the operator's sharing history for this version, independent of the customer decision."
+          },
+          "editedFields": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 4,
+            "items": { "type": "string", "enum": ["scope", "deliverables", "oneTimeTerms", "monthlyTerms"] },
+            "description": "Returned when includeEditedFields is true. Lists which text fields differ from the original suggestion. An empty list means the text matches. Field contents remain private."
           }
         }
       },
