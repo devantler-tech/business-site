@@ -96,7 +96,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		return errTriageStorage
 	}
 	quote := quotePaceChange(o, product, now, []string{addon}, canOrder, canOrder || o.latestPaceChange() != nil)
-	quote.Terms, quote.TermsHash = s.termsFor(lang, true)
+	quote.Terms, quote.TermsHash = s.termsForPace(lang, o)
 	if ending {
 		quote.TermsHash = endPaceTermsHash
 	}
@@ -124,7 +124,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		return s.commitOrder(ctx, p, tx, ready)
 	}
 	return s.commitOrderGuarded(ctx, p, tx, ready, func() error {
-		_, termsHash := s.termsFor(lang, true)
+		_, termsHash := s.termsForPace(lang, o)
 		if !s.usesPaceOffer() || termsHash != quote.TermsHash {
 			return errPaceReviewChanged
 		}

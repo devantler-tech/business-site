@@ -777,8 +777,23 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
+func rewindHostedProcessingScheduleFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	_, restore, found := strings.Cut(proposalUpdateTermsSchema, "ALTER TABLE public.portal_proposals\n  DROP CONSTRAINT")
+	constraint, _, terminated := strings.Cut(restore, "\n\nALTER TABLE public.portal_orders")
+	if !found || !terminated {
+		t.Fatal("could not find the v66 proposal content check")
+	}
+	fixtureExec(t, owner, "ALTER TABLE public.portal_proposals\n  DROP CONSTRAINT"+constraint)
+	fixtureExec(t, owner, `ALTER TABLE public.portal_proposals
+ DROP COLUMN processing_schedule_en, DROP COLUMN processing_schedule_da;
+ DROP FUNCTION public.portal_processing_schedule_hash(text,text,text);
+ DELETE FROM portal_schema_version WHERE version=101;`)
+}
+
 func rewindPaceAgreementsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindHostedProcessingScheduleFixture(t, owner)
 	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_outcomes,public.portal_hosting_notice_decisions,public.portal_hosting_notice_receipts,public.portal_card_pace_applications,public.portal_card_pace_intents;
  ALTER TABLE public.portal_pace_changes DROP CONSTRAINT portal_pace_changes_card_order;
  ALTER TABLE public.portal_card_checkouts DROP CONSTRAINT portal_card_checkouts_pace_order;

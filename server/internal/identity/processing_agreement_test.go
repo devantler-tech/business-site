@@ -76,8 +76,9 @@ func TestHostedOrderKeepsTheProcessingAgreementShownAtCheckout(t *testing.T) {
 			path := "/portal/requests/" + proposalRequestID
 			stale, checkout := orderFormFields(t, b, trial.lang)
 			stale.Set("collection", "invoice")
-			if !strings.Contains(checkout, trial.firstTitle) {
-				t.Fatal("checkout omitted the processing agreement version")
+			schedule := fixtureProcessingSchedule.forLanguage(trial.lang)
+			if !strings.Contains(checkout, trial.firstTitle) || !strings.Contains(checkout, schedule) {
+				t.Fatal("checkout omitted the processing agreement version or project schedule")
 			}
 			englishTerms := fixtureTermsEN + "\n" + strings.Repeat("Fictional order terms.\n", 550)
 			danishTerms := fixtureTermsDA + "\n" + strings.Repeat("Aftale til test.\n", 750)
@@ -110,7 +111,7 @@ func TestHostedOrderKeepsTheProcessingAgreementShownAtCheckout(t *testing.T) {
 				t.Fatalf("existing hosted order retry returned %d", status)
 			}
 			status, original, _ := b.request(http.MethodGet, path+"/agreement", nil, "")
-			if status != http.StatusOK || !strings.Contains(original, trial.nextTitle) || !strings.Contains(original, trial.nextText) {
+			if status != http.StatusOK || !strings.Contains(original, trial.nextTitle) || !strings.Contains(original, trial.nextText) || !strings.Contains(original, schedule) {
 				t.Fatalf("archived order confirmation did not preserve the agreed processing terms: %d", status)
 			}
 			var length int
