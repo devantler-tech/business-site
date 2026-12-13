@@ -9,15 +9,15 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
 )
 
-type calendarCheckOption struct {
+type providerCheckOption struct {
 	name, description, receipt string
 	verify                     func(context.Context, string) error
 	refused                    error
 	projection                 *string
 }
 
-func registerCalendarCheckOptions(flags *flag.FlagSet) []calendarCheckOption {
-	checks := []calendarCheckOption{
+func registerProviderCheckOptions(flags *flag.FlagSet) []providerCheckOption {
+	checks := []providerCheckOption{
 		{
 			name:        "verify-google-calendar-projection",
 			description: "verify Google Calendar free/busy access from a confined projection",
@@ -39,6 +39,13 @@ func registerCalendarCheckOptions(flags *flag.FlagSet) []calendarCheckOption {
 			verify:      runtimeapp.VerifyStalwartCalendar,
 			refused:     runtimeapp.ErrStalwartCalendarVerification,
 		},
+		{
+			name:        "verify-company-stripe-test-projection",
+			description: "verify the company Test mode tax rate from a confined projection",
+			receipt:     "Company Stripe Test mode tax rate verified",
+			verify:      runtimeapp.VerifyCompanyStripeTest,
+			refused:     runtimeapp.ErrCompanyStripeTestVerification,
+		},
 	}
 	for i := range checks {
 		check := &checks[i]
@@ -47,7 +54,7 @@ func registerCalendarCheckOptions(flags *flag.FlagSet) []calendarCheckOption {
 	return checks
 }
 
-func runCalendarCheck(ctx context.Context, seen map[string]int, checks []calendarCheckOption, output io.Writer) (bool, error) {
+func runProviderCheck(ctx context.Context, seen map[string]int, checks []providerCheckOption, output io.Writer) (bool, error) {
 	for _, check := range checks {
 		count := seen[check.name]
 		if count == 0 {

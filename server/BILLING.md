@@ -30,6 +30,12 @@ window, a signed event can still reconcile an uncertain attempt. The portal
 waits for Stripe to confirm expiry or failure before offering a replacement.
 Company test subscriptions and their cancellations use the UTC renewal month.
 
+The production runtime's standalone `--verify-company-stripe-test-projection`
+accepts a private JSON file with `apiKey` and `taxRate`. It reads the configured
+rate from Stripe and verifies that the rate is active, inclusive, 25% and in
+Test mode with a single read-only API request. A successful checkout and signed
+webhook are verified under Platform #7239.
+
 ## Orders: one collection path
 
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.

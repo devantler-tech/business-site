@@ -126,8 +126,7 @@ func (s *Foundation) ensureCompanyStripeCheckouts(ctx context.Context, order, po
 			if !errors.Is(err, pgx.ErrNoRows) {
 				return errTriageStorage
 			}
-			rate, err := cfg.Client.GetTaxRate(ctx, cfg.TaxRate)
-			if err != nil || !rate.Active || !rate.Inclusive || rate.Percentage != 25 || !s.companyStripeEnabled(ctx) {
+			if cfg.Client.CheckSandboxTaxRate(ctx, cfg.TaxRate) != nil || !s.companyStripeEnabled(ctx) {
 				return ErrDenied
 			}
 			expected := o.OneTimeMinor
