@@ -174,9 +174,9 @@ func clientPace(ctx context.Context, q interface {
 }
 
 // requestBusy reports, under the client's fair-use lock, whether a new
-// submission from a client with hosting must wait: another request of theirs
-// is in progress, not marked finished by the operator. A submission that
-// already exists is a retry, never a second request, so it keeps its receipt.
+// submission from a client with hosting must wait for another project request.
+// A manual finish or verified delivery ends that wait. An existing submission
+// keeps its original receipt.
 func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, error) {
 	if err := lockRequestIntake(ctx, tx, client); err != nil {
 		return false, err
@@ -185,7 +185,8 @@ func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, erro
 	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`)
  AND EXISTS (SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.submission_key<>$2 AND q.project_order_id IS NULL
-   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.id))`, client, key).Scan(&busy)
+   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+   AND NOT EXISTS (SELECT 1 FROM portal_project_handoffs h WHERE (h.request_id,h.client_id)=(q.id,q.client_id)))`, client, key).Scan(&busy)
 	if err != nil {
 		return false, errTriageStorage
 	}
@@ -230,7 +231,11 @@ func readFeature(ctx context.Context, tx pgx.Tx, client, id string) (*featureSta
 	if f.Pace, err = clientPace(ctx, tx, client, time.Now()); err != nil {
 		return nil, err
 	}
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`),(SELECT closed_at FROM portal_request_closures WHERE request_id=$2)`, client, id).Scan(&f.Hosting, &f.Closed); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`),
+ LEAST(
+   (SELECT closed_at FROM portal_request_closures WHERE client_id=$1 AND request_id=$2),
+   (SELECT verified_at FROM portal_project_handoffs WHERE client_id=$1 AND request_id=$2)
+ )`, client, id).Scan(&f.Hosting, &f.Closed); err != nil {
 		return nil, errTriageStorage
 	}
 	return f, nil

@@ -58,6 +58,66 @@ func recordProjectHandoffAndRetry(t *testing.T, b *browserFixture, path string, 
 	}
 }
 
+func TestOperatorVerifiedDeliveryReleasesTheNextProjectRequest(t *testing.T) {
+	for _, delivery := range []struct {
+		name, outcome string
+		fromReview    bool
+	}{
+		{"complete handoff", "complete", true},
+		{"partial handoff", "partial", true},
+		{"recorded closeout", "partial", false},
+	} {
+		t.Run(delivery.name, func(t *testing.T) {
+			b := billingFixture(t)
+			placeInvoiceOrder(t, b)
+			client := b.client
+			operator := triageSignIn(t, b, "handoff-operator", "operator-workspace", "operator")
+			setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
+				[]any{true, true, true, true, true, true, true, true})
+			if delivery.fromReview {
+				seedProjectHandoffReady(t, migrationDB(t))
+			}
+			b.client = client
+			next := newRequestForm(t, b, "Fictional next project")
+			if status, _, _ := b.request(http.MethodPost, "/portal/requests", next, b.site.URL); status != http.StatusConflict {
+				t.Fatalf("a new project request returned %d before delivery was verified", status)
+			}
+
+			b.client = operator
+			path := "/portal/operator/requests/" + proposalRequestID
+			page := mustPage(t, b, path+"?lang=en")
+			if delivery.fromReview {
+				handoff := projectHandoffForm(t, b, path, page)
+				handoff.Set("outcome", delivery.outcome)
+				recordProjectHandoffAndRetry(t, b, path, handoff)
+			} else {
+				closeout := workNativeForm(t, page, "closeout")
+				closeout.Set("outcome", delivery.outcome)
+				closeout.Set("delivery_evidence", "Delivered the fictional configuration guide.")
+				if status, _, _ := b.request(http.MethodPost, path+"/closeout", closeout, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("recording delivered work returned %d", status)
+				}
+			}
+
+			b.client = client
+			for range 2 {
+				if status, _, _ := b.request(http.MethodPost, "/portal/requests", next, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("the next project request or its retry returned %d after verified delivery", status)
+				}
+			}
+			if status, _ := newRequest(t, b, "Fictional third project"); status != http.StatusConflict {
+				t.Fatalf("the next independent project request bypassed the limit: %d", status)
+			}
+
+			b.client = operator
+			page = mustPage(t, b, path+"?lang=en")
+			if !strings.Contains(page, "this request finished on") || strings.Contains(page, "Mark the request finished") {
+				t.Fatal("verified delivery did not replace the operator's manual finish action")
+			}
+		})
+	}
+}
+
 func TestOperatorInboxLinksOnlyToPendingDeliveryReview(t *testing.T) {
 	b := projectHandoffFixture(t)
 	const inbox = "/portal/operator/requests"
