@@ -51,8 +51,12 @@ func TestCustomerCannotDeclineASupersededOffer(t *testing.T) {
 	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, revised); err != nil {
 		t.Fatal(err)
 	}
+	share := visibilityDecision{Key: secret(), Action: "share", ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2}
+	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, share, nil); err != nil {
+		t.Fatal(err)
+	}
 	if err := b.svc.declineProposal(t.Context(), client, proposalRequestID, review.Key, nil); !errors.Is(err, errProposalConflict) {
-		t.Fatalf("outdated review recorded a decision: %v", err)
+		t.Fatalf("superseded shared offer recorded a decision: %v", err)
 	}
 }
 

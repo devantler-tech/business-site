@@ -162,10 +162,10 @@ authority. The context alone never grants access or proves a legal signature.
 POST `/portal/requests/{id}/proposal-acceptance` accepts only the context key,
 explicit confirmation, language and CSRF; unknown or duplicate fields fail. It
 shares the operator writers' per-request advisory lock but independently locks
-current client membership and scopes the actual request. Current draft must equal
-the latest explicit share, with exact event/version/content and unexpired context.
-A newer unshared draft rejects acceptance neutrally without leaking its version
-or content; withdrawal also denies. Gates, principal/context expiry and cancellation
+current client membership and scopes the actual request. The context must match
+the latest explicit share in event, version and content, and it must be unexpired.
+Private drafts leave that share in effect. Sharing another version or withdrawing
+the offer invalidates the earlier context. Gates, principal/context expiry and cancellation
 are checked after waits and before commit. Display SDK waits precede final current
 membership SQL, rather than releasing a previously read client's data afterward.
 These checkpoints are not atomic wire-time revocation or cancellation of an already
@@ -204,7 +204,7 @@ It rechecks SDK readiness, expiry and cancellation before returning data. Option
 acceptance evaluations, including false/error results, finish before any private
 detail read. These are bounded read checkpoints, not wire-time revocation.
 
-A newer draft, even unshared, or a withdrawal makes previous consent historical.
+A replacement share or a withdrawal makes previous consent historical.
 It never changes the original receipt or intake order. A later exact acceptance
 appears first; at most 50 version-bound receipts are read. Missing consent is an
 honest empty state, while failed storage returns unavailable. Reconnect retains

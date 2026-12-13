@@ -16,50 +16,60 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 		p.Visibility.Active > p.ExpectedVersion || slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }) {
 		return nil
 	}
-	if p.Visibility.Active == 0 || p.Visibility.Active < p.ExpectedVersion {
-		if p.Visibility.Event >= 100 {
-			return nil
-		}
-		since := p.Visibility.Changed
-		if since.IsZero() {
-			since = p.Requests[0].Submitted
-		}
-		if len(p.Proposals) > 0 {
-			latest := p.Proposals[0]
-			if latest.RequestRevision == p.Requests[0].Revision && p.Visibility.Shared[latest.Version] == nil {
-				if latest.Service.DeliveryDays > 0 && !p.DeliveryShareReady {
-					return &offerFollowUp{Label: p.offerFollowUpLabel("Sharing paused", "Deling sat på pause")}
-				}
-				if p.offerTermsNeedUpdate(latest) {
-					return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
-				}
-				if latest.Prepared.After(since) {
-					since = latest.Prepared
-				}
-				return &offerFollowUp{Label: p.offerFollowUpLabel("Share the current draft", "Del det aktuelle udkast"), Since: since}
-			}
-		}
-		if !p.CanEditOffer() {
-			return nil
-		}
-		return &offerFollowUp{Label: p.offerFollowUpLabel("Prepare and share an offer", "Forbered og del et tilbud"), Since: since}
+	if p.Visibility.Active == 0 {
+		return p.draftFollowUp()
 	}
+	newerDraft := p.Visibility.Active < p.ExpectedVersion
 	if !p.AcceptanceEnabled {
-		return nil
-	}
-	for _, declined := range p.Requests[0].DeclinedVersions {
-		if int(declined) == p.Visibility.Active {
-			return &offerFollowUp{Label: p.offerFollowUpLabel("Review the declined offer", "Gennemgå tilbuddet igen")}
+		if newerDraft {
+			return p.draftFollowUp()
 		}
-	}
-	if len(p.Proposals) == 0 {
 		return nil
 	}
-	offer := p.Proposals[0]
+	if slices.Contains(p.Requests[0].DeclinedVersions, int32(p.Visibility.Active)) {
+		if newerDraft {
+			return p.draftFollowUp()
+		}
+		return &offerFollowUp{Label: p.offerFollowUpLabel("Review the declined offer", "Gennemgå tilbuddet igen")}
+	}
+	active := slices.IndexFunc(p.Proposals, func(d projectProposal) bool { return d.Version == p.Visibility.Active })
+	if active < 0 {
+		return nil
+	}
+	offer := p.Proposals[active]
 	if offer.RequestRevision != p.Requests[0].Revision || p.offerTermsNeedUpdate(offer) {
 		return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
 	}
 	return &offerFollowUp{Label: p.offerFollowUpLabel("Waiting for customer decision", "Afventer kundens svar"), Since: p.Visibility.Changed}
+}
+
+func (p triagePageData) draftFollowUp() *offerFollowUp {
+	if p.Visibility.Event >= 100 {
+		return nil
+	}
+	since := p.Visibility.Changed
+	if since.IsZero() {
+		since = p.Requests[0].Submitted
+	}
+	if len(p.Proposals) > 0 {
+		latest := p.Proposals[0]
+		if latest.RequestRevision == p.Requests[0].Revision && p.Visibility.Shared[latest.Version] == nil {
+			if latest.Service.DeliveryDays > 0 && !p.DeliveryShareReady {
+				return &offerFollowUp{Label: p.offerFollowUpLabel("Sharing paused", "Deling sat på pause")}
+			}
+			if p.offerTermsNeedUpdate(latest) {
+				return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
+			}
+			if latest.Prepared.After(since) {
+				since = latest.Prepared
+			}
+			return &offerFollowUp{Label: p.offerFollowUpLabel("Share the current draft", "Del det aktuelle udkast"), Since: since}
+		}
+	}
+	if !p.CanEditOffer() {
+		return nil
+	}
+	return &offerFollowUp{Label: p.offerFollowUpLabel("Prepare and share an offer", "Forbered og del et tilbud"), Since: since}
 }
 
 func (p triagePageData) offerTermsNeedUpdate(offer projectProposal) bool {

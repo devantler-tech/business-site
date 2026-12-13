@@ -325,7 +325,7 @@ func TestOperatorInboxShowsWorkspaceAndRecordedOfferStatus(t *testing.T) {
 	expectStatus("en", "Offer shared")
 }
 
-func TestOperatorInboxShowsAVersionTheOperatorStillNeedsToShare(t *testing.T) {
+func TestOperatorInboxKeepsPendingCustomerDecisionWhenAnOfferIsDrafted(t *testing.T) {
 	b := sharingFixture(t)
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
@@ -335,8 +335,17 @@ func TestOperatorInboxShowsAVersionTheOperatorStillNeedsToShare(t *testing.T) {
 
 	page := mustPage(t, b, "/portal/operator/requests?lang=en")
 	_, results, _ := strings.Cut(page, `<ul class="request-list"`)
-	if !strings.Contains(results, "Draft offer") || strings.Contains(results, "Waiting for customer") {
-		t.Fatal("the inbox told the operator to wait when a new version needed sharing")
+	if strings.Contains(results, "Draft offer") || !strings.Contains(results, "Waiting for customer") {
+		t.Fatal("the inbox hid the pending customer decision")
+	}
+	for _, filter := range []struct {
+		name string
+		want bool
+	}{{"waiting", true}, {"needs-offer", false}} {
+		inbox := mustPage(t, b, "/portal/operator/requests?offer="+filter.name)
+		if strings.Contains(inbox, "/portal/operator/requests/"+proposalRequestID) != filter.want {
+			t.Errorf("the pending offer did not match the %s filter", filter.name)
+		}
 	}
 }
 
