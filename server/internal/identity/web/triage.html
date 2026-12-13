@@ -404,7 +404,7 @@
 {{define "proposal-service-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "offer-editor"}}
-{{/* cspell:words katalogpriser */}}
+{{/* cspell:words katalogpriser */ -}}
 {{$draft := .DraftProposal}}
 {{$saved := and $draft $draft.Version}}{{$priceReference := and $saved $draft.CataloguePriceKey}}
 {{$classified := and $draft (eq $draft.ContentFormat 2) -}}
