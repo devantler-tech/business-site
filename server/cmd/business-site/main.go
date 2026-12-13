@@ -72,7 +72,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	runtimeRole := options.String("runtime-role", "", "existing web login that the migration grants its runtime privileges")
 	grantProjection := options.String("customer-grant-guard-projection", "", "run only the private identity grant guard using this confined projection")
 	grantVerification := options.String("verify-customer-grant-guard-projection", "", "verify native customer grant guard registration from this confined projection")
-	calendarChecks := registerCalendarCheckOptions(options)
+	providerChecks := registerProviderCheckOptions(options)
 	journalRegistration := options.String("register-customer-removal-journal-projection", "", "register the independent removal journal without serving requests")
 	removalFixture := options.String("seed-paired-removal-fixture-projection", "", "write the fictional removal record for one isolated restore run")
 	replayRemovals := options.String("replay-customer-removals-projection", "", "reapply confirmed removals while the restored services are held offline")
@@ -88,7 +88,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 			seen[name]++
 		}
 	}
-	if handled, err := runCalendarCheck(ctx, seen, calendarChecks, output); handled {
+	if handled, err := runProviderCheck(ctx, seen, providerChecks, output); handled {
 		return err
 	}
 	if seen["customer-grant-guard-projection"] != 0 {

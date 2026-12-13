@@ -1,0 +1,70 @@
+package runtimeapp
+
+// cspell:ignore livemode
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type stripeCheckTransport func(*http.Request) (*http.Response, error)
+
+func (transport stripeCheckTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+func TestCompanyStripeVerificationChecksOnlyTheSandboxTaxRate(t *testing.T) {
+	const projection = `{"apiKey":"rk_test_fixture","taxRate":"txr_fixture"}`
+	const rate = `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`
+	const unsuitable = "test tax rate unavailable or unsuitable"
+	for _, test := range []struct {
+		name, projection, response string
+		statusCode, calls          int
+		want                       string
+	}{
+		{name: "suitable rate", projection: projection, response: rate, statusCode: 200, calls: 1},
+		{name: "live key", projection: strings.Replace(projection, "rk_test_", "rk_live_", 1), want: "restricted test key rejected"},
+		{name: "unknown projection property", projection: strings.Replace(projection, "apiKey", "extra", 1), want: "credential projection unavailable"},
+		{name: "invalid rate ID", projection: strings.Replace(projection, "txr_fixture", "automatic", 1), want: unsuitable},
+		{name: "live rate", projection: projection, response: strings.Replace(rate, `"livemode":false`, `"livemode":true`, 1), statusCode: 200, calls: 1, want: unsuitable},
+		{name: "exclusive rate", projection: projection, response: strings.Replace(rate, `"inclusive":true`, `"inclusive":false`, 1), statusCode: 200, calls: 1, want: unsuitable},
+		{name: "inactive rate", projection: projection, response: strings.Replace(rate, `"active":true`, `"active":false`, 1), statusCode: 200, calls: 1, want: unsuitable},
+		{name: "wrong percentage", projection: projection, response: strings.Replace(rate, `"percentage":25`, `"percentage":20`, 1), statusCode: 200, calls: 1, want: unsuitable},
+		{name: "provider denial", projection: projection, response: `{"error":{"code":"provider_private_diagnostic"}}`, statusCode: 403, calls: 1, want: unsuitable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "projection.json")
+			if err := os.WriteFile(file, []byte(test.projection), 0600); err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			transport := stripeCheckTransport(func(request *http.Request) (*http.Response, error) {
+				calls++
+				if request.Method != http.MethodGet || request.URL.Scheme != "https" || request.URL.Host != "api.stripe.com" ||
+					request.URL.Path != "/v1/tax_rates/txr_fixture" || request.URL.RawQuery != "" ||
+					request.Header.Get("Authorization") != "Bearer rk_test_fixture" {
+					t.Fatal("sent a request other than the authenticated test tax rate read")
+				}
+				return &http.Response{StatusCode: test.statusCode, Body: io.NopCloser(strings.NewReader(test.response))}, nil
+			})
+			err := verifyCompanyStripeTest(t.Context(), file, transport)
+			if calls != test.calls {
+				t.Fatalf("made %d requests, want %d", calls, test.calls)
+			}
+			if test.want == "" {
+				if err != nil {
+					t.Fatalf("suitable tax rate was refused: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrCompanyStripeTestVerification) || err.Error() != ErrCompanyStripeTestVerification.Error()+": "+test.want {
+				t.Fatalf("unexpected diagnostic: %v", err)
+			}
+		})
+	}
+}
