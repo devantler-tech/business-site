@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -64,6 +65,45 @@ func TestHostingNoticeStatementDeliveryUsesTheExactPreviewOnce(t *testing.T) {
 	}
 	if page := mustPage(t, b, hostingNoticeInbox+"?report="+id); !strings.Contains(page, "Customer notice accepted by the mail server") {
 		t.Fatal("the operator cannot see the recorded mail-server acceptance")
+	}
+}
+
+func TestHostingNoticeStatementRetriesDefiniteTimeout(t *testing.T) {
+	b, id, _, approval := hostingStatementFixture(t)
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeStatementPath, approval, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("case approval returned %d", status)
+	}
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	timeout := mailerFunc(func(_ context.Context, message mail.Message) error {
+		if !strings.HasPrefix(message.ID, "hosting-statement-") {
+			return nil
+		}
+		// Expire the attempt before SMTP submits the statement.
+		cancel(context.DeadlineExceeded)
+		return context.Cause(ctx)
+	})
+	if err := b.svc.EnableMail(timeout); err != nil {
+		t.Fatal(err)
+	}
+	deliveryErr := b.svc.SendQueuedMail(ctx)
+	const readState = `SELECT state,attempt_count FROM portal_hosting_notice_statements WHERE report_id=$1`
+	var state string
+	var attempts int
+	if err := b.pool.QueryRow(t.Context(), readState, id).Scan(&state, &attempts); err != nil || state != "pending" || attempts != 1 {
+		t.Fatalf("the known non-delivery was not recorded for retry: state=%q attempts=%d error=%v", state, attempts, err)
+	}
+	if !errors.Is(deliveryErr, context.DeadlineExceeded) {
+		t.Fatalf("the dispatcher did not report the delivery timeout: %v", deliveryErr)
+	}
+	sender := mailFixture(t, b)
+	sendFixtureMailTwice(t, b)
+	messages := sender.messages()
+	if len(messages) != 1 || messages[0].ID != "hosting-statement-"+id+"-1" {
+		t.Fatal("the dispatcher did not retry the same statement exactly once")
+	}
+	if err := b.pool.QueryRow(t.Context(), readState, id).Scan(&state, &attempts); err != nil || state != "sent" || attempts != 2 {
+		t.Fatalf("the successful retry was not recorded: state=%q attempts=%d error=%v", state, attempts, err)
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const hostingStatementResultTimeout = 5 * time.Second
+
 type hostingStatementKey struct {
 	reportID string
 	revision int
@@ -61,7 +63,11 @@ func (s *Foundation) sendHostingStatement(ctx context.Context, conn *pgx.Conn, s
 	if err != nil {
 		return errTriageStorage
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer func() {
+		cleanup, finish := context.WithTimeout(context.WithoutCancel(ctx), hostingStatementResultTimeout)
+		defer finish()
+		_ = tx.Rollback(cleanup)
+	}()
 	if err := lockHostingDecision(ctx, tx, key.reportID); err != nil {
 		return err
 	}
@@ -83,11 +89,15 @@ func (s *Foundation) sendHostingStatement(ctx context.Context, conn *pgx.Conn, s
 			}
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE portal_hosting_notice_statements SET state=$3,state_changed_at=clock_timestamp()
+	// SMTP can consume the whole attempt deadline. Reserve separate time to
+	// record a definite outcome while the case and contact are still locked.
+	resultCtx, finish := context.WithTimeout(context.WithoutCancel(ctx), hostingStatementResultTimeout)
+	defer finish()
+	if _, err := tx.Exec(resultCtx, `UPDATE portal_hosting_notice_statements SET state=$3,state_changed_at=clock_timestamp()
  WHERE report_id=$1 AND revision=$2 AND state='unconfirmed'`, key.reportID, key.revision, state); err != nil {
 		return errTriageStorage
 	}
-	return errors.Join(sendErr, tx.Commit(ctx))
+	return errors.Join(sendErr, tx.Commit(resultCtx))
 }
 
 func (s *Foundation) reviewedHostingStatement(ctx context.Context, tx pgx.Tx, key hostingStatementKey) (mail.Message, bool, error) {
