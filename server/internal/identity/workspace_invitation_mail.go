@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
@@ -108,11 +109,19 @@ func sendWorkspaceInvitationNotice(ctx context.Context, conn *pgx.Conn, m Mailer
 
 func (notice workspaceInvitationNotice) message(token []byte) mail.Message {
 	subject := "Your Devantler Tech workspace invitation"
-	body := "You’ve been invited to a workspace in the Devantler Tech client portal. To open it, sign in with your existing account.\n\n"
+	body := "You’ve been invited to a workspace in the Devantler Tech client portal. Use your existing account. If you already have a workspace, go to Workspaces and choose Accept invitation.\n\n"
 	if notice.lang == "da" {
 		subject = "Din invitation til et arbejdsområde hos Devantler Tech"
-		body = "Du er inviteret til et arbejdsområde i Devantler Techs kundeportal. Log ind med din eksisterende konto for at åbne det.\n\n"
+		body = "Du er inviteret til et arbejdsområde i Devantler Techs kundeportal. Brug din eksisterende konto. Har du allerede et arbejdsområde, så vælg Acceptér invitation under Arbejdsområder.\n\n"
+	}
+	// Stored notices carry a sign-in URL. The portal entry can reuse a valid customer session.
+	entry := notice.signIn
+	if root, ok := strings.CutSuffix(entry, "/sign-in"); ok {
+		entry = root + "/"
+		if notice.lang == "da" {
+			entry += "?lang=da"
+		}
 	}
 	return mail.Message{ID: "workspace-invitation-" + hex.EncodeToString(token), To: notice.recipient,
-		Subject: subject, Body: body + notice.signIn + "\n"}
+		Subject: subject, Body: body + entry + "\n"}
 }
