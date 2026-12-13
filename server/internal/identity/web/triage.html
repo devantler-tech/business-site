@@ -497,9 +497,9 @@
         <legend>{{if eq .Lang "da"}}Projektets behandlingsbilag{{else}}Project processing schedule{{end}}</legend>
         <p id="processing-schedule-help" class="field-limit">{{if eq .Lang "da"}}Udfyld begge sprog, hvis du vil tilbyde kunden hosting. Beskriv parterne, behandlingens formål og varighed, hvilke oplysninger og personer den omfatter, underdatabehandlere, sikkerhed og frister for udlevering eller sletning.{{else}}Complete both languages for customer hosting. Name the parties, the purpose and duration, the data and people covered, the subprocessors, the safeguards, and the periods for return or deletion.{{end}}</p>
         <label for="processing-schedule-en">{{if eq .Lang "da"}}Engelsk bilag{{else}}English schedule{{end}}</label>
-        <textarea id="processing-schedule-en" name="processing_schedule_en" rows="4" maxlength="4000" data-character-limit="2000" {{if $invalid.processing_schedule}}aria-invalid="true" aria-errormessage="offer-correction"{{end}}>{{$inputs.processing_schedule_en}}</textarea>
+        <textarea id="processing-schedule-en" name="processing_schedule_en" rows="4" maxlength="4000" data-character-limit="2000" {{if $invalid.processing_schedule}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.processing_schedule_en}}</textarea>
         <label for="processing-schedule-da">{{if eq .Lang "da"}}Dansk bilag{{else}}Danish schedule{{end}}</label>
-        <textarea id="processing-schedule-da" name="processing_schedule_da" rows="4" maxlength="4000" data-character-limit="2000" {{if $invalid.processing_schedule}}aria-invalid="true" aria-errormessage="offer-correction"{{end}}>{{$inputs.processing_schedule_da}}</textarea>
+        <textarea id="processing-schedule-da" name="processing_schedule_da" rows="4" maxlength="4000" data-character-limit="2000" {{if $invalid.processing_schedule}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.processing_schedule_da}}</textarea>
       </fieldset>
       <label for="proposal-service-kind">{{if eq .Lang "da"}}Ydelsestype{{else}}Service type{{end}}</label>
       <select id="proposal-service-kind" name="service_kind" required {{if $invalid.proposal_service_kind}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>

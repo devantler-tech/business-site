@@ -182,6 +182,7 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 	newOffer := proposalForm(t, b)
 	newOffer.Set("request_revision", "1")
 	newOffer.Set("deliverables", "A public website with booking tools")
+	addFixtureProcessingSchedule(newOffer)
 	if status, _, _ = b.request("POST", operatorPath+"/proposals", newOffer, b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("operator could not prepare an offer for the revised brief", status)
 	}
