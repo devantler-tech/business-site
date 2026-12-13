@@ -80,15 +80,17 @@ func sendWorkspaceInvitationNotice(ctx context.Context, conn *pgx.Conn, m Mailer
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var notice workspaceInvitationNotice
-	err = tx.QueryRow(delivery, `SELECT n.recipient,n.language,n.sign_in_url `+pendingWorkspaceInvitationMail+`
- AND i.token_digest=$1 AND n.submission_unconfirmed FOR UPDATE OF i`, token).Scan(&notice.recipient, &notice.lang, &notice.signIn)
+	var workspaceName string
+	err = tx.QueryRow(delivery, `SELECT n.recipient,n.language,n.sign_in_url,
+ COALESCE((SELECT display_name FROM portal_workspace_settings WHERE workspace_id=i.client_id),'') `+pendingWorkspaceInvitationMail+`
+ AND i.token_digest=$1 AND n.submission_unconfirmed FOR UPDATE OF i`, token).Scan(&notice.recipient, &notice.lang, &notice.signIn, &workspaceName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return errTriageStorage
 	}
-	sendErr := m.Send(delivery, notice.message(token))
+	sendErr := m.Send(delivery, notice.message(token, workspaceName))
 	if errors.Is(sendErr, mail.ErrDeliveryUnconfirmed) {
 		return sendErr
 	}
@@ -107,12 +109,20 @@ func sendWorkspaceInvitationNotice(ctx context.Context, conn *pgx.Conn, m Mailer
 	return sendErr
 }
 
-func (notice workspaceInvitationNotice) message(token []byte) mail.Message {
+func (notice workspaceInvitationNotice) message(token []byte, workspaceName string) mail.Message {
 	subject := "Your Devantler Tech workspace invitation"
-	body := "You’ve been invited to a workspace in the Devantler Tech client portal. Use your existing account. If you already have a workspace, go to Workspaces and choose Accept invitation.\n\n"
+	intro := "You’ve been invited to a workspace in the Devantler Tech client portal."
+	label := "Workspace"
+	action := "Use your existing account. If you already have a workspace, go to Workspaces and choose Accept invitation."
 	if notice.lang == "da" {
 		subject = "Din invitation til et arbejdsområde hos Devantler Tech"
-		body = "Du er inviteret til et arbejdsområde i Devantler Techs kundeportal. Brug din eksisterende konto. Har du allerede et arbejdsområde, så vælg Acceptér invitation under Arbejdsområder.\n\n"
+		intro = "Du er inviteret til et arbejdsområde i Devantler Techs kundeportal."
+		label = "Arbejdsområde"
+		action = "Brug din eksisterende konto. Har du allerede et arbejdsområde, så vælg Acceptér invitation under Arbejdsområder."
+	}
+	body := intro + " " + action
+	if validWorkspaceDisplayName(workspaceName) {
+		body = intro + "\n" + label + ": " + workspaceName + "\n" + action
 	}
 	// Stored notices carry a sign-in URL. The portal entry can reuse a valid customer session.
 	entry := notice.signIn
@@ -123,5 +133,5 @@ func (notice workspaceInvitationNotice) message(token []byte) mail.Message {
 		}
 	}
 	return mail.Message{ID: "workspace-invitation-" + hex.EncodeToString(token), To: notice.recipient,
-		Subject: subject, Body: body + entry + "\n"}
+		Subject: subject, Body: body + "\n\n" + entry + "\n"}
 }
