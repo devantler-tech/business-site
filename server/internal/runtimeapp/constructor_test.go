@@ -175,12 +175,12 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 	}
 	if projected {
 		t.Run("unavailable booking projection", func(t *testing.T) {
-			configuredPortalWithUnavailableCalendar(t, ctx, cfg, api)
+			configuredPortalWithUnavailableCalendar(ctx, t, cfg, api)
 		})
 	}
 }
 
-func configuredPortalWithUnavailableCalendar(t *testing.T, ctx context.Context, cfg Config, api *openfeature.EvaluationAPI) {
+func configuredPortalWithUnavailableCalendar(ctx context.Context, t *testing.T, cfg Config, api *openfeature.EvaluationAPI) {
 	t.Helper()
 	flags := map[string]memprovider.InMemoryFlag{}
 	for _, name := range []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"} {
