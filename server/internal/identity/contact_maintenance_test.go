@@ -279,6 +279,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	}
 	if name == "triage.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		if state == "sharing" {
+			markup, err = checkTriageSavedDraftAction(markup, lang)
+			if err != nil {
+				return err
+			}
+		}
 		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
 		if err != nil {
 			return err
@@ -334,6 +340,25 @@ var maintenanceEmptyOfferHistoryDigests = map[string]string{
 	"da": "a743ec206d1b86ee5cdbe1c8901e5c5e525a9a544c64381ed0e6d1a7503e0c32",
 }
 
+// Verify the two request header actions before applying the frozen body.
+func checkTriageSavedDraftAction(markup, lang string) (string, error) {
+	review, edit := "Review saved draft", "Edit offer"
+	if lang == "da" {
+		review, edit = "Gennemgå gemt udkast", "Rediger tilbud"
+	}
+	const headingEnd = "\n    </div>\n<section"
+	actions := `<div class="operator-actions">` + "\n        " +
+		`<a class="button" href="#latest-private-offer">` + review + "</a>\n        " +
+		`<a class="operator-secondary" href="#offer-editor-title">` + edit + "</a>\n      </div>"
+	const target = `<article><div id="latest-private-offer" tabindex="-1"><h3>Version 1</h3></div>`
+	if strings.Count(markup, actions+headingEnd) != 1 || strings.Count(markup, target) != 1 {
+		return "", errors.New("wrong saved-draft actions or request heading placement")
+	}
+	original := `<a class="button" href="#offer-editor-title">` + edit + "</a>"
+	markup = strings.Replace(markup, actions+headingEnd, original+headingEnd, 1)
+	return strings.Replace(markup, target, "<article><h3>Version 1</h3>", 1), nil
+}
+
 // Verify the visible status and the withdraw button's presentation before the
 // unchanged reference checks all offer content and native form fields.
 func checkTriageOfferHistoryDetails(markup, lang, state string) (string, error) {
@@ -374,6 +399,8 @@ func TestContactMaintenanceOfferHistoryControls(t *testing.T) {
 		label, edit string
 	}{
 		{10, `<span class="operator-status">Latest draft</span>`, ""},
+		{10, `id="latest-private-offer" tabindex="-1"><h3>Version 1`, `id="latest-private-offer" tabindex="-1"><h3>Version 2`},
+		{22, `>Gennemgå gemt udkast</a>`, ` hidden>Gennemgå gemt udkast</a>`},
 		{11, secondary, `name="action" value="withdraw"><button type="submit">`},
 		{22, `<span class="operator-status">Seneste udkast</span>`, ""},
 		{23, `<span class="operator-status">Delt med kunden</span>`, `<span hidden>Delt med kunden</span>`},

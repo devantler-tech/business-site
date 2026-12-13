@@ -189,6 +189,12 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}',
     words: ['ændringerne', 'Rediger'],
   }, {
+    filename: 'server/internal/identity/contact_maintenance_test.go',
+    words: ['Rediger'],
+  }, {
+    filename: 'server/internal/identity/{contact_maintenance_test,proposal_browser_test}.go',
+    words: ['tabindex'],
+  }, {
     filename: 'server/internal/identity/{operator_audit_labels.go,web/operator.html,web/portal.html}',
     words: ['virksomhedens'],
   }, {

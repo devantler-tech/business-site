@@ -445,6 +445,31 @@ func TestOfferActionsKeepTheInboxFilters(t *testing.T) {
 	}
 }
 
+func TestProposalDetailCanReopenTheLatestPrivateDraft(t *testing.T) {
+	b := sharingFixture(t)
+	detail := "/portal/operator/requests/" + proposalRequestID
+	query := "&offer=waiting&q=Fictional+proposal"
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	shared := mustPage(t, b, detail+"?lang=en"+query)
+	if strings.Contains(shared, "Review saved draft") {
+		t.Fatal("an already shared offer was presented as a private draft")
+	}
+	draft := proposalForm(t, b)
+	draft.Set("scope", "Private revision of the fictional proposal")
+	saveFixtureProposal(t, b, draft)
+	page := mustPage(t, b, detail+"?lang=da"+query)
+	if !strings.Contains(page, `href="#latest-private-offer">Gennemgå gemt udkast</a>`) {
+		t.Fatal("the latest private draft could not be opened from the request header")
+	}
+	_, article, found := strings.Cut(page, `<article><div id="latest-private-offer" tabindex="-1"><h3>Version 2</h3></div>`)
+	draftBody, _, closed := strings.Cut(article, "</article>")
+	if !found || !closed || !strings.Contains(draftBody, "Private revision of the fictional proposal") ||
+		!strings.Contains(draftBody, "Del version 2 til gennemgang") {
+		t.Fatal("the review did not show the private version and its explicit share action")
+	}
+	assertFixtureVisibilityCount(t.Context(), t, b, 1)
+}
+
 func TestProposalMutationRejectsInFlightAuthorityClosure(t *testing.T) {
 	for _, change := range []string{"flag", "revocation", "downgrade", "expiry", "storage"} {
 		t.Run(change, func(t *testing.T) {

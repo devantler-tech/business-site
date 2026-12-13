@@ -114,6 +114,12 @@ between the received date and brief. The validator then compares the rest of
 the request page against the existing frozen body. It rejects missing, hidden
 or duplicated follow-up entries.
 
+### Review a saved draft
+
+The sharing case specifies the review link to the latest private version and
+the edit action in the request header. The remaining page still uses the frozen
+reference. Controls reject the wrong version and a hidden review link.
+
 ### Empty offer history
 
 The editor on a new request omits the empty offer history. The ordinary
