@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -680,24 +681,51 @@ func migrationChecksum(migration string) string {
 }
 
 // CheckSchemaCurrent refuses a store whose ledger does not yet hold every
-// migration this release embeds, with unchanged checksums. The migration job and
-// a new web revision start together, so this keeps the new revision from serving
-// the portal until its job has migrated the store. A ledger with later versions
-// is accepted: migrations only add, so an older release keeps serving while a
+// migration this release embeds, with unchanged checksums. A ledger with later
+// versions is accepted, so an older release keeps serving while a
 // newer one rolls out. It reads the ledger only and changes nothing.
 func CheckSchemaCurrent(ctx context.Context, pool queryRower) error {
+	return checkSchemaCurrent(ctx, pool, false)
+}
+
+// WaitForSchemaCurrent gives the migration job a bounded head start during web startup.
+// Only an intact prefix of the expected ledger can be waiting for migration.
+func WaitForSchemaCurrent(ctx context.Context, pool queryRower) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return checkSchemaCurrent(ctx, pool, true)
+}
+
+func checkSchemaCurrent(ctx context.Context, pool queryRower, wait bool) error {
 	migrations := orderedMigrations()
 	checksums := make([]string, len(migrations))
 	for i, migration := range migrations {
 		checksums[i] = migrationChecksum(migration)
 	}
-	var current bool
-	err := pool.QueryRow(ctx, `SELECT count(*) = cardinality($1::text[]) FROM portal_schema_version v
- WHERE v.version BETWEEN 1 AND cardinality($1::text[]) AND v.checksum = ($1::text[])[v.version]`, checksums).Scan(&current)
-	if err != nil || !current {
-		return ErrDenied
+	const readLedger = `SELECT count(DISTINCT v.version) FILTER (WHERE v.checksum = ($1::text[])[v.version]),
+ count(*) FILTER (WHERE v.version BETWEEN 1 AND cardinality($1::text[])),
+ count(*), coalesce(max(v.version),0)
+ FROM portal_schema_version v`
+	for {
+		var matched, known, applied, latest int
+		err := pool.QueryRow(ctx, readLedger, checksums).Scan(&matched, &known, &applied, &latest)
+		if err != nil || ctx.Err() != nil {
+			return ErrDenied
+		}
+		if known == len(checksums) && matched == known {
+			return nil
+		}
+		if !wait || matched != applied || latest != applied {
+			return ErrDenied
+		}
+		timer := time.NewTimer(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ErrDenied
+		case <-timer.C:
+		}
 	}
-	return nil
 }
 
 // grantRuntime refuses a missing, privileged or migration-assumable web login,

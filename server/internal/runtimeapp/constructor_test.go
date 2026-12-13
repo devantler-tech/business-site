@@ -57,7 +57,7 @@ func TestConfiguredPortalConstructorWithVerifiedTLS(t *testing.T) {
 func configuredPortalConstructor(t *testing.T, projected bool) {
 	t.Helper()
 	database := runtimeFixtureDatabase(t)
-	prepareConstructorDatabase(t, database)
+	migrator := prepareConstructorDatabase(t, database)
 	broker, discoveries, _ := syntheticBroker(t)
 	issuer := broker.URL
 	gateway := fixtureTLSDatabase(t, database.Host, broker.TLS.Certificates[0])
@@ -95,6 +95,12 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 		t.Fatal(err)
 	}
 	ctx := oidc.ClientContext(context.Background(), broker.Client())
+	if !projected {
+		assertPortalWaitsForMigration(ctx, t, cfg, api.NewClient(), migrator)
+		if discoveries.Load() != 0 {
+			t.Fatal("startup contacted the broker before its migration was available")
+		}
+	}
 	handler, shutdown, err := Portal(ctx, cfg, api.NewClient())
 	if err != nil || handler == nil {
 		t.Fatal("configured constructor did not assemble the actual closed handler")
@@ -168,10 +174,32 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 	}
 }
 
+func assertPortalWaitsForMigration(ctx context.Context, t *testing.T, cfg Config, flags *openfeature.Client, migrator *pgxpool.Pool) {
+	t.Helper()
+	var version int
+	var checksum string
+	const removeLatest = `DELETE FROM portal_schema_version WHERE version=(SELECT max(version) FROM portal_schema_version) RETURNING version, checksum`
+	if err := migrator.QueryRow(t.Context(), removeLatest).Scan(&version, &checksum); err != nil {
+		t.Fatal("could not stage the prior schema ledger", err)
+	}
+	defer func() {
+		if _, err := migrator.Exec(t.Context(), "INSERT INTO portal_schema_version VALUES ($1,$2)", version, checksum); err != nil {
+			t.Error("could not restore the current schema ledger", err)
+		}
+	}()
+	deadline, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	handler, shutdown, err := Portal(deadline, cfg, flags)
+	defer shutdown()
+	if handler != nil || !errors.Is(err, ErrConfig) || !errors.Is(deadline.Err(), context.DeadlineExceeded) {
+		t.Fatal("the web constructor must wait within its deadline and remain closed while a migration is pending", err)
+	}
+}
+
 // Separate database avoids concurrent table migration/grant mutations from the
 // identity package. Only the exact fixture administrator may create it, and
 // cleanup drops only the uniquely named database created by this test.
-func prepareConstructorDatabase(t *testing.T, database *url.URL) {
+func prepareConstructorDatabase(t *testing.T, database *url.URL) *pgxpool.Pool {
 	t.Helper()
 	ctx := context.Background()
 	migrator := createFixtureDatabase(t, database)
@@ -182,6 +210,7 @@ func prepareConstructorDatabase(t *testing.T, database *url.URL) {
 	if err := identity.MigrateWithRuntimeRole(ctx, migrator, "portal_runtime"); err != nil {
 		t.Fatal(err)
 	}
+	return migrator
 }
 
 // createFixtureDatabase creates one uniquely named database owned by the fixture
