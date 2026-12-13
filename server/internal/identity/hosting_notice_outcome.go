@@ -40,14 +40,11 @@ func (b *browser) queueHostingNoticeOutcome(w http.ResponseWriter, r *http.Reque
 }
 
 func (b *browser) saveHostingNoticeOutcome(ctx context.Context, id string, revision int) error {
-	tx, err := b.foundation.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := b.beginHostingDecisionMutation(ctx, id)
 	if err != nil {
-		return errTriageStorage
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := b.lockHostingDecisionForOperator(ctx, tx, id); err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	_, err = tx.Exec(ctx, `INSERT INTO portal_hosting_notice_outcomes(report_id,revision)
  SELECT d.report_id,d.revision FROM portal_hosting_notice_decisions d JOIN portal_issue_reports r ON r.id=d.report_id
  WHERE d.report_id=$1 AND d.revision=$2 AND r.kind='hosting' AND r.reporter_email<>''

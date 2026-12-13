@@ -786,3 +786,15 @@ operator action and dispatch.
 ## v101 binds the processing schedule to hosted proposals
 
 The migration adds optional English and Danish schedule text to the immutable proposal row. Existing proposal digests remain valid. New hosted proposal digests cover the schedule when it is present. Apply v101 to the live and practice stores before serving this release.
+
+## v102 stores the affected customer's statement separately
+
+An approved statement holds the exact decision revision, workspace, verified
+contact revision, address digest, language and rendered message. The delivery
+record keeps the pinned address digest so a contact edit cannot silently
+change the destination. The runtime can change delivery state and attempt
+counts. A case purge removes the statement with its decision.
+
+The migration creates an empty queue in both stores. Earlier reporter messages
+and decisions remain readable through their original tables. Apply v102 to
+both stores before deploying the runtime that reads customer statements.

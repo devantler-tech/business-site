@@ -129,7 +129,7 @@
   {{else if and .Decisions (not .Report.Email)}}
   <p>{{if eq .Lang "da"}}Indberetningen har ingen kontaktadresse.{{else}}The reporter did not provide an email address.{{end}}</p>
   {{end}}
-  {{if and .Decisions (eq (index .Decisions 0).Outcome `restriction`)}}
+  {{if and .Decisions (eq (index .Decisions 0).Outcome `restriction`) (not (index .Decisions 0).StatementStatus)}}
   <form class="operator-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports/find-customer#hosting-customer-review" aria-labelledby="hosting-customer-review">
     <h3 id="hosting-customer-review">{{if eq .Lang "da"}}Berørt kunde{{else}}Affected customer{{end}}</h3>
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -138,7 +138,7 @@
     <label for="hosting-customer-workspace">{{if eq .Lang "da"}}Arbejdsområdets navn{{else}}Workspace name{{end}}</label>
     <input id="hosting-customer-workspace" name="workspace" value="{{.CustomerWorkspace}}" maxlength="100" required>
     <label for="hosting-customer-language">{{if eq .Lang "da"}}Beskedens sprog{{else}}Notice language{{end}}</label>
-    <select id="hosting-customer-language" name="notice_lang">
+    <select id="hosting-customer-language" name="notice_lang" aria-describedby="hosting-customer-language-help">
       {{if eq .NoticeLanguage `da`}}
       <option lang="en" value="en">English</option>
       <option lang="da" value="da" selected>Dansk</option>
@@ -147,6 +147,7 @@
       <option lang="da" value="da">Dansk</option>
       {{end}}
     </select>
+    <p id="hosting-customer-language-help">{{if eq .Lang "da"}}Vælg samme sprog som i den gemte beslutning.{{else}}Use the language of the saved decision.{{end}}</p>
     <button class="button" type="submit">{{if eq .Lang "da"}}Se kundens besked{{else}}Preview customer notice{{end}}</button>
     {{if and .CustomerWorkspace (not .CustomerRecipient)}}
     <p>{{if eq .Lang "da"}}Ingen bekræftet kontakt for dette navn. Kontrollér arbejdsområdets navn og kontaktoplysninger.{{else}}No verified contact matched this name. Check the workspace and its contact details.{{end}}</p>
@@ -160,6 +161,16 @@
       <dt>{{if eq .Lang "da"}}Emne{{else}}Subject{{end}}</dt><dd lang="{{.NoticeLanguage}}">{{.CustomerStatement.Subject}}</dd>
       <dt>{{if eq .Lang "da"}}Besked{{else}}Message{{end}}</dt><dd class="request-brief" lang="{{.NoticeLanguage}}">{{.CustomerStatement.Body}}</dd>
     </dl>
+    <form class="operator-form" method="post" action="{{root}}/operator/hosting-reports/send-statement">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <input type="hidden" name="report" value="{{.Report.ID}}">
+      <input type="hidden" name="revision" value="{{.DecisionRevision}}">
+      <input type="hidden" name="workspace" value="{{.CustomerRecipient.WorkspaceID}}">
+      <input type="hidden" name="notice_lang" value="{{.NoticeLanguage}}">
+      <input type="hidden" name="fingerprint" value="{{.StatementApproval}}">
+      <button class="button" type="submit">{{if eq .Lang "da"}}Send besked til kunden{{else}}Send customer notice{{end}}</button>
+    </form>
   </section>
   {{end}}
   {{end}}
@@ -180,6 +191,13 @@
       {{else if eq .DeliveryStatus "superseded"}}{{if eq $.Lang "da"}}Erstattet inden afsendelse.{{else}}Replaced before sending.{{end}}
       {{else if eq .DeliveryStatus "follow-up"}}{{if eq $.Lang "da"}}Kontrollér afsendelsen af beslutningen.{{else}}Check outcome email delivery.{{end}}
       {{else}}{{if eq $.Lang "da"}}Beslutningen afventer afsendelse.{{else}}Outcome email queued.{{end}}{{end}}</p>
+      {{end}}
+      {{if .StatementStatus}}
+      <p>{{if eq .StatementStatus "sent"}}{{if eq $.Lang "da"}}Kundens besked er afsendt.{{else}}Customer notice accepted by the mail server.{{end}}
+      {{else if eq .StatementStatus "superseded"}}{{if eq $.Lang "da"}}Kundens besked er erstattet inden afsendelse.{{else}}Customer notice replaced before sending.{{end}}
+      {{else if eq .StatementStatus "blocked"}}{{if eq $.Lang "da"}}Kundens besked er sat på pause. Kontrollér kundens kontaktoplysninger, og opret en ny beslutning.{{else}}Customer notice paused. Verify the contact and record a new decision.{{end}}
+      {{else if eq .StatementStatus "follow-up"}}{{if eq $.Lang "da"}}Kontrollér afsendelsen af kundens besked.{{else}}Check delivery of the customer notice.{{end}}
+      {{else}}{{if eq $.Lang "da"}}Kundens besked afventer afsendelse.{{else}}Customer notice queued.{{end}}{{end}}</p>
       {{end}}
     </li>
     {{end}}

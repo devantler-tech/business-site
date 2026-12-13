@@ -39,6 +39,7 @@ type operatorIssueReportsPage struct {
 	NoticeLanguage      string
 	CustomerRecipient   *hostingNoticeRecipient
 	CustomerStatement   mail.Message
+	StatementApproval   string
 }
 
 func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +106,7 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 						}
 						if page.CustomerRecipient != nil {
 							page.CustomerStatement = page.CustomerRecipient.statement(id, noticeLanguage, latest)
+							page.StatementApproval = page.CustomerRecipient.statementFingerprint(noticeLanguage, page.CustomerStatement)
 						}
 					}
 					if report.Email != "" && latest.DeliveryStatus == "" {

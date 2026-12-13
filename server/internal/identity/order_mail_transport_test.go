@@ -51,7 +51,7 @@ func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
 			if status, _, _ := b.request(http.MethodPost, path+"/orders", order, b.site.URL); status != http.StatusSeeOther {
 				t.Fatalf("order retry was refused during the pause: %d", status)
 			}
-			sendOrderMailTwice(t, b)
+			sendFixtureMailTwice(t, b)
 			messages := receiver.Messages()
 			if len(messages) != 1 {
 				t.Fatalf("SMTP received %d messages after retrying the order, want 1", len(messages))
@@ -67,7 +67,7 @@ func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
 					t.Fatalf("withdrawal or its retry was refused during the pause: %d", status)
 				}
 			}
-			sendOrderMailTwice(t, b)
+			sendFixtureMailTwice(t, b)
 			messages = receiver.Messages()
 			if len(messages) != 2 {
 				t.Fatalf("SMTP received %d messages after retrying the withdrawal, want 2", len(messages))
@@ -82,7 +82,7 @@ func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
 	}
 }
 
-func sendOrderMailTwice(t *testing.T, b *browserFixture) {
+func sendFixtureMailTwice(t *testing.T, b *browserFixture) {
 	t.Helper()
 	for range 2 {
 		if err := b.svc.SendQueuedMail(t.Context()); err != nil {

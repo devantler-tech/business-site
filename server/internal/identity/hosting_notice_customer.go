@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -11,7 +12,13 @@ import (
 )
 
 type hostingNoticeRecipient struct {
-	Workspace, Email string
+	WorkspaceID, Workspace, Email string
+	ContactRevision               int64
+}
+
+func (r hostingNoticeRecipient) statementFingerprint(lang string, msg mail.Message) string {
+	return fmt.Sprintf("%x", digest(fmt.Sprintf("%q\n%d\n%q\n%q\n%q\n%q\n%q",
+		r.WorkspaceID, r.ContactRevision, lang, msg.ID, msg.To, msg.Subject, msg.Body)))
 }
 
 // Render only the operator's recorded decision and the independently resolved
@@ -45,21 +52,25 @@ func (r hostingNoticeRecipient) statement(reportID, lang string, decision hostin
 // The operator confirms the workspace against the hosted project. The submitted
 // URL and the reporter's address never participate in resolving a recipient.
 func (s *Foundation) hostingNoticeRecipient(ctx context.Context, operator Principal, name string) (*hostingNoticeRecipient, error) {
+	return resolveHostingNoticeRecipient(ctx, s.pool, operator, name, false)
+}
+
+func resolveHostingNoticeRecipient(ctx context.Context, q queryRower, operator Principal, key string, byID bool) (*hostingNoticeRecipient, error) {
 	if operator.membershipIncarnation == "" {
 		return nil, ErrDenied
 	}
 	var result hostingNoticeRecipient
-	err := s.pool.QueryRow(ctx, `WITH matching AS MATERIALIZED (
+	err := q.QueryRow(ctx, `WITH matching AS MATERIALIZED (
  SELECT w.id,COALESCE(ws.display_name,w.id) AS name,ws.closed_at
  FROM portal_workspaces w LEFT JOIN portal_workspace_settings ws ON ws.workspace_id=w.id
- WHERE lower(COALESCE(ws.display_name,w.id))=lower($1) LIMIT 2
- ) SELECT m.name,c.email FROM matching m JOIN portal_contacts c ON c.client_id=m.id
+ WHERE CASE WHEN $5::boolean THEN w.id=$1 ELSE lower(COALESCE(ws.display_name,w.id))=lower($1) END LIMIT 2
+ ) SELECT m.id,m.name,c.email,c.revision FROM matching m JOIN portal_contacts c ON c.client_id=m.id
  WHERE (SELECT count(*) FROM matching)=1 AND m.closed_at IS NULL AND c.email_verified
  AND EXISTS (SELECT 1 FROM portal_memberships u WHERE u.client_id=m.id AND u.issuer=$2 AND u.role='client' AND NOT u.revoked)
  AND EXISTS (SELECT 1 FROM portal_requests q
    CROSS JOIN LATERAL public.portal_operator_hosting_coverage(q.id,q.client_id,$2,$3,$4::uuid) h
-   WHERE q.client_id=m.id AND h.state IN ('active','cancelled','disputed','ended'))`,
-		name, operator.issuer, operator.subject, operator.membershipIncarnation).Scan(&result.Workspace, &result.Email)
+   WHERE q.client_id=m.id AND h.state IN ('active','cancelled','disputed','ended')) FOR SHARE OF c`,
+		key, operator.issuer, operator.subject, operator.membershipIncarnation, byID).Scan(&result.WorkspaceID, &result.Workspace, &result.Email, &result.ContactRevision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

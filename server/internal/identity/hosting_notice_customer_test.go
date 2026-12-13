@@ -18,13 +18,7 @@ func TestHostingNoticePreviewsOnlyTheSelectedVerifiedCustomer(t *testing.T) {
 	b.as("proposal-operator")
 	b.finish(b.start())
 	inbox := hostingNoticeInbox + "?report=" + id
-	decision := hostingDecisionForm(b.csrf(inbox), id)
-	decision.Set("outcome", "restriction")
-	decision.Set("basis", "The recorded hosting agreement requires removal of this material.")
-	decision.Set("measure", "Access to the identified page is restricted until review.")
-	if status, _, _ := b.request(http.MethodPost, hostingNoticeInbox, decision, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("recording the restriction returned %d", status)
-	}
+	decision := saveHostingFixtureRestriction(t, b, id)
 	seedHostingNoticeCustomer(t)
 	const notice = "hosting-customer-review"
 	const lookupPath = "/portal/operator/hosting-reports/find-customer"
@@ -95,6 +89,18 @@ func hostingCustomerPreviewSection(page string) (string, bool) {
 	}
 	section, _, closed := strings.Cut(tail, "</section>")
 	return section, closed
+}
+
+func saveHostingFixtureRestriction(t *testing.T, b *browserFixture, id string) url.Values {
+	t.Helper()
+	decision := hostingDecisionForm(b.csrf(hostingNoticeInbox+"?report="+id), id)
+	decision.Set("outcome", "restriction")
+	decision.Set("basis", "The recorded hosting agreement requires removal of this material.")
+	decision.Set("measure", "Access to the identified page is restricted until review.")
+	if status, _, _ := b.request(http.MethodPost, hostingNoticeInbox, decision, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("recording the restriction returned %d", status)
+	}
+	return decision
 }
 
 func seedHostingNoticeCustomer(t *testing.T) {
