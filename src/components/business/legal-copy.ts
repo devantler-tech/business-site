@@ -12,7 +12,7 @@ export type LegalBlock = string | { list: readonly string[] } | { links: readonl
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
 export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
 
-const updated = { en: 'Last updated 5 December 2026.', da: 'Senest opdateret 5. december 2026.' } as const;
+const updated = { en: 'Last updated 14 December 2026.', da: 'Senest opdateret 14. december 2026.' } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
@@ -74,6 +74,12 @@ const privacy = (portal: boolean) => ({
         'If you ask me for help with the portal, I record your request. When instructions or demo data are insufficient, I may use a read-only view to check your workspace’s access status, contact setup and request status.',
         'My legal basis is my legitimate interest in resolving reported portal problems and checking that support access is appropriate (GDPR Article 6(1)(f)). I record who opened the view, when, the case reference and the account involved. The daily cleanup deletes support access logs once they reach 90 days. You can object using the contact details under Your rights below.',
       ] }] : []),
+      ...(portal ? [{ title: 'Review invitations', blocks: [
+        'After I hand over or close out work you have had a chance to use, I may invite you once to review your experience on Trustpilot. I use your email address and preferred language to ask for feedback, and an invitation reference to prevent duplicates. My legal basis is my legitimate interest in learning from customers’ experiences and collecting reliable feedback (GDPR Article 6(1)(f)).',
+        'Trustpilot A/S sends the invitation on my behalf. It receives your email address, preferred language and invitation reference and may keep invitation data for up to two years. I keep a record of the invitation or your opt-out until your portal account is deleted.',
+        `You can opt out under Email preferences in the customer portal or by writing to me at ${company.email}. Your access and service continue if you opt out.`,
+        { links: [{ href: 'https://corporate.trustpilot.com/legal/for-businesses/data-processing-agreement/oct-2026', label: 'Trustpilot’s data processing terms for invitations' }] },
+      ] }] : []),
       { title: 'Who else receives the data', blocks: [
         'I do not sell personal data or share it for marketing. These providers receive data:',
         { list: [
@@ -81,7 +87,10 @@ const privacy = (portal: boolean) => ({
           portal ? 'my email provider, and Amazon Web Services for sign-in and portal emails;' : 'my email provider;',
           'Numina, for accounting and invoices;',
           'Stripe, if you pay by card or MobilePay. Your card details go to Stripe and never reach me. Stripe also uses payment data for its own fraud prevention and legal duties' + (portal ? ';' : '.'),
-          ...(portal ? ['GitHub, only if you choose to sign in with GitHub.'] : []),
+          ...(portal ? [
+            'GitHub, only if you choose to sign in with GitHub.',
+            'Trustpilot A/S, if I send you a review invitation.',
+          ] : []),
         ] },
         'Public authorities, such as the Danish Tax Agency, receive data when the law requires it.',
         `Some of these providers, including ${portal ? 'Cloudflare, Stripe, Amazon Web Services and GitHub' : 'Cloudflare and Stripe'}, belong to groups based in the USA, so data may be processed there. Such transfers rely on the safeguards in each provider’s data protection terms, such as the EU standard contractual clauses or the EU–US Data Privacy Framework. Write to me if you want details.`,
@@ -143,6 +152,12 @@ const privacy = (portal: boolean) => ({
         'Når du beder mig om hjælp til portalen, dokumenterer jeg din henvendelse. Hvis en vejledning eller demodata ikke er nok, kan jeg se status for adgang, kontaktoplysninger og forespørgsler i dit arbejdsområde. Visningen giver kun læseadgang.',
         'Behandlingsgrundlaget er min berettigede interesse i at løse de portalproblemer, du melder, og kontrollere adgangen (artikel 6, stk. 1, litra f). Jeg registrerer, hvem der åbnede visningen, tidspunktet, sagens reference og den konto, sagen gælder. Adgangsloggen slettes ved den daglige oprydning, når den er 90 dage gammel. Du kan gøre indsigelse som beskrevet under Dine rettigheder nedenfor.',
       ] }] : []),
+      ...(portal ? [{ title: 'Invitationer til at skrive anmeldelser', blocks: [
+        'Når jeg har afleveret eller afsluttet arbejde, som du har haft mulighed for at bruge, kan jeg invitere dig én gang til at anmelde din oplevelse på Trustpilot. Jeg bruger din e-mailadresse og dit foretrukne sprog til at bede om feedback og en invitationsreference til at undgå gentagelser. Behandlingsgrundlaget er min berettigede interesse i at lære af kundernes oplevelser og indsamle pålidelig feedback (GDPR artikel 6, stk. 1, litra f).',
+        'Trustpilot A/S sender invitationen på mine vegne. Trustpilot modtager din e-mailadresse, dit foretrukne sprog og invitationsreferencen og kan gemme invitationsoplysningerne i op til to år. Jeg gemmer oplysninger om invitationen eller dit fravalg, indtil din portalkonto er slettet.',
+        `Du kan fravælge invitationer under E-mailindstillinger i kundeportalen eller ved at skrive til mig på ${company.email}. Du beholder din adgang og dine ydelser, hvis du fravælger invitationer.`,
+        { links: [{ href: 'https://corporate.trustpilot.com/legal/for-businesses/data-processing-agreement/oct-2026', label: 'Trustpilots databehandlingsvilkår for invitationer' }] },
+      ] }] : []),
       { title: 'Hvem modtager ellers oplysningerne', blocks: [
         'Jeg sælger ikke personoplysninger og deler dem ikke til markedsføring. Disse leverandører modtager oplysninger:',
         { list: [
@@ -150,7 +165,10 @@ const privacy = (portal: boolean) => ({
           portal ? 'min e-mailudbyder og Amazon Web Services til e-mails om login og portalen,' : 'min e-mailudbyder,',
           'Numina til regnskab og fakturaer,',
           'Stripe, hvis du betaler med kort eller MobilePay. Dine kortoplysninger går til Stripe og kommer aldrig frem til mig. Stripe bruger også betalingsoplysninger til egen forebyggelse af svindel og egne lovkrav' + (portal ? ',' : '.'),
-          ...(portal ? ['GitHub, kun hvis du vælger at logge ind med GitHub.'] : []),
+          ...(portal ? [
+            'GitHub, kun hvis du vælger at logge ind med GitHub.',
+            'Trustpilot A/S, hvis jeg sender dig en invitation til at skrive en anmeldelse.',
+          ] : []),
         ] },
         'Offentlige myndigheder, fx Skattestyrelsen, modtager oplysninger, når loven kræver det.',
         `Nogle af leverandørerne, herunder ${portal ? 'Cloudflare, Stripe, Amazon Web Services og GitHub' : 'Cloudflare og Stripe'}, hører til koncerner med hovedsæde i USA, så oplysninger kan blive behandlet dér. Overførslerne bygger på garantierne i hver leverandørs databeskyttelsesvilkår, fx EU’s standardkontraktbestemmelser eller EU-US Data Privacy Framework. Skriv til mig, hvis du vil have flere oplysninger.`,
