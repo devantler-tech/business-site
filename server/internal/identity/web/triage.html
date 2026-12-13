@@ -10,7 +10,12 @@
         <h1>{{.Title}}</h1>
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
-      {{if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
+      {{$draft := .LatestOfferDraftForReview}}{{if $draft -}}
+      <div class="operator-actions">
+        <a class="button" href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;review_version={{$draft}}#review-offer-version">{{if eq $.Lang `da`}}Gennemgå gemt udkast{{else}}Review saved draft{{end}}</a>
+        {{if $.CanEditOffer}}<a class="operator-secondary" href="#offer-editor-title">{{if eq $.Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>{{end}}
+      </div>
+      {{- else if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
       {{- else if .CanFinishFeature}}
       <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/finished">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">

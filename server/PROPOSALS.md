@@ -16,7 +16,8 @@ These reference totals include VAT and exclude discounts. Only the editable
 prices are saved as the offer's base prices.
 
 The operator can adjust the draft for the request, choose **Save private draft**, then
-share that exact version for review. The same form can start from an available agent
+share that exact version for review. The request header links back to a shareable
+private draft when an operator returns. The same form can start from an available agent
 draft or a saved version. For custom work outside the catalogue, the maintainer reviews
 and approves the agent's draft before it reaches the customer. See [Billing](BILLING.md#launch-discount)
 for how the checkout applies the launch discount.

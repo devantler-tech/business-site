@@ -544,6 +544,18 @@ func (p triagePageData) CanEditOffer() bool {
 	return p.Detail && p.ProposalsEnabled && !p.Cancelled() && !p.OfferOrdered() && p.ExpectedVersion < 50
 }
 
+func (p triagePageData) LatestOfferDraftForReview() int {
+	if !p.Detail || !p.SharingEnabled || len(p.Requests) != 1 || len(p.Proposals) == 0 ||
+		p.Cancelled() || p.OfferOrdered() || p.Visibility.Event >= 100 {
+		return 0
+	}
+	draft := p.Proposals[0]
+	if draft.RequestRevision != p.Requests[0].Revision || p.Visibility.Shared[draft.Version] != nil || p.offerTermsNeedUpdate(draft) {
+		return 0
+	}
+	return draft.Version
+}
+
 func (p triagePageData) OfferOrdered() bool {
 	return p.Detail && len(p.Requests) == 1 && p.Requests[0].Ordered
 }
