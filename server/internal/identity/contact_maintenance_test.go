@@ -607,8 +607,10 @@ func checkRequestListStage(markup, lang string) (string, error) {
 // text. The complete frozen body still pins its placement and every other node.
 func checkRequestReceiptStageHeading(markup, lang, state string) (string, error) {
 	const summary = `<section class="proposal-summary" aria-labelledby="shared-proposal">`
+	const reviewSummary = `<section class="proposal-summary project-panel project-offer" aria-labelledby="shared-proposal">`
 	if strings.Contains(markup, `<h2 id="shared-proposal">`) {
-		if strings.Count(markup, summary) != 1 {
+		ordinary, review := strings.Count(markup, summary), strings.Count(markup, reviewSummary)
+		if ordinary+review != 1 || (review == 1 && state != "review") {
 			return "", errors.New("shared proposal must have one labelled offer summary")
 		}
 		markup = strings.Replace(markup, summary, `<section aria-labelledby="shared-proposal">`, 1)

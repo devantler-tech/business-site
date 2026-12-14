@@ -1,14 +1,13 @@
-<!doctype html>
-{{/* cspell:words afviser begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin */}}
+<!doctype html>{{/* cspell:words afviser begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin */}}
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
 {{$editableReceipt := and (eq .View `receipt`) .Request.Editable -}}
 {{$ordering := and .OrderAcceptance .OrderTerms .BillingEnabled (or .InvoiceOption .CardOption .InternalOption) -}}
 {{$composing := or (eq .View "new") (eq .View "edit") -}}
-{{$tracking := or .Progress.Handoff .Progress.Status}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$chooseProject := and (eq .View `new`) .ProjectOptions}}{{$projectFlow := or $composing $offerReady .Review $ordering}}
-<main id="main"><div class="intro{{if $projectFlow}} project-header{{end}}">
-{{if $projectFlow}}<nav class="project-breadcrumb" aria-label="{{if eq .Lang "da"}}Placering{{else}}Location{{end}}"><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Dine forespørgsler{{else}}Your requests{{end}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1>{{if $chooseProject}}{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}{{else if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
+{{$tracking := or .Progress.Handoff .Progress.Status}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$chooseProject := and (eq .View `new`) .ProjectOptions}}{{$projectFlow := or $composing $offerReady .Review $ordering -}}
+<main id="main"><div class="intro{{if $projectFlow}} project-header{{end}}">{{if $projectFlow}}
+<nav class="project-breadcrumb" aria-label="{{if eq .Lang "da"}}Placering{{else}}Location{{end}}"><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Dine forespørgsler{{else}}Your requests{{end}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1>{{if $chooseProject}}{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}{{else if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
 <a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
 {{if $offerReady}}<div class="offer-review-entry"><p class="project-stage">{{.ReceiptStage}}</p>{{if $serviceArea}}{{template "checkout-service-area" .}}{{end}}{{if $orderGuidance}}{{template "before-order" .}}{{end}}{{template "review-current-offer" .}}</div>
 {{else if $chooseProject}}<p id="request-paths">{{if eq .Lang `da`}}Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.{{else}}Choose a new project to request an offer. With an active, paid Pace plan, we can work on features for an existing project.{{end}}</p>
@@ -77,11 +76,11 @@
 {{with .Request.Preferences.Labels .Lang}}<p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end -}}
 {{if or (and .Review .CanDecline) $lead $offerReady}}</details>{{end -}}
 {{if .OrderIntakePaused}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
-{{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}{{if and .SharedProposal (not $ordering)}}<section class="proposal-summary{{if $projectFlow}} project-panel project-offer{{end}}" aria-labelledby="shared-proposal">
-<div class="project-offer-heading"><h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2><p>Version {{.SharedProposal.Version}}</p></div>
+{{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}{{if and .SharedProposal (not $ordering)}}<section class="proposal-summary{{if $projectFlow}} project-panel project-offer{{end}}" aria-labelledby="shared-proposal">{{if $projectFlow}}
+<div class="project-offer-heading">{{end}}<h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>{{if $projectFlow}}<p>Version {{.SharedProposal.Version}}</p></div>{{end}}
 {{if not (or .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{end -}}
-{{with .SharedProposal}}
+{{with .SharedProposal}}{{if not $projectFlow}}<h3>Version {{.Version}}</h3>{{end}}
 {{$offer := .}}{{$launch := and (not $.OrderAcceptance) $.Launch}}
 <dl class="offer-prices">
   <div>
@@ -114,8 +113,8 @@
 {{if .DeliveryMissing}}<p role="status">{{template "delivery-window-order-notice" .}}</p>{{end -}}
 {{if .UpdateTermsHold}}<p role="status">{{template "update-terms-order-notice" .}}</p>{{end -}}
 {{if and .AcceptanceHeld (not .DeliveryMissing) (not .UpdateTermsHold)}}<p role="status">{{if eq .Lang `da`}}Tilbuddet kan ikke accepteres lige nu.{{else}}This offer is currently unavailable for acceptance.{{end}}</p>{{end -}}
-{{if .Review}}<div class="project-offer-decisions">{{end}}
-{{if and .Review (not .AcceptanceHeld)}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-acceptance"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="context_key" value="{{.Review.Key}}"><p id="consent-boundary">{{if eq .Lang `da`}}Tjek omfang, priser og vilkår. Hvis tilbuddet ændres, skal du gennemgå den nye version.{{else}}Check the scope, prices and terms. If the offer changes, you’ll need to review the new version.{{end}}</p><label for="confirm-proposal"><input id="confirm-proposal" type="checkbox" name="confirm" value="yes" required aria-describedby="consent-boundary">{{if eq .Lang `da`}}Jeg accepterer denne version af tilbuddet{{else}}I accept this version of the proposal{{end}}</label><button type="submit">{{if eq .Lang `da`}}Bekræft dette tilbud{{else}}Confirm this proposal{{end}}</button></form>
+{{if .Review}}<div class="project-offer-decisions">
+{{end}}{{if and .Review (not .AcceptanceHeld)}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-acceptance"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="context_key" value="{{.Review.Key}}"><p id="consent-boundary">{{if eq .Lang `da`}}Tjek omfang, priser og vilkår. Hvis tilbuddet ændres, skal du gennemgå den nye version.{{else}}Check the scope, prices and terms. If the offer changes, you’ll need to review the new version.{{end}}</p><label for="confirm-proposal"><input id="confirm-proposal" type="checkbox" name="confirm" value="yes" required aria-describedby="consent-boundary">{{if eq .Lang `da`}}Jeg accepterer denne version af tilbuddet{{else}}I accept this version of the proposal{{end}}</label><button type="submit">{{if eq .Lang `da`}}Bekræft dette tilbud{{else}}Confirm this proposal{{end}}</button></form>
 {{else if and (not $offerReady) (not .Review) (or .CanAccept .CanDecline)}}{{template "review-current-offer" .}}{{end}}
 {{if and .Review .CanDecline}}<form class="offer-decline" method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-decline">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -125,8 +124,8 @@
 <button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{if eq .Lang `da`}}Afvis tilbud{{else}}Decline offer{{end}}</button>
 <p id="offer-decline-note">{{if eq .Lang `da`}}Du kan redigere din forespørgsel igen, hvis du afviser dit første tilbud.{{else}}Declining reopens editing if you haven’t accepted an offer.{{end}}</p>
 </form>{{end -}}
-{{if .Review}}</div>{{end}}
-</section>{{end}}
+{{if .Review}}</div>
+{{end}}</section>{{end}}
 {{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if and .BillingEnabled (or .Order .OrderAcceptance .CardCountryHold)}}<section class="portal-order{{if $ordering}} project-checkout{{end}}" aria-labelledby="portal-order"><h2 id="portal-order">{{if $ordering}}{{if eq .Lang `da`}}Gennemgå din bestilling{{else}}Review your order{{end}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
 {{if $ordering}}
 <p>{{if eq .Lang "da"}}Tilbuddet er accepteret. <a href="{{root}}/contact?lang={{.Lang}}">Ret kontaktoplysninger</a>{{else}}Offer accepted. <a href="{{root}}/contact?lang={{.Lang}}">Edit contact details</a>{{end}}</p>
@@ -199,7 +198,7 @@
   </section>
 </div>
 {{end}}</div>{{end}}{{end}}</section>{{end}}
-{{if and $ordering .Acceptances}}
+{{- if and $ordering .Acceptances}}
 <details class="order-terms"><summary>{{if eq .Lang "da"}}Tidligere accept af tilbud{{else}}Offer acceptance history{{end}}</summary>
 {{template "recorded-acceptances" .}}
 </details>
@@ -328,7 +327,7 @@
 {{end}}</fieldset>
 </details>
 {{- end -}}
-{{define "checkout-review-total-label"}}{{if eq .Lang `da`}}Gennemgå prisen{{else}}Review total{{end}}{{end}}
+{{define "checkout-review-total-label"}}{{if eq .Lang `da`}}Gennemgå prisen{{else}}Review total{{end}}{{end -}}
 {{define "checkout-addon-editor"}}
 {{if .AddonChoices}}
 {{$choices := .CheckoutAddonGroups}}
