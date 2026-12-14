@@ -98,7 +98,7 @@
           ></select
         >
       </div>
-      <div class="languages" aria-label={locale === "da" ? "Vælg sprog" : "Choose language"}>
+      <div class="languages" role="group" aria-label={locale === "da" ? "Vælg sprog" : "Choose language"}>
         <a href={`/${suffix}`} lang="en" aria-current={locale === "en" ? "page" : undefined}>EN</a><span aria-hidden="true"
           >/</span
         ><a href={`/da/${englishOnly ? "" : suffix}`} lang="da" aria-label={englishOnly ? "Danish business homepage" : undefined} aria-current={locale === "da" ? "page" : undefined}>DA</a>
