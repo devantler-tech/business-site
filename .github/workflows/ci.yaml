@@ -399,12 +399,6 @@ jobs:
         env:
           PGPASSWORD: fixture-only
         run: psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql
-      - name: Verify real Go trial host with its own unchanged test budget
-        working-directory: server
-        run: go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
-      - name: Verify retained Go contact HTTP and post-wait authority
-        working-directory: .
-        run: bash scripts/check-go-contact.sh
       - name: Verify dependencies and formatting
         run: |
           go mod verify
@@ -476,6 +470,14 @@ jobs:
         env:
           PGPASSWORD: fixture-only
         run: psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql
+      - name: Verify real Go trial host with its own unchanged test budget
+        if: matrix.cohort == 'flows'
+        working-directory: server
+        run: go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
+      - name: Verify retained Go contact HTTP and post-wait authority
+        if: matrix.cohort == 'flows'
+        working-directory: .
+        run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
         run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test work approval and review boundary
