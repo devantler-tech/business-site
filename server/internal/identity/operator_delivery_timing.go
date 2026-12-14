@@ -49,10 +49,11 @@ func (b *browser) readMonthlyDeliveryTiming(ctx context.Context, page *managemen
 		{"Order to work start", "Fra bestilling til opstart"},
 		{"Work start to ready for review", "Fra opstart til klar til gennemgang"},
 		{"Ready for review to verified handoff", "Fra klar til gennemgang til bekræftet levering"},
+		{"Wait for customer input", "Ventetid på svar fra kunden"},
 	}
-	language, hour := 0, "h"
+	language := 0
 	if page.Lang == "da" {
-		language, hour = 1, "t"
+		language = 1
 	}
 	for rows.Next() {
 		var index int
@@ -63,13 +64,25 @@ func (b *browser) readMonthlyDeliveryTiming(ctx context.Context, page *managemen
 		}
 		stage.Label = labels[index-1][language]
 		if stage.Completed > 0 {
-			stage.Typical = formatTurnaroundMinutes(minutes, hour)
+			stage.Typical = formatTurnaroundMinutes(minutes, page.Lang)
 			page.HasDeliveryTiming = true
 		}
 		page.DeliveryTiming = append(page.DeliveryTiming, stage)
 	}
 	return rows.Err()
 }
+
+// Count completed periods explicitly marked as awaiting input. Both endpoints
+// come from the progress history of the same order and workspace.
+const recordedCustomerWaits = `(
+ SELECT starts_at,ends_at FROM (
+  SELECT stage,recorded_at AS starts_at,lead(recorded_at) OVER (ORDER BY revision) AS ends_at
+  FROM portal_project_progress
+  WHERE (request_id,client_id)=(o.request_id,o.client_id)
+ ) history
+ WHERE stage='awaiting-input' AND isfinite(starts_at) AND isfinite(ends_at)
+  AND starts_at>=o.placed_at AND ends_at>=starts_at
+)`
 
 // An interval belongs to the Copenhagen month in which its end was recorded.
 // The joins preserve the exact ordered offer and first-authorized work start
@@ -116,6 +129,8 @@ const deliveryTimingTotals = `WITH month_start AS (
  SELECT 4,started_at,ready_at FROM progress
  UNION ALL
  SELECT 5,ready_at,verified_at FROM progress
+ UNION ALL
+ SELECT 6,w.starts_at,w.ends_at FROM placed o CROSS JOIN LATERAL ` + recordedCustomerWaits + ` w WHERE $8
  ), samples AS (
  SELECT m.stage,extract(epoch FROM m.ends_at-m.starts_at)::double precision/60 AS minutes
  FROM milestones m CROSS JOIN period p
@@ -123,8 +138,10 @@ const deliveryTimingTotals = `WITH month_start AS (
  )
  SELECT s.stage,count(sample.stage),
         coalesce(floor(percentile_cont(0.5) WITHIN GROUP (ORDER BY sample.minutes))::bigint,0)
- FROM (VALUES (1,$6::boolean),(2,$7::boolean),(3,$8::boolean),(4,$8::boolean),(5,$8::boolean)) s(stage,enabled)
+ FROM (VALUES (1,$6::boolean),(2,$7::boolean),(3,$8::boolean),(4,$8::boolean),(5,$8::boolean),(6,$8::boolean)) s(stage,enabled)
  CROSS JOIN viewer
  LEFT JOIN samples sample ON sample.stage=s.stage
  WHERE s.enabled
- GROUP BY s.stage ORDER BY s.stage`
+ GROUP BY s.stage
+ HAVING s.stage<>6 OR count(sample.stage)>0
+ ORDER BY s.stage`
