@@ -22,7 +22,7 @@ In this post, I will share my experience setting up MacOS as a developer machine
 - [Passwords and Secrets](#passwords-and-secrets)
 - [Configuring the Terminal](#configuring-the-terminal)
 - [Setting Up Your IDE](#setting-up-your-ide)
-- [Remote Development](#remote-development)
+- [Remote Development Workflow](#remote-development-1)
 - [Conclusion](#conclusion)
 
 ## Managing Packages
@@ -623,7 +623,7 @@ Here are some of the extensions I use, categorized by purpose:
 - Markdown Preview GitHub Styles
 - Mermaid diagrams for Markdown
 
-#### Remote Development Extensions
+#### <span id="remote-development">Remote Development Extensions</span>
 
 - Remote - SSH
 - Remote Repositories
@@ -656,7 +656,7 @@ insert_final_newline = true
 - **AI Assistance**: GitHub Copilot for intelligent code suggestions
 - **Language Support**: First-class support for Go, C#, TypeScript, and more
 
-## Remote Development
+## <span id="remote-development-1">Remote Development Workflow</span>
 
 Modern development often involves working with remote machines, containers, and cloud environments. Here's how I handle remote development.
 
