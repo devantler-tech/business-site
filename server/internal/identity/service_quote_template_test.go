@@ -38,6 +38,9 @@ func TestServiceQuoteTemplateOperatorUsesOneEditorWithExplicitAppointmentSelecti
 					if len(kinds) != 1 || kinds[0].Data != "select" || !serviceQuoteHasAttr(kinds[0], "required") {
 						t.Fatalf("form %d cannot require an explicit service choice", i)
 					}
+					if kinds[0].Parent == nil || kinds[0].Parent.Parent != form || !maintenanceRendered(kinds[0]) {
+						t.Fatalf("form %d hides the required service choice behind a disclosure", i)
+					}
 					options := serviceQuoteElements(kinds[0], "option")
 					if len(options) != 3 || serviceQuoteAttr(options[0], "value") != "" || serviceQuoteAttr(options[1], "value") != "software" || serviceQuoteAttr(options[2], "value") != "appointment" {
 						t.Fatalf("form %d has no blank choice followed by the two supported services", i)
