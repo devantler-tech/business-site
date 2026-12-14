@@ -74,7 +74,8 @@ func (p triagePageData) draftFollowUp() *offerFollowUp {
 
 func (p triagePageData) offerTermsNeedUpdate(offer projectProposal) bool {
 	updateTermsConfigured := !offer.MissingUpdateTerms()
-	return (p.DeliveryRequired && offer.MissingDeliveryWindow()) ||
+	return offer.InvalidAppointmentPrice() ||
+		(p.DeliveryRequired && offer.MissingDeliveryWindow()) ||
 		(!p.DeliveryShareReady && offer.Service.DeliveryDays > 0) ||
 		(offer.StandaloneSoftware() && p.UpdateTermsEnabled != updateTermsConfigured)
 }

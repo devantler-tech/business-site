@@ -309,12 +309,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.DeliveryRequired = deliveryWindowRequired
 		page.DeliveryShareReady = deliveryShareReady
 		page.UpdateTermsEnabled = updatesEnabled
-		if version, ok := proposalNumber(q.Get("reissue"), 50); ok && (deliveryWindowRequired || updatesEnabled) {
+		if version, ok := proposalNumber(q.Get("reissue"), 50); ok {
 			for i := range proposals {
 				draft := &proposals[i]
 				if draft.Version == version && ((deliveryWindowRequired && draft.MissingDeliveryWindow()) ||
-					(updatesEnabled && draft.MissingUpdateTerms())) {
-					page.Reissue = &proposals[i]
+					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && draft.InvalidAppointmentPrice())) {
+					page.Reissue = draft
 					break
 				}
 			}
