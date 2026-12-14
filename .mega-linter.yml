@@ -1,3 +1,4 @@
+---
 # Keep every scanner enabled. Package context precedes the actual selected files.
 # The bundled 2.13.2 decoder cannot read Go 1.27 export data. The supported
 # executable override preserves MegaLinter's rules, project scope and fix mode.
