@@ -1,6 +1,7 @@
+---
 name: Publish - Public Runtime
 
-on:
+"on":
   release:
     types: [published]
 

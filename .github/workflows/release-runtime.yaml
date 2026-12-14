@@ -1,6 +1,7 @@
+---
 name: Release - Public Runtime
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       mode:
