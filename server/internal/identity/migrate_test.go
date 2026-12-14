@@ -785,14 +785,15 @@ func rewindWorkspaceInvitationEmailRetryFixture(t *testing.T, owner *pgxpool.Poo
 	fixtureExec(t, owner, `ALTER TABLE public.portal_workspace_invitation_notices
  DROP CONSTRAINT portal_workspace_invitation_attempt_limit, DROP COLUMN operator_retry,
  ADD CONSTRAINT portal_workspace_invitation_notices_attempt_count_check CHECK (attempt_count BETWEEN 0 AND 3);
- DELETE FROM portal_schema_version WHERE version=103;`)
+ DELETE FROM portal_schema_version WHERE version=104;`)
 }
 
 func rewindHostingNoticeStatementsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	rewindWorkspaceInvitationEmailRetryFixture(t, owner)
+	restoreFixtureFunction(t, owner, reviewInvitationDispatchSchema, "public.portal_review_invitation_pending")
 	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_statements;
- DELETE FROM portal_schema_version WHERE version=102;`)
+ DELETE FROM portal_schema_version WHERE version IN (102,103);`)
 }
 
 func rewindHostedProcessingScheduleFixture(t *testing.T, owner *pgxpool.Pool) {

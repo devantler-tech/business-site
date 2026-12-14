@@ -301,6 +301,21 @@ func TestWorkspaceInvitationOperatorRetriesAConfirmedFailureOnce(t *testing.T) {
 			t.Fatalf("the worker did not report the refusal: %v", err)
 		}
 	}
+	// Replay the upgrade with the three delivery failures already recorded.
+	owner := migrationDB(t)
+	rewindWorkspaceInvitationEmailRetryFixture(t, owner)
+	if err := CheckSchemaCurrent(ctx, b.pool); err == nil {
+		t.Fatal("the runtime accepted the ledger before the retry migration")
+	}
+	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
 	for _, page := range []struct{ path, retryLabel string }{
 		{invitationRetryPage, "Retry email"},
 		{"/portal/operator/customers?lang=da&workspace=client-b", "Prøv at sende igen"},
