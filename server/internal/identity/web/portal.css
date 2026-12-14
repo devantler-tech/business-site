@@ -2469,8 +2469,8 @@ main:has(> .client-home) {
     inline-size: 0.5rem;
     block-size: 0.5rem;
     margin-inline-end: 0.25rem;
-    border-inline-end: 2px solid currentColor;
-    border-block-end: 2px solid currentColor;
+    border-inline-end: 2px solid currentcolor;
+    border-block-end: 2px solid currentcolor;
     rotate: 45deg;
   }
 
