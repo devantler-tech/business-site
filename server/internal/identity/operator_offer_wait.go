@@ -149,9 +149,6 @@ func (p triagePageData) elapsedBetween(start, end time.Time) string {
 
 func formatTurnaroundMinutes(minutes int64, lang string) string {
 	if minutes == 0 {
-		if lang == "da" {
-			return "Under 1 min."
-		}
 		return "Under 1 min"
 	}
 	if minutes < 60 {
