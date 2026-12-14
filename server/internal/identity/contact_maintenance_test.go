@@ -279,6 +279,14 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	}
 	if name == "triage.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		switch state {
+		case "empty-inbox", "populated-inbox", "paginated-inbox":
+		default:
+			markup, err = checkRequestReceivedReference(markup, lang, `2026-10-01T12:00:00.000123Z`)
+			if err != nil {
+				return err
+			}
+		}
 		if state == "sharing" {
 			markup, err = checkTriageSavedDraftAction(markup, lang)
 			if err != nil {
@@ -300,6 +308,14 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	}
 	if name == "requests.html" {
 		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		switch state {
+		case "website-receipt", "website-shared", "app-receipt", "app-shared", "service-receipt", "service-shared",
+			"review", "accepted-current", "accepted-historical":
+			markup, err = checkRequestReceivedReference(markup, lang, `2026-10-01T12:00:00Z`)
+			if err != nil {
+				return err
+			}
+		}
 		if !task && (state == "empty-list" || state == "populated-list") {
 			markup, err = checkRequestHistoryHeading(markup, lang)
 			if err != nil {
@@ -338,6 +354,26 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 var maintenanceEmptyOfferHistoryDigests = map[string]string{
 	"en": "1fea52c91db712ab66c2a43253b2575d6a78d0975b4c919bfd8541d31a38818c",
 	"da": "a743ec206d1b86ee5cdbe1c8901e5c5e525a9a544c64381ed0e6d1a7503e0c32",
+}
+
+const (
+	maintenanceRequestDate = `<time datetime="2026-10-01T12:00:00.000123Z">2026-10-01</time>`
+	maintenanceRequestTime = `<time datetime="2026-10-01T12:00:00.000123Z">2026-10-01 14:00 CEST</time>`
+)
+
+// Match the exact fictional submission and its label before running the frozen body check.
+func checkRequestReceivedReference(markup, lang, originalTimestamp string) (string, error) {
+	label := "Received"
+	if lang == "da" {
+		label = "Modtaget"
+	}
+	current := `<dt>` + label + `</dt>`
+	details := regexp.MustCompile(regexp.QuoteMeta(current) + `(\s*<dd>)` + regexp.QuoteMeta(maintenanceRequestTime) + `</dd>`)
+	if len(details.FindAllStringIndex(markup, -1)) != 1 {
+		return "", errors.New("request receipt or detail must show the exact Copenhagen submission time")
+	}
+	original := `<dt>` + label + ` (UTC)</dt>${1}<time datetime="` + originalTimestamp + `">2026-10-01 12:00</time></dd>`
+	return details.ReplaceAllString(markup, original), nil
 }
 
 // Verify the two request header actions before applying the frozen body.
@@ -484,7 +520,7 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 		return strings.Replace(markup, empty, boundary+empty, 1), nil
 	}
 	const link = `href="/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=%s">Fictional request</a>`
-	const time = `<time datetime="2026-10-01T12:00:00.000123Z">2026-10-01 12:00 UTC</time>`
+	const originalTime = `<time datetime="2026-10-01T12:00:00.000123Z">2026-10-01 12:00 UTC</time>`
 	const row = "\n  " + `
   <li>
     <div>
@@ -501,11 +537,11 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
   </li>`
 	rowLink := fmt.Sprintf(link, lang)
 	inbox := "\n" + `<ul class="request-list" role="list">` +
-		strings.Repeat(fmt.Sprintf(row, rowLink, workspace, service, stage, time), rows) + "\n  \n</ul>\n"
+		strings.Repeat(fmt.Sprintf(row, rowLink, workspace, service, stage, maintenanceRequestTime), rows) + "\n  \n</ul>\n"
 	if strings.Count(markup, inbox) != 1 {
 		return "", errors.New("wrong operator inbox workspace, status, rows or placement")
 	}
-	originalRow := `<li><div><a ` + rowLink + `<p class="field-limit">` + service + "</p></div>" + time + "</li>"
+	originalRow := `<li><div><a ` + rowLink + `<p class="field-limit">` + service + "</p></div>" + originalTime + "</li>"
 	return strings.Replace(markup, inbox, boundary+`<ul class="request-list">`+strings.Repeat(originalRow, rows)+"</ul>", 1), nil
 }
 
@@ -556,14 +592,14 @@ func checkRequestListStage(markup, lang string) (string, error) {
 	}
 	path := `/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=` + lang
 	link := `<a href="` + path + `">Fictional request</a>`
-	date := `<time datetime="2026-10-01T12:00:00Z">2026-10-01</time>`
+	const originalDate = `<time datetime="2026-10-01T12:00:00Z">2026-10-01</time>`
 	detail := `<a class="request-history-row" href="` + path + `">` + "\n      <span><strong>Fictional request</strong>\n      " +
-		`<span class="request-list-status">` + label + "</span></span>\n      " + date + "\n    </a>"
+		`<span class="request-list-status">` + label + "</span></span>\n      " + maintenanceRequestDate + "\n    </a>"
 	updated := "\n" + `<ul class="request-list client-request-history" role="list">` + "\n  <li>\n    " + detail + "\n  </li>\n</ul>\n"
 	if strings.Count(markup, updated) != 1 || strings.Count(markup, `class="request-list-status"`) != 1 {
 		return "", errors.New("request list label or placement differs from its independent reference")
 	}
-	return strings.Replace(markup, updated, `<ul class="request-list">`+"<li>"+link+date+"</li></ul>", 1), nil
+	return strings.Replace(markup, updated, `<ul class="request-list">`+"<li>"+link+originalDate+"</li></ul>", 1), nil
 }
 
 // Verify the exact localized heading before restoring its original reference
