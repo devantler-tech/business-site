@@ -79,7 +79,8 @@
 {{- $ready := $.WorkStartToReviewTurnaround}}
 {{- $review := $.ReviewToHandoffTurnaround}}
 {{- $delivery := $.WorkStartToHandoffTurnaround}}
-{{- if or $firstOffer $order $start $ready $review $delivery}}
+{{- $customerWait := $.CustomerInputWait}}
+{{- if or $firstOffer $order $start $ready $review $delivery $customerWait}}
 <dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid mellem milepæle{{else}}Time between milestones{{end}}">
   {{- with $firstOffer}}
   <div>
@@ -114,6 +115,12 @@
   {{- with $delivery}}
   <div id="work-start-to-handoff">
     <dt>{{if eq $.Progress.Handoff.Outcome `partial`}}{{if eq $.Lang `da`}}Fra opstart til delvis levering{{else}}Work start to partial delivery{{end}}{{else}}{{if eq $.Lang `da`}}Fra opstart til levering{{else}}Work start to delivery{{end}}{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $customerWait}}
+  <div id="customer-input-wait">
+    <dt>{{if eq $.Lang `da`}}Samlet ventetid på svar fra kunden{{else}}Total recorded wait for customer input{{end}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}
