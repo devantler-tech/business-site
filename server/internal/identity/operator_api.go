@@ -338,6 +338,10 @@ func (b *browser) operatorAuditPage(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, status, "unavailable", "", "")
 	case http.StatusBadRequest:
 		b.render(w, r, status, "operator-action-error", "", "")
+	case http.StatusUnauthorized:
+		b.render(w, r, http.StatusForbidden, "operator-sign-in-required", "", "")
+	case http.StatusForbidden:
+		b.render(w, r, status, "operator-access-denied", "", "")
 	default:
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 	}
