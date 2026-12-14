@@ -72,7 +72,7 @@ function checkWorkflow(w) {
   assert.equal(flows.steps.filter(provision).length, 1, "the second database needs the same provisioned roles");
   assert.deepEqual(flows.steps.find(provision), job.steps.find(provision));
   const previous = {
-    "test-portal-identity": job.steps.findIndex((s) => s.run === "bash scripts/check-go-contact.sh"),
+    "test-portal-identity": job.steps.findIndex(provision),
     "test-portal-flows": flows.steps.findIndex(provision),
   };
   assert.ok(Object.values(previous).every((index) => index >= 0));
