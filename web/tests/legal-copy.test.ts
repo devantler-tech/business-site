@@ -40,6 +40,28 @@ test("the privacy notice describes the available customer portal features", () =
   }
 });
 
+test("the privacy notice explains how to link an invited portal account to GitHub", () => {
+  const cases = [
+    { locale: "en", title: "The customer portal", linking: /choose Link when asked and sign in to your existing portal account/,
+      recipients: /GitHub shares your user ID, username, public profile and email information with ZITADEL/,
+      githubBoundary: /GitHub only receives information about your portal sign-in when you sign in through GitHub/,
+      automatic: /automatically when your GitHub email address matches/ },
+    { locale: "da", title: "Kundeportalen", linking: /log ind på din eksisterende portalkonto for at bekræfte tilknytningen/,
+      recipients: /GitHub dit bruger-id, brugernavn, din offentlige profil og dine e-mailoplysninger med ZITADEL/,
+      githubBoundary: /GitHub får kun oplysninger om dit login i portalen, når du logger ind via GitHub/,
+      automatic: /automatisk, når din e-mailadresse hos GitHub svarer til invitationen/ },
+  ] as const;
+  for (const { locale, title, linking, recipients, githubBoundary, automatic } of cases) {
+    const portal = legalPage("privacy", locale, true).sections.find(section => section.title === title);
+    assert.ok(portal);
+    const text = portal.blocks.join("\n");
+    assert.match(text, linking);
+    assert.match(text, recipients);
+    assert.match(text, githubBoundary);
+    assert.doesNotMatch(text, automatic);
+  }
+});
+
 test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
 });

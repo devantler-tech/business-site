@@ -26,6 +26,7 @@ func TestPaidAppointmentQuoteRequiresItsOwnGate(t *testing.T) {
 }
 
 func TestOperatorCanCorrectConsultationPriceBeforeSharing(t *testing.T) {
+	// cspell:words månedsprisen
 	for _, trial := range []struct {
 		name, oneTime, monthly, field string
 		en, da                        string
