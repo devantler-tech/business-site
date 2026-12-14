@@ -922,7 +922,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				continue
 			}
 			if values[0] != "workspace" || !slices.Contains([]string{
-				"POST /portal/operator/api/invitations", "POST /portal/operator/api/invitations/revoke",
+				"POST /portal/operator/api/invitations", "POST /portal/operator/api/invitations/revoke", "POST /portal/operator/api/invitations/retry-email",
 				"POST /portal/operator/api/workspaces/rename", "POST /portal/operator/api/workspaces/delete",
 				"POST /portal/operator/api/members/deactivate", "POST /portal/operator/api/members/reactivate",
 				"POST /portal/operator/api/members/remove",

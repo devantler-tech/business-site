@@ -19,7 +19,7 @@ var auditRequestActions = []string{
 }
 
 var auditPersonTargetActions = []string{
-	"members.remove", "members.deactivate", "members.reactivate", "invitations.revoke",
+	"members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "invitations.retry-email",
 	"customers.accounts.delete", "customers.accounts.view", operatorReviewEmailOptOutAction,
 }
 
@@ -105,6 +105,7 @@ var auditActions = map[string][2]string{
 	"invitations.cleanup":       {"Clear expired invitations", "Ryd udløbne invitationer"},
 	"invitations.create":        {"Invite customer", "Inviter kunde"},
 	"invitations.list":          {"List invitations", "Vis invitationer"},
+	"invitations.retry-email":   {"Retry invitation email", "Prøv at sende invitationsmail igen"},
 	"invitations.revoke":        {"Revoke invitation", "Træk invitation tilbage"},
 	"invitations.view":          {"View invitation form", "Se invitationsformular"},
 	"members.deactivate":        {"Suspend workspace access", "Sæt adgang til arbejdsområde på pause"},

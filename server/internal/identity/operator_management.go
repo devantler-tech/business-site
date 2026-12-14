@@ -20,6 +20,7 @@ import (
 var managementRoutes = []operatorRoute{
 	{"POST", "/customers/delete-account", "customers.accounts.delete", (*browser).deleteCustomerAccount},
 	{"POST", "/invitations/revoke", "invitations.revoke", (*browser).revokeCustomerInvitation},
+	{"POST", "/invitations/retry-email", "invitations.retry-email", (*browser).retryCustomerInvitationEmail},
 	{"POST", "/workspaces", "workspaces.create", (*browser).createCustomerWorkspace},
 	{"POST", "/workspaces/rename", "workspaces.rename", (*browser).renameCustomerWorkspace},
 	{"POST", "/workspaces/delete", "workspaces.delete", (*browser).deleteCustomerWorkspace},

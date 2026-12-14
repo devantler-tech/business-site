@@ -806,3 +806,10 @@ The worker lists and reserves mail attempts within 24 hours of the verified
 delivery. An expired invitation stays in the queue as the record that enforces
 one invitation per customer. Previously submitted and unconfirmed attempts
 remain available for reconciliation. Apply v103 to both stores.
+
+## v104 adds one operator retry for workspace invitation email
+
+The migration preserves existing invitation delivery records and adds a marker
+for an operator-requested fourth attempt after three confirmed failures. An
+unconfirmed attempt stays held for reconciliation. Apply v104 to both stores
+before deploying the runtime that offers the retry.

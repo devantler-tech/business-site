@@ -2210,6 +2210,11 @@ main:has(> .client-home) {
   overflow-wrap: anywhere;
 }
 
+.operator-invitation-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 .client-workspace-list .operator-access-row {
   grid-template-columns: minmax(0, 1fr) auto;
   padding-inline: 0;
@@ -2304,6 +2309,10 @@ main:has(> .client-home) {
   gap: 0.15rem;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.operator-invitation-row > .operator-person {
+  flex: 1 1 12rem;
 }
 
 .operator-person-link {

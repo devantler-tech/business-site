@@ -102,6 +102,21 @@
         }
       }
     },
+    "/operator/api/invitations/retry-email": {
+      "post": {
+        "operationId": "invitations.retry-email",
+        "summary": "Queue one more email for a pending invitation after a confirmed delivery failure",
+        "security": [{ "portalSession": [] }],
+        "requestBody": { "$ref": "#/components/requestBodies/RetryInvitationEmail" },
+        "responses": {
+          "200": { "description": "The original invitation’s email is queued for one retry" },
+          "400": { "description": "The submitted invitation is invalid or cannot be retried" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/OperatorsOnly" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/operator/api/workspaces/rename": {
       "post": {
         "operationId": "workspaces.rename",
@@ -480,6 +495,25 @@
           }
         }
       },
+      "RetryInvitationEmail": {
+        "required": true,
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/RetryInvitationEmail" } },
+          "application/x-www-form-urlencoded": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["workspace", "subject", "expires", "csrf_token"],
+              "properties": {
+                "workspace": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "subject": { "type": "string", "minLength": 1, "maxLength": 512 },
+                "expires": { "type": "string", "format": "date-time" },
+                "csrf_token": { "type": "string", "maxLength": 256 }
+              }
+            }
+          }
+        }
+      },
       "ChangeMember": {
         "required": true,
         "content": {
@@ -737,6 +771,16 @@
         "additionalProperties": false,
         "required": ["subject"],
         "properties": { "subject": { "type": "string", "minLength": 1, "maxLength": 512 } }
+      },
+      "RetryInvitationEmail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["workspace", "subject", "expires"],
+        "properties": {
+          "workspace": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "subject": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "expires": { "type": "string", "format": "date-time" }
+        }
       },
       "ChangeMember": {
         "type": "object",
