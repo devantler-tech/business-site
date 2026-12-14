@@ -199,9 +199,11 @@ func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people
 	}
 	rows, err := b.foundation.pool.Query(ctx, `
  SELECT a.id::text,at,actor_kind,actor_subject,action,target,outcome,actor_issuer,
- COALESCE(w.display_name,''),COALESCE(`+requestCurrentTitle+`,'')
+ COALESCE(w.display_name,company.id,''),COALESCE(`+requestCurrentTitle+`,'')
  FROM portal_operator_audit a
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.target AND a.action=ANY($9::text[])
+ LEFT JOIN portal_workspaces company ON company.id=$18 AND company.id=a.target
+   AND a.action IN ('company.enter','company.leave') AND a.outcome='allowed' AND a.actor_kind='operator'
  LEFT JOIN portal_requests q ON q.id=a.target AND a.action=ANY($11::text[])
    AND a.outcome='allowed' AND a.actor_kind IN ('operator','agent')
  `+requestLatestRevision+`
@@ -217,7 +219,7 @@ func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people
  AND ($4::timestamptz IS NULL OR at>=$4) AND ($5::timestamptz IS NULL OR at<$5)
  `+order+` LIMIT $8`, f.Query, f.Actor, f.Outcome, f.Start, f.End, f.Cursor, f.ID, auditPageSize+1,
 		auditWorkspaceActions, matchedAuditActions(f.Query), auditRequestActions,
-		f.ByPerson && f.Query != "", people, b.foundation.broker.issuer, auditPersonTargetActions, f.HideRoutine, auditRoutineViews)
+		f.ByPerson && f.Query != "", people, b.foundation.broker.issuer, auditPersonTargetActions, f.HideRoutine, auditRoutineViews, operatorWorkspace)
 	if err != nil {
 		return nil, false, err
 	}

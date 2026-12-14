@@ -98,6 +98,13 @@ func TestOperatorCanSubmitCompanyWorkWithTheSameSignIn(t *testing.T) {
 	if !strings.Contains(mustPage(t, b, operatorInbox), title) {
 		t.Fatal("company request was missing from the normal operator inbox")
 	}
+	for _, lang := range []string{"en", "da"} {
+		audit := mustPage(t, b, "/portal/operator/audit?lang="+lang+"&q="+operatorWorkspace)
+		label := `class="operator-audit-target">· <strong>` + operatorWorkspace + "</strong>"
+		if got := strings.Count(audit, label); got != 2 {
+			t.Errorf("%s audit showed the company workspace on %d of 2 matching transitions", lang, got)
+		}
+	}
 	completeCompanyOrder(t, b, strings.Split(receipt, "?")[0])
 	var transitions int
 	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_operator_audit
