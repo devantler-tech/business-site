@@ -12,7 +12,7 @@ Check each trial's state and failure counts. The
 process-memory, browser and rollback measurements.
 [ADR 0017](../docs/adr/0017-retain-go-private-presentation.md) rejected the
 candidate on the maintenance task before paired timings were collected. Issue
-#214 records the estimator delivery, and #213 records the cancelled collector.
+# 214 records the estimator delivery, and #213 records the cancelled collector.
 
 ## Run explicitly
 
