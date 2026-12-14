@@ -1,0 +1,79 @@
+# Curated project inventory checked against the pinned automation tree and the public catalogue.
+
+action aggregate-job-checks
+action approve-pr
+action check-ci-run-budget
+action cleanup-ghcr-packages
+action create-issues-from-todos
+action dependency-review
+action diagnose-flux
+action enable-auto-merge-on-pr
+action free-disk-space
+action login-to-ghcr
+action publish-app
+action run-dotnet-tests
+action setup-go-toolchain
+action setup-ksail-cli
+action triage-stale-issues
+action upload-coverage
+action upsert-issue
+action validate-naming
+action validate-retired-repo-links
+action validate-shell-pipelines
+
+workflow apply-signed-fixes
+workflow apply-signed-fixes-ci
+workflow create-release
+workflow create-release-offline
+workflow dependency-review
+workflow enable-auto-merge
+workflow enable-auto-merge-dry-run
+workflow release-recovery-offline-fixture
+workflow scan-for-todo-comments
+workflow scan-for-todo-comments-default-fixture
+workflow scan-for-todo-comments-readonly
+workflow scan-for-workflow-vulnerabilities
+workflow template-sync
+workflow triage-stale-issues
+workflow validate-go-project
+workflow validate-go-project-ci
+workflow validate-go-project-readonly
+workflow validate-megalinter
+workflow validate-retired-repo-links
+
+submodule applications/ascoachingogvaner grouped
+submodule applications/bookkeeper omitted
+submodule applications/business-site omitted
+submodule applications/khoist section
+submodule applications/ksail section
+submodule applications/wedding-app grouped
+submodule applications/world-at-ruin section
+submodule github/devantler-tech/.github-public section
+submodule github/personal/.github-public infra
+submodule github/personal/profile infra
+submodule homebrew-tap omitted
+submodule infrastructure/anthropic infra
+submodule infrastructure/aws infra
+submodule infrastructure/cloudflare infra
+submodule infrastructure/fleet-gitops infra
+submodule infrastructure/healthchecks infra
+submodule infrastructure/unifi omitted
+submodule libraries/agent-plugins section
+submodule libraries/kyverno-policies section
+submodule libraries/provider-anthropic omitted
+submodule libraries/provider-healthchecks omitted
+submodule libraries/provider-umami omitted
+submodule libraries/provider-upjet-unifi section
+submodule platform section
+submodule templates/platform-template omitted
+submodule templates/platform-tenant-template omitted
+
+product .github
+product agent-plugins
+product khoist
+product ksail
+product kyverno-policies
+product platform-template
+product platform-tenant-template
+product provider-upjet-unifi
+product world-at-ruin

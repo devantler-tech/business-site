@@ -3,6 +3,7 @@ package identity
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -91,8 +92,9 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	current := customeridentity.DexSubject("north-customer", customeridentity.ZitadelConnectorID)
 	former := customeridentity.DexSubject("retired-customer", customeridentity.ZitadelConnectorID)
+	unresolved := customeridentity.DexSubject("unresolved-customer", customeridentity.ZitadelConnectorID)
 	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_memberships (issuer,subject,client_id,role)
- VALUES ($1,$2,'client-a','client'),($1,$3,'client-b','client')`, b.f.issuer, current, former); err != nil {
+ VALUES ($1,$2,'client-a','client'),($1,$3,'client-b','client'),($1,$4,'client-a','client')`, b.f.issuer, current, former, unresolved); err != nil {
 		t.Fatal(err)
 	}
 	const activeAccount = `{"userId":"north-customer","state":"USER_STATE_ACTIVE","details":{"resourceOwner":"customers"},"human":{"profile":{"displayName":"North Customer"},"email":{"email":"north@example.test","isVerified":true}}}`
@@ -108,6 +110,10 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 			var query json.RawMessage
 			if err := json.NewDecoder(r.Body).Decode(&query); err != nil {
 				t.Error(err)
+			}
+			if strings.Contains(string(query), "inUserIdsQuery") {
+				_, _ = fmt.Fprintf(w, `{"result":[%s]}`, activeAccount)
+				return
 			}
 			if strings.Contains(string(query), "retired@example.test") {
 				_, _ = fmt.Fprintf(w, `{"result":[%s]}`, formerAccount)
@@ -132,6 +138,19 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	const directory = "/portal/operator/customer-accounts"
+	for _, trial := range []struct{ lang, unknown string }{{"en", "Name unavailable"}, {"da", "Navn mangler"}} {
+		accountURL := directory + "?" + url.Values{"lang": {trial.lang}, "account": {current}}.Encode()
+		unresolvedURL := directory + "?" + url.Values{"lang": {trial.lang}, "account": {unresolved}}.Encode()
+		status, workspacePage, _ := b.request("GET", "/portal/operator/customers?workspace=client-a&lang="+trial.lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(workspacePage, `href="`+html.EscapeString(accountURL)+`"><strong>North Customer</strong>`) ||
+			!strings.Contains(workspacePage, trial.unknown) || strings.Contains(workspacePage, html.EscapeString(unresolvedURL)) {
+			t.Errorf("%s workspace did not distinguish a linked customer from an unresolved member: %d", trial.lang, status)
+		}
+		status, accountPage, _ := b.request("GET", accountURL, nil, "")
+		if status != http.StatusOK || !strings.Contains(accountPage, "<h1>North Customer</h1>") || !strings.Contains(accountPage, "client-a") {
+			t.Errorf("%s workspace link did not open the right account and workspace: %d", trial.lang, status)
+		}
+	}
 	form := url.Values{"subject": {former}, "workspace": {"client-b"}, "csrf_token": {b.csrf("/portal/operator/customers")}}
 	if status, _, _ := b.request("POST", operatorAPIRoot+"/members/remove", form, b.site.URL); status != http.StatusOK {
 		t.Fatalf("closing the fixture customer's access returned %d", status)
@@ -157,6 +176,9 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 	status, page, _ = b.request("GET", directory, nil, "")
 	if status != http.StatusForbidden || strings.Contains(page, "retired@example.test") {
 		t.Fatalf("client could read the customer directory: %d", status)
+	}
+	if status, _, _ := b.request("GET", directory+"?account="+current, nil, ""); status != http.StatusForbidden {
+		t.Fatalf("a direct account link bypassed the operator role: %d", status)
 	}
 	b.signOut()
 	b.as(operatorSubject)

@@ -43,26 +43,56 @@ test("the privacy notice describes the available customer portal features", () =
 test("the privacy notice distinguishes workspace retention from sign-in access", () => {
   const cases = [
     { locale: "en", title: "The customer portal",
-      workspace: /I keep workspace records .* for 3 years after your last workspace access ends/,
+      workspace: /I keep workspace records for 3 years after the last customer member’s access ends/,
+      emptyWorkspace: /If a workspace never had members, the period starts when it closes/,
       account: /You can still sign in without a workspace while your account is active/,
-      close: /ask me to close your account/,
+      close: /ask me to close your account or request erasure/,
+      history: /account activity may remain in the login service’s security logs after your account closes/,
+      backup: /Backups of the portal and sign-in databases .* kept for 30 days/,
       conflated: /your account and portal records/i },
     { locale: "da", title: "Kundeportalen",
-      workspace: /Jeg gemmer oplysningerne i dine arbejdsområder.* i 3 år efter, at din sidste adgang til et arbejdsområde er ophørt/,
+      workspace: /Jeg gemmer oplysningerne i et arbejdsområde i 3 år efter, at det sidste kundemedlems adgang er ophørt/,
+      emptyWorkspace: /Hvis arbejdsområdet aldrig har haft medlemmer, starter fristen, når det lukkes/,
       account: /Så længe din konto er aktiv, kan du logge ind, også når du ikke har adgang til et arbejdsområde/,
-      close: /bede mig om at lukke din konto/,
+      close: /bede mig om at lukke din konto eller anmode om sletning/,
+      history: /kontoaktivitet kan fortsat fremgå af logintjenestens sikkerhedslog, efter at din konto er lukket/,
+      backup: /Sikkerhedskopier af portalens og logintjenesternes databaser .* i 30 dage/,
       conflated: /din konto og dine portaloplysninger/i },
   ] as const;
-  for (const { locale, title, workspace, account, close, conflated } of cases) {
+  for (const { locale, title, workspace, emptyWorkspace, account, close, history, backup, conflated } of cases) {
     const portal = legalPage("privacy", locale, true).sections.find(section => section.title === title);
     assert.ok(portal, `${locale} portal privacy section missing`);
     const blocks = portal.blocks.filter(block => typeof block === "string");
-    const workspaceRetention = blocks.find(block => workspace.test(block));
-    const accountClosure = blocks.find(block => account.test(block) && close.test(block));
+    const workspaceRetention = blocks.find(block => workspace.test(block) && emptyWorkspace.test(block));
+    const accountClosure = blocks.find(block => account.test(block) && close.test(block) && history.test(block));
     assert.ok(workspaceRetention, `${locale} the three-year period must describe workspace records`);
     assert.ok(accountClosure, `${locale} explain sign-in and how to ask for account closure`);
     assert.notEqual(workspaceRetention, accountClosure);
+    assert.deepEqual(blocks.filter(block => /30 (?:days|dage)/.test(block)), blocks.filter(block => backup.test(block)));
+    assert.ok(blocks.some(block => backup.test(block)), `${locale} state how long database backups are kept`);
     assert.doesNotMatch(blocks.join("\n"), conflated);
+  }
+});
+
+test("the privacy notice explains how to link an invited portal account to GitHub", () => {
+  const cases = [
+    { locale: "en", title: "The customer portal", linking: /choose Link when asked and sign in to your existing portal account/,
+      recipients: /GitHub shares your user ID, username, public profile and email information with ZITADEL/,
+      githubBoundary: /GitHub only receives information about your portal sign-in when you sign in through GitHub/,
+      automatic: /automatically when your GitHub email address matches/ },
+    { locale: "da", title: "Kundeportalen", linking: /log ind på din eksisterende portalkonto for at bekræfte tilknytningen/,
+      recipients: /GitHub dit bruger-id, brugernavn, din offentlige profil og dine e-mailoplysninger med ZITADEL/,
+      githubBoundary: /GitHub får kun oplysninger om dit login i portalen, når du logger ind via GitHub/,
+      automatic: /automatisk, når din e-mailadresse hos GitHub svarer til invitationen/ },
+  ] as const;
+  for (const { locale, title, linking, recipients, githubBoundary, automatic } of cases) {
+    const portal = legalPage("privacy", locale, true).sections.find(section => section.title === title);
+    assert.ok(portal);
+    const text = portal.blocks.join("\n");
+    assert.match(text, linking);
+    assert.match(text, recipients);
+    assert.match(text, githubBoundary);
+    assert.doesNotMatch(text, automatic);
   }
 });
 

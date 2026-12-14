@@ -121,19 +121,14 @@ func (b *browser) durableSnapshotAllowed(ctx context.Context, snapshot durableRe
 	if b.foundation.previewAuthority != nil {
 		return b.unifiedPreviewResponseAllowed(fresh, snapshot, client, role, query)
 	}
+	if p.isClientPreview() {
+		return false
+	}
 	sql := `SELECT EXISTS(SELECT 1 FROM portal_memberships m JOIN portal_sessions s ON s.token=$4 AND s.expiry>clock_timestamp() AND s.data=$5
  WHERE m.issuer=$1 AND m.subject=$2 AND m.client_id=$3 AND m.role=$6 AND NOT m.revoked AND m.incarnation::text=$7`
 	args := []any{p.issuer, p.subject, client, snapshot.key, snapshot.data, role, p.membershipIncarnation}
-	if p.isClientPreview() {
-		if !b.foundation.operatorOnly || !b.foundation.operators[p.preview.subject] || client != previewWorkspace || role != "client" {
-			return false
-		}
-		sql += ` AND EXISTS(SELECT 1 FROM portal_memberships a WHERE a.issuer=m.issuer AND a.subject=$8
- AND a.role='operator' AND NOT a.revoked AND a.incarnation::text=$9)`
-		args = append(args, p.preview.subject, p.preview.incarnation)
-	}
 	if call, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority); call != nil && call.support != nil {
-		if role != "operator" || call.kind != "operator" || call.action != supportViewAction || p.isClientPreview() {
+		if role != "operator" || call.kind != "operator" || call.action != supportViewAction {
 			return false
 		}
 		target := call.support

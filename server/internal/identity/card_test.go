@@ -183,7 +183,11 @@ func cardOrderWithoutCountryFixture(t *testing.T, oneTime, monthly int64) (*brow
 	cardFlags(t, b, true)
 	seedTriageRequest(t, b, proposalRequestID, "Fictional card request", time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 	operator := enroll(t, b.svc, b.f, "card-operator", "operator-workspace", "operator")
-	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, projectProposal{Key: secret(), Scope: "Fictional card scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: oneTime, MonthlyMinor: monthly, OneTimeTerms: "One iteration", MonthlyTerms: "Hosting"}); err != nil {
+	draft := projectProposal{Key: secret(), Scope: "Fictional card scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: oneTime, MonthlyMinor: monthly, OneTimeTerms: "One iteration", MonthlyTerms: "Hosting"}
+	if monthly > 0 {
+		draft.Processing = fixtureProcessingSchedule
+	}
+	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, draft); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{Key: secret(), ExpectedProposal: 1, Proposal: 1, Action: "share"}, nil); err != nil {
@@ -243,6 +247,11 @@ func sendEvent(t *testing.T, b *browserFixture, id, kind string, object map[stri
 // sendEventTo posts the signed event to one webhook address.
 func sendEventTo(t *testing.T, b *browserFixture, path, id, kind string, object map[string]any, secret string) int {
 	t.Helper()
+	return sendEventAt(t, b, path, id, kind, object, secret, time.Now())
+}
+
+func sendEventAt(t *testing.T, b *browserFixture, path, id, kind string, object map[string]any, secret string, at time.Time) int {
+	t.Helper()
 	payload, err := json.Marshal(map[string]any{"id": id, "type": kind, "data": map[string]any{"object": object}})
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +261,7 @@ func sendEventTo(t *testing.T, b *browserFixture, path, id, kind string, object 
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Stripe-Signature", stripe.Sign(payload, secret, time.Now()))
+	req.Header.Set("Stripe-Signature", stripe.Sign(payload, secret, at))
 	res, err := b.site.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -403,7 +412,7 @@ func TestPrivateCardSubscriptionChargesMonthlyInAdvance(t *testing.T) {
 	if sendEvent(t, b, "evt_sub", "checkout.session.completed", map[string]any{"id": "cs_test_2", "mode": "subscription", "payment_status": "no_payment_required", "amount_total": 0, "currency": "dkk", "subscription": "sub_1"}, webhookSecret) != 200 || len(chargeStates(t, b)) != 1 {
 		t.Fatal("subscription completion funded a month without its invoice")
 	}
-	if sendEvent(t, b, "evt_early", "invoice.paid", cycle, webhookSecret) != 200 || chargeStates(t, b)[monthPeriod(month.In(copenhagen))] != "settled" {
+	if sendEvent(t, b, "evt_early", "invoice.paid", cycle, webhookSecret) != 200 || chargeStates(t, b)[monthPeriod(month.UTC())] != "settled" {
 		t.Fatalf("the retried renewal did not fund its month: %v", chargeStates(t, b))
 	}
 	wrong := map[string]any{"id": "in_2", "billing_reason": "subscription_cycle", "amount_paid": 9999, "currency": "dkk", "created": anchor.AddDate(0, 1, 0).Add(time.Hour).Unix(), "parent": parent("sub_1", true)}
@@ -412,6 +421,47 @@ func TestPrivateCardSubscriptionChargesMonthlyInAdvance(t *testing.T) {
 	}
 	if body := receipt(t, b, "da"); !strings.Contains(body, "aktiv, trækkes den 1. i måneden") || strings.Contains(body, "Start kortbetaling") {
 		t.Fatal("the active subscription is not shown")
+	}
+}
+
+func TestPrivateCardRenewalUsesTheAcceptedPaceMonthAndAmount(t *testing.T) {
+	b, _ := cardOrderFixture(t, 0, 12500)
+	placeCardOrder(t, b)
+	order := orderID(t, b)
+	if status := sendEvent(t, b, "evt_pace_card_completed", "checkout.session.completed",
+		map[string]any{"id": "cs_test_1", "mode": "subscription", "payment_status": "no_payment_required", "subscription": "sub_pace_card"},
+		webhookSecret); status != 200 {
+		t.Fatalf("subscription completion returned %d", status)
+	}
+	var firstMonth time.Time
+	if err := b.pool.QueryRow(t.Context(), `SELECT monthly_from FROM portal_orders WHERE id=$1`, order).Scan(&firstMonth); err != nil {
+		t.Fatal(err)
+	}
+	changeMonth := firstMonth.AddDate(0, 1, 0)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+ VALUES ($1,$2,'pace-slow',50000,62500,$3,$4,'https://fixture.invalid','fixture-customer','en',
+ repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture')`, secret(), order, changeMonth, firstMonth.Add(time.Hour))
+	renew := func(id string, month time.Time, amount int64) {
+		t.Helper()
+		if status := sendEvent(t, b, "evt_"+id, "invoice.paid", map[string]any{
+			"id": id, "billing_reason": "subscription_cycle", "amount_paid": amount, "currency": "dkk",
+			"created": month.Add(time.Hour).Unix(),
+			"parent": map[string]any{"subscription_details": map[string]any{"subscription": "sub_pace_card",
+				"metadata": map[string]string{"portal_order": order}}},
+		}, webhookSecret); status != 200 {
+			t.Fatalf("renewal returned %d", status)
+		}
+	}
+	renew("in_pace_early", firstMonth, 62500)
+	renew("in_pace_stale", changeMonth, 12500)
+	if got := chargeStates(t, b); len(got) != 0 {
+		t.Fatalf("a price from the wrong month funded a charge: %v", got)
+	}
+	renew("in_pace_prior", firstMonth, 12500)
+	renew("in_pace_due", changeMonth, 62500)
+	if got := chargeStates(t, b); len(got) != 2 || got[monthPeriod(firstMonth)] != "settled" || got[monthPeriod(changeMonth)] != "settled" {
+		t.Fatalf("the old and changed prices did not settle their own months: %v", got)
 	}
 }
 

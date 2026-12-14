@@ -41,9 +41,16 @@ type managementPage struct {
 	SelectedMember   *workspaceMember
 	InvitationCounts map[string]int
 	Closed           []closedCustomerWorkspace
+	ClosedPrevious   string
+	ClosedNext       string
+	ClosedBackURL    string
+	ClosedPage       uint64
 	Purge            *closedCustomerWorkspace
 	Stale            []staleWorkspaceInvitations
 	PaceUsage        paceUsageSummary
+
+	DeliveryTiming    []monthlyDeliveryStage
+	HasDeliveryTiming bool
 
 	BillingContactsAvailable bool
 	BillingContactLinked     bool

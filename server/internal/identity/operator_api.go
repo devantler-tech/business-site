@@ -75,10 +75,11 @@ type (
 		Notice    string                   `json:"-"`
 	}
 	workspaceMember struct {
-		Subject string                   `json:"subject"`
-		Role    string                   `json:"role"`
-		Revoked bool                     `json:"revoked"`
-		Person  customeridentity.Profile `json:"-"`
+		Subject    string                   `json:"subject"`
+		Role       string                   `json:"role"`
+		Revoked    bool                     `json:"revoked"`
+		Person     customeridentity.Profile `json:"-"`
+		AccountURL string                   `json:"-"`
 	}
 	workspaceView struct {
 		ID         string            `json:"id"`
@@ -163,7 +164,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.proposalsReady
 	case agentProjectFeedbackRead:
 		enabled = b.foundation.projectProgressReady
-	case hostingNoticeViewAction:
+	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction:
 		enabled = b.foundation.hostingNoticesReady
 	case issueReportViewAction:
 		enabled = b.foundation.issueReportsReady

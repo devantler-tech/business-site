@@ -5,8 +5,6 @@ import { resolve } from 'node:path';
 const [directory, ...extra] = process.argv.slice(2);
 assert.ok(directory && extra.length === 0, 'Usage: check-offer-rollout.mjs <build-directory>');
 const preview = process.env.FEATURE_OFFER_COPY === 'true';
-const legacyProjects = (process.env.FEATURE_CLIENT_PORTFOLIO ?? 'true') !== 'true'
-  && (process.env.FEATURE_FEATURED_PORTFOLIO ?? 'true') !== 'true';
 // These visitor-visible alternatives distinguish a preview leak from the
 // published offer through actual maintenance terms, not neutral labels (#41).
 // Retire this check with the temporary gate after activation.
@@ -15,10 +13,6 @@ const cases = [
   ['da', 'Der er ingen timepriser: Arbejde ud over det aftalte omfang får sit eget fastpristilbud, før det begynder.', 'Hostede projekter har løbende vedligeholdelse med i den aftalte månedspris;'],
   ['about', 'Planned work, not an emergency service', 'Included maintenance, agreed development'],
   ['da/about', 'Planlagt arbejde, ikke akut beredskab', 'Inkluderet vedligeholdelse, aftalt udvikling'],
-  ...(legacyProjects ? [
-    ['projects', 'ongoing care is scoped separately.', 'Routine maintenance is included for hosted projects;'],
-    ['da/projects', 'løbende vedligeholdelse aftales særskilt.', 'Løbende vedligeholdelse er inkluderet for hostede projekter;'],
-  ] : []),
 ];
 for (const [route, published, revised] of cases) {
   const page = readFileSync(resolve(directory, route, 'index.html'), 'utf8');

@@ -38,6 +38,7 @@ var productionFlags = map[string]string{
 	"portal-internal-ordering":          "PORTAL_INTERNAL_ORDERING_FLAG",
 	"portal-company-stripe-test":        "PORTAL_COMPANY_STRIPE_TEST_FLAG",
 	"portal-card-billing":               "PORTAL_CARD_BILLING_FLAG",
+	"portal-card-pace":                  "PORTAL_CARD_PACE_FLAG",
 	"portal-order-intake-paused":        "PORTAL_ORDER_INTAKE_PAUSED_FLAG",
 	"portal-work-approvals":             "PORTAL_WORK_APPROVALS_FLAG",
 	"portal-work-eligibility":           "PORTAL_WORK_ELIGIBILITY_FLAG",
@@ -52,24 +53,13 @@ var productionFlags = map[string]string{
 	"portal-calendar-conflicts":         "PORTAL_CALENDAR_CONFLICTS_FLAG",
 }
 
-// Preview maps only the capabilities needed to exercise a fictional workspace.
-var previewFlags = map[string]string{
-	"portal-identity":            "PORTAL_IDENTITY_FLAG",
-	"portal-requests":            "PORTAL_REQUESTS_FLAG",
-	"portal-triage":              "PORTAL_TRIAGE_FLAG",
-	"portal-proposals":           "PORTAL_PROPOSALS_FLAG",
-	"portal-proposal-sharing":    "PORTAL_PROPOSAL_SHARING_FLAG",
-	"portal-proposal-acceptance": "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
-}
-
 type provider struct {
 	openfeature.FeatureProvider
-	lifetime context.Context
-	cancel   context.CancelFunc
-	until    time.Time
-	lease    string
-	profile  string
-	settings map[string]string
+	lifetime   context.Context
+	cancel     context.CancelFunc
+	until      time.Time
+	lease      string
+	production bool
 }
 
 // New uses the maintained JSON decoder behind a ten-minute maximum operator
@@ -103,22 +93,13 @@ func identityEnvironment() openfeature.FeatureProvider {
 // It inherits process cancellation and has no staging timer. Optional release
 // gates require their own settings; identity alone enables none of them.
 func NewProduction(ctx context.Context) (openfeature.FeatureProvider, error) {
-	return newNamedProfile(ctx, "production", productionFlags)
-}
-
-// NewPreview enables the fictional workspace's identity and project workflow.
-func NewPreview(ctx context.Context) (openfeature.FeatureProvider, error) {
-	return newNamedProfile(ctx, "preview", previewFlags)
-}
-
-func newNamedProfile(ctx context.Context, profile string, settings map[string]string) (openfeature.FeatureProvider, error) {
-	if ctx == nil || ctx.Err() != nil || os.Getenv("PORTAL_IDENTITY_PROFILE") != profile || os.Getenv("PORTAL_IDENTITY_LEASE_UNTIL") != "" || len(os.Getenv("PORTAL_IDENTITY_FLAG")) == 0 || len(os.Getenv("PORTAL_IDENTITY_FLAG")) > 16384 {
+	if ctx == nil || ctx.Err() != nil || os.Getenv("PORTAL_IDENTITY_PROFILE") != "production" || os.Getenv("PORTAL_IDENTITY_LEASE_UNTIL") != "" || len(os.Getenv("PORTAL_IDENTITY_FLAG")) == 0 || len(os.Getenv("PORTAL_IDENTITY_FLAG")) > 16384 {
 		return nil, ErrInvalid
 	}
 	lifetime, cancel := context.WithCancel(ctx)
 	p := &provider{FeatureProvider: environment.NewProvider(environment.WithFlagToEnvMapper(func(key string) string {
-		return settings[key]
-	})), lifetime: lifetime, cancel: cancel, profile: profile, settings: settings}
+		return productionFlags[key]
+	})), lifetime: lifetime, cancel: cancel, production: true}
 	if err := p.Init(openfeature.NewEvaluationContext("", nil)); err != nil {
 		cancel()
 		return nil, ErrInvalid
@@ -126,14 +107,14 @@ func newNamedProfile(ctx context.Context, profile string, settings map[string]st
 	return p, nil
 }
 
-// Init rechecks the selected process lifetime and, for a named profile, the maintained
+// Init rechecks the selected process lifetime and, in production, the maintained
 // decoder's typed result. A false flag is valid closed configuration.
 func (p *provider) Init(openfeature.EvaluationContext) error {
 	if !p.valid(p.lifetime) {
 		return ErrInvalid
 	}
-	if p.profile != "" {
-		for key, setting := range p.settings {
+	if p.production {
+		for key, setting := range productionFlags {
 			if os.Getenv(setting) == "" {
 				continue
 			}
@@ -150,18 +131,18 @@ func (p *provider) Init(openfeature.EvaluationContext) error {
 func (p *provider) Shutdown() { p.cancel() }
 
 // valid checks request/process lifetime and the unchanged profile boundary. Only
-// staging uses a bounded lease; named profiles use the process lifetime.
+// staging uses a bounded lease. Production uses the process lifetime.
 func (p *provider) valid(ctx context.Context) bool {
 	if ctx == nil || ctx.Err() != nil || p.lifetime.Err() != nil || len(os.Getenv("PORTAL_IDENTITY_FLAG")) > 16384 {
 		return false
 	}
-	if p.profile != "" {
-		for _, setting := range p.settings {
+	if p.production {
+		for _, setting := range productionFlags {
 			if len(os.Getenv(setting)) > 16384 {
 				return false
 			}
 		}
-		return os.Getenv("PORTAL_IDENTITY_PROFILE") == p.profile && os.Getenv("PORTAL_IDENTITY_LEASE_UNTIL") == "" && len(os.Getenv("PORTAL_IDENTITY_FLAG")) > 0
+		return os.Getenv("PORTAL_IDENTITY_PROFILE") == "production" && os.Getenv("PORTAL_IDENTITY_LEASE_UNTIL") == "" && len(os.Getenv("PORTAL_IDENTITY_FLAG")) > 0
 	}
 	return os.Getenv("PORTAL_IDENTITY_PROFILE") == "" && time.Now().Before(p.until) && os.Getenv("PORTAL_IDENTITY_LEASE_UNTIL") == p.lease
 }
@@ -172,8 +153,8 @@ func (p *provider) BooleanEvaluation(ctx context.Context, key string, fallback b
 	// A successful explicit false keeps unrelated capabilities closed even if
 	// a future caller supplies true as its SDK fallback. Evaluation errors are
 	// still denied by the application's false-default/no-error gate.
-	if p.profile != "" {
-		setting, supported := p.settings[key]
+	if p.production {
+		setting, supported := productionFlags[key]
 		if !supported || (key != "portal-identity" && os.Getenv(setting) == "") {
 			return openfeature.BoolResolutionDetail{Value: false, ProviderResolutionDetail: openfeature.ProviderResolutionDetail{Reason: openfeature.DisabledReason}}
 		}
@@ -181,7 +162,7 @@ func (p *provider) BooleanEvaluation(ctx context.Context, key string, fallback b
 	denied := openfeature.BoolResolutionDetail{Value: false, ProviderResolutionDetail: openfeature.ProviderResolutionDetail{
 		Reason: openfeature.ErrorReason, ResolutionError: openfeature.NewGeneralResolutionError("portal activation is unavailable"),
 	}}
-	if (p.profile == "" && key != "portal-identity") || !p.valid(ctx) {
+	if (!p.production && key != "portal-identity") || !p.valid(ctx) {
 		return denied
 	}
 	result := p.FeatureProvider.BooleanEvaluation(ctx, key, fallback, data)

@@ -65,8 +65,8 @@ func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
 		saveFixtureProposal(t, b, draft)
 		operator := b.client
 		b.client = customer
-		assertRequestListStage(t, b, "en", "Offer unavailable for review")
-		assertRequestListStage(t, b, "da", "Tilbud kan ikke gennemgås")
+		assertRequestListStage(t, b, "en", "Proposal accepted")
+		assertRequestListStage(t, b, "da", "Tilbud accepteret")
 
 		b.client = operator
 		saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))

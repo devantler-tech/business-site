@@ -36,9 +36,8 @@ export function readingPaths() {
 
 /** @param {string} path */
 export function articleSource(path) {
-  const stem = `src/content/docs${path.slice(0, -1)}`;
-  const file = [stem + ".md", stem + ".mdx"].find(file => existsSync(join(root, file)));
-  assert.ok(file, "Journal reading source required");
+  const file = `src/content/docs${path.slice(0, -1)}.md`;
+  assert.ok(existsSync(join(root, file)), "Journal reading source required");
   return file;
 }
 

@@ -29,13 +29,12 @@ printf '%s\n' 'Unrelated release work.' > "$fixture/unrelated.txt"
 commit unrelated.txt 2020-02-01T12:00:00Z unrelated
 # Compare the actual maintained collector's article date with a literal expectation.
 assert_date() {
-  node --input-type=module - "$root" "$1" "$2" <<'JS'
+  node --input-type=module - "$root" "$1" "$2" "${3:-src/content/docs/blog/history.md}" <<'JS'
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-const [root, fixture, expected] = process.argv.slice(2);
+const [root, fixture, expected, article] = process.argv.slice(2);
 const { committedContentDate } = await import(pathToFileURL(`${root}/src/data/content-history.mjs`));
-const actual = committedContentDate('src/content/docs/blog/history.md', fixture);
-assert.equal(actual, expected, 'an unrelated commit must not become the article modification date');
+assert.equal(committedContentDate(article, fixture), expected, 'the article date must track committed content changes');
 JS
 }
 assert_date "$fixture" 2020-01-01T12:00:00.000Z
@@ -207,6 +206,16 @@ if ! PATH="$scratch/build-bin:$PATH" REAL_HISTORY_BASH="$real_bash" REAL_HISTORY
 fi
 [[ -f "$receipt" ]] || fail 'source-context control never reached the renderer'
 
+renamed=src/content/docs/blog/same-content.md
+revised=src/content/docs/blog/revised-content.md
+git -C "$fixture" mv -- src/content/docs/blog/history.md "$renamed"
+GIT_AUTHOR_DATE=2020-05-01T12:00:00Z GIT_COMMITTER_DATE=2020-05-01T12:00:00Z git -C "$fixture" commit -qm 'rename article'
+assert_date "$fixture" 2020-03-01T12:00:00.000Z "$renamed"
+git -C "$fixture" mv -- "$renamed" "$revised"
+printf '%s\n' 'Another real article revision.' >> "$fixture/$revised"
+commit "$revised" 2020-06-01T12:00:00Z 'rename and edit article'
+assert_date "$fixture" 2020-06-01T12:00:00.000Z "$revised"
+
 if [[ $# == 1 ]]; then
   node --input-type=module - "$root" "$1" <<'JS'
 import fs from 'node:fs';
@@ -227,10 +236,13 @@ const publication = times[0];
 assert.equal(date(publication), '2026-08-26T00:00:00.000Z', 'deployment must not replace the article publication date');
 const footer = times.slice(1);
 assert.equal(footer.length, 1, 'the committed article retains one native modification date');
-const timestamp = execFileSync('git', ['--no-replace-objects', '-C', root, 'log', '--format=%ct', '--max-count=1', '--', `src/content/docs/blog/${article}.mdx`], { encoding: 'utf8' }).trim();
+const timestamp = execFileSync('git', [
+  '--no-replace-objects', '-C', root, 'log', '--follow', '--find-renames=100%', '--diff-filter=AM',
+  '--format=%ct', '--max-count=1', '--', `src/content/docs/blog/${article}.md`,
+], { encoding: 'utf8' }).trim();
 assert.match(timestamp, /^\d+$/);
 assert.equal(date(footer[0]), new Date(Number(timestamp) * 1000).toISOString(), 'rendered modification date must match the committed article, not the deployment');
 console.log('journal output: PASS — native article modification and publication dates preserved');
 JS
 fi
-printf '%s\n' 'journal history: PASS — article edit/unrelated commits, both real builder checkout depths, and incomplete-history rejection'
+printf '%s\n' 'journal history: PASS — article edits and renames, both real builder checkout depths, and incomplete-history rejection'

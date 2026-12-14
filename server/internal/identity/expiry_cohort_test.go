@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/alexedwards/scs/v2"
 )
 
 // expiryProbe keeps each real operation's checkpoint, authority and result separate.
@@ -131,7 +133,7 @@ func TestPrivateReadersRetainRealExpiry(t *testing.T) {
 	if len(probes) != 18 {
 		t.Fatal("expiry cohort lost an original selector")
 	}
-	// JWT seconds are intentionally real and rounded exactly as the broker uses.
+	// Use a real deadline at the portal session's one-second precision.
 	runExpiryCohort(t, probes, time.Now().Add(5*time.Second).Truncate(time.Second), 12*time.Second)
 }
 
@@ -224,8 +226,8 @@ func directExpiryProbe(t *testing.T, base *browserFixture, selector, emptyReques
 	}
 }
 
-// browserExpiryProbe completes invitation/PKCE setup before choosing signed-token
-// expiry. Each actual TLS/session handler waits in its own closed display SDK.
+// browserExpiryProbe completes a real sign-in before assigning the cohort's
+// short browser deadline. Each TLS handler waits in its own closed display SDK.
 func browserExpiryProbe(t *testing.T, base *browserFixture, role, key, outcome string) expiryProbe {
 	t.Helper()
 	b := newBrowserFixtureOnPool(t, base.pool)
@@ -238,14 +240,32 @@ func browserExpiryProbe(t *testing.T, base *browserFixture, role, key, outcome s
 			path += "?lang=da"
 		}
 	}
-	callback := beginTriageSignIn(t, b, "expiry-"+role, client, role)
+	b.finish(beginTriageSignIn(t, b, "expiry-"+role, client, role))
+	sessionKey := serviceSessionKey(b)
 	provider, release := closedDisplayCheckpoint(t, b, key, outcome)
 	b.client.Timeout = 10 * time.Second
 	return expiryProbe{
 		name: "browser/" + role + "/" + key + "/" + outcome,
 		arm: func(expires time.Time) {
-			b.configure(map[string]any{"exp": expires.Unix()}, false)
-			b.finish(callback)
+			var data []byte
+			if err := b.pool.QueryRow(t.Context(), `SELECT data FROM portal_sessions WHERE token=$1`, sessionKey).Scan(&data); err != nil {
+				t.Fatal(err)
+			}
+			codec := scs.GobCodec{}
+			original, values, err := codec.Decode(data)
+			if err != nil || !expires.Before(original) {
+				t.Fatal("cannot arm the real session with an earlier deadline", err)
+			}
+			values["expires"] = expires.Unix()
+			expiring, err := codec.Encode(expires, values)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tag, err := b.pool.Exec(t.Context(), `UPDATE portal_sessions SET data=$3,expiry=$4 WHERE token=$1 AND data=$2`,
+				sessionKey, data, expiring, expires)
+			if err != nil || tag.RowsAffected() != 1 {
+				t.Fatal("could not arm expiry on the original durable session", err)
+			}
 		},
 		blocked: provider.blocked,
 		release: release,

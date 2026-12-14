@@ -41,21 +41,24 @@
 
 {{define "operator-navigation"}}
 <nav class="operator-navigation" aria-label="{{if eq .Lang `da`}}Operatørportal{{else}}Operator workspace{{end}}">
-  <ul>
-    <li><a href="{{root}}/operator?lang={{.Lang}}" aria-current="{{if eq .Kind `operator`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Oversigt{{else}}Overview{{end}}</a></li>
-    <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if or (eq .Kind `operator-invite`) (eq .Kind `operator-support`)}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</a></li>
-    <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
-    {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
-    {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
-    {{end}}{{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Indberetninger{{else}}Issue reports{{end}}</a></li>
-    {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
-  </ul>
-  {{if .CSRF}}
-  <form method="post" action="{{root}}/logout?lang={{.Lang}}">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <button type="submit" class="operator-secondary">{{.Logout}}</button>
-  </form>
-  {{end}}
+  <button type="button" class="operator-menu-toggle operator-secondary" aria-controls="operator-menu-links" aria-expanded="false" hidden>Menu</button>
+  <div class="operator-menu-links" id="operator-menu-links">
+    <ul>
+      <li><a href="{{root}}/operator?lang={{.Lang}}" aria-current="{{if eq .Kind `operator`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Oversigt{{else}}Overview{{end}}</a></li>
+      <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if or (eq .Kind `operator-invite`) (eq .Kind `operator-support`)}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</a></li>
+      <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
+      {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
+      {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
+      {{end}}{{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Indberetninger{{else}}Issue reports{{end}}</a></li>
+      {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
+    </ul>
+    {{if .CSRF}}
+    <form method="post" action="{{root}}/logout?lang={{.Lang}}">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <button type="submit" class="operator-secondary">{{.Logout}}</button>
+    </form>
+    {{end}}
+  </div>
 </nav>
 {{end}}
 
@@ -68,15 +71,27 @@
 {{end}}
 <section class="operator-panel" aria-label="{{.Title}}">
   {{if .Report}}
-  <p><a href="?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til indberetninger{{else}}Back to reports{{end}}</a></p>
-  <dl class="request-receipt">
-    <dt>Reference</dt><dd>{{.Report.ID}}</dd>
-    <dt>{{if eq .Lang "da"}}Modtaget{{else}}Received{{end}}</dt><dd>{{.Report.Date}}</dd>
-    <dt>{{if eq .Lang "da"}}Kategori{{else}}Category{{end}}</dt><dd>{{.Report.Category.Label .Lang .IsProblem}}</dd>
-    {{if .Report.Location}}<dt>{{if .IsProblem}}{{if eq .Lang "da"}}Side eller skærm{{else}}Page or screen{{end}}{{else}}{{if eq .Lang "da"}}Indholdets webadresse{{else}}Web address of the content{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Location}}</dd>{{end}}
-    <dt>{{if .IsProblem}}{{if eq .Lang "da"}}Beskrivelse{{else}}Description{{end}}{{else}}{{if eq .Lang "da"}}Begrundelse{{else}}Reason{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Reason}}</dd>
-    {{if .Report.Name}}<dt>{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</dt><dd>{{.Report.Name}}</dd>{{end}}
-    {{if .Report.Email}}<dt>{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</dt><dd>{{.Report.Email}}</dd>{{end}}
+  <div class="operator-report-links">
+    <a href="?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til indberetninger{{else}}Back to reports{{end}}</a>
+    {{if not .IsProblem}}<a href="#hosting-decisions">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</a>{{end}}
+  </div>
+  <dl class="request-receipt operator-report-detail">
+    <div><dt>{{if eq .Lang "da"}}Kategori{{else}}Category{{end}}</dt><dd>{{.Report.Category.Label .Lang .IsProblem}}</dd></div>
+    <div><dt>{{if eq .Lang "da"}}Modtaget{{else}}Received{{end}}</dt><dd>{{.Report.Date}}</dd></div>
+    {{if .Report.Location}}<div class="operator-report-description"><dt>{{if .IsProblem}}{{if eq .Lang "da"}}Side eller skærm{{else}}Page or screen{{end}}{{else}}{{if eq .Lang "da"}}Indholdets webadresse{{else}}Web address of the content{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Location}}</dd></div>{{end}}
+    <div class="operator-report-description"><dt>{{if .IsProblem}}{{if eq .Lang "da"}}Beskrivelse{{else}}Description{{end}}{{else}}{{if eq .Lang "da"}}Begrundelse{{else}}Reason{{end}}{{end}}</dt><dd class="request-brief">{{.Report.Reason}}</dd></div>
+    {{if .Report.Name}}<div><dt>{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</dt><dd>{{.Report.Name}}</dd></div>{{end}}
+    {{if .Report.Email}}<div><dt>{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</dt><dd>{{.Report.Email}}</dd></div>{{end}}
+    {{if .Report.ReceiptStatus}}
+    {{/* cspell:words mailen afsendt */}}
+    <div>
+      <dt>{{if eq .Lang "da"}}Kvittering pr. e-mail{{else}}Email receipt{{end}}</dt>
+      <dd>{{if eq .Report.ReceiptStatus "sent"}}{{if eq .Lang "da"}}E-mailen er afsendt{{else}}Accepted by the mail server{{end}}
+        {{else if eq .Report.ReceiptStatus "follow-up"}}{{if eq .Lang "da"}}Kontrollér, om e-mailen blev sendt{{else}}Check email delivery{{end}}
+        {{else}}{{if eq .Lang "da"}}Afventer afsendelse{{else}}Waiting to send{{end}}{{end}}</dd>
+    </div>
+    {{end}}
+    <div><dt>Reference</dt><dd>{{.Report.ID}}</dd></div>
   </dl>
   {{else if .Reports}}
   <ul class="request-list operator-report-list" role="list">
@@ -92,6 +107,131 @@
   {{else}}
   <p>{{if eq .Lang "da"}}Ingen indberetninger på denne side.{{else}}No reports on this page.{{end}}</p>
   {{end}}
+</section>
+{{if and .Report (not .IsProblem)}}{{template "hosting-decisions" .}}{{end}}
+{{end}}
+
+{{define "hosting-decisions"}}
+{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne erstattet Berørt Beskedens */}}
+<section class="operator-panel hosting-decisions" id="hosting-decisions" aria-labelledby="hosting-decisions-heading">
+  <h2 id="hosting-decisions-heading">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</h2>
+  {{if .OutcomeEmailBody}}
+  <form class="operator-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports/send-outcome" aria-labelledby="send-hosting-outcome">
+    <h3 id="send-hosting-outcome">{{if eq .Lang "da"}}Besked til indberetteren{{else}}Email to the reporter{{end}}</h3>
+    <dl class="request-receipt hosting-outcome-message">
+      <dt>{{if eq .Lang "da"}}Til{{else}}To{{end}}</dt><dd>{{.Report.Email}}</dd>
+      <dt>{{if eq .Lang "da"}}Emne{{else}}Subject{{end}}</dt><dd lang="{{.Report.Locale}}">{{.OutcomeEmailSubject}}</dd>
+      <dt>{{if eq .Lang "da"}}Besked{{else}}Message{{end}}</dt><dd class="request-brief" lang="{{.Report.Locale}}">{{.OutcomeEmailBody}}</dd>
+    </dl>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="report" value="{{.Report.ID}}">
+    <input type="hidden" name="revision" value="{{.DecisionRevision}}">
+    <button class="button" type="submit">{{if eq .Lang "da"}}Send beslutning{{else}}Send outcome email{{end}}</button>
+  </form>
+  {{else if and .Decisions (not .Report.Email)}}
+  <p>{{if eq .Lang "da"}}Indberetningen har ingen kontaktadresse.{{else}}The reporter did not provide an email address.{{end}}</p>
+  {{end}}
+  {{if and .Decisions (eq (index .Decisions 0).Outcome `restriction`) (not (index .Decisions 0).StatementStatus)}}
+  <form class="operator-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports/find-customer#hosting-customer-review" aria-labelledby="hosting-customer-review">
+    <h3 id="hosting-customer-review">{{if eq .Lang "da"}}Berørt kunde{{else}}Affected customer{{end}}</h3>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="report" value="{{.Report.ID}}">
+    <label for="hosting-customer-workspace">{{if eq .Lang "da"}}Arbejdsområdets navn{{else}}Workspace name{{end}}</label>
+    <input id="hosting-customer-workspace" name="workspace" value="{{.CustomerWorkspace}}" maxlength="100" required>
+    <label for="hosting-customer-language">{{if eq .Lang "da"}}Beskedens sprog{{else}}Notice language{{end}}</label>
+    <select id="hosting-customer-language" name="notice_lang" aria-describedby="hosting-customer-language-help">
+      {{if eq .NoticeLanguage `da`}}
+      <option lang="en" value="en">English</option>
+      <option lang="da" value="da" selected>Dansk</option>
+      {{else}}
+      <option lang="en" value="en" selected>English</option>
+      <option lang="da" value="da">Dansk</option>
+      {{end}}
+    </select>
+    <p id="hosting-customer-language-help">{{if eq .Lang "da"}}Vælg samme sprog som i den gemte beslutning.{{else}}Use the language of the saved decision.{{end}}</p>
+    <button class="button" type="submit">{{if eq .Lang "da"}}Se kundens besked{{else}}Preview customer notice{{end}}</button>
+    {{if and .CustomerWorkspace (not .CustomerRecipient)}}
+    <p>{{if eq .Lang "da"}}Ingen bekræftet kontakt for dette navn. Kontrollér arbejdsområdets navn og kontaktoplysninger.{{else}}No verified contact matched this name. Check the workspace and its contact details.{{end}}</p>
+    {{end}}
+  </form>
+  {{if .CustomerRecipient}}
+  <section id="hosting-customer-message" class="hosting-decision-form" aria-labelledby="hosting-customer-message-title">
+    <h3 id="hosting-customer-message-title">{{if eq .Lang "da"}}Besked til kunden{{else}}Notice to the customer{{end}}</h3>
+    <dl class="request-receipt hosting-outcome-message">
+      <dt>{{if eq .Lang "da"}}Til{{else}}To{{end}}</dt><dd><strong>{{.CustomerRecipient.Workspace}}</strong> · {{.CustomerStatement.To}}</dd>
+      <dt>{{if eq .Lang "da"}}Emne{{else}}Subject{{end}}</dt><dd lang="{{.NoticeLanguage}}">{{.CustomerStatement.Subject}}</dd>
+      <dt>{{if eq .Lang "da"}}Besked{{else}}Message{{end}}</dt><dd class="request-brief" lang="{{.NoticeLanguage}}">{{.CustomerStatement.Body}}</dd>
+    </dl>
+    <form class="operator-form" method="post" action="{{root}}/operator/hosting-reports/send-statement">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <input type="hidden" name="report" value="{{.Report.ID}}">
+      <input type="hidden" name="revision" value="{{.DecisionRevision}}">
+      <input type="hidden" name="workspace" value="{{.CustomerRecipient.WorkspaceID}}">
+      <input type="hidden" name="notice_lang" value="{{.NoticeLanguage}}">
+      <input type="hidden" name="fingerprint" value="{{.StatementApproval}}">
+      <button class="button" type="submit">{{if eq .Lang "da"}}Send besked til kunden{{else}}Send customer notice{{end}}</button>
+    </form>
+  </section>
+  {{end}}
+  {{end}}
+  {{if .Decisions}}
+  <ol class="hosting-decision-history" role="list">
+    {{range .Decisions}}
+    <li>
+      <h3>{{if eq .Outcome "restriction"}}{{if eq $.Lang "da"}}Begrænsning{{else}}Restriction{{end}}{{else}}{{if eq $.Lang "da"}}Ingen begrænsning{{else}}No restriction{{end}}{{end}}</h3>
+      <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date}}</time>
+      <dl class="request-receipt">
+        <dt>{{if eq $.Lang "da"}}Fakta og begrundelse{{else}}Facts and reasoning{{end}}</dt><dd class="request-brief">{{.Facts}}</dd>
+        {{with .Basis}}<dt>{{if eq $.Lang "da"}}Regel eller aftalevilkår{{else}}Law or agreement term{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
+        {{with .Measure}}<dt>{{if eq $.Lang "da"}}Tiltag, omfang og varighed{{else}}Measure, scope and duration{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
+        <dt>{{if eq $.Lang "da"}}Klagevejledning{{else}}How to challenge the decision{{end}}</dt><dd class="request-brief">{{.Redress}}</dd>
+      </dl>
+      {{if .DeliveryStatus}}
+      <p>{{if eq .DeliveryStatus "sent"}}{{if eq $.Lang "da"}}Beslutningen er sendt til indberetteren.{{else}}Outcome email sent.{{end}}
+      {{else if eq .DeliveryStatus "superseded"}}{{if eq $.Lang "da"}}Erstattet inden afsendelse.{{else}}Replaced before sending.{{end}}
+      {{else if eq .DeliveryStatus "follow-up"}}{{if eq $.Lang "da"}}Kontrollér afsendelsen af beslutningen.{{else}}Check outcome email delivery.{{end}}
+      {{else}}{{if eq $.Lang "da"}}Beslutningen afventer afsendelse.{{else}}Outcome email queued.{{end}}{{end}}</p>
+      {{end}}
+      {{if .StatementStatus}}
+      <p>{{if eq .StatementStatus "sent"}}{{if eq $.Lang "da"}}Kundens besked er afsendt.{{else}}Customer notice accepted by the mail server.{{end}}
+      {{else if eq .StatementStatus "superseded"}}{{if eq $.Lang "da"}}Kundens besked er erstattet inden afsendelse.{{else}}Customer notice replaced before sending.{{end}}
+      {{else if eq .StatementStatus "blocked"}}{{if eq $.Lang "da"}}Kundens besked er sat på pause. Kontrollér kundens kontaktoplysninger, og opret en ny beslutning.{{else}}Customer notice paused. Verify the contact and record a new decision.{{end}}
+      {{else if eq .StatementStatus "follow-up"}}{{if eq $.Lang "da"}}Kontrollér afsendelsen af kundens besked.{{else}}Check delivery of the customer notice.{{end}}
+      {{else}}{{if eq $.Lang "da"}}Kundens besked afventer afsendelse.{{else}}Customer notice queued.{{end}}{{end}}</p>
+      {{end}}
+    </li>
+    {{end}}
+  </ol>
+  {{else}}
+  <p>{{if eq .Lang "da"}}Der er endnu ingen beslutning.{{else}}No decision has been recorded.{{end}}</p>
+  {{end}}
+  <form class="operator-form issue-report-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports" aria-labelledby="new-hosting-decision">
+    <h3 id="new-hosting-decision">{{if eq .Lang "da"}}Registrer en beslutning{{else}}Record a decision{{end}}</h3>
+    <p>{{if eq .Lang "da"}}Beslutningen gemmes i sagen. Send eventuelle beskeder, og gennemfør tiltag, separat. Undlad at gentage personoplysninger fra indberetningen.{{else}}The decision is saved to this case. Send notices and carry out any measures separately. Avoid repeating personal details from the report.{{end}}</p>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="report" value="{{.Report.ID}}">
+    <input type="hidden" name="revision" value="{{.DecisionRevision}}">
+    <label>{{if eq .Lang "da"}}Beslutning{{else}}Decision{{end}}
+      <select name="outcome" required>
+        <option value="">{{if eq .Lang "da"}}Vælg en beslutning{{else}}Select a decision{{end}}</option>
+        <option value="no-restriction">{{if eq .Lang "da"}}Ingen begrænsning{{else}}No restriction{{end}}</option>
+        <option value="restriction">{{if eq .Lang "da"}}Begrænsning{{else}}Restriction{{end}}</option>
+      </select>
+    </label>
+    <label>{{if eq .Lang "da"}}Fakta og begrundelse{{else}}Facts and reasoning{{end}}<textarea name="facts" rows="4" data-character-limit="2000" required></textarea></label>
+    <fieldset data-hosting-restriction aria-describedby="hosting-restriction-help">
+      <legend>{{if eq .Lang "da"}}Ved begrænsning{{else}}If restricting content or access{{end}}</legend>
+      <p id="hosting-restriction-help">{{if eq .Lang "da"}}Udfyld begge felter, hvis du har valgt en begrænsning.{{else}}Complete both fields if you select Restriction.{{end}}</p>
+      <label>{{if eq .Lang "da"}}Regel eller aftalevilkår{{else}}Law or agreement term{{end}}<textarea name="basis" rows="2" data-character-limit="600"></textarea></label>
+      <label>{{if eq .Lang "da"}}Tiltag, omfang og varighed{{else}}Measure, scope and duration{{end}}<textarea name="measure" rows="2" data-character-limit="900"></textarea></label>
+    </fieldset>
+    <label>{{if eq .Lang "da"}}Klagevejledning{{else}}How to challenge the decision{{end}}<textarea name="redress" rows="3" data-character-limit="1000" required></textarea></label>
+    <button class="button" type="submit">{{if eq .Lang "da"}}Gem beslutning{{else}}Save decision{{end}}</button>
+  </form>
 </section>
 {{end}}
 
@@ -153,7 +293,7 @@
 {{end}}
 
 {{define "operator-activity"}}
-<form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit">
+<form class="operator-audit-search operator-panel" role="search" method="get" action="{{root}}/operator/audit#audit-events">
   <input type="hidden" name="lang" value="{{.Lang}}">
   {{if not .Search.HideRoutine}}<input type="hidden" name="activity" value="all">{{end}}
   <div class="operator-audit-query-controls">
@@ -180,8 +320,8 @@
 </form>
 <section class="operator-panel" aria-labelledby="audit-events">
   <div class="operator-panel-heading operator-actions">
-    <h2 id="audit-events">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
-    {{if .ActivityURL}}<a href="{{.ActivityURL}}">{{if .Search.HideRoutine}}{{if eq .Lang "da"}}Vis alle hændelser{{else}}Show all activity{{end}}{{else}}{{if eq .Lang "da"}}Skjul sidevisninger{{else}}Hide routine views{{end}}{{end}}</a>{{end}}
+    <h2 id="audit-events" tabindex="-1">{{if eq .Lang "da"}}Hændelser{{else}}Events{{end}}</h2>
+    {{if .ActivityURL}}<a href="{{.ActivityURL}}#audit-events">{{if .Search.HideRoutine}}{{if eq .Lang "da"}}Vis alle hændelser{{else}}Show all activity{{end}}{{else}}{{if eq .Lang "da"}}Skjul sidevisninger{{else}}Hide routine views{{end}}{{end}}</a>{{end}}
   </div>
   {{if .NameSearchMessage}}<p role="status">{{.NameSearchMessage}}</p>
   {{else if .Events}}
@@ -189,7 +329,7 @@
     {{range .Events}}
     <li>
       <div><strong>{{.Action}}</strong><span class="operator-status">{{if eq $.Lang "da"}}{{if eq .Outcome "allowed"}}Tilladt{{else if eq .Outcome "refused"}}Afvist{{else}}Fejl{{end}}{{else}}{{if eq .Outcome "allowed"}}Allowed{{else if eq .Outcome "refused"}}Refused{{else}}Failed{{end}}{{end}}</span></div>
-      <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</time>
+      <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.At.Format "2006-01-02 15:04 MST"}}</time>
       <p>{{.Actor}}{{if .Target}} <span class="operator-audit-target">· <strong>{{.Target}}</strong></span>{{end}}</p>
     </li>
     {{end}}
@@ -197,8 +337,8 @@
   {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
   {{if or .Newer .Older}}
   <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
-    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
-    {{if .Older}}<a class="operator-secondary" href="{{.Older}}">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
+    {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}#audit-events">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
+    {{if .Older}}<a class="operator-secondary" href="{{.Older}}#audit-events">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
   </nav>
   {{end}}
 </section>
@@ -222,14 +362,15 @@
     </select>
   </div>
   <div>
-    <label class="operator-audit-label" for="audit-from">{{if eq .Lang "da"}}Fra (UTC){{else}}From (UTC){{end}}</label>
-    <input id="audit-from" name="from" type="date" value="{{.Search.From}}">
+    <label class="operator-audit-label" for="audit-from">{{if eq .Lang "da"}}Fra{{else}}From{{end}}</label>
+    <input id="audit-from" name="from" type="date" value="{{.Search.From}}" aria-describedby="audit-date-zone">
   </div>
   <div>
-    <label class="operator-audit-label" for="audit-to">{{if eq .Lang "da"}}Til og med (UTC){{else}}Through (UTC){{end}}</label>
-    <input id="audit-to" name="to" type="date" value="{{.Search.To}}">
+    <label class="operator-audit-label" for="audit-to">{{if eq .Lang "da"}}Til og med{{else}}Through{{end}}</label>
+    <input id="audit-to" name="to" type="date" value="{{.Search.To}}" aria-describedby="audit-date-zone">
   </div>
 </div>
+<p id="audit-date-zone" class="field-limit">{{if eq .Lang "da"}}Datoer følger dansk tid.{{else}}Dates use Copenhagen time.{{end}}</p>
 {{end}}
 
 {{define "audit-choice"}}{{if .Selected}}<option value="{{.Value}}" selected>{{.Label}}</option>{{else}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}

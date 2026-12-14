@@ -250,7 +250,7 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		}
 	}
 	if name == "portal.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "no-access" {
-		normalized, err := checkSignInRetryForm(markup, lang)
+		normalized, err := checkSignInRetry(markup, lang)
 		if err != nil {
 			return err
 		}
@@ -278,7 +278,18 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return checkMaintenanceState(markup, maintenancePage(lang, view), task)
 	}
 	if name == "triage.html" {
-		markup, err = checkTriageOfferFollowUp(markup, lang, maintenanceCases[name][index%len(maintenanceCases[name])] == "sharing")
+		state := maintenanceCases[name][index%len(maintenanceCases[name])]
+		if state == "sharing" {
+			markup, err = checkTriageSavedDraftAction(markup, lang)
+			if err != nil {
+				return err
+			}
+		}
+		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
+		if err != nil {
+			return err
+		}
+		markup, err = checkTriageOfferHistoryDetails(markup, lang, state)
 		if err != nil {
 			return err
 		}
@@ -329,6 +340,79 @@ var maintenanceEmptyOfferHistoryDigests = map[string]string{
 	"da": "a743ec206d1b86ee5cdbe1c8901e5c5e525a9a544c64381ed0e6d1a7503e0c32",
 }
 
+// Verify the two request header actions before applying the frozen body.
+func checkTriageSavedDraftAction(markup, lang string) (string, error) {
+	review, edit := "Review saved draft", "Edit offer"
+	if lang == "da" {
+		review, edit = "Gennemgå gemt udkast", "Rediger tilbud"
+	}
+	const headingEnd = "\n    </div>\n<section"
+	actions := `<div class="operator-actions">` + "\n        " +
+		`<a class="button" href="#latest-private-offer">` + review + "</a>\n        " +
+		`<a class="operator-secondary" href="#offer-editor-title">` + edit + "</a>\n      </div>"
+	const target = `<article><div id="latest-private-offer" tabindex="-1"><h3>Version 1</h3></div>`
+	if strings.Count(markup, actions+headingEnd) != 1 || strings.Count(markup, target) != 1 {
+		return "", errors.New("wrong saved-draft actions or request heading placement")
+	}
+	original := `<a class="button" href="#offer-editor-title">` + edit + "</a>"
+	markup = strings.Replace(markup, actions+headingEnd, original+headingEnd, 1)
+	return strings.Replace(markup, target, "<article><h3>Version 1</h3>", 1), nil
+}
+
+// Verify the visible status and the withdraw button's presentation before the
+// unchanged reference checks all offer content and native form fields.
+func checkTriageOfferHistoryDetails(markup, lang, state string) (string, error) {
+	if state != "sharing" && state != "withdrawal" {
+		return markup, nil
+	}
+	draft, shared := "Latest draft", "Shared with customer"
+	if lang == "da" {
+		draft, shared = "Seneste udkast", "Delt med kunden"
+	}
+	status := draft
+	if state == "withdrawal" {
+		status = shared
+		const action = `name="action" value="withdraw">`
+		const styled = action + `<button class="operator-secondary" type="submit">`
+		if strings.Count(markup, styled) != 1 {
+			return "", errors.New("wrong withdraw button presentation")
+		}
+		markup = strings.Replace(markup, styled, action+`<button type="submit">`, 1)
+	}
+	const heading = "<article><h3>Version 1</h3>"
+	const date = "\n<time "
+	label := `<span class="operator-status">` + status + "</span>"
+	if strings.Count(markup, heading+label+date) != 1 {
+		return "", errors.New("wrong offer history status or placement")
+	}
+	return strings.Replace(markup, heading+label+date, heading+date, 1), nil
+}
+
+func TestContactMaintenanceOfferHistoryControls(t *testing.T) {
+	pages, err := renderedMaintenancePages("triage.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const secondary = `name="action" value="withdraw"><button class="operator-secondary" type="submit">`
+	for _, control := range []struct {
+		index       int
+		label, edit string
+	}{
+		{10, `<span class="operator-status">Latest draft</span>`, ""},
+		{10, `id="latest-private-offer" tabindex="-1"><h3>Version 1`, `id="latest-private-offer" tabindex="-1"><h3>Version 2`},
+		{22, `>Gennemgå gemt udkast</a>`, ` hidden>Gennemgå gemt udkast</a>`},
+		{11, secondary, `name="action" value="withdraw"><button type="submit">`},
+		{22, `<span class="operator-status">Seneste udkast</span>`, ""},
+		{23, `<span class="operator-status">Delt med kunden</span>`, `<span hidden>Delt med kunden</span>`},
+	} {
+		markup := pages[control.index].markup
+		edited := strings.Replace(markup, control.label, control.edit, 1)
+		if edited == markup || checkMaintenanceInventoryPage("triage.html", control.index, edited, *maintenanceTask) == nil {
+			t.Errorf("offer history inventory did not reject changed view %d", control.index)
+		}
+	}
+}
+
 // Verify the new inbox introductions and complete rows, then compare every
 // other part of the rendered page with the original inventory.
 func checkTriageInboxReference(markup, lang, state string) (string, error) {
@@ -345,17 +429,29 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	intro, previous := "Oldest requests first.", "Review client briefs, oldest first. Reading a request does not approve work."
 	workspace, stage, service := "Unnamed workspace", "Request received", "Website"
 	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
-	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Search"
+	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Apply filters"
+	offerLabel, all, needsOffer, waiting := "Offer status", "All requests", "Needs an offer", "Waiting for customer"
 	if lang == "da" {
 		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
 		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
-		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Søg"
+		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Vis resultater"
+		offerLabel, all, needsOffer, waiting = "Status for tilbud", "Alle forespørgsler", "Kræver et tilbud", "Afventer kunden"
 	}
 	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
   <input type="hidden" name="lang" value="` + lang + `">
-  <label for="request-query">` + searchLabel + `</label>
-  <input id="request-query" name="q" type="search" value="" maxlength="120">
+  <div class="operator-request-field">
+    <label for="request-query">` + searchLabel + `</label>
+    <input id="request-query" name="q" type="search" value="" maxlength="120">
+  </div>
+  <div class="operator-request-field">
+    <label for="request-offer">` + offerLabel + `</label>
+    <select id="request-offer" name="offer">
+      <option value="">` + all + `</option>
+      <option value="needs-offer">` + needsOffer + `</option>
+      <option value="waiting">` + waiting + `</option>
+    </select>
+  </div>
   <div class="operator-actions">
     <button type="submit" class="operator-secondary">` + searchButton + `</button>
   </div>
@@ -413,11 +509,14 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	return strings.Replace(markup, inbox, boundary+`<ul class="request-list">`+strings.Repeat(originalRow, rows)+"</ul>", 1), nil
 }
 
-// Validate the new action before comparing the remainder of the old page.
-func checkSignInRetryForm(markup, lang string) (string, error) {
+// Validate the native retry action and its adjacent guidance before comparing the rest of the page.
+func checkSignInRetry(markup, lang string) (string, error) {
 	label := "Sign in with another account"
+	guidance := "If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>."
+	// cspell:words vælge
 	if lang == "da" {
 		label = "Log ind med en anden konto"
+		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>."
 	}
 	form := `
 <form method="post" action="/portal/sign-in/retry?lang=` + lang + `">
@@ -425,10 +524,11 @@ func checkSignInRetryForm(markup, lang string) (string, error) {
   <button class="button" type="submit">` + label + `</button>
 </form>
 `
-	if strings.Count(markup, form) != 1 {
-		return "", errors.New("sign-in retry form differs from its native contract")
+	retry := form + "\n<p>" + guidance + "</p>\n\n"
+	if strings.Count(markup, retry) != 1 {
+		return "", errors.New("sign-in retry form or GitHub guidance differs from its reference")
 	}
-	return strings.Replace(markup, form, "", 1), nil
+	return strings.Replace(markup, retry, "", 1), nil
 }
 
 // Verify the heading action before projecting it to its original location.

@@ -4,14 +4,15 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"net/url"
 	"strings"
 	"time"
 )
 
 type paceUsageSummary struct {
-	Month, Worked, Paid, PerHour   string
-	FeaturesFinished, OpenFeatures int64
-	ShowActivity, CurrentMonth     bool
+	Month, Worked, Paid, FundedTime, PerHour string
+	FeaturesFinished, OpenFeatures           int64
+	ShowActivity, CurrentMonth               bool
 }
 
 func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, months []string) error {
@@ -30,9 +31,10 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 	workspace := page.Detail.ID
 	setOperatorTarget(ctx, workspace)
 	var micros, gross, fundedMicros int64
+	var paceIDs []string
 	usage := &page.PaceUsage
 	if err := b.foundation.pool.QueryRow(ctx, paceUsageTotals, month, workspace, 100+vatPercent).
-		Scan(&micros, &gross, &fundedMicros, &usage.FeaturesFinished, &usage.OpenFeatures); err != nil {
+		Scan(&micros, &gross, &fundedMicros, &usage.FeaturesFinished, &usage.OpenFeatures, &paceIDs); err != nil {
 		return fmt.Errorf("read workspace Pace usage: %w", err)
 	}
 	page.Title, page.Intro = "Pace usage", page.Detail.Name
@@ -41,34 +43,44 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 		page.Title, unit = "Pace-forbrug", "t"
 	}
 	usage.Month = month
+	page.LanguageURL += "&workspace=" + url.QueryEscape(workspace) + "&view=pace-usage&month=" + month
 	usage.ShowActivity = month <= currentMonth
 	usage.CurrentMonth = month == currentMonth
+	usage.Worked = paceUsageTime(micros, unit)
 	if gross > 0 {
 		net, _, ok := splitVAT(gross)
 		if !ok {
 			return errTriageStorage
 		}
 		paid := new(big.Rat).SetFrac64(net, 100)
-		usage.Paid = paceAmount(paid, page.Lang)
+		names := make([]string, len(paceIDs))
+		for i, id := range paceIDs {
+			names[i] = (orderAddon{ID: id}).Title(page.Lang)
+		}
+		usage.Paid = strings.Join(names, ", ") + " · " + paceAmount(paid, page.Lang)
 		if fundedMicros > 0 {
+			usage.FundedTime = paceUsageTime(fundedMicros, unit)
 			rate := new(big.Rat).SetFrac64(time.Hour.Microseconds(), fundedMicros)
 			usage.PerHour = paceAmount(rate.Mul(rate, paid), page.Lang)
 		}
 	}
-	if micros > 0 {
-		minutes := micros / time.Minute.Microseconds()
-		switch {
-		case minutes == 0:
-			usage.Worked = "<1 min"
-		case minutes < 60:
-			usage.Worked = fmt.Sprintf("%d min", minutes)
-		case minutes%60 == 0:
-			usage.Worked = fmt.Sprintf("%d %s", minutes/60, unit)
-		default:
-			usage.Worked = fmt.Sprintf("%d %s %d min", minutes/60, unit, minutes%60)
-		}
+	return b.readMonthlyDeliveryTiming(ctx, page)
+}
+
+func paceUsageTime(micros int64, unit string) string {
+	minutes := micros / time.Minute.Microseconds()
+	switch {
+	case micros <= 0:
+		return ""
+	case minutes == 0:
+		return "<1 min"
+	case minutes < 60:
+		return fmt.Sprintf("%d min", minutes)
+	case minutes%60 == 0:
+		return fmt.Sprintf("%d %s", minutes/60, unit)
+	default:
+		return fmt.Sprintf("%d %s %d min", minutes/60, unit, minutes%60)
 	}
-	return nil
 }
 
 func paceAmount(amount *big.Rat, lang string) string {
@@ -118,5 +130,7 @@ const paceUsageTotals = `WITH billing_month AS (SELECT ($1::text||'-01')::date A
   COALESCE((SELECT sum(pace) FROM eligible),0),
   COALESCE((SELECT sum(t.worked) FROM public.portal_pace_funded_time($2,$1) t
     JOIN eligible e ON e.order_id=t.payment_order AND t.pace_addon=ANY(e.pace_addons)),0),
-  activity.finished, activity.outstanding
+  activity.finished, activity.outstanding,
+  ARRAY(SELECT DISTINCT paid.id FROM eligible e
+    CROSS JOIN LATERAL unnest(e.pace_addons) AS paid(id) WHERE paid.id IS NOT NULL ORDER BY paid.id)
  FROM feature_activity activity`

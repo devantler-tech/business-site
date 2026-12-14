@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -39,6 +40,13 @@ func (b *browser) identifyDirectoryPeople(ctx context.Context, page *managementP
 				member.Person.Name = unknown
 			default:
 				member.Person = directoryLabel(profiles, member.Subject, unknown)
+				if page.View == "workspace" && member.Role == "client" && b.foundation.canInvite(member.Subject, "client") {
+					profile := profiles[customerAccountID(member.Subject)]
+					if profile.Name != "" || profile.Email != "" {
+						query := url.Values{"lang": {page.Lang}, "account": {member.Subject}}
+						member.AccountURL = b.visible(customerAccountsPath) + "?" + query.Encode()
+					}
+				}
 			}
 		}
 		slices.SortStableFunc(members, func(left, right workspaceMember) int {

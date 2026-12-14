@@ -61,11 +61,12 @@ page's `form-action` policy to every redirect through upstream providers. The
 portal retains its strict policy and knows only its configured broker; it does
 not allow arbitrary form destinations or maintain a social-provider origin list.
 
-Opaque SCS sessions are stored in PostgreSQL with hashed storage keys, rotated
-across sign-in, destroyed on logout, and bounded by both token expiry and a
-30-minute absolute lifetime. A completed login keeps its opaque cookie across
-browser restarts only until that same deadline; unfinished sign-ins remain
-session-only. Visiting the public website does not sign out or extend the
+Opaque SCS sessions are stored in PostgreSQL with hashed storage keys. A verified,
+unexpired sign-in proof starts a new portal session with a 30-minute absolute
+deadline. Logout destroys the session. Contact confirmation preserves its
+original deadline. A completed login keeps its opaque cookie across browser
+restarts until that deadline. Unfinished sign-ins remain session-only.
+Visiting the public website does not sign out or extend the
 session. The portal's website links preserve English/Danish, and returning with
 a valid session opens the workspace directly. A new authorization can reuse the
 provider's SSO session subject to its existing authentication/MFA policy.
@@ -467,16 +468,6 @@ none, and with each one off alone. It takes the routes and the switches from the
 and `TestOperatorCustomerViewHasWhatThePortalHas` a new link that the view lacks. A new
 customer action needs a step in the comparison's walk.
 
-### Isolated client preview identity profile
-
-`PORTAL_IDENTITY_PROFILE=preview` binds the portal to `dev.devantler.tech`, a
-dedicated broker audience and one verified operator subject. It requires a
-projected sign-in credential and verified TLS to a PostgreSQL service in the
-preview namespace with its own database and web role. The profile supports
-identity and project flows. Real card and invoice collection, email, customer
-provisioning and work approvals stay closed. The simulated checkout is tracked
-in [#689](https://github.com/devantler-tech/business-site/issues/689).
-
 ### Production public-content template
 
 Use `bash scripts/package-runtime.sh --release --production-template --svelte` to build
@@ -623,14 +614,20 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip \
-  '^Test(Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' \
+core_exclusions='^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
+core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
+core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
   | tee test-core.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)' | tee test-commerce.jsonl
+commerce_tests='^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)' | tee test-private.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Operator|Contact|(Actual)?Migration)' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))' | tee test-broker.jsonl
 node ../scripts/identity-cohorts.mjs
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
@@ -638,16 +635,20 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs six complementary module-wide cohorts covering core,
-commerce, work, private, operator and preview tests. The compiled inventory
+The ordinary suite runs nine complementary module-wide cohorts covering core,
+commerce, work, private, operator, contact and migration, preview, journeys and
+the identity broker. The compiled inventory
 includes examples and fuzz seeds and requires every test to pass exactly once
-across the six families. Each cohort retains its own atomic coverage profile.
+across the nine families. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 
-In CI, the identity job verifies core and commerce. The flows job uses two
+In CI, the identity job verifies core runtime behavior, commerce and the broker,
+including browser sessions and membership boundaries. The flows job uses three
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, private and operator tests. Its preview runner
-verifies service flows and customer and operator preview tests. The cohort
+Its flows runner verifies work and private tests, including privacy retention.
+The operator runner verifies operator tests and contact and migration tests in separate
+processes. The preview runner checks service and operator preview parity, then
+portal journeys, invitations and review delivery with a separate package deadline. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete

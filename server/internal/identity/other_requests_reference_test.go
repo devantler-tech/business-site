@@ -9,7 +9,7 @@ import (
 
 // This independent literal specifies the entire ordinary request-form main.
 // It never calls the application renderer or edits a rendered document to make
-// an expectation. The unchanged 26 non-form states retain their frozen bodies.
+// an expectation. Unchanged states retain their frozen bodies.
 const ordinaryRequestFormExpectation = `<main id="main"><div class="intro"><h1>@HEADING@</h1>
 <p>@INTRO@</p></div>
 <section aria-label="@TITLE@">
@@ -128,8 +128,8 @@ func requestFeatureReference(lang string) string {
 var maintenanceOrdinaryRequestDigests = ordinaryRequestReferences()
 
 func ordinaryRequestReferences() []string {
-	// Explicit preservation of the 24 unchanged states is not a fallback: the
-	// complete ordinary table is required by every inventory consumer.
+	// Preserve the unchanged states from the original table. Every inventory
+	// consumer requires the complete ordinary table.
 	original := maintenanceReferenceDigests["requests.html"]
 	if len(original) != 38 {
 		return nil
@@ -150,6 +150,16 @@ func ordinaryRequestReferences() []string {
 	// its historical layout through maintenanceReferenceDigests.
 	result[17] = "75f10082787d25afc2bbe9dd22deb54c4fbf673935f5137dad991d329d2a4dd6"
 	result[36] = "552ad87c2c635ae62198192ff1ed4cfead5fd238b7b7be12e901a22b1b59ff0d"
+	// Shared offer and acceptance review now present prices before the scope.
+	// Indices follow the bilingual order in maintenanceCases.
+	result[3] = "38563420110e6bd8484a111970fcf66fdafeda57ea9c9059e15b5ae4f5149f08"
+	result[7] = "d694e8047a2820be3bd07c0730fff6ad6c37de8019a50eb16c200c0c87bb05e2"
+	result[11] = "6d02c7068258a992d77c46f3115c712aa48889b36da49e9b4796e7dc92bfd1b8"
+	result[15] = "2af71d38beb495e9f7bec20f809625b000523308b1383bb2bd4c554e6bae009a"
+	result[22] = "f01bf314ea0e7a57a3b275185b15561a2f20acc14179ce83abe487e7a579b5ef"
+	result[26] = "d0641e7ee640d916a64c4d229dba842b3e07001dd8e0a654b6604cc68657e42f"
+	result[30] = "8f4d44149e24042478e699b276f5dbba8a580966ea25fd33a3e6bded7ae1df78"
+	result[34] = "53fe1c4a79d64681709a25f65b2f2facac5253f8c775f8592b0fe103050ff5ed"
 	return result
 }
 

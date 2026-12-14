@@ -95,11 +95,8 @@ also supplies the sharing image. Built-page checks verify the portrait and profi
 Selected work uses the same Svelte visitor presentation on Home and Projects in both languages.
 AS Coaching og Vaner includes a real public homepage capture, a compact responsive thumbnail
 linked to its original local JPEG in a new tab, and a separate link to the public website.
-The retained historical reference describes the Wedding App's documented local guest demo after sign-in, with names, date,
-venue/address, countdown values and the venue background removed before capture. The card
-explicitly labels it an anonymized demo and does not link to the private invitation site.
-No production account or guest invitation code is used. Built-page checks verify the normal
-website example and both rollback thumbnails, their readable larger images and localized visit action.
+Built-page checks verify the website example, its thumbnail, the readable full capture and the
+localized visit action.
 
 Home puts plain-language quality and security highlights before prices and one compact public website example.
 Projects leads with up to six curated, maintained public tools, followed by the compact website example and hosting.
@@ -111,24 +108,11 @@ and wider-work navigation, not raw code files or workflows. The journal and exis
 describes verified practices rather than universal coverage, certification, vulnerability-free
 software or unlimited maintenance. Project-specific checks and ongoing support remain scoped.
 
-`FEATURE_CLIENT_PORTFOLIO` defaults to true in ordinary production builds.
-`FEATURE_CLIENT_PORTFOLIO=false` is a temporary build-time rollback to the previous presentation;
-it requires a rebuild and publication, not a browser setting. CI builds enabled, explicit-false
-and entirely-unset states and uploads only the final normal production output.
-`scripts/check-client-facing.mjs` exercises the emitted EN/DA visitor pages;
-`scripts/client-rollout.test.mjs` guards the production default and actual CI invocation.
-A merge to this repository's `main` counts as published only after a runtime release, its
-verified publication receipt and visitor verification. After live visitor verification, remove this short-lived release flag.
-
 ### Featured portfolio (#5)
 
-`FEATURE_FEATURED_PORTFOLIO` defaults to true after the separately reviewed implementation and
-activation. `FEATURE_FEATURED_PORTFOLIO=false` is a temporary build-time rollback that requires
-rebuilding and republishing, not a browser setting. Normal English/Danish Home and Projects show
-the actual public AS Coaching og Vaner website as a compact example and remove personal/family
-framing and the anonymous Wedding App demo from these business entrypoints. It does not invent
-a paid commission, endorsement or measured client outcome. Original technical inventory and
-historical bookmarks remain available; the wider public-work link leads to the organization.
+The English and Danish Home and Projects pages show the public AS Coaching og Vaner website as a
+compact example. The original technical inventory and historical bookmarks remain available.
+The wider public-work link leads to the organization.
 
 Projects selects up to six curated maintained tools from complete public GitHub metadata,
 ordered by descending stars and repository-name ties. A smaller curated set is published without
@@ -146,13 +130,8 @@ CI refreshes the ranking each time it builds the production image, and a runtime
 the image built from its `main` revision, so the date shown changes with each runtime release.
 There is no separate daily refresh; the displayed observation time is the freshness signal, not a
 promised SLA.
-Implementation, activation, caller adoption, bilingual live proof and release-flag cleanup stay
-tracked on #5. The disabled Codex chat schedule is unrelated and remains disabled.
-
-Every build runs ranking, rollout and publisher-boundary controls plus emitted bilingual-page
-checks. CI builds enabled, explicit false and entirely unset states before uploading normal
-production output. Existing quality/security, prices, inquiry, theme, historical-bookmark and image checks
-remain active in the new presentation.
+Every build verifies the emitted English and Danish pages, including rankings, prices, inquiry,
+appearance, historical bookmarks and images.
 
 The same Svelte shell serves Home, About, Projects and the English Journal.
 All main, topic and author archives remain local; the main archive has five-post pagination,
@@ -170,10 +149,8 @@ Projects presents up to six curated, stars-ranked maintained tools, followed by 
 website example and a hosting card that links to the hosting offer on Home. KSail's product introduction explains setup, deployment and operation rather
 than leading with a dashboard. The real desktop cluster-overview capture is an optional link,
 with private details masked and the redaction disclosed in both languages. Historical English
-references and diagrams remain in the closed “Earlier research” disclosure, without a feature
-heading, hero or section-index link. Legacy catalogue metadata remains in
-`src/content/docs/projects/completed.mdx` for drift/provenance checks. The legacy
-active/completed URLs redirect to the public catalogue or historical disclosure of `/projects/`; the
+references and the data-space diagram appear in the closed “Earlier research” disclosure.
+The legacy active/completed URLs redirect to the public catalogue or historical disclosure of `/projects/`. The
 documentation sidebar links only to that canonical page. Browser redirects preserve incoming
 heading fragments, which land on the corresponding public tool, website example or research content.
 The site has no technical guides (#697). Each former guide address in `web/src/retired-guides.ts`
@@ -284,11 +261,9 @@ The About page offers the CV as an A4 PDF at `/pdfs/nikolai-emil-damm-cv.pdf`. I
 file: the native content builder renders it during `npm run build` and before `npm run dev`
 from `src/data/cv.ts`, using the same palette and installed font packages.
 
-`src/data/cv.ts` is the single source for the CV. The detailed background in
-`src/content/docs/about.mdx` retains a hand-written experience roster.
-`scripts/check-cv-drift.mjs` (run in CI) fails when that roster and the data disagree on a role title,
-period, or organisation line. When the content changes,
-bump the `updated` date in `src/data/cv.ts` so the PDF says when it last changed.
+`src/data/cv.ts` is the single source for the CV. The production build checks the generated
+PDF and the download link on both About pages. When the content changes, bump the `updated`
+date in `src/data/cv.ts` so the PDF says when it last changed.
 
 ## Blog editorial standard
 
@@ -343,17 +318,14 @@ Keep this lane single-flight—maintain or measure the current post before start
 
 ## Public product catalogue
 
-Normal Projects output selects up to six curated public tools as described under Featured portfolio,
-alongside the public website example and hosting, with historical links available separately. The old “Built in the open” shelf of
-tools, libraries, templates and source-available inspiration appears only when both
-`FEATURE_CLIENT_PORTFOLIO` and `FEATURE_FEATURED_PORTFOLIO` are explicitly false.
-`src/data/public-products.json` holds the full curated bilingual descriptions. The
-`public-products:` inventory in `src/content/docs/projects/active.mdx` is checked against this JSON;
-that MDX file holds legacy portfolio metadata, not the public description-editing surface.
-The production contract verifies the rendered catalogue. Shared Actions and reusable workflows
-live in `.github`; historical automation bookmarks now identify that maintained entry rather than
-advertising a retired repository. Repository licences govern reuse; World at Ruin is a pre-alpha game
-whose source is available for study, not unrestricted reuse or hosting.
+Projects selects up to six curated public tools alongside the public website example and hosting.
+Historical links remain available separately.
+`src/data/public-products.json` holds the full curated bilingual descriptions. Keep the product set
+in `src/data/projects-inventory.txt` in sync. The drift check also accounts for every portfolio
+submodule and compares the Actions and reusable workflows with the shared automation revision
+pinned by the monorepo. The production contract verifies the rendered catalogue. Historical
+automation bookmarks lead to the maintained `.github` catalogue. Repository licences govern
+reuse. The source of the pre-alpha game World at Ruin is available for study.
 
 `src/data/github-stars.json` is generated with an explicit UTC observation date. Cards sort by GitHub
 stars descending, then repository name. In the legacy rollback, its leading six cards are visible

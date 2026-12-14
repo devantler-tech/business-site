@@ -294,6 +294,7 @@
   }
   @media (max-width: 760px) {
     footer { flex-direction: column; gap: .75rem; }
+    .footer-links { row-gap: .5rem; }
     .brand {
       font-size: 1.1rem;
     }

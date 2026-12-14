@@ -16,7 +16,8 @@ func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
 	review := workNativeForm(t, page, "proposal-review")
 	status, body, _ := b.request(http.MethodPost, request+"/proposal-review", review, b.site.URL)
 	if status != http.StatusOK || strings.Contains(body, request+`/proposal-acceptance"`) ||
-		strings.Contains(body, "Recorded acceptance confirms") || !strings.Contains(body, "Devantler Tech needs to update this quote") {
+		strings.Contains(body, "Recorded acceptance confirms") || !strings.Contains(body, "Devantler Tech needs to update this quote") ||
+		!strings.Contains(body, "If you haven’t accepted an offer, you can edit your request after declining.") {
 		t.Fatalf("the held offer could not be reviewed for a decline alone: %d", status)
 	}
 	form := workNativeForm(t, body, "proposal-decline")
@@ -51,8 +52,12 @@ func TestCustomerCannotDeclineASupersededOffer(t *testing.T) {
 	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, revised); err != nil {
 		t.Fatal(err)
 	}
+	share := visibilityDecision{Key: secret(), Action: "share", ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2}
+	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, share, nil); err != nil {
+		t.Fatal(err)
+	}
 	if err := b.svc.declineProposal(t.Context(), client, proposalRequestID, review.Key, nil); !errors.Is(err, errProposalConflict) {
-		t.Fatalf("outdated review recorded a decision: %v", err)
+		t.Fatalf("superseded shared offer recorded a decision: %v", err)
 	}
 }
 
@@ -67,18 +72,28 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 			t.Fatalf("decline or exact retry: %d", status)
 		}
 	}
-	status, body, _ := b.request("GET", request+"?lang=en", nil, "")
-	if status != 200 || !strings.Contains(body, "Offer declined") || strings.Contains(body, "You cancelled this request") {
-		t.Fatalf("expected a decline receipt for a request that stays open: %d", status)
+	for _, trial := range []struct{ lang, stage, cancelled string }{
+		{"en", "Offer declined", "You cancelled this request"},
+		{"da", "Tilbud afvist", "Du annullerede forespørgslen"},
+	} {
+		status, body, _ := b.request("GET", request+"?lang="+trial.lang, nil, "")
+		if status != 200 || !strings.Contains(body, trial.stage) || strings.Contains(body, trial.cancelled) {
+			t.Fatalf("expected a %s decline receipt for a request that stays open: %d", trial.lang, status)
+		}
+		edit := `href="` + request + "/edit?lang=" + trial.lang + `"`
+		receipt := strings.Index(body, `<dl class="request-receipt">`)
+		if strings.Count(body, edit) != 1 || receipt < 0 || strings.Index(body, edit) > receipt {
+			t.Fatalf("the %s decline receipt must offer one edit action before the original request", trial.lang)
+		}
 	}
-	status, _, _ = b.request("POST", request+"/proposal-acceptance", form, b.site.URL)
+	status, _, _ := b.request("POST", request+"/proposal-acceptance", form, b.site.URL)
 	if status != 409 {
 		t.Fatalf("acceptance after decline: %d", status)
 	}
 	b.signOut()
 	b.as("proposal-operator")
 	b.finish(b.start())
-	status, body, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
+	status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
 	if status != 200 || !strings.Contains(body, "Offers declined by the customer") ||
 		!strings.Contains(body, "Review the declined offer") || strings.Contains(body, "Waiting for customer decision") {
 		t.Fatalf("decline was missing from the operator's request: %d", status)

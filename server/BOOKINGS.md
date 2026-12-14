@@ -6,7 +6,8 @@ configuration and independent feature settings are required. The booking keeps i
 client portal, separate from project requests and offers.
 
 The picker shows a Monday-to-Sunday calendar with the available start times
-for each day. The date field jumps to the week containing that date.
+for each day. Previous week and Next week select the first day with bookable
+times. Choosing a date keeps that date selected.
 
 ## Operator policy
 
@@ -139,8 +140,10 @@ Supply `policy.horizonDays`, `slotStepMinutes`, `weeklyCapacityMinutes`, `leadMi
 `bufferBeforeMinutes`, `bufferAfterMinutes`, `cancellationMinutes` and `cancellationTermsVersion`.
 `policy.closedDates` and `policy.openings` are optional local-date restrictions. An opening has
 `date`, `startMinute` and `endMinute`, with the minutes counted from midnight in Copenhagen.
-Restart the portal to rotate the projection. Before activation, verify a known busy interval,
-proper refusal after revocation, and a create and cancellation in the dedicated calendar.
+Restart the portal to rotate the projection. If the file cannot be read or validated at startup,
+sign-in and appointment history stay available. New introductory bookings and calendar
+reconciliation resume after a restart with a valid projection. Before activation, verify a known
+busy interval, proper refusal after revocation, and a create and cancellation in the dedicated calendar.
 
 Run the signed runtime with only `--verify-stalwart-calendar-projection /path/to/stalwart.json`
 for the initial connection check. The confined JSON contains the Stalwart connection fields
@@ -219,6 +222,11 @@ attempt. The paid appointment flag defaults off. The customer journey, provider 
 recovery for an expired hold with a payment remain part of the activation work.
 
 ## Customer appointment history
+
+The free introduction picker groups the week's available start times by day.
+Customers can select any offered time or open a single date from the week
+navigation. Both views submit the same reservation form and recheck availability
+before a time is held.
 
 The read-only appointment history shows confirmed and cancelled introductory
 calls and recorded fixed-quote consultations for the signed-in customer's

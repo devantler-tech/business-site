@@ -34,7 +34,6 @@ var customerViewCode = map[string]string{
 	"contact_response.go durableSnapshotAllowed":          "authority",
 	"contact_response.go unifiedPreviewResponseAllowed":   "authority",
 	"customer_workspaces.go loadCustomerAccount":          "authority",
-	"identity.go LinkPreviewOperator":                     "authority",
 	"identity.go canInvite":                               "authority",
 	"identity.go completeSignInProof":                     "authority",
 	"identity.go membershipState":                         "authority",
@@ -67,21 +66,20 @@ var customerViewCode = map[string]string{
 	// whole is read from there. The comparison of the pages covers each of them.
 	"appointment_paid.go confirmPaidAppointment": "stand-in",
 	"browser.go data":                                  "stand-in",
-	"browser.go home":                                  "stand-in",
 	"browser.go routes":                                "stand-in",
 	"contact.go suggestedContactEmail":                 "stand-in",
 	"contact_verification.go beginContactVerification": "stand-in",
 	"customer_workspaces.go openCustomerWorkspace":     "stand-in",
 	"launch.go openLaunchPlace":                        "stand-in",
 	"order.go placeOrder":                              "stand-in",
-	"order_terms.go termsFor":                          "stand-in",
+	"order_terms.go publishedOrderTerms":               "stand-in",
 }
 
 // TestCustomerViewDiffersOnlyWhereItSaysWhy finds a new way to tell the view apart.
 func TestCustomerViewDiffersOnlyWhereItSaysWhy(t *testing.T) {
 	found := map[string]bool{}
 	function := regexp.MustCompile(`^func (?:\([^)]*\) )?([A-Za-z0-9_]+)`)
-	apart := regexp.MustCompile(`(?i:clientPreview)|isCustomerView|[pP]review(Authority|Workspace|Subject|Session|Available|Owner|Client|Principal|ContactEmail|Operator)|checkPreviewWrite|operatorOnly|portal_preview_web|portal_preview'`)
+	apart := regexp.MustCompile(`(?i:clientPreview)|isCustomerView|[pP]review(Authority|Workspace|Subject|Session|Available|Owner|Client|Principal|ContactEmail|Operator)|checkPreviewWrite|portal_preview_web|portal_preview'`)
 	for name, source := range packageSources(t) {
 		if strings.HasPrefix(name, "preview") {
 			continue
@@ -147,7 +145,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	kinds := map[string]string{
 		"broker": shared, "flags": shared, "site": shared, "releaseVersion": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
 		"cards": standIn, "billingContacts": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
-		"pool": own, "vatRate": own, "operatorOnly": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
+		"pool": own, "vatRate": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
 		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown,
 		// Only the production worker may reconcile against the real calendar.

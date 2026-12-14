@@ -14,15 +14,15 @@ import (
 )
 
 type customerWorkspaceChoice struct {
-	ID, Name string
-	Invited  bool
+	ID, Name         string
+	Invited, Current bool
 }
 
 type customerAccountSession struct {
 	Principal
-	deadline time.Time
-	key      string
-	data     []byte
+	deadline         time.Time
+	key, incarnation string
+	data             []byte
 }
 
 // A workspace-less account may select access but cannot be used by a
@@ -46,13 +46,14 @@ func (b *browser) loadCustomerAccount(ctx context.Context) (customerAccountSessi
 	subject, _ := values["subject"].(string)
 	expires, _ := values["expires"].(int64)
 	signedIn, _ := values["customer_signed_in"].(bool)
+	incarnation, _ := values["membership_incarnation"].(string)
 	if err != nil || !signedIn || values[previewSessionKey] != nil ||
 		issuer != b.sessions.GetString(ctx, "issuer") || subject != b.sessions.GetString(ctx, "subject") ||
 		expires != b.sessions.GetInt64(ctx, "expires") || !time.Now().Before(deadline) {
 		return customerAccountSession{}, false
 	}
 	p := Principal{issuer: issuer, subject: subject, audience: b.foundation.broker.clientID, expires: time.Unix(expires, 0)}
-	return customerAccountSession{Principal: p, deadline: deadline, key: key, data: data}, true
+	return customerAccountSession{Principal: p, deadline: deadline, key: key, incarnation: incarnation, data: data}, true
 }
 
 func (a customerAccountSession) current(ctx context.Context, db privateResponseQuery) bool {
@@ -64,18 +65,20 @@ func (a customerAccountSession) current(ctx context.Context, db privateResponseQ
 }
 
 const customerWorkspaceChoicesSQL = `WITH visible AS (
- SELECT client_id,false AS invited FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked
+ SELECT client_id,false AS invited,incarnation::text=$5 AS selected
+ FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked
  UNION
- SELECT client_id,true AS invited FROM portal_invitations i WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked AND expires_at>now()
+ SELECT client_id,true AS invited,false AS selected
+ FROM portal_invitations i WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked AND expires_at>now()
  AND NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=i.issuer AND m.subject=i.subject AND m.client_id=i.client_id)
-) SELECT v.client_id,COALESCE(w.display_name,v.client_id),v.invited
+) SELECT v.client_id,COALESCE(w.display_name,v.client_id),v.invited,v.selected
  FROM visible v LEFT JOIN portal_workspace_settings w ON w.workspace_id=v.client_id
- WHERE w.closed_at IS NULL AND v.client_id NOT IN ($3,$4) ORDER BY 2,1`
+ WHERE w.closed_at IS NULL AND v.client_id NOT IN ($3,$4) ORDER BY v.selected DESC,v.invited,2,1`
 
 func (b *browser) customerWorkspaces(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if b.foundation.isCustomerView() {
-		b.renderWorkspaces(w, r, []customerWorkspaceChoice{{ID: previewWorkspace, Name: previewWorkspaceName(language(r))}}, ctx.Err)
+		b.renderWorkspaces(w, r, []customerWorkspaceChoice{{ID: previewWorkspace, Name: previewWorkspaceName(language(r)), Current: true}}, ctx.Err)
 		return
 	}
 	account, ok := b.loadCustomerAccount(ctx)
@@ -83,7 +86,7 @@ func (b *browser) customerWorkspaces(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
-	rows, err := b.foundation.pool.Query(ctx, customerWorkspaceChoicesSQL, account.issuer, account.subject, operatorWorkspace, previewWorkspace)
+	rows, err := b.foundation.pool.Query(ctx, customerWorkspaceChoicesSQL, account.issuer, account.subject, operatorWorkspace, previewWorkspace, account.incarnation)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return

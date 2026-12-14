@@ -31,6 +31,8 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		}
 		for _, fragment := range []string{
 			`class="operator-navigation"`,
+			`aria-controls="operator-menu-links" aria-expanded="false" hidden`,
+			`id="operator-menu-links">`,
 			`href="/portal` + page.active + "?lang=" + lang + `" aria-current="` + page.current + `"`,
 			`action="/portal/logout?lang=` + lang + `"`,
 			page.detail,
@@ -113,7 +115,8 @@ func TestOperatorCustomersShowPeopleAndCurrentOperators(t *testing.T) {
 			strings.Contains(body, "<code>") || strings.Contains(body, "Ada <Example>") {
 			t.Fatalf("directory showed an opaque account or unescaped data: status=%d", status)
 		}
-		for _, fragment := range []string{"<strong>Ada &lt;Example&gt;</strong>", "<span>ada@example.test</span>", "view=remove&amp;member=" + customerSubject} {
+		accountLink := `href="/portal/operator/customer-accounts?account=` + customerSubject + `&amp;lang=` + lang + `"><strong>Ada &lt;Example&gt;</strong>`
+		for _, fragment := range []string{accountLink, "<span>ada@example.test</span>", "view=remove&amp;member=" + customerSubject} {
 			if !strings.Contains(body, fragment) {
 				t.Errorf("%s directory missing %q", lang, fragment)
 			}

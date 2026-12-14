@@ -440,7 +440,8 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	if err != nil {
 		return errTriageStorage
 	}
-	period := monthPeriod(time.Unix(invoice.Created, 0).In(copenhagen))
+	created := time.Unix(invoice.Created, 0)
+	period := monthPeriod(billingMonth("card", created))
 	var after bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period).Scan(&after); err != nil {
 		return errTriageStorage
@@ -451,12 +452,24 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 		log.Printf("portal: card renewal after the order's end or withdrawal")
 		return nil
 	}
-	// A month after the client ended an add-on charges less.
-	addons, err := readOrderAddons(ctx, tx, o.ID)
-	if err != nil {
-		return err
+	var expected int64
+	var pendingPace bool
+	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
+ SELECT i.change_id IS NOT NULL AND a.change_id IS NULL
+ FROM portal_pace_changes p
+ LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
+ LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
+ WHERE p.order_id=$1 AND p.accepted_at<=$3 AND to_char(p.effective_month,'YYYY-MM')<=$2
+ AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
+ ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
+ ),false) FROM public.portal_pace_pricing($1,$2,$3)`,
+		o.ID, period, created).Scan(&expected, &pendingPace); err != nil {
+		return errTriageStorage
 	}
-	return settleCardCharge(ctx, tx, o.ID, period, invoice.ID, invoice.AmountPaid, periodMonthly(o.MonthlyMinor, addons, period), invoice.Currency)
+	if pendingPace {
+		return errors.New("card billing: the accepted Pace change is awaiting provider confirmation")
+	}
+	return settleCardCharge(ctx, tx, o.ID, period, invoice.ID, invoice.AmountPaid, expected, invoice.Currency)
 }
 
 // checkoutLines are a Checkout's lines: the order's own price, then one line

@@ -52,6 +52,12 @@ func seedPreviewFixtures(ctx context.Context, tx pgx.Tx, client string, paceOffe
 		if !offered {
 			return ErrDenied
 		}
+		if quote.MonthlyMinor > 0 {
+			quote.Processing = processingSchedule{
+				English: "This example uses fictional data to demonstrate hosting in the portal. It contains no customer data.",
+				Danish:  "Dette er et eksempel på hosting i portalen. Der bruges ingen personoplysninger.",
+			}
+		}
 		if withDelivery {
 			quote.ContentFormat = 2
 			quote.Service = proposalServiceTerms{Kind: proposalServiceSoftware, DeliveryDays: 21}
@@ -77,9 +83,9 @@ func seedPreviewFixture(ctx context.Context, tx pgx.Tx, client, id string, fixtu
 ), quoted AS (
   INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,
     operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,
-    content_format,service_kind,duration_minutes,content_sha256,delivery_days)
+    content_format,service_kind,duration_minutes,content_sha256,delivery_days,processing_schedule_en,processing_schedule_da)
   SELECT id,$2,1,0,$1,$16,$17,$5,$6,$7,$8,$9,$10,$11,
-    $12,NULLIF($13,''),CASE WHEN $12=2 THEN 0 END,NULLIF($14,''),NULLIF($15,0) FROM requested
+    $12,NULLIF($13,''),CASE WHEN $12=2 THEN 0 END,NULLIF($14,''),NULLIF($15,0),NULLIF($20,''),NULLIF($21,'') FROM requested
   RETURNING request_id
 )
 INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,
@@ -88,7 +94,7 @@ SELECT request_id,$2,1,0,1,1,'share',$1,$16,$17,NULLIF($18,''),NULLIF($19,'')::u
 		id, client, fixture.product, fixture.title, quote.Scope, quote.Deliverables, quote.Currency,
 		quote.OneTimeMinor, quote.MonthlyMinor, quote.OneTimeTerms, quote.MonthlyTerms,
 		quote.ContentFormat, quote.Service.Kind, quote.ContentSHA256, quote.Service.DeliveryDays,
-		actor.Issuer, actor.Subject, actor.Client, actor.Incarnation)
+		actor.Issuer, actor.Subject, actor.Client, actor.Incarnation, quote.Processing.English, quote.Processing.Danish)
 	if err != nil {
 		return err
 	}

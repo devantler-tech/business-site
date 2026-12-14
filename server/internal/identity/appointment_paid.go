@@ -32,7 +32,7 @@ func (s *Foundation) confirmPaidAppointment(ctx context.Context, p Principal, re
 	if hold.Revision != selection.Revision || (!hold.HeldUntil.After(now) && !hold.PaidConfirmed) || hold.Quote.Request != request {
 		return appointmentHold{}, errProposalConflict
 	}
-	review, acceptance, err := currentInvoiceAcceptance(ctx, tx, request, client)
+	review, acceptance, err := currentProposalAcceptance(ctx, tx, request, client)
 	if err != nil {
 		return appointmentHold{}, err
 	}

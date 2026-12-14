@@ -136,7 +136,7 @@ func TestCustomerHomeShowsTheCurrentOfferToReview(t *testing.T) {
 	}
 }
 
-func TestCustomerPagesAgreeWhenASharedOfferCannotBeReviewed(t *testing.T) {
+func TestCustomerPagesKeepTheSharedOfferReviewableDuringPrivateEdits(t *testing.T) {
 	b := acceptanceFixture(t)
 	path := "/portal/requests/" + proposalRequestID
 	changeAccount := func(subject string) {
@@ -153,8 +153,9 @@ func TestCustomerPagesAgreeWhenASharedOfferCannotBeReviewed(t *testing.T) {
 	draft := proposalForm(t, b)
 	draft.Set("scope", "A replacement scope that is still private")
 	saveFixtureProposal(t, b, draft)
-	if body := mustPage(t, b, "/portal/operator/requests?lang=en"); !strings.Contains(body, "Draft offer") {
-		t.Fatal("the operator inbox lost the replacement draft status")
+	if body := mustPage(t, b, "/portal/operator/requests?lang=en"); !strings.Contains(body, "Waiting for customer") ||
+		strings.Contains(body, "Draft offer") {
+		t.Fatal("the operator inbox lost the pending customer decision")
 	}
 
 	changeAccount("consent-client")
@@ -166,18 +167,25 @@ func TestCustomerPagesAgreeWhenASharedOfferCannotBeReviewed(t *testing.T) {
 	} {
 		for _, route := range []string{"/portal/", "/portal/requests", path} {
 			body := mustPage(t, b, route+"?lang="+locale.lang)
-			if !strings.Contains(body, locale.unavailable) || strings.Contains(body, locale.ready) ||
-				strings.Contains(body, locale.action) || strings.Contains(body, review) ||
+			if strings.Contains(body, locale.unavailable) || !strings.Contains(body, locale.ready) ||
 				strings.Contains(body, draft.Get("scope")) {
-				t.Fatalf("%s %s did not show the unavailable offer without exposing the replacement", locale.lang, route)
+				t.Fatalf("%s %s did not keep the shared offer available without exposing the replacement", locale.lang, route)
+			}
+			if route == "/portal/" {
+				action := `<li class="workspace-primary-action"><a href="` + path + "?lang=" + locale.lang + `">`
+				_, content, found := strings.Cut(body, action)
+				link, _, closed := strings.Cut(content, "</a>")
+				if !found || !closed || !strings.Contains(link, locale.action) {
+					t.Fatalf("%s overview lost the review action for the last shared offer", locale.lang)
+				}
 			}
 		}
-		if body := mustPage(t, b, path+"?lang="+locale.lang); !strings.Contains(body, "A fictional first iteration") {
-			t.Fatalf("%s detail stopped showing the last shared offer", locale.lang)
+		if body := mustPage(t, b, path+"?lang="+locale.lang); !strings.Contains(body, "A fictional first iteration") || !strings.Contains(body, review) {
+			t.Fatalf("%s detail stopped showing the review action for the last shared offer", locale.lang)
 		}
 	}
 	if status, _, _ := b.request(http.MethodGet, path+"/edit", nil, ""); status != http.StatusConflict {
-		t.Fatalf("an unavailable shared offer allowed request editing: %d", status)
+		t.Fatalf("a shared offer allowed request editing: %d", status)
 	}
 
 	changeAccount("proposal-operator")
@@ -186,7 +194,7 @@ func TestCustomerPagesAgreeWhenASharedOfferCannotBeReviewed(t *testing.T) {
 	for _, route := range []string{"/portal/", "/portal/requests", path} {
 		if body := mustPage(t, b, route+"?lang=en"); !strings.Contains(body, "Proposal ready for review") ||
 			strings.Contains(body, "Offer unavailable for review") {
-			t.Fatalf("%s did not return to reviewable after the operator shared the replacement", route)
+			t.Fatalf("%s did not stay reviewable after the operator shared the replacement", route)
 		}
 	}
 	if body := mustPage(t, b, path+"?lang=en"); !strings.Contains(body, review) || !strings.Contains(body, draft.Get("scope")) {

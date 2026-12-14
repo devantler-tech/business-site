@@ -58,6 +58,40 @@ func TestGoogleCalendarVerificationOnlyAcceptsCompleteAvailability(t *testing.T)
 			}
 		})
 	}
+	for _, trial := range []struct {
+		name   string
+		change func(*googleAvailabilityProjection)
+		want   string
+	}{
+		{
+			name: "calendar display name rather than ID",
+			change: func(selection *googleAvailabilityProjection) {
+				selection.CalendarID = "private calendar display name"
+			},
+			want: "could not verify Google Calendar free/busy: calendar ID rejected",
+		},
+		{
+			name: "invalid signing key",
+			change: func(selection *googleAvailabilityProjection) {
+				selection.ServiceAccount = []byte(strings.Replace(string(selection.ServiceAccount), "BEGIN PRIVATE KEY", "private invalid key", 1))
+			},
+			want: "could not verify Google Calendar free/busy: service-account key rejected",
+		},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			err := verifyGoogleCalendar(t.Context(), file, now, func(selection googleAvailabilityProjection) (booking.BusyProvider, error) {
+				trial.change(&selection)
+				_, err := googleCalendarSource(selection)
+				if err == nil {
+					t.Fatal("an invalid configuration would reach Google")
+				}
+				return nil, err
+			})
+			if !errors.Is(err, ErrGoogleCalendarVerification) || err.Error() != trial.want {
+				t.Fatalf("unexpected configuration diagnostic: %v", err)
+			}
+		})
+	}
 	if err := verifyGoogleCalendar(t.Context(), file, now, func(googleAvailabilityProjection) (booking.BusyProvider, error) {
 		return nil, errors.New("private account details")
 	}); !errors.Is(err, ErrGoogleCalendarVerification) || err.Error() != "could not verify Google Calendar free/busy: calendar configuration rejected" {

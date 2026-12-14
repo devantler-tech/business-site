@@ -138,7 +138,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			return nil, err
 		}
 	}
-	if !s.operatorOnly {
+	if !s.isCustomerView() {
 		routes = b.withCompanyWorkspace(table, routes)
 	}
 	secured := sm.LoadAndSave(routes)
@@ -179,9 +179,15 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// The explanation and the exact address may contain encoded Unicode.
 				limit = 54 * 1024
 			}
+			if r.Method == http.MethodPost && r.URL.Path == hostingNoticeInbox {
+				// Four text fields allow 4,500 Unicode code points combined. A
+				// form can encode each as four percent-escaped UTF-8 bytes.
+				limit = 54 * 1024
+			}
 			if (strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") || strings.HasPrefix(r.URL.Path, practiceRequestInbox+"/")) &&
 				strings.HasSuffix(r.URL.Path, "/proposals") {
-				// The six quote fields allow 7,600 runes that can use up to
+				// The common offer fields and either appointment terms or a
+				// hosting schedule allow 7,600 runes that can use up to
 				// 12 URL-encoded bytes each, plus the form's other fields.
 				limit = 96 * 1024
 			}
@@ -243,7 +249,8 @@ func (b *browser) withCSRF(handler http.Handler) http.Handler {
 func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
-	case path == hostingNoticePath || path == hostingNoticeInbox:
+	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath ||
+		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath:
 		return s.hostingNoticesReady(ctx)
 	case path == issueReportPath:
 		return r.Method == http.MethodGet || r.Method == http.MethodHead || s.issueReportsReady(ctx)
@@ -369,6 +376,10 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "GET /portal/operator/audit", b.operatorAuditPage)
 	routes.handle(operatorAudience, "GET /portal/operator/calendar-conflicts", b.operatorCalendarConflicts)
 	routes.handle(operatorAudience, "GET "+hostingNoticeInbox, b.operatorIssueReports)
+	routes.handle(operatorAudience, "POST "+hostingNoticeInbox, b.recordHostingNoticeDecision)
+	routes.handle(operatorAudience, "POST "+hostingNoticeOutcomePath, b.queueHostingNoticeOutcome)
+	routes.handle(operatorAudience, "POST "+hostingNoticeRecipientPath, b.operatorIssueReports)
+	routes.handle(operatorAudience, "POST "+hostingNoticeStatementPath, b.queueHostingNoticeStatement)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
@@ -438,6 +449,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change", b.confirmPaceChange)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change/withdrawal", b.withdrawPaceChange)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/order-end", b.confirmBillingEnd(false))
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/withdrawal", b.withdrawClientOrder)
 	routes.handle(companyCustomerAudience, "POST /portal/requests", b.submitRequest)
@@ -689,8 +702,11 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p Principal
+	var sessionDeadline time.Time
 	if contactFlow {
-		p, err = b.foundation.confirmContact(ctx, b.principal(r.Context()), binding, raw, nonce)
+		original := b.principal(r.Context())
+		sessionDeadline = original.expires
+		p, err = b.foundation.confirmContact(ctx, original, binding, raw, nonce)
 	} else {
 		p, err = b.foundation.completeSignInProof(ctx, nonce, raw, true)
 	}
@@ -710,19 +726,23 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
+	now := time.Now()
+	if !contactFlow {
+		sessionDeadline = now.Add(b.sessions.Lifetime).Truncate(time.Second)
+	}
+	if !now.Before(p.expires) || !now.Before(sessionDeadline) {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
 	b.sessions.Put(r.Context(), "issuer", p.issuer)
 	b.sessions.Put(r.Context(), "subject", p.subject)
-	b.sessions.Put(r.Context(), "expires", p.expires.Unix())
+	b.sessions.Put(r.Context(), "expires", sessionDeadline.Unix())
 	b.sessions.Put(r.Context(), "membership_incarnation", p.membershipIncarnation)
 	b.sessions.Put(r.Context(), "customer_signed_in", b.foundation.isCustomerSignIn(p.subject))
 	b.sessions.Put(r.Context(), "lang", lang)
-	deadline := time.Now().Add(30 * time.Minute)
-	if p.expires.Before(deadline) {
-		deadline = p.expires
-	}
-	b.sessions.SetDeadline(r.Context(), deadline)
-	// Keep only the opaque reference across browser restarts, bounded by the
-	// original server/token deadline. Incomplete sign-ins stay session-only.
+	b.sessions.SetDeadline(r.Context(), sessionDeadline)
+	// Retain the opaque reference until the portal deadline. The broker proof
+	// was consumed at sign-in or confirmation. Incomplete sign-ins stay session-only.
 	b.sessions.RememberMe(r.Context(), true)
 	if lang != "da" {
 		lang = "en"
@@ -766,7 +786,7 @@ func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry i
 	}
 	p := Principal{issuer: issuer, subject: subject, audience: b.foundation.broker.clientID, expires: time.Unix(expiry, 0), membershipIncarnation: incarnation}
 	if companyOperatorIncarnation != "" {
-		if previewIncarnation != "" || b.foundation.operatorOnly || b.foundation.isCustomerView() {
+		if previewIncarnation != "" || b.foundation.isCustomerView() {
 			return Principal{}
 		}
 		p.subject = companyClientSubject(subject)
@@ -809,14 +829,10 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 		Area: "home", Current: "page", Requests: page.RequestsEnabled,
 		Appointments: page.AppointmentsEnabled, Workspaces: b.customerWorkspacePicker(ctx),
 	}
-	if p.isClientPreview() {
-		page.Client = previewWorkspaceName(page.Lang)
-	} else {
-		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
-		if err != nil {
-			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-			return
-		}
+	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
 	}
 	// A name read or a display flag evaluation may complete after revocation.
 	current, currentRole, err := b.foundation.membership(ctx, p)
@@ -870,6 +886,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 
 type pageData struct {
 	HostingNoticesEnabled, IssueReportsEnabled bool
+	InboxReturnURL                             string
 
 	ReviewPreferencesAvailable                                                                                                       bool
 	ReviewInvitationsOptedOut                                                                                                        bool
@@ -885,8 +902,9 @@ type pageData struct {
 	Appointments                                                                                                                     []appointmentHistoryItem
 	NextAppointment                                                                                                                  *appointmentHistoryItem
 	AppointmentSlotDays                                                                                                              []appointmentSlotDay
-	AppointmentHasSlots                                                                                                              bool
+	AppointmentHasSlots, AppointmentShowWeek                                                                                         bool
 	AppointmentAvailabilityUnavailable                                                                                               bool
+	AppointmentRetryURL                                                                                                              string
 	AppointmentDate, AppointmentFirstDate, AppointmentLastDate                                                                       string
 	AppointmentPreviousDay, AppointmentNextDay                                                                                       string
 	AppointmentBookingEnabled                                                                                                        bool
@@ -973,6 +991,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if path == "/portal/sign-in/retry" {
 		path = "/portal/sign-in"
 	}
+	if path == hostingNoticeRecipientPath {
+		path = hostingNoticeInbox
+	}
 	if kind == "appointment-cancellation-error" {
 		path = "/portal/appointments"
 	}
@@ -1031,6 +1052,18 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Title, d.Intro = "Choose another time", ""
 		if d.Lang == "da" {
 			d.Title = "Vælg en anden tid"
+		}
+	}
+	switch kind {
+	case "operator-sign-in-required":
+		d.Title, d.Intro = "Sign in to the operator portal", ""
+		if d.Lang == "da" {
+			d.Title = "Log ind for at åbne siden"
+		}
+	case "operator-access-denied":
+		d.Title, d.Intro = "Operator access required", ""
+		if d.Lang == "da" {
+			d.Title = "Adgang for operatører"
 		}
 	}
 	if kind == "operator-invitation-error" {

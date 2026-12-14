@@ -40,7 +40,7 @@ func (e auditSearchEvent) display(lang string, viewer Principal, broker string, 
 	case "agent":
 		actor = "Agent"
 	}
-	return auditDisplayEvent{At: e.At, Actor: actor, Action: auditActionLabel(lang, e.Action),
+	return auditDisplayEvent{At: e.At.In(copenhagen), Actor: actor, Action: auditActionLabel(lang, e.Action),
 		Target: e.displayTarget(lang, broker, profiles), Outcome: e.Outcome}
 }
 
@@ -69,7 +69,7 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		if reference, _, ok := strings.Cut(e.Target, "/"); ok && supportCase.MatchString(reference) {
 			return reference
 		}
-	case e.Action == hostingNoticeViewAction || e.Action == issueReportViewAction:
+	case e.Action == hostingNoticeViewAction || e.Action == hostingDecisionAction || e.Action == hostingOutcomeAction || e.Action == hostingStatementAction || e.Action == issueReportViewAction:
 		if opaqueRequestID.MatchString(e.Target) {
 			return e.Target[:8]
 		}
@@ -98,6 +98,9 @@ var auditActions = map[string][2]string{
 	"customers.accounts.view":   {"View customer accounts", "Se kundekonti"},
 	"customers.accounts.delete": {"Delete customer account", "Slet kundekonto"},
 	hostingNoticeViewAction:     {"View hosting reports", "Se indberetninger om hosting"},
+	hostingDecisionAction:       {"Record hosting report decision", "Registrer beslutning om hosting"},
+	hostingOutcomeAction:        {"Queue hosting decision email", "Sæt e-mail med beslutning om hosting i kø"},
+	hostingStatementAction:      {"Queue customer hosting statement", "Sæt e-mail til kunden om hosting i kø"},
 	issueReportViewAction:       {"View problem reports", "Se problemindberetninger"},
 	"invitations.cleanup":       {"Clear expired invitations", "Ryd udløbne invitationer"},
 	"invitations.create":        {"Invite customer", "Inviter kunde"},

@@ -51,7 +51,7 @@ func Invite(ctx context.Context, subject, client, role string, lifetime time.Dur
 	if enabled, err := flags.BooleanValue(ctx, "portal-identity", false, openfeature.NewEvaluationContext("", nil)); err != nil || !enabled {
 		return ErrInviteActivation
 	}
-	pool, broker, err := connectPortal(ctx, cfg)
+	pool, broker, err := connectPortal(ctx, cfg, portalStoreCommand)
 	if err != nil {
 		return ErrConfig
 	}

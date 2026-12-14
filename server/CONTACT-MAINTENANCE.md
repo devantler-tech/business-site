@@ -114,12 +114,24 @@ between the received date and brief. The validator then compares the rest of
 the request page against the existing frozen body. It rejects missing, hidden
 or duplicated follow-up entries.
 
+### Review a saved draft
+
+The sharing case specifies the review link to the latest private version and
+the edit action in the request header. The remaining page still uses the frozen
+reference. Controls reject the wrong version and a hidden review link.
+
 ### Empty offer history
 
 The editor on a new request omits the empty offer history. The ordinary
 inventory records the two reviewed empty-draft bodies. The before-and-after
 comparison checked all 24 triage documents after removing only the exact
 localized empty-history block and normalizing the validated draft key.
+
+### Offer version labels
+
+The sharing and withdrawal views check the localized status beside the version
+heading. The withdrawal view also checks the button's secondary style. The
+inventory compares the rest of each view against its unchanged reference.
 
 ### Localized public navigation (2026-11-16, #652)
 
@@ -203,3 +215,17 @@ contracts. Neither is a completed collector. Unperformed timing, RSS, clean-buil
 holdout and same-state recovery measurements remain unperformed, not successful.
 The candidate's source-file-count failure is not a universal framework verdict.
 No customer, identity, payment or deployment decision is enabled by this inventory.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+The shared test-only maintenance inventory preserves the 98 original Go documents of the
+screens that still exist; #117 and #120 retired the 22 invoice and credit documents with
+their screens.
+The separate work-review inventory adds 18 actual EN/DA documents with explicit
+state, native-form and evidence expectations; retain both inventories.
+Keep its explicit task option separate from ordinary source checks; preserve
+all four remaining families, both languages, complete counts and negative controls. Markup
+inventory is not authenticated/browser proof or a completed comparison.

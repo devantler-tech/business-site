@@ -214,7 +214,11 @@ func billingFlags(t *testing.T, b *browserFixture, billing any) {
 // as the signed-in client, with invoice billing switched on.
 func billingFixture(t *testing.T) *browserFixture {
 	t.Helper()
-	b := acceptanceFixture(t)
+	return acceptFixtureForBilling(t, acceptanceFixture(t))
+}
+
+func acceptFixtureForBilling(t *testing.T, b *browserFixture) *browserFixture {
+	t.Helper()
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != 303 {
 		t.Fatalf("acceptance=%d", status)
 	}
@@ -270,6 +274,34 @@ func placeInvoiceOrder(t *testing.T, b *browserFixture) {
 	t.Helper()
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", orderForm(t, b, "en"), b.site.URL); status != 303 {
 		t.Fatal("order refused")
+	}
+}
+
+func TestOrderRetainsExplicitlyAcceptedVersionWithAPrivateReplacement(t *testing.T) {
+	b := billingFixture(t)
+	customer := b.client
+	first := orderForm(t, b, "en")
+	triageSignIn(t, b, "replacement-draft-operator", "operator-workspace", "operator")
+	draft := proposalForm(t, b)
+	draft.Set("one_time_dkk", "4200")
+	saveFixtureProposal(t, b, draft)
+	b.client = customer
+
+	reopened := orderForm(t, b, "en")
+	if reopened.Get("acceptance") != first.Get("acceptance") {
+		t.Fatal("the private draft changed the accepted agreement on the order form")
+	}
+	path := "/portal/requests/" + proposalRequestID + "/orders"
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, path, first, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("the accepted order or its retry returned %d", status)
+		}
+	}
+	var count int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_orders o
+ JOIN portal_proposal_acceptances a ON (a.id,a.request_id,a.client_id)=(o.acceptance_id,o.request_id,o.client_id)
+ WHERE o.request_id=$1 AND o.acceptance_id=$2 AND a.proposal_version=1 AND o.one_time_minor=299500`, proposalRequestID, first.Get("acceptance")).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("the order did not retain the accepted version and price: count=%d, %v", count, err)
 	}
 }
 

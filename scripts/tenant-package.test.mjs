@@ -222,46 +222,22 @@ test("admission refuses incomplete, ambiguous, or misdirected workload input", (
   }
 });
 
-test("the hosted preview keeps its application and schema migration private", () => {
-  const preview = yaml.loadAll(render(path.join(root, "deploy/dev")));
-  assert.deepEqual(preview.map((document) => document.kind).sort(), ["Job", "WebApp"]);
-  assert.ok(preview.every((document) => document.metadata.namespace === "business-site-dev"));
-  const app = preview.find((document) => document.kind === "WebApp");
-  assert.equal(app.metadata.name, "business-site-dev");
-  assert.equal(app.spec.name, "business-site-dev");
-  assert.equal(app.spec.host, "dev.devantler.tech");
-  assert.equal(app.spec.replicas, 1);
-  assert.deepEqual(app.spec.secretProjections, [{
-    secretName: "business-site-dev-runtime",
-    items: [
-      { key: "company-disclosure", path: "disclosure" },
-      { key: "portal-settings", path: "portal-settings" },
-      { key: "portal-client-secret", path: "portal-client-secret" },
-      { key: "portal-database-ca", path: "portal-database-ca" },
-    ],
-  }]);
-  const [base] = yaml.loadAll(render(path.join(root, "deploy/base")));
-  assert.equal(app.spec.image, base.spec.image);
-  assert.deepEqual(app.spec.args, [
-    "--public", "/app/public",
-    "--listen", "0.0.0.0:8080",
-    "--company-disclosure-projection", "/run/webapp-inputs/disclosure",
-    "--public-host", "devantler.tech",
-    "--portal-host", "dev.devantler.tech",
-    "--portal-settings-projection", "/run/webapp-inputs/portal-settings",
-  ]);
-  const job = preview.find((document) => document.kind === "Job");
+test("the job-only practice overlay keeps isolated migration inputs", () => {
+  const practice = yaml.loadAll(render(path.join(root, "deploy/practice")));
+  assert.deepEqual(practice.map((document) => document.kind), ["Job"]);
+  const [job] = practice;
+  assert.equal(job.metadata.namespace, "business-site-dev");
   assert.equal(job.metadata.name, "business-site-dev-migration");
+
+  const [base] = yaml.loadAll(render(path.join(root, "deploy/base")));
   const pod = job.spec.template.spec;
   assert.equal(pod.automountServiceAccountToken, false);
-  assert.equal(pod.containers[0].image, app.spec.image);
+  assert.equal(pod.containers[0].image, base.spec.image);
   assert.deepEqual(pod.containers[0].args, [
     "--migrate", "--migration-database-projection", "/run/portal-migration/database-url",
     "--runtime-role", "portal_preview_web",
   ]);
   assert.equal(pod.volumes.find((volume) => volume.name === "migration").secret.secretName, "business-site-dev-migration");
-  const practice = yaml.loadAll(render(path.join(root, "deploy/practice")));
-  assert.deepEqual(practice, [job], "the practice overlay contains only the same migration Job");
 });
 
 test("Bookkeeper keeps environment-specific credentials outside the suspended packages", () => {
@@ -732,6 +708,17 @@ function assertAdmissionCI(workflow) {
   assert.equal(source.with["persist-credentials"], false);
   assert.equal(source.with.path, ".tenant-policy-source");
   assert.equal(source.with["sparse-checkout"], undefined);
+  const goSetups = job.steps.filter((step) => step.uses?.startsWith("actions/setup-go@"));
+  assert.equal(goSetups.length, 2);
+  const [compilerGo, admissionGo] = goSetups;
+  assert.equal(compilerGo.with["go-version-file"], ".tenant-policy-source/scripts/tests/webapp-compiler/go.mod");
+  assert.notEqual(compilerGo.with.cache, false);
+  assert.deepEqual(compilerGo.with["cache-dependency-path"]?.trim().split(/\s+/), [
+    ".tenant-policy-source/scripts/tests/webapp-compiler/go.sum",
+    ".tenant-policy-source/scripts/tests/tenant-webapp-admission/go.sum",
+  ]);
+  assert.equal(admissionGo.with["go-version-file"], ".tenant-policy-source/scripts/tests/tenant-webapp-admission/go.mod");
+  assert.equal(admissionGo.with.cache, false, "only the first toolchain setup should restore the shared Go cache");
   const compile = job.steps.find((step) => step.id === "generated-workloads");
   const check = job.steps.find((step) => step.id === "tenant-admission");
   assert.ok(job.steps.indexOf(source) < job.steps.indexOf(compile) && job.steps.indexOf(compile) < job.steps.indexOf(check));
@@ -767,6 +754,7 @@ test("the policy check is required and uses an immutable read-only Platform sour
     (job) => { job.if = false; },
     (job) => { job.permissions.contents = "write"; },
     (job) => { job.steps.find((step) => step.with?.repository === "devantler-tech/platform").with.ref = "main"; },
+    (job) => { job.steps.find((step) => step.with?.["go-version-file"]?.endsWith("tenant-webapp-admission/go.mod")).with.cache = true; },
     (job) => { job.steps.find((step) => step.id === "generated-workloads").if = false; },
     (job) => { job.steps.find((step) => step.id === "generated-workloads")["continue-on-error"] = true; },
     (job) => { job.steps.find((step) => step.id === "tenant-admission").env.ADMISSION_DIRECTORY = "fixtures"; },

@@ -83,6 +83,10 @@ func billingMidnight(lang, collection string) string {
 // clientLastBilledMonth shares the provider's renewal clock with the receipt
 // and both customer cancellation paths.
 func (s *Foundation) clientLastBilledMonth(o projectOrder) time.Time {
+	return o.renewalMonth(s.orderBillingNow(o))
+}
+
+func (s *Foundation) orderBillingNow(o projectOrder) time.Time {
 	now := time.Now()
 	if o.CompanyTestCheckout {
 		if cfg := s.companyStripe.Load(); cfg != nil {
@@ -93,7 +97,7 @@ func (s *Foundation) clientLastBilledMonth(o projectOrder) time.Time {
 			now = cfg.Now()
 		}
 	}
-	return o.renewalMonth(now)
+	return now
 }
 
 func (o projectOrder) renewalMonth(now time.Time) time.Time {
@@ -337,8 +341,5 @@ func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 		e.CancelAt = &utc
 	}
 	o.End = &e
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_card_checkouts WHERE order_id=$1 AND purpose='monthly' AND subscription_id IS NOT NULL)`, o.ID).Scan(&o.Subscribed); err != nil {
-		return errTriageStorage
-	}
 	return nil
 }

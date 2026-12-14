@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words smallint
+
 import (
 	"context"
 	"errors"
@@ -777,10 +779,43 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
+func rewindHostedProcessingScheduleFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_statements;
+ DELETE FROM portal_schema_version WHERE version=102;`)
+	_, restore, found := strings.Cut(proposalUpdateTermsSchema, "ALTER TABLE public.portal_proposals\n  DROP CONSTRAINT")
+	constraint, _, terminated := strings.Cut(restore, "\n\nALTER TABLE public.portal_orders")
+	if !found || !terminated {
+		t.Fatal("could not find the v66 proposal content check")
+	}
+	fixtureExec(t, owner, "ALTER TABLE public.portal_proposals\n  DROP CONSTRAINT"+constraint)
+	fixtureExec(t, owner, `ALTER TABLE public.portal_proposals
+ DROP COLUMN processing_schedule_en, DROP COLUMN processing_schedule_da;
+ DROP FUNCTION public.portal_processing_schedule_hash(text,text,text);
+ DROP FUNCTION public.portal_proposal_terms_hash(text,smallint,text,smallint,text);
+ DELETE FROM portal_schema_version WHERE version=101;`)
+}
+
+func rewindPaceAgreementsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindHostedProcessingScheduleFixture(t, owner)
+	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_outcomes,public.portal_hosting_notice_decisions,public.portal_hosting_notice_receipts,public.portal_card_pace_applications,public.portal_card_pace_intents;
+ ALTER TABLE public.portal_pace_changes DROP CONSTRAINT portal_pace_changes_card_order;
+ ALTER TABLE public.portal_card_checkouts DROP CONSTRAINT portal_card_checkouts_pace_order;
+ DELETE FROM portal_schema_version WHERE version IN (97,98,99,100);`)
+	priorFunding := strings.Replace(companyStripeSchema, "CREATE OR REPLACE FUNCTION public.portal_pace_funding(",
+		"CREATE FUNCTION public.portal_pace_funding(", 1)
+	restoreFixtureFunction(t, owner, priorFunding, "public.portal_pace_funding")
+	fixtureExec(t, owner, `DROP FUNCTION `+pacePricingFunction+`;
+ DROP TABLE public.portal_pace_mail_deliveries,public.portal_pace_withdrawals,public.portal_pace_changes;
+ DELETE FROM portal_schema_version WHERE version=96;`)
+}
+
 func rewindToCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `DROP FUNCTION `+paceReviewFunctions+`;
- DELETE FROM portal_schema_version WHERE version=94;`)
+	rewindPaceAgreementsFixture(t, owner)
+	fixtureExec(t, owner, `DROP FUNCTION `+paceReviewFunctions+`,`+projectHandoffReadyAtFunction+`;
+ DELETE FROM portal_schema_version WHERE version IN (94,95);`)
 }
 
 func applyCompanyCheckoutTestMigrations(t *testing.T, owner, runtime *pgxpool.Pool, priorVersion int) {
@@ -862,6 +897,20 @@ func TestMigrationPreservesPaidPaceWhenAddingCompanyCheckout(t *testing.T) {
 		t.Fatalf("an existing paid order did not retain its billing mode: %v", err)
 	}
 	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+}
+
+func TestMigrationPreservesPaidPaceWhenAddingAgreements(t *testing.T) {
+	b, request, order := paidPaceFixture(t)
+	asOf := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	seedPaceSettlement(t, b, order, "2026-03", asOf.Add(-time.Hour), 59_900)
+	owner := migrationDB(t)
+	rewindPaceAgreementsFixture(t, owner)
+	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+	applyCompanyCheckoutTestMigrations(t, owner, b.pool, 95)
+	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
+	if err := CheckRuntimeRole(t.Context(), b.pool); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func rewindWorkspaceInvitationDeliveryFixture(t *testing.T, owner *pgxpool.Pool) {
