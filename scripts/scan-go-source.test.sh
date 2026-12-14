@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-yq -o=json '.' "$root/.mega-linter.yml" > "$tmp/config.json"
+yq -o=json '.' "$root/.mega-linter.yml" >"$tmp/config.json"
 jq -e '.REPOSITORY_OSV_SCANNER_CLI_EXECUTABLE == ["bash", "/github/workspace/scripts/scan-go-source.sh"] and
   .REPOSITORY_OSV_SCANNER_DISABLE_ERRORS != true and
   ((.DISABLE_LINTERS // []) | index("REPOSITORY_OSV_SCANNER") | not)' "$tmp/config.json" >/dev/null || {
@@ -12,7 +12,7 @@ jq -e '.REPOSITORY_OSV_SCANNER_CLI_EXECUTABLE == ["bash", "/github/workspace/scr
   exit 1
 }
 mkdir "$tmp/bin" "$tmp/module"
-cat > "$tmp/bin/go" <<'GO'
+cat >"$tmp/bin/go" <<'GO'
 #!/usr/bin/env bash
 set -eu
 if [ "$#" -eq 2 ] && [ "$1" = env ] && [ "$2" = GOVERSION ]; then
@@ -43,26 +43,35 @@ SCANNER
 chmod +x "$GOBIN/osv-scanner"
 GO
 chmod +x "$tmp/bin/go"
-printf '%s\n' scan source --recursive . --experimental-exclude 'space directory' > "$tmp/expected"
+printf '%s\n' scan source --recursive . --experimental-exclude 'space directory' >"$tmp/expected"
 for scenario in valid compiler-failure compiler-empty compiler-invalid compiler-build-failure scan-failure; do
   rm -f "$tmp/args"
   set +e
   (cd "$tmp/module" && SCAN_CASE="$scenario" SCAN_MODULE="$tmp/module" SCAN_ARGS="$tmp/args" PATH="$tmp/bin:$PATH" \
     GODEBUG=http2client=1,netdns=go GOSUMDB=sum.golang.org \
-    bash "$root/scripts/scan-go-source.sh" scan source --recursive . --experimental-exclude 'space directory') > "$tmp/out" 2> "$tmp/err"
+    bash "$root/scripts/scan-go-source.sh" scan source --recursive . --experimental-exclude 'space directory') >"$tmp/out" 2>"$tmp/err"
   status=$?
   set -e
   case "$scenario" in
-    valid)
-      if [ "$status" -ne 0 ]; then
-        cat "$tmp/err" >&2
-        exit "$status"
-      fi
-      cmp "$tmp/expected" "$tmp/args"
-      ;;
-    scan-failure) [ "$status" -eq 23 ]; cmp "$tmp/expected" "$tmp/args" ;;
-    compiler-build-failure) [ "$status" -eq 17 ]; [ ! -e "$tmp/args" ] ;;
-    *) [ "$status" -ne 0 ]; [ ! -e "$tmp/args" ] ;;
+  valid)
+    if [ "$status" -ne 0 ]; then
+      cat "$tmp/err" >&2
+      exit "$status"
+    fi
+    cmp "$tmp/expected" "$tmp/args"
+    ;;
+  scan-failure)
+    [ "$status" -eq 23 ]
+    cmp "$tmp/expected" "$tmp/args"
+    ;;
+  compiler-build-failure)
+    [ "$status" -eq 17 ]
+    [ ! -e "$tmp/args" ]
+    ;;
+  *)
+    [ "$status" -ne 0 ]
+    [ ! -e "$tmp/args" ]
+    ;;
   esac
 done
 printf '%s\n' 'PASS: real configured entrypoint, exact target arguments and six compiler/scanner controls'

@@ -139,13 +139,13 @@ entries="$(find "$work/manifests" -mindepth 1 -print)" || fail 'manifest invento
 while IFS= read -r entry; do
   member=${entry#"$work/manifests/"}
   case "$member" in
-    base | prod | practice | practice-job | bookkeeper | bookkeeper/base | bookkeeper/credentials | \
-      bookkeeper/dev | bookkeeper/dev/credentials)
-      [[ -d "$entry" && ! -L "$entry" ]] || fail 'manifest overlay directory'
-      continue
-      ;;
-    README.md | bookkeeper/README.md) ;;
-    *) is_manifest_member "$member" || fail 'unexpected manifest member' ;;
+  base | prod | practice | practice-job | bookkeeper | bookkeeper/base | bookkeeper/credentials | \
+    bookkeeper/dev | bookkeeper/dev/credentials)
+    [[ -d "$entry" && ! -L "$entry" ]] || fail 'manifest overlay directory'
+    continue
+    ;;
+  README.md | bookkeeper/README.md) ;;
+  *) is_manifest_member "$member" || fail 'unexpected manifest member' ;;
   esac
   [[ -f "$entry" && ! -L "$entry" && "$(wc -c <"$entry")" -le 1048576 ]] || fail 'manifest member bounds'
 done <<<"$entries"

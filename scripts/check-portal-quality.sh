@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Optional full-module lint: admit exact tools before accepting a clean verdict.
 set -euo pipefail
-[[ "$#" -eq 0 ]] || { printf '%s\n' 'The complete quality check takes no arguments.' >&2; exit 1; }
+[[ "$#" -eq 0 ]] || {
+  printf '%s\n' 'The complete quality check takes no arguments.' >&2
+  exit 1
+}
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../server"
 export GOTOOLCHAIN=local
 if ! go_version="$(go version 2>/dev/null)" || [[ "$go_version" != 'go version go1.27.5 '* ]]; then

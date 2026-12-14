@@ -2,7 +2,10 @@
 # Keep one source-owned publisher and preserve source CI's publication boundary.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-fail() { printf 'publishing contract: FAIL — %s\n' "$*" >&2; exit 1; }
+fail() {
+  printf 'publishing contract: FAIL — %s\n' "$*" >&2
+  exit 1
+}
 command -v yq >/dev/null || fail 'yq is required'
 command -v jq >/dev/null || fail 'jq is required'
 # Historical immutable callers resolve their own retained Git revision, not a
@@ -15,7 +18,7 @@ ownership_fixture="$(mktemp -d)"
 trap 'rm -rf "$ownership_fixture"' EXIT
 retired_publisher_absent "$ownership_fixture" || fail 'empty workflow directory rejected'
 for extension in yaml yml; do
-  printf 'on: workflow_call\n' > "$ownership_fixture/publish-pages.$extension"
+  printf 'on: workflow_call\n' >"$ownership_fixture/publish-pages.$extension"
   if retired_publisher_absent "$ownership_fixture"; then
     fail "restored legacy .$extension export was accepted"
   fi
@@ -45,7 +48,7 @@ for restored in \
   'jobs: {deploy: {environment: {name: github-pages}, steps: [{run: "true"}]}}' \
   'jobs: [unparsable'; do
   for extension in yaml yml; do
-    printf 'on: push\n%s\n' "$restored" > "$ownership_fixture/publish-site.$extension"
+    printf 'on: push\n%s\n' "$restored" >"$ownership_fixture/publish-site.$extension"
     if pages_retired "$ownership_fixture" 2>/dev/null; then fail "restored Pages publication was accepted: $restored"; fi
     rm "$ownership_fixture/publish-site.$extension"
   done
