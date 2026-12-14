@@ -948,16 +948,16 @@ main:has(.request-composer) {
   margin-block-start: clamp(2.5rem, 5vw, 4.5rem);
 }
 
-main:has(> .project-header) {
+main:has(> .intro[data-project-flow]) {
   max-inline-size: 72rem;
   margin-block-start: clamp(1.6rem, 4vw, 3rem);
 }
 
-.project-header {
+.intro[data-project-flow] {
   margin-block-end: 1.5rem;
 }
 
-.project-header h1 {
+.intro[data-project-flow] h1 {
   margin-block-end: 0.65rem;
   font-size: clamp(1.95rem, 4.2vw, 3rem);
   overflow-wrap: anywhere;
@@ -969,13 +969,13 @@ main:has(> .project-header) {
   font-weight: 650;
 }
 
-.project-header .offer-review-entry {
+.intro[data-project-flow] .offer-review-entry {
   max-inline-size: 44rem;
   margin-block-start: 1.25rem;
   gap: 0.75rem;
 }
 
-.project-header .project-stage {
+.intro[data-project-flow] .project-stage {
   justify-self: start;
   padding: 0.3rem 0.7rem;
   border: 1px solid var(--line);
@@ -985,13 +985,14 @@ main:has(> .project-header) {
   font-weight: 650;
 }
 
-.project-content {
+.intro[data-project-flow] + section {
   margin-block-start: 0;
   padding-block-start: 0;
   border-block-start: 0;
 }
 
-.project-panel {
+.project-panel,
+:where(.intro[data-project-flow] + section) .proposal-summary {
   min-inline-size: 0;
   margin-block-start: 0;
   padding: clamp(1rem, 2.8vw, 2rem);
@@ -1023,7 +1024,7 @@ main:has(> .project-header) {
   gap: clamp(1rem, 2.5vw, 2rem);
 }
 
-.project-checkout {
+.portal-order[data-project-checkout] {
   margin-block-start: 1.4rem;
   padding-block-start: 0;
   border-block-start: 0;
@@ -1112,8 +1113,7 @@ main:has(> .project-header) {
   border-block-start: 1px solid var(--line);
 }
 
-.project-content .order-terms > summary,
-.project-header .order-terms > summary {
+:where(main:has(> .intro[data-project-flow])) .order-terms > summary {
   min-block-size: 44px;
   padding-block: 0.55rem;
   cursor: pointer;
@@ -1135,16 +1135,16 @@ main:has(> .project-header) {
   font-weight: 650;
 }
 
-.project-offer {
+:where(.intro[data-project-flow] + section) .proposal-summary {
   max-inline-size: 56rem;
 }
 
-.project-offer :is(p, .request-brief) {
+:where(.intro[data-project-flow] + section) .proposal-summary :is(p, .request-brief) {
   font-size: 0.95rem;
   line-height: 1.55;
 }
 
-.project-offer .offer-prices {
+:where(.intro[data-project-flow] + section) .proposal-summary .offer-prices {
   padding-inline: 1rem;
   border: 1px solid var(--line);
   border-radius: 0.65rem;

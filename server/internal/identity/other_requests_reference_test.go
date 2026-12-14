@@ -12,10 +12,10 @@ import (
 // This independent literal specifies the entire ordinary request-form main.
 // It never calls the application renderer or edits a rendered document to make
 // an expectation. Unchanged states retain their frozen bodies.
-const ordinaryRequestFormExpectation = `<main id="main"><div class="intro project-header">
+const ordinaryRequestFormExpectation = `<main id="main"><div class="intro" data-project-flow>
 <nav class="project-breadcrumb" aria-label="@LOCATION@"><a href="/portal/requests?lang=@LANG@">@REQUESTS@</a></nav><h1>@HEADING@</h1>
 <p>@INTRO@</p></div>
-<section class="project-content" aria-label="@TITLE@">
+<section aria-label="@TITLE@">
 @ERROR@
 
 <form class="contact-form request-form project-panel project-intake" method="post" action="/portal/requests">
