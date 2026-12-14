@@ -642,13 +642,13 @@ includes examples and fuzz seeds and requires every test to pass exactly once
 across the nine families. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 
-In CI, the identity job verifies core runtime behavior, commerce and the broker,
+In CI, the identity job verifies core runtime behavior and the broker,
 including browser sessions and membership boundaries. The flows job uses three
 independent runners with separate disposable databases and ten-minute budgets.
 Its flows runner verifies work and private tests, including privacy retention.
 The operator runner verifies operator tests and contact and migration tests in separate
-processes. The preview runner checks service and operator preview parity, then
-portal journeys, invitations and review delivery with a separate package deadline. The cohort
+processes. The preview runner tests requests, orders and appointments alongside service
+and operator preview parity, portal journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
