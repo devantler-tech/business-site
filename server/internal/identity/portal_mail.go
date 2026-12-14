@@ -100,7 +100,7 @@ Leveringsfrist: {{.}}{{end}}{{with .UpdateCoverage}}
 {{- with .MonthlyBillingNotice}}
 {{.}}{{end}}
 
-{{if .EarlyStart}}{{if eq .Collection "internal"}}Du bad om, at arbejdet begynder inden for 14 dage.{{else}}Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{end}}{{else}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{end}}
+{{if .EarlyStart}}{{if eq .Collection "internal"}}Arbejdet kan begynde efter godkendelse.{{else}}Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{end}}{{else}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{end}}
 
 Du kan fortryde aftalen til og med {{.WithdrawUntil}}. Log ind i portalen{{with .Portal}} ({{.}}){{end}}, åbn forespørgslen under "Dine projektforespørgsler", og vælg "Fortryd aftale". Du kan i stedet skrive til ned@devantler.tech.{{with .Terms}} Betingelserne og standardfortrydelsesformularen finder du her: {{.}}{{end}}
 
@@ -141,7 +141,7 @@ Delivery window: {{.}}{{end}}{{with .UpdateCoverage}}
 {{- with .MonthlyBillingNotice}}
 {{.}}{{end}}
 
-{{if .EarlyStart}}{{if eq .Collection "internal"}}You asked for work to begin within 14 days.{{else}}You asked for work to begin within the 14-day withdrawal period. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{end}}{{else}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{end}}
+{{if .EarlyStart}}{{if eq .Collection "internal"}}Work can begin after approval.{{else}}You asked for work to begin within the 14-day withdrawal period. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{end}}{{else}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{end}}
 
 You can withdraw from the agreement until {{.WithdrawUntil}} inclusive. Sign in to the portal{{with .Portal}} ({{.}}){{end}}, open the request for this order under "Your project requests", and select "Withdraw from contract". You can also write to ned@devantler.tech.{{with .Terms}} The terms and the model withdrawal form are here: {{.}}{{end}}
 
