@@ -74,8 +74,10 @@ revoked or downgraded memberships and expired sessions cannot read the inbox.
 
 The list shows twenty titles, offering types and original UTC submission times
 per page, oldest first. Operators can search by request title or workspace and
-filter for offers to prepare or offers awaiting a customer decision. Both apply
-before pagination. Reopened requests return to offer preparation. A private draft
+filter for offers to prepare, offers awaiting a customer decision or deliveries
+ready for operator review. Search and status filters apply before pagination.
+Delivery review uses the current handoff candidate and drops a delivery after
+the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
 Timestamp/opaque-ID keyset pagination uses microsecond precision and fixed
 `C` text collation. The filters and page position survive changing language,

@@ -374,11 +374,14 @@
     <input id="request-query" name="q" type="search" value="{{.Search}}" maxlength="120">
   </div>
   <div class="operator-request-field">
-    <label for="request-offer">{{if eq .Lang `da`}}Status for tilbud{{else}}Offer status{{end}}</label>
+    <label for="request-offer">Status</label>
     <select id="request-offer" name="offer">
       <option value="">{{if eq .Lang `da`}}Alle forespørgsler{{else}}All requests{{end}}</option>
       {{$needsOffer := "Needs an offer"}}{{if eq .Lang `da`}}{{$needsOffer = "Kræver et tilbud"}}{{end}}{{if eq .OfferFilter `needs-offer`}}<option value="needs-offer" selected>{{$needsOffer}}</option>{{else}}<option value="needs-offer">{{$needsOffer}}</option>{{end}}
       {{$waiting := "Waiting for customer"}}{{if eq .Lang `da`}}{{$waiting = "Afventer kunden"}}{{end}}{{if eq .OfferFilter `waiting`}}<option value="waiting" selected>{{$waiting}}</option>{{else}}<option value="waiting">{{$waiting}}</option>{{end}}
+      {{- if not .PracticeRequests}}
+      <option value="delivery-review"{{if eq .OfferFilter `delivery-review`}} selected{{end}}>{{if eq .Lang `da`}}Levering klar til gennemgang{{else}}Delivery ready for review{{end}}</option>
+      {{- end}}
     </select>
   </div>
   <div class="operator-actions">
@@ -408,6 +411,7 @@
   </li>
   {{end}}
 </ul>
+{{else if .DeliveryReviewUnavailable}}<p>{{if eq .Lang `da`}}Du kan ikke gennemgå en levering lige nu.{{else}}Delivery review is currently unavailable.{{end}}</p>
 {{else if .OfferFilter}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher de valgte filtre.{{else}}No project requests match these filters.{{end}}</p>
 {{else if .Search}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher din søgning.{{else}}No project requests match this search.{{end}}</p>
 {{else if .PracticeRequests}}<p>{{if eq .Lang `da`}}Ingen forespørgsler endnu.{{else}}No practice requests yet.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}

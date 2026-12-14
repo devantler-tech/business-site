@@ -179,6 +179,58 @@ func TestOperatorInboxRechecksGatesAfterEvaluatingDeliveryReviews(t *testing.T) 
 	}
 }
 
+func TestOperatorInboxFiltersDeliveryReviewsBeforePaging(t *testing.T) {
+	b := projectHandoffFixture(t)
+	const inbox = "/portal/operator/requests"
+	const filtered = inbox + "?offer=delivery-review"
+	operatorPath := inbox + "/" + proposalRequestID
+	for i := range triagePageSize + 1 {
+		id := strings.Repeat("B", 25) + string(rune('A'+i))
+		seedTriageRequest(t, b, id, "Older unfinished request", time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
+	}
+	if page := mustPage(t, b, filtered); strings.Contains(page, `class="operator-inbox-title"`) {
+		t.Fatal("an order without a ready delivery appeared in the review filter")
+	}
+	seedProjectHandoffReady(t, migrationDB(t))
+	reviewLink := regexp.MustCompile(`href="([^"]*#review-delivery)">`)
+	for _, lang := range []string{"en", "da"} {
+		query := url.Values{"lang": {lang}, "offer": {"delivery-review"}, "q": {"Fictional proposal"}}
+		page := mustPage(t, b, inbox+"?"+query.Encode())
+		link := reviewLink.FindStringSubmatch(page)
+		if !strings.Contains(page, `<option value="delivery-review" selected>`) ||
+			strings.Count(page, `class="operator-inbox-title"`) != 1 ||
+			len(link) != 2 || html.UnescapeString(link[1]) != operatorPath+"?"+query.Encode()+"#review-delivery" ||
+			strings.Contains(page, handoffReference) || strings.Contains(page, handoffNote) {
+			t.Fatalf("%s filtered review: %d rows, review link %q", lang, strings.Count(page, `class="operator-inbox-title"`), link)
+		}
+	}
+	raw := mustPage(t, b, filtered)
+	if !strings.Contains(raw, operatorPath) || strings.Contains(raw, "Older unfinished request") ||
+		strings.Contains(raw, `rel="next"`) {
+		t.Fatal("an eligible review beyond the first unfiltered page was missed")
+	}
+	if page := mustPage(t, b, filtered+"&q=Older"); strings.Contains(page, `class="operator-inbox-title"`) {
+		t.Fatal("a request with no pending review matched the combined filters")
+	}
+	flagNames := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
+	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, false})
+	if page := mustPage(t, b, filtered); !strings.Contains(page, "Delivery review is currently unavailable.") ||
+		strings.Contains(page, operatorPath) {
+		t.Fatal("the disabled review gate disclosed a matching request")
+	}
+	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, true})
+	form := projectHandoffForm(t, b, operatorPath, mustPage(t, b, operatorPath))
+	recordProjectHandoffAndRetry(t, b, operatorPath, form)
+	if page := mustPage(t, b, filtered); strings.Contains(page, operatorPath) {
+		t.Fatal("confirmed delivery still matched the review filter")
+	}
+	triageSignIn(t, b, "delivery-filter-customer", "private-client-key", "client")
+	if status, body, _ := b.request(http.MethodGet, filtered, nil, ""); status != http.StatusForbidden ||
+		strings.Contains(body, operatorPath) {
+		t.Fatalf("customer could open the operator review filter: %d", status)
+	}
+}
+
 func startPausedOperatorInbox(t *testing.T, b *browserFixture, blocked, resume chan struct{}) (<-chan contactResponse, func()) {
 	t.Helper()
 	release := onceRelease(resume)
