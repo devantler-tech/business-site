@@ -39,7 +39,11 @@ In [PR #4543](https://github.com/devantler-tech/ksail/pull/4543), I switched to 
 
 But GPL-3.0 created a different problem.
 
-KSail is designed to be both a CLI tool and a Go library. The `pkg/` directory is intentionally public so other projects can import KSail's packages — provisioners, reconcilers, Kubernetes clients, and so on. Under GPL-3.0, any project importing KSail as a library would need to be GPL-licensed too. That copyleft requirement would effectively lock out most commercial users and even many open-source projects that use permissive licenses.
+KSail is designed to be both a CLI tool and a Go library. The `pkg/` directory is intentionally public so
+other projects can import KSail's packages — provisioners, reconcilers, Kubernetes clients, and so on. Under
+GPL-3.0, any project importing KSail as a library would need to be GPL-licensed too. That copyleft requirement
+would effectively lock out most commercial users and even many open-source projects that use permissive
+licenses.
 
 | Requirement | GPL-3.0 |
 |---|---|
@@ -89,7 +93,11 @@ The only thing you can't do is build a product that competes with KSail itself.
 The PolyForm Shield license defines competition broadly:
 
 > [!NOTE]
-> Goods and services compete even when they provide functionality through different kinds of interfaces or for different technical platforms. Applications can compete with services, libraries with plugins, frameworks with development tools, and so on, even if they're written in different programming languages or for different computer architectures. Goods and services compete even when provided free of charge. If you market a product as a practical substitute for the software or another product, it definitely competes.
+> Goods and services compete even when they provide functionality through different kinds of interfaces or for
+> different technical platforms. Applications can compete with services, libraries with plugins, frameworks with
+> development tools, and so on, even if they're written in different programming languages or for different
+> computer architectures. Goods and services compete even when provided free of charge. If you market a product
+> as a practical substitute for the software or another product, it definitely competes.
 >
 > — [PolyForm Shield 1.0.0, Competition](https://polyformproject.org/licenses/shield/1.0.0)
 
