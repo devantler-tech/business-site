@@ -390,7 +390,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		CardPaymentMethods: cardPaymentMethods(mc.Lang, oneTime, monthly), OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place,
 		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,
-		MonthlyBillingNotice: monthlyNotice,
+		MonthlyBillingNotice: monthlyNotice, CompanyTestCheckout: companyTestCheckout,
 		DeliveryWindow:       delivery, UpdateCoverage: updateCoverage, AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
 		return projectOrder{}, err
 	}

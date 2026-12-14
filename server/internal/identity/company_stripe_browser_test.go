@@ -100,6 +100,14 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 		requestID).Scan(&order, &testCheckout); err != nil || !testCheckout {
 		t.Fatalf("the order did not require a simulated payment: %v", err)
 	}
+	var confirmation string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE order_id=$1 AND kind='order-confirmation'`, order).Scan(&confirmation); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(confirmation, "Payment: Stripe Test mode. No money is charged.") ||
+		strings.Contains(confirmation, "Payment: 0 DKK to pay") || strings.Contains(confirmation, testURL) {
+		t.Fatal("the company confirmation must direct the buyer to the portal to make a simulated payment")
+	}
 	tx, err := b.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
