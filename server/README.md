@@ -713,15 +713,15 @@ restricted disposable database. Its closed seven-field setup admits only `go`
 or `closed` mode, with no renderer executable or worker. Its process restart
 controls do not activate a portal or collect comparative measurements.
 
-The [private contact experiment decision](../docs/adr/0014-private-contact-renderer-experiment.md)
-freezes the next candidate's presentation boundary, process limits, comparison
-method and same-record recovery check. Its
+[ADR 0017](../docs/adr/0017-retain-go-private-presentation.md) retains Go for
+private portal presentation. It records why the Svelte candidate failed the
+maintenance objective before comparative measurements were collected. The
+[historical plan](../docs/adr/0014-private-contact-renderer-experiment.md) and
 [comparator amendment](../docs/adr/0015-private-contact-comparator-amendment.md)
-makes both historical sides use the same shared Go contact authority.
-[ADR 0017](../docs/adr/0017-retain-go-private-presentation.md) rejects the private
-candidate on its mandatory maintenance objective; unperformed comparative budgets
-are not passing results. The retained Go HTTP journey and post-wait authority
-controls run independently of the process host and ordinary package suite:
+preserve the frozen comparison boundaries.
+
+The Go HTTP journey and post-wait authority controls run independently of
+the process host and ordinary package suite:
 
 ```sh
 GOTOOLCHAIN=local go test -race -tags=contactintegration ./internal/identity \

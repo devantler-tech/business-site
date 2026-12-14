@@ -252,7 +252,7 @@
       {{if .Cancelled}}<span class="request-list-status">{{if eq $.Lang "da"}}Annulleret af kunden{{else}}Cancelled by the client{{end}}</span>{{end}}
       {{if and $.SharingOpen .ProposalShared}}<span class="request-list-status">{{if eq $.Lang "da"}}Tilbud delt{{else}}Proposal shared{{end}}</span>{{end}}
       </div>
-      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format "2006-01-02 15:04"}} UTC</time>
+      {{template "request-submitted-time" .Submitted}}
     </li>
     {{else}}<li>{{if eq $.Lang "da"}}Ingen forespørgsler endnu.{{else}}No requests yet.{{end}}</li>{{end}}
   </ul>

@@ -7,12 +7,13 @@ public build. No portal gate or production mapping is added.
 
 The report always says `decision: inconclusive` and `kind: timing-analysis-only`.
 A successful exit means a report was written, **not** that the experiment passed.
-Check each trial's state and failure counts. Process/RSS, restart, build, browser,
-accessibility, maintenance, independent holdouts and same-state rollback evidence
-remain separate requirements under [the comparison protocol](PRIVATE-FRONTEND-COMPARISON.md)
-and [ADR 0014](../docs/adr/0014-private-contact-renderer-experiment.md), with
-the shared-authority comparator in [ADR 0015](../docs/adr/0015-private-contact-comparator-amendment.md).
-Issue #214 owns this estimator; #213 owns the complete comparison runner.
+Check each trial's state and failure counts. The
+[historical protocol](PRIVATE-FRONTEND-COMPARISON.md) records the planned
+process-memory, browser and rollback measurements.
+[ADR 0017](../docs/adr/0017-retain-go-private-presentation.md) rejected the
+candidate on the maintenance task before paired timings were collected.
+The estimator was delivered. [Issue #214](https://github.com/devantler-tech/business-site/issues/214)
+The collector was cancelled. [Issue #213](https://github.com/devantler-tech/business-site/issues/213)
 
 ## Run explicitly
 
