@@ -158,8 +158,7 @@ func TestHostingNoticeStatementMigrationPreservesTheExistingReporterDelivery(t *
 	}
 	ctx := t.Context()
 	owner := migrationDB(t)
-	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_statements;
- DELETE FROM portal_schema_version WHERE version=102;`)
+	rewindHostingNoticeStatementsFixture(t, owner)
 	if err := CheckSchemaCurrent(ctx, b.pool); err == nil {
 		t.Fatal("runtime accepted the old schema before creating the customer queue")
 	}

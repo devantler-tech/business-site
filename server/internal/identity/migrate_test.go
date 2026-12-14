@@ -779,10 +779,16 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
+func rewindHostingNoticeStatementsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	restoreFixtureFunction(t, owner, reviewInvitationDispatchSchema, "public.portal_review_invitation_pending")
+	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_statements;
+ DELETE FROM portal_schema_version WHERE version IN (102,103);`)
+}
+
 func rewindHostedProcessingScheduleFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_statements;
- DELETE FROM portal_schema_version WHERE version=102;`)
+	rewindHostingNoticeStatementsFixture(t, owner)
 	_, restore, found := strings.Cut(proposalUpdateTermsSchema, "ALTER TABLE public.portal_proposals\n  DROP CONSTRAINT")
 	constraint, _, terminated := strings.Cut(restore, "\n\nALTER TABLE public.portal_orders")
 	if !found || !terminated {

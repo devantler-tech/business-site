@@ -799,3 +799,10 @@ counts. A case purge removes the statement with its decision.
 The migration creates an empty queue in both stores. Earlier reporter messages
 and decisions remain readable through their original tables. Apply v102 to
 both stores before deploying the runtime that reads customer statements.
+
+## v103 limits review invitations to recent deliveries
+
+The worker lists and reserves mail attempts within 24 hours of the verified
+delivery. An expired invitation stays in the queue as the record that enforces
+one invitation per customer. Previously submitted and unconfirmed attempts
+remain available for reconciliation. Apply v103 to both stores.
