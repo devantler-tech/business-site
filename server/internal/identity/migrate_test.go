@@ -834,7 +834,7 @@ func rewindToCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version IN (94,95);`)
 }
 
-func applyCompanyCheckoutTestMigrations(t *testing.T, owner, runtime *pgxpool.Pool, priorVersion int) {
+func applyFixtureMigrationsWithRuntimeGrants(t *testing.T, owner, runtime *pgxpool.Pool, priorVersion int) {
 	t.Helper()
 	ctx := t.Context()
 	if err := CheckSchemaCurrent(ctx, runtime); err == nil {
@@ -858,7 +858,7 @@ func upgradePaceReviewFromCompanyCheckout(t *testing.T, b *browserFixture) {
 		t.Fatal(err)
 	}
 	rewindToCompanyStripeFixture(t, owner)
-	applyCompanyCheckoutTestMigrations(t, owner, b.pool, 93)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 93)
 	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
 		t.Fatal(err)
 	}
@@ -899,7 +899,7 @@ func TestMigrationPreservesPaidPaceWhenAddingCompanyCheckout(t *testing.T) {
 	if err := owner.QueryRow(ctx, paceLease).Scan(&originalChecksum, &originalRoutine); err != nil {
 		t.Fatal(err)
 	}
-	applyCompanyCheckoutTestMigrations(t, owner, b.pool, 92)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 92)
 
 	var checksum string
 	var routine uint32
@@ -922,7 +922,7 @@ func TestMigrationPreservesPaidPaceWhenAddingAgreements(t *testing.T) {
 	owner := migrationDB(t)
 	rewindPaceAgreementsFixture(t, owner)
 	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
-	applyCompanyCheckoutTestMigrations(t, owner, b.pool, 95)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 95)
 	assertPaceFunding(t, b, request, "private-client-key", asOf, "slow", "2026-03")
 	if err := CheckRuntimeRole(t.Context(), b.pool); err != nil {
 		t.Fatal(err)

@@ -304,15 +304,7 @@ func TestWorkspaceInvitationOperatorRetriesAConfirmedFailureOnce(t *testing.T) {
 	// Replay the upgrade with the three delivery failures already recorded.
 	owner := migrationDB(t)
 	rewindWorkspaceInvitationEmailRetryFixture(t, owner)
-	if err := CheckSchemaCurrent(ctx, b.pool); err == nil {
-		t.Fatal("the runtime accepted the ledger before the retry migration")
-	}
-	if err := MigrateWithRuntimeRole(ctx, owner, "portal_runtime"); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckSchemaCurrent(ctx, b.pool); err != nil {
-		t.Fatal(err)
-	}
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 103)
 	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
 		t.Fatal(err)
 	}
