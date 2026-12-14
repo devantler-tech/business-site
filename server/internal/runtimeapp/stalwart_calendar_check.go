@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/booking"
@@ -79,9 +78,7 @@ func verifyStalwartCalendar(ctx context.Context, calendar stalwartCalendarProbe,
 	window := booking.Interval{Start: proof.Start.Add(-time.Second), End: proof.End.Add(time.Second)}
 	snapshot, err := calendar.Busy(ctx, window)
 	if err != nil || !snapshot.Complete || !snapshot.Coverage.Start.Equal(window.Start) || !snapshot.Coverage.End.Equal(window.End) ||
-		!slices.ContainsFunc(snapshot.Busy, func(busy booking.Interval) bool {
-			return !busy.Start.After(proof.Start) && !busy.End.Before(proof.End)
-		}) {
+		!proof.CoveredBy(snapshot.Busy) {
 		return ErrStalwartCalendarVerification
 	}
 	created, err := calendar.CreateOwnedEvent(ctx, event)

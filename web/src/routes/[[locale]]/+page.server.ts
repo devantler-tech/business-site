@@ -2,7 +2,7 @@ import { error } from "@sveltejs/kit";
 import { FEATURE_ADDONS } from "$app/env/private";
 import { business } from "#lib/business.server.ts";
 import { launchSetupOf } from "../../../../src/components/business/business-copy";
-import { professionalWork } from "../../../../src/components/business/professional-work";
+import { coachingCase, coachingCaseId, professionalWork } from "../../../../src/components/business/professional-work";
 import { addonsCopy, standardAddons } from "../../../../src/components/business/addons";
 
 export const load = ({ params }: { params: { locale?: string } }) => {
@@ -29,6 +29,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       qualityEyebrow: c.qualityEyebrow, qualityTitle: c.qualityTitle, qualityIntro: c.qualityIntro,
       quality: c.quality, qualityScope: c.qualityScope,
       work: professionalWork[locale], workPreviewAlt: t.workPreviewAlt, workPreviewAction: t.workPreviewAction,
+      workCase: business.coachingCaseEnabled ? { anchor: coachingCaseId, label: coachingCase[locale].link } : null,
       workVisitAction: t.workVisitAction, portfolioBridge: c.portfolioBridge, portfolioLink: t.portfolioLink,
       processTitle: t.processTitle, steps: t.steps, contact: t.contact, contactTitle: t.contactTitle,
       contactText: t.contactText, contactAction: t.contactAction, contactNote: t.contactNote, contactAlternative: t.contactAlternative,
