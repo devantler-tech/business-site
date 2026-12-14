@@ -624,6 +624,14 @@ It requires the independent journal scope supplied by the recovery controller.
 It opens no listener and returns a receipt for that exact restore run and
 journal only after replay succeeds.
 
+The paired rehearsal can include a `sessionToken` and an RFC3339 `expiresAt`
+in both of its journal projections. Use separate sessions for seeding and replay,
+bound to the rehearsal namespace and approved journal scope. Both fields are
+required together and the credentials must expire within one hour. The portal
+checks expiry when opening the journal and before signing requests. The live
+portal configuration and its separate registration command use their existing
+projection.
+
 ## Agent rules
 
 What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas

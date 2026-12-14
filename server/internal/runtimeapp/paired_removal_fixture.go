@@ -12,7 +12,7 @@ var pairedRemovalFixtureID = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 
 type pairedRemovalFixtureProjection struct {
 	Run            string                           `json:"run"`
-	Journal        customerRemovalJournalProjection `json:"journal"`
+	Journal        restoredRemovalJournalProjection `json:"journal"`
 	JournalScope   string                           `json:"journalScopeSha256"`
 	Organization   string                           `json:"organization"`
 	RemovedUserID  string                           `json:"removedUserId"`
@@ -35,7 +35,7 @@ func SeedPairedRemovalFixture(ctx context.Context, filename string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	return fixture.seed(ctx, func() (pairedRemovalFixtureJournal, error) {
-		return fixture.Journal.open(fixture.JournalScope)
+		return fixture.Journal.open(fixture.JournalScope, "portal-recovery-"+fixture.Run)
 	})
 }
 
