@@ -233,7 +233,7 @@
   {{if .Invitations}}
   <ul class="operator-members">
     {{range .Invitations}}
-    <li class="operator-access-row">
+    <li class="operator-access-row operator-invitation-row">
       {{template "operator-person" .Person}}
       <div>
         <span>{{if eq $.Lang "da"}}Udløber{{else}}Expires{{end}} <time datetime="{{.Expires.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Expires.UTC.Format "2006-01-02"}}</time></span>
