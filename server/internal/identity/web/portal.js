@@ -14,6 +14,21 @@ if (theme) {
   });
 }
 
+const operatorMenu = document.querySelector('.operator-menu-toggle');
+if (operatorMenu) {
+  operatorMenu.addEventListener('click', () => {
+    const expanded = operatorMenu.getAttribute('aria-expanded') === 'true';
+    operatorMenu.setAttribute('aria-expanded', String(!expanded));
+  });
+  operatorMenu.closest('nav').addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || operatorMenu.getAttribute('aria-expanded') !== 'true' || !operatorMenu.getClientRects().length) return;
+    event.preventDefault();
+    operatorMenu.setAttribute('aria-expanded', 'false');
+    operatorMenu.focus();
+  });
+  operatorMenu.hidden = false;
+}
+
 // Count Unicode code points like Go and PostgreSQL, not UTF-16 storage units.
 // The server remains authoritative, including when JavaScript is unavailable.
 function requestCharacterError(value, limit, lang) {

@@ -1535,10 +1535,14 @@ footer .trustpilot-link {
   padding-inline: clamp(1rem, 3vw, 2rem);
 }
 
-.operator-navigation {
+.operator-navigation,
+.operator-menu-links {
   display: grid;
-  width: auto;
   gap: 0.75rem;
+}
+
+.operator-menu-toggle {
+  display: none;
 }
 
 .operator-navigation ul,
@@ -2449,21 +2453,33 @@ main:has(> .client-home) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .operator-navigation,
-  .operator-navigation ul {
+  .operator-navigation {
+    justify-content: stretch;
+  }
+
+  .operator-menu-toggle:not([hidden]) {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 0.4rem;
+    align-items: center;
+    justify-content: space-between;
+    border-color: var(--operator-control-line);
   }
 
-  .operator-navigation form {
-    padding: 0;
-    border: 0;
+  .operator-menu-toggle::after {
+    content: "";
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    margin-inline-end: 0.25rem;
+    border-inline-end: 2px solid currentcolor;
+    border-block-end: 2px solid currentcolor;
+    rotate: 45deg;
   }
 
-  .operator-navigation [aria-current]:not([aria-current="false"]) {
-    box-shadow: inset 0 -2px var(--accent);
+  .operator-menu-toggle[aria-expanded="true"]::after {
+    rotate: 225deg;
+  }
+
+  .operator-menu-toggle:not([hidden])[aria-expanded="false"] + .operator-menu-links {
+    display: none;
   }
 }
 
