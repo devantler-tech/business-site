@@ -100,6 +100,43 @@ func TestBusyRefusesIncompleteProviderReport(t *testing.T) {
 	}
 }
 
+func TestVerifyBusyReportsFixedFailureForRejectedResponse(t *testing.T) {
+	for _, trial := range []struct {
+		status      int
+		contentType string
+		failure     string
+	}{
+		{http.StatusUnauthorized, "text/calendar", "availability access refused"},
+		{http.StatusForbidden, "text/calendar", "availability access refused"},
+		{http.StatusNotFound, "text/calendar", "availability access refused"},
+		{http.StatusMethodNotAllowed, "text/calendar", "availability report unsupported"},
+		{http.StatusNotImplemented, "text/calendar", "availability report unsupported"},
+		{http.StatusBadRequest, "text/calendar", "availability report rejected"},
+		{http.StatusOK, "application/xml", "availability response unreadable"},
+		{http.StatusOK, "text/calendar", "availability response invalid"},
+	} {
+		t.Run(http.StatusText(trial.status)+"/"+trial.contentType, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", trial.contentType)
+				w.WriteHeader(trial.status)
+				_, _ = io.WriteString(w, "fictional-private-response")
+			}))
+			t.Cleanup(server.Close)
+			coverage := transportCoverage()
+			source := readOnlyCalendar{client: freeBusyFixtureClient(t, server, coverage.Start)}
+			snapshot, err := source.VerifyBusy(t.Context(), coverage)
+			if !errors.Is(err, booking.ErrUnavailable) || FreeBusyFailure(err) != trial.failure ||
+				err.Error() != booking.ErrUnavailable.Error() || !reflect.DeepEqual(snapshot, booking.BusySnapshot{}) {
+				t.Fatal("verifier did not safely classify the failed provider response")
+			}
+			_, err = source.Busy(t.Context(), coverage)
+			if err != booking.ErrUnavailable || FreeBusyFailure(err) != "" {
+				t.Fatal("ordinary availability exposed verifier diagnostics")
+			}
+		})
+	}
+}
+
 // Following a redirect would reveal the credential to an unselected resource.
 func TestBusyNeverFollowsProviderRedirect(t *testing.T) {
 	var redirected atomic.Int32
