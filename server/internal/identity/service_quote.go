@@ -135,6 +135,10 @@ func serviceProposalContentHash(d projectProposal) (string, error) {
 	return digest, nil
 }
 
+func (d projectProposal) InvalidAppointmentPrice() bool {
+	return d.Service.Kind == proposalServiceAppointment && (d.OneTimeMinor <= 0 || d.MonthlyMinor != 0)
+}
+
 // prepareProposalContract computes the immutable parent binding from the actual
 // normalized content. A submitted digest is never accepted as that binding.
 func prepareProposalContract(d projectProposal) (projectProposal, error) {

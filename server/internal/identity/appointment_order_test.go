@@ -25,6 +25,54 @@ func TestPaidAppointmentQuoteRequiresItsOwnGate(t *testing.T) {
 	}
 }
 
+func TestOperatorCanCorrectConsultationPriceBeforeSharing(t *testing.T) {
+	for _, trial := range []struct {
+		name, oneTime, monthly, field string
+		en, da                        string
+	}{
+		{"monthly charge", "1250", "300", "monthly", "Set the monthly price to 0 DKK.", "Sæt månedsprisen til 0 DKK."},
+		{"missing fixed price", "0", "0", "one-time", "Enter a one-time price above 0 DKK.", "Angiv en engangspris over 0 DKK."},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			b := proposalFixture(t)
+			form := serviceProposalForm(t, b, proposalServiceAppointment)
+			form.Set("one_time_dkk", trial.oneTime)
+			form.Set("monthly_dkk", trial.monthly)
+			saveFixtureProposal(t, b, form)
+			flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-paid-appointments")
+			setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, true})
+			path := "/portal/operator/requests/" + proposalRequestID
+			for _, lang := range []string{"en", "da"} {
+				body := mustPage(t, b, path+"?lang="+lang)
+				notice, share := trial.en, "Share version 1 for review"
+				if lang == "da" {
+					notice, share = trial.da, "Del version 1 til gennemgang"
+				}
+				if !strings.Contains(body, notice) || !strings.Contains(body, "reissue=1#"+trial.field) || strings.Contains(body, share) {
+					t.Errorf("%s did not direct the operator to correct the unshareable price", lang)
+				}
+			}
+			share := visibilityForm(t, b, "0", "1", "1", "share")
+			if status, _, _ := b.request(http.MethodPost, path+"/proposal-visibility", share, b.site.URL); status != http.StatusConflict {
+				t.Fatalf("the sharing route accepted the invalid appointment price: %d", status)
+			}
+			fixed := serviceProposalForm(t, b, proposalServiceAppointment)
+			fixed.Set("one_time_dkk", "1250")
+			fixed.Set("monthly_dkk", "0")
+			saveFixtureProposal(t, b, fixed)
+			body := mustPage(t, b, path+"?lang=en&reissue=1")
+			if !strings.Contains(body, `name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="`+trial.oneTime+`"`) ||
+				!strings.Contains(body, `name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="`+trial.monthly+`"`) {
+				t.Error("the correction link opened the latest draft instead of the selected saved version")
+			}
+			corrected := visibilityForm(t, b, "0", "2", "2", "share")
+			if status, _, _ := b.request(http.MethodPost, path+"/proposal-visibility", corrected, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("the corrected fixed-price consultation could not be shared: %d", status)
+			}
+		})
+	}
+}
+
 func acceptedAppointmentQuoteFixture(t *testing.T) *browserFixture {
 	t.Helper()
 	b := proposalFixture(t)

@@ -208,7 +208,7 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 				if !s.paidAppointmentsReady(ctx) {
 					return ErrDenied
 				}
-				if proposal.OneTimeMinor <= 0 || proposal.MonthlyMinor != 0 {
+				if proposal.InvalidAppointmentPrice() {
 					return errProposalConflict
 				}
 			}
