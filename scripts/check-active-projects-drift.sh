@@ -11,7 +11,10 @@ catalogue="$site/src/data/public-products.json"
 gitmodules="$portfolio/.gitmodules"
 automation_path="github/devantler-tech/.github-public"
 
-die() { printf '::error::%s\n' "$1" >&2; exit 1; }
+die() {
+  printf '::error::%s\n' "$1" >&2
+  exit 1
+}
 
 [ -f "$inventory" ] || die "Projects inventory not found"
 [ -f "$catalogue" ] || die "Public product catalogue not found"
@@ -20,7 +23,7 @@ die() { printf '::error::%s\n' "$1" >&2; exit 1; }
 automation="$(cd "$portfolio/$automation_path" && pwd -P)" || die "Shared automation checkout not found"
 
 read_gitlink="$(git -C "$portfolio" ls-tree HEAD -- "$automation_path")" || die "Cannot inspect committed automation gitlink"
-read -r mode type revision path <<< "$read_gitlink"
+read -r mode type revision path <<<"$read_gitlink"
 if [[ "$mode" != 160000 || "$type" != commit || ! "$revision" =~ ^[0-9a-f]{40}$ || "$path" != "$automation_path" ]]; then
   die "Cannot resolve the committed shared automation gitlink"
 fi
@@ -49,9 +52,10 @@ entries="$(awk '
 
 actions="$(awk -F '\t' '$1 ~ /^100(644|755) blob / && $2 ~ /^actions\/[^\/]+\/action\.ya?ml$/ {
   split($2, path, "/"); print path[2]
-}' <<< "$tree" | sort -u)"
-workflow_paths="$(awk -F '\t' '$1 ~ /^100(644|755) blob / && $2 ~ /^\.github\/workflows\/[^\/]+\.ya?ml$/ { print $2 }' <<< "$tree")"
-workflows="$(node --input-type=module - "$automation" "$revision" "$script_dir/../package.json" "$workflow_paths" <<'NODE'
+}' <<<"$tree" | sort -u)"
+workflow_paths="$(awk -F '\t' '$1 ~ /^100(644|755) blob / && $2 ~ /^\.github\/workflows\/[^\/]+\.ya?ml$/ { print $2 }' <<<"$tree")"
+workflows="$(
+  node --input-type=module - "$automation" "$revision" "$script_dir/../package.json" "$workflow_paths" <<'NODE'
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { parse, resolve } from 'node:path';
@@ -100,7 +104,7 @@ products="$(jq -er '
 failed=0
 compare() {
   local key="$1" label="$2" actual="$3" expected missing stale
-  expected="$(awk -v key="$key" '$1 == key { print $2 }' <<< "$entries" | sort)"
+  expected="$(awk -v key="$key" '$1 == key { print $2 }' <<<"$entries" | sort)"
   if [[ "$expected" == "$actual" ]]; then
     printf 'OK: %s inventory matches its source.\n' "$label"
   else
@@ -122,12 +126,12 @@ for name in reusable-workflows actions maintenance; do
   if hits="$(grep -rEliI -- "$pattern" "$site/src" "$site/web/src")"; then
     while IFS= read -r hit; do
       printf '::error file=%s::Retired-repo link to %s. Use devantler-tech/.github.\n' "${hit#"$site"/}" "$name" >&2
-    done <<< "$hits"
+    done <<<"$hits"
     failed=1
   elif [ "$?" -ne 1 ]; then
     die "Cannot inspect public source for retired-repo links"
   fi
-  if grep -Fxq -- "$name" <<< "$products"; then
+  if grep -Fxq -- "$name" <<<"$products"; then
     printf '::error::Retired-repo link: the public catalogue generates a link to %s. Use devantler-tech/.github.\n' "$name" >&2
     failed=1
   fi

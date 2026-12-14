@@ -21,7 +21,10 @@ set -euo pipefail
 script_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(dirname -- "${script_dir}")"
 
-command -v jq >/dev/null || { printf 'dependency-overrides: jq is required\n' >&2; exit 2; }
+command -v jq >/dev/null || {
+  printf 'dependency-overrides: jq is required\n' >&2
+  exit 2
+}
 
 # Prints one line per violating override name; exits 2 when the file cannot be judged.
 violations() {

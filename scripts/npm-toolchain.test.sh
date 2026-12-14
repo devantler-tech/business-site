@@ -45,9 +45,9 @@ command -v jq >/dev/null 2>&1 || fail "jq is required to read package.json"
 # line fails closed: confirm the npm major it bundles before adding it here.
 bundled_npm_major() {
   case "$1" in
-    22) printf '10\n' ;;
-    24) printf '11\n' ;;
-    *) return 1 ;;
+  22) printf '10\n' ;;
+  24) printf '11\n' ;;
+  *) return 1 ;;
   esac
 }
 
