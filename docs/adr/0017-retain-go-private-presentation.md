@@ -29,7 +29,7 @@ diffs, generated artifacts and the manifest remain in the private evidence bundl
 they contain fictional fixtures, not customer records.
 
 | Input                                      | Immutable identity                                                 |
-| ------------------------------------------ | ------------------------------------------------------------------ |
+|--------------------------------------------|--------------------------------------------------------------------|
 | Plan, ADR 0014 merge                       | `868d7acdeb4f822d0f15758e15b1539c245f5b53`                         |
 | Shared-authority amendment, ADR 0015 merge | `a4ee85c7b8e7a776a43dcc37071d39bbf0b956df`                         |
 | Common authority                           | `a1be78797e7886e3eb57605792027af6d4811add`                         |
@@ -52,7 +52,7 @@ exact input identities, unchanged dependency hashes and allowed presentation
 deltas. No response substitution or post-result task-source repair was used.
 
 | Actual rendered task check    |    Complete count | Exit |
-| ----------------------------- | ----------------: | ---: |
+|-------------------------------|------------------:|-----:|
 | Go comparator                 |     120 documents |    0 |
 | Candidate's Go fallback       |     120 documents |    0 |
 | Actual compiled Svelte worker | 12 contact bodies |    0 |

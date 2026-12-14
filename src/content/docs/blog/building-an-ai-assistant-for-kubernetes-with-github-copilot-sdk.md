@@ -47,7 +47,7 @@ The entire workflow happens in the terminal — no context switching, no remembe
 KSail already makes Kubernetes development easier by bundling common tools into a single Go binary. But users still need to remember commands, flags, and workflows. The chat feature completes the progression:
 
 | Before KSail               | With KSail CLI       | With KSail Chat             |
-| -------------------------- | -------------------- | --------------------------- |
+|----------------------------|----------------------|-----------------------------|
 | 5+ tools to install        | 1 binary             | 1 binary                    |
 | Memorize each tool's flags | Read `--help`        | Just describe what you want |
 | Copy commands from docs    | Run unified commands | "Create a cluster"          |

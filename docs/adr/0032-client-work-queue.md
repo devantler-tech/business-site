@@ -30,11 +30,11 @@ It has no order, no way to call a lease, no pace authority and no worker.
 
 ### Three classes, each with one authority
 
-| Class | May be worked on when | Judged by | Ends by |
-|---|---|---|---|
-| Paid project | The current operator approval is valid: exact agreement, settled first charge, memberships, early start or the end of the 14 days, confirmation sent | `inspectWorkEligibility` | Closure, completion, revocation, a newer approval or 168 hours |
-| Included fix | The operator's task decision is valid under its hosting period | `portal_maintenance_authority` | Revocation, a replaced or ended period, a membership change or the operator's finish |
-| Pace feature | The customer's pace is paid and the project's order still bills monthly | one new SQL function, `portal_pace_funding`, with the existing withdrawal and confirmation readers | Closure or the operator's finish |
+| Class        | May be worked on when                                                                                                                                | Judged by                                                                                          | Ends by                                                                              |
+|--------------|------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| Paid project | The current operator approval is valid: exact agreement, settled first charge, memberships, early start or the end of the 14 days, confirmation sent | `inspectWorkEligibility`                                                                           | Closure, completion, revocation, a newer approval or 168 hours                       |
+| Included fix | The operator's task decision is valid under its hosting period                                                                                       | `portal_maintenance_authority`                                                                     | Revocation, a replaced or ended period, a membership change or the operator's finish |
+| Pace feature | The customer's pace is paid and the project's order still bills monthly                                                                              | one new SQL function, `portal_pace_funding`, with the existing withdrawal and confirmation readers | Closure or the operator's finish                                                     |
 
 - Every class also needs an open workspace, a repository the operator recorded for the project, and
   an item that is not held, ready or finished.

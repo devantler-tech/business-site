@@ -137,21 +137,21 @@ are ignored; a file with no keys keeps the portal as it is today: no portal data
 broker connection and sign-in off. The accepted keys keep their existing meaning
 (the billing keys are under [Portal billing inputs](#portal-billing-inputs)):
 
-| Key                                    | Value                                                   |
-|----------------------------------------|---------------------------------------------------------|
-| `PORTAL_DATABASE_URL`                  | verified-TLS `postgres://` URI for `portal_web` (below) |
-| `PORTAL_OIDC_ISSUER`                   | `https://login.devantler.tech`                          |
-| `PORTAL_OIDC_CLIENT_ID`                | `business-portal`                                       |
-| `PORTAL_CALLBACK_URL`                  | `https://portal.devantler.tech/callback`                |
-| `PORTAL_CLIENT_SECRET_PROJECTION_FILE` | `/run/webapp-inputs/portal-client-secret`               |
-| `PORTAL_IDENTITY_PROFILE`              | `production`, only when sign-in is switched on          |
-| `PORTAL_IDENTITY_FLAG`                 | provider JSON for `portal-identity`, with the profile   |
-| `PORTAL_UPSTREAM_END_SESSION_URL`      | optional: ZITADEL's `end_session` endpoint              |
-| `PORTAL_UPSTREAM_CLIENT_ID`            | optional: customer Dex's client ID in ZITADEL           |
-| `PORTAL_OPERATOR_SUBJECTS`             | optional: comma-separated operator subjects (below)     |
-| `PORTAL_AGENT_AUDIENCE`                | optional: dedicated machine JWT audience, paired below |
-| `PORTAL_AGENT_SUBJECTS`                | optional: JSON issuer/subject/grants list, paired below |
-| `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON |
+| Key                                       | Value                                                   |
+|-------------------------------------------|---------------------------------------------------------|
+| `PORTAL_DATABASE_URL`                     | verified-TLS `postgres://` URI for `portal_web` (below) |
+| `PORTAL_OIDC_ISSUER`                      | `https://login.devantler.tech`                          |
+| `PORTAL_OIDC_CLIENT_ID`                   | `business-portal`                                       |
+| `PORTAL_CALLBACK_URL`                     | `https://portal.devantler.tech/callback`                |
+| `PORTAL_CLIENT_SECRET_PROJECTION_FILE`    | `/run/webapp-inputs/portal-client-secret`               |
+| `PORTAL_IDENTITY_PROFILE`                 | `production`, only when sign-in is switched on          |
+| `PORTAL_IDENTITY_FLAG`                    | provider JSON for `portal-identity`, with the profile   |
+| `PORTAL_UPSTREAM_END_SESSION_URL`         | optional: ZITADEL's `end_session` endpoint              |
+| `PORTAL_UPSTREAM_CLIENT_ID`               | optional: customer Dex's client ID in ZITADEL           |
+| `PORTAL_OPERATOR_SUBJECTS`                | optional: comma-separated operator subjects (below)     |
+| `PORTAL_AGENT_AUDIENCE`                   | optional: dedicated machine JWT audience, paired below  |
+| `PORTAL_AGENT_SUBJECTS`                   | optional: JSON issuer/subject/grants list, paired below |
+| `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON   |
 
 Appointment history, introductory booking, cancellation and operator calendar conflicts each have
 an independent production flag. Project the booking JSON separately from the settings file and
