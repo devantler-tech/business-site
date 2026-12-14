@@ -228,7 +228,7 @@
 </section>
 <section class="operator-panel operator-workspace-directory" aria-labelledby="operator-pending">
   <div class="operator-panel-heading">
-    <h2 id="operator-pending">{{if eq .Lang "da"}}Afventende invitationer{{else}}Pending invitations{{end}}</h2>
+    <h2 id="operator-pending" tabindex="-1">{{if eq .Lang "da"}}Afventende invitationer{{else}}Pending invitations{{end}}</h2>
   </div>
   {{if .Invitations}}
   <ul class="operator-members">

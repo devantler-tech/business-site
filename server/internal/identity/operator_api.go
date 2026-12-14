@@ -306,6 +306,9 @@ func (b *browser) operatorFormReturn(r *http.Request, action string, result []by
 	case r.URL.Query().Get("focus") == "workspace":
 		if workspace := r.PostForm.Get("workspace"); validCustomerWorkspace(workspace) {
 			query.Set("workspace", workspace)
+			if action == "invitations.retry-email" {
+				return b.visible(customerWorkspacePath) + "?" + query.Encode() + "#operator-pending"
+			}
 		}
 	}
 	return b.visible(customerWorkspacePath) + "?" + query.Encode()

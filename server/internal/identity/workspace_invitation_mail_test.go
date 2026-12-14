@@ -330,7 +330,15 @@ func TestWorkspaceInvitationOperatorRetriesAConfirmedFailureOnce(t *testing.T) {
 	form.Del("csrf_token")
 	retry(http.StatusForbidden)
 	form.Set("csrf_token", token)
-	retry(http.StatusOK)
+	status, headers := managementNativeRequest(b, invitationRetryPath+"&lang=da", form)
+	const retryLocation = "/portal/operator/customers?lang=da&workspace=client-b"
+	if status != http.StatusSeeOther || headers.Get("Location") != retryLocation+"#operator-pending" {
+		t.Fatalf("the retry did not return to pending invitations: %d %q", status, headers.Get("Location"))
+	}
+	if status, page, _ := b.request(http.MethodGet, retryLocation, nil, ""); status != http.StatusOK ||
+		!strings.Contains(page, "Sender igen") || strings.Contains(page, "/invitations/retry-email") {
+		t.Fatalf("the workspace did not show the queued retry: %d", status)
+	}
 	retry(http.StatusBadRequest)
 	if len(messages) != 3 {
 		t.Fatal("the operator request sent email synchronously")
