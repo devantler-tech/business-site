@@ -415,14 +415,11 @@ jobs:
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
           |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-core.jsonl"
-      - name: Test requests, orders and appointments
-        shell: bash
-        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
       - name: Test broker, browser sessions and membership boundaries
         shell: bash
         run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))' | tee test-broker.jsonl
-      - name: Verify every core, commerce and broker test ran exactly once
-        run: node ../scripts/identity-cohorts.mjs core commerce broker
+      - name: Verify every core and broker test ran exactly once
+        run: node ../scripts/identity-cohorts.mjs core broker
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
@@ -508,6 +505,10 @@ jobs:
       - name: Verify every operator, contact and migration test ran exactly once
         if: matrix.cohort == 'operator'
         run: node ../scripts/identity-cohorts.mjs operator contact-migration
+      - name: Test requests, orders and appointments
+        if: matrix.cohort == 'preview'
+        shell: bash
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
       - name: Test service flows and preview parity
         if: matrix.cohort == 'preview'
         shell: bash
@@ -516,9 +517,9 @@ jobs:
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-      - name: Verify every preview and journey test ran exactly once
+      - name: Verify every commerce, preview and journey test ran exactly once
         if: matrix.cohort == 'preview'
-        run: node ../scripts/identity-cohorts.mjs preview journeys
+        run: node ../scripts/identity-cohorts.mjs commerce preview journeys
 
   test-tenant-admission:
     runs-on: ubuntu-latest
