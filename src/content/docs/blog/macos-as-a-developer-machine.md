@@ -623,7 +623,7 @@ Here are some of the extensions I use, categorized by purpose:
 - Markdown Preview GitHub Styles
 - Mermaid diagrams for Markdown
 
-#### Remote Development
+#### Remote Development Extensions
 
 - Remote - SSH
 - Remote Repositories
