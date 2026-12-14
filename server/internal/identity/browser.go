@@ -36,7 +36,7 @@ var presentationAssets = map[string]string{
 // browserPage renders every private page with portal links under "/portal".
 var browserPage = pages(internalRoot, "", webapp.ReleaseVersion{})
 
-// templateFuncs binds the portal mount and language-preserving public navigation.
+// templateFuncs binds portal navigation and shared presentation helpers.
 // The public origin is empty when both surfaces share a host.
 func templateFuncs(root, site string, version webapp.ReleaseVersion) template.FuncMap {
 	return template.FuncMap{"root": func() string { return root }, "public": func(lang string) string {
@@ -44,7 +44,9 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 			return site + "/da/"
 		}
 		return site + "/"
-	}, "cardPaymentMethods": cardPaymentMethods, "releaseVersion": func() webapp.ReleaseVersion { return version }}
+	}, "cardPaymentMethods": cardPaymentMethods, "releaseVersion": func() webapp.ReleaseVersion { return version },
+		"copenhagenTime": func(stamp time.Time) time.Time { return stamp.In(copenhagen) },
+	}
 }
 
 // pages parses the private templates. They write portal links as {{root}}: "/portal"

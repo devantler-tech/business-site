@@ -64,7 +64,7 @@
 <p>{{if eq .Lang `da`}}Gem dette link, eller find forespørgslen i dit arbejdsområde. En aftale om omfang og pris er nødvendig, før betalt arbejde kan begynde.{{else}}Keep this link, or find the request in your workspace. Scope and price must be agreed before paid work can begin.{{end}}</p>
 {{end -}}
 {{end -}}
-<dl class="request-receipt">{{if not (or $tracking $featureReceipt $editableReceipt)}}<dt>{{if eq .Lang `da`}}Projekt{{else}}Project{{end}}</dt><dd>{{.Request.Title}}</dd>{{end}}<dt>{{if eq .Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Request.Product `website`}}{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Request.Product `app`}}{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Request.Product `other`}}{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if eq .Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Request.Brief}}</dd><dt>{{if eq .Lang `da`}}Modtaget (UTC){{else}}Received (UTC){{end}}</dt><dd><time datetime="{{.Request.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Request.Submitted.UTC.Format `2006-01-02 15:04`}}</time></dd>
+<dl class="request-receipt">{{if not (or $tracking $featureReceipt $editableReceipt)}}<dt>{{if eq .Lang `da`}}Projekt{{else}}Project{{end}}</dt><dd>{{.Request.Title}}</dd>{{end}}<dt>{{if eq .Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Request.Product `website`}}{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Request.Product `app`}}{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Request.Product `other`}}{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if eq .Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Request.Brief}}</dd><dt>{{if eq .Lang `da`}}Modtaget{{else}}Received{{end}}</dt><dd>{{template "request-submitted-time" .Request.Submitted}}</dd>
 {{- with .Request.FinishedFeature}}<dt>{{if eq $.Lang `da`}}Afsluttet (UTC){{else}}Finished (UTC){{end}}</dt><dd><time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time></dd>{{end}}</dl>
 {{with .Request.Preferences.Labels .Lang}}<p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end -}}
 {{if or (and .Review .CanDecline) $lead $offerReady}}</details>{{end -}}
@@ -175,7 +175,7 @@
     <a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
       <span><strong>{{.Title}}</strong>
       {{with $.ListStage .}}<span class="request-list-status">{{.}}</span>{{end}}</span>
-      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time>
+      {{template "request-submitted-date" .Submitted}}
     </a>
   </li>{{end}}
 </ul>
@@ -185,7 +185,7 @@
   <ul class="request-list client-request-history" role="list">
     {{range .}}<li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
       <strong>{{.Title}}</strong>
-      <time datetime="{{.Submitted.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Submitted.UTC.Format `2006-01-02`}}</time>
+      {{template "request-submitted-date" .Submitted}}
     </a></li>{{end}}
   </ul>
 </details>
@@ -227,6 +227,12 @@
 {{end}}
 </section>
 {{end -}}
+{{define "request-submitted-date" -}}
+<time datetime="{{.UTC.Format `2006-01-02T15:04:05.999999999Z`}}">{{(copenhagenTime .).Format `2006-01-02`}}</time>
+{{- end}}
+{{define "request-submitted-time" -}}
+<time datetime="{{.UTC.Format `2006-01-02T15:04:05.999999999Z`}}">{{(copenhagenTime .).Format `2006-01-02 15:04 MST`}}</time>
+{{- end}}
 {{define "review-current-offer"}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-review"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><button type="submit">{{if .CanAccept}}{{if eq .Lang `da`}}Gennemgå før accept{{else}}Review before accepting{{end}}{{else}}{{if eq .Lang `da`}}Gennemgå tilbuddet{{else}}Review offer{{end}}{{end}}</button></form>{{end -}}
 {{define "checkout-service-area"}}<p id="checkout-service-area">{{if eq .Lang `da`}}Jeg tilbyder ydelser til kunder i Danmark og resten af EU. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud.{{else}}I offer services to customers in Denmark and the rest of the EU. Projects outside the EU need a separate assessment before I can make an offer.{{end}}</p>{{end -}}
 {{define "request-options" -}}
