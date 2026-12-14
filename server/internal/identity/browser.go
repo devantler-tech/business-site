@@ -1058,7 +1058,7 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	case "operator-sign-in-required":
 		d.Title, d.Intro = "Sign in to the operator portal", ""
 		if d.Lang == "da" {
-			d.Title = "Log ind på operatørportalen"
+			d.Title = "Log ind for at åbne siden"
 		}
 	case "operator-access-denied":
 		d.Title, d.Intro = "Operator access required", ""

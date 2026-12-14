@@ -53,7 +53,7 @@ func TestVisitorsCanReportEverydayProblems(t *testing.T) {
 		lang, other, signIn string
 	}{
 		{"en", "da", "Sign in to the operator portal"},
-		{"da", "en", "Log ind på operatørportalen"},
+		{"da", "en", "Log ind for at åbne siden"},
 	} {
 		status, body, headers := b.request(http.MethodGet, inbox+"?lang="+test.lang, nil, "")
 		if status != http.StatusUnauthorized || headers.Get("Cache-Control") != "no-store" ||
