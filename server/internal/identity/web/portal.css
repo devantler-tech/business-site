@@ -948,6 +948,237 @@ main:has(.request-composer) {
   margin-block-start: clamp(2.5rem, 5vw, 4.5rem);
 }
 
+main:has(> .project-header) {
+  max-inline-size: 72rem;
+  margin-block-start: clamp(1.6rem, 4vw, 3rem);
+}
+
+.project-header {
+  margin-block-end: 1.5rem;
+}
+
+.project-header h1 {
+  margin-block-end: 0.65rem;
+  font-size: clamp(1.95rem, 4.2vw, 3rem);
+  overflow-wrap: anywhere;
+}
+
+.project-breadcrumb {
+  margin-block-end: 0.9rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.project-header .offer-review-entry {
+  max-inline-size: 44rem;
+  margin-block-start: 1.25rem;
+  gap: 0.75rem;
+}
+
+.project-header .project-stage {
+  justify-self: start;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.project-content {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.project-panel {
+  min-inline-size: 0;
+  margin-block-start: 0;
+  padding: clamp(1rem, 2.8vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--ink) 3%, var(--bg));
+}
+
+.project-intake {
+  max-inline-size: 52rem;
+}
+
+.project-intake .request-composer {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+}
+
+.request-composer-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem 1rem;
+}
+
+.project-flow-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1rem, 2.5vw, 2rem);
+}
+
+.project-checkout {
+  margin-block-start: 1.4rem;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.project-flow-grid h3,
+.project-offer-heading h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+
+.checkout-project .request-receipt dt {
+  margin-block-start: 1rem;
+}
+
+.checkout-project .request-receipt dd {
+  margin-block-start: 0.22rem;
+}
+
+.checkout-project #order-delivery-window {
+  color: var(--ink);
+}
+
+.checkout-decision {
+  background: color-mix(in srgb, var(--ink) 5%, var(--bg));
+}
+
+.checkout-decision :is(p, .request-brief),
+.checkout-project :is(p, .request-brief) {
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.checkout-prices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+  margin-block: 0.9rem 0;
+  padding-block: 0.8rem;
+  border-block: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-prices dt {
+  grid-column: 1;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.checkout-prices dd {
+  grid-column: 2;
+  margin: 0;
+  font-weight: 700;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.checkout-prices .checkout-price-note {
+  grid-column: 1 / -1;
+  padding-block-end: 0.35rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: start;
+  white-space: pre-wrap;
+}
+
+.checkout-prices .checkout-total {
+  margin-block-start: 0.25rem;
+  padding-block-start: 0.55rem;
+  border-block-start: 1px solid var(--line);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.checkout-decision .project-order-form > button {
+  inline-size: 100%;
+  min-block-size: 44px;
+  text-wrap: balance;
+}
+
+.project-resources:not(:empty) {
+  margin-block-start: 0.9rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.project-content .order-terms > summary,
+.project-header .order-terms > summary {
+  min-block-size: 44px;
+  padding-block: 0.55rem;
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.project-offer-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+}
+
+.project-offer-heading p {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.project-offer {
+  max-inline-size: 56rem;
+}
+
+.project-offer :is(p, .request-brief) {
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.project-offer .offer-prices {
+  padding-inline: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-offer-decisions {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-start: 1.1rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.project-offer-decisions .offer-decline {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+@media (width <= 52rem) {
+  .project-flow-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 39rem) {
+  .request-composer-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
 .request-composer {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
