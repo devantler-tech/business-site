@@ -112,3 +112,31 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordedCardCheckoutLabelsByPurpose(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		t.Run(lang, func(t *testing.T) {
+			page := serviceQuoteClientPage(lang)
+			page.View = "receipt"
+			page.CardOption, page.BillingEnabled = true, true
+			page.Order = &projectOrder{Collection: "card"}
+			page.Checkouts = []orderCheckout{
+				{Purpose: "one-time", State: "open", URL: "https://checkout.stripe.invalid/once"},
+				{Purpose: "monthly", State: "open", URL: "https://checkout.stripe.invalid/monthly"},
+			}
+			once, monthly := "Continue to payment", "Set up monthly payments"
+			if lang == "da" {
+				once, monthly = "Fortsæt til betaling", "Opret månedlig kortbetaling"
+			}
+			_, body := serviceQuoteRender(t, "requests.html", page)
+			for _, action := range []string{
+				`href="https://checkout.stripe.invalid/once">` + once + "</a>",
+				`href="https://checkout.stripe.invalid/monthly">` + monthly + "</a>",
+			} {
+				if !strings.Contains(body, action) {
+					t.Errorf("missing accessible checkout action %q", action)
+				}
+			}
+		})
+	}
+}

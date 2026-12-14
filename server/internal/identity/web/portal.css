@@ -547,7 +547,8 @@ input[type="checkbox"] {
 }
 
 button,
-.button {
+.button,
+.checkout-link {
   display: inline-block;
   border: 0;
   border-radius: 0.4rem;
@@ -562,7 +563,8 @@ button,
 }
 
 button:hover,
-.button:hover {
+.button:hover,
+.checkout-link:hover {
   filter: brightness(0.95);
 }
 
@@ -1113,6 +1115,18 @@ main:has(> .intro[data-project-flow]) {
   border-block-start: 1px solid var(--line);
 }
 
+.order-history {
+  margin-block-start: 1rem;
+}
+
+@media (width > 540px) {
+  .order-checkouts > li {
+    align-items: center;
+  }
+}
+
+.order-history > summary,
+.recorded-order details > summary,
 :where(main:has(> .intro[data-project-flow])) .order-terms > summary {
   min-block-size: 44px;
   padding-block: 0.55rem;
