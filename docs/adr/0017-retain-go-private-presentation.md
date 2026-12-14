@@ -113,7 +113,7 @@ security regression out of an experiment-specific test before retiring that
 test. Keep the ordinary 120-document Go maintenance inventory; do not remove
 public Svelte dependencies or production build checks with the private worker.
 
-#199 stays open through removal and its explicit outcome reconciliation. #142
+[#199](https://github.com/devantler-tech/business-site/issues/199) stays open through removal and its explicit outcome reconciliation. #142
 can consume this narrow private-presentation decision but remains open for its
 other acceptance criteria. #131 remains the portal programme, not a synonym for
 the frontend experiment. Nothing here clears identity-provider, deployment,
