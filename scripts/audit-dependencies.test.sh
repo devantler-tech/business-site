@@ -281,8 +281,8 @@ validate_wiring() { # ci-workflow scheduled-workflow npmrc
       line="${line#"${line%%[![:space:]]*}"}"
       line="${line%"${line##*[![:space:]]}"}"
       case "${line}" in
-        '' | '#'* | ';'*) continue ;;
-        'registry=https://registry.npmjs.org/') continue ;;
+      '' | '#'* | ';'*) continue ;;
+      'registry=https://registry.npmjs.org/') continue ;;
       esac
       printf '.npmrc sets "%s", which this contract has not reviewed\n' "${line}"
       return 1

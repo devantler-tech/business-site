@@ -10,8 +10,8 @@ fail() {
 }
 [[ $# -le 1 && -d "$root" ]] || fail 'expected a source directory'
 root="$(cd -- "$root" && pwd -P)"
-git_read=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE \
-  -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_PREFIX -u GIT_NAMESPACE \
+git_read=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE
+  -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_PREFIX -u GIT_NAMESPACE
   GIT_NO_LAZY_FETCH=1 git --no-replace-objects -C "$root")
 repo_root="$("${git_read[@]}" rev-parse --show-toplevel 2>/dev/null)" || fail 'source has no readable Git repository'
 [[ "$repo_root" == "$root" ]] || fail 'source belongs to another enclosing repository'
