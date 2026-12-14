@@ -49,13 +49,39 @@ func TestVisitorsCanReportEverydayProblems(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusBadRequest {
 		t.Fatalf("the everyday form accepted a hosted content category: %d", status)
 	}
+	for _, test := range []struct {
+		lang, other, signIn string
+	}{
+		{"en", "da", "Sign in to the operator portal"},
+		{"da", "en", "Log ind på operatørportalen"},
+	} {
+		status, body, headers := b.request(http.MethodGet, inbox+"?lang="+test.lang, nil, "")
+		if status != http.StatusUnauthorized || headers.Get("Cache-Control") != "no-store" ||
+			!strings.Contains(body, "<h1>"+test.signIn+"</h1>") ||
+			!strings.Contains(body, `href="/portal/sign-in?lang=`+test.lang+`"`) ||
+			!strings.Contains(body, `href="/portal/operator/reports?lang=`+test.other+`"`) ||
+			strings.Contains(body, form.Get("reason")) || strings.Contains(body, "operator/customers?") {
+			t.Errorf("%s anonymous inbox did not offer shared sign-in with no report data: %d", test.lang, status)
+		}
+	}
 	triageSignIn(t, b, "fixture-issue-customer", "fixture-issue-workspace", "client")
 	if status, body, _ := b.request(http.MethodGet, "/portal/?lang=en", nil, ""); status != http.StatusOK ||
 		!strings.Contains(body, path+"?lang=en") {
 		t.Fatalf("the client portal footer did not link to problem reporting: %d", status)
 	}
-	if status, body, _ := b.request(http.MethodGet, inbox, nil, ""); status == http.StatusOK || strings.Contains(body, "Project requests") {
-		t.Fatalf("a customer could read the issue inbox: %d", status)
+	for _, test := range []struct {
+		lang, title string
+	}{
+		{"en", "Operator access required"},
+		{"da", "Adgang for operatører"},
+	} {
+		status, body, headers := b.request(http.MethodGet, inbox+"?lang="+test.lang, nil, "")
+		if status != http.StatusForbidden || headers.Get("Cache-Control") != "no-store" ||
+			!strings.Contains(body, "<h1>"+test.title+"</h1>") ||
+			!strings.Contains(body, `href="/portal/?lang=`+test.lang+`"`) ||
+			strings.Contains(body, "Project requests") || strings.Contains(body, form.Get("reason")) {
+			t.Errorf("%s customer inbox did not link back to the portal without showing report data: %d", test.lang, status)
+		}
 	}
 	triageSignIn(t, b, "fixture-issue-operator", "operator-workspace", "operator")
 	status, body, _ = b.request(http.MethodGet, inbox, nil, "")

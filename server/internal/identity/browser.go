@@ -1054,6 +1054,18 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 			d.Title = "Vælg en anden tid"
 		}
 	}
+	switch kind {
+	case "operator-sign-in-required":
+		d.Title, d.Intro = "Sign in to the operator portal", ""
+		if d.Lang == "da" {
+			d.Title = "Log ind på operatørportalen"
+		}
+	case "operator-access-denied":
+		d.Title, d.Intro = "Operator access required", ""
+		if d.Lang == "da" {
+			d.Title = "Adgang for operatører"
+		}
+	}
 	if kind == "operator-invitation-error" {
 		d.Title, d.Intro = "Invitation not sent", ""
 		if d.Lang == "da" {
