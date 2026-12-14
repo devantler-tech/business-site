@@ -59,6 +59,9 @@ for (const [path, locale, title] of pages) {
     assert.match(location, locale === "da" ? /andre leverandører og placeringer/ : /other providers and locations/, "connected services are not claimed to stay in the EU");
     assert.doesNotMatch(location, /Denmark|Danmark|GDPR|certif|complian|all (?:customer )?data|alle data/i, "no residency, compliance or certification claim");
     assert.ok(html.includes('href="https://ascoachingogvaner.dk/"'));
+    const caseStudyPreview = process.env.FEATURE_COACHING_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+    const caseStudyPath = `/${locale === "da" ? "da/" : ""}projects/#as-coaching-og-vaner`;
+    assert.equal(html.includes(`href="${caseStudyPath}"`), caseStudyPreview, "the homepage links to its localized case study only in the preview");
     assert.ok(html.includes(`href="/${locale === "da" ? "da/" : ""}projects/"`));
     assert.ok(html.includes(`href="/${locale === "da" ? "da/" : ""}about/"`));
     assert.ok(html.includes('href="/" lang="en"') && html.includes('href="/da/" lang="da"'));
