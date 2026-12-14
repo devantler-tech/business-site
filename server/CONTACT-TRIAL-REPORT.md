@@ -11,8 +11,9 @@ Check each trial's state and failure counts. The
 [historical protocol](PRIVATE-FRONTEND-COMPARISON.md) records the planned
 process-memory, browser and rollback measurements.
 [ADR 0017](../docs/adr/0017-retain-go-private-presentation.md) rejected the
-candidate on the maintenance task before paired timings were collected. Issue
-# 214 records the estimator delivery, and #213 records the cancelled collector.
+candidate on the maintenance task before paired timings were collected.
+The estimator was delivered. [Issue #214](https://github.com/devantler-tech/business-site/issues/214)
+The collector was cancelled. [Issue #213](https://github.com/devantler-tech/business-site/issues/213)
 
 ## Run explicitly
 
