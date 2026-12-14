@@ -28,7 +28,7 @@ func TestCustomerRequestHistoryMakesTheWholeRowALink(t *testing.T) {
 		}
 		if !strings.Contains(matches[0][1], "Fictional request") ||
 			!strings.Contains(matches[0][1], `class="request-list-status"`) ||
-			!strings.Contains(matches[0][1], `<time datetime="2026-10-01T12:00:00Z">2026-10-01</time>`) {
+			!strings.Contains(matches[0][1], maintenanceRequestDate) {
 			t.Errorf("%s row leaves the title, status, or date outside the link", lang)
 		}
 		heading := regexp.MustCompile(`(?s)<div class="request-history-heading">\s*<h1>.*?</h1>\s*<a class="button" href="/portal/requests/new\?lang=` + lang + `">`)
