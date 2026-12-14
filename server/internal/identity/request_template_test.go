@@ -82,6 +82,7 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 				page := b.requestPage(r, "receipt", request, nil, "")
 				page.SharedProposal, page.Acceptances, page.Order = tc.shared, tc.acceptances, tc.order
 				page.BillingEnabled = page.Order != nil
+				page.OriginalAgreement = page.Order != nil
 				if err := b.templates().ExecuteTemplate(w, "requests.html", page); err != nil {
 					t.Fatal(err)
 				}
@@ -96,6 +97,16 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 				}
 				if tc.shared != nil && !strings.Contains(body, `<h2 id="shared-proposal">`+proposalHeading+"</h2>") {
 					t.Error("the proposal section should identify the details independently of the stage")
+				}
+				if tc.order != nil {
+					title := strings.Index(body, "<h1>Fictional project</h1>")
+					agreement := strings.Index(body, "/agreement\"")
+					payment := strings.Index(body, `id="order-payment"`)
+					history := strings.Index(body, `<details class="order-history order-terms">`)
+					proposal := strings.Index(body, `id="shared-proposal"`)
+					if title < 0 || agreement <= title || payment <= agreement || history <= payment || proposal <= history {
+						t.Error("an order should lead with its title, original confirmation and payment, followed by collapsed offer history")
+					}
 				}
 			})
 		}
