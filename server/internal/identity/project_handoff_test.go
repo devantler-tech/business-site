@@ -23,9 +23,14 @@ func projectHandoffFixture(t *testing.T) *browserFixture {
 	placeInvoiceOrder(t, b)
 	b.signOut()
 	triageSignIn(t, b, "handoff-operator", "operator-workspace", "operator")
-	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
-		[]any{true, true, true, true, true, true, true, true})
+	setFixtureHandoffProgress(t, b, true)
 	return b
+}
+
+func setFixtureHandoffProgress(t *testing.T, b *browserFixture, enabled bool) {
+	t.Helper()
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
+		[]any{true, true, true, true, true, true, true, enabled})
 }
 
 func seedProjectHandoffReady(t *testing.T, owner *pgxpool.Pool) {
@@ -72,8 +77,7 @@ func TestOperatorVerifiedDeliveryReleasesTheNextProjectRequest(t *testing.T) {
 			placeInvoiceOrder(t, b)
 			client := b.client
 			operator := triageSignIn(t, b, "handoff-operator", "operator-workspace", "operator")
-			setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
-				[]any{true, true, true, true, true, true, true, true})
+			setFixtureHandoffProgress(t, b, true)
 			if delivery.fromReview {
 				seedProjectHandoffReady(t, migrationDB(t))
 			}
@@ -141,12 +145,11 @@ func TestOperatorInboxLinksOnlyToPendingDeliveryReview(t *testing.T) {
 	if page := mustPage(t, b, inbox+"?q=Unrelated"); strings.Contains(page, "#review-delivery") {
 		t.Fatal("review action appeared outside its matching search result")
 	}
-	flagNames := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
-	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, false})
+	setFixtureHandoffProgress(t, b, false)
 	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
 		t.Fatal("review action appeared while project progress was disabled")
 	}
-	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, true})
+	setFixtureHandoffProgress(t, b, true)
 	form := projectHandoffForm(t, b, operatorPath, mustPage(t, b, operatorPath))
 	recordProjectHandoffAndRetry(t, b, operatorPath, form)
 	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
@@ -212,13 +215,12 @@ func TestOperatorInboxFiltersDeliveryReviewsBeforePaging(t *testing.T) {
 	if page := mustPage(t, b, filtered+"&q=Older"); strings.Contains(page, `class="operator-inbox-title"`) {
 		t.Fatal("a request with no pending review matched the combined filters")
 	}
-	flagNames := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
-	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, false})
+	setFixtureHandoffProgress(t, b, false)
 	if page := mustPage(t, b, filtered); !strings.Contains(page, "Delivery review is currently unavailable.") ||
 		strings.Contains(page, operatorPath) {
 		t.Fatal("the disabled review gate disclosed a matching request")
 	}
-	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, true})
+	setFixtureHandoffProgress(t, b, true)
 	form := projectHandoffForm(t, b, operatorPath, mustPage(t, b, operatorPath))
 	recordProjectHandoffAndRetry(t, b, operatorPath, form)
 	if page := mustPage(t, b, filtered); strings.Contains(page, operatorPath) {
