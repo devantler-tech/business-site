@@ -63,6 +63,12 @@ func recordProjectHandoffAndRetry(t *testing.T, b *browserFixture, path string, 
 	}
 }
 
+func confirmProjectHandoff(t *testing.T, b *browserFixture, path string) {
+	t.Helper()
+	form := projectHandoffForm(t, b, path, mustPage(t, b, path))
+	recordProjectHandoffAndRetry(t, b, path, form)
+}
+
 func TestOperatorVerifiedDeliveryReleasesTheNextProjectRequest(t *testing.T) {
 	for _, delivery := range []struct {
 		name, outcome string
@@ -150,8 +156,7 @@ func TestOperatorInboxLinksOnlyToPendingDeliveryReview(t *testing.T) {
 		t.Fatal("review action appeared while project progress was disabled")
 	}
 	setFixtureHandoffProgress(t, b, true)
-	form := projectHandoffForm(t, b, operatorPath, mustPage(t, b, operatorPath))
-	recordProjectHandoffAndRetry(t, b, operatorPath, form)
+	confirmProjectHandoff(t, b, operatorPath)
 	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
 		t.Fatal("a confirmed delivery remained on the inbox as awaiting review")
 	}
@@ -221,8 +226,7 @@ func TestOperatorInboxFiltersDeliveryReviewsBeforePaging(t *testing.T) {
 		t.Fatal("the disabled review gate disclosed a matching request")
 	}
 	setFixtureHandoffProgress(t, b, true)
-	form := projectHandoffForm(t, b, operatorPath, mustPage(t, b, operatorPath))
-	recordProjectHandoffAndRetry(t, b, operatorPath, form)
+	confirmProjectHandoff(t, b, operatorPath)
 	if page := mustPage(t, b, filtered); strings.Contains(page, operatorPath) {
 		t.Fatal("confirmed delivery still matched the review filter")
 	}
