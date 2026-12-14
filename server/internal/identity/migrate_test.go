@@ -779,10 +779,25 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
-func rewindHostedProcessingScheduleFixture(t *testing.T, owner *pgxpool.Pool) {
+func rewindWorkspaceInvitationEmailRetryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	restoreFixtureFunction(t, owner, workspaceInvitationDeliverySchema, "public.portal_guard_workspace_invitation_attempt")
+	fixtureExec(t, owner, `ALTER TABLE public.portal_workspace_invitation_notices
+ DROP CONSTRAINT portal_workspace_invitation_attempt_limit, DROP COLUMN operator_retry,
+ ADD CONSTRAINT portal_workspace_invitation_notices_attempt_count_check CHECK (attempt_count BETWEEN 0 AND 3);
+ DELETE FROM portal_schema_version WHERE version=103;`)
+}
+
+func rewindHostingNoticeStatementsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindWorkspaceInvitationEmailRetryFixture(t, owner)
 	fixtureExec(t, owner, `DROP TABLE public.portal_hosting_notice_statements;
  DELETE FROM portal_schema_version WHERE version=102;`)
+}
+
+func rewindHostedProcessingScheduleFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindHostingNoticeStatementsFixture(t, owner)
 	_, restore, found := strings.Cut(proposalUpdateTermsSchema, "ALTER TABLE public.portal_proposals\n  DROP CONSTRAINT")
 	constraint, _, terminated := strings.Cut(restore, "\n\nALTER TABLE public.portal_orders")
 	if !found || !terminated {

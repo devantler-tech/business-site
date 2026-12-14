@@ -33,7 +33,7 @@ const pendingWorkspaceInvitationMail = `FROM portal_workspace_invitation_notices
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_invitation_deliveries d WHERE d.invitation_digest=n.invitation_digest)`
 
 const retryableWorkspaceInvitationMail = pendingWorkspaceInvitationMail + `
- AND NOT n.submission_unconfirmed AND n.attempt_count<3`
+ AND NOT n.submission_unconfirmed AND n.attempt_count<3 + n.operator_retry::int`
 
 func (s *Foundation) sendWorkspaceInvitationNotices(ctx context.Context, conn *pgx.Conn, m Mailer) error {
 	rows, err := conn.Query(ctx, `SELECT i.token_digest `+retryableWorkspaceInvitationMail+`

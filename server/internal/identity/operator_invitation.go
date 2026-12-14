@@ -184,6 +184,57 @@ func (b *browser) retryWorkspaceInvitation(ctx context.Context, begin func(conte
 	return expires, tx.Commit(ctx)
 }
 
+func (b *browser) retryCustomerInvitationEmail(ctx context.Context, r *http.Request) (any, error) {
+	var input struct {
+		managementInput
+		Expires string `json:"expires"`
+	}
+	if err := decodeOperatorInput(r, &input, map[string]*string{"workspace": &input.Workspace, "subject": &input.Subject, "expires": &input.Expires}); err != nil {
+		return nil, err
+	}
+	expires, err := time.Parse(time.RFC3339Nano, input.Expires)
+	if err != nil || !validCustomerWorkspace(input.Workspace) || customerAccountID(input.Subject) == "" ||
+		!b.foundation.canInvite(input.Subject, "client") {
+		return nil, errOperatorInput
+	}
+	if humanOperatorAuthority(ctx) == nil {
+		return nil, ErrDenied
+	}
+	setOperatorTarget(ctx, input.Subject)
+	tx, err := b.customerIdentityTransaction(ctx, input.Subject)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockWorkspace(ctx, tx, input.Workspace); err != nil {
+		return nil, err
+	}
+	if !b.operatorMutationAllowed(ctx, tx) {
+		return nil, ErrDenied
+	}
+	tag, err := tx.Exec(ctx, `WITH candidate AS (
+ SELECT i.token_digest `+pendingWorkspaceInvitationMail+`
+ AND i.issuer=$1 AND i.subject=$2 AND i.client_id=$3 AND i.expires_at=$4
+ AND NOT n.submission_unconfirmed AND n.attempt_count=3 AND NOT n.operator_retry
+ FOR UPDATE OF i
+ ) UPDATE portal_workspace_invitation_notices n SET operator_retry=true
+ FROM candidate WHERE n.invitation_digest=candidate.token_digest`,
+		b.foundation.broker.issuer, input.Subject, input.Workspace, expires)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() != 1 {
+		return nil, errOperatorInput
+	}
+	if !b.operatorMutationAllowed(ctx, tx) {
+		return nil, ErrDenied
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"queued": true}, nil
+}
+
 func workspaceAcceptsInvitations(ctx context.Context, query queryRower, issuer, workspace string) (bool, error) {
 	var found bool
 	err := query.QueryRow(ctx, `WITH inventory AS (`+activeWorkspaceInventory+`)
