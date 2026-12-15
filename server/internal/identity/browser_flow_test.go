@@ -534,8 +534,8 @@ func TestBrowserRefusalsCannotLoop(t *testing.T) {
 	}
 
 	englishStatus, englishBody, _ := b.request("GET", "/portal/sign-in?lang=en", nil, "")
-	if englishStatus != http.StatusForbidden || !strings.Contains(englishBody, "If you usually sign in with GitHub, choose") ||
-		!strings.Contains(englishBody, "<strong>Other User</strong>") || !strings.Contains(englishBody, "<strong>GitHub</strong>") {
+	if englishStatus != http.StatusForbidden || !strings.Contains(englishBody, "To sign in with GitHub, choose") ||
+		!strings.Contains(englishBody, "<strong>Use another account</strong>") || !strings.Contains(englishBody, "<strong>GitHub</strong>") {
 		t.Fatal("English recovery does not explain how to choose GitHub")
 	}
 
@@ -543,7 +543,7 @@ func TestBrowserRefusalsCannotLoop(t *testing.T) {
 	if status != http.StatusForbidden || !strings.Contains(headers.Get("Cache-Control"), "no-store") ||
 		!strings.Contains(body, `action="/portal/sign-in/retry?lang=da"`) || !strings.Contains(body, "Log ind med en anden konto") ||
 		!strings.Contains(body, "Hvis du bruger GitHub til login") ||
-		!strings.Contains(body, "<strong>Other User</strong>") || !strings.Contains(body, "<strong>GitHub</strong>") {
+		!strings.Contains(body, "<strong>Brug en anden konto</strong>") || !strings.Contains(body, "<strong>GitHub</strong>") {
 		t.Fatal("exhausted sign-in does not offer private, localized recovery")
 	}
 	token := csrfInput.FindStringSubmatch(body)

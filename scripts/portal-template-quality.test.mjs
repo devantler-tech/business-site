@@ -165,6 +165,10 @@ case "$*" in
   *) exit 70 ;;
 esac
 case "$*" in
+  *" --retry 3 "*" --retry-max-time 30 --output /"*"/response "*) ;;
+  *) exit 72 ;;
+esac
+case "$*" in
   *${credential}*|*" --location "*) exit 71 ;;
 esac
 IFS= read -r config
