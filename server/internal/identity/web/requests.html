@@ -66,7 +66,7 @@
 {{template "order-confirmation-download" .}}
 {{if $tracking}}{{template "project-progress-section" .}}{{end}}
 {{if .BillingEnabled}}{{template "recorded-order" .}}{{end}}
-<details class="order-history order-terms"><summary>{{if eq .Lang `da`}}Forespørgsel og tilbudshistorik{{else}}Request and offer history{{end}}</summary>
+<details class="order-history order-terms"><summary>{{if eq .Lang `da`}}Forespørgsel og tidligere tilbud{{else}}Request and offer history{{end}}</summary>
 {{end -}}
 {{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if and $tracking (not $ordered)}}{{template "project-progress-section" .}}{{end}}{{if or (and .Review .CanDecline) $lead $offerReady}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if not $ordered}}{{template "order-confirmation-download" .}}{{end -}}
