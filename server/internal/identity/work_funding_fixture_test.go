@@ -43,7 +43,7 @@ func changeFixtureFunding(t *testing.T, change string) {
 		"reference":      `UPDATE portal_order_charges SET provider_ref='fixture-funding-reference-2'`,
 		"withdrawn":      `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) SELECT order_id,'https://fixture.invalid','fixture-client' FROM portal_order_charges`,
 		"no-early-start": `UPDATE portal_orders SET early_start_at=NULL`,
-		"period-passed":  `UPDATE portal_orders SET early_start_at=NULL,placed_at=placed_at-interval '30 days'`,
+		"period-passed":  `UPDATE portal_orders SET early_start_at=NULL,placed_at=placed_at-interval '13 months'`,
 	}[change]
 	if !ok {
 		t.Fatal("unsupported funding change")
