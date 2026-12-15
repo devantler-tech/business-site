@@ -200,6 +200,38 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 	}
 }
 
+func TestOperatorAuditFiltersToCurrentOperator(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	fixtureExec(t, b.pool, `
+ INSERT INTO portal_operator_audit(at,actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ SELECT '2026-03-04 09:00Z'::timestamptz + n * interval '1 minute', $1::text, $2::text, 'operator',
+  'company.enter', '', 'allowed' FROM generate_series(1,25) n
+ UNION ALL VALUES
+  ('2026-03-04 08:00Z'::timestamptz,$1,$2,'operator','company.leave','','allowed'),
+  ('2026-03-04 10:00Z'::timestamptz,$1,$2,'operator','workspaces.list','','refused'),
+  ('2026-03-04 10:00Z'::timestamptz,$1,'different-operator','operator','workspaces.list','','allowed'),
+  ('2026-03-04 10:00Z'::timestamptz,'https://unrelated.example.test',$2,'operator','workspaces.list','','allowed'),
+  ('2026-03-04 10:00Z'::timestamptz,$1,$2,'agent','workspaces.list','','allowed')`, b.f.issuer, operatorSubject)
+
+	path := "/portal/operator/audit?lang=en&actor=me&outcome=allowed&from=2026-03-04&to=2026-03-04"
+	status, first, _ := b.request(http.MethodGet, path, nil, "")
+	if status != http.StatusOK || !strings.Contains(first, `value="me" selected>My activity`) ||
+		strings.Count(first, ">You</p>") != auditPageSize || strings.Contains(first, "List workspaces") ||
+		strings.Contains(first, "Return from company workspace") {
+		t.Fatalf("the first page did not contain just the current operator's recent actions: %d", status)
+	}
+	older := auditPaginationLink(t, first, "Older events")
+	status, second, _ := b.request(http.MethodGet, older, nil, "")
+	if status != http.StatusOK || !strings.Contains(older, "actor=me") || !strings.Contains(older, "outcome=allowed") ||
+		!strings.Contains(second, "Return from company workspace") || strings.Contains(second, "Open company workspace") {
+		t.Fatalf("paging lost the current operator's filters or repeated events: %d", status)
+	}
+	danish := mustPage(t, b, strings.Replace(path, "lang=en", "lang=da", 1))
+	if !strings.Contains(danish, `value="me" selected>Mine handlinger`) || strings.Count(danish, ">Dig</p>") != auditPageSize {
+		t.Fatal("the Danish results did not retain the current operator filter")
+	}
+}
+
 func TestOperatorAuditUsesCopenhagenDatesAndTimes(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	fixtureExec(t, b.pool, `

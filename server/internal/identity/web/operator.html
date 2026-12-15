@@ -353,7 +353,7 @@
 <summary>{{if eq .Lang "da"}}Flere filtre{{else}}More filters{{end}}</summary>
 <div class="operator-audit-filter-fields">
   <div>
-    <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktørtype{{else}}Actor type{{end}}</label>
+    <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktør{{else}}Actor{{end}}</label>
     <select id="audit-actor" name="actor">
       <option value="">{{if eq .Lang "da"}}Alle aktører{{else}}All actors{{end}}</option>
       {{range .ActorChoices}}{{template "audit-choice" .}}{{end}}
