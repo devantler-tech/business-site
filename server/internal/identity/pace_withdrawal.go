@@ -33,8 +33,8 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 		return s.commitOrder(ctx, p, tx, s.acceptanceReady)
 	}
 	now := s.orderBillingNow(o)
-	deadline := withdrawalDeadline(entry.Accepted)
-	if !now.Before(deadline) || !entry.EffectiveMonth.After(o.renewalMonth(now)) {
+	deadline := entry.withdrawalDeadline(o.Collection)
+	if !now.Before(deadline) || !entry.pendingAt(o, now) {
 		return errProposalConflict
 	}
 	subject, body := "Pace withdrawal receipt", "We received your withdrawal from the Pace change. Your previous Pace agreement applies."

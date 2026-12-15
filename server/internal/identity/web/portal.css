@@ -690,6 +690,11 @@ form.pace-plan-choice label {
   margin: 0.85rem 0 0;
 }
 
+.pace-plan-review > p + form,
+.pace-plan-review > form + form {
+  margin-block-start: 0.75rem;
+}
+
 .pace-plan-prices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));

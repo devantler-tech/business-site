@@ -19,28 +19,79 @@ type orderPaceChange struct {
 	EffectiveMonth, Accepted time.Time
 	Withdrawn                *time.Time
 	AwaitingCardUpdate       bool
+	NoticeRequired           bool
+	NoticeReceived           *time.Time
+	WithdrawalEnds           *time.Time
+	RenewalMonth             *time.Time
+	ConfirmationSent         bool
+	Issuer, Subject          string
 }
 
 func (c orderPaceChange) Ending() bool             { return c.Addon == endPaceID }
 func (c orderPaceChange) Title(lang string) string { return (orderAddon{ID: c.Addon}).Title(lang) }
 func (c orderPaceChange) MonthlyDKK() int64        { return c.MonthlyMinor / 100 }
+func (c orderPaceChange) PaceDKK() int64           { return c.AddonMinor / 100 }
 
 func (c orderPaceChange) StartsLabel(lang string) string {
-	return (paceChangeReview{EffectiveMonth: c.EffectiveMonth}).StartsLabel(lang)
+	month := c.billingMonth()
+	if month.IsZero() {
+		month = c.EffectiveMonth
+	}
+	return paceMonthLabel(month, lang)
 }
 
-func (c orderPaceChange) WithdrawBy() string { return lastWithdrawalDay(c.Accepted) }
+func (c orderPaceChange) billingMonth() time.Time {
+	if !c.NoticeRequired {
+		return c.EffectiveMonth
+	}
+	if c.RenewalMonth == nil {
+		return time.Time{}
+	}
+	return *c.RenewalMonth
+}
 
-func lastWithdrawalDay(accepted time.Time) string {
-	return withdrawalDeadline(accepted).AddDate(0, 0, -1).Format("2006-01-02")
+func (c orderPaceChange) withdrawalDeadline(collection string) time.Time {
+	if !c.NoticeRequired {
+		return withdrawalDeadline(c.Accepted)
+	}
+	if c.WithdrawalEnds == nil {
+		return orderWithdrawalDeadline(c.Accepted, collection)
+	}
+	return *c.WithdrawalEnds
+}
+
+func (c orderPaceChange) WithdrawBy() *time.Time {
+	if c.NoticeRequired && c.WithdrawalEnds == nil {
+		return nil
+	}
+	lastDay := c.withdrawalDeadline("invoice").In(copenhagen).AddDate(0, 0, -1)
+	return &lastDay
+}
+
+func (c orderPaceChange) WithdrawByLabel(lang string) string {
+	lastDay := c.WithdrawBy()
+	if lastDay == nil {
+		return ""
+	}
+	if lang == "da" {
+		return lastDay.Format("2. ") + paceMonthLabel(*lastDay, lang)
+	}
+	return lastDay.Format("2 January 2006")
+}
+
+func (c orderPaceChange) AwaitingReceipt() bool {
+	return c.NoticeRequired && c.NoticeReceived == nil
 }
 
 func readPaceChanges(ctx context.Context, db interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, order string) ([]orderPaceChange, error) {
 	rows, err := db.Query(ctx, `SELECT p.id,p.addon_id,p.review_sha256,p.addon_minor,p.monthly_minor,p.effective_month,p.accepted_at,w.withdrawn_at,
- i.change_id IS NOT NULL AND a.change_id IS NULL
+ i.change_id IS NOT NULL AND a.change_id IS NULL,
+ p.notice_required,n.acknowledged_at,n.withdrawal_ends_at,n.effective_month,
+ EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation'),p.issuer,p.subject
  FROM portal_pace_changes p LEFT JOIN portal_pace_withdrawals w ON w.change_id=p.id
+ LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
  LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
  WHERE p.order_id=$1 ORDER BY p.accepted_at,p.id COLLATE "C"`, order)
@@ -103,16 +154,16 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if (!ending && quote.Terms == nil) || quote.Selected == nil || quote.Fingerprint(order, lang) != fingerprint {
 		return errPaceReviewChanged
 	}
-	subject, body := paceConfirmationMail(quote, now, lang, portal, request)
+	subject, body := paceConfirmationMail(quote, lang, portal, request)
 	if (!ending && s.sender() == nil) || recipient == "" || portal == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
 		return errOrderConfirmation
 	}
 	changeID := secret()
 	if _, err = tx.Exec(ctx, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
- accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 		changeID, order, addon, quote.Selected.Price*100, quote.NewMinor, quote.EffectiveMonth,
-		now, p.issuer, p.subject, lang, fingerprint, quote.TermsHash, recipient, subject, body); err != nil {
+		now, p.issuer, p.subject, lang, fingerprint, quote.TermsHash, recipient, subject, body, !ending); err != nil {
 		return errTriageStorage
 	}
 	if o.Collection == "card" {
@@ -166,8 +217,9 @@ func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, add
 	http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?"+query.Encode()+"#pace-review", http.StatusSeeOther)
 }
 
-func paceConfirmationMail(quote paceChangeReview, accepted time.Time, lang, portal, request string) (string, string) {
-	project := strings.TrimRight(portal, "/") + "/requests/" + request + "?lang=" + lang
+// cspell:words fornyelse modtagelsen mulige
+func paceConfirmationMail(quote paceChangeReview, lang, portal, request string) (string, string) {
+	project := strings.TrimRight(portal, "/") + "/requests/" + request + "?lang=" + lang + "#pace-review"
 	if quote.Ending() {
 		if lang == "da" {
 			return "Bekræftelse af opsigelse af Pace", fmt.Sprintf(
@@ -178,15 +230,14 @@ func paceConfirmationMail(quote paceChangeReview, accepted time.Time, lang, port
 			"Pace ends from %s. Hosting and your other add-ons continue. Your monthly total from then is %d DKK including VAT.\n\n%s",
 			quote.StartsLabel(lang), quote.NewDKK(), project)
 	}
-	lastDay := lastWithdrawalDay(accepted)
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(
-			"%s starter i %s. Pace koster %d DKK om måneden inkl. moms. Din samlede månedspris er %d DKK inkl. moms.\n\n"+
-				"Du kan fortryde ændringen i portalen til og med %s.\n%s\n\n%s",
-			quote.Selected.Title(lang), quote.StartsLabel(lang), quote.Selected.Price, quote.NewDKK(), lastDay, project, quote.Terms.body())
+			"%s koster %d DKK om måneden inkl. moms. Med dine nuværende tilvalg er den samlede månedspris %d DKK inkl. moms.\n\n"+
+				"Bekræft modtagelsen i portalen. Den nye pris gælder fra den første mulige fornyelse efter fortrydelsesfristen, tidligst i %s. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen.\n%s\n\n%s",
+			quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), project, quote.Terms.body())
 	}
 	return "Pace change confirmation", fmt.Sprintf(
-		"%s starts in %s. Pace costs %d DKK a month including VAT. Your total is %d DKK a month including VAT.\n\n"+
-			"You can withdraw from this change in the portal through %s.\n%s\n\n%s",
-		quote.Selected.Title(lang), quote.StartsLabel(lang), quote.Selected.Price, quote.NewDKK(), lastDay, project, quote.Terms.body())
+		"%s costs %d DKK a month including VAT. With your current add-ons, the monthly total is %d DKK including VAT.\n\n"+
+			"Confirm receipt in the portal. The new price begins at the first available renewal after the withdrawal period, no earlier than %s. Your current plan continues until then. You can withdraw in the portal.\n%s\n\n%s",
+		quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), project, quote.Terms.body())
 }

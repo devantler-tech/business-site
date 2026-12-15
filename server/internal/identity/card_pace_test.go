@@ -62,6 +62,7 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 	b, recorder, tierClock, renewal := openCardPaceFixture(t)
 	order := orderID(t, b)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	acknowledgeFixturePace(t, b, order)
 	var change string
 	if err := b.pool.QueryRow(t.Context(), `SELECT change_id FROM portal_card_pace_intents WHERE order_id=$1`, order).Scan(&change); err != nil {
 		t.Fatal("the card agreement did not record its Stripe intent", err)
@@ -129,6 +130,7 @@ func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) 
 	b, recorder, clock, renewal := openCardPaceFixture(t)
 	*clock = renewal.Add(-48 * time.Hour)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	acknowledgeFixturePace(t, b, orderID(t, b))
 	*clock = clock.Add(time.Second)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-none"))
 	var ending string

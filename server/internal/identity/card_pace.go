@@ -75,9 +75,12 @@ type cardPaceCandidate struct {
 // effective month. An older end must keep superseding a later scheduled purchase
 // after the end falls outside the retry window.
 const dueCardPace = `SELECT latest.order_id,o.request_id,o.client_id,latest.change_id FROM (
- SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,i.ready_at,p.effective_month
+ SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,
+        coalesce(n.withdrawal_ends_at,i.ready_at) AS ready_at,coalesce(n.effective_month,p.effective_month) AS effective_month
  FROM portal_card_pace_intents i JOIN portal_pace_changes p ON p.id=i.change_id
- WHERE p.effective_month<=$2
+ LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
+ WHERE (NOT p.notice_required OR n.change_id IS NOT NULL)
+ AND coalesce(n.effective_month,p.effective_month)<=$2
  AND ($3::text='' OR p.order_id=$3)
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id)
  ORDER BY p.order_id,p.accepted_at DESC,p.id COLLATE "C" DESC
@@ -169,8 +172,9 @@ func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candid
 
 func readCardPaceJob(ctx context.Context, tx pgx.Tx, o projectOrder, change, tax string) (stripe.PaceChange, error) {
 	job := stripe.PaceChange{Order: o.ID, Agreement: change, TaxRate: tax}
-	err := tx.QueryRow(ctx, `SELECT i.subscription_id,i.price_id,i.ready_at
+	err := tx.QueryRow(ctx, `SELECT i.subscription_id,i.price_id,coalesce(n.withdrawal_ends_at,i.ready_at)
  FROM portal_card_pace_intents i
+ LEFT JOIN portal_pace_notice_receipts n ON n.change_id=i.change_id
  JOIN portal_card_checkouts c ON (c.subscription_id,c.order_id)=(i.subscription_id,i.order_id)
  WHERE i.change_id=$1 AND i.order_id=$2 AND c.state='paid' AND c.purpose='monthly' FOR SHARE OF c`,
 		change, o.ID).Scan(&job.Subscription, &job.Price, &job.ReadyAt)
@@ -182,8 +186,8 @@ func readCardPaceJob(ctx context.Context, tx pgx.Tx, o projectOrder, change, tax
 		return stripe.PaceChange{}, errTriageStorage
 	}
 	agreement := o.PaceChanges[index]
-	job.RenewAt = agreement.EffectiveMonth.UTC()
-	if !agreement.Ending() && job.ReadyAt.Before(withdrawalDeadline(agreement.Accepted)) {
+	job.RenewAt = agreement.billingMonth().UTC()
+	if job.RenewAt.IsZero() || (!agreement.Ending() && job.ReadyAt.Before(agreement.withdrawalDeadline("card"))) {
 		return stripe.PaceChange{}, errTriageStorage
 	}
 	rows, err := tx.Query(ctx, `SELECT a.change_id FROM portal_card_pace_applications a

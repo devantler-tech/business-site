@@ -249,14 +249,15 @@ the sale of paces (#891).
   that still bill. The operator's request page shows the current tier and confirmed funding.
   Settlement at an earlier tier cannot authorize work under a newly purchased tier.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
-  monthly price and the first bill at that price. A purchase starts at the first renewal after its
-  withdrawal window that has yet to be billed. The agreement keeps a copy of the terms the customer saw.
-  Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
+  monthly price and the earliest renewal. The portal sends and keeps the original written
+  confirmation. The customer who ordered the change confirms receipt of the email in the portal.
+  Their current price continues until the first eligible renewal after the withdrawal period, and
+  the order shows the resulting date. Ending Pace takes effect at the
   next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
   other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
 - **Changing Pace on a card subscription.** Eligible card orders show the same price and terms
   review. The portal records the exact recurring Stripe price and existing subscription when the
-  customer agrees. The card worker waits for the withdrawal window to close and changes only the
+  customer agrees. The card worker needs the buyer's receipt and a closed withdrawal window before changing only the
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that

@@ -779,8 +779,17 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
+func rewindPaceNoticeReceiptsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	restoreFixtureFunction(t, owner, paceChangesSchema, "public.portal_pace_pricing")
+	fixtureExec(t, owner, `DROP TABLE public.portal_pace_notice_receipts;
+ ALTER TABLE public.portal_pace_changes DROP COLUMN notice_required;
+ DELETE FROM portal_schema_version WHERE version=106;`)
+}
+
 func rewindWorkspaceInvitationEmailRetryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindPaceNoticeReceiptsFixture(t, owner)
 	restoreFixtureFunction(t, owner, workspaceInvitationDeliverySchema, "public.portal_guard_workspace_invitation_attempt")
 	fixtureExec(t, owner, `DROP TABLE public.portal_order_mail_retries;
  ALTER TABLE public.portal_workspace_invitation_notices
@@ -846,6 +855,32 @@ func applyFixtureMigrationsWithRuntimeGrants(t *testing.T, owner, runtime *pgxpo
 	}
 	if err := CheckSchemaCurrent(ctx, runtime); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPaceNoticeMigrationPreservesScheduledOrderEmail(t *testing.T) {
+	b := openOrderMailFixture(t)
+	ctx := t.Context()
+	owner := migrationDB(t)
+	rewindPaceNoticeReceiptsFixture(t, owner)
+
+	retryAt := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	var outboxID, body string
+	if err := owner.QueryRow(ctx, `SELECT id,body FROM portal_mail_outbox WHERE kind='order-confirmation'`).
+		Scan(&outboxID, &body); err != nil {
+		t.Fatal(err)
+	}
+	fixtureExec(t, owner, `INSERT INTO portal_order_mail_retries(outbox_id,failed_attempts,retry_at) VALUES($1,2,$2)`, outboxID, retryAt)
+
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 105)
+	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+	var same bool
+	if err := b.pool.QueryRow(ctx, `SELECT q.body=$2 AND r.failed_attempts=2 AND r.retry_at=$3
+ FROM portal_order_mail_retries r JOIN portal_mail_outbox q ON q.id=r.outbox_id WHERE q.id=$1`,
+		outboxID, body, retryAt).Scan(&same); err != nil || !same {
+		t.Fatalf("the Pace notice migration changed a queued order confirmation or its retry schedule: %v", err)
 	}
 }
 

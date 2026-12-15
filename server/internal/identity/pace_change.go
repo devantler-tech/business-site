@@ -21,6 +21,7 @@ type paceChangeReview struct {
 	Changed        bool
 	Withdrawn      bool
 	CanWithdraw    bool
+	CanAcknowledge bool
 	CardAttention  bool
 	Previous       string
 }
@@ -42,23 +43,27 @@ func (r paceChangeReview) Ending() bool      { return r.Selected != nil && r.Sel
 func (r paceChangeReview) OnlyEnd() bool     { return len(r.Options) == 1 && r.Options[0].ID == endPaceID }
 
 func (r paceChangeReview) StartsLabel(lang string) string {
+	return paceMonthLabel(r.EffectiveMonth, lang)
+}
+
+func paceMonthLabel(month time.Time, lang string) string {
 	if lang == "da" {
 		months := [...]string{
 			"januar", "februar", "marts", "april", "maj", "juni",
 			"juli", "august", "september", "oktober", "november", "december",
 		}
-		return months[r.EffectiveMonth.Month()-1] + " " + strconv.Itoa(r.EffectiveMonth.Year())
+		return months[month.Month()-1] + " " + strconv.Itoa(month.Year())
 	}
-	return r.EffectiveMonth.Format("January 2006")
+	return month.Format("January 2006")
 }
 
 func (r paceChangeReview) Fingerprint(order, lang string) string {
-	facts := fmt.Sprintf("pace-v1\x00%s\x00%s\x00%s\x00%d\x00%d\x00%d\x00%s\x00%s\x00%s\x00%s",
+	facts := fmt.Sprintf("pace-v2\x00%s\x00%s\x00%s\x00%d\x00%d\x00%d\x00%s\x00%s\x00%s\x00%s",
 		order, lang, r.Selected.ID, r.Selected.Price, r.CurrentMinor, r.NewMinor, r.Starts(), r.TermsHash, r.Selected.Description(lang), r.Previous)
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(facts)))
 }
 
-func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, terms *orderTermsCopy, termsHash string, cardReady bool) {
+func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, terms *orderTermsCopy, termsHash string, cardReady bool, buyer Principal) {
 	o := p.Order
 	month := o.renewalMonth(now)
 	if (o.Collection != "invoice" && o.Collection != "card") || o.MonthlyMinor == 0 || o.MonthlyFrom.After(month) || o.Withdrawn != nil || o.CompanyTestCheckout {
@@ -81,6 +86,10 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 	}
 	review.Changed = query.Get("pace-review") == "changed"
 	review.CardAttention = cardAttention
+	if review.Pending != nil {
+		review.CanAcknowledge = review.Pending.AwaitingReceipt() && review.Pending.ConfirmationSent &&
+			review.Pending.Issuer == buyer.issuer && review.Pending.Subject == buyer.subject && o.End == nil
+	}
 	p.PaceChange = &review
 	if review.Selected != nil {
 		p.LanguageURL += "&" + url.Values{"pace": {review.Selected.ID}}.Encode() + "#pace-review"
@@ -101,25 +110,12 @@ func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
 // still due in the first eligible month.
 func quotePaceChange(o projectOrder, product string, now time.Time, choice []string, canOrder, canEnd bool) paceChangeReview {
 	month := o.renewalMonth(now)
-	next := month.AddDate(0, 1, 0)
-	for _, charge := range o.Charges {
-		recorded, err := time.Parse("2006-01", charge.Period)
-		if err == nil && !recorded.Before(next) {
-			next = recorded.AddDate(0, 1, 0)
-		}
-	}
-	if o.Collection == "card" && !now.Before(next.Add(-cardPaceConfirmationLeadTime)) {
-		next = next.AddDate(0, 1, 0)
-	}
-	effective := next
-	loc := billingLocation(o.Collection)
-	if time.Date(effective.Year(), effective.Month(), 1, 0, 0, 0, 0, loc).Before(withdrawalDeadline(now)) {
-		effective = effective.AddDate(0, 1, 0)
-	}
+	next := o.nextPaceRenewal(now)
+	effective := o.paceRenewalAfter(now, withdrawalDeadline(now))
 	review := paceChangeReview{EffectiveMonth: effective}
-	if pending := o.latestPaceChange(); pending != nil && pending.EffectiveMonth.After(month) {
+	if pending := o.latestPaceChange(); pending != nil && pending.pendingAt(o, now) {
 		review.Pending = pending
-		review.CanWithdraw = !pending.Ending() && now.Before(withdrawalDeadline(pending.Accepted))
+		review.CanWithdraw = !pending.Ending() && now.Before(pending.withdrawalDeadline(o.Collection))
 		canOrder = false
 	}
 	current, _ := o.monthlyPricing(monthPeriod(month))
@@ -153,6 +149,44 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 		}
 	}
 	return review
+}
+
+func (o projectOrder) nextPaceRenewal(now time.Time) time.Time {
+	next := o.renewalMonth(now).AddDate(0, 1, 0)
+	for _, charge := range o.Charges {
+		recorded, err := time.Parse("2006-01", charge.Period)
+		if err == nil && !recorded.Before(next) {
+			next = recorded.AddDate(0, 1, 0)
+		}
+	}
+	if o.Collection == "card" && !now.Before(next.Add(-cardPaceConfirmationLeadTime)) {
+		next = next.AddDate(0, 1, 0)
+	}
+	return next
+}
+
+func (o projectOrder) paceRenewalAfter(now, deadline time.Time) time.Time {
+	next := o.nextPaceRenewal(now)
+	lead := time.Duration(0)
+	if o.Collection == "card" {
+		lead = cardPaceConfirmationLeadTime
+	}
+	eligible := deadline.Add(lead)
+	month := o.renewalMonth(eligible)
+	if time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, billingLocation(o.Collection)).Before(eligible) {
+		month = month.AddDate(0, 1, 0)
+	}
+	if next.After(month) {
+		return next
+	}
+	return month
+}
+
+func (c orderPaceChange) pendingAt(o projectOrder, now time.Time) bool {
+	if c.AwaitingReceipt() {
+		return now.Before(c.withdrawalDeadline(o.Collection))
+	}
+	return c.billingMonth().After(o.renewalMonth(now))
 }
 
 func (r *paceChangeReview) offer(offer addonOffer, choice []string, base int64, month time.Time) {
@@ -219,7 +253,8 @@ func (o projectOrder) monthlyPricing(period string) (int64, []orderAddon) {
 func (o projectOrder) paceChangeAt(month time.Time) *orderPaceChange {
 	for i := len(o.PaceChanges) - 1; i >= 0; i-- {
 		change := &o.PaceChanges[i]
-		if change.Withdrawn == nil && !change.EffectiveMonth.After(month) {
+		effective := change.billingMonth()
+		if change.Withdrawn == nil && !effective.IsZero() && !effective.After(month) {
 			return change
 		}
 	}

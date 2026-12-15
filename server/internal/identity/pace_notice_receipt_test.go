@@ -1,0 +1,114 @@
+package identity
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+func paceReceiptFixture(t *testing.T, b *browserFixture, order string) (string, url.Values) {
+	t.Helper()
+	var change string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_changes WHERE order_id=$1`, order).Scan(&change); err != nil {
+		t.Fatal(err)
+	}
+	path := invoicePacePath + "/pace-change/" + change + "/receipt"
+	page := mustPage(t, b, invoicePacePath+"?lang=en")
+	return path, url.Values{
+		"csrf_token":   {hostingFormField(t, page, "csrf_token")},
+		"lang":         {"en"},
+		"confirmation": {"yes"},
+		"order":        {order},
+	}
+}
+
+func acknowledgeFixturePace(t *testing.T, b *browserFixture, order string) {
+	t.Helper()
+	deliverFixtureMail(t, b, mailFixture(t, b))
+	path, form := paceReceiptFixture(t, b, order)
+	if page := mustPage(t, b, invoicePacePath+"?lang=en"); !strings.Contains(page, path) {
+		t.Fatal("the customer has no Pace receipt action")
+	}
+	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("Pace receipt returned %d", status)
+	}
+}
+
+// cspell:words mailen
+func TestInvoicePaceReceiptRequiresTheBuyerAndSurvivesBillingPause(t *testing.T) {
+	b, _ := invoicePaceFixture(t)
+	order := orderID(t, b)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-medium"))
+	receiptPath, fields := paceReceiptFixture(t, b, order)
+	if status, _, _ := b.request(http.MethodPost, receiptPath, fields, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("Pace receipt before the email was sent returned %d", status)
+	}
+	deliverFixtureMail(t, b, mailFixture(t, b))
+	billingFlags(t, b, false)
+	if page := mustPage(t, b, invoicePacePath+"?lang=da"); !strings.Contains(page, receiptPath) ||
+		!strings.Contains(page, "Bekræft, at du har modtaget e-mailen") || strings.Contains(page, `id="pace-plan"`) {
+		t.Fatal("the receipt action and new ordering behaved incorrectly during the billing pause")
+	}
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, receiptPath, fields, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("Pace receipt while billing was paused returned %d", status)
+		}
+	}
+	b.signOut()
+	b.as("another-pace-workspace-member")
+	b.finish(b.startInvited("another-pace-workspace-member", "private-client-key", "client"))
+	_, other := paceReceiptFixture(t, b, order)
+	if status, _, _ := b.request(http.MethodPost, receiptPath, other, b.site.URL); status != http.StatusNotFound {
+		t.Fatalf("another member of the workspace could acknowledge the purchase: %d", status)
+	}
+	var receipts int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_pace_notice_receipts`).Scan(&receipts); err != nil || receipts != 1 {
+		t.Fatalf("stored Pace receipts = %d, want one: %v", receipts, err)
+	}
+}
+
+func TestCardPaceLateReceiptMovesRenewal(t *testing.T) {
+	b, stripe, clock, initialRenewal := openCardPaceFixture(t)
+	order := orderID(t, b)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	*clock = initialRenewal.Add(-time.Hour)
+	deliverFixtureMail(t, b, mailFixture(t, b))
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(stripe.calls) != 0 {
+		t.Fatalf("the provider received a new price without a buyer receipt: %v", err)
+	}
+	receiptPath, fields := paceReceiptFixture(t, b, order)
+	if status, _, _ := b.request(http.MethodPost, receiptPath, fields, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("late buyer receipt returned %d", status)
+	}
+	deadline := withdrawalDeadline(*clock)
+	renewal := initialRenewal.AddDate(0, 1, 0)
+	if page := mustPage(t, b, invoicePacePath+"?lang=en"); !strings.Contains(page, "starts in "+renewal.Format("January 2006")) ||
+		!strings.Contains(page, deadline.AddDate(0, 0, -1).Format(time.DateOnly)) {
+		t.Fatal("the order did not show the updated renewal and withdrawal dates")
+	}
+	var before, after int64
+	if err := b.pool.QueryRow(t.Context(), `
+ SELECT old.gross_minor,new.gross_minor
+ FROM public.portal_pace_pricing($1,$2,$3) old
+ CROSS JOIN public.portal_pace_pricing($1,$2,$4) new`,
+		order, monthPeriod(renewal), deadline.Add(-time.Second), renewal).Scan(&before, &after); err != nil ||
+		before != 12500 || after != 62500 {
+		t.Fatalf("funding totals before and after the withdrawal window = %d and %d: %v", before, after, err)
+	}
+	for _, notReady := range []time.Time{initialRenewal.Add(time.Hour), deadline.Add(-time.Second)} {
+		*clock = notReady
+		if err := b.svc.SyncCardPace(t.Context()); err != nil || len(stripe.calls) != 0 {
+			t.Fatalf("the provider received a new price before withdrawal closed: %v", err)
+		}
+	}
+	*clock = renewal.Add(-time.Hour)
+	if status, _, _ := b.request(http.MethodPost, receiptPath, fields, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("replayed buyer receipt returned %d", status)
+	}
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(stripe.calls) != 1 ||
+		!stripe.calls[0].RenewAt.Equal(renewal) || !stripe.calls[0].ReadyAt.Equal(deadline) {
+		t.Fatalf("the verified notice did not set the correct Stripe renewal: %v", err)
+	}
+}

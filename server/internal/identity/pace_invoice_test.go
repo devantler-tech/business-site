@@ -68,10 +68,12 @@ func TestInvoicePaceConfirmationPreservesPaidMonthAndReplays(t *testing.T) {
 		submitPaceChange(t, b, fields)
 	}
 
+	acknowledgeFixturePace(t, b, fields.Get("order"))
 	var count int
 	var starts time.Time
-	if err := b.pool.QueryRow(t.Context(), `SELECT count(*),min(effective_month)
- FROM portal_pace_changes WHERE order_id=$1`, fields.Get("order")).Scan(&count, &starts); err != nil || count != 1 {
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*),min(n.effective_month)
+ FROM portal_pace_changes p LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
+ WHERE p.order_id=$1`, fields.Get("order")).Scan(&count, &starts); err != nil || count != 1 {
 		t.Fatalf("accepted changes = %d, want one: %v", count, err)
 	}
 	for i := 0; i < 2; i++ {
