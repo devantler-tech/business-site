@@ -301,7 +301,17 @@
   <label for="withdrawal-name">{{if eq .Lang `da`}}Dit navn{{else}}Your name{{end}}</label>
   <input id="withdrawal-name" name="name" value="{{.WithdrawalName}}" autocomplete="name" maxlength="240" data-character-limit="120" required>
   {{if eq .Order.Collection `internal`}}{{if not .Order.CompanyTestCheckout}}<p>{{template "internal-order-price" .Lang}}.</p>{{end}}{{else}}
-  <p>{{if eq .Lang `da`}}Aftalen ophører, og der kommer ingen nye betalinger.{{if .Order.EarlyStart}} Du betaler for det arbejde, der er udført, indtil du fortryder.{{end}} Du får {{if .Order.EarlyStart}}resten{{else}}det, du har betalt,{{end}} tilbage med samme betalingsmiddel senest 14 dage efter, at vi har modtaget din fortrydelse.{{else}}The agreement ends and future charges stop.{{if .Order.EarlyStart}} You pay for work done before you withdraw.{{end}} We refund {{if .Order.EarlyStart}}the remaining amount{{else}}what you paid{{end}} to your original payment method within 14 days of receiving your withdrawal.{{end}}</p>
+  <p>
+    {{if eq .Lang `da`}}
+    Aftalen ophører, og der kommer ingen nye betalinger.
+    {{if .Order.EarlyStart}}Du betaler for det arbejde, der er udført, indtil du fortryder.{{end}}
+    Du får {{if .Order.EarlyStart}}resten{{else}}det, du har betalt,{{end}} tilbage med samme betalingsmiddel uden unødig forsinkelse og senest 14 dage efter, at vi har modtaget din fortrydelse.
+    {{else}}
+    The agreement ends and future charges stop.
+    {{if .Order.EarlyStart}}You pay for the work done until you withdraw.{{end}}
+    We refund {{if .Order.EarlyStart}}the remaining amount{{else}}what you paid{{end}} without undue delay and within 14 days of receiving your withdrawal, using the original payment method.
+    {{end}}
+  </p>
   {{end}}
   <button type="submit">{{if eq .Lang `da`}}Bekræft fortrydelse{{else}}Confirm withdrawal{{end}}</button>
 </form>
