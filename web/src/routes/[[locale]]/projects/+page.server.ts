@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 import { business } from "#lib/business.server.ts";
 import { clientProducts } from "../../../../../src/components/business/client-products";
-import { professionalWork } from "../../../../../src/components/business/professional-work";
+import { coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
 import { portfolioText, ksailStories, legacyAnchors } from "../../../../../src/components/business/portfolio-content";
 import { publicStarSnapshot, publicProducts, selectPublicTools } from "../../../../../src/data/public-products";
 import catalogue from "../../../../../src/data/public-products.json";
@@ -11,6 +11,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
   const locale: "en" | "da" = params.locale === "da" ? "da" : "en";
   const t = business.client[locale];
   const s = business.supporting[locale];
+  const example = coachingCase[locale];
   for (const product of publicProducts) {
     if (!clientProducts[product.repository]?.[locale]) throw new Error(`Missing business description for ${product.repository} (${locale})`);
   }
@@ -34,6 +35,12 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       researchBackgroundText: t.researchBackgroundText, researchDiagram: t.researchDiagram,
     },
     work: professionalWork[locale],
+    caseStudy: business.coachingCaseEnabled ? {
+      anchor: coachingCaseId,
+      detail: example.detail,
+      inquiryLabel: example.inquiryLabel,
+      inquiryUrl: `${business.inquiryUrl}?subject=${encodeURIComponent(example.subject)}`,
+    } : null,
     workPreviewAlt: business.copy[locale].workPreviewAlt,
     workPreviewAction: business.copy[locale].workPreviewAction,
     workVisitAction: business.copy[locale].workVisitAction,

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/stripe"
+	"github.com/devantler-tech/business-site/server/internal/stripe/fixture"
 )
 
 type stripeFixtureTransport func(*http.Request) (*http.Response, error)
@@ -99,6 +100,14 @@ func TestCompanyOrderCompletesThroughSandboxWithoutLiveBilling(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), `SELECT id,company_test_checkout FROM portal_orders WHERE request_id=$1`,
 		requestID).Scan(&order, &testCheckout); err != nil || !testCheckout {
 		t.Fatalf("the order did not require a simulated payment: %v", err)
+	}
+	var confirmation string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE order_id=$1 AND kind='order-confirmation'`, order).Scan(&confirmation); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(confirmation, "Payment: Stripe Test mode. No money is charged.") ||
+		strings.Contains(confirmation, "Payment: 0 DKK to pay") || strings.Contains(confirmation, testURL) {
+		t.Fatal("the company confirmation must direct the buyer to the portal to make a simulated payment")
 	}
 	tx, err := b.pool.Begin(t.Context())
 	if err != nil {
@@ -678,7 +687,7 @@ func postCompanyStripeEvent(t *testing.T, b *browserFixture, path, body, secret 
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Header.Set("Stripe-Signature", stripe.Sign([]byte(body), secret, now))
+	r.Header.Set("Stripe-Signature", fixture.Sign([]byte(body), secret, now))
 	response, err := b.site.Client().Do(r)
 	if err != nil {
 		t.Fatal(err)

@@ -6,8 +6,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// readMembershipIncarnation reads the fixture's membership within its caller's transaction.
+func readMembershipIncarnation(ctx context.Context, tx pgx.Tx, issuer, subject, client, role string) (string, error) {
+	var incarnation string
+	err := tx.QueryRow(ctx, `SELECT m.incarnation::text
+ FROM public.portal_memberships m JOIN public.portal_membership_transitions h ON h.incarnation=m.incarnation
+ WHERE m.issuer=$1 AND m.subject=$2 AND m.client_id=$3 AND m.role=$4 AND NOT m.revoked
+ AND h.kind IN ('baseline','insert','update') AND h.issuer=m.issuer AND h.subject=m.subject
+ AND h.client_id=m.client_id AND h.role=m.role AND h.revoked=m.revoked
+ FOR SHARE OF m`, issuer, subject, client, role).Scan(&incarnation)
+	if err != nil || ctx.Err() != nil || incarnation == "" {
+		return "", ErrDenied
+	}
+	return incarnation, nil
+}
 
 // TestMembershipReaderRetainsCallerTransaction observes the real writer lock,
 // caller-owned commit and refusal of foreign, revoked or closed-transaction reads.

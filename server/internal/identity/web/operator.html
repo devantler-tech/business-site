@@ -325,6 +325,7 @@
   </div>
   {{if .NameSearchMessage}}<p role="status">{{.NameSearchMessage}}</p>
   {{else if .Events}}
+  {{template "audit-pages" .}}
   <ol class="operator-events">
     {{range .Events}}
     <li>
@@ -334,14 +335,18 @@
     </li>
     {{end}}
   </ol>
+  {{template "audit-pages" .}}
   {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
+</section>
+{{end}}
+
+{{define "audit-pages"}}
   {{if or .Newer .Older}}
   <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
     {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}#audit-events">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
     {{if .Older}}<a class="operator-secondary" href="{{.Older}}#audit-events">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
   </nav>
   {{end}}
-</section>
 {{end}}
 
 {{define "audit-filters"}}

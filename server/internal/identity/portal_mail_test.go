@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words aftalegrundlag betingelser betalingsvejledningen trin
+
 import (
 	"context"
 	"errors"
@@ -162,10 +164,20 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	}
 }
 
-func TestOrderConfirmationWithdrawalLinkStartsSignIn(t *testing.T) {
+func TestOrderConfirmationSummarizesOrderAndLinksToPortal(t *testing.T) {
 	for _, trial := range []struct {
-		lang, requests string
-	}{{"en", "Your project requests"}, {"da", "Dine projektforespørgsler"}} {
+		lang, requests, terms string
+		sections              []string
+	}{
+		{"en", "Your project requests", fixtureTermsEN, []string{
+			"Your order is confirmed", "Payment and next steps", "Payment: invoice. Payment instructions come with the invoice.",
+			"Prices", "What you ordered", "Start and withdrawal", "Agreement record", "Agreement terms and model withdrawal form",
+		}},
+		{"da", "Dine projektforespørgsler", fixtureTermsDA, []string{
+			"Din ordre er bekræftet", "Betaling og næste trin", "Betaling: faktura. Betalingsvejledningen følger med fakturaen.",
+			"Priser", "Det har du bestilt", "Opstart og fortrydelse", "Aftalegrundlag", "Betingelser og standardfortrydelsesformular",
+		}},
+	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			b := billingFixture(t)
 			path := "/portal/requests/" + proposalRequestID
@@ -176,7 +188,20 @@ func TestOrderConfirmationWithdrawalLinkStartsSignIn(t *testing.T) {
 			if len(messages) != 1 {
 				t.Fatalf("got %d confirmations, want one", len(messages))
 			}
-			link := regexp.MustCompile(regexp.QuoteMeta(b.site.URL) + `/portal[^\s)]*`).FindString(messages[0].Body)
+			body := messages[0].Body
+			remaining := "\n" + body
+			for _, section := range trial.sections {
+				_, rest, found := strings.Cut(remaining, "\n"+section+"\n")
+				if !found {
+					t.Fatalf("confirmation section %q is missing or out of order", section)
+				}
+				remaining = "\n" + rest
+			}
+			summary, agreement, _ := strings.Cut(body, "\n"+trial.sections[6]+"\n")
+			if !strings.Contains(remaining, trial.terms) || !strings.Contains(agreement, "SHA256:") || strings.Contains(summary, "SHA256:") {
+				t.Fatal("the agreement appendix is missing or technical references precede the order details")
+			}
+			link := regexp.MustCompile(regexp.QuoteMeta(b.site.URL) + `/portal[^\s)]*`).FindString(body)
 			entry, err := url.Parse(link)
 			if err != nil || link == "" {
 				t.Fatal("confirmation is missing its portal link")

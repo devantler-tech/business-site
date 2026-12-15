@@ -66,7 +66,7 @@ func TestOperatorAuditFiltersByDisplayedPersonName(t *testing.T) {
 		strings.Contains(first, subject) || strings.Contains(first, profile.Email) {
 		t.Fatalf("first page did not contain only readable matching events: %d", status)
 	}
-	older := auditPageLink(t, first, "Older events")
+	older := auditPaginationLink(t, first, "Older events")
 	if !strings.Contains(older, "by=person") || !strings.Contains(older, "q=nora+ex") {
 		t.Fatalf("older page lost the name search: %s", older)
 	}
@@ -79,6 +79,9 @@ func TestOperatorAuditFiltersByDisplayedPersonName(t *testing.T) {
 	status, danish, _ := b.request("GET", strings.Replace(path, "lang=en", "lang=da", 1), nil, "")
 	if status != http.StatusOK || !strings.Contains(danish, `value="person" selected>Navn`) || !strings.Contains(danish, "Fjern adgang til arbejdsområde") || queries != 3 {
 		t.Fatalf("Danish person search did not preserve its selected search mode: %d", status)
+	}
+	if older := auditPaginationLink(t, danish, "Ældre hændelser"); !strings.Contains(older, "lang=da") || !strings.Contains(older, "by=person") {
+		t.Fatal("Danish pagination lost its language or name filter")
 	}
 	b.signOut()
 	status, _, _ = b.request("GET", path, nil, "")
@@ -169,7 +172,7 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 	if !strings.Contains(first, `action="/portal/operator/audit#audit-events"`) {
 		t.Fatal("an audit search must open at its results")
 	}
-	older := auditPageLink(t, first, "Older events")
+	older := auditPaginationLink(t, first, "Older events")
 	if !strings.HasSuffix(older, "#audit-events") {
 		t.Fatal("older audit events must open at the results")
 	}
@@ -177,7 +180,7 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(second, "North 01") || strings.Contains(second, "North 31") {
 		t.Fatalf("second audit page repeated or lost tied events: %d", status)
 	}
-	newer := auditPageLink(t, second, "Newer events")
+	newer := auditPaginationLink(t, second, "Newer events")
 	if !strings.HasSuffix(newer, "#audit-events") {
 		t.Fatal("newer audit events must open at the results")
 	}
@@ -372,6 +375,20 @@ func auditPageLink(t *testing.T, body, label string) string {
 	return html.UnescapeString(match[1])
 }
 
+func auditPaginationLink(t *testing.T, body, label string) string {
+	t.Helper()
+	top, results, found := strings.Cut(body, `<ol class="operator-events">`)
+	_, bottom, closed := strings.Cut(results, "</ol>")
+	if !found || !closed {
+		t.Fatal("missing audit results list")
+	}
+	target := auditPageLink(t, top, label)
+	if target != auditPageLink(t, bottom, label) {
+		t.Fatalf("audit page links %q do not preserve the same filters", label)
+	}
+	return target
+}
+
 func TestOperatorAuditHidesRoutineViewsWithoutLosingEvents(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	if _, err := b.pool.Exec(t.Context(), `
@@ -398,7 +415,7 @@ func TestOperatorAuditHidesRoutineViewsWithoutLosingEvents(t *testing.T) {
 		!strings.Contains(focused, "<strong>View customer portal for support</strong>") {
 		t.Fatalf("focused audit did not preserve changes, problems and support access: %d", status)
 	}
-	older, err := url.Parse(auditPageLink(t, focused, "Older events"))
+	older, err := url.Parse(auditPaginationLink(t, focused, "Older events"))
 	if err != nil || older.Query().Has("activity") || older.Query().Get("actor") != "operator" {
 		t.Fatal("paging lost the audit view or actor filter")
 	}

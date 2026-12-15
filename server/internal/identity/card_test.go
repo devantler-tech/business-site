@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/stripe"
+	"github.com/devantler-tech/business-site/server/internal/stripe/fixture"
 	"golang.org/x/net/html"
 )
 
@@ -260,7 +261,7 @@ func sendEventAt(t *testing.T, b *browserFixture, path, id, kind string, object 
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Stripe-Signature", stripe.Sign(payload, secret, at))
+	req.Header.Set("Stripe-Signature", fixture.Sign(payload, secret, at))
 	res, err := b.site.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)

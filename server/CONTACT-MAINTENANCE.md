@@ -133,6 +133,11 @@ The sharing and withdrawal views check the localized status beside the version
 heading. The withdrawal view also checks the button's secondary style. The
 inventory compares the rest of each view against its unchanged reference.
 
+The offer editor puts the required service type before scope, and paid
+consultation fields sit outside the terms disclosure. The ten editable offer
+references record that layout in English and Danish. Read-only and list states
+retain their original references, as does the historical task.
+
 ### Localized public navigation (2026-11-16, #652)
 
 The ordinary references now record the Danish brand link to `/da/` in all
