@@ -407,7 +407,7 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test core runtime behavior
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
@@ -483,7 +483,7 @@ jobs:
         working-directory: .
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test work approval and review boundary
         if: matrix.cohort == 'flows'
         shell: bash
