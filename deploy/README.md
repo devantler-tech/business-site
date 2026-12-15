@@ -408,6 +408,10 @@ verifier and independent paired-artifact readback remain mandatory under #276.
 
 ## Source-owned runtime release
 
+An active main build runs to completion. When several changes merge during that build,
+GitHub keeps only the newest waiting main build. This lets a build finish validation
+while limiting how many builds a burst of merges can queue.
+
 Release initiation requires a manual dispatch from `main` that confirms the full
 signed source commit. The publisher accepts stable releases created and published
 by either botantler GitHub App, `botantler-1[bot]` or `botantler-2[bot]`, each pinned to its
