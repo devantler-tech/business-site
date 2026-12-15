@@ -12,10 +12,15 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
 
 const (
-	offerAgentTokenEndpoint = "https://login.devantler.tech/token"
+	offerAgentIssuer        = "https://login.devantler.tech"
+	offerAgentTokenEndpoint = offerAgentIssuer + "/token"
+	offerAgentKeysEndpoint  = offerAgentIssuer + "/keys"
 	offerAgentPortal        = "https://portal.devantler.tech"
 	offerAgentClientID      = "business-portal-agent"
 	offerAgentAPI           = "/operator/api"
@@ -125,6 +130,17 @@ func readOfferAgentTokens(ctx context.Context, client *http.Client, secret strin
 		!strings.EqualFold(tokens.TokenType, "Bearer") || tokens.RefreshToken != "" ||
 		!offerAgentJWT.MatchString(tokens.AccessToken) || !offerAgentJWT.MatchString(tokens.IDToken) {
 		return "", "", false
+	}
+	// A successful portal read could belong to a different machine with the same grant.
+	// Verify both proofs against the fixed Dex keys before sending either to the portal.
+	keys := oidc.NewRemoteKeySet(oidc.ClientContext(ctx, client), offerAgentKeysEndpoint)
+	verifier := oidc.NewVerifier(offerAgentIssuer, keys, &oidc.Config{ClientID: offerAgentClientID})
+	subject := customeridentity.DexSubject(offerAgentClientID, "")
+	for _, bearer := range []string{tokens.AccessToken, tokens.IDToken} {
+		proof, err := verifier.Verify(ctx, bearer)
+		if err != nil || proof.Subject != subject || len(proof.Audience) != 1 {
+			return "", "", false
+		}
 	}
 	return tokens.AccessToken, tokens.IDToken, true
 }

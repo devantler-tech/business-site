@@ -1,11 +1,20 @@
 package runtimeapp
 
 import (
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
 
 type offerAgentTestTransport func(*http.Request) (*http.Response, error)
@@ -26,7 +35,26 @@ func TestOfferAgentVerificationRequiresAssignedReadAndScopedRefusals(t *testing.
 	projection := offerAgentTestProjection()
 	assigned := offerAgentAPI + "/offer-drafts/" + projection.AssignedRequest
 	unassigned := offerAgentAPI + "/offer-drafts/" + projection.UnassignedRequest
-	const tokenBody = `{"access_token":"access.part.signature","id_token":"identity.part.signature","token_type":"Bearer"}`
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := `{"keys":[{"kty":"RSA","kid":"fixture","alg":"RS256","e":"AQAB","n":"` +
+		base64.RawURLEncoding.EncodeToString(key.N.Bytes()) + `"}]}`
+	subject := customeridentity.DexSubject(offerAgentClientID, "")
+	otherSubject := customeridentity.DexSubject("different-agent", "")
+	access := signedOfferAgentTestToken(t, key, offerAgentIssuer, subject, []string{offerAgentClientID}, "access")
+	id := signedOfferAgentTestToken(t, key, offerAgentIssuer, subject, []string{offerAgentClientID}, "identity")
+	tokenBody := offerAgentTestTokenResponse(access, id)
+	otherMachine := signedOfferAgentTestToken(t, key, offerAgentIssuer, otherSubject, []string{offerAgentClientID}, "other")
+	otherIssuer := signedOfferAgentTestToken(t, key, "https://issuer.example.invalid", subject, []string{offerAgentClientID}, "other")
+	otherAudience := signedOfferAgentTestToken(t, key, offerAgentIssuer, subject, []string{"different-agent"}, "other")
+	extraAudience := signedOfferAgentTestToken(t, key, offerAgentIssuer, subject, []string{offerAgentClientID, "different-agent"}, "other")
+	untrustedSignature := signedOfferAgentTestToken(t, otherKey, offerAgentIssuer, subject, []string{offerAgentClientID}, "other")
 	brief := `{"requestId":"` + projection.AssignedRequest + `","revision":0}`
 	for _, trial := range []struct {
 		name        string
@@ -40,8 +68,13 @@ func TestOfferAgentVerificationRequiresAssignedReadAndScopedRefusals(t *testing.
 		{"broker redirect", 0, http.StatusTemporaryRedirect, "application/json", tokenBody, "broker token response"},
 		{"refresh token", 0, http.StatusOK, "application/json",
 			strings.TrimSuffix(tokenBody, "}") + `,"refresh_token":"private-value"}`, "broker token response"},
-		{"invalid bearer", 0, http.StatusOK, "application/json",
-			strings.Replace(tokenBody, "identity.part.signature", "private-value", 1), "broker token response"},
+		{"invalid bearer", 0, http.StatusOK, "application/json", offerAgentTestTokenResponse(access, "private-value"), "broker token response"},
+		{"different access token subject", 0, http.StatusOK, "application/json", offerAgentTestTokenResponse(otherMachine, id), "broker token response"},
+		{"different ID token subject", 0, http.StatusOK, "application/json", offerAgentTestTokenResponse(access, otherMachine), "broker token response"},
+		{"different issuer", 0, http.StatusOK, "application/json", offerAgentTestTokenResponse(access, otherIssuer), "broker token response"},
+		{"different audience", 0, http.StatusOK, "application/json", offerAgentTestTokenResponse(access, otherAudience), "broker token response"},
+		{"extra audience", 0, http.StatusOK, "application/json", offerAgentTestTokenResponse(extraAudience, id), "broker token response"},
+		{"signature from a different key", 0, http.StatusOK, "application/json", offerAgentTestTokenResponse(access, untrustedSignature), "broker token response"},
 		{"different request returned", 1, http.StatusOK, "application/json",
 			strings.Replace(brief, projection.AssignedRequest, projection.UnassignedRequest, 1), "assigned request"},
 		{"no revision", 1, http.StatusOK, "application/json", `{"requestId":"` + projection.AssignedRequest + `"}`, "assigned request"},
@@ -59,18 +92,25 @@ func TestOfferAgentVerificationRequiresAssignedReadAndScopedRefusals(t *testing.
 			type step struct{ method, address, authorization string }
 			steps := []step{
 				{http.MethodPost, offerAgentTokenEndpoint, ""},
-				{http.MethodGet, offerAgentPortal + assigned, "Bearer access.part.signature"},
-				{http.MethodGet, offerAgentPortal + assigned, "Bearer identity.part.signature"},
-				{http.MethodGet, offerAgentPortal + unassigned, "Bearer access.part.signature"},
-				{http.MethodGet, offerAgentPortal + offerAgentAPI + "/audit", "Bearer access.part.signature"},
-				{http.MethodGet, offerAgentPortal + offerAgentAPI + "/workspaces", "Bearer access.part.signature"},
-				{http.MethodGet, offerAgentPortal + offerAgentAPI + "/invitations", "Bearer access.part.signature"},
-				{http.MethodPost, offerAgentPortal + assigned, "Bearer access.part.signature"},
-				{http.MethodGet, offerAgentPortal + "/operator", "Bearer access.part.signature"},
+				{http.MethodGet, offerAgentPortal + assigned, "Bearer " + access},
+				{http.MethodGet, offerAgentPortal + assigned, "Bearer " + id},
+				{http.MethodGet, offerAgentPortal + unassigned, "Bearer " + access},
+				{http.MethodGet, offerAgentPortal + offerAgentAPI + "/audit", "Bearer " + access},
+				{http.MethodGet, offerAgentPortal + offerAgentAPI + "/workspaces", "Bearer " + access},
+				{http.MethodGet, offerAgentPortal + offerAgentAPI + "/invitations", "Bearer " + access},
+				{http.MethodPost, offerAgentPortal + assigned, "Bearer " + access},
+				{http.MethodGet, offerAgentPortal + "/operator", "Bearer " + access},
 				{http.MethodGet, offerAgentPortal + assigned, ""},
 			}
-			call := 0
+			call, keyRequests := 0, 0
 			transport := offerAgentTestTransport(func(request *http.Request) (*http.Response, error) {
+				if request.URL.String() == offerAgentKeysEndpoint {
+					if request.Method != http.MethodGet || request.Header.Get("Authorization") != "" || request.Header.Get("Cookie") != "" {
+						t.Error("signing keys requested with credentials or the wrong method")
+					}
+					keyRequests++
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(keys)), Request: request}, nil
+				}
 				at := call
 				call++
 				if at >= len(steps) {
@@ -119,8 +159,8 @@ func TestOfferAgentVerificationRequiresAssignedReadAndScopedRefusals(t *testing.
 			})
 			err := verifyOfferAgent(t.Context(), projection, transport)
 			if trial.wantFailure == "" {
-				if err != nil || call != len(steps) {
-					t.Fatalf("incomplete verification (%d requests): %v", call, err)
+				if err != nil || call != len(steps) || keyRequests != 1 {
+					t.Fatalf("incomplete verification (%d endpoint calls, %d key requests): %v", call, keyRequests, err)
 				}
 				return
 			}
@@ -130,6 +170,28 @@ func TestOfferAgentVerificationRequiresAssignedReadAndScopedRefusals(t *testing.
 			}
 		})
 	}
+}
+
+func offerAgentTestTokenResponse(access, id string) string {
+	return `{"access_token":"` + access + `","id_token":"` + id + `","token_type":"Bearer"}`
+}
+
+func signedOfferAgentTestToken(t *testing.T, key *rsa.PrivateKey, issuer, subject string, audience []string, label string) string {
+	t.Helper()
+	claims, err := json.Marshal(map[string]any{
+		"iss": issuer, "sub": subject, "aud": audience, "jti": label, "exp": time.Now().Add(time.Minute).Unix(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoding := base64.RawURLEncoding
+	payload := encoding.EncodeToString([]byte(`{"alg":"RS256","kid":"fixture"}`)) + "." + encoding.EncodeToString(claims)
+	hash := sha256.Sum256([]byte(payload))
+	signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, hash[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return payload + "." + encoding.EncodeToString(signature)
 }
 
 func TestOfferAgentVerificationRejectsInvalidFixtureBeforeNetwork(t *testing.T) {
