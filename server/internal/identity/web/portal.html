@@ -118,6 +118,12 @@
 {{else if eq .Kind `operator-invitation-error`}}
 <p role="alert">{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mailadresse, og vælg et aktivt arbejdsområde. Se, om kunden allerede har adgang til arbejdsområdet.{{else}}Check the customer’s full name and email address, then choose an active workspace. Review the member list to see if the customer already has access to that workspace.{{end}}</p>
 <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
+{{else if eq .Kind `operator-account-deletion-error`}}
+<p role="alert">{{if eq .Lang `da`}}Se under ventende kontosletninger, inden du prøver igen. Hvis sletningen ikke vises, kan du åbne kundens konto under Kunder.{{else}}Check pending account deletions before retrying. If this account has no pending deletion, reopen it from Customers.{{end}}</p>
+<div class="operator-actions">
+  <a class="button" href="{{root}}/operator/customer-accounts?lang={{.Lang}}&amp;view=pending-deletions">{{if eq .Lang `da`}}Ventende kontosletninger{{else}}Pending account deletions{{end}}</a>
+  <a href="{{root}}/operator/customer-accounts?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kunder{{else}}Back to customers{{end}}</a>
+</div>
 {{else if eq .Kind `hosting-decision-error`}}
 {{/* cspell:words begrænsning grundlaget tiltaget udfyldes */}}
 <p role="alert">{{if eq .Lang `da`}}Åbn indberetningen igen, og se de registrerede beslutninger, før du prøver igen. Hvis du har valgt en begrænsning, skal både grundlaget og tiltaget udfyldes.{{else}}Reopen the report and check its decisions before retrying. If you select Restriction, include both the legal or contractual ground and the measure.{{end}}</p>
