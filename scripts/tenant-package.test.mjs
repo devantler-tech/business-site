@@ -661,7 +661,7 @@ for (const input of ["", "null\n", "apiVersion: v1\napiVersion: v2\n", "---\n", 
   });
 }
 
-/** The real CI execution must be unconditional and covered by both aggregates. */
+/** The real CI execution must be unconditional and gate publication. */
 function assertCI(workflow) {
   const job = workflow.jobs["test-combined-runtime"];
   assert.equal(job.if, undefined);
@@ -675,10 +675,11 @@ function assertCI(workflow) {
     assert.ok(steps[0]["continue-on-error"] == null || steps[0]["continue-on-error"] === false);
     assert.equal(steps[0]["working-directory"], ".");
   }
-  for (const aggregate of ["validation", "status"]) {
-    assert.ok(workflow.jobs[aggregate].needs.includes("test-combined-runtime"));
-    assert.equal(workflow.jobs[aggregate].if, "always()");
-  }
+  const publisher = workflow.jobs["publish-container"];
+  assert.ok(publisher.needs.includes("test-combined-runtime"));
+  assert.ok(publisher.if.includes("needs.test-combined-runtime.result == 'success'"));
+  assert.ok(workflow.jobs.status.needs.includes("test-combined-runtime"));
+  assert.equal(workflow.jobs.status.if, "always()");
 }
 
 test("actual tenant package and image checks cannot silently become optional in CI", () => {
@@ -740,11 +741,13 @@ function assertAdmissionCI(workflow) {
   ]) {
     assert.ok(check.run.includes(`"$policies/${policy}.yaml"`));
   }
-  for (const aggregate of [workflow.jobs.validation, workflow.jobs.status]) {
-    assert.ok(aggregate.needs.includes("test-tenant-admission"));
-    const observer = aggregate.steps.find((step) => step.with?.["job-results"]);
-    assert.ok(observer.with["job-results"].includes("${{ needs.test-tenant-admission.result }}"));
-  }
+  const publisher = workflow.jobs["publish-container"];
+  assert.ok(publisher.needs.includes("test-tenant-admission"));
+  assert.ok(publisher.if.includes(`contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result)`));
+  const status = workflow.jobs.status;
+  assert.ok(status.needs.includes("test-tenant-admission"));
+  const observer = status.steps.find((step) => step.with?.["job-results"]);
+  assert.ok(observer.with["job-results"].includes("${{ needs.test-tenant-admission.result }}"));
 }
 
 test("the policy check is required and uses an immutable read-only Platform source", () => {
@@ -765,7 +768,11 @@ test("the policy check is required and uses an immutable read-only Platform sour
     assert.throws(() => assertAdmissionCI(changed));
   }
   const missing = structuredClone(workflow);
-  const aggregate = missing.jobs.validation.steps.find((step) => step.with?.["job-results"]);
+  const aggregate = missing.jobs.status.steps.find((step) => step.with?.["job-results"]);
   aggregate.with["job-results"] = aggregate.with["job-results"].replace("${{ needs.test-tenant-admission.result }}", "");
   assert.throws(() => assertAdmissionCI(missing));
+  const unchecked = structuredClone(workflow);
+  const publisher = unchecked.jobs["publish-container"];
+  publisher.if = publisher.if.replace("needs.test-tenant-admission.result", "'success'");
+  assert.throws(() => assertAdmissionCI(unchecked));
 });
