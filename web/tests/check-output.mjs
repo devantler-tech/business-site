@@ -87,9 +87,8 @@ for (const [path, locale, title] of pages) {
   }
   assert.doesNotMatch(html, /sveltekit\.start|data:text\/javascript/, "no application hydration or inline program URLs");
 }
-/** @param {string} html @param {URL} file */
-async function checkPageWrapper(html, file) {
-  const document = parse(html);
+/** @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {URL} file */
+async function checkPageWrapper(document, file) {
   const [body] = elementsIn(document, "body");
   assert.ok(body, "the rendered page must have a body");
   const wrappers = body.childNodes.flatMap(node =>
@@ -128,12 +127,24 @@ for (const file of await walk(root)) {
   if (file.pathname.endsWith(".html")) {
     const html = await readFile(file, "utf8");
     assert.ok(!/fixture-only|PORTAL_|portal_identity_test|COMPANY_POSTAL_ADDRESS/.test(html));
-    if (enabled && file.href !== new URL("404.html", root).href) await checkPageWrapper(html, file);
-    if (enabled && file.href === new URL("index.html", root).href) {
-      await assert.rejects(checkPageWrapper(html.replace("data-business-site-root", "missing-wrapper"), file),
-        /must keep one SvelteKit wrapper/);
-      const noStyles = html.replace(/<link\b[^>]*rel="stylesheet"[^>]*>/g, "").replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, "");
-      await assert.rejects(checkPageWrapper(noStyles, file), /must style the wrapper/);
+    if (enabled && file.href !== new URL("404.html", root).href) {
+      const document = parse(html);
+      await checkPageWrapper(document, file);
+      if (file.href === new URL("index.html", root).href) {
+        const wrapper = elementsIn(document, "div").find(element => attribute(element, "data-business-site-root") !== undefined);
+        assert.ok(wrapper);
+        const attributes = wrapper.attrs;
+        wrapper.attrs = attributes.filter(value => value.name !== "data-business-site-root");
+        await assert.rejects(checkPageWrapper(document, file), /must keep one SvelteKit wrapper/);
+        wrapper.attrs = attributes;
+
+        const [head] = elementsIn(document, "head");
+        assert.ok(head);
+        head.childNodes = head.childNodes.filter(node =>
+          !("tagName" in node && (node.tagName === "style" || (node.tagName === "link" && attribute(node, "rel") === "stylesheet")))
+        );
+        await assert.rejects(checkPageWrapper(document, file), /must style the wrapper/);
+      }
     }
   }
 }
