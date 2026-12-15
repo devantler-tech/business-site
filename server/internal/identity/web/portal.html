@@ -6,12 +6,10 @@
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
 {{if .AppointmentBookingEnabled}}<p><a class="button" href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Book en indledende samtale{{else}}Book an introduction{{end}}</a></p>{{end -}}
-{{if .Appointments}}
-<ol class="request-list" role="list">
-{{range .Appointments}}<li>
-  <div><strong>{{.Service}}</strong>
-    <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>
-  </div>
+{{if .UpcomingAppointments}}
+<ol class="request-list" role="list" aria-label="{{if eq .Lang "da"}}Kommende aftaler{{else}}Upcoming appointments{{end}}">
+{{range .UpcomingAppointments}}<li>
+  {{template "appointment-time" .}}
   <div><span>{{.Status}}</span>
     {{with .Cancellation}}<details class="appointment-cancellation">
       <summary>{{if eq $.Lang `da`}}Aflys samtalen{{else}}Cancel introduction{{end}}</summary>
@@ -27,9 +25,20 @@
   </div>
 </li>{{end}}
 </ol>
-{{if .AppointmentsLimited}}<p>{{if eq .Lang `da`}}Viser 20 aftaler.{{else}}Showing 20 appointments.{{end}}</p>{{end}}
-{{else}}<p>{{if eq .Lang `da`}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>{{end}}
-<p><a href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a></p>
+{{else if .PastAppointments}}
+<p>{{if eq .Lang "da"}}Du har ingen kommende aftaler.{{else}}You have no upcoming appointments.{{end}}</p>
+{{else}}
+<p>{{if eq .Lang "da"}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>
+{{end}}
+{{if .PastAppointments}}
+<details class="appointment-history">
+  <summary>{{if eq .Lang "da"}}Tidligere og aflyste aftaler{{else}}Past and cancelled appointments{{end}}</summary>
+  <ol class="request-list" role="list">
+    {{range .PastAppointments}}<li>{{template "appointment-time" .}}<span>{{.Status}}</span></li>{{end}}
+  </ol>
+</details>
+{{end}}
+{{if .AppointmentsLimited}}<p>{{if eq .Lang "da"}}Viser 20 aftaler.{{else}}Showing 20 appointments.{{end}}</p>{{end}}
 {{else if eq .Kind `appointment-booking`}}
 {{template "appointment-week-toolbar" .}}
 <details class="booking-date-jump">
@@ -266,6 +275,10 @@
 {{define "portal-head"}}<html lang="{{.Lang}}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
 <body>{{end}}
+
+{{define "appointment-time"}}<div><strong>{{.Service}}</strong>
+  <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>
+</div>{{end -}}
 
 {{define "appointment-week-toolbar"}}
 <nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">

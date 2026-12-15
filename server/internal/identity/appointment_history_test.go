@@ -32,6 +32,12 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 		strings.Contains(html.UnescapeString(home), start.Format(time.RFC3339)) {
 		t.Fatalf("the overview did not keep a working appointments link after cancellation: status=%d", status)
 	}
+	const history = `<details class="appointment-history">`
+	status, body, _ := b.request("GET", path+"?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "You have no upcoming appointments.") ||
+		!strings.Contains(body, history) || !strings.Contains(body, "Past and cancelled appointments") {
+		t.Fatalf("the cancelled-only page did not keep its history behind a disclosure: status=%d", status)
+	}
 	next := start.Add(time.Hour)
 	addHistoryIntroduction(t, b, policy, first, next, false)
 	unrelated := start.Add(2 * time.Hour)
@@ -50,9 +56,14 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	}
 	body = html.UnescapeString(body)
 	upcoming, cancelled := strings.Index(body, next.Format(time.RFC3339)), strings.Index(body, start.Format(time.RFC3339))
-	if upcoming < 0 || cancelled < upcoming || !strings.Contains(body, "Confirmed") || !strings.Contains(body, "Cancelled") ||
+	disclosure := strings.Index(body, history)
+	if upcoming < 0 || disclosure <= upcoming || cancelled <= disclosure || !strings.Contains(body, "Confirmed") || !strings.Contains(body, "Cancelled") ||
 		strings.Contains(body, unrelated.Format(time.RFC3339)) || strings.Contains(body, second) {
 		t.Fatal("history lost its upcoming and cancelled entries or crossed a workspace boundary")
+	}
+	status, danish, _ := b.request("GET", path+"?lang=da", nil, "")
+	if status != http.StatusOK || !strings.Contains(danish, history) || !strings.Contains(danish, "Tidligere og aflyste aftaler") {
+		t.Fatalf("the Danish appointment history was not available: status=%d", status)
 	}
 
 	b.signOut()
@@ -66,7 +77,7 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	}
 	status, body, _ = b.request("GET", path+"?lang=da", nil, "")
 	body = html.UnescapeString(body)
-	if status != http.StatusOK || !strings.Contains(body, "Dine aftaler") || !strings.Contains(body, "Bekræftet") ||
+	if status != http.StatusOK || !strings.Contains(body, "Dine aftaler") || !strings.Contains(body, "Bekræftet") || strings.Contains(body, history) ||
 		!strings.Contains(body, unrelated.Format(time.RFC3339)) || strings.Contains(body, next.Format(time.RFC3339)) {
 		t.Fatal("the second workspace did not receive only its own localized appointment")
 	}
