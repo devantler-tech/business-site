@@ -1,9 +1,9 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main" class="operator-page">
+<main class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
-  <div class="operator-content">
+  <div class="operator-content" id="main" tabindex="-1">
     {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{if eq .Lang `da`}}Tilbage til resultater{{else}}Back to filtered requests{{end}}{{else if .Search}}{{if eq .Lang `da`}}Tilbage til søgning{{else}}Back to search results{{end}}{{else if .PracticeRequests}}{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}All practice requests{{end}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
     <div class="operator-heading">
       <div>

@@ -452,6 +452,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change", b.confirmPaceChange)
+	routes.handle(customerAudience, "GET /portal/requests/{id}/pace-change/{change}/agreement", b.downloadPaceAgreement)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change/withdrawal", b.withdrawPaceChange)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/order-end", b.confirmBillingEnd(false))
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/withdrawal", b.withdrawClientOrder)
@@ -901,7 +902,7 @@ type pageData struct {
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
-	Appointments                                                                                                                     []appointmentHistoryItem
+	UpcomingAppointments, PastAppointments                                                                                           []appointmentHistoryItem
 	NextAppointment                                                                                                                  *appointmentHistoryItem
 	AppointmentSlotDays                                                                                                              []appointmentSlotDay
 	AppointmentHasSlots, AppointmentShowWeek                                                                                         bool
