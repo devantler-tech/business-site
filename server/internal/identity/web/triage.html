@@ -542,7 +542,9 @@
     <div data-offer-delivery>
       <label for="proposal-delivery-days">{{if eq .Lang "da"}}Leveringsfrist for software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>
       <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{$inputs.delivery_days}}"{{if .DeliveryRequired}} aria-describedby="proposal-delivery-help"{{end}} {{if $invalid.proposal_delivery_days}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >
-      {{if .DeliveryRequired}}<p id="proposal-delivery-help" class="field-limit">{{if eq .Lang "da"}}Angiv fristen, før du deler et betalt tilbud på software. Fristen regnes fra den dag, kunden bestiller.{{else}}Set this before sharing a paid software offer. The window starts when the customer orders.{{end}}</p>{{end}}
+      {{- if .DeliveryRequired}}
+      <p id="proposal-delivery-help" class="field-limit">{{if eq .Lang "da"}}Angiv fristen, før du deler et betalt tilbud på software. Fristen regnes fra den dag, kunden bestiller.{{else}}Set this before sharing a paid software offer. The window starts when the customer orders.{{end}}</p>
+      {{- end}}
     </div>
   </fieldset>
   <fieldset class="offer-section" data-offer-appointment>
