@@ -61,11 +61,7 @@
 {{- if $editableReceipt}}
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
 {{end -}}
-{{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if $tracking}}{{template "project-progress-section" .}}{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
-{{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
-{{end -}}
-{{if .OrderIntakePaused}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
-{{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}{{if and .SharedProposal (not $ordering)}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
+{{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if $tracking}}{{template "project-progress-section" .}}{{end}}{{if and .SharedProposal (not $ordering)}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
 <div class="project-offer-heading">{{end}}<h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>
 {{- if $guided}}<p>Version {{.SharedProposal.Version}}</p></div>{{end}}
 {{if not (or .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
@@ -115,8 +111,9 @@
 <p id="offer-decline-note">{{if eq .Lang `da`}}Du kan redigere din forespørgsel igen, hvis du afviser dit første tilbud.{{else}}Declining reopens editing if you haven’t accepted an offer.{{end}}</p>
 </form>{{end -}}
 {{if .Review}}</div>
-{{end}}</section>{{end}}
-{{if or (and .Review .CanDecline) $lead $offerReady}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}
+{{end}}</section>{{end}}{{if or (and .Review .CanDecline) $lead $offerReady}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
+{{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
+{{end -}}
 {{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
 {{end}}{{with .Request.Cancelled}}<p role="status">{{if eq $.Lang `da`}}Du annullerede forespørgslen den{{else}}You cancelled this request on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $.Lang `da`}}Du skylder ikke noget for den.{{else}}You owe nothing for it.{{end}}</p>
 {{else -}}
@@ -128,6 +125,8 @@
 {{- with .Request.FinishedFeature}}<dt>{{if eq $.Lang `da`}}Afsluttet (UTC){{else}}Finished (UTC){{end}}</dt><dd><time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time></dd>{{end}}</dl>
 {{with .Request.Preferences.Labels .Lang}}<p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end -}}
 {{if or (and .Review .CanDecline) $lead $offerReady}}</details>{{end -}}
+{{if .OrderIntakePaused}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
+{{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}
 {{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if and .BillingEnabled (or .Order .OrderAcceptance .CardCountryHold)}}<section class="portal-order" {{- if $ordering}} data-project-checkout{{end}} aria-labelledby="portal-order"><h2 id="portal-order">{{if $ordering}}{{if eq .Lang `da`}}Gennemgå din bestilling{{else}}Review your order{{end}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
 {{if $ordering}}
 <p>{{if eq .Lang "da"}}Tilbuddet er accepteret. <a href="{{root}}/contact?lang={{.Lang}}">Ret kontaktoplysninger</a>{{else}}Offer accepted. <a href="{{root}}/contact?lang={{.Lang}}">Edit contact details</a>{{end}}</p>
