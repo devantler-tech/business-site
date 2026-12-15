@@ -2459,6 +2459,10 @@ main:has(> .client-home) {
   scroll-margin-block-start: 1.25rem;
 }
 
+.operator-panel-heading + .operator-audit-pages {
+  margin-block-start: 0.75rem;
+}
+
 .operator-audit-pages {
   display: flex;
   flex-wrap: wrap;
