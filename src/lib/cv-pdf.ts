@@ -35,9 +35,9 @@ const COLOR = {
 }
 
 // Resolve the maintained font packages directly during the native content build.
-const dataUriToBuffer = (uri: string): Buffer<ArrayBuffer> => Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64')
+const dataUriToBuffer = (uri: string) => Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64')
 const require = createRequire(import.meta.url)
-const font = (path: string): NonSharedBuffer => readFileSync(require.resolve(path))
+const font = (path: string) => readFileSync(require.resolve(path))
 
 const FONTS = {
   sans: font('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),
@@ -69,8 +69,7 @@ const STYLE = {
   sideMuted: { font: 'sans', size: 7.2, color: COLOR.sidebarMuted, lineGap: 1.4 }
 } satisfies Record<string, TextStyle>
 
-const displayUrl = (url: string): string => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
-const hasText = (value: string | undefined): value is string => typeof value === 'string' && value.length > 0
+const displayUrl = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
 interface EntryLayout {
   title: string
@@ -143,7 +142,7 @@ class CvRenderer {
     for (const [name, data] of Object.entries(FONTS)) this.doc.registerFont(name, data)
   }
 
-  async render (): Promise<Buffer> {
+  render (): Promise<Buffer> {
     const chunks: Buffer[] = []
     const done = new Promise<Buffer>((resolve, reject) => {
       this.doc.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -161,12 +160,12 @@ class CvRenderer {
     }
     this.drawPageNumbers()
     this.doc.end()
-    return await done
+    return done
   }
 
   // ─── Main column ───
 
-  private drawMain (): void {
+  private drawMain () {
     const { cv } = this
     this.place(() => {
       this.y += this.text(cv.profile, MAIN.x, this.y, MAIN_WIDTH, STYLE.body)
@@ -180,7 +179,7 @@ class CvRenderer {
     this.entries('Open Source', cv.openSource)
   }
 
-  private drawSectionHeader (title: string): void {
+  private drawSectionHeader (title: string) {
     this.y += 2
     this.text(title.toUpperCase(), MAIN.x, this.y, MAIN_WIDTH, STYLE.sectionTitle)
     this.y += 13
@@ -189,9 +188,9 @@ class CvRenderer {
     this.y += 12
   }
 
-  private roles (heading: string, roles: Role[]): void {
+  private roles (heading: string, roles: Role[]) {
     roles.forEach((role, i) => {
-      const meta = `${role.organisation}, ${role.location}` + (hasText(role.engagement) ? ` · ${role.engagement}` : '')
+      const meta = `${role.organisation}, ${role.location}` + (role.engagement ? ` · ${role.engagement}` : '')
       this.entry(
         { title: role.title, meta, period: role.period, summary: role.summary, bullets: role.highlights },
         i === 0 ? heading : undefined
@@ -200,7 +199,7 @@ class CvRenderer {
     this.flushTimeline()
   }
 
-  private entries (heading: string, items: Entry[]): void {
+  private entries (heading: string, items: Entry[]) {
     items.forEach((item, i) => {
       this.entry(
         { title: item.title, period: item.period, meta: item.subtitle, summary: item.summary, url: item.url },
@@ -211,55 +210,54 @@ class CvRenderer {
   }
 
   /** Draws one entry, preceded by its section heading when it opens a section, keeping both on one page. */
-  private entry (item: EntryLayout, heading?: string): void {
+  private entry (item: EntryLayout, heading?: string) {
     const x = MAIN.x + TIMELINE_INDENT
     const width = MAIN_WIDTH - TIMELINE_INDENT
-    const period = item.period
-    const periodWidth = hasText(period) ? this.width(period, STYLE.period) + 14 : 0
+    const periodWidth = item.period ? this.width(item.period, STYLE.period) + 14 : 0
     // A link without a subtitle takes the subtitle's place, so a project reads as "name → where to find it".
-    const linkAsMeta = !hasText(item.meta)
-    const link = hasText(item.url) ? { text: displayUrl(item.url), link: item.url } : undefined
+    const linkAsMeta = !item.meta && item.url
+    const link = item.url ? { text: displayUrl(item.url), link: item.url } : undefined
 
     const blocks: Block[] = [
       { gap: 0, text: item.title, x, width: width - periodWidth, style: STYLE.entryTitle },
-      ...(linkAsMeta && link !== undefined ? [{ gap: 2, ...link, x, width, style: STYLE.link }] : []),
-      ...(hasText(item.meta) ? [{ gap: 2, text: item.meta, x, width, style: STYLE.entryMeta }] : []),
-      ...(hasText(item.summary) ? [{ gap: 5, text: item.summary, x, width, style: STYLE.body }] : []),
+      ...(linkAsMeta && link ? [{ gap: 2, ...link, x, width, style: STYLE.link }] : []),
+      ...(item.meta ? [{ gap: 2, text: item.meta, x, width, style: STYLE.entryMeta }] : []),
+      ...(item.summary ? [{ gap: 5, text: item.summary, x, width, style: STYLE.body }] : []),
       ...(item.bullets ?? []).map((text) => ({ gap: 3, text, x: x + 11, width: width - 11, style: STYLE.body, bullet: true })),
-      ...(!linkAsMeta && link !== undefined ? [{ gap: 4, ...link, x, width, style: STYLE.link }] : [])
+      ...(!linkAsMeta && link ? [{ gap: 4, ...link, x, width, style: STYLE.link }] : [])
     ]
 
     this.place(() => {
-      if (hasText(heading)) this.drawSectionHeader(heading)
+      if (heading) this.drawSectionHeader(heading)
       if (!this.measuring) this.timeline.push(this.y + STYLE.entryTitle.size * 0.55)
-      if (hasText(period)) {
-        this.text(period, x + width - periodWidth + 14, this.y + 2, periodWidth - 14, STYLE.period, {
+      if (item.period) {
+        this.text(item.period, x + width - periodWidth + 14, this.y + 2, periodWidth - 14, STYLE.period, {
           align: 'right',
           lineBreak: false
         })
       }
       for (const block of blocks) {
         this.y += block.gap
-        if (block.bullet === true) this.circle(x + 3, this.y + STYLE.body.size * 0.55, 1.4, COLOR.accentOnWhite)
-        this.y += this.text(block.text, block.x, this.y, block.width, block.style, hasText(block.link) ? { link: block.link } : {})
+        if (block.bullet) this.circle(x + 3, this.y + STYLE.body.size * 0.55, 1.4, COLOR.accentOnWhite)
+        this.y += this.text(block.text, block.x, this.y, block.width, block.style, block.link ? { link: block.link } : {})
       }
       this.y += 6
     })
   }
 
   /** Draws the vertical rail through the entry markers collected since the last flush. */
-  private flushTimeline (): void {
+  private flushTimeline () {
     if (this.timeline.length === 0) return
     const x = MAIN.x + 4
-    const first = this.timeline[0]
-    const last = this.timeline[this.timeline.length - 1]
+    const first = this.timeline[0]!
+    const last = this.timeline[this.timeline.length - 1]!
     if (this.timeline.length > 1) this.line(x, first, x, last, 1.2, COLOR.accentRail)
     for (const y of this.timeline) this.circle(x, y, 2.6, COLOR.accentOnWhite, COLOR.white)
     this.timeline = []
   }
 
   /** Measures a main-column block by dry-running it, starts a new page if it would not fit, then draws it. */
-  private place (draw: () => void): void {
+  private place (draw: () => void) {
     const start = this.y
     this.measure(draw)
     const height = this.y - start
@@ -268,7 +266,7 @@ class CvRenderer {
     draw()
   }
 
-  private ensure (height: number): void {
+  private ensure (height: number) {
     if (this.measuring || this.y + height <= PAGE.height - MAIN.bottom) return
     this.flushTimeline()
     this.doc.addPage()
@@ -279,14 +277,14 @@ class CvRenderer {
 
   // ─── Sidebar ───
 
-  private drawSidebar (): void {
+  private drawSidebar () {
     const { doc } = this
     doc.rect(0, 0, SIDEBAR.width, PAGE.height).fill(COLOR.sidebarBg)
     doc.rect(0, 0, 3, PAGE.height).fill(COLOR.accent)
 
     let y = this.pageIndex === 0 ? this.sidebarHero() : this.sidebarCompactHero()
     while (this.sidebarQueue.length > 0) {
-      const [title, body] = this.sidebarQueue[0]
+      const [title, body] = this.sidebarQueue[0]!
       const height = this.measure(() => this.sideSection(title, 0, body))
       if (y + height > FOOTER.top) break
       y = this.sideSection(title, y, body)
@@ -343,7 +341,7 @@ class CvRenderer {
     ]
     for (const row of rows) {
       y += this.text(row.label, SIDEBAR_X, y, SIDEBAR_WIDTH, STYLE.sideMuted)
-      y += 1 + this.text(row.value, SIDEBAR_X, y + 1, SIDEBAR_WIDTH, STYLE.sideValue, hasText(row.url) ? { link: row.url } : {})
+      y += 1 + this.text(row.value, SIDEBAR_X, y + 1, SIDEBAR_WIDTH, STYLE.sideValue, row.url ? { link: row.url } : {})
       y += 6
     }
     return y - 6
@@ -361,8 +359,8 @@ class CvRenderer {
   private sideList (items: Entry[], y: number): number {
     for (const item of items) {
       y += this.text(item.title, SIDEBAR_X, y, SIDEBAR_WIDTH, { ...STYLE.sideValue, font: 'sansSemibold', color: COLOR.white })
-      if (hasText(item.subtitle)) y += 1 + this.text(item.subtitle, SIDEBAR_X, y + 1, SIDEBAR_WIDTH, STYLE.sideMuted)
-      if (hasText(item.summary)) y += 2 + this.text(item.summary, SIDEBAR_X, y + 2, SIDEBAR_WIDTH, STYLE.sideValue)
+      if (item.subtitle) y += 1 + this.text(item.subtitle, SIDEBAR_X, y + 1, SIDEBAR_WIDTH, STYLE.sideMuted)
+      if (item.summary) y += 2 + this.text(item.summary, SIDEBAR_X, y + 2, SIDEBAR_WIDTH, STYLE.sideValue)
       y += 6
     }
     return y - 6
@@ -372,14 +370,14 @@ class CvRenderer {
     return y + this.text(value, SIDEBAR_X, y, SIDEBAR_WIDTH, STYLE.sideValue)
   }
 
-  private sidebarFooter (): void {
+  private sidebarFooter () {
     const updated = this.updatedAt.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
     this.line(SIDEBAR_X, FOOTER.top + 8, SIDEBAR_X + SIDEBAR_WIDTH, FOOTER.top + 8, 0.6, COLOR.sidebarRule)
     this.text(this.cv.website.label, SIDEBAR_X, FOOTER.top + 20, SIDEBAR_WIDTH, { ...STYLE.link, color: COLOR.accent }, { link: this.cv.website.url })
     this.text(`Updated ${updated}`, SIDEBAR_X, FOOTER.top + 32, SIDEBAR_WIDTH, STYLE.sideMuted)
   }
 
-  private drawPageNumbers (): void {
+  private drawPageNumbers () {
     const { doc } = this
     const range = doc.bufferedPageRange()
     for (let i = 0; i < range.count; i++) {
@@ -400,19 +398,19 @@ class CvRenderer {
     }
   }
 
-  private line (x1: number, y1: number, x2: number, y2: number, lineWidth: number, color: string): void {
+  private line (x1: number, y1: number, x2: number, y2: number, lineWidth: number, color: string) {
     if (this.measuring) return
     this.doc.moveTo(x1, y1).lineTo(x2, y2).lineWidth(lineWidth).stroke(color)
   }
 
-  private circle (x: number, y: number, radius: number, fill: string, stroke?: string): void {
+  private circle (x: number, y: number, radius: number, fill: string, stroke?: string) {
     if (this.measuring) return
     const shape = this.doc.circle(x, y, radius)
-    if (hasText(stroke)) shape.fillAndStroke(fill, stroke)
+    if (stroke) shape.fillAndStroke(fill, stroke)
     else shape.fill(fill)
   }
 
-  private apply (style: TextStyle): void {
+  private apply (style: TextStyle) {
     this.doc.font(style.font).fontSize(style.size)
   }
 
@@ -442,5 +440,5 @@ export async function renderCvPdf (cv: Cv, portraitDataUri: string): Promise<Buf
     .resize(PORTRAIT.pixels, PORTRAIT.pixels, { fit: 'cover' })
     .jpeg({ quality: 85 })
     .toBuffer()
-  return await new CvRenderer(cv, photo).render()
+  return new CvRenderer(cv, photo).render()
 }

@@ -1,11 +1,13 @@
-import { localizedPage } from '#lib/localized-page.ts'
+import { error } from '@sveltejs/kit'
 import { FEATURE_ADDONS } from '$app/env/private'
 import { business } from '#lib/business.server.ts'
 import { launchSetupOf } from '../../../../src/components/business/business-copy'
 import { coachingCase, coachingCaseId, professionalWork } from '../../../../src/components/business/professional-work'
 import { addonsCopy, standardAddons } from '../../../../src/components/business/addons'
 
-export const load = localizedPage(locale => {
+export const load = ({ params }: { params: { locale?: string } }) => {
+  if ((params.locale !== undefined && params.locale !== 'da')) error(404)
+  const locale: 'en' | 'da' = params.locale === 'da' ? 'da' : 'en'
   const t = business.copy[locale]
   const c = business.client[locale]
   return {
@@ -68,4 +70,4 @@ export const load = localizedPage(locale => {
     inquiryUrl: business.inquiryUrl,
     companyEnabled: business.companyEnabled
   }
-})
+}

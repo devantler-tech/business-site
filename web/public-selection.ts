@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { frontendEntries } from './src/public-routes.ts'
 
 /** Bind promotion to the same dotenv/process settings as the framework build. */
-export function publicEntries (directory = fileURLToPath(new URL('./', import.meta.url))): Array<`/${string}`> {
+export function publicEntries (directory = fileURLToPath(new URL('./', import.meta.url))) {
   return frontendEntries(loadEnv('production', directory, 'FEATURE_').FEATURE_COMPANY_IDENTITY)
 }
 
@@ -17,5 +17,4 @@ export function selectedFrontend (directory = fileURLToPath(new URL('./', import
   return 'svelte'
 }
 
-const entrypoint = process.argv[1] ?? ''
-if (entrypoint !== '' && resolve(entrypoint) === fileURLToPath(import.meta.url)) console.log(selectedFrontend())
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(selectedFrontend())

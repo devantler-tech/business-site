@@ -4,12 +4,12 @@ import * as journal from '../../src/data/journal.mjs'
 
 // Catch dropped/misfiltered posts, profile URLs confused with author archives,
 // and topic/author views that truncate the unpaginated published collection.
-void test('topic and author archives retain all actual members in source order', () => {
+test('topic and author archives retain all actual members in source order', () => {
   assert.equal(typeof journal.journalArchives, 'function', 'the authored inventory must supply topic and author archives')
   const posts = Array.from({ length: 7 }, (_, index) => ({
     title: `Post ${index}`,
     href: `https://devantler.tech/blog/post-${index}/`,
-    tags: [{ label: index % 2 !== 0 ? 'go' : 'Go', href: 'https://devantler.tech/blog/tags/go/' },
+    tags: [{ label: index % 2 ? 'go' : 'Go', href: 'https://devantler.tech/blog/tags/go/' },
       ...(index === 0 ? [{ label: 'Web', href: 'https://devantler.tech/blog/tags/web/' }] : [])],
     authors: index === 0 ? [{ name: 'Second author', url: 'https://example.com/profile' }, { name: 'Nikolai Emil Damm', url: 'https://github.com/devantler' }] : [{ name: 'Nikolai Emil Damm', url: 'https://github.com/devantler' }]
   }))
@@ -24,7 +24,7 @@ void test('topic and author archives retain all actual members in source order',
   assert.equal(archives[3].posts.length, 7)
 })
 
-void test('archive entries include every current topic and author page', () => {
+test('archive entries include every current topic and author page', () => {
   assert.equal(typeof journal.journalArchives, 'function')
   const posts = journal.readJournal()
   const archives = journal.journalArchives(posts)
@@ -36,7 +36,7 @@ void test('archive entries include every current topic and author page', () => {
   }
 })
 
-void test('slug-equivalent memberships never duplicate a post within an archive', () => {
+test('slug-equivalent memberships never duplicate a post within an archive', () => {
   const author = { name: 'Nikolai Emil Damm' }
   const posts = [
     { title: 'Both labels', tags: [{ label: 'Go', href: '/blog/tags/go/' }, { label: 'go', href: '/blog/tags/go/' }], authors: [author, author] },
@@ -48,6 +48,6 @@ void test('slug-equivalent memberships never duplicate a post within an archive'
   ])
 })
 
-void test('deduplication cannot hide conflicting author names at the same slug', () => {
+test('deduplication cannot hide conflicting author names at the same slug', () => {
   assert.throws(() => journal.journalArchives([{ tags: [], authors: [{ name: 'Ada' }, { name: 'ada' }] }]), /conflicting author archive slug/)
 })

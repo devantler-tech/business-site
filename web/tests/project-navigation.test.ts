@@ -6,10 +6,10 @@ import { runInNewContext } from 'node:vm'
 const reveal = readFileSync(new URL('../../src/components/business/project-reveal.js', import.meta.url), 'utf8')
 const redirect = readFileSync(new URL('../src/lib/project-redirect.js', import.meta.url), 'utf8')
 
-void test('the actual bookmark controller opens research on initial and changed hashes', () => {
+test('the actual bookmark controller opens research on initial and changed hashes', () => {
   const details = { open: false }
   let scrolled = 0
-  let changed = (): void => {}
+  let changed = () => {}
   const location = { hash: '#research%20detail' }
   runInNewContext(reveal, {
     location,
@@ -30,7 +30,7 @@ void test('the actual bookmark controller opens research on initial and changed 
   assert.equal(scrolled, 2)
 })
 
-void test('the actual legacy redirect retains incoming fragments and uses localized-page-independent fallbacks', () => {
+test('the actual legacy redirect retains incoming fragments and uses localized-page-independent fallbacks', () => {
   for (const fallback of ['#open-title', '#research']) {
     for (const hash of ['', '#-actions-', '#%EF%B8%8F-platform---']) {
       let destination = ''
@@ -38,7 +38,7 @@ void test('the actual legacy redirect retains incoming fragments and uses locali
         document: { currentScript: { dataset: { destination: '/projects/', fallback } } },
         location: { hash, replace: (value: string) => { destination = value } }
       })
-      assert.equal(destination, '/projects/' + (hash !== '' ? hash : fallback))
+      assert.equal(destination, '/projects/' + (hash || fallback))
     }
   }
 })

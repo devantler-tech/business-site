@@ -3,19 +3,15 @@ import trackedSnapshot from './github-stars.json' with { type: 'json' }
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 
 type Product = (typeof products)[number] & { showcaseTool?: boolean }
-type RankedProduct = Product & { stars: number }
-
-interface RepositoryMetadata { private: boolean, archived: boolean, fork: boolean }
-
-interface StarSnapshot {
+type StarSnapshot = {
   observedAt: string
   repositories: Record<string, number>
   fetchedAt?: string
-  metadata?: Partial<Record<string, RepositoryMetadata>>
+  metadata?: Record<string, { private: boolean, archived: boolean, fork: boolean }>
 }
 
 // Missing reads must fail the build, not make a popular product look unstarred.
-export function rankPublicProducts (catalogue: Product[], stars: StarSnapshot): RankedProduct[] {
+export function rankPublicProducts (catalogue: Product[], stars: StarSnapshot) {
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(stars.observedAt) ||
     !Number.isFinite(Date.parse(stars.observedAt)) ||
@@ -35,18 +31,15 @@ export function rankPublicProducts (catalogue: Product[], stars: StarSnapshot): 
       }
       return { ...product, stars: count }
     })
-    .sort((a, b) => {
-      const popularity = b.stars - a.stars
-      return popularity !== 0 ? popularity : (a.repository < b.repository ? -1 : a.repository > b.repository ? 1 : 0)
-    })
+    .sort((a, b) => b.stars - a.stars || (a.repository < b.repository ? -1 : a.repository > b.repository ? 1 : 0))
 }
 
 // The editorial inventory stays complete. Only curated, maintained tools earn a
 // business showcase of up to six; live visibility/status and popularity come from
 // a complete forge read. A curated set smaller than six is published without filler.
-export function selectPublicTools (catalogue: Product[], stars: StarSnapshot): RankedProduct[] {
+export function selectPublicTools (catalogue: Product[], stars: StarSnapshot) {
   if (
-    typeof stars.fetchedAt !== 'string' ||
+    !stars.fetchedAt ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(stars.fetchedAt) ||
     !Number.isFinite(Date.parse(stars.fetchedAt)) ||
     new Date(stars.fetchedAt).toISOString() !== stars.fetchedAt.replace('Z', '.000Z') ||
@@ -54,21 +47,16 @@ export function selectPublicTools (catalogue: Product[], stars: StarSnapshot): R
   ) {
     throw new Error('Tools need a valid GitHub observation timestamp')
   }
-  const metadata = stars.metadata
-  if (typeof metadata !== 'object' || metadata === null || Object.keys(metadata).length !== catalogue.length) {
+  if (!stars.metadata || Object.keys(stars.metadata).length !== catalogue.length)
     throw new Error('Incomplete repository metadata')
-  }
   for (const { repository } of catalogue) {
-    const entry = metadata[repository]
-    if (typeof entry !== 'object' || entry === null || typeof entry.private !== 'boolean' ||
-      typeof entry.archived !== 'boolean' || typeof entry.fork !== 'boolean') {
+    const entry = stars.metadata[repository]
+    if (!entry || ['private', 'archived', 'fork'].some((key) => typeof entry[key as keyof typeof entry] !== 'boolean'))
       throw new Error(`Invalid repository metadata for ${repository}`)
-    }
   }
   const tools = rankPublicProducts(catalogue, stars).filter(({ repository, showcaseTool }) => {
-    const entry = metadata[repository]
-    return typeof showcaseTool === 'boolean' && showcaseTool &&
-      entry?.private === false && !entry.archived && !entry.fork
+    const entry = stars.metadata![repository]
+    return showcaseTool === true && !entry.private && !entry.archived && !entry.fork
   })
   if (tools.length < 3) throw new Error('Fewer than three eligible tools; keep the previous publication')
   return tools.slice(0, 6)
@@ -78,7 +66,7 @@ export function selectPublicTools (catalogue: Product[], stars: StarSnapshot): R
 // network-free build retains its tracked snapshot; explicit refreshes fail closed.
 function buildSnapshot (): StarSnapshot {
   const filename = process.env.PUBLIC_STARS_SNAPSHOT
-  if (filename === undefined || filename.length === 0) return trackedSnapshot
+  if (!filename) return trackedSnapshot
   let descriptor: number | undefined
   try {
     descriptor = openSync(filename, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
@@ -89,7 +77,7 @@ function buildSnapshot (): StarSnapshot {
     if (length > 1024 * 1024 || length !== info.size) throw new Error()
     const value = JSON.parse(bytes.subarray(0, length).toString('utf8')) as StarSnapshot
     selectPublicTools(products, value)
-    const age = Date.now() - Date.parse(value.fetchedAt ?? '')
+    const age = Date.now() - Date.parse(value.fetchedAt!)
     if (!Number.isFinite(age) || age < 0 || age > 60 * 60 * 1000) throw new Error()
     return value
   } catch {

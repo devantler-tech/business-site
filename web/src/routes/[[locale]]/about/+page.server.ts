@@ -1,7 +1,9 @@
-import { localizedPage } from '#lib/localized-page.ts'
+import { error } from '@sveltejs/kit'
 import { business } from '#lib/business.server.ts'
 
-export const load = localizedPage(locale => {
+export const load = ({ params }: { params: { locale?: string } }) => {
+  if ((params.locale !== undefined && params.locale !== 'da')) error(404)
+  const locale: 'en' | 'da' = params.locale === 'da' ? 'da' : 'en'
   const t = business.supporting[locale]
   return {
     locale,
@@ -20,4 +22,4 @@ export const load = localizedPage(locale => {
       contact: t.contact
     }
   }
-})
+}

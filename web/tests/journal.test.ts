@@ -6,11 +6,13 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { assertSameJournalCover } from './journal-cover.mjs'
 
-async function adapter (): Promise<typeof import('../../src/data/journal.mjs')> {
-  return await import('../../src/data/journal.mjs')
+async function adapter () {
+  let module: typeof import('../../src/data/journal.mjs') | undefined
+  await assert.doesNotReject(async () => { module = await import('../../src/data/journal.mjs') }, 'the real Journal metadata adapter must exist')
+  return module!
 }
-const post = (title: string, date = '2026-01-01', extra = ''): string => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A **useful** summary.\ndescription: A useful description.\nauthors: [devantler]\ntags: [Kubernetes, Hello World]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nReading body.\n`
-void test('the real authored archive supplies ordered dates, excerpts, destinations and all page boundaries', async () => {
+const post = (title: string, date = '2026-01-01', extra = '') => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A **useful** summary.\ndescription: A useful description.\nauthors: [devantler]\ntags: [Kubernetes, Hello World]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nReading body.\n`
+test('the real authored archive supplies ordered dates, excerpts, destinations and all page boundaries', async () => {
   const { readJournal, paginateJournal } = await adapter()
   const posts = readJournal()
   assert.ok(posts.length > 0)
@@ -23,7 +25,7 @@ void test('the real authored archive supplies ordered dates, excerpts, destinati
   for (const page of ['1', '0', '01', '2x', '-1', 'Infinity', '999999999999999999999999999999']) assert.throws(() => paginateJournal(posts, page), /Journal page/)
   assert.throws(() => paginateJournal(posts, `${pages.length + 1}`), /Journal page/)
 })
-void test('maintained parsing handles Markdown formatting, date ties, drafts and topic slugging', async () => {
+test('maintained parsing handles Markdown formatting, date ties, drafts and topic slugging', async () => {
   const { readJournal, paginateJournal } = await adapter()
   const dir = mkdtempSync(join(tmpdir(), 'journal-fixture-'))
   try {
@@ -41,7 +43,7 @@ void test('maintained parsing handles Markdown formatting, date ties, drafts and
     assert.equal(paginateJournal(posts).posts.length, 3)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
-void test('pagination admits later decimal pages without accepting aliases or empty slices', async () => {
+test('pagination admits later decimal pages without accepting aliases or empty slices', async () => {
   const { paginateJournal } = await adapter()
   const posts = Array.from({ length: 51 }, (_, i) => ({ href: `post-${i}` }))
   assert.equal(paginateJournal(posts, '10').posts[0].href, 'post-45')
@@ -60,17 +62,15 @@ for (const [name, invalid] of [
   ['duplicate tags', post('Title').replace('[Kubernetes, Hello World]', '[same, same]')],
   ['empty topic slug', post('Title').replace('[Kubernetes, Hello World]', '["!!!"]')],
   ['unsupported featured ordering', post('Title', '2026-01-01', 'featured: true\n')]
-]) {
-  void test(`incomplete Journal metadata fails closed: ${name}`, async () => {
-    const { readJournal } = await adapter()
-    const dir = mkdtempSync(join(tmpdir(), 'journal-invalid-'))
-    try {
-      writeFileSync(join(dir, 'invalid.md'), invalid)
-      assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal|YAML/)
-    } finally { rmSync(dir, { recursive: true, force: true }) }
-  })
-}
-void test('a legacy Journal source extension fails the build', async () => {
+]) test(`incomplete Journal metadata fails closed: ${name}`, async () => {
+  const { readJournal } = await adapter()
+  const dir = mkdtempSync(join(tmpdir(), 'journal-invalid-'))
+  try {
+    writeFileSync(join(dir, 'invalid.md'), invalid)
+    assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal|YAML/)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+test('a legacy Journal source extension fails the build', async () => {
   const { readJournal } = await adapter()
   const dir = mkdtempSync(join(tmpdir(), 'journal-source-extension-'))
   try {
@@ -79,7 +79,7 @@ void test('a legacy Journal source extension fails the build', async () => {
     assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal posts must use \.md files/)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
-void test('browse choices preserve the ten recent posts and count-ranked topics from the actual collection', async () => {
+test('browse choices preserve the ten recent posts and count-ranked topics from the actual collection', async () => {
   const { readJournal } = await adapter()
   const { browseJournal } = await import('../../src/components/business/journal-pages.js')
   const posts = readJournal()
@@ -89,10 +89,10 @@ void test('browse choices preserve the ten recent posts and count-ranked topics 
   assert.equal(new Set(browse.tags.map(tag => tag.href)).size, browse.tags.length)
   for (const [index, tag] of browse.tags.entries()) {
     const previous = browse.tags[index - 1]
-    if (previous !== undefined) assert.ok(previous.count > tag.count || (previous.count === tag.count && previous.label.localeCompare(tag.label) <= 0))
+    if (previous) assert.ok(previous.count > tag.count || (previous.count === tag.count && previous.label.localeCompare(tag.label) <= 0))
   }
 })
-void test('image parity rejects a permutation of otherwise unique, valid cover assets', async () => {
+test('image parity rejects a permutation of otherwise unique, valid cover assets', async () => {
   const { readJournal } = await adapter()
   const posts = readJournal()
   assert.ok(posts.length > 1)
@@ -103,7 +103,7 @@ void test('image parity rejects a permutation of otherwise unique, valid cover a
     assert.throws(() => assertSameJournalCover(`/_app/immutable/assets/${swapped}.hash.avif`, `/_astro/${stem}.different.webp`), /own authored editorial cover/)
   }
 })
-void test('topic browse groups equivalent labels by their published slug, retaining first label and combined count', async () => {
+test('topic browse groups equivalent labels by their published slug, retaining first label and combined count', async () => {
   const { readJournal } = await adapter()
   const { browseJournal } = await import('../../src/components/business/journal-pages.js')
   const dir = mkdtempSync(join(tmpdir(), 'journal-topics-'))
@@ -116,9 +116,10 @@ void test('topic browse groups equivalent labels by their published slug, retain
     ])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
-void test('empty and unreadable inventories cannot become a reassuring empty archive', async () => {
+test('empty and unreadable inventories cannot become a reassuring empty archive', async () => {
   const { readJournal } = await adapter()
   const dir = mkdtempSync(join(tmpdir(), 'journal-empty-'))
-  try { assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal/) } finally { rmSync(dir, { recursive: true, force: true }) }
+  try { assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal/) }
+  finally { rmSync(dir, { recursive: true, force: true }) }
   assert.throws(() => readJournal(pathToFileURL(dir + '/')), /ENOENT/)
 })

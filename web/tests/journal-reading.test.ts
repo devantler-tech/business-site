@@ -1,13 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-async function adapter (): Promise<typeof import('../../src/data/journal-reading.mjs')> {
-  return await import('../../src/data/journal-reading.mjs')
+async function adapter () {
+  let module
+  await assert.doesNotReject(async () => { module = await import('../../src/data/journal-reading.mjs') }, 'the maintained rendered-body bridge must exist')
+  return module!
 }
 const post = { title: 'A real article', description: 'A useful description', date: '2026-01-07T00:00:00.000Z', href: 'https://devantler.tech/blog/building-ksail-from-shell-to-dotnet-to-go/' }
 const fixture = '<html><head><title>A real article | Devantler Tech</title><meta name="description" content="A useful description"><link rel="canonical" href="https://devantler.tech/blog/building-ksail-from-shell-to-dotnet-to-go/"></head><body><main><h1>A real article</h1><div class="sl-markdown-content"><p>Complete <strong>authored</strong> prose.</p><h2 id="the-problem">The problem</h2><div class="expressive-code"><pre><code><div class="ec-line">echo hello</div><div class="ec-line">echo world</div></code></pre><div class="copy"><button data-code="echo hello&#127;echo world" data-copied="Copied!" title="Copy to clipboard"></button><div aria-live="polite"></div></div></div><script type="module" src="/_astro/ec.fixture.js"></script></div><time datetime="2026-01-07T00:00:00.000Z">Jan 7, 2026</time><time datetime="2026-10-09T00:09:33.000Z">Oct 9, 2026</time><a rel="prev" href="/blog/newer/">A newer article</a><a rel="next" href="/blog/older/">An older article</a></main></body></html>'
 
-void test('native Markdown retains duplicate heading bookmarks, complete tables and usable code controls', async () => {
+test('native Markdown retains duplicate heading bookmarks, complete tables and usable code controls', async () => {
   const { renderMarkdownBody } = await import('../../src/data/markdown.mjs')
   const { html } = await renderMarkdownBody('## A problem\n\n## A problem\n\n| Name | Value |\n| --- | --- |\n| Retained | **Complete** |\n\n```bash\n# instructions\necho hello\n```')
   assert.match(html, /id="a-problem"/)
@@ -20,7 +22,7 @@ void test('native Markdown retains duplicate heading bookmarks, complete tables 
   assert.ok(!html.includes('<script'), 'copying uses the retained Svelte controller')
 })
 
-void test('native Markdown preserves authored diagrams and rejects executable MDX and script content', async () => {
+test('native Markdown preserves authored diagrams and rejects executable MDX and script content', async () => {
   const { renderMarkdownBody } = await import('../../src/data/markdown.mjs')
   const { html } = await renderMarkdownBody('```mermaid\nflowchart LR\n A --> B\n```')
   assert.match(html, /<pre class="mermaid">flowchart LR\n A --(?:&gt;|>) B<\/pre>/)
@@ -29,24 +31,24 @@ void test('native Markdown preserves authored diagrams and rejects executable MD
   }
 })
 
-void test('the reading bridge preserves actual prose, bookmarks, dates and title-labelled neighbours', async () => {
+test('the reading bridge preserves actual prose, bookmarks, dates and title-labelled neighbours', async () => {
   const { extractReading } = await adapter()
   const reading = extractReading(fixture, post)
   assert.match(reading.html, /Complete <strong>authored<\/strong> prose/)
   assert.deepEqual(reading.headings, [{ id: 'the-problem', title: 'The problem', level: 2 }])
   assert.equal(reading.modified, '2026-10-09T00:09:33.000Z')
   assert.deepEqual(reading.adjacent, [{ rel: 'prev', href: 'https://devantler.tech/blog/newer/', title: 'A newer article' }, { rel: 'next', href: 'https://devantler.tech/blog/older/', title: 'An older article' }])
-  assert.doesNotMatch(reading.html, /<script/, 'the body cannot bring the old framework runtime into the candidate')
+  assert.ok(!reading.html.includes('<script'), 'the body cannot bring the old framework runtime into the candidate')
 })
 
-void test('each authored article uses its own canonical route and relative destinations', async () => {
+test('each authored article uses its own canonical route and relative destinations', async () => {
   const { extractReading } = await adapter()
   const html = fixture.replaceAll('building-ksail-from-shell-to-dotnet-to-go', 'another-article').replace('<strong>authored</strong>', '<a href="../welcome/">authored</a>')
   const reading = extractReading(html, { ...post, href: 'https://devantler.tech/blog/another-article/' })
   assert.match(reading.html, /href="https:\/\/devantler.tech\/blog\/welcome\/"/)
 })
 
-void test('a complete prose-only article needs neither headings nor clipboard controls', async () => {
+test('a complete prose-only article needs neither headings nor clipboard controls', async () => {
   const { extractReading } = await adapter()
   const html = fixture.replace(/<h2[\s\S]*?<\/script>/, '')
   const reading = extractReading(html, post)
@@ -54,13 +56,13 @@ void test('a complete prose-only article needs neither headings nor clipboard co
   assert.match(reading.html, /Complete <strong>authored<\/strong> prose/)
 })
 
-void test("the renderer's comment-only shell instructions retain their deliberately empty copy payload", async () => {
+test("the renderer's comment-only shell instructions retain their deliberately empty copy payload", async () => {
   const { extractReading } = await adapter()
   const html = fixture.replaceAll('echo hello', '# instructions').replaceAll('echo world', '# continued instructions').replace('data-code="# instructions&#127;# continued instructions"', 'data-code=""')
   assert.match(extractReading(html, post).html, /data-code=""/)
 })
 
-void test('every native table gets its own named keyboard-scrollable boundary without changing cells', async () => {
+test('every native table gets its own named keyboard-scrollable boundary without changing cells', async () => {
   const { extractReading } = await adapter()
   const table = '<table style="min-width:800px"><thead><tr><th>Comparison</th><th>Details</th></tr></thead><tbody><tr><td>VeryLongUnbrokenValue</td><td>Retained content</td></tr></tbody></table>'
   const html = fixture.replace('<p>Complete', `${table}${table}<p>Complete`)
@@ -72,7 +74,7 @@ void test('every native table gets its own named keyboard-scrollable boundary wi
 const diagrams = ['flowchart LR\n A["First"] --> B["Second"]', 'mindmap\n root((Work))\n  Review\n  Deliver']
 const withDiagrams = fixture.replace('<p>Complete', `<pre class="mermaid">${diagrams[0]}</pre><pre class="mermaid">${diagrams[1]}</pre><p>Complete`)
 
-void test('real diagrams are bound to authored definitions independently of ordinary copy controls', async () => {
+test('real diagrams are bound to authored definitions independently of ordinary copy controls', async () => {
   const { extractReading } = await adapter()
   const reading = extractReading(withDiagrams, post, diagrams)
   assert.deepEqual(reading.diagrams.map((diagram: { source: string }) => diagram.source), diagrams)
@@ -89,12 +91,10 @@ for (const [name, html, authored] of [
   ['changed diagram', withDiagrams.replace('B["Second"]', 'B["Wrong"]'), diagrams],
   ['unrecorded diagram', withDiagrams, []],
   ['unexpected interactive diagram child', withDiagrams.replace('A["First"]', '<button data-code="hello">First</button>'), diagrams]
-] as const) {
-  void test(`diagram projection rejects ${name}`, async () => {
-    const { extractReading } = await adapter()
-    assert.throws(() => extractReading(html, post, authored), /Journal diagram/)
-  })
-}
+] as const) test(`diagram projection rejects ${name}`, async () => {
+  const { extractReading } = await adapter()
+  assert.throws(() => extractReading(html, post, authored), /Journal diagram/)
+})
 
 for (const [name, mutate] of [
   ['missing body', (v: string) => v.replace('sl-markdown-content', 'missing-body')],
@@ -105,9 +105,7 @@ for (const [name, mutate] of [
   ['empty copy payload', (v: string) => v.replace('echo hello&#127;echo world', '')],
   ['unreviewed script', (v: string) => v.replace('/_astro/ec.fixture.js', '/unreviewed.js')],
   ['missing committed date', (v: string) => v.replace('datetime="2026-10-09T00:09:33.000Z"', '')]
-] as const) {
-  void test(`incomplete or unsupported reading input fails closed: ${name}`, async () => {
-    const { extractReading } = await adapter()
-    assert.throws(() => extractReading(mutate(fixture), post), /Journal/)
-  })
-}
+] as const) test(`incomplete or unsupported reading input fails closed: ${name}`, async () => {
+  const { extractReading } = await adapter()
+  assert.throws(() => extractReading(mutate(fixture), post), /Journal/)
+})

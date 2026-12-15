@@ -5,7 +5,7 @@ import { telHref } from '../../src/components/business/company-copy.ts'
 
 const facts = { cvr: '46830385', owner: 'Nikolai Emil Damm', email: 'ned@devantler.tech' }
 
-void test('the terms name a phone number only once one is set', () => {
+test('the terms name a phone number only once one is set', () => {
   for (const phone of [undefined, '', '  ']) {
     assert.doesNotMatch(traderLine('en', { ...facts, phone }), /Phone/)
     assert.doesNotMatch(traderLine('da', { ...facts, phone }), /Telefon/)
@@ -14,7 +14,7 @@ void test('the terms name a phone number only once one is set', () => {
   assert.match(traderLine('da', { ...facts, phone: '+45 12 34 56 78' }), /E-mail: ned@devantler\.tech\. Telefon: \+45 12 34 56 78\.$/)
 })
 
-void test('the phone link dials the number without spacing', () => {
+test('the phone link dials the number without spacing', () => {
   assert.equal(telHref('+45 12 34 56 78'), 'tel:+4512345678')
   assert.equal(telHref('12-34 56.78'), 'tel:12345678')
 })

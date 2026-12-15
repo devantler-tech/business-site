@@ -14,10 +14,10 @@ export const handle: Handle = async ({ event, resolve }) => {
       : COMPANY_POSTAL_ADDRESS, true)
     : null
   let buffered = ''
-  return await resolve(event, {
+  return resolve(event, {
     transformPageChunk: ({ html, done }) => {
       const localized = html.replace('%locale%', event.url.pathname.startsWith('/da/') ? 'da' : 'en')
-      if (lines === null) return localized
+      if (!lines) return localized
       buffered += localized
       return done ? companyHtml(buffered, lines) : ''
     }
