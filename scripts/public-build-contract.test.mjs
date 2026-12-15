@@ -35,7 +35,7 @@ test("the actual common shell removes reference output when selected building fa
   try {
     mkdirSync(join(directory,"scripts")); mkdirSync(join(directory,"bin"));
     copyFileSync("scripts/build-business-site.sh",join(directory,"scripts/build-business-site.sh"));
-    writeFileSync(join(directory,"bin/node"),'#!/bin/sh\nif [ "$1" = web/public-selection.ts ]; then printf "svelte\\n"; fi\n',{mode:0o700});
+    writeFileSync(join(directory,"bin/node"),'#!/bin/sh\nexit 0\n',{mode:0o700});
     writeFileSync(join(directory,"bin/bash"),'#!/bin/sh\nif [ "$1" = scripts/build-journal-reference.sh ]; then mkdir dist; touch dist/index.html; exit 42; fi\n',{mode:0o700});
     const result = spawnSync("/bin/bash",["scripts/build-business-site.sh"],{cwd:directory,env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`},timeout:10000});
     assert.equal(result.status,42,"Retain the actual reference failure rather than turning cleanup into success");
