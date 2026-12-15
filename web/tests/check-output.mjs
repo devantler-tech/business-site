@@ -53,6 +53,16 @@ for (const [path, locale, title] of pages) {
       assert.match(html, new RegExp(`data-offer="${id}"[^>]*data-setup="${setup}"[^>]*data-monthly="${monthly}"`));
     }
     const services = html.match(/<section\b[^>]*id="services"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
+    const priceClarityPreview = process.env.FEATURE_PROJECT_PRICE_CLARITY === "true";
+    const regularPriceLabel = locale === "da" ? "Normalpris uden introduktionsrabat" : "Normal price without the launch discount";
+    const currentPriceLabel = locale === "da" ? "Normalpris efter de første 50 kunder" : "Normal price after the first 50 customers";
+    const noHostingPriceNote = locale === "da"
+      ? "Bestiller du uden hosting, gælder den normale engangspris."
+      : "The normal one-time price applies to projects ordered without hosting.";
+    assert.equal(services.split(priceClarityPreview ? regularPriceLabel : currentPriceLabel).length - 1, 3,
+      "each price card uses the regular-price label for the selected build");
+    assert.equal(services.includes(noHostingPriceNote), priceClarityPreview,
+      "the price without hosting is explained only when the clarification is enabled");
     const location = services.match(/<p\b[^>]*data-hosting-location[^>]*>([\s\S]*?)<\/p>/)?.[1];
     assert.ok(location, "the verified hosting location sits with the hosting offer");
     assert.match(location, locale === "da" ? /i EU på servere hos Hetzner/ : /in the EU, on Hetzner servers/);
