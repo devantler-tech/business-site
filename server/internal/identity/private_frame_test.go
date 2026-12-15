@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words tabindex
+
 import (
 	"errors"
 	"html/template"
@@ -47,15 +49,7 @@ func TestPrivateFrameChangeReachesEveryPage(t *testing.T) {
 func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html"} {
 		t.Run(name, func(t *testing.T) {
-			pages, err := renderedLinkPages(name)
-			if err != nil || len(pages) == 0 {
-				t.Fatalf("cannot render real page inventory: %v", err)
-			}
-			for i, page := range pages {
-				doc, err := html.Parse(strings.NewReader(page.markup))
-				if err != nil {
-					t.Fatal(err)
-				}
+			checkPrivateFrameDocuments(t, name, func(i int, page linkPage, doc *html.Node) {
 				counts := map[string]int{}
 				inbox := name == "triage.html" && strings.HasPrefix(page.uri, "/portal/operator/requests?lang=")
 				for n := range doc.Descendants() {
@@ -111,7 +105,7 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 				if strings.Contains(page.markup, "<script>inert</script>") {
 					t.Fatal("private proposal content escaped its text context")
 				}
-			}
+			})
 		})
 	}
 }
@@ -119,20 +113,27 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 func TestPrivateFrameSkipTargetsPageContent(t *testing.T) {
 	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "operator.html", "issue-report.html"} {
 		t.Run(name, func(t *testing.T) {
-			pages, err := renderedLinkPages(name)
-			if err != nil || len(pages) == 0 {
-				t.Fatalf("cannot render real page inventory: %v", err)
-			}
-			for i, page := range pages {
-				doc, err := html.Parse(strings.NewReader(page.markup))
-				if err != nil {
-					t.Fatal(err)
-				}
+			checkPrivateFrameDocuments(t, name, func(i int, _ linkPage, doc *html.Node) {
 				if err := checkPortalSkipFocus(doc); err != nil {
 					t.Fatalf("view %d: %v", i, err)
 				}
-			}
+			})
 		})
+	}
+}
+
+func checkPrivateFrameDocuments(t *testing.T, name string, check func(int, linkPage, *html.Node)) {
+	t.Helper()
+	pages, err := renderedLinkPages(name)
+	if err != nil || len(pages) == 0 {
+		t.Fatalf("cannot render real page inventory: %v", err)
+	}
+	for i, page := range pages {
+		doc, err := html.Parse(strings.NewReader(page.markup))
+		if err != nil {
+			t.Fatalf("view %d: %v", i, err)
+		}
+		check(i, page, doc)
 	}
 }
 
@@ -160,7 +161,7 @@ func checkPortalSkipFocus(doc *html.Node) error {
 	}
 	if link == nil || link.Parent.Data != "body" || linkAttribute(link, "href") != "#main" ||
 		linkAttribute(link, "tabindex") != "0" || !maintenanceRendered(link) {
-		return errors.New("portal needs a keyboard-focusable skip link")
+		return errors.New("portal needs a skip link that accepts keyboard focus")
 	}
 	for prior := link.PrevSibling; prior != nil; prior = prior.PrevSibling {
 		if prior.Type == html.ElementNode {

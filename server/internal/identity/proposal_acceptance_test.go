@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words tabindex
+
 import (
 	"context"
 	"errors"
