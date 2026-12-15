@@ -49,21 +49,7 @@ export const publishedOffer = {
       hostingText: 'Optional hosting runs your project on the Devantler Tech platform for a fixed monthly price. It covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets a fixed-price quote before any work starts.',
       fitText: 'This is an independent business, not an on-call agency. Changes are planned; feature requests are not delivered at a moment’s notice. Emergency response, 24/7 support and large infrastructure projects are not offered.',
       qualityTitle: 'Clear scope. Serious engineering.',
-      qualityScope: 'Checks fit the project. Hosting includes monitoring, backups, security updates, minor fixes and clearly bounded feature requests; a large wish gets a fixed-price quote.',
-      steps: [
-        {
-          title: 'Describe the need',
-          text: 'Share what your business does, the problem you want solved, your budget and your preferred timing.'
-        },
-        {
-          title: 'Agree the scope',
-          text: 'Receive a written proposal covering deliverables, cost, hosting needs, ownership, support and a realistic schedule.'
-        },
-        {
-          title: 'Review, launch, improve',
-          text: 'Try the result before launch. Later changes and any additional monthly costs are agreed separately.'
-        }
-      ]
+      qualityScope: 'Checks fit the project. Hosting includes monitoring, backups, security updates, minor fixes and clearly bounded feature requests; a large wish gets a fixed-price quote.'
     },
     da: {
       description: 'Hjemmesider, webapps og webservices til danske virksomheder. Vejledende introduktionspriser, aftalt omfang og valgfri hosting hos Devantler Tech.',
@@ -113,21 +99,7 @@ export const publishedOffer = {
       hostingText: 'Med valgfri hosting kører dit projekt på Devantler Tech-platformen til en fast månedspris. Den dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får et fastpristilbud, før arbejdet begynder.',
       fitText: 'Dette er en uafhængig virksomhed, ikke et bureau på tilkaldevagt. Ændringer planlægges; nye funktioner leveres ikke med et øjebliks varsel. Akut beredskab, support døgnet rundt og store infrastrukturprojekter tilbydes ikke.',
       qualityTitle: 'Klart omfang. Solidt håndværk.',
-      qualityScope: 'Kontrollen tilpasses projektet. Hosting omfatter overvågning, backup, sikkerhedsopdateringer, mindre rettelser og klart afgrænsede ønsker om nye funktioner; et stort ønske får et fastpristilbud.',
-      steps: [
-        {
-          title: 'Beskriv dit behov',
-          text: 'Fortæl, hvad din virksomhed laver, hvilket problem du vil løse, dit budget og din ønskede tidsplan.'
-        },
-        {
-          title: 'Aftal omfanget',
-          text: 'Få et skriftligt forslag med leverancer, pris, hostingbehov, ejerskab, support og en realistisk tidsplan.'
-        },
-        {
-          title: 'Afprøv, lancér, forbedr',
-          text: 'Afprøv resultatet før lancering. Senere ændringer og eventuelle ekstra månedlige udgifter aftales særskilt.'
-        }
-      ]
+      qualityScope: 'Kontrollen tilpasses projektet. Hosting omfatter overvågning, backup, sikkerhedsopdateringer, mindre rettelser og klart afgrænsede ønsker om nye funktioner; et stort ønske får et fastpristilbud.'
     }
   },
   clientCopy: {

@@ -560,11 +560,11 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 // Validate the native retry action and its adjacent guidance before comparing the rest of the page.
 func checkSignInRetry(markup, lang string) (string, error) {
 	label := "Sign in with another account"
-	guidance := "If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>."
+	guidance := "To sign in with GitHub, choose <strong>Use another account</strong>, then <strong>GitHub</strong>."
 	// cspell:words vælge
 	if lang == "da" {
 		label = "Log ind med en anden konto"
-		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>."
+		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Brug en anden konto</strong> og så <strong>GitHub</strong>."
 	}
 	form := `
 <form method="post" action="/portal/sign-in/retry?lang=` + lang + `">
@@ -618,7 +618,18 @@ func checkRequestListStage(markup, lang string) (string, error) {
 // text. The complete frozen body still pins its placement and every other node.
 func checkRequestReceiptStageHeading(markup, lang, state string) (string, error) {
 	const summary = `<section class="proposal-summary" aria-labelledby="shared-proposal">`
-	if strings.Contains(markup, `<h2 id="shared-proposal">`) {
+	if state == "review" {
+		for _, hook := range []struct{ current, frozen string }{
+			{`<div class="intro" data-project-flow>`, `<div class="intro project-header">`},
+			{`<section aria-label="`, `<section class="project-content" aria-label="`},
+			{summary, `<section class="proposal-summary project-panel project-offer" aria-labelledby="shared-proposal">`},
+		} {
+			if strings.Count(markup, hook.current) != 1 {
+				return "", errors.New("review layout differs from its independent reference")
+			}
+			markup = strings.Replace(markup, hook.current, hook.frozen, 1)
+		}
+	} else if strings.Contains(markup, `<h2 id="shared-proposal">`) {
 		if strings.Count(markup, summary) != 1 {
 			return "", errors.New("shared proposal must have one labelled offer summary")
 		}

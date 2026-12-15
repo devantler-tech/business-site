@@ -31,6 +31,9 @@
 {{else}}<p>{{if eq .Lang `da`}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>{{end}}
 <p><a href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a></p>
 {{else if eq .Kind `appointment-booking`}}
+{{template "appointment-week-toolbar" .}}
+<details class="booking-date-jump">
+<summary>{{if eq .Lang `da`}}Gå til dato{{else}}Jump to date{{end}}</summary>
 <form class="booking-date" method="get">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <div>
@@ -39,13 +42,7 @@
   </div>
   <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis dag{{else}}Show day{{end}}</button>
 </form>
-{{if or .AppointmentPreviousDay .AppointmentNextDay (not .AppointmentShowWeek)}}
-<nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
-{{with .AppointmentPreviousDay}}<a href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
-{{if not .AppointmentShowWeek}}<a href="{{root}}/appointments/new?week={{.AppointmentDate}}&amp;lang={{.Lang}}">{{if eq .Lang `da`}}Hele ugen{{else}}Whole week{{end}}</a>{{end}}
-{{with .AppointmentNextDay}}<a href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
-</nav>
-{{end}}
+</details>
 {{if .AppointmentAvailabilityUnavailable}}
 <p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
 <a class="operator-secondary" href="{{.AppointmentRetryURL}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
@@ -101,12 +98,12 @@
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <button class="button" type="submit">{{if eq .Lang `da`}}Log ind med en anden konto{{else}}Sign in with another account{{end}}</button>
 </form>
-{{/* cspell:words vælge */}}
-<p>{{if eq .Lang `da`}}Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>.{{else}}If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>.{{end}}</p>
+{{/* cspell:words vælge webstedsdata */}}
+<p>{{if eq .Lang `da`}}Hvis du bruger GitHub til login, skal du først vælge <strong>Brug en anden konto</strong> og så <strong>GitHub</strong>.{{else}}To sign in with GitHub, choose <strong>Use another account</strong>, then <strong>GitHub</strong>.{{end}}</p>
 {{end}}
 {{with .IdentityHost}}<details>
   <summary>{{if eq $.Lang `da`}}Fjern konti fra denne browser{{else}}Remove remembered accounts{{end}}</summary>
-  <p>{{if eq $.Lang `da`}}Slet cookies for <strong>{{.}}</strong> i din browsers indstillinger. Log ind igen.{{else}}Clear site data for <strong>{{.}}</strong> in your browser settings to remove the remembered accounts on this browser.{{end}}</p>
+  <p>{{if eq $.Lang `da`}}Fjern webstedsdata for <strong>{{.}}</strong> i din browsers indstillinger. Det fjerner gemte konti fra denne browser. Log ind igen.{{else}}In your browser’s site data settings, remove data for <strong>{{.}}</strong>. This clears the list of remembered accounts in this browser. You may need to sign in again.{{end}}</p>
 </details>{{end}}
 {{else if or (eq .Kind `sign-out-handoff`) (eq .Kind `broker-handoff`)}}<p>{{if eq .Kind `sign-out-handoff`}}{{if eq .Lang `da`}}Du bliver logget ud.{{else}}Signing you out.{{end}}{{else if eq .Lang `da`}}Du bliver sendt videre til dit login.{{else}}Continuing to your sign-in.{{end}}</p><a id="broker-continue" href="{{.BrokerURL}}">{{if ne .Kind `sign-out-handoff`}}{{.Action}}{{else if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
 {{else if eq .Kind `operator`}}<h2>{{.Operator}}</h2>
@@ -264,12 +261,24 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
 <body>{{end}}
 
+{{define "appointment-week-toolbar"}}
+<nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
+  {{with .AppointmentPreviousDay}}<a class="booking-previous-week" href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
+  <div class="booking-week-range">
+    {{$days := .AppointmentSlotDays}}
+    {{if eq (len $days) 7}}
+    <span><time datetime="{{(index $days 0).Date}}">{{(index $days 0).Label}}</time> – <time datetime="{{(index $days 6).Date}}">{{(index $days 6).Label}}</time></span>
+    {{end}}
+    {{if not .AppointmentShowWeek}}
+    <a href="{{root}}/appointments/new?week={{.AppointmentDate}}&amp;lang={{.Lang}}">{{if eq .Lang `da`}}Hele ugen{{else}}Whole week{{end}}</a>
+    {{end}}
+  </div>
+  {{with .AppointmentNextDay}}<a class="booking-next-week" href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
+</nav>
+{{end -}}
+
 {{define "appointment-week-navigation"}}
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
-  {{$days := .AppointmentSlotDays}}
-  {{if eq (len $days) 7}}
-  <p class="booking-week-range"><time datetime="{{(index $days 0).Date}}">{{(index $days 0).Label}}</time> – <time datetime="{{(index $days 6).Date}}">{{(index $days 6).Label}}</time></p>
-  {{end}}
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
   <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if and (not $.AppointmentShowWeek) (eq .Date $.AppointmentDate)}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-indicator" aria-hidden="true"></span></a>
@@ -286,10 +295,11 @@
   <div class="booking-week-agenda">
     {{range .AppointmentSlotDays}}
     <div class="booking-agenda-day">
-      <h2>{{template "appointment-day-label" .}}</h2>
       {{if .Slots}}
+      <h2><a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day">{{template "appointment-day-label" .}}</a></h2>
       {{template "appointment-slots" .}}
       {{else}}
+      <h2>{{template "appointment-day-label" .}}</h2>
       <p class="booking-day-empty">{{if eq $.Lang `da`}}Ingen ledige tider{{else}}No available times{{end}}</p>
       {{end}}
     </div>

@@ -44,18 +44,18 @@ func billingLocation(collection string) *time.Location {
 // monthlyBillingNotice describes the same rule used by both cancellation forms.
 // Checkout lists the methods on offer and a confirmation lists the chosen one.
 func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
-	lead, cancel := "Monthly billing continues until you end it.", "Open this request in the portal to end all monthly billing"
-	addon := " or an individual monthly add-on"
+	lead, cancel := "Monthly billing continues until you end it.", "Cancel from this request"
+	cancelWithAddon := "Cancel all monthly billing or an individual monthly add-on from this request"
 	last := "Billing ends after the month in which you end it. Existing invoices and payments stay as they are."
 	invoiceStart, cardStart := "For invoices, the billing month starts on the 1st at ", "For cards, the billing month starts on the 1st at "
 	if lang == "da" {
-		lead, cancel = "Månedlig betaling fortsætter, indtil du opsiger den.", "Åbn denne forespørgsel i portalen for at opsige hele den månedlige betaling"
-		addon = " eller et enkelt månedligt tilvalg"
+		lead, cancel = "Månedlig betaling fortsætter, indtil du opsiger den.", "Opsig fra denne forespørgsel"
+		cancelWithAddon = "Opsig hele den månedlige betaling eller et enkelt månedligt tilvalg fra denne forespørgsel"
 		last = "Betalingen stopper efter den måned, hvor du opsiger. Fakturaer og betalinger ændres ikke."
 		invoiceStart, cardStart = "Ved faktura begynder måneden den 1. ved ", "Ved kortbetaling begynder måneden den 1. ved "
 	}
 	if slices.ContainsFunc(addons, orderAddon.Monthly) {
-		cancel += addon
+		cancel = cancelWithAddon
 	}
 	text := lead + " " + cancel + ". " + last
 	if invoice {

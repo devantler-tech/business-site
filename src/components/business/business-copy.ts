@@ -131,12 +131,6 @@ const previewCopy = {
     ],
     qualityScope: 'Checks fit the project. Capacity, backups and human support terms are specified in your quote.',
     qualityLink: 'See the checks in practice',
-    processTitle: 'A clear agreement before a line of code.',
-    steps: [
-      { title: 'Describe the need', text: 'Share what your business does, the problem you want solved, your budget and your preferred timing.' },
-      { title: 'Agree the first iteration', text: 'Review the initial project quote in the portal. It covers deliverables, price, hosting needs, ownership, support and the expected schedule.' },
-      { title: 'Review, launch, grow', text: 'Try the result before launch. With a Pace subscription, you can use the portal to prioritize new features after launch.' }
-    ],
     profile: 'About Devantler Tech',
     blog: 'Read the journal',
     technical: 'Technical projects',
@@ -229,12 +223,6 @@ const previewCopy = {
     ],
     qualityScope: 'Kontrollen tilpasses projektet. Kapacitet, backup og personlig support beskrives i tilbuddet.',
     qualityLink: 'Se kontrollen i praksis',
-    processTitle: 'En klar aftale før den første linje kode.',
-    steps: [
-      { title: 'Beskriv dit behov', text: 'Fortæl, hvad din virksomhed laver, hvilket problem du vil løse, dit budget og din ønskede tidsplan.' },
-      { title: 'Aftal den første etape', text: 'Gennemgå projektets første tilbud i kundeportalen. Her står leverancer, pris, hostingbehov, ejerskab, support og den forventede tidsplan.' },
-      { title: 'Afprøv, lancér, udbyg', text: 'Afprøv resultatet før lancering. Med et Pace-abonnement kan du bruge kundeportalen til at prioritere nye funktioner efter lancering.' }
-    ],
     profile: 'Om Devantler Tech',
     blog: 'Læs journalen (engelsk)',
     technical: 'Tekniske projekter (engelsk)',
@@ -259,17 +247,15 @@ type PublishedBusinessCopy = typeof publishedOffer.copy
 type PublishedBusinessLocale<Language extends Locale> =
   Omit<PreviewBusinessCopy[Language], keyof PublishedBusinessCopy[Language]> & PublishedBusinessCopy[Language]
 interface BusinessOffer { title: string, description: string, includes: readonly string[], boundary: string }
-interface BusinessStep { title: string, text: string }
 type BusinessCopy = {
   [Language in Locale]: Omit<PreviewBusinessCopy[Language] | PublishedBusinessLocale<Language>,
-  keyof typeof customerScopeCopy[Language] | 'contactAction' | 'contactNote' | 'hostingText' | 'offerCopy' | 'steps'
+  keyof typeof customerScopeCopy[Language] | 'contactAction' | 'contactNote' | 'hostingText' | 'offerCopy'
   >
   & typeof customerScopeCopy[Language]
   & {
     contactAction: string
     contactNote: string
     offerCopy: BusinessOffer[]
-    steps: BusinessStep[]
     hostingText: readonly string[]
   }
 }
@@ -293,14 +279,12 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
     en: {
       ...selected.en,
       ...customerScopeCopy.en,
-      offerCopy: selected.en.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.en.websiteDescription } : offer),
-      steps: selected.en.steps.map((step, index) => index === 0 ? { ...step, text: customerScopeCopy.en.firstStep } : step)
+      offerCopy: selected.en.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.en.websiteDescription } : offer)
     },
     da: {
       ...selected.da,
       ...customerScopeCopy.da,
-      offerCopy: selected.da.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.da.websiteDescription } : offer),
-      steps: selected.da.steps.map((step, index) => index === 0 ? { ...step, text: customerScopeCopy.da.firstStep } : step)
+      offerCopy: selected.da.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.da.websiteDescription } : offer)
     }
   }
 }

@@ -199,6 +199,12 @@ Mutation controls reject absent/incorrect options, selection, assessment text
 and its accessible association; the separate Other-request HTTP tests cover
 its receipt and operator views. This does not renew the retired comparison.
 
+The request and checkout redesign (#1348) updates the independent bilingual form
+reference for the request breadcrumb, field groups and optional hosting and
+add-ons disclosure. The two offer-review references record the labelled offer
+panel, version and confirmation action. The shared frames, other request
+states and historical task references retain their previous expectations.
+
 ## Historical comparison boundary
 
 The test-only `-contact-maintenance-task` option selects the frozen original
