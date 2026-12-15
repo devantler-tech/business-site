@@ -181,19 +181,21 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
  CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- COALESCE(wsp.display_name,''),inbox.stage,inbox.draft
+ inbox.workspace,inbox.stage,inbox.draft
  FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
+ LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
  CROSS JOIN LATERAL (
-  SELECT CASE WHEN $3='' THEN `+requestStageCase("$10")+` ELSE '' END,
+  SELECT COALESCE(wsp.display_name,company.id,''),
+   CASE WHEN $3='' THEN `+requestStageCase("$10")+` ELSE '' END,
    CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END
- ) inbox(stage,draft)
+ ) inbox(workspace,stage,draft)
  WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
   AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7))
  AND ($3='' OR q.id=$3)
  AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
  AND ($8='' OR q.client_id=$8)
- AND ($3<>'' OR $11='' OR strpos(lower(`+requestCurrentTitle+`),lower($11))>0 OR strpos(lower(wsp.display_name),lower($11))>0)
+ AND ($3<>'' OR $11='' OR strpos(lower(`+requestCurrentTitle+`),lower($11))>0 OR strpos(lower(inbox.workspace),lower($11))>0)
  AND ($3<>'' OR $12='' OR
   ($12='needs-offer' AND $9 AND inbox.stage IN ('request-received','proposal-declined','proposal-withdrawn')) OR
   ($12='waiting' AND $10 AND inbox.stage='proposal-ready') OR
@@ -201,7 +203,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
    EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
   ELSE false END)
  ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
-		p.membershipIncarnation, scope, sharing, acceptance, filter.Search, filter.OfferFilter)
+		p.membershipIncarnation, scope, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace)
 	if err != nil {
 		return nil, errTriageStorage
 	}
