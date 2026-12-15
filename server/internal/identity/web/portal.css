@@ -1416,14 +1416,14 @@ main:has(.booking-date) :where(h1) {
   font-size: 1rem;
 }
 
-.booking-agenda-day h2 a {
+.booking-agenda-day :where(h2) > a {
   display: inline-flex;
   align-items: center;
   min-block-size: 44px;
   color: var(--ink);
 }
 
-.booking-agenda-day:has(h2 a) h2 {
+.booking-agenda-day:where(:has(h2 a)) h2 {
   padding-block-start: 0;
 }
 
@@ -1462,7 +1462,7 @@ main:has(.booking-date) :where(h1) {
     text-align: center;
   }
 
-  .booking-agenda-day h2 a {
+  .booking-agenda-day :where(h2) > a {
     justify-content: center;
   }
 
@@ -1549,7 +1549,7 @@ main:has(.booking-date) :where(h1) {
 }
 
 .booking-slot-times label:has(input[type="radio"]:focus-visible) {
-  outline: 2px solid currentColor;
+  outline: 2px solid currentcolor;
   outline-offset: 2px;
 }
 
