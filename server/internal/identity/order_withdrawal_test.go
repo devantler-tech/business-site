@@ -24,7 +24,8 @@ func withdrawalForm(t *testing.T, b *browserFixture, lang string) url.Values {
 		t.Fatal(err)
 	}
 	last := projectOrder{Placed: placed}.WithdrawUntil()
-	if !strings.Contains(body, "<summary>"+labels[0]+"</summary>") || !strings.Contains(body, ">"+labels[1]+"</button>") || !strings.Contains(body, " "+last+".") && !strings.Contains(body, " "+last+" ") {
+	if !strings.Contains(body, "<summary>"+labels[0]+"</summary>") || !strings.Contains(body, ">"+labels[1]+"</button>") ||
+		!strings.Contains(body, `<time datetime="`+last+`">`+last+`</time>`) {
 		t.Fatalf("receipt offers no withdrawal until %s", last)
 	}
 	return f

@@ -120,7 +120,7 @@ func readWithdrawal(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 // renew, or at once if a month has been charged. What was paid is refunded by
 // the operator, by the same payment method, within 14 days (section 22), less
 // the work done if the client asked for an early start (section 21).
-func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID string, mc mailContext) error {
+func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID, name string, mc mailContext) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	tx, o, err := s.orderWrite(ctx, p, id, orderID, s.beginClientProposalWrite, false)
@@ -140,7 +140,7 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 		if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_orders WHERE id=$1`, o.ID).Scan(&client); err != nil {
 			return errTriageStorage
 		}
-		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: at.UTC().Format("2006-01-02 15:04"), EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
+		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: at.UTC().Format("2006-01-02 15:04"), WithdrawalName: name, EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
 			return err
 		}
 	case !errors.Is(err, pgx.ErrNoRows):

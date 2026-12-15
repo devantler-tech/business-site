@@ -488,6 +488,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
+	if page.Order != nil && page.Order.Withdrawable() {
+		// A missing contact name must not prevent a customer from withdrawing.
+		if contact, scopedClient, err := b.foundation.readContactScoped(ctx, p); err == nil && scopedClient == client {
+			page.WithdrawalName = contact.Name
+		}
+	}
 	if len(rows) > 0 && (id == "" || sharing && (page.SharedProposal == nil || acceptance && !page.CanDecline)) {
 		page.RecordedStages, err = b.foundation.readRequestStages(ctx, client, rows)
 		if err != nil {
@@ -604,6 +610,7 @@ type requestPageData struct {
 	CardOption        bool
 	CardCountryHold   bool
 	Order             *projectOrder
+	WithdrawalName    string
 	OriginalAgreement bool
 	OrderAcceptance   string
 	OrderProposal     *projectProposal
