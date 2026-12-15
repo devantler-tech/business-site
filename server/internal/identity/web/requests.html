@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words afviser begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin */}}
+<!doctype html>{{/* cspell:words afviser almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin */}}
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
@@ -14,7 +14,7 @@
 {{else if $chooseProject}}<p id="request-paths">{{if eq .Lang `da`}}Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.{{else}}Choose a new project to request an offer. With an active, paid Pace plan, we can work on features for an existing project.{{end}}</p>
 {{else if and (not (or .LeadWithAcceptance $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive an offer.{{end}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
-{{if eq .FormError `invalid`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
+{{if eq .FormError `invalid`}}{{if .InputErrors.HasFields}}{{template "request-corrections" .}}{{else}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
 {{if $composing}}
 <form class="contact-form request-form project-panel project-intake" method="post" action="{{root}}/requests{{if eq .View `edit`}}/{{.Request.ID}}/edit{{end}}">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="submission_key" value="{{.Request.Key}}"><input type="hidden" name="lang" value="{{.Lang}}">
@@ -27,7 +27,7 @@
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker ad gangen. Send et nyt, når der er færre end 10.{{else}}You can have 10 open feature requests at a time. Send a new one when there are fewer than 10 open.{{end}}</p>
 {{end}}{{if $chooseProject -}}
 <label for="request-project">{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}}</label>
-<select id="request-project" name="project_order" aria-describedby="request-paths">
+<select id="request-project" name="project_order" aria-describedby="request-paths{{if .InputErrors.Project}} request-project-error{{end}}"{{if .InputErrors.Project}} aria-invalid="true"{{end}}>
   <option value="">{{if eq $.Lang `da`}}Et nyt projekt{{else}}A new project{{end}}</option>
   {{range .ProjectOptions}}
     {{if eq .Order $.Request.ProjectOrder}}<option value="{{.Order}}" selected>{{.Title}}</option>
@@ -36,12 +36,12 @@
 </select>
 {{end}}<div class="request-composer-fields"><div>
 <label for="request-product">{{if .ProjectOptions}}{{if eq .Lang `da`}}Opgavetype{{else}}Type of work{{end}}{{else if eq .Lang `da`}}Hvad vil du bygge?{{else}}What would you like to build?{{end}}</label>
-<select id="request-product" name="product" required aria-describedby="request-assessment"><option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}</option></select>
+<select id="request-product" name="product" required aria-describedby="request-assessment{{if .InputErrors.Product}} request-product-error{{end}}"{{if .InputErrors.Product}} aria-invalid="true"{{end}}><option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}</option></select>
 {{template "request-other-assessment" .}}
 </div><div>
-<label for="request-title">{{if $chooseProject}}{{if eq .Lang `da`}}Titel på forespørgslen{{else}}Request title{{end}}{{else if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit"><p id="title-limit" class="field-limit">{{if eq .Lang `da`}}En kort titel (højst 120 tegn).{{else}}A short title (up to 120 characters).{{end}}</p>
+<label for="request-title">{{if $chooseProject}}{{if eq .Lang `da`}}Titel på forespørgslen{{else}}Request title{{end}}{{else if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit{{if .InputErrors.Title}} request-title-error{{end}}"{{if .InputErrors.Title}} aria-invalid="true"{{end}}><p id="title-limit" class="field-limit">{{if eq .Lang `da`}}En kort titel (højst 120 tegn).{{else}}A short title (up to 120 characters).{{end}}</p>
 </div></div>
-<label for="request-brief">{{if $chooseProject}}{{if eq .Lang `da`}}Hvad vil du bygge eller ændre?{{else}}What would you like to build or change?{{end}}{{else if eq .Lang `da`}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label><textarea id="request-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy">{{.Request.Brief}}</textarea><p id="brief-limit" class="field-limit">{{if eq .Lang `da`}}Beskriv mål og behov kort (højst 1.200 tegn).{{else}}Describe the goal and needs briefly (up to 1,200 characters).{{end}}</p>
+<label for="request-brief">{{if $chooseProject}}{{if eq .Lang `da`}}Hvad vil du bygge eller ændre?{{else}}What would you like to build or change?{{end}}{{else if eq .Lang `da`}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label><textarea id="request-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy{{if .InputErrors.Brief}} request-brief-error{{end}}"{{if .InputErrors.Brief}} aria-invalid="true"{{end}}>{{.Request.Brief}}</textarea><p id="brief-limit" class="field-limit">{{if eq .Lang `da`}}Beskriv mål og behov kort (højst 1.200 tegn).{{else}}Describe the goal and needs briefly (up to 1,200 characters).{{end}}</p>
 <p id="request-privacy">{{if eq .Lang `da`}}Medtag ikke adgangskoder, betalingsoplysninger eller følsomme personoplysninger.{{else}}Do not include passwords, payment details or sensitive personal information.{{end}}</p>
 </div>
 {{if or (eq .View `new`) (not .Request.ProjectOrder)}}{{template "request-options" .}}{{end}}
@@ -383,12 +383,27 @@
 {{- end -}}
 {{define "review-current-offer"}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-review"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><button type="submit">{{if .CanAccept}}{{if eq .Lang `da`}}Gennemgå før accept{{else}}Review before accepting{{end}}{{else}}{{if eq .Lang `da`}}Gennemgå tilbuddet{{else}}Review offer{{end}}{{end}}</button></form>{{end -}}
 {{define "checkout-service-area"}}<p id="checkout-service-area">{{if eq .Lang `da`}}Jeg tilbyder ydelser til kunder i Danmark og resten af EU. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud.{{else}}I offer services to customers in Denmark and the rest of the EU. Projects outside the EU need a separate assessment before I can make an offer.{{end}}</p>{{end -}}
+{{define "request-corrections" -}}
+<div class="request-corrections" id="request-corrections" role="region" aria-labelledby="request-corrections-title" tabindex="-1">
+  <h2 id="request-corrections-title">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt{{else}}Your request was not saved{{end}}</h2>
+  {{if .InputErrors.Form}}<p>{{if eq .Lang `da`}}Gennemgå forespørgslen, og indsend den igen.{{else}}Review your request and submit it again.{{end}}</p>{{end}}
+  {{with .InputErrors}}
+  <ul>
+    {{if .Project}}<li><a id="request-project-error" href="{{if $.ProjectOptions}}#request-project{{else}}#request-product{{end}}">{{if eq $.Lang `da`}}Vælg et tilgængeligt projekt.{{else}}Choose an available project.{{end}}</a></li>{{end}}
+    {{if .Product}}<li><a id="request-product-error" href="#request-product">{{if eq $.Lang `da`}}Vælg en opgavetype.{{else}}Choose a type of work.{{end}}</a></li>{{end}}
+    {{with .Title}}<li><a id="request-title-error" href="#request-title">{{if eq . `length`}}{{if eq $.Lang `da`}}Forkort titlen til højst 120 tegn.{{else}}Shorten the title to 120 characters.{{end}}{{else if eq . `characters`}}{{if eq $.Lang `da`}}Skriv titlen på én linje.{{else}}Enter the title on one line.{{end}}{{else}}{{if eq $.Lang `da`}}Skriv en titel.{{else}}Enter a title.{{end}}{{end}}</a></li>{{end}}
+    {{with .Brief}}<li><a id="request-brief-error" href="#request-brief">{{if eq . `length`}}{{if eq $.Lang `da`}}Forkort beskrivelsen til højst 1.200 tegn.{{else}}Shorten the description to 1,200 characters.{{end}}{{else if eq . `characters`}}{{if eq $.Lang `da`}}Brug almindelig tekst i beskrivelsen.{{else}}Use plain text in the description.{{end}}{{else}}{{if eq $.Lang `da`}}Beskriv, hvad projektet skal hjælpe med.{{else}}Describe what the project should help with.{{end}}{{end}}</a></li>{{end}}
+    {{if .Options}}<li><a id="request-options-error" href="{{if or $.Request.ProjectOrder (eq $.Request.Product `other`)}}#request-product{{else}}#request-hosting{{end}}">{{if eq $.Lang `da`}}Vælg en tilgængelig kombination af hosting, Pace og tilvalg.{{else}}Choose an available combination of hosting, Pace and add-ons.{{end}}</a></li>{{end}}
+  </ul>
+  {{end}}
+</div>
+{{- end -}}
 {{define "request-options" -}}
 {{$expanded := or .FormError .Request.Preferences.Hosting .Request.Preferences.Pace .Request.Preferences.Addons -}}
 <details class="request-composer-options" data-request-options {{- if $expanded}} open{{end}}>
 <summary>{{if eq .Lang `da`}}Hosting og tilvalg (valgfrit){{else}}Hosting and add-ons (optional){{end}}</summary>
 <label for="request-hosting">Hosting</label>
-<select id="request-hosting" name="request_hosting">
+<select id="request-hosting" name="request_hosting"{{if .InputErrors.Options}} aria-describedby="request-options-error"{{end}}>
 <option value="">{{if eq .Lang `da`}}Hjælp mig med at vælge{{else}}Help me decide{{end}}</option>
 {{- $managed := "Managed hosting"}}{{- $standalone := "No hosting"}}
 {{- if eq .Lang `da`}}{{$managed = "Administreret hosting"}}{{$standalone = "Uden hosting"}}{{end}}
