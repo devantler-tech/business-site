@@ -156,3 +156,35 @@ func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 		})
 	}
 }
+
+func TestRecordedCardReceiptShowsTheEndOfMonthlyBilling(t *testing.T) {
+	for _, tc := range []struct{ lang, paid, end, schedule string }{
+		{"en", "Paid", "Monthly billing ends", "charged to your card on the 1st"},
+		{"da", "Betalt", "Månedlig betaling slutter", "trækkes på dit kort den 1."},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			page := serviceQuoteClientPage(tc.lang)
+			page.View = "receipt"
+			page.CardOption, page.BillingEnabled = true, true
+			page.Order = &projectOrder{
+				Collection:   "card",
+				MonthlyMinor: 30000,
+				End:          &orderEnd{LastMonth: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+			}
+			page.Checkouts = []orderCheckout{{Purpose: "monthly", State: "paid"}}
+			_, body := serviceQuoteRender(t, "requests.html", page)
+			if !strings.Contains(body, "<span>"+tc.paid+"</span>") ||
+				strings.Contains(body, "Active, charged") || strings.Contains(body, "Aktiv, trækkes") {
+				t.Error("the paid checkout should not imply a renewal after the order ends")
+			}
+
+			page.Checkouts = nil
+			_, body = serviceQuoteRender(t, "requests.html", page)
+			if !strings.Contains(body, "<dd>300 DKK</dd>") ||
+				!strings.Contains(body, "<dt>"+tc.end+"</dt>") || !strings.Contains(body, "2026-12") ||
+				strings.Contains(body, tc.schedule) {
+				t.Error("the receipt should show the amount and final month without an ongoing schedule")
+			}
+		})
+	}
+}
