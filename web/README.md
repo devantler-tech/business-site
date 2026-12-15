@@ -58,7 +58,8 @@ fictional addresses. `PUBLIC_CONTENT_PROFILE=production-template` retains the ex
 escaped address placeholders. Invalid profiles fail. Revised-offer copy remains separately gated.
 
 `FEATURE_COACHING_CASE_STUDY=true` previews the bilingual coaching example and its email inquiry
-links when company identity is enabled. Runtime packages pin the case study setting to false.
+links when company identity is enabled. The production-template package enables the case study.
+The default package keeps it hidden.
 
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old
