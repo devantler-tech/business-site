@@ -151,7 +151,7 @@ func readWithdrawal(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID string, mc mailContext) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	tx, o, err := s.orderWrite(ctx, p, id, orderID, s.beginClientProposalWrite, false)
+	tx, o, err := s.orderWriteGuarded(ctx, p, id, orderID, s.beginClientProposalWrite, false, s.requestsReady)
 	if err != nil {
 		return err
 	}
@@ -176,7 +176,7 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 			return err
 		}
 	}
-	ready := s.orderReady
+	ready := s.requestsReady
 	if o.Collection == "internal" {
 		ready = s.internalOrderingReady
 	}
