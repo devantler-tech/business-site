@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"errors"
 	"html/template"
 	"strings"
 	"testing"
@@ -68,12 +69,6 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 					if n.Data == "meta" && linkAttribute(n, "name") == "robots" && linkAttribute(n, "content") == "noindex,nofollow" {
 						counts["private-robots"]++
 					}
-					if n.Data == "main" && linkAttribute(n, "id") == "main" {
-						counts["main-target"]++
-					}
-					if n.Data == "a" && linkAttribute(n, "class") == "skip" && linkAttribute(n, "href") == "#main" {
-						counts["skip-link"]++
-					}
 					if n.Data == "select" && linkAttribute(n, "id") == "theme" {
 						counts["theme-control"]++
 					}
@@ -108,7 +103,7 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 				if inbox && counts["request-search"] != 1 {
 					t.Fatalf("view %d: inbox search form count=%d, want one", i, counts["request-search"])
 				}
-				for _, control := range []string{"html", "head", "body", "title", "header", "footer", "main", "private-robots", "main-target", "skip-link", "theme-control", "public-style", "public-script", "script"} {
+				for _, control := range []string{"html", "head", "body", "title", "header", "footer", "main", "private-robots", "theme-control", "public-style", "public-script", "script"} {
 					if counts[control] != 1 {
 						t.Fatalf("view %d: %s count=%d, want one", i, control, counts[control])
 					}
@@ -119,4 +114,68 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPrivateFrameSkipTargetsPageContent(t *testing.T) {
+	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "operator.html", "issue-report.html"} {
+		t.Run(name, func(t *testing.T) {
+			pages, err := renderedLinkPages(name)
+			if err != nil || len(pages) == 0 {
+				t.Fatalf("cannot render real page inventory: %v", err)
+			}
+			for i, page := range pages {
+				doc, err := html.Parse(strings.NewReader(page.markup))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := checkPortalSkipFocus(doc); err != nil {
+					t.Fatalf("view %d: %v", i, err)
+				}
+			}
+		})
+	}
+}
+
+func checkPortalSkipFocus(doc *html.Node) error {
+	var link, target *html.Node
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		if n.Data == "a" && linkAttribute(n, "class") == "skip" {
+			if link != nil {
+				return errors.New("portal has multiple skip links")
+			}
+			link = n
+		}
+		if linkAttribute(n, "id") == "main" {
+			if target != nil {
+				return errors.New("portal has multiple skip targets")
+			}
+			target = n
+		}
+		if linkAttribute(n, "class") == "operator-navigation" && target != nil {
+			return errors.New("skip target precedes the operator navigation")
+		}
+	}
+	if link == nil || link.Parent.Data != "body" || linkAttribute(link, "href") != "#main" ||
+		linkAttribute(link, "tabindex") != "0" || !maintenanceRendered(link) {
+		return errors.New("portal needs a keyboard-focusable skip link")
+	}
+	for prior := link.PrevSibling; prior != nil; prior = prior.PrevSibling {
+		if prior.Type == html.ElementNode {
+			return errors.New("skip link is not the first body control")
+		}
+	}
+	if target == nil || linkAttribute(target, "tabindex") != "-1" || !maintenanceRendered(target) {
+		return errors.New("portal content must accept focus")
+	}
+	if target.Data == "main" && linkAttribute(target, "class") != "operator-page" {
+		return nil
+	}
+	if target.Data != "div" || linkAttribute(target, "class") != "operator-content" ||
+		target.Parent.Data != "main" || linkAttribute(target.Parent, "class") != "operator-page" {
+		return errors.New("skip target is not the portal page content")
+	}
+	return nil
 }

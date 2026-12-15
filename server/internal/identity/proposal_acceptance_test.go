@@ -492,7 +492,7 @@ func TestCustomerSeesTheOfferReviewBeforeTheOriginalRequest(t *testing.T) {
 		{"da", "Tilbud klar til gennemgang", "Fortæl os, hvad du gerne vil bygge", "Gennemgå før accept"},
 	} {
 		document := mustPage(t, b, path+"?lang="+trial.lang)
-		_, body, found := strings.Cut(document, `<main id="main">`)
+		_, body, found := strings.Cut(document, `<main id="main" tabindex="-1">`)
 		body, _, _ = strings.Cut(body, "</main>")
 		action := `action="` + path + `/proposal-review"`
 		stage, review := strings.Index(body, trial.stage), strings.Index(body, action)
@@ -542,7 +542,7 @@ func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 		{"da", "Accept registreret", "Fortæl os, hvad du gerne vil bygge", "En aftale om omfang og pris er nødvendig"},
 	} {
 		status, body, h := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+trial.lang, nil, "")
-		_, contents, hasMain := strings.Cut(body, `<main id="main">`)
+		_, contents, hasMain := strings.Cut(body, `<main id="main" tabindex="-1">`)
 		contents, _, _ = strings.Cut(contents, "</main>")
 		receipt := strings.Index(contents, trial.heading+" — Version 1</h2>")
 		original := strings.Index(contents, `<details class="offer-original-request">`)

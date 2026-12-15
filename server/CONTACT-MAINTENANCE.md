@@ -90,6 +90,14 @@ references were then recorded from the branding change's own rendered output, an
 the body references were not touched. Any later frame change needs its own
 reviewed record here.
 
+### Portal keyboard skip target (2026-12-15, #1426)
+
+The shared skip link is keyboard focusable. It moves focus to the start of the
+page content, after the sidebar on operator pages. The rendered-document checks
+verify both focus targets. The reference comparison then projects those exact
+attributes back to their historical values so the other frame and body checks
+can use their existing hashes.
+
 ### Shared portal footer and project navigation (2026-12-04, #1007)
 
 The private frame includes a linked brand and footer navigation for contact,
