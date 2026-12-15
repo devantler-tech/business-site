@@ -267,9 +267,11 @@ test("Bookkeeper keeps environment-specific credentials outside the suspended pa
     const secret = inputs.find((d) => d.kind === "ExternalSecret");
     assert.deepEqual(secret.spec.secretStoreRef, { name: "bookkeeper", kind: "SecretStore" });
     assert.deepEqual(secret.spec.target, { name: "bookkeeper", creationPolicy: "Owner" });
+    const companyRecord = "apps/bookkeeper/" + environment;
+    const mailboxRecord = environment === "dev" ? "apps/bookkeeper/dev-mailbox" : companyRecord;
     assert.deepEqual(secret.spec.data, ["mail-user", "mail-password", "numina-api-key", "since"].map((key) => ({
       secretKey: key,
-      remoteRef: { key: "apps/bookkeeper/" + environment, property: key },
+      remoteRef: { key: key === "numina-api-key" ? companyRecord : mailboxRecord, property: key },
     })));
   }
 });
