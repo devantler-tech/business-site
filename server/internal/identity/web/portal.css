@@ -2468,6 +2468,10 @@ main:has(> .client-home) {
   border-block-start: 1px solid var(--operator-rule);
 }
 
+.operator-panel-heading + .operator-audit-pages {
+  margin-block-start: 0.75rem;
+}
+
 @media (width <= 44rem) {
   .operator-page {
     grid-template-columns: minmax(0, 1fr);
