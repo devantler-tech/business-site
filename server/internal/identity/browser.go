@@ -1067,6 +1067,12 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		if d.Lang == "da" {
 			d.Title = "Adgang for operatører"
 		}
+	case "operator-account-deletion-error":
+		d.Title, d.Intro = "Account deletion unconfirmed", ""
+		d.LanguageURL = b.visible(customerAccountsPath) + "?lang=" + other + "&view=" + pendingDeletionsView
+		if d.Lang == "da" {
+			d.Title = "Sletningen blev ikke bekræftet"
+		}
 	}
 	if kind == "operator-invitation-error" {
 		d.Title, d.Intro = "Invitation not sent", ""

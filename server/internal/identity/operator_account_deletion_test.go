@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -175,9 +176,25 @@ func TestDeleteCustomerAccountRequiresVerifiedProviderRemoval(t *testing.T) {
 	b.client.Jar = operatorJar
 	provider.err = nil
 	journal.confirmErr = errors.New("fixture confirmation unavailable")
-	if status, _, _ := b.request("POST", path, form, b.site.URL); status != http.StatusServiceUnavailable || provider.effects != 1 ||
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+path+"?lang=da", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Accept", "text/html")
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Origin", b.site.URL)
+	response, err := b.client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusServiceUnavailable || provider.effects != 1 ||
 		journal.confirmed != (CustomerDeletionTarget{}) {
-		t.Fatalf("provider removal without an independent confirmation appeared complete: %d", status)
+		t.Fatalf("provider removal without an independent confirmation appeared complete: %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(response.Body)
+	if err != nil || !strings.Contains(string(body), `href="/portal/operator/customer-accounts?lang=da&amp;view=pending-deletions"`) {
+		t.Fatal("an unconfirmed deletion did not offer direct access to the pending deletions", err)
 	}
 	var pendingConfirmation bool
 	if err := b.pool.QueryRow(t.Context(), `SELECT confirmed_at IS NULL
