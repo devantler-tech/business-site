@@ -22,6 +22,19 @@ func TestOperatorFindsOlderClosedWorkspaces(t *testing.T) {
         ('active-archive', 'North & South active', NULL)`); err != nil {
 		t.Fatal(err)
 	}
+	for _, lang := range []string{"en", "da"} {
+		status, active, _ := b.request(http.MethodGet, "/portal/operator/customers?lang="+lang, nil, "")
+		results := strings.Index(active, `class="operator-workspace-index"`)
+		for _, view := range []string{"closed", "cleanup"} {
+			link := `href="/portal/operator/customers?lang=` + lang + `&amp;view=` + view + `"`
+			if status != http.StatusOK || results < 0 || strings.Count(active, link) != 1 || strings.Index(active, link) >= results {
+				t.Fatalf("%s workspace links for %s should appear once above the active list: %d", lang, view, status)
+			}
+		}
+		if lang == "da" && !strings.Contains(active, ">1 medlem</span>") {
+			t.Fatal("the Danish directory should show the singular label for one member")
+		}
+	}
 	const directory = "/portal/operator/customers?view=closed"
 	status, page, _ := b.request(http.MethodGet, directory+"&lang=en", nil, "")
 	if status != http.StatusOK || strings.Contains(page, "North &amp; South archive") ||
