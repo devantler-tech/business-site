@@ -1,10 +1,10 @@
-import { FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY } from "$app/env/private";
-import { companyFacts } from "../../../src/components/business/company-copy";
-import { createBusinessCopy, guideOffers, linkedInUrl, vatPriceMarker } from "../../../src/components/business/business-copy";
-import { createClientCopy } from "../../../src/components/business/client-copy";
-import { createSupportingCopy } from "../../../src/components/business/supporting-copy";
+import { FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY } from '$app/env/private'
+import { companyFacts } from '../../../src/components/business/company-copy'
+import { createBusinessCopy, guideOffers, linkedInUrl, vatPriceMarker } from '../../../src/components/business/business-copy'
+import { createClientCopy } from '../../../src/components/business/client-copy'
+import { createSupportingCopy } from '../../../src/components/business/supporting-copy'
 
-const company = companyFacts();
+const company = companyFacts()
 
 export const business = {
   companyEnabled: FEATURE_COMPANY_IDENTITY,
@@ -14,18 +14,24 @@ export const business = {
   client: createClientCopy(FEATURE_OFFER_COPY),
   supporting: createSupportingCopy(FEATURE_OFFER_COPY),
   offers: guideOffers(),
-  vatMarker: (locale: "en" | "da") => vatPriceMarker(locale),
-};
+  vatMarker: (locale: 'en' | 'da') => vatPriceMarker(locale)
+}
 
 // Only public, rendered footer data crosses the server boundary: the CVR and email.
 // The phone number belongs only on the company page and terms. In particular,
 // the postal address is read exclusively by the two company-page loaders.
-export function businessFrame(locale: "en" | "da") {
-  const t = business.copy[locale];
+export function businessFrame (locale: 'en' | 'da') {
+  const t = business.copy[locale]
   return {
     identity: FEATURE_COMPANY_IDENTITY ? { cvr: company.cvr, email: company.email } : null,
     inquiryUrl: business.inquiryUrl,
-    footer: { identity: t.footerIdentity, note: t.footer, registration: t.registrationType,
-      about: t.aboutNav, projects: t.projectsNav, contact: t.contact },
-  };
+    footer: {
+      identity: t.footerIdentity,
+      note: t.footer,
+      registration: t.registrationType,
+      about: t.aboutNav,
+      projects: t.projectsNav,
+      contact: t.contact
+    }
+  }
 }

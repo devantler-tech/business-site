@@ -1,4 +1,4 @@
-import { discoveryResponse } from "#lib/public-discovery.server.ts";
+import { discoveryResponse } from '#lib/public-discovery.server.ts'
 
-export const prerender = true;
-export const GET = () => discoveryResponse("robots.txt");
+export const prerender = true
+export const GET = () => discoveryResponse('robots.txt')

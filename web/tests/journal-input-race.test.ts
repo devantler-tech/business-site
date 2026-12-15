@@ -1,10 +1,10 @@
-import test from "node:test";
-import { execFileSync } from "node:child_process";
+import test from 'node:test'
+import { execFileSync } from 'node:child_process'
 
-test("fingerprinting reads the opened file, never a replacement after its inspection", () => {
+test('fingerprinting reads the opened file, never a replacement after its inspection', () => {
   // Patch only this child's filesystem seam. Both implementations reach a real
   // path replacement: the old one after lstat, the repaired one after open.
-  execFileSync(process.execPath, ["--input-type=module", "-e", String.raw`
+  execFileSync(process.execPath, ['--input-type=module', '-e', String.raw`
     import assert from 'node:assert/strict';
     import fs from 'node:fs';
     import { tmpdir } from 'node:os';
@@ -41,14 +41,14 @@ test("fingerprinting reads the opened file, never a replacement after its inspec
       if (created) fs.unlinkSync(file);
       fs.rmSync(temporary, {recursive:true});
     }
-  `, new URL("../../src/data/journal-reading.mjs", import.meta.url).href], {stdio:"pipe"});
-});
+  `, new URL('../../src/data/journal-reading.mjs', import.meta.url).href], { stdio: 'pipe' })
+})
 
-for (const swap of ["directory", "symlink"]) test(`fingerprinting fails closed when a read directory is replaced by a ${swap}`, () => {
+for (const swap of ['directory', 'symlink']) { test(`fingerprinting fails closed when a read directory is replaced by a ${swap}`, () => {
   // Node lists directories by path, so the replacement happens while the opened
   // directory is being listed. The fingerprint must notice it rather than hash
   // entries from a tree it never opened.
-  execFileSync(process.execPath, ["--input-type=module", "-e", String.raw`
+  execFileSync(process.execPath, ['--input-type=module', '-e', String.raw`
     import assert from 'node:assert/strict';
     import fs from 'node:fs';
     import { join } from 'node:path';
@@ -82,5 +82,5 @@ for (const swap of ["directory", "symlink"]) test(`fingerprinting fails closed w
     } finally {
       for (const path of [directory, moved, replacement]) fs.rmSync(path, {recursive:true, force:true});
     }
-  `, new URL("../../src/data/journal-reading.mjs", import.meta.url).href, swap], {stdio:"pipe"});
-});
+  `, new URL('../../src/data/journal-reading.mjs', import.meta.url).href, swap], { stdio: 'pipe' })
+}) }

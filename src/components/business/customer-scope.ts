@@ -9,14 +9,14 @@ export const customerScope = {
   en: {
     title: 'Who I work with',
     audience: 'Private customers and businesses in Denmark and the rest of the EU.',
-    boundary: 'We confirm the scope, price and applicable VAT before agreeing a project. Projects outside the EU need a separate assessment before I can make an offer.',
+    boundary: 'We confirm the scope, price and applicable VAT before agreeing a project. Projects outside the EU need a separate assessment before I can make an offer.'
   },
   da: {
     title: 'Hvem jeg samarbejder med',
     audience: 'Privatkunder og virksomheder i Danmark og resten af EU.',
-    boundary: 'Vi afklarer opgavens omfang, pris og momsbehandling, før vi aftaler et projekt. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud.',
-  },
-} as const;
+    boundary: 'Vi afklarer opgavens omfang, pris og momsbehandling, før vi aftaler et projekt. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud.'
+  }
+} as const
 
 // Permanent invitation after verified source-owned publication (#149).
 export const customerScopeCopy = {
@@ -28,7 +28,7 @@ export const customerScopeCopy = {
     footer: 'Websites and software for private customers and businesses in Denmark and the EU.',
     websiteDescription: 'Present what you do with a clear, professional website.',
     firstStep: 'Share what you want to achieve, the problem you want solved, your budget and your preferred timing.',
-    principle: 'You get a chance to try the result and a practical handover. The technical choices serve what you need to get done.',
+    principle: 'You get a chance to try the result and a practical handover. The technical choices serve what you need to get done.'
   },
   da: {
     title: 'Softwareudvikling som en tjeneste | Devantler Tech',
@@ -38,6 +38,6 @@ export const customerScopeCopy = {
     footer: 'Hjemmesider og software til privatkunder og virksomheder i Danmark og EU.',
     websiteDescription: 'Præsenter det, du laver, med en klar og professionel hjemmeside.',
     firstStep: 'Fortæl, hvad du vil opnå, hvilket problem du vil løse, dit budget og din ønskede tidsplan.',
-    principle: 'Du får mulighed for at afprøve resultatet og en praktisk overdragelse. De tekniske valg skal understøtte det, du har brug for at få gjort.',
-  },
-} as const;
+    principle: 'Du får mulighed for at afprøve resultatet og en praktisk overdragelse. De tekniske valg skal understøtte det, du har brug for at få gjort.'
+  }
+} as const

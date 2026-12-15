@@ -1,1 +1,1 @@
-export const load = () => ({path:"/agentic-engineering/" as const});
+export const load = () => ({ path: '/agentic-engineering/' as const })
