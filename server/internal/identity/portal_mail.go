@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin
+
 import (
 	"context"
 	"crypto/sha256"
@@ -56,7 +58,7 @@ type orderMail struct {
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
 	MonthlyBillingNotice                                                 string
 	Placed, Withdrawn                                                    string
-	EarlyStart                                                           bool
+	EarlyStart, CompanyTestCheckout                                      bool
 	BaseOneTimeDKK, BaseMonthlyDKK                                       int64
 	Addons                                                               []orderAddon
 	Launch                                                               *launchPlace
@@ -68,21 +70,41 @@ type orderMail struct {
 }
 
 var mailTemplates = template.Must(template.New("mail").Parse(`
-{{define "order-confirmation-da"}}Tak for din ordre. Her er bekræftelsen af vores aftale.
+{{define "order-confirmation-da"}}Din ordre er bekræftet
 
 Ordre: {{.OrderID}}
 Afgivet: {{.Placed}} (UTC)
-Accept: {{.Acceptance}}
-Tilbudsversion: {{.ProposalVersion}}
-Tilbuddets SHA256: {{.ProposalHash}}
-Betingelsernes SHA256: {{.TermsHash}}
+
+Betaling og næste trin
+----------------------
+Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen penge.
+{{else if eq .Collection "internal"}}0 DKK at betale.
+{{else if eq .Collection "card"}}{{.CardPaymentMethods}}
+{{else}}faktura. Betalingsvejledningen følger med fakturaen.
+{{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Åbn ordren i portalen for at fortsætte med betalingen.
+{{end}}{{with .Portal}}Se ordren under "Dine projektforespørgsler":
+{{.}}
+{{end}}
+
+Priser
+------
+{{if .BaseOneTimeDKK}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
+{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
+{{end}}{{with .MonthlyBillingNotice}}
+{{.}}
+{{end}}
+Det har du bestilt
+------------------
 {{if eq .ProducerFormat 2}}Ydelse: Softwareudvikling
+
 {{else if eq .ProducerFormat 3}}Ydelse: Rådgivning
 Ønsket start: {{.AppointmentStart}}
 Ønsket slut: {{.AppointmentEnd}}
 Vilkår for aftalen: {{.AppointmentTerms}}
-{{end}}
-Omfang:
+
+{{end}}Omfang:
 {{.Scope}}
 
 Leverancer:
@@ -92,38 +114,64 @@ Leveringsfrist: {{.}}{{end}}{{with .UpdateCoverage}}
 
 {{.}}{{end}}
 
-{{if .BaseOneTimeDKK}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
-{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
-{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
-{{end}}Betaling: {{if eq .Collection "internal"}}0 DKK at betale{{else if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}faktura{{end}}
-{{- with .MonthlyBillingNotice}}
-{{.}}{{end}}
+Opstart og fortrydelse
+----------------------
 
 {{if .EarlyStart}}{{if eq .Collection "internal"}}Du bad om, at arbejdet begynder inden for 14 dage.{{else}}Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{end}}{{else}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{end}}
 
-Du kan fortryde aftalen til og med {{.WithdrawUntil}}. Log ind i portalen{{with .Portal}} ({{.}}){{end}}, åbn forespørgslen under "Dine projektforespørgsler", og vælg "Fortryd aftale". Du kan i stedet skrive til ned@devantler.tech.{{with .Terms}} Betingelserne og standardfortrydelsesformularen finder du her: {{.}}{{end}}
+Du kan fortryde aftalen til og med {{.WithdrawUntil}}. Åbn forespørgslen under "Dine projektforespørgsler", og vælg "Fortryd aftale". Du kan i stedet skrive til ned@devantler.tech.{{with .Terms}}
+
+Betingelser og standardfortrydelsesformular: {{.}}{{end}}
 
 Venlig hilsen
 Devantler Tech · CVR 46830385 · ned@devantler.tech
 
+Aftalegrundlag
+--------------
+Accept: {{.Acceptance}}
+Tilbudsversion: {{.ProposalVersion}}
+Tilbuddets SHA256: {{.ProposalHash}}
+Betingelsernes SHA256: {{.TermsHash}}
+
+Betingelser og standardfortrydelsesformular
+-------------------------------------------
 {{.TermsText}}
 {{end}}
-{{define "order-confirmation-en"}}Thank you for your order. This confirms our agreement.
+{{define "order-confirmation-en"}}Your order is confirmed
 
 Order: {{.OrderID}}
 Placed: {{.Placed}} (UTC)
-Acceptance: {{.Acceptance}}
-Proposal version: {{.ProposalVersion}}
-Proposal SHA256: {{.ProposalHash}}
-Agreement terms SHA256: {{.TermsHash}}
+
+Payment and next steps
+----------------------
+Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
+{{else if eq .Collection "internal"}}0 DKK to pay.
+{{else if eq .Collection "card"}}{{.CardPaymentMethods}}
+{{else}}invoice. Payment instructions come with the invoice.
+{{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Open the order in the portal to continue to payment.
+{{end}}{{with .Portal}}View your order under "Your project requests":
+{{.}}
+{{end}}
+
+Prices
+------
+{{if .BaseOneTimeDKK}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
+{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
+{{end}}{{with .MonthlyBillingNotice}}
+{{.}}
+{{end}}
+What you ordered
+----------------
 {{if eq .ProducerFormat 2}}Service: Software development
+
 {{else if eq .ProducerFormat 3}}Service: Consultancy
 Requested start: {{.AppointmentStart}}
 Requested end: {{.AppointmentEnd}}
 Appointment terms: {{.AppointmentTerms}}
-{{end}}
-Scope:
+
+{{end}}Scope:
 {{.Scope}}
 
 Deliverables:
@@ -133,21 +181,27 @@ Delivery window: {{.}}{{end}}{{with .UpdateCoverage}}
 
 {{.}}{{end}}
 
-{{if .BaseOneTimeDKK}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
-{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
-{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
-{{end}}Payment: {{if eq .Collection "internal"}}0 DKK to pay{{else if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}invoice{{end}}
-{{- with .MonthlyBillingNotice}}
-{{.}}{{end}}
+Start and withdrawal
+--------------------
 
 {{if .EarlyStart}}{{if eq .Collection "internal"}}You asked for work to begin within 14 days.{{else}}You asked for work to begin within the 14-day withdrawal period. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{end}}{{else}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{end}}
 
-You can withdraw from the agreement until {{.WithdrawUntil}} inclusive. Sign in to the portal{{with .Portal}} ({{.}}){{end}}, open the request for this order under "Your project requests", and select "Withdraw from contract". You can also write to ned@devantler.tech.{{with .Terms}} The terms and the model withdrawal form are here: {{.}}{{end}}
+You can withdraw from the agreement until {{.WithdrawUntil}} inclusive. Open the request for this order under "Your project requests" and select "Withdraw from contract". You can also write to ned@devantler.tech.{{with .Terms}}
+
+Agreement terms and model withdrawal form: {{.}}{{end}}
 
 Kind regards
 Devantler Tech · CVR 46830385 · ned@devantler.tech
 
+Agreement record
+----------------
+Acceptance: {{.Acceptance}}
+Proposal version: {{.ProposalVersion}}
+Proposal SHA256: {{.ProposalHash}}
+Agreement terms SHA256: {{.TermsHash}}
+
+Agreement terms and model withdrawal form
+-----------------------------------------
 {{.TermsText}}
 {{end}}
 {{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}} (UTC).
