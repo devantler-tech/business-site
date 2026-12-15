@@ -41,7 +41,8 @@ webhook are verified under Platform #7239.
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.
 When it shares a host with the public site (local runs and most tests), each is under `/portal`.
 
-After the client accepts the current proposal, the receipt page asks how they want to pay.
+After the client accepts the current proposal, the receipt page shows the payment method
+or offers a choice when both methods are available.
 Just before the button it repeats the scope, the one-time and monthly prices and their terms.
 The button reads **Bestil med betalingspligt** / **Order with obligation to pay**, as the
 Consumer Contracts Act, section 12, requires of an order button.
@@ -325,18 +326,17 @@ the sale of paces (#891).
     without undue delay and within 14 days by the same payment method: a Stripe refund, or a
     Numina credit note. They also confirm the withdrawal to the client by email. The client's
     receipt shows the time and asks them to keep it.
-- **Starting work within the withdrawal period.** No work starts within the 14 days unless
-  the client asks for it (Consumer Contracts Act, sections 18(2)(2), 21 and 25).
-  - The order step offers one optional box, never ticked in advance: **Begynd arbejdet inden for
-    fortrydelsesfristen på 14 dage. Jeg er klar over, at jeg betaler for det udførte arbejde,
-    hvis jeg fortryder, og at jeg mister fortrydelsesretten, når arbejdet er helt udført.** /
-    **Start the work within the 14-day withdrawal period. I understand that if I withdraw, I
-    pay for the work done until then, and that I lose the right of withdrawal once the work is
-    completely finished.** A ticked box is recorded on the order with its own timestamp
-    (`early_start_at`, migration v22). A retry cannot change it, and the receipt and the
-    operator's page show it.
-  - Without it, the receipt says when work may start, and no work approval is admitted
-    before the withdrawal period has ended (`WORK-APPROVALS.md`).
+- **Project start and withdrawal.** New project delivery windows run from the order date.
+  The paid project checkout requires the client's express request to start within the 14-day
+  withdrawal period and acknowledgement that withdrawal ends at full performance. The control
+  starts unchecked, and checkout explains proportional payment on withdrawal after work begins
+  (Consumer Contracts Act, sections 13(3), 18(2)(2), 21 and 25).
+  - The request is dated with the order (`early_start_at`, migration v22) and retained with
+    the agreement. Internal projects record the same start timing through the internal order
+    action. Work still requires the applicable approval and funding evidence.
+  - Existing orders retain their recorded timing on retry. Where there was no request to
+    start early, the receipt states the first possible work date, and work approval is held
+    until the withdrawal period ends (`WORK-APPROVALS.md`).
   - With it, the operator marks the work **completely finished** once it is
     (`portal_order_completions`). That ends the right of withdrawal: the receipt says so,
     and a withdrawal is refused.
@@ -544,10 +544,11 @@ adds the client as an order end's source: the client ends monthly billing after 
 month, recorded once with the client's identity under the request's client lock. v21 records
 a client's withdrawal within 14 days and Stripe's confirmed end of its card subscription, both
 SELECT/INSERT only; a withdrawn order is never billed or charged again and funds no work
-approval, and its subscription end takes precedence over one scheduled earlier. v22 records the
-client's optional request to start early, dated with the order; without it no work is approved
-within the withdrawal period. After a withdrawal that followed an early start, the operator
-records the amount owed once, and a completion record ends the right of withdrawal. v23 queues
+approval, and its subscription end takes precedence over one scheduled earlier. v22 records
+the start timing, dated with the order. Historical orders without the client's request to
+start early require the withdrawal period to end before approval. After a withdrawal that
+followed an early start, the operator records the amount owed once. A completion record
+ends the right of withdrawal. v23 queues
 the order confirmation and withdrawal receipt with what causes them and sends them through the
 site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. The exclusive
 `--retention-purge` job deletes a former client's records 3 years after their last membership

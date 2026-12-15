@@ -248,14 +248,18 @@ func checkoutFormFields(t *testing.T, status int, body, lang string) url.Values 
 	if len(terms) != 2 {
 		t.Fatal("order form has no agreement revision")
 	}
-	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {lang}, "acceptance": {acceptance[1]}, "terms_hash": {terms[1]}}
+	fields := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {lang}, "acceptance": {acceptance[1]}, "terms_hash": {terms[1]}}
+	if strings.Contains(body, `name="early_start" value="yes" required`) {
+		fields.Set("early_start", "yes")
+	}
+	return fields
 }
 
 // orderForm reads the receipt's own order form.
 func orderForm(t *testing.T, b *browserFixture, lang string) url.Values {
 	t.Helper()
 	f, body := orderFormFields(t, b, lang)
-	if !strings.Contains(body, `value="invoice" checked`) {
+	if !strings.Contains(body, `name="collection" value="invoice"`) {
 		t.Fatal("receipt has no invoice path")
 	}
 	// The Consumer Contracts Act, section 12: the price comes just before a

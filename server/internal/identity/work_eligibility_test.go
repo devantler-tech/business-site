@@ -338,7 +338,7 @@ func TestWorkEligibilityCertifiedOriginalConfirmation(t *testing.T) {
 
 func TestWorkEligibilityTypedSoftwareNeedsOriginalConfirmation(t *testing.T) {
 	b := acceptedServiceQuoteFixture(t, proposalServiceSoftware)
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	fake, cfg := newFakeNumina(t)
 	paidInvoiceOrder(t, b, fake, cfg)
 	setEligibilityFlags(t, b, eligibilityFlags())
