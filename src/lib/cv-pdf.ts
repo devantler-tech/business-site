@@ -251,8 +251,8 @@ class CvRenderer {
   private flushTimeline (): void {
     if (this.timeline.length === 0) return
     const x = MAIN.x + 4
-    const first = this.timeline[0]!
-    const last = this.timeline[this.timeline.length - 1]!
+    const first = this.timeline[0]
+    const last = this.timeline[this.timeline.length - 1]
     if (this.timeline.length > 1) this.line(x, first, x, last, 1.2, COLOR.accentRail)
     for (const y of this.timeline) this.circle(x, y, 2.6, COLOR.accentOnWhite, COLOR.white)
     this.timeline = []
@@ -286,7 +286,7 @@ class CvRenderer {
 
     let y = this.pageIndex === 0 ? this.sidebarHero() : this.sidebarCompactHero()
     while (this.sidebarQueue.length > 0) {
-      const [title, body] = this.sidebarQueue[0]!
+      const [title, body] = this.sidebarQueue[0]
       const height = this.measure(() => this.sideSection(title, 0, body))
       if (y + height > FOOTER.top) break
       y = this.sideSection(title, y, body)

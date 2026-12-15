@@ -13,7 +13,8 @@ export const load = ({ params }: { params: { locale?: string } }) => {
   const s = business.supporting[locale]
   const example = coachingCase[locale]
   for (const product of publicProducts) {
-    if (!clientProducts[product.repository]?.[locale]) throw new Error(`Missing business description for ${product.repository} (${locale})`)
+    const description = clientProducts[product.repository]?.[locale] ?? ''
+    if (description === '') throw new Error(`Missing business description for ${product.repository} (${locale})`)
   }
   const products = selectPublicTools(catalogue, publicStarSnapshot)
   return {

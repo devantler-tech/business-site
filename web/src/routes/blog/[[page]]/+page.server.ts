@@ -6,9 +6,10 @@ import { paginateJournal, browseJournal } from '../../../../../src/components/bu
 import { journalConfig, journalIntro, journalDescription } from '../../../../../src/components/business/journal-config.js'
 
 export const load = ({ params }: { params: { page?: string } }) => {
-  if (params.page && !/^\d+$/.test(params.page)) {
+  const page = params.page ?? ''
+  if (page !== '' && !/^\d+$/.test(page)) {
     const reading = readings?.find(item => item.path === `/blog/${params.page}/`)
-    if (!reading) error(404)
+    if (reading === undefined) error(404)
     return { kind: 'reading' as const, reading }
   }
   let archive

@@ -7,7 +7,7 @@ import { journalDescription } from '../../../../../../src/components/business/jo
 /** Admit only an actual complete topic/author archive; unknown categories and slugs are 404. */
 export const load = ({ params }: { params: { kind: string, slug: string } }) => {
   const archive = archives.find(item => item.path === `/blog/${params.kind}/${params.slug}/`)
-  if (!archive) error(404)
+  if (archive === undefined) error(404)
   return {
     posts: archive.posts,
     browse: browseJournal(posts),

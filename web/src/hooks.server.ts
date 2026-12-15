@@ -17,7 +17,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   return resolve(event, {
     transformPageChunk: ({ html, done }) => {
       const localized = html.replace('%locale%', event.url.pathname.startsWith('/da/') ? 'da' : 'en')
-      if (!lines) return localized
+      if (lines === null) return localized
       buffered += localized
       return done ? companyHtml(buffered, lines) : ''
     }

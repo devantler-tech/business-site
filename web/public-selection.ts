@@ -17,4 +17,5 @@ export function selectedFrontend (directory = fileURLToPath(new URL('./', import
   return 'svelte'
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(selectedFrontend())
+const entrypoint = process.argv[1] ?? ''
+if (entrypoint !== '' && resolve(entrypoint) === fileURLToPath(import.meta.url)) console.log(selectedFrontend())

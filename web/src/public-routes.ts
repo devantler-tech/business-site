@@ -21,5 +21,5 @@ export function frontendEntries (identity?: string): Array<`/${string}`> {
 /** Every public handler must have an emitted route; only identity-off business pages may be absent. */
 export function checkUnseenRoutes (routes: string[], identity?: string): void {
   const remaining = routes.filter(route => !identityRoutes.includes(route) || parseBooleanRelease(identity))
-  if (remaining.length) throw new Error(`Unexpected unrendered Svelte routes: ${routes.join(', ')}`)
+  if (remaining.length > 0) throw new Error(`Unexpected unrendered Svelte routes: ${routes.join(', ')}`)
 }

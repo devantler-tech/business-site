@@ -17,10 +17,11 @@ const companyPath = { en: '/company/', da: '/da/company/' } as const
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
 export function traderLine (locale: Locale, facts: { cvr: string, owner: string, email: string, phone?: string }): string {
-  const phone = facts.phone?.trim()
+  const phone = facts.phone?.trim() ?? ''
+  const hasPhone = phone.length > 0
   return locale === 'da'
-    ? `Devantler Tech, CVR ${facts.cvr}, en enkeltmandsvirksomhed drevet af ${facts.owner}. E-mail: ${facts.email}.${phone ? ` Telefon: ${phone}.` : ''}`
-    : `Devantler Tech, CVR ${facts.cvr}, a sole proprietorship run by ${facts.owner}. Email: ${facts.email}.${phone ? ` Phone: ${phone}.` : ''}`
+    ? `Devantler Tech, CVR ${facts.cvr}, en enkeltmandsvirksomhed drevet af ${facts.owner}. E-mail: ${facts.email}.${hasPhone ? ` Telefon: ${phone}.` : ''}`
+    : `Devantler Tech, CVR ${facts.cvr}, a sole proprietorship run by ${facts.owner}. Email: ${facts.email}.${hasPhone ? ` Phone: ${phone}.` : ''}`
 }
 
 // Portal-only text is unreleased content: it renders only with FEATURE_PORTAL_PRIVACY (default off).

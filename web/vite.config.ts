@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => ({
         const assets = new Map(inventory.map(asset => [`/${asset.filename}`, asset]))
         server.middlewares.use((request, response, next) => {
           const asset = assets.get(new URL(request.url ?? '/', 'http://localhost').pathname)
-          if (!asset) return next()
+          if (asset === undefined) return next()
           const type = asset.filename.endsWith('.css') ? 'text/css' : asset.filename.endsWith('.js') ? 'text/javascript' : asset.filename.endsWith('.png') ? 'image/png' : asset.filename.endsWith('.jpg') ? 'image/jpeg' : 'image/webp'
           response.setHeader('Content-Type', type)
           response.setHeader('Cache-Control', 'no-store')
@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => ({
         if (id === '\0virtual:public-discovery') return `export default ${JSON.stringify(readPublicDiscoveryReference().assets)};`
         if (id === '\0virtual:journal-feed') {
           const reference = readJournalFeedReference()
-          return `export default ${JSON.stringify(reference ? { xml: reference.xml, assets: reference.assets } : null)};`
+          return `export default ${JSON.stringify({ xml: reference.xml, assets: reference.assets })};`
         }
         if (id === '\0virtual:journal-reading') {
           return `export default ${JSON.stringify(readReadingReference().readings)};`
