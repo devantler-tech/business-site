@@ -10,9 +10,6 @@ resources:
   - network-policy.yaml
   - disruption-budget.yaml
   - secret-store.yaml
-  - external-secret-disclosure.yaml
-  - external-secret-numina.yaml
-  - external-secret-stripe.yaml
   - job-portal-migration.yaml
   - cronjob-portal-retention.yaml
 patches:

@@ -37,7 +37,7 @@ arguments and runtime restrictions. Neither mode verifies a registry signature;
 that remains mandatory in the signed publisher's independent receipt check.
 
 CI renders the production overlay and checks its WebApp, migration Jobs,
-CronJobs, routes, SecretStore, ExternalSecrets and network policies with
+CronJobs, routes, SecretStore and network policies with
 the pinned Platform policies and Kyverno engine. The Tenant graph supplies the
 namespace labels. Each protected resource has an explicit refusal control for
 creation and updates.
@@ -81,25 +81,17 @@ The production overlay mounts both files. The development overlay retains its
 own four inputs. Company checkout stays paused until the separate Test mode
 activation configures the projected key, signing secret and tax rate.
 
-The application-owned namespaced `openbao` SecretStore and its ExternalSecret stay
-declared but are no longer projected; removing them is a later cleanup. The
-SecretStore authenticates as only the `business-site` service account, using the
-dedicated `business-site` role. Its ExternalSecret reads only `company-disclosure`
-from the planned `apps/business-site/public-disclosure` KV-v2 entry and owns the
-same-namespace `business-site-disclosure` Secret. No shared ClusterSecretStore,
-bulk import, private-value writer or inline value is admitted.
+The application declares the namespaced `openbao` SecretStore. Platform's runtime
+ExternalSecret uses it to read the company disclosure and company Stripe inputs
+for `business-site-runtime`. The store authenticates as the `business-site`
+service account using the dedicated `business-site` OpenBao role. Platform owns
+that role and limits its reads to specific entries.
 
-The retained declarations neither provision the Platform authentication role nor create
-the private value. Before registration, Platform must separately bind that role
-to this exact service account and namespace, with read permission limited to
-exact entries, including the disclosure entry and the two billing entries below.
-The owner must materialize the confirmed disclosure privately through the
-supported non-printing store mechanism. A missing or unsafe required
-file must prevent serving; a fictional placeholder is not a production input.
-The runtime snapshots the file at startup, so disclosure rotation requires a
-reviewed restart. Controller synchronization and real projection/rotation behavior
-remain separate live acceptance. No disclosure value belongs in this repository,
-image or publication receipt. Tests use fictional values in disposable volumes.
+The owner supplies the confirmed disclosure privately through the supported
+store mechanism. Serving requires a valid disclosure file. The runtime snapshots
+the file at startup, so disclosure rotation requires a reviewed restart. Keep
+the value out of Git, images and publication receipts. Tests use fictional values
+in disposable volumes.
 
 The WebApp uses exactly `business-site.platform.devantler.tech`, where the public pages are
 checked before a DNS switch. Two routes add the public names on their own gateway listeners:
@@ -293,32 +285,20 @@ as the privacy notice states:
 The portal invoices through Numina and takes cards through Stripe
 ([BILLING.md](../server/BILLING.md)). Both paths stay off behind the
 false-default `portal-invoice-billing` and `portal-card-billing` flags, which
-have no environment mapping. Two ExternalSecrets read their keys through the
-same namespaced `openbao` store:
+have no environment mapping. Enabling these paths requires Platform to supply
+their OpenBao-backed inputs through `business-site-runtime` before the WebApp
+projects them. This is separate from the company Stripe files it already
+projects for Test mode.
 
-| ExternalSecret and Secret | OpenBao KV-v2 entry         | Keys                        |
-|---------------------------|-----------------------------|-----------------------------|
-| `business-site-numina`    | `apps/business-site/numina` | `api-key`                   |
-| `business-site-stripe`    | `apps/business-site/stripe` | `api-key`, `webhook-secret` |
+The WebApp mounts one required Secret projection. Before adding the following
+files to it, verify that Platform supplies each corresponding key. A missing
+key keeps every new Pod from starting, including the public pages.
 
-The maintainer stores both values; nothing here creates them. The platform's
-`business-site` role reads exactly these two entries, with no metadata, list or
-write access (devantler-tech/platform#6337). An ExternalSecret that cannot sync
-keeps the tenant's Flux reconciliation from becoming healthy. Adopt a release
-containing these files only after the role change is deployed and both entries
-exist.
-
-The WebApp does not project these Secrets yet. The platform's WebApp admits one
-Secret projection and mounts it with `optional: false`. It refuses a second
-projected Secret, and a missing projected key keeps every new Pod from
-starting, including the public pages. When the one projected Secret also
-carries these keys, add these items to it:
-
-| Secret key              | File under `/run/webapp-inputs/` |
-|-------------------------|----------------------------------|
-| Numina `api-key`        | `numina-api-key`                 |
-| Stripe `api-key`        | `stripe-api-key`                 |
-| Stripe `webhook-secret` | `stripe-webhook-secret`          |
+| Credential            | File under `/run/webapp-inputs/` |
+|-----------------------|----------------------------------|
+| Numina API key        | `numina-api-key`                 |
+| Stripe API key        | `stripe-api-key`                 |
+| Stripe webhook secret | `stripe-webhook-secret`          |
 
 Each file uses the disclosure projection's confinement: a nonempty regular
 file, root- or process-owned, mode 0440 with the application's primary group,
