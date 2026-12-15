@@ -33,6 +33,16 @@ func openOrderMailFixture(t *testing.T) *browserFixture {
 	return b
 }
 
+func makeOrderConfirmationRetryDue(t *testing.T) {
+	t.Helper()
+	result, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_order_mail_retries r
+ SET retry_at=clock_timestamp()-interval '1 second'
+ FROM portal_mail_outbox o WHERE o.id=r.outbox_id AND o.kind='order-confirmation'`)
+	if err != nil || result.RowsAffected() != 1 {
+		t.Fatal("expected exactly one queued order confirmation retry", err)
+	}
+}
+
 func TestOrderMailFailureDoesNotHoldTheWithdrawalReceipt(t *testing.T) {
 	b := openOrderMailFixture(t)
 	if status, _, _ := b.request(http.MethodPost, withdrawalPath, withdrawalForm(t, b, "en"), b.site.URL); status != http.StatusSeeOther {
