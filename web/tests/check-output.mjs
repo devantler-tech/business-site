@@ -1,19 +1,8 @@
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { parse } from "parse5";
+import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 
-/**
- * @param {import("parse5").DefaultTreeAdapterTypes.Node} node
- * @returns {import("parse5").DefaultTreeAdapterTypes.Element[]}
- */
-function scriptsIn(node) {
-  if ("tagName" in node && node.tagName === "script") return [node];
-  return "childNodes" in node ? node.childNodes.flatMap(scriptsIn) : [];
-}
-
-const enabled = process.argv[2] === "enabled";
-assert.ok(enabled || process.argv[2] === "disabled", "declare enabled or disabled output");
-const root = new URL("../build/", import.meta.url);
+const enabled = outputEnabled(process.argv[2]);
 const pages = [
   ["index.html", "en", "I build websites"],
   ["da/index.html", "da", "Jeg bygger hjemmesider"],
@@ -21,12 +10,8 @@ const pages = [
   ["da/about/index.html", "da", "Om Devantler Tech"],
 ];
 for (const [path, locale, title] of pages) {
-  if (!enabled) {
-    await assert.rejects(readFile(new URL(path, root)), { code: "ENOENT" });
-    continue;
-  }
-  let html = "";
-  await assert.doesNotReject(async () => { html = await readFile(new URL(path, root), "utf8"); }, `missing enabled candidate route: ${path}`);
+  const html = await readOutputPage(path, enabled, `missing enabled candidate route: ${path}`);
+  if (html === null) continue;
   assert.ok(html.includes(`<html lang="${locale}">`));
   assert.ok(html.includes(`<h1`) && html.includes(title));
   assert.ok(html.includes("Nikolai Emil Damm"));
@@ -80,7 +65,7 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes('href="https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"'));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
   }
-  const scripts = scriptsIn(parse(html));
+  const scripts = outputScripts(html);
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
   assert.equal(scripts.length, expected.length, "only the local controllers for this route");
   for (const [index, script] of scripts.entries()) {
