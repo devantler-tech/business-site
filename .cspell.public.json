@@ -22,6 +22,73 @@
       ]
     },
     {
+      "filename": "src/content/docs/blog/**/*.md",
+      "words": [
+        "agentics",
+        "autofetch",
+        "awscli",
+        "Bubbletea",
+        "calt",
+        "chruby",
+        "codemods",
+        "csdevkit",
+        "damm",
+        "dlig",
+        "dotnettools",
+        "elif",
+        "errcheck",
+        "Funen",
+        "GHAS",
+        "githubnext",
+        "gpgconf",
+        "homelab",
+        "keyid",
+        "killagent",
+        "ksail",
+        "kubeconfig",
+        "kustomization",
+        "kustomizations",
+        "mackup",
+        "mindmap",
+        "Monaspace",
+        "Noncompete",
+        "pflags",
+        "pinentry",
+        "PolyForm",
+        "shellenv",
+        "softwareupdate",
+        "talosconfig",
+        "talosctl",
+        "toolgen",
+        "vcluster",
+        "vimrc",
+        "Vira"
+      ]
+    },
+    {
+      "filename": "src/content/docs/blog/building-an-ai-assistant-for-kubernetes-with-github-copilot-sdk.md",
+      "words": ["pheeew"]
+    },
+    {
+      "filename": "src/data/cv.ts",
+      "words": [
+        "Blazor",
+        "Damm",
+        "Energinet",
+        "Forsikring",
+        "Fredericia",
+        "Funen",
+        "Heartcore",
+        "KCNA",
+        "Kloud",
+        "Kode",
+        "Kolding",
+        "Moller",
+        "Sitecore",
+        "Umbraco"
+      ]
+    },
+    {
       "filename": "web/src/**",
       "words": [
         "Funen",

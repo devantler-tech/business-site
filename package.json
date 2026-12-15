@@ -15,7 +15,7 @@
   "scripts": {
     "dev": "bash scripts/build-journal-reference.sh && npm --prefix web run dev --",
     "build": "bash scripts/build-business-site.sh",
-    "lint:public-spelling": "cspell lint --config .cspell.public.json --no-config-search --no-progress --no-cache --no-glob-symlinks --no-follow-symlinks \"src/components/business/**/*\" src/data/public-products.json \"web/src/**/*\"",
+    "lint:public-spelling": "cspell lint --config .cspell.public.json --no-config-search --no-progress --no-cache --no-glob-symlinks --no-follow-symlinks \"src/components/business/**/*\" src/data/public-products.json \"src/content/docs/blog/**/*.md\" src/data/cv.ts \"web/src/**/*\"",
     "preview": "npm --prefix web run preview --"
   },
   "dependencies": {
