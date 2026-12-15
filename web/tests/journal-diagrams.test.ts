@@ -42,6 +42,9 @@ function page (load: () => Promise<unknown>, count = 2, sanitize = (value: strin
       querySelector: () => /<svg(?:\s|>)/.test(canvas.innerHTML) ? image : null
     }
     Object.defineProperty(canvas, 'textContent', {
+      get (): never {
+        assert.fail('the controller does not read canvas text')
+      },
       set (value: string) {
         assert.equal(value, '', 'the controller only uses textContent to clear the canvas')
         canvas.innerHTML = ''
