@@ -9,7 +9,7 @@ export function registerMergeSecurityTests (consumer: NodeJS.Require) {
   const merge = consumer('deepmerge')
   const poisoned = JSON.parse('{"__proto__":{"admin":true}}')
 
-  test('the real Svelte consumer receives the reviewed source and complete terms', () => {
+  void test('the real Svelte consumer receives the reviewed source and complete terms', () => {
     const installed = dirname(consumer.resolve('deepmerge'))
     const manifest = consumer('deepmerge/package.json')
     assert.equal(manifest.name, '@devantler-tech/deepmerge-build-patch')
@@ -37,28 +37,28 @@ export function registerMergeSecurityTests (consumer: NodeJS.Require) {
     assert.equal(Reflect.get({}, 'admin'), undefined)
   }
 
-  test('a null-prototype target cannot admit a poisoned source prototype', () => {
+  void test('a null-prototype target cannot admit a poisoned source prototype', () => {
     safeObject(merge(Object.create(null), poisoned))
   })
 
-  test('a null placeholder cannot admit a nested poisoned source prototype', () => {
+  void test('a null placeholder cannot admit a nested poisoned source prototype', () => {
     safeObject(merge({ session: null }, { session: poisoned }).session)
   })
 
-  test('an own target prototype key cannot poison its copied destination', () => {
+  void test('an own target prototype key cannot poison its copied destination', () => {
     safeObject(merge(poisoned, { ordinary: true }))
   })
 
   for (const key of ['__proto__', 'constructor', 'prototype']) {
     for (const side of ['source', 'target']) {
-      test(`rejects ${key} in the ${side} copy path`, () => {
+      void test(`rejects ${key} in the ${side} copy path`, () => {
         const input = JSON.parse(`{"${key}":{"admin":true}}`)
         safeObject(side === 'source' ? merge({}, input) : merge(input, {}))
       })
     }
   }
 
-  test('nested array members retain ordinary data without dangerous keys', () => {
+  void test('nested array members retain ordinary data without dangerous keys', () => {
     const result = merge({ members: [{ name: 'first' }] }, { members: [poisoned, { name: 'last' }] })
     assert.equal(result.members.length, 3)
     assert.equal(result.members[0].name, 'first')
@@ -66,7 +66,7 @@ export function registerMergeSecurityTests (consumer: NodeJS.Require) {
     for (const member of result.members) safeObject(member)
   })
 
-  test('normal configuration merging preserves symbols, cloning and array replacement', () => {
+  void test('normal configuration merging preserves symbols, cloning and array replacement', () => {
     const symbol = Symbol('configuration')
     const original = { nested: { first: true }, list: ['original'], [symbol]: 'kept' }
     const addition = { nested: { second: true }, list: ['replacement'] }
@@ -79,7 +79,7 @@ export function registerMergeSecurityTests (consumer: NodeJS.Require) {
     assert.deepEqual(merge.all([{ first: true }, { second: true }]), { first: true, second: true })
   })
 
-  test('custom merging and clone:false preserve their existing API behavior', () => {
+  void test('custom merging and clone:false preserve their existing API behavior', () => {
     const shared = { ordinary: true }
     assert.equal(merge({}, { shared }, { clone: false }).shared, shared)
     const result = merge(

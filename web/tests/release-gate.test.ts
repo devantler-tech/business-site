@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseBooleanRelease, frontendEntries, checkUnseenRoutes } from '../src/public-routes.ts'
 
-test('ordinary builds admit the complete public site with company identity separately controlled', () => {
+void test('ordinary builds admit the complete public site with company identity separately controlled', () => {
   const routes = frontendEntries()
   for (const path of ['/', '/da/', '/about/', '/da/about/', '/projects/', '/da/projects/', '/blog/', '/blog/rss.xml', '/blog/welcome/', '/blog/authors/nikolai-emil-damm/', '/blog/tags/kubernetes/', '/agentic-engineering/', '/templates/', '/templates/gitops-tenant-template/', '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt']) assert.ok(routes.includes(path as `/${string}`))
   assert.ok(!routes.includes('/company/'))
@@ -11,13 +11,13 @@ test('ordinary builds admit the complete public site with company identity separ
   assert.equal(new Set(routes).size, routes.length)
 })
 
-test('a missing public route fails the build while disabled company pages may remain absent', () => {
+void test('a missing public route fails the build while disabled company pages may remain absent', () => {
   assert.doesNotThrow(() => checkUnseenRoutes(['/[[locale]]/company']))
   for (const route of ['/[[locale]]', '/[[locale]]/about', '/[[locale]]/projects', '/blog/[[page]]', '/agentic-engineering', '/unreviewed']) assert.throws(() => checkUnseenRoutes([route]), /Unexpected/)
   assert.throws(() => checkUnseenRoutes(['/[[locale]]/company'], 'true'), /Unexpected/)
 })
 
-test('business release flags reject ambiguous values', () => {
+void test('business release flags reject ambiguous values', () => {
   assert.equal(parseBooleanRelease(undefined), false)
   assert.equal(parseBooleanRelease('false'), false)
   assert.equal(parseBooleanRelease('true'), true)

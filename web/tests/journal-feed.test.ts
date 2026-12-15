@@ -8,7 +8,7 @@ async function adapter () {
   return import('../../src/data/journal-feed.mjs')
 }
 
-test('the complete feed retains channel, authored identity, content and local image variants', async () => {
+void test('the complete feed retains channel, authored identity, content and local image variants', async () => {
   const { validateJournalFeed, feedAssetPaths, assertFeedParity } = await adapter()
   const feed = validateJournalFeed(fixture, posts)
   assert.equal(feed.rss.channel.item.length, 1)
@@ -29,7 +29,7 @@ for (const [name, mutate] of [
   ['wrong content namespace', (xml: string) => xml.replace('http://purl.org/rss/1.0/modules/content/', 'https://example.com/not-content/')],
   ['malformed XML', (xml: string) => xml.replace('</channel>', '')],
   ['entity declaration', (xml: string) => xml.replace('<rss ', '<!DOCTYPE rss [<!ENTITY source "private">]><rss ')]
-] as const) { test(`feed parity rejects ${name}`, async () => {
+] as const) { void test(`feed parity rejects ${name}`, async () => {
   const { assertFeedParity } = await adapter()
   const changed = mutate(fixture)
   assert.notEqual(changed, fixture)
@@ -40,7 +40,7 @@ for (const [name, href] of [
   ['external image', 'https://example.com/cover.webp'],
   ['non-image dependency', 'https://devantler.tech/_astro/payload.js'],
   ['query-bearing dependency', 'https://devantler.tech/_astro/cover.webp?other=1']
-] as const) { test(`feed asset closure rejects ${name} without a request`, async () => {
+] as const) { void test(`feed asset closure rejects ${name} without a request`, async () => {
   const { validateJournalFeed, feedAssetPaths } = await adapter()
   const changed = fixture.replace('https://devantler.tech/_astro/cover.hash.webp', href)
   assert.throws(() => feedAssetPaths(validateJournalFeed(changed, posts)), /Journal feed unsupported image dependency/)

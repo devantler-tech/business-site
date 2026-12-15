@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm'
 const reveal = readFileSync(new URL('../../src/components/business/project-reveal.js', import.meta.url), 'utf8')
 const redirect = readFileSync(new URL('../src/lib/project-redirect.js', import.meta.url), 'utf8')
 
-test('the actual bookmark controller opens research on initial and changed hashes', () => {
+void test('the actual bookmark controller opens research on initial and changed hashes', () => {
   const details = { open: false }
   let scrolled = 0
   let changed = () => {}
@@ -30,7 +30,7 @@ test('the actual bookmark controller opens research on initial and changed hashe
   assert.equal(scrolled, 2)
 })
 
-test('the actual legacy redirect retains incoming fragments and uses localized-page-independent fallbacks', () => {
+void test('the actual legacy redirect retains incoming fragments and uses localized-page-independent fallbacks', () => {
   for (const fallback of ['#open-title', '#research']) {
     for (const hash of ['', '#-actions-', '#%EF%B8%8F-platform---']) {
       let destination = ''

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { selectedFrontend } from '../public-selection.ts'
 
-test('retired frontend and portfolio switches leave the current presentation selected', () => {
+void test('retired frontend and portfolio switches leave the current presentation selected', () => {
   const directory = mkdtempSync(join(tmpdir(), 'public-profile-'))
   const retired = ['FEATURE_SVELTE_FRONTEND', 'FEATURE_CLIENT_PORTFOLIO', 'FEATURE_FEATURED_PORTFOLIO']
   const keys = [...retired, 'FEATURE_PREVIEW_BANNER']

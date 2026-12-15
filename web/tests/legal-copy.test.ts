@@ -5,7 +5,7 @@ import { legalPage, type LegalPage } from '../../src/components/business/legal-c
 const flat = (page: LegalPage) => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
 
-test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on", () => {
+void test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on", () => {
   for (const locale of ['en', 'da'] as const) {
     const off = flat(legalPage('privacy', locale, false)), on = flat(legalPage('privacy', locale, true))
     for (const phrase of ['portal.devantler.tech', 'accounts.devantler.tech', 'GitHub', 'Amazon Web Services']) {
@@ -17,7 +17,7 @@ test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on",
   }
 })
 
-test('the privacy notice describes the available customer portal features', () => {
+void test('the privacy notice describes the available customer portal features', () => {
   const cases = [
     {
       locale: 'en',
@@ -48,7 +48,7 @@ test('the privacy notice describes the available customer portal features', () =
   }
 })
 
-test('the privacy notice explains how to link an invited portal account to GitHub', () => {
+void test('the privacy notice explains how to link an invited portal account to GitHub', () => {
   const cases = [
     {
       locale: 'en',
@@ -78,11 +78,11 @@ test('the privacy notice explains how to link an invited portal account to GitHu
   }
 })
 
-test('the terms do not depend on the portal flag', () => {
+void test('the terms do not depend on the portal flag', () => {
   for (const locale of ['en', 'da'] as const) assert.deepEqual(legalPage('terms', locale, true), legalPage('terms', locale, false))
 })
 
-test('the revised offer aligns the hosting and Pace terms in both languages', () => {
+void test('the revised offer aligns the hosting and Pace terms in both languages', () => {
   const cases = [
     {
       locale: 'en',
@@ -115,7 +115,7 @@ test('the revised offer aligns the hosting and Pace terms in both languages', ()
   }
 })
 
-test('the portal support notice states the purpose, basis, retention and right to object in both languages', () => {
+void test('the portal support notice states the purpose, basis, retention and right to object in both languages', () => {
   const cases = [
     { locale: 'en', title: 'Portal support', text: [/record your request/, /read-only/, /legitimate interest/, /90 days/, /can object/] },
     { locale: 'da', title: 'Support i kundeportalen', text: [/dokumenterer jeg din henvendelse/, /læseadgang/, /berettigede interesse/, /90 dage/, /gøre indsigelse/] }
@@ -128,7 +128,7 @@ test('the portal support notice states the purpose, basis, retention and right t
   }
 })
 
-test('the public problem reporting notice covers optional contact and separate retention in both languages', () => {
+void test('the public problem reporting notice covers optional contact and separate retention in both languages', () => {
   const cases = [
     { locale: 'en', title: 'When you report a problem', details: [/investigate/, /email address is optional/, /legitimate interest/, /90 days/, /Backups.*30 days/] },
     { locale: 'da', title: 'Når du melder et problem', details: [/undersøge/, /e-mailadresse er frivillig/, /legitime interesse/, /90 dage/, /Sikkerhedskopier.*30 dage/] }
@@ -142,7 +142,7 @@ test('the public problem reporting notice covers optional contact and separate r
   }
 })
 
-test('the terms describe the portal agreement and follow-up in both languages', () => {
+void test('the terms describe the portal agreement and follow-up in both languages', () => {
   const cases = [
     {
       locale: 'en',
@@ -176,7 +176,7 @@ test('the terms describe the portal agreement and follow-up in both languages', 
   }
 })
 
-test('the privacy notice describes Trustpilot as an external link', () => {
+void test('the privacy notice describes Trustpilot as an external link', () => {
   for (const locale of ['en', 'da'] as const) {
     const notice = flat(legalPage('privacy', locale, true))
     assert.match(notice, locale === 'da' ? /åbner Trustpilots hjemmeside/ : /opens Trustpilot’s website/)
