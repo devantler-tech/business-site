@@ -1,10 +1,25 @@
 import assert from "node:assert/strict";
 import { markdownToHast } from "satteri";
 import GithubSlugger from "github-slugger";
-import { ExpressiveCode, loadShikiTheme } from "expressive-code";
+import { definePlugin, ExpressiveCode, loadShikiTheme } from "expressive-code";
+import { selectAll } from "expressive-code/hast";
 import { toHtml } from "hast-util-to-html";
 
-const code = new ExpressiveCode({themes:await Promise.all([loadShikiTheme("github-dark"),loadShikiTheme("github-light")]), themeCssSelector:theme => `[data-theme="${theme.type}"]`});
+const copyButtonType = definePlugin({
+  name: "Journal copy button type",
+  hooks: {
+    postprocessRenderedBlockGroup({ renderData }) {
+      for (const button of selectAll("button[data-code]:not([type])", renderData.groupAst)) {
+        button.properties.type = "button";
+      }
+    },
+  },
+});
+const code = new ExpressiveCode({
+  themes: await Promise.all([loadShikiTheme("github-dark"), loadShikiTheme("github-light")]),
+  themeCssSelector: theme => `[data-theme="${theme.type}"]`,
+  plugins: [copyButtonType],
+});
 const elements = new Set("a p h1 h2 h3 h4 h5 h6 em strong del s b i u code pre blockquote ul ol li table thead tbody tfoot tr th td caption img br hr div span section aside details summary sup sub kbd samp mark abbr time figure figcaption".split(" "));
 /** @param {any} node @returns {string} */
 const text = node => node.type === "text" ? node.value : (node.children ?? []).map(text).join("");
