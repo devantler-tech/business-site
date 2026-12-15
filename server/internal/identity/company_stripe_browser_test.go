@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/stripe"
+	"github.com/devantler-tech/business-site/server/internal/stripe/fixture"
 )
 
 type stripeFixtureTransport func(*http.Request) (*http.Response, error)
@@ -686,7 +687,7 @@ func postCompanyStripeEvent(t *testing.T, b *browserFixture, path, body, secret 
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Header.Set("Stripe-Signature", stripe.Sign([]byte(body), secret, now))
+	r.Header.Set("Stripe-Signature", fixture.Sign([]byte(body), secret, now))
 	response, err := b.site.Client().Do(r)
 	if err != nil {
 		t.Fatal(err)
