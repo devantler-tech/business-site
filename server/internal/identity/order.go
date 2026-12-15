@@ -474,16 +474,18 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	return o, nil
 }
 
-// readClientOrder returns the client's own order, or nil when none is placed.
+// readClientOrder keeps previously placed customer orders readable while
+// payment processing is unavailable. Internal orders keep their own gate.
 func (s *Foundation) readClientOrder(ctx context.Context, p Principal, id string) (*projectOrder, error) {
-	if !s.portalOrdersReady(ctx) {
-		return nil, ErrDenied
-	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {
 		return nil, err
 	}
-	return readOrderFor(ctx, tx, id, client, func() error { return s.commitOrder(ctx, p, tx, s.portalOrdersReady) })
+	order, err := readOrderFor(ctx, tx, id, client, func() error { return s.commitClientProposal(ctx, p, tx, time.Time{}) })
+	if order != nil && order.Collection == "internal" && !s.internalOrderingReady(ctx) {
+		return nil, err
+	}
+	return order, err
 }
 
 // readOperatorOrder returns a request's order for a current operator, and the
