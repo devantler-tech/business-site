@@ -1,8 +1,9 @@
 ---
 # Keep every scanner enabled. Package context precedes the actual selected files.
-# The bundled 2.13.2 decoder cannot read Go 1.27 export data. The supported
-# executable override preserves MegaLinter's rules, project scope and fix mode.
-GO_GOLANGCI_LINT_CLI_EXECUTABLE: ["go", "run", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0"]
+# Whole-site scans start outside the server module. The adapter enters the
+# module and preserves MegaLinter's rules and selected files.
+GO_GOLANGCI_LINT_CLI_EXECUTABLE: ["bash", "/github/workspace/scripts/lint-server-go.sh", "golangci-lint"]
+GO_REVIVE_CLI_EXECUTABLE: ["bash", "/github/workspace/scripts/lint-server-go.sh", "revive"]
 GO_REVIVE_ARGUMENTS: ["./..."]
 GO_REVIVE_CLI_LINT_MODE: list_of_files
 # The bundled OSV binary's Go 1.26 analyzer cannot load the Go 1.27 module.

@@ -55,7 +55,8 @@ for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-qua
 
 test('portal analysis retains selected files, HTML rules, and the Grype deadline', () => {
   assert.deepEqual(mega, {
-    GO_GOLANGCI_LINT_CLI_EXECUTABLE: ['go', 'run', 'github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0'],
+    GO_GOLANGCI_LINT_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'golangci-lint'],
+    GO_REVIVE_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'revive'],
     GO_REVIVE_ARGUMENTS: ['./...'],
     GO_REVIVE_CLI_LINT_MODE: 'list_of_files',
     REPOSITORY_OSV_SCANNER_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/scan-go-source.sh'],
