@@ -7,6 +7,10 @@
 {{$composing := or (eq .View "new") (eq .View "edit") -}}
 {{$tracking := or .Progress.Handoff .Progress.Status}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$chooseProject := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
 {{$ordered := .Order -}}
+{{$bad_project := .InputErrors.Project -}}
+{{$bad_product := .InputErrors.Product -}}
+{{$bad_title := .InputErrors.Title -}}
+{{$bad_brief := .InputErrors.Brief -}}
 <main id="main"><div class="intro" {{- if $guided}} data-project-flow{{end}}>{{if $guided}}
 <nav class="project-breadcrumb" aria-label="{{if eq .Lang `da`}}Placering{{else}}Location{{end}}"><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Dine forespørgsler{{else}}Your requests{{end}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1>{{if $chooseProject}}{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}{{else if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
 <a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
@@ -27,7 +31,7 @@
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker ad gangen. Send et nyt, når der er færre end 10.{{else}}You can have 10 open feature requests at a time. Send a new one when there are fewer than 10 open.{{end}}</p>
 {{end}}{{if $chooseProject -}}
 <label for="request-project">{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}}</label>
-<select id="request-project" name="project_order" aria-describedby="request-paths{{if .InputErrors.Project}} request-project-error{{end}}"{{if .InputErrors.Project}} aria-invalid="true"{{end}}>
+<select id="request-project" name="project_order" aria-describedby="request-paths{{if .InputErrors.Project}} request-project-error{{end}}" {{if $bad_project}} aria-invalid="true" {{end}} >
   <option value="">{{if eq $.Lang `da`}}Et nyt projekt{{else}}A new project{{end}}</option>
   {{range .ProjectOptions}}
     {{if eq .Order $.Request.ProjectOrder}}<option value="{{.Order}}" selected>{{.Title}}</option>
@@ -36,12 +40,12 @@
 </select>
 {{end}}<div class="request-composer-fields"><div>
 <label for="request-product">{{if .ProjectOptions}}{{if eq .Lang `da`}}Opgavetype{{else}}Type of work{{end}}{{else if eq .Lang `da`}}Hvad vil du bygge?{{else}}What would you like to build?{{end}}</label>
-<select id="request-product" name="product" required aria-describedby="request-assessment{{if .InputErrors.Product}} request-product-error{{end}}"{{if .InputErrors.Product}} aria-invalid="true"{{end}}><option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}</option></select>
+<select id="request-product" name="product" required aria-describedby="request-assessment{{if .InputErrors.Product}} request-product-error{{end}}" {{if $bad_product}} aria-invalid="true" {{end}} ><option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}</option></select>
 {{template "request-other-assessment" .}}
 </div><div>
-<label for="request-title">{{if $chooseProject}}{{if eq .Lang `da`}}Titel på forespørgslen{{else}}Request title{{end}}{{else if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit{{if .InputErrors.Title}} request-title-error{{end}}"{{if .InputErrors.Title}} aria-invalid="true"{{end}}><p id="title-limit" class="field-limit">{{if eq .Lang `da`}}En kort titel (højst 120 tegn).{{else}}A short title (up to 120 characters).{{end}}</p>
+<label for="request-title">{{if $chooseProject}}{{if eq .Lang `da`}}Titel på forespørgslen{{else}}Request title{{end}}{{else if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit{{if .InputErrors.Title}} request-title-error{{end}}" {{if $bad_title}} aria-invalid="true" {{end}} ><p id="title-limit" class="field-limit">{{if eq .Lang `da`}}En kort titel (højst 120 tegn).{{else}}A short title (up to 120 characters).{{end}}</p>
 </div></div>
-<label for="request-brief">{{if $chooseProject}}{{if eq .Lang `da`}}Hvad vil du bygge eller ændre?{{else}}What would you like to build or change?{{end}}{{else if eq .Lang `da`}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label><textarea id="request-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy{{if .InputErrors.Brief}} request-brief-error{{end}}"{{if .InputErrors.Brief}} aria-invalid="true"{{end}}>{{.Request.Brief}}</textarea><p id="brief-limit" class="field-limit">{{if eq .Lang `da`}}Beskriv mål og behov kort (højst 1.200 tegn).{{else}}Describe the goal and needs briefly (up to 1,200 characters).{{end}}</p>
+<label for="request-brief">{{if $chooseProject}}{{if eq .Lang `da`}}Hvad vil du bygge eller ændre?{{else}}What would you like to build or change?{{end}}{{else if eq .Lang `da`}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label><textarea id="request-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy{{if .InputErrors.Brief}} request-brief-error{{end}}" {{if $bad_brief}} aria-invalid="true" {{end}} >{{.Request.Brief}}</textarea><p id="brief-limit" class="field-limit">{{if eq .Lang `da`}}Beskriv mål og behov kort (højst 1.200 tegn).{{else}}Describe the goal and needs briefly (up to 1,200 characters).{{end}}</p>
 <p id="request-privacy">{{if eq .Lang `da`}}Medtag ikke adgangskoder, betalingsoplysninger eller følsomme personoplysninger.{{else}}Do not include passwords, payment details or sensitive personal information.{{end}}</p>
 </div>
 {{if or (eq .View `new`) (not .Request.ProjectOrder)}}{{template "request-options" .}}{{end}}
@@ -403,7 +407,8 @@
 <details class="request-composer-options" data-request-options {{- if $expanded}} open{{end}}>
 <summary>{{if eq .Lang `da`}}Hosting og tilvalg (valgfrit){{else}}Hosting and add-ons (optional){{end}}</summary>
 <label for="request-hosting">Hosting</label>
-<select id="request-hosting" name="request_hosting"{{if .InputErrors.Options}} aria-describedby="request-options-error"{{end}}>
+{{$bad_options := .InputErrors.Options -}}
+<select id="request-hosting" name="request_hosting" {{if $bad_options}} aria-describedby="request-options-error" {{end}} >
 <option value="">{{if eq .Lang `da`}}Hjælp mig med at vælge{{else}}Help me decide{{end}}</option>
 {{- $managed := "Managed hosting"}}{{- $standalone := "No hosting"}}
 {{- if eq .Lang `da`}}{{$managed = "Administreret hosting"}}{{$standalone = "Uden hosting"}}{{end}}
