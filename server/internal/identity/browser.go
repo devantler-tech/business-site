@@ -939,6 +939,13 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 
 // render escapes all page data and exposes no broker tokens or raw store errors.
 func (b *browser) render(w http.ResponseWriter, r *http.Request, status int, kind, client, token string) {
+	// A browser may arrive without a session or after the store discarded an
+	// expired one. Both can recover through the shared sign-in.
+	if kind == "error" && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		(status == http.StatusUnauthorized || status == http.StatusForbidden) &&
+		!time.Now().Before(b.principal(r.Context()).expires) && !b.signedInCustomer(r.Context()) {
+		kind = "sign-in-required"
+	}
 	b.renderPortalPage(w, status, b.data(r, kind, client, token))
 }
 
@@ -1057,8 +1064,11 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		}
 	}
 	switch kind {
-	case "operator-sign-in-required":
-		d.Title, d.Intro = "Sign in to the operator portal", ""
+	case "sign-in-required", "operator-sign-in-required":
+		d.Title, d.Intro = "Sign in to continue", ""
+		if kind == "operator-sign-in-required" {
+			d.Title = "Sign in to the operator portal"
+		}
 		if d.Lang == "da" {
 			d.Title = "Log ind for at åbne siden"
 		}
