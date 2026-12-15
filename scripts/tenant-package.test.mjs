@@ -65,7 +65,7 @@ test("generated workload inventory is complete and ownership controls are explic
   const result = admissionFixtures(source, tenantFixtureLabels, objects);
   assert.equal(result.status, 0, result.stderr);
   const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
-  assert.equal(fixtures.length, 86);
+  assert.equal(fixtures.length, 74);
   assert.equal(new Set(fixtures.map(({ label }) => label)).size, fixtures.length);
   const generated = fixtures.filter(({ label }) => label.startsWith("generated-"));
   assert.equal(generated.length, 26);
@@ -155,7 +155,7 @@ test("direct tenant resources carry their rendered objects and actual namespace 
   assert.equal(result.status, 0, result.stderr);
   const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line))
     .filter(({ label }) => !label.startsWith("generated-"));
-  assert.equal(fixtures.length, 60);
+  assert.equal(fixtures.length, 48);
   assert.equal(new Set(fixtures.map((fixture) => fixture.label)).size, fixtures.length);
   const namespace = { apiVersion: "v1", kind: "Namespace", metadata: {
     name: "business-site", labels: tenantFixtureLabels,
@@ -163,7 +163,6 @@ test("direct tenant resources carry their rendered objects and actual namespace 
   for (const [kind, policy, count, field] of [
     ["HTTPRoute", "restrict-tenant-route-hostnames", 2, (object) => object.spec.hostnames],
     ["HTTPRoute", "restrict-webapp-child-ownership", 2, (object) => object.metadata.labels],
-    ["ExternalSecret", "restrict-tenant-secret-stores", 3, (object) => object.spec.secretStoreRef.kind],
     ["SecretStore", "restrict-tenant-secret-stores", 1, (object) =>
       object.spec.provider.vault.auth.kubernetes.serviceAccountRef.namespace],
     ["CiliumNetworkPolicy", "restrict-tenant-network-policies", 2, (object) => object.spec.ingress],
@@ -308,40 +307,26 @@ test("the rendered network policy allows only the two billing APIs on HTTPS", ()
   assert.equal(network.spec.enableDefaultDeny, undefined);
 });
 
-test("live billing credentials stay in their own named Secrets", () => {
+test("the signed tenant package delegates runtime secret synchronization to Platform", () => {
   const docs = yaml.loadAll(render());
-  const store = docs.find((d) => d?.kind === "SecretStore");
-  const app = docs.find((d) => d?.kind === "WebApp");
-  const secret = (name) => docs.find((d) => d?.kind === "ExternalSecret" && d.metadata.name === name);
-  assert.deepEqual(secret("business-site-numina").spec.secretStoreRef, { name: store.metadata.name, kind: "SecretStore" });
-  assert.deepEqual(secret("business-site-stripe").spec.secretStoreRef, { name: store.metadata.name, kind: "SecretStore" });
-  assert.deepEqual(secret("business-site-numina").spec.data.map((d) => d.secretKey), ["api-key"]);
-  assert.deepEqual(secret("business-site-stripe").spec.data.map((d) => d.secretKey), ["api-key", "webhook-secret"]);
-  // The runtime has one required projection. Company Test mode uses the
-  // dedicated files in that projection, where the Platform initially supplies empty values.
-  assert.deepEqual(app.spec.secretProjections.map((p) => p.secretName), ["business-site-runtime"]);
-  assert.ok(!app.spec.secretProjections.some((p) => /numina|stripe/.test(p.secretName)));
+  assert.ok(!docs.some((d) => ["ExternalSecret", "Secret"].includes(d?.kind)));
 });
 
 test("the rendered package projects the platform's runtime Secret with portal settings", () => {
   const docs = yaml.loadAll(render());
   const store = docs.find((d) => d?.kind === "SecretStore");
-  const disclosure = docs.find((d) => d?.kind === "ExternalSecret" && d.metadata.name === "business-site-disclosure");
   const app = docs.find((d) => d?.kind === "WebApp");
-  // The platform composes business-site-runtime; the retained application-owned
-  // disclosure synchronization stays valid but is no longer projected.
+  // Platform composes business-site-runtime and uses this namespaced store for company inputs.
   assert.equal(store.metadata.namespace, "business-site");
   assert.equal(store.spec.provider.vault.auth.kubernetes.role, "business-site");
   assert.deepEqual(store.spec.provider.vault.auth.kubernetes.serviceAccountRef, { name: "business-site" });
-  assert.deepEqual(disclosure.spec.secretStoreRef, { name: store.metadata.name, kind: "SecretStore" });
-  assert.notEqual(disclosure.spec.target.name, app.spec.secretProjections[0].secretName);
   assert.deepEqual(app.spec.secretProjections, [{
     secretName: "business-site-runtime",
     items: [
       "disclosure", "portal-settings", "portal-client-secret", "portal-database-ca",
       "smtp-username", "smtp-password", "portal-zitadel-token", "portal-stalwart-booking",
       "portal-company-stripe-key", "portal-company-stripe-webhook-secret",
-    ].map((path) => ({ key: path === "disclosure" ? disclosure.spec.data[0].secretKey : path, path })),
+    ].map((path) => ({ key: path === "disclosure" ? "company-disclosure" : path, path })),
   }]);
   // Each projected file the runtime reads is a path the projection actually supplies.
   for (const flag of ["--company-disclosure-projection", "--portal-settings-projection"]) {
@@ -456,7 +441,11 @@ for (const [name, mutate] of [
   ["a percentage budget", (d) => { d[2].spec.maxUnavailable = "50%"; }],
   ["a conflicting minimum-available budget", (d) => { d[2].spec.minAvailable = 1; }],
   ["a missing namespaced store", (d) => { d.splice(3, 1); }],
-  ["a missing disclosure synchronization", (d) => { d.splice(4, 1); }],
+  ["a retired disclosure synchronization", (d) => { d.push({
+    apiVersion: "external-secrets.io/v1",
+    kind: "ExternalSecret",
+    metadata: { name: "business-site-disclosure", namespace: "business-site" },
+  }); }],
   ["a duplicate store", (d) => { d.push(structuredClone(d[3])); }],
   ["a foreign store namespace", (d) => { d[3].metadata.namespace = "foreign"; }],
   ["the shared infrastructure role", (d) => { d[3].spec.provider.vault.auth.kubernetes.role = "external-secrets"; }],
@@ -468,41 +457,17 @@ for (const [name, mutate] of [
   ["a different vault mount", (d) => { d[3].spec.provider.vault.path = "other"; }],
   ["a different vault version", (d) => { d[3].spec.provider.vault.version = "v1"; }],
   ["a different authentication mount", (d) => { d[3].spec.provider.vault.auth.kubernetes.mountPath = "other"; }],
-  ["a shared cluster store", (d) => { d[4].spec.secretStoreRef.kind = "ClusterSecretStore"; }],
-  ["a different namespaced store", (d) => { d[4].spec.secretStoreRef.name = "other"; }],
-  ["a foreign disclosure namespace", (d) => { d[4].metadata.namespace = "foreign"; }],
-  ["a foreign disclosure target", (d) => { d[4].spec.target.name = "other"; }],
-  ["bulk private-data imports", (d) => { d[4].spec.dataFrom = [{ extract: { key: "other" } }]; }],
-  ["additional private keys", (d) => { d[4].spec.data.push({ secretKey: "other", remoteRef: { key: "other" } }); }],
-  ["a different disclosure source", (d) => { d[4].spec.data[0].remoteRef.key = "apps/other/public-disclosure"; }],
-  ["a different disclosure property", (d) => { d[4].spec.data[0].remoteRef.property = "other"; }],
-  ["an inline disclosure value", (d) => { d[4].spec.target.template = { data: { "company-disclosure": "fictional private value" } }; }],
-  ["a private-value writer", (d) => { d[4].kind = "PushSecret"; }],
   ["public pages served on the portal host", (d) => { d[0].spec.args = d[0].spec.args.slice(0, 6); }],
   ["swapped public and portal hosts", (d) => { d[0].spec.args.splice(6, 4, "--public-host", "portal.devantler.tech", "--portal-host", "devantler.tech"); }],
-  ["a missing portal route", (d) => { d.splice(5, 1); }],
-  ["a missing public route", (d) => { d.splice(6, 1); }],
-  ["a third route", (d) => { const extra = structuredClone(d[5]); extra.metadata.name = "business-site-extra"; d.push(extra); }],
-  ["a route claiming another hostname", (d) => { d[6].spec.hostnames.push("evil.devantler.tech"); }],
-  ["a portal route on the public listener", (d) => { d[5].spec.parentRefs[0].sectionName = "https-devantler-tech"; }],
-  ["a route on the shared platform listener", (d) => { d[6].spec.parentRefs[0].sectionName = "https"; }],
-  ["a route to another backend", (d) => { d[5].spec.rules[0].backendRefs[0].name = "other"; }],
-  ["a route with a request filter", (d) => { d[6].spec.rules[0].filters = [{ type: "RequestRedirect", requestRedirect: { hostname: "evil.example" } }]; }],
-  ["a route in another namespace", (d) => { d[5].metadata.namespace = "foreign"; }],
-  ["a missing Numina synchronization", (d) => { d.splice(7, 1); }],
-  ["a missing Stripe synchronization", (d) => { d.splice(8, 1); }],
-  ["a duplicate billing synchronization", (d) => { d[8] = structuredClone(d[7]); }],
-  ["a Numina key from another entry", (d) => { d[7].spec.data[0].remoteRef.key = "apps/business-site/public-disclosure"; }],
-  ["a Numina key from another tenant", (d) => { d[7].spec.data[0].remoteRef.key = "apps/other/numina"; }],
-  ["a different Numina property", (d) => { d[7].spec.data[0].remoteRef.property = "token"; }],
-  ["a Numina synchronization through the shared cluster store", (d) => { d[7].spec.secretStoreRef.kind = "ClusterSecretStore"; }],
-  ["a Numina Secret overwriting the disclosure", (d) => { d[7].spec.target.name = "business-site-disclosure"; }],
-  ["a merged Numina Secret", (d) => { d[7].spec.target.creationPolicy = "Merge"; }],
-  ["an inline Numina value", (d) => { d[7].spec.target.template = { data: { "api-key": "fictional private value" } }; }],
-  ["a bulk Stripe import", (d) => { d[8].spec.dataFrom = [{ extract: { key: "apps/business-site/stripe" } }]; }],
-  ["an extra Stripe property", (d) => { d[8].spec.data.push({ secretKey: "publishable-key", remoteRef: { key: "apps/business-site/stripe", property: "publishable-key" } }); }],
-  ["a missing Stripe webhook secret", (d) => { d[8].spec.data.pop(); }],
-  ["a Stripe key from the Numina entry", (d) => { d[8].spec.data[0].remoteRef.key = "apps/business-site/numina"; }],
+  ["a missing portal route", (d) => { d.splice(4, 1); }],
+  ["a missing public route", (d) => { d.splice(5, 1); }],
+  ["a third route", (d) => { const extra = structuredClone(d[4]); extra.metadata.name = "business-site-extra"; d.push(extra); }],
+  ["a route claiming another hostname", (d) => { d[5].spec.hostnames.push("evil.devantler.tech"); }],
+  ["a portal route on the public listener", (d) => { d[4].spec.parentRefs[0].sectionName = "https-devantler-tech"; }],
+  ["a route on the shared platform listener", (d) => { d[5].spec.parentRefs[0].sectionName = "https"; }],
+  ["a route to another backend", (d) => { d[4].spec.rules[0].backendRefs[0].name = "other"; }],
+  ["a route with a request filter", (d) => { d[5].spec.rules[0].filters = [{ type: "RequestRedirect", requestRedirect: { hostname: "evil.example" } }]; }],
+  ["a route in another namespace", (d) => { d[4].metadata.namespace = "foreign"; }],
   ["a billing key projected into the WebApp", (d) => { d[0].spec.secretProjections = [{ secretName: "business-site-stripe", items: [{ key: "api-key", path: "stripe-api-key" }] }]; }],
   ["a third billing API", (d) => { d[1].spec.egress[0].toFQDNs.push({ matchName: "api.example.invalid" }); }],
   ["a billing API wildcard", (d) => { d[1].spec.egress[0].toFQDNs[1] = { matchPattern: "*.stripe.com" }; }],
@@ -513,53 +478,53 @@ for (const [name, mutate] of [
   ["unrestricted billing ports", (d) => { delete d[1].spec.egress[0].toPorts; }],
   ["a second egress rule", (d) => { d[1].spec.egress.push(structuredClone(d[1].spec.egress[0])); }],
   ["the previous egress-free policy", (d) => { d[1].spec.egress = [{}]; }],
-  ["a missing migration Job", (d) => { d.splice(9, 1); }],
-  ["a second migration Job", (d) => { const extra = structuredClone(d[9]); extra.metadata.name = "business-site-extra"; d.push(extra); }],
-  ["a migration Job on another image", (d) => { d[9].spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
-  ["a mutable migration image tag", (d) => { d[9].spec.template.spec.containers[0].image = "ghcr.io/devantler-tech/business-site:latest"; }],
-  ["a migration Job that serves the web", (d) => { d[9].spec.template.spec.containers[0].args = structuredClone(d[0].spec.args); }],
-  ["the strict file option, which cannot read a Secret projection", (d) => { d[9].spec.template.spec.containers[0].args[1] = "--migration-database-file"; }],
-  ["a migration without the web role grant", (d) => { d[9].spec.template.spec.containers[0].args.splice(3, 2); }],
-  ["a migration granting another role", (d) => { d[9].spec.template.spec.containers[0].args[4] = "portal_migrator"; }],
-  ["a migration Job running as root", (d) => { d[9].spec.template.spec.securityContext.runAsUser = 0; }],
-  ["a migration Job without its file group", (d) => { delete d[9].spec.template.spec.securityContext.fsGroup; }],
-  ["a migration Job with a service-account token", (d) => { d[9].spec.template.spec.automountServiceAccountToken = true; }],
-  ["a disk-backed migration temp directory", (d) => { delete d[9].spec.template.spec.volumes[1].emptyDir.medium; }],
-  ["a writable migration root", (d) => { d[9].spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem = false; }],
-  ["a group-readable migration Secret mode", (d) => { d[9].spec.template.spec.volumes[0].secret.defaultMode = 0o440; }],
-  ["the web runtime Secret in the migration Job", (d) => { d[9].spec.template.spec.volumes[0].secret.secretName = "business-site-runtime"; }],
-  ["an extra migration Secret item", (d) => { d[9].spec.template.spec.volumes[0].secret.items.push({ key: "password", path: "password" }); }],
-  ["migration input from the environment", (d) => { d[9].spec.template.spec.containers[0].envFrom = [{ secretRef: { name: "business-site-portal-db-migration" } }]; }],
-  ["unbounded migration retries", (d) => { d[9].spec.backoffLimit = 10; }],
-  ["no migration deadline", (d) => { delete d[9].spec.activeDeadlineSeconds; }],
-  ["a migration Job Flux cannot recreate", (d) => { delete d[9].metadata.annotations; }],
-  ["a migration pod labelled as the web workload", (d) => { d[9].spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
-  ["a migration container that does not itself refuse root", (d) => { delete d[9].spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
-  ["a missing practice migration", (d) => { d.splice(11, 1); }],
-  ["a practice migration outside the tenant", (d) => { d[11].metadata.namespace = "business-site-dev"; }],
-  ["a practice migration granting the ordinary portal role", (d) => { d[11].spec.template.spec.containers[0].args[4] = "portal_web"; }],
-  ["a practice migration mounting the ordinary portal credentials", (d) => { d[11].spec.template.spec.volumes[0].secret.secretName = "business-site-portal-db-migration"; }],
-  ["a practice migration with a service-account token", (d) => { d[11].spec.template.spec.automountServiceAccountToken = true; }],
-  ["a retention container that does not itself refuse root", (d) => { delete d[10].spec.jobTemplate.spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
-  ["an enabled Bookkeeper schedule", (d) => { d[12].spec.suspend = false; }],
+  ["a missing migration Job", (d) => { d.splice(6, 1); }],
+  ["a second migration Job", (d) => { const extra = structuredClone(d[6]); extra.metadata.name = "business-site-extra"; d.push(extra); }],
+  ["a migration Job on another image", (d) => { d[6].spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
+  ["a mutable migration image tag", (d) => { d[6].spec.template.spec.containers[0].image = "ghcr.io/devantler-tech/business-site:latest"; }],
+  ["a migration Job that serves the web", (d) => { d[6].spec.template.spec.containers[0].args = structuredClone(d[0].spec.args); }],
+  ["the strict file option, which cannot read a Secret projection", (d) => { d[6].spec.template.spec.containers[0].args[1] = "--migration-database-file"; }],
+  ["a migration without the web role grant", (d) => { d[6].spec.template.spec.containers[0].args.splice(3, 2); }],
+  ["a migration granting another role", (d) => { d[6].spec.template.spec.containers[0].args[4] = "portal_migrator"; }],
+  ["a migration Job running as root", (d) => { d[6].spec.template.spec.securityContext.runAsUser = 0; }],
+  ["a migration Job without its file group", (d) => { delete d[6].spec.template.spec.securityContext.fsGroup; }],
+  ["a migration Job with a service-account token", (d) => { d[6].spec.template.spec.automountServiceAccountToken = true; }],
+  ["a disk-backed migration temp directory", (d) => { delete d[6].spec.template.spec.volumes[1].emptyDir.medium; }],
+  ["a writable migration root", (d) => { d[6].spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem = false; }],
+  ["a group-readable migration Secret mode", (d) => { d[6].spec.template.spec.volumes[0].secret.defaultMode = 0o440; }],
+  ["the web runtime Secret in the migration Job", (d) => { d[6].spec.template.spec.volumes[0].secret.secretName = "business-site-runtime"; }],
+  ["an extra migration Secret item", (d) => { d[6].spec.template.spec.volumes[0].secret.items.push({ key: "password", path: "password" }); }],
+  ["migration input from the environment", (d) => { d[6].spec.template.spec.containers[0].envFrom = [{ secretRef: { name: "business-site-portal-db-migration" } }]; }],
+  ["unbounded migration retries", (d) => { d[6].spec.backoffLimit = 10; }],
+  ["no migration deadline", (d) => { delete d[6].spec.activeDeadlineSeconds; }],
+  ["a migration Job Flux cannot recreate", (d) => { delete d[6].metadata.annotations; }],
+  ["a migration pod labelled as the web workload", (d) => { d[6].spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
+  ["a migration container that does not itself refuse root", (d) => { delete d[6].spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
+  ["a missing practice migration", (d) => { d.splice(8, 1); }],
+  ["a practice migration outside the tenant", (d) => { d[8].metadata.namespace = "business-site-dev"; }],
+  ["a practice migration granting the ordinary portal role", (d) => { d[8].spec.template.spec.containers[0].args[4] = "portal_web"; }],
+  ["a practice migration mounting the ordinary portal credentials", (d) => { d[8].spec.template.spec.volumes[0].secret.secretName = "business-site-portal-db-migration"; }],
+  ["a practice migration with a service-account token", (d) => { d[8].spec.template.spec.automountServiceAccountToken = true; }],
+  ["a retention container that does not itself refuse root", (d) => { delete d[7].spec.jobTemplate.spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
+  ["an enabled Bookkeeper schedule", (d) => { d[9].spec.suspend = false; }],
   ["Bookkeeper using the shared web credentials", (d) => {
-    d[12].spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName = "business-site-runtime";
+    d[9].spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName = "business-site-runtime";
   }],
   ["Bookkeeper egress to a different mail host", (d) => {
-    d[13].spec.egress[0].toFQDNs[0].matchName = "fixture.example.invalid";
+    d[10].spec.egress[0].toFQDNs[0].matchName = "fixture.example.invalid";
   }],
-  ["a missing retention CronJob", (d) => { d.splice(10, 1); }],
-  ["a retention CronJob on another image", (d) => { d[10].spec.jobTemplate.spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
-  ["a retention CronJob that migrates", (d) => { d[10].spec.jobTemplate.spec.template.spec.containers[0].args = structuredClone(d[9].spec.template.spec.containers[0].args); }],
-  ["the strict file option in the retention CronJob", (d) => { d[10].spec.jobTemplate.spec.template.spec.containers[0].args[1] = "--migration-database-file"; }],
-  ["overlapping retention runs", (d) => { d[10].spec.concurrencyPolicy = "Allow"; }],
-  ["a retention purge more than once a day", (d) => { d[10].spec.schedule = "*/5 * * * *"; }],
-  ["retention retries", (d) => { d[10].spec.jobTemplate.spec.backoffLimit = 3; }],
-  ["no retention deadline", (d) => { delete d[10].spec.jobTemplate.spec.activeDeadlineSeconds; }],
-  ["a retention pod running as root", (d) => { d[10].spec.jobTemplate.spec.template.spec.securityContext.runAsUser = 0; }],
-  ["a retention pod with a service-account token", (d) => { d[10].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
-  ["the web runtime Secret in the retention CronJob", (d) => { d[10].spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName = "business-site-runtime"; }],
-  ["a retention pod labelled as the web workload", (d) => { d[10].spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
+  ["a missing retention CronJob", (d) => { d.splice(7, 1); }],
+  ["a retention CronJob on another image", (d) => { d[7].spec.jobTemplate.spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
+  ["a retention CronJob that migrates", (d) => { d[7].spec.jobTemplate.spec.template.spec.containers[0].args = structuredClone(d[6].spec.template.spec.containers[0].args); }],
+  ["the strict file option in the retention CronJob", (d) => { d[7].spec.jobTemplate.spec.template.spec.containers[0].args[1] = "--migration-database-file"; }],
+  ["overlapping retention runs", (d) => { d[7].spec.concurrencyPolicy = "Allow"; }],
+  ["a retention purge more than once a day", (d) => { d[7].spec.schedule = "*/5 * * * *"; }],
+  ["retention retries", (d) => { d[7].spec.jobTemplate.spec.backoffLimit = 3; }],
+  ["no retention deadline", (d) => { delete d[7].spec.jobTemplate.spec.activeDeadlineSeconds; }],
+  ["a retention pod running as root", (d) => { d[7].spec.jobTemplate.spec.template.spec.securityContext.runAsUser = 0; }],
+  ["a retention pod with a service-account token", (d) => { d[7].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
+  ["the web runtime Secret in the retention CronJob", (d) => { d[7].spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName = "business-site-runtime"; }],
+  ["a retention pod labelled as the web workload", (d) => { d[7].spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
 ]) {
   test(`the actual rendered package rejects ${name}`, () => {
     const rendered = yaml.loadAll(render());
@@ -567,13 +532,7 @@ for (const [name, mutate] of [
     const named = (kind, name) => rendered.find((d) => d.kind === kind && d.metadata.name === name);
     const docs = ["WebApp", "CiliumNetworkPolicy", "PodDisruptionBudget"].map((kind) => named(kind, "business-site"));
     docs.push(named("SecretStore", "openbao"));
-    // Index 4 is the disclosure synchronization, selected by name.
-    docs.push(named("ExternalSecret", "business-site-disclosure"));
-    // The two routes follow at indexes 5 (portal) and 6 (public), selected by name.
     for (const name of ["business-site-portal", "business-site-public"]) docs.push(named("HTTPRoute", name));
-    // The billing synchronizations follow at indexes 7 (Numina) and 8 (Stripe).
-    for (const name of ["business-site-numina", "business-site-stripe"]) docs.push(named("ExternalSecret", name));
-    // The migration Jobs are at indexes 9 and 11 and the retention CronJob is at 10.
     docs.push(named("Job", "business-site-portal-migration"), named("CronJob", "business-site-portal-retention"),
       named("Job", "business-site-practice-migration"), named("CronJob", "bookkeeper"),
       named("CiliumNetworkPolicy", "bookkeeper"));
