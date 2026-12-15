@@ -62,6 +62,7 @@
 {{- if $editableReceipt}}
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
 {{end -}}
+{{if .PaceAgreementID}}<p><a href="{{root}}/requests/{{.Request.ID}}/pace-change/{{.PaceAgreementID}}/agreement">{{if eq .Lang `da`}}Hent din seneste Pace-bekræftelse{{else}}Download your latest Pace confirmation{{end}}</a></p>{{end -}}
 {{if $ordered}}
 {{template "order-confirmation-download" .}}
 {{if $tracking}}{{template "project-progress-section" .}}{{end}}
