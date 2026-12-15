@@ -224,7 +224,7 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 					t.Fatalf("placing the %s order returned %d", order.name, status)
 				}
 				status, receipt, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
-				if status != http.StatusOK || !strings.Contains(receipt, label+expected+".") {
+				if status != http.StatusOK || !strings.Contains(receipt, "<p>"+expected+". ") {
 					t.Errorf("the %s receipt does not show %q", order.name, expected)
 				}
 				if order.oneTime == 0 && strings.Contains(receipt, "MobilePay") {

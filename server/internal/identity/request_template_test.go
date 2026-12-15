@@ -113,29 +113,45 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 	}
 }
 
-func TestRecordedCardCheckoutLabelsByPurpose(t *testing.T) {
+func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 	for _, lang := range []string{"en", "da"} {
 		t.Run(lang, func(t *testing.T) {
 			page := serviceQuoteClientPage(lang)
 			page.View = "receipt"
 			page.CardOption, page.BillingEnabled = true, true
-			page.Order = &projectOrder{Collection: "card"}
+			page.Order = &projectOrder{Collection: "card", OneTimeMinor: 600000, MonthlyMinor: 30000}
 			page.Checkouts = []orderCheckout{
 				{Purpose: "one-time", State: "open", URL: "https://checkout.stripe.invalid/once"},
 				{Purpose: "monthly", State: "open", URL: "https://checkout.stripe.invalid/monthly"},
 			}
 			once, monthly := "Continue to payment", "Set up monthly payments"
+			onceLabel, monthlyLabel := "One-time amount", "Monthly amount"
 			if lang == "da" {
 				once, monthly = "Fortsæt til betaling", "Opret månedlig kortbetaling"
+				onceLabel, monthlyLabel = "Engangsbeløb", "Månedsbeløb"
 			}
 			_, body := serviceQuoteRender(t, "requests.html", page)
-			for _, action := range []string{
-				`href="https://checkout.stripe.invalid/once">` + once + "</a>",
-				`href="https://checkout.stripe.invalid/monthly">` + monthly + "</a>",
+			for _, checkout := range []struct{ purpose, url, action, amount string }{
+				{"one-time", "once", once, onceLabel + " · 6000 DKK"},
+				{"monthly", "monthly", monthly, monthlyLabel + " · 300 DKK"},
 			} {
-				if !strings.Contains(body, action) {
-					t.Errorf("missing accessible checkout action %q", action)
+				id := "checkout-amount-" + checkout.purpose
+				label := strings.Index(body, `id="`+id+`">`+checkout.amount+"</strong>")
+				action := strings.Index(body, `aria-describedby="`+id+`" href="https://checkout.stripe.invalid/`+checkout.url+`">`+checkout.action+"</a>")
+				if label < 0 || action <= label {
+					t.Errorf("%s checkout action must follow and reference its price", checkout.purpose)
 				}
+			}
+			if strings.Contains(body, "<dt>"+onceLabel+"</dt>") || strings.Contains(body, "<dt>"+monthlyLabel+"</dt>") {
+				t.Error("payment rows already show these amounts")
+			}
+
+			page.CardCountryHold = true
+			page.Checkouts = page.Checkouts[1:]
+			_, body = serviceQuoteRender(t, "requests.html", page)
+			if !strings.Contains(body, "<dt>"+onceLabel+"</dt><dd>6000 DKK</dd>") ||
+				strings.Contains(body, "checkout.stripe.invalid/once") {
+				t.Error("unavailable checkout must show the recorded amount without a payment link")
 			}
 		})
 	}
