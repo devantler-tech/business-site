@@ -393,12 +393,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		if page.DeliveryMissing || page.UpdateTermsHold {
 			page.CanAccept = false
 		}
-		if billing {
-			if page.Order, err = b.foundation.readClientOrder(r.Context(), b.principal(r.Context()), id); err != nil {
+		if billing || receipt.Ordered {
+			if page.Order, err = b.foundation.readClientOrder(ctx, p, id); err != nil {
 				b.triageError(w, r, err)
 				return
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
+		}
+		if billing {
 			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
