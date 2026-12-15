@@ -30,7 +30,7 @@
 {{else}}
 <p>{{if eq .Lang "da"}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>
 {{end}}
-{{if .PastAppointments}}
+{{if .PastAppointments}}{{/* cspell:words aflyste */}}
 <details class="appointment-history">
   <summary>{{if eq .Lang "da"}}Tidligere og aflyste aftaler{{else}}Past and cancelled appointments{{end}}</summary>
   <ol class="request-list" role="list">

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words aflyste
+
 import (
 	"html"
 	"net/http"
