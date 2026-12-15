@@ -278,7 +278,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 
 // SendQueuedMail processes workspace invitations, order email and hosting notices.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
-// Order email retries a failed or unrecorded submission on the next pass.
+// Order email schedules its own retry after a failed submission.
 // The portal identity gate and a shared lock control the dispatchers.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	m := s.sender()
@@ -295,8 +295,8 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 }
 
 func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
-	rows, err := conn.Query(ctx, `SELECT id,recipient,subject,body,change_id,kind FROM (
- SELECT o.id::text,o.recipient,o.subject,o.body,o.queued_at,'' AS change_id,'' AS kind
+	rows, err := conn.Query(ctx, `SELECT queued.id,queued.recipient,queued.subject,queued.body,queued.change_id,queued.kind FROM (
+ SELECT o.id::text,o.recipient,o.subject,o.body,o.queued_at,'' AS change_id,'order' AS kind
  FROM portal_mail_outbox o WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id)
  UNION ALL
  SELECT p.id::text,p.recipient,p.mail_subject,p.mail_body,p.accepted_at,p.id::text,'confirmation'
@@ -304,7 +304,10 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
  UNION ALL
  SELECT w.id::text,w.recipient,w.mail_subject,w.mail_body,w.withdrawn_at,w.change_id,'withdrawal'
  FROM portal_pace_withdrawals w WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
- ) waiting ORDER BY queued_at,id LIMIT 20`)
+ ) queued
+ LEFT JOIN portal_order_mail_retries r ON r.message_key=queued.kind || ':' || queued.id
+ WHERE r.retry_at IS NULL OR r.retry_at<=statement_timestamp()
+ ORDER BY coalesce(r.retry_at,queued.queued_at),queued.kind,queued.id LIMIT 20`)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -321,18 +324,41 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
 	if err != nil {
 		return errTriageStorage
 	}
+	var sendErr error
 	for _, item := range queued {
 		if !s.ready(ctx) {
-			return nil
+			return sendErr
 		}
 		if err = m.Send(ctx, item.message); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err = scheduleOrderMailRetry(ctx, conn, item.message.ID, item.kind); err != nil {
+				return errTriageStorage
+			}
+			sendErr = errOrderMailRetry
+			continue
 		}
 		if err = recordOrderMailDelivery(ctx, conn, item.message.ID, item.changeID, item.kind); err != nil {
 			return errTriageStorage
 		}
 	}
-	return nil
+	return sendErr
+}
+
+var errOrderMailRetry = errors.New("mail: an order email submission will be retried")
+
+func scheduleOrderMailRetry(ctx context.Context, conn *pgx.Conn, id, kind string) error {
+	_, err := conn.Exec(ctx, `INSERT INTO portal_order_mail_retries AS existing
+ (outbox_id,pace_change_id,pace_withdrawal_id,retry_at) VALUES (
+ CASE WHEN $2='order' THEN $1::text END,CASE WHEN $2='confirmation' THEN $1::text END,
+ CASE WHEN $2='withdrawal' THEN $1::text END,clock_timestamp()+interval '1 minute')
+ ON CONFLICT(message_key) DO UPDATE SET failed_attempts=least(existing.failed_attempts+1,4),
+ retry_at=clock_timestamp()+CASE existing.failed_attempts
+   WHEN 1 THEN interval '5 minutes'
+   WHEN 2 THEN interval '15 minutes'
+   ELSE interval '1 hour' END`, id, kind)
+	return err
 }
 
 func recordOrderMailDelivery(ctx context.Context, conn *pgx.Conn, id, change, kind string) error {
@@ -364,11 +390,14 @@ func (s *Foundation) RunMail(ctx context.Context, every time.Duration) {
 type orderMailState struct {
 	Kind      string
 	Delivered *time.Time
+	Retrying  bool
 }
 
 // readOrderMail adds the order's queued emails to an order read in tx.
 func readOrderMail(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
-	rows, err := tx.Query(ctx, `SELECT o.kind,d.delivered_at FROM portal_mail_outbox o LEFT JOIN portal_mail_deliveries d ON d.outbox_id=o.id WHERE o.order_id=$1 ORDER BY o.queued_at`, o.ID)
+	rows, err := tx.Query(ctx, `SELECT o.kind,d.delivered_at,r.outbox_id IS NOT NULL AND d.delivered_at IS NULL
+ FROM portal_mail_outbox o LEFT JOIN portal_mail_deliveries d ON d.outbox_id=o.id
+ LEFT JOIN portal_order_mail_retries r ON r.outbox_id=o.id WHERE o.order_id=$1 ORDER BY o.queued_at`, o.ID)
 	if err != nil {
 		return errTriageStorage
 	}

@@ -122,6 +122,7 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	if err := dispatch(); err != nil || len(m.messages()) != 0 {
 		t.Fatal("mail was sent with the portal closed", err)
 	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_order_mail_retries SET retry_at=clock_timestamp()-interval '1 second'`)
 	billingFlags(t, b, true)
 	for range 2 {
 		if err := dispatch(); err != nil {
