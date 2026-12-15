@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	nethtml "golang.org/x/net/html"
+	xhtml "golang.org/x/net/html"
 )
 
 func TestAddonChoicesAreValidated(t *testing.T) {
@@ -76,14 +76,14 @@ func TestAddonsOrderAndInvoice(t *testing.T) {
 	if status != 200 || button < 0 {
 		t.Fatalf("the order summary has no payment button: HTTP %d", status)
 	}
-	doc, err := nethtml.Parse(strings.NewReader(summary[:button]))
+	doc, err := xhtml.Parse(strings.NewReader(summary[:button]))
 	if err != nil {
 		t.Fatal(err)
 	}
 	prices := make(map[string]string)
 	for _, label := range serviceQuoteElements(doc, "dt") {
 		value := label.NextSibling
-		for value != nil && value.Type != nethtml.ElementNode {
+		for value != nil && value.Type != xhtml.ElementNode {
 			value = value.NextSibling
 		}
 		if value != nil && value.Data == "dd" {
@@ -209,18 +209,18 @@ func TestAddonInvalidChoiceIsKept(t *testing.T) {
 	query := url.Values{"lang": {"en"}, "addon": {"pace-slow", "pace-fast", "seo"}}
 	path := "/portal/requests/" + proposalRequestID
 	status, body, _ := b.request("GET", path+"?"+query.Encode(), nil, "")
-	doc, err := nethtml.Parse(strings.NewReader(body))
+	doc, err := xhtml.Parse(strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
 	alerts := serviceQuoteElements(doc, "p")
-	if status != 200 || !slices.ContainsFunc(alerts, func(p *nethtml.Node) bool {
+	if status != 200 || !slices.ContainsFunc(alerts, func(p *xhtml.Node) bool {
 		return serviceQuoteAttr(p, "role") == "alert" &&
 			strings.TrimSpace(serviceQuoteText(p)) == "That combination of add-ons is unavailable. Change your choices and select Review total."
 	}) {
 		t.Fatalf("an impossible add-on choice needs a recovery message: HTTP %d", status)
 	}
-	if slices.ContainsFunc(serviceQuoteElements(doc, "form"), func(form *nethtml.Node) bool {
+	if slices.ContainsFunc(serviceQuoteElements(doc, "form"), func(form *xhtml.Node) bool {
 		return serviceQuoteAttr(form, "action") == path+"/orders"
 	}) || strings.Contains(body, ">Order with obligation to pay</button>") {
 		t.Fatal("checkout offered an order despite an impossible add-on choice")
