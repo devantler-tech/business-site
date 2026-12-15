@@ -902,7 +902,7 @@ type pageData struct {
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
-	Appointments                                                                                                                     []appointmentHistoryItem
+	UpcomingAppointments, PastAppointments                                                                                           []appointmentHistoryItem
 	NextAppointment                                                                                                                  *appointmentHistoryItem
 	AppointmentSlotDays                                                                                                              []appointmentSlotDay
 	AppointmentHasSlots, AppointmentShowWeek                                                                                         bool
