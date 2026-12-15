@@ -65,7 +65,7 @@ test('portal analysis retains selected files, HTML rules, and the Grype deadline
     SPELL_CSPELL_CONFIG_FILE: '.cspell.json',
     SPELL_CSPELL_RULES_PATH: '/github/workspace',
     REPOSITORY_SECRETLINT_RULES_PATH: '/github/workspace',
-    SPELL_LYCHEE_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/check-portal-links.sh'],
+    SPELL_LYCHEE_CLI_EXECUTABLE: ['env', 'GOTOOLCHAIN=go1.27.5', 'bash', '/github/workspace/scripts/check-portal-links.sh'],
     SPELL_LYCHEE_ARGUMENTS: [
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',

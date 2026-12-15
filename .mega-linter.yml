@@ -19,8 +19,9 @@ SPELL_CSPELL_RULES_PATH: /github/workspace
 REPOSITORY_SECRETLINT_RULES_PATH: /github/workspace
 # Private forms have mixed methods and authentication. The adapter retains every
 # target in explicit method-aware coverage; ordinary documents stay byte-identical.
+# Whole-repository scans must use the same exact compiler as the server gate.
 # Pace repeated requests to the same host. All failed responses still fail the scan.
-SPELL_LYCHEE_CLI_EXECUTABLE: ["bash", "/github/workspace/scripts/check-portal-links.sh"]
+SPELL_LYCHEE_CLI_EXECUTABLE: ["env", "GOTOOLCHAIN=go1.27.5", "bash", "/github/workspace/scripts/check-portal-links.sh"]
 SPELL_LYCHEE_ARGUMENTS:
   - "--preprocess"
   - "/github/workspace/scripts/portal-links-preprocess.sh"
