@@ -36,7 +36,17 @@ function page (load: () => Promise<unknown>, count = 2, sanitize = (value: strin
   const figures = Array.from({ length: count }, (_, index) => {
     const attributes = new Map([['data-diagram-id', `diagram-${index}`]])
     const image = { style: { width: '' }, getAttribute: () => canvas.innerHTML.match(/viewBox="([^"]*)"/)?.[1] ?? null, setAttribute () {} }
-    const canvas = { innerHTML: '', get textContent () { return this.innerHTML.replace(/<[^>]*>/g, '') }, set textContent (value: string) { this.innerHTML = value }, setAttribute: (name: string, value: string) => attributes.set(name, value), querySelector: () => /<svg(?:\s|>)/.test(canvas.innerHTML) ? image : null }
+    const canvas = {
+      innerHTML: '',
+      setAttribute: (name: string, value: string) => attributes.set(name, value),
+      querySelector: () => /<svg(?:\s|>)/.test(canvas.innerHTML) ? image : null
+    }
+    Object.defineProperty(canvas, 'textContent', {
+      set (value: string) {
+        assert.equal(value, '', 'the controller only uses textContent to clear the canvas')
+        canvas.innerHTML = ''
+      }
+    })
     const status = { textContent: '' }
     return { attributes, canvas, status, image, getAttribute: (name: string) => attributes.get(name), setAttribute: (name: string, value: string) => attributes.set(name, value), querySelector: (selector: string) => selector === '.diagram-canvas' ? canvas : selector === '.diagram-status' ? status : { textContent: selector === 'details pre' ? `flowchart LR\n A${index}-->B${index}` : `Diagram ${index + 1}` } }
   })
