@@ -7,7 +7,7 @@
 {{if eq .Kind `appointments`}}
 {{if .AppointmentBookingEnabled}}<p><a class="button" href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Book en indledende samtale{{else}}Book an introduction{{end}}</a></p>{{end -}}
 {{if .UpcomingAppointments}}
-<ol class="request-list" role="list" aria-label="{{if eq .Lang "da"}}Kommende aftaler{{else}}Upcoming appointments{{end}}">
+<ol class="request-list" role="list" aria-label="{{if eq .Lang `da`}}Kommende aftaler{{else}}Upcoming appointments{{end}}">
 {{range .UpcomingAppointments}}<li>
   {{template "appointment-time" .}}
   <div><span>{{.Status}}</span>
