@@ -12,17 +12,13 @@ import (
 // A recorded mail submission alone cannot start the withdrawal window. The
 // member who accepted the change explicitly acknowledges the original notice.
 func (s *Foundation) acknowledgePaceNotice(ctx context.Context, p Principal, request, order, change string) error {
-	tx, client, err := s.beginClientProposalWrite(ctx, p, request)
+	tx, _, o, err := s.beginPaceOrderWrite(ctx, p, request, order)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	o, err := readOrderTx(ctx, tx, request, client)
-	if err != nil {
-		return err
-	}
 	index := slices.IndexFunc(o.PaceChanges, func(entry orderPaceChange) bool { return entry.ID == change })
-	if o.ID != order || index < 0 || o.CompanyTestCheckout {
+	if index < 0 {
 		return pgx.ErrNoRows
 	}
 	entry := o.PaceChanges[index]

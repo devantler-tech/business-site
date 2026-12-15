@@ -690,8 +690,7 @@ form.pace-plan-choice label {
   margin: 0.85rem 0 0;
 }
 
-.pace-plan-review > p + form,
-.pace-plan-review > form + form {
+.pace-plan-review > :where(p, form) + form {
   margin-block-start: 0.75rem;
 }
 
