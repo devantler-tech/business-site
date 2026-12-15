@@ -91,10 +91,12 @@ for (const [name, html, authored] of [
   ['changed diagram', withDiagrams.replace('B["Second"]', 'B["Wrong"]'), diagrams],
   ['unrecorded diagram', withDiagrams, []],
   ['unexpected interactive diagram child', withDiagrams.replace('A["First"]', '<button data-code="hello">First</button>'), diagrams]
-] as const) { void test(`diagram projection rejects ${name}`, async () => {
-  const { extractReading } = await adapter()
-  assert.throws(() => extractReading(html, post, authored), /Journal diagram/)
-}) }
+] as const) {
+  void test(`diagram projection rejects ${name}`, async () => {
+    const { extractReading } = await adapter()
+    assert.throws(() => extractReading(html, post, authored), /Journal diagram/)
+  })
+}
 
 for (const [name, mutate] of [
   ['missing body', (v: string) => v.replace('sl-markdown-content', 'missing-body')],
@@ -105,7 +107,9 @@ for (const [name, mutate] of [
   ['empty copy payload', (v: string) => v.replace('echo hello&#127;echo world', '')],
   ['unreviewed script', (v: string) => v.replace('/_astro/ec.fixture.js', '/unreviewed.js')],
   ['missing committed date', (v: string) => v.replace('datetime="2026-10-09T00:09:33.000Z"', '')]
-] as const) { void test(`incomplete or unsupported reading input fails closed: ${name}`, async () => {
-  const { extractReading } = await adapter()
-  assert.throws(() => extractReading(mutate(fixture), post), /Journal/)
-}) }
+] as const) {
+  void test(`incomplete or unsupported reading input fails closed: ${name}`, async () => {
+    const { extractReading } = await adapter()
+    assert.throws(() => extractReading(mutate(fixture), post), /Journal/)
+  })
+}

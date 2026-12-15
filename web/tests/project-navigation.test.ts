@@ -9,7 +9,7 @@ const redirect = readFileSync(new URL('../src/lib/project-redirect.js', import.m
 void test('the actual bookmark controller opens research on initial and changed hashes', () => {
   const details = { open: false }
   let scrolled = 0
-  let changed = () => {}
+  let changed = (): void => {}
   const location = { hash: '#research%20detail' }
   runInNewContext(reveal, {
     location,

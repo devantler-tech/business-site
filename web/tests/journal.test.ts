@@ -11,7 +11,7 @@ async function adapter () {
   await assert.doesNotReject(async () => { module = await import('../../src/data/journal.mjs') }, 'the real Journal metadata adapter must exist')
   return module!
 }
-const post = (title: string, date = '2026-01-01', extra = '') => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A **useful** summary.\ndescription: A useful description.\nauthors: [devantler]\ntags: [Kubernetes, Hello World]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nReading body.\n`
+const post = (title: string, date = '2026-01-01', extra = ''): string => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A **useful** summary.\ndescription: A useful description.\nauthors: [devantler]\ntags: [Kubernetes, Hello World]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nReading body.\n`
 void test('the real authored archive supplies ordered dates, excerpts, destinations and all page boundaries', async () => {
   const { readJournal, paginateJournal } = await adapter()
   const posts = readJournal()
@@ -62,14 +62,16 @@ for (const [name, invalid] of [
   ['duplicate tags', post('Title').replace('[Kubernetes, Hello World]', '[same, same]')],
   ['empty topic slug', post('Title').replace('[Kubernetes, Hello World]', '["!!!"]')],
   ['unsupported featured ordering', post('Title', '2026-01-01', 'featured: true\n')]
-]) { void test(`incomplete Journal metadata fails closed: ${name}`, async () => {
-  const { readJournal } = await adapter()
-  const dir = mkdtempSync(join(tmpdir(), 'journal-invalid-'))
-  try {
-    writeFileSync(join(dir, 'invalid.md'), invalid)
-    assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal|YAML/)
-  } finally { rmSync(dir, { recursive: true, force: true }) }
-}) }
+]) {
+  void test(`incomplete Journal metadata fails closed: ${name}`, async () => {
+    const { readJournal } = await adapter()
+    const dir = mkdtempSync(join(tmpdir(), 'journal-invalid-'))
+    try {
+      writeFileSync(join(dir, 'invalid.md'), invalid)
+      assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal|YAML/)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+}
 void test('a legacy Journal source extension fails the build', async () => {
   const { readJournal } = await adapter()
   const dir = mkdtempSync(join(tmpdir(), 'journal-source-extension-'))
@@ -119,7 +121,6 @@ void test('topic browse groups equivalent labels by their published slug, retain
 void test('empty and unreadable inventories cannot become a reassuring empty archive', async () => {
   const { readJournal } = await adapter()
   const dir = mkdtempSync(join(tmpdir(), 'journal-empty-'))
-  try { assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal/) }
-  finally { rmSync(dir, { recursive: true, force: true }) }
+  try { assert.throws(() => readJournal(pathToFileURL(dir + '/')), /Journal/) } finally { rmSync(dir, { recursive: true, force: true }) }
   assert.throws(() => readJournal(pathToFileURL(dir + '/')), /ENOENT/)
 })

@@ -1,5 +1,5 @@
 /** A retired page forwards to where its content now lives; `fallback` is used when the visitor brings no bookmark. */
-export type RetiredGuide = { destination: string, fallback: `#${string}`, name: string }
+export interface RetiredGuide { destination: string, fallback: `#${string}`, name: string }
 
 const applicationTemplate = { destination: 'https://github.com/devantler-tech/application-template', fallback: '#readme', name: 'the Application Template on GitHub' } as const
 
@@ -24,7 +24,7 @@ export const retiredGuidePaths = Object.keys(retiredGuides) as RetiredGuidePath[
 export const isRetiredGuide = (path: string): path is RetiredGuidePath => Object.hasOwn(retiredGuides, path)
 
 /** A local destination is the canonical page; an external one leaves the noindex redirect canonical to itself. */
-export const retiredGuideCanonical = (path: RetiredGuidePath) => {
+export const retiredGuideCanonical = (path: RetiredGuidePath): string => {
   const { destination } = retiredGuides[path]
   return `https://devantler.tech${destination.startsWith('/') ? destination : path}`
 }

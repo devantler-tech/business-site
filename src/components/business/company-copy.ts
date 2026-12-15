@@ -34,4 +34,4 @@ export const companyCopy = {
 export const companyCopyFor = () => companyCopy
 export const companyFacts = () => company
 /** A dialable tel: link: keeps a leading plus and the digits, drops spacing and punctuation. */
-export const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, '')}`
+export const telHref = (phone: string): string => `tel:${phone.replace(/[^+\d]/g, '')}`

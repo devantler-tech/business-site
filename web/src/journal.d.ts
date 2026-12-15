@@ -1,5 +1,5 @@
 declare module 'virtual:journal' {
-  const posts: import('../../src/data/journal.mjs').JournalPost[]
+  const posts: Array<import('../../src/data/journal.mjs').JournalPost>
   export default posts
 }
 declare module 'virtual:business-sharing' {
@@ -7,26 +7,30 @@ declare module 'virtual:business-sharing' {
   export default image
 }
 declare module 'virtual:public-discovery' {
-  const assets: { filename: string, source: string, digest: string }[] | null
+  const assets: Array<{ filename: string, source: string, digest: string }> | null
   export default assets
 }
 declare module 'virtual:journal-feed' {
-  const feed: { xml: string, assets: { filename: string, source: string, digest: string }[] } | null
+  const feed: { xml: string, assets: Array<{ filename: string, source: string, digest: string }> } | null
   export default feed
 }
 declare module 'virtual:journal-archives' {
-  const archives: { kind: 'tags'|'authors', path: string, label: string, posts: import('../../src/data/journal.mjs').JournalPost[] }[]
+  const archives: Array<{ kind: 'tags' | 'authors', path: string, label: string, posts: Array<import('../../src/data/journal.mjs').JournalPost> }>
   export default archives
 }
 declare module 'virtual:journal-reading' {
-  const reading: {
-    path: string; title: string; description: string; html: string; modified: string
-    headings: { id: string, title: string, level: number }[]
-    adjacent: { rel: string, href: string, title: string }[]
-    metadata: { name?: string, property?: string, content: string }[]
+  const reading: Array<{
+    path: string
+    title: string
+    description: string
+    html: string
+    modified: string
+    headings: Array<{ id: string, title: string, level: number }>
+    adjacent: Array<{ rel: string, href: string, title: string }>
+    metadata: Array<{ name?: string, property?: string, content: string }>
     structuredData: string[]
-    diagrams: { id: string, source: string }[]
+    diagrams: Array<{ id: string, source: string }>
     diagramScript?: string
-  }[] | null
+  }> | null
   export default reading
 }

@@ -9,7 +9,7 @@ export function entries () {
   return feed ? [...new Set([...feed.assets, ...(discovery ?? [])].filter(asset => asset.filename.startsWith('_astro/')).map(asset => asset.filename.slice('_astro/'.length)))].map(image => ({ image })) : []
 }
 
-export function GET ({ params }: { params: { image: string } }) {
+export function GET ({ params }: { params: { image: string } }): Response {
   if (!feed) error(404)
   const asset = [...feed.assets, ...(discovery ?? [])].find(item => item.filename === `_astro/${params.image}`)
   if (!asset) error(404)

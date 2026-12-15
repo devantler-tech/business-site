@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit'
 import assets from 'virtual:public-discovery'
 
 /** Serve only the complete, input-bound app-owned asset inventory. */
-export function discoveryResponse (filename: string) {
+export function discoveryResponse (filename: string): Response {
   const asset = assets?.find(item => item.filename === filename)
   if (!asset) error(404)
   const type = filename.endsWith('.pdf') ? 'application/pdf' : filename.endsWith('.png') ? 'image/png' : 'text/plain; charset=utf-8'

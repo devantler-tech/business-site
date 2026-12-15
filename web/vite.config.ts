@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => ({
       configureServer (server) {
         // The same closed asset inventory serves local development; never expose
         // the generated working directory or arbitrary repository files.
-        const inventory = readReadingReference().assets as { filename: string, source: string }[]
+        const inventory = readReadingReference().assets as Array<{ filename: string, source: string }>
         const assets = new Map(inventory.map(asset => [`/${asset.filename}`, asset]))
         server.middlewares.use((request, response, next) => {
           const asset = assets.get(new URL(request.url ?? '/', 'http://localhost').pathname)

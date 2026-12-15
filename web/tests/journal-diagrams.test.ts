@@ -5,8 +5,8 @@ import { runInNewContext } from 'node:vm'
 import { compile } from 'svelte/compiler'
 
 const script = readFileSync(new URL('../src/lib/journal-diagrams.js', import.meta.url), 'utf8')
-const tick = () => new Promise(resolve => setTimeout(resolve, 0))
-const svg = (content: string) => `<svg viewBox="0 0 1200 200">${content}</svg>`
+const tick = (): Promise<unknown> => new Promise(resolve => setTimeout(resolve, 0))
+const svg = (content: string): string => `<svg viewBox="0 0 1200 200">${content}</svg>`
 
 void test("compiled diagram styles keep mindmap labels on the site's theme-safe palette", () => {
   const { css } = compile(readFileSync(new URL('../src/lib/JournalReading.svelte', import.meta.url), 'utf8'), { filename: 'JournalReading.svelte' })
@@ -19,7 +19,7 @@ void test("compiled diagram styles keep mindmap labels on the site's theme-safe 
 })
 
 function page (load: () => Promise<unknown>, count = 2, sanitize = (value: string) => value) {
-  let themeChanged = () => {}
+  let themeChanged = (): void => {}
   const document = { documentElement: { dataset: { theme: 'light' } }, querySelectorAll: () => figures }
   const figures = Array.from({ length: count }, (_, index) => {
     const attributes = new Map([['data-diagram-id', `diagram-${index}`]])
@@ -30,7 +30,7 @@ function page (load: () => Promise<unknown>, count = 2, sanitize = (value: strin
   })
   const actual = script.replace('import DOMPurify from "dompurify";', '').replace('import("mermaid")', 'loadMermaid()')
   assert.notEqual(actual, script, 'external renderer and sanitizer imports are replaced; the real controller runs')
-  runInNewContext(actual, { document, DOMPurify: { sanitize }, loadMermaid: load, MutationObserver: class {constructor (callback: () => void) { themeChanged = callback } observe () {}} })
+  runInNewContext(actual, { document, DOMPurify: { sanitize }, loadMermaid: load, MutationObserver: class {constructor (callback: () => void) { themeChanged = callback } observe (): void {}} })
   return { figures, theme (value: string) { document.documentElement.dataset.theme = value; themeChanged() } }
 }
 
@@ -103,15 +103,17 @@ void test('missing SVG and invalid dimensions show failure rather than claim a r
   }
 })
 
-for (const height of ['0', '-1', 'NaN', 'Infinity']) { void test(`invalid SVG height ${height} shows failure`, async () => {
-  const view = page(async () => ({ default: { initialize () {}, async render () { return { svg: `<svg viewBox="0 0 1200 ${height}"></svg>` } } } }), 1)
-  await tick()
-  const figure = view.figures[0]
-  assert.equal(figure.attributes.get('data-diagram-state'), 'error')
-  assert.equal(figure.attributes.get('aria-busy'), 'false')
-  assert.equal(figure.canvas.innerHTML, '')
-  assert.match(figure.status.textContent, /Read its text below or reload/)
-}) }
+for (const height of ['0', '-1', 'NaN', 'Infinity']) {
+  void test(`invalid SVG height ${height} shows failure`, async () => {
+    const view = page(async () => ({ default: { initialize () {}, async render () { return { svg: `<svg viewBox="0 0 1200 ${height}"></svg>` } } } }), 1)
+    await tick()
+    const figure = view.figures[0]
+    assert.equal(figure.attributes.get('data-diagram-state'), 'error')
+    assert.equal(figure.attributes.get('aria-busy'), 'false')
+    assert.equal(figure.canvas.innerHTML, '')
+    assert.match(figure.status.textContent, /Read its text below or reload/)
+  })
+}
 
 void test('a module loading failure is visible for every diagram, never an endless loading state', async () => {
   const view = page(async () => { throw new Error('missing module') })

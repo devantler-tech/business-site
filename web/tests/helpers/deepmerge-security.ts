@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 
 // Each entrypoint supplies its actual Svelte consumer, with no environment selector.
-export function registerMergeSecurityTests (consumer: NodeJS.Require) {
+export function registerMergeSecurityTests (consumer: NodeJS.Require): void {
   const merge = consumer('deepmerge')
   const poisoned = JSON.parse('{"__proto__":{"admin":true}}')
 
@@ -28,7 +28,7 @@ export function registerMergeSecurityTests (consumer: NodeJS.Require) {
     }
   })
 
-  function safeObject (value: Record<PropertyKey, unknown>) {
+  function safeObject (value: Record<PropertyKey, unknown>): void {
     assert.equal(Object.getPrototypeOf(value), Object.prototype)
     assert.equal(value.admin, undefined)
     for (const key of ['__proto__', 'constructor', 'prototype']) {

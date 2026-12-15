@@ -3,7 +3,7 @@ import trackedSnapshot from './github-stars.json' with { type: 'json' }
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 
 type Product = (typeof products)[number] & { showcaseTool?: boolean }
-type StarSnapshot = {
+interface StarSnapshot {
   observedAt: string
   repositories: Record<string, number>
   fetchedAt?: string
@@ -47,12 +47,10 @@ export function selectPublicTools (catalogue: Product[], stars: StarSnapshot) {
   ) {
     throw new Error('Tools need a valid GitHub observation timestamp')
   }
-  if (!stars.metadata || Object.keys(stars.metadata).length !== catalogue.length)
-  { throw new Error('Incomplete repository metadata') }
+  if (!stars.metadata || Object.keys(stars.metadata).length !== catalogue.length) { throw new Error('Incomplete repository metadata') }
   for (const { repository } of catalogue) {
     const entry = stars.metadata[repository]
-    if (!entry || ['private', 'archived', 'fork'].some((key) => typeof entry[key as keyof typeof entry] !== 'boolean'))
-    { throw new Error(`Invalid repository metadata for ${repository}`) }
+    if (!entry || ['private', 'archived', 'fork'].some((key) => typeof entry[key as keyof typeof entry] !== 'boolean')) { throw new Error(`Invalid repository metadata for ${repository}`) }
   }
   const tools = rankPublicProducts(catalogue, stars).filter(({ repository, showcaseTool }) => {
     const entry = stars.metadata![repository]

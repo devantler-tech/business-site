@@ -12,8 +12,7 @@ export const load = ({ params }: { params: { page?: string } }) => {
     return { kind: 'reading' as const, reading }
   }
   let archive
-  try { archive = paginateJournal(posts, params.page) }
-  catch { error(404) }
+  try { archive = paginateJournal(posts, params.page) } catch { error(404) }
   return {
     kind: 'archive' as const,
     ...archive,

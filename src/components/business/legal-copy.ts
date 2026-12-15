@@ -8,9 +8,9 @@ import company from '../../data/company.json' with { type: 'json' }
 // withdrawal form with the postal address.
 
 /** A paragraph, a bullet list, or a list of links. */
-export type LegalBlock = string | { list: readonly string[] } | { links: readonly { href: string, label: string }[] }
-export type LegalSection = { title: string, blocks: readonly LegalBlock[] }
-export type LegalPage = { title: string, description: string, intro: string, updated: string, sections: readonly LegalSection[], offerProfile?: 'pace' }
+export type LegalBlock = string | { list: readonly string[] } | { links: ReadonlyArray<{ href: string, label: string }> }
+export interface LegalSection { title: string, blocks: readonly LegalBlock[] }
+export interface LegalPage { title: string, description: string, intro: string, updated: string, sections: readonly LegalSection[], offerProfile?: 'pace' }
 
 const updated = { en: 'Last updated 5 December 2026.', da: 'Senest opdateret 5. december 2026.' } as const
 const companyPath = { en: '/company/', da: '/da/company/' } as const

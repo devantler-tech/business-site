@@ -35,9 +35,9 @@ const COLOR = {
 }
 
 // Resolve the maintained font packages directly during the native content build.
-const dataUriToBuffer = (uri: string) => Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64')
+const dataUriToBuffer = (uri: string): Buffer<ArrayBuffer> => Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64')
 const require = createRequire(import.meta.url)
-const font = (path: string) => readFileSync(require.resolve(path))
+const font = (path: string): NonSharedBuffer => readFileSync(require.resolve(path))
 
 const FONTS = {
   sans: font('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),
@@ -69,7 +69,7 @@ const STYLE = {
   sideMuted: { font: 'sans', size: 7.2, color: COLOR.sidebarMuted, lineGap: 1.4 }
 } satisfies Record<string, TextStyle>
 
-const displayUrl = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+const displayUrl = (url: string): string => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
 interface EntryLayout {
   title: string
@@ -165,7 +165,7 @@ class CvRenderer {
 
   // ─── Main column ───
 
-  private drawMain () {
+  private drawMain (): void {
     const { cv } = this
     this.place(() => {
       this.y += this.text(cv.profile, MAIN.x, this.y, MAIN_WIDTH, STYLE.body)
@@ -179,7 +179,7 @@ class CvRenderer {
     this.entries('Open Source', cv.openSource)
   }
 
-  private drawSectionHeader (title: string) {
+  private drawSectionHeader (title: string): void {
     this.y += 2
     this.text(title.toUpperCase(), MAIN.x, this.y, MAIN_WIDTH, STYLE.sectionTitle)
     this.y += 13
@@ -188,7 +188,7 @@ class CvRenderer {
     this.y += 12
   }
 
-  private roles (heading: string, roles: Role[]) {
+  private roles (heading: string, roles: Role[]): void {
     roles.forEach((role, i) => {
       const meta = `${role.organisation}, ${role.location}` + (role.engagement ? ` · ${role.engagement}` : '')
       this.entry(
@@ -199,7 +199,7 @@ class CvRenderer {
     this.flushTimeline()
   }
 
-  private entries (heading: string, items: Entry[]) {
+  private entries (heading: string, items: Entry[]): void {
     items.forEach((item, i) => {
       this.entry(
         { title: item.title, period: item.period, meta: item.subtitle, summary: item.summary, url: item.url },
@@ -210,7 +210,7 @@ class CvRenderer {
   }
 
   /** Draws one entry, preceded by its section heading when it opens a section, keeping both on one page. */
-  private entry (item: EntryLayout, heading?: string) {
+  private entry (item: EntryLayout, heading?: string): void {
     const x = MAIN.x + TIMELINE_INDENT
     const width = MAIN_WIDTH - TIMELINE_INDENT
     const periodWidth = item.period ? this.width(item.period, STYLE.period) + 14 : 0
@@ -246,7 +246,7 @@ class CvRenderer {
   }
 
   /** Draws the vertical rail through the entry markers collected since the last flush. */
-  private flushTimeline () {
+  private flushTimeline (): void {
     if (this.timeline.length === 0) return
     const x = MAIN.x + 4
     const first = this.timeline[0]!
@@ -257,7 +257,7 @@ class CvRenderer {
   }
 
   /** Measures a main-column block by dry-running it, starts a new page if it would not fit, then draws it. */
-  private place (draw: () => void) {
+  private place (draw: () => void): void {
     const start = this.y
     this.measure(draw)
     const height = this.y - start
@@ -266,7 +266,7 @@ class CvRenderer {
     draw()
   }
 
-  private ensure (height: number) {
+  private ensure (height: number): void {
     if (this.measuring || this.y + height <= PAGE.height - MAIN.bottom) return
     this.flushTimeline()
     this.doc.addPage()
@@ -277,7 +277,7 @@ class CvRenderer {
 
   // ─── Sidebar ───
 
-  private drawSidebar () {
+  private drawSidebar (): void {
     const { doc } = this
     doc.rect(0, 0, SIDEBAR.width, PAGE.height).fill(COLOR.sidebarBg)
     doc.rect(0, 0, 3, PAGE.height).fill(COLOR.accent)
@@ -370,14 +370,14 @@ class CvRenderer {
     return y + this.text(value, SIDEBAR_X, y, SIDEBAR_WIDTH, STYLE.sideValue)
   }
 
-  private sidebarFooter () {
+  private sidebarFooter (): void {
     const updated = this.updatedAt.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
     this.line(SIDEBAR_X, FOOTER.top + 8, SIDEBAR_X + SIDEBAR_WIDTH, FOOTER.top + 8, 0.6, COLOR.sidebarRule)
     this.text(this.cv.website.label, SIDEBAR_X, FOOTER.top + 20, SIDEBAR_WIDTH, { ...STYLE.link, color: COLOR.accent }, { link: this.cv.website.url })
     this.text(`Updated ${updated}`, SIDEBAR_X, FOOTER.top + 32, SIDEBAR_WIDTH, STYLE.sideMuted)
   }
 
-  private drawPageNumbers () {
+  private drawPageNumbers (): void {
     const { doc } = this
     const range = doc.bufferedPageRange()
     for (let i = 0; i < range.count; i++) {
@@ -398,19 +398,19 @@ class CvRenderer {
     }
   }
 
-  private line (x1: number, y1: number, x2: number, y2: number, lineWidth: number, color: string) {
+  private line (x1: number, y1: number, x2: number, y2: number, lineWidth: number, color: string): void {
     if (this.measuring) return
     this.doc.moveTo(x1, y1).lineTo(x2, y2).lineWidth(lineWidth).stroke(color)
   }
 
-  private circle (x: number, y: number, radius: number, fill: string, stroke?: string) {
+  private circle (x: number, y: number, radius: number, fill: string, stroke?: string): void {
     if (this.measuring) return
     const shape = this.doc.circle(x, y, radius)
     if (stroke) shape.fillAndStroke(fill, stroke)
     else shape.fill(fill)
   }
 
-  private apply (style: TextStyle) {
+  private apply (style: TextStyle): void {
     this.doc.font(style.font).fontSize(style.size)
   }
 

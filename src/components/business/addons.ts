@@ -2,8 +2,8 @@
 // portal sells exactly these (server/internal/identity/offerings.json `addons`);
 // scripts/proposal-offerings.test.mjs fails when the two differ. Anything else
 // gets a fixed-price quote. The launch discount never applies to an add-on.
-export type AddOnText = { title: string, description: string }
-export type AddOn = {
+export interface AddOnText { title: string, description: string }
+export interface AddOn {
   id: string
   kind: 'one-time' | 'monthly'
   price: number

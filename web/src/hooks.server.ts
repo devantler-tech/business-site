@@ -4,8 +4,8 @@ import { companyAddress } from '../../src/components/business/company-address.mj
 import { companyHtml } from './lib/company-html'
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const disclosure = FEATURE_COMPANY_IDENTITY && !event.isDataRequest
-    && ['/company/', '/da/company/'].includes(event.url.pathname)
+  const disclosure = FEATURE_COMPANY_IDENTITY && !event.isDataRequest &&
+    ['/company/', '/da/company/'].includes(event.url.pathname)
   // Data requests and unrelated routes never read the address. Buffer the two
   // disclosure documents so slot substitution cannot be split by HTML chunks.
   const lines = disclosure
