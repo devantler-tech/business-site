@@ -121,16 +121,20 @@ for (const [tag, attributes] of [
   });
 }
 
+function assertInertArticle(view, location) {
+  assert.equal(view.window.location.href, location);
+  assert.equal(view.article.getAttribute('role'), null);
+  assert.equal(view.article.getAttribute('tabindex'), null);
+  assert.equal(view.key(view.article, 'Enter'), false);
+}
+
 for (const href of ['https://devantler.tech/blog/example/', 'https://devantler.tech/technical/example/']) {
   test(`individual articles never become list-card links: ${href}`, () => {
     const view = page({ card: false, href });
     const copy = new Element('button', {}, view.article);
     view.click(view.excerpt);
     view.click(copy);
-    assert.equal(view.window.location.href, view.start);
-    assert.equal(view.article.getAttribute('role'), null);
-    assert.equal(view.article.getAttribute('tabindex'), null);
-    assert.equal(view.key(view.article, 'Enter'), false);
+    assertInertArticle(view, view.start);
   });
 }
 
@@ -138,8 +142,5 @@ test('a card without a destination remains inert and does not consume keyboard i
   const view = page({ destination: false });
   view.window.location.href = 'https://devantler.tech/blog/';
   view.click(view.excerpt);
-  assert.equal(view.window.location.href, 'https://devantler.tech/blog/');
-  assert.equal(view.article.getAttribute('role'), null);
-  assert.equal(view.article.getAttribute('tabindex'), null);
-  assert.equal(view.key(view.article, 'Enter'), false);
+  assertInertArticle(view, 'https://devantler.tech/blog/');
 });

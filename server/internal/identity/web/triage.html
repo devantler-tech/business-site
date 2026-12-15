@@ -79,7 +79,8 @@
 {{- $ready := $.WorkStartToReviewTurnaround}}
 {{- $review := $.ReviewToHandoffTurnaround}}
 {{- $delivery := $.WorkStartToHandoffTurnaround}}
-{{- if or $firstOffer $order $start $ready $review $delivery}}
+{{- $customerWait := $.CustomerInputWait}}
+{{- if or $firstOffer $order $start $ready $review $delivery $customerWait}}
 <dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid mellem milepæle{{else}}Time between milestones{{end}}">
   {{- with $firstOffer}}
   <div>
@@ -114,6 +115,12 @@
   {{- with $delivery}}
   <div id="work-start-to-handoff">
     <dt>{{if eq $.Progress.Handoff.Outcome `partial`}}{{if eq $.Lang `da`}}Fra opstart til delvis levering{{else}}Work start to partial delivery{{end}}{{else}}{{if eq $.Lang `da`}}Fra opstart til levering{{else}}Work start to delivery{{end}}{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $customerWait}}
+  <div id="customer-input-wait">
+    <dt>{{if eq $.Lang `da`}}Samlet ventetid på svar fra kunden{{else}}Total recorded wait for customer input{{end}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}
@@ -472,6 +479,14 @@
   <input type="hidden" name="currency" value="DKK">{{with $inputs.catalogue_price_key}}
   <input type="hidden" name="catalogue_price_key" value="{{.}}">{{end}}{{with $inputs.agent_draft_id}}
   <input type="hidden" name="agent_draft_id" value="{{.}}">{{end}}
+  <div class="offer-kind">
+    <label for="proposal-service-kind">{{if eq .Lang "da"}}Ydelsestype{{else}}Service type{{end}}</label>
+    <select id="proposal-service-kind" name="service_kind" required {{if $invalid.proposal_service_kind}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>
+      <option value="" {{if $placeholder}}selected{{end}}>{{if eq .Lang "da"}}Vælg en type{{else}}Choose a type{{end}}</option>
+      <option value="software" {{if $software}}selected{{end}}>{{if eq .Lang "da"}}Softwarearbejde{{else}}Software work{{end}}</option>
+      <option value="appointment" {{if $appointment}}selected{{end}}>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</option>
+    </select>
+  </div>
   <fieldset class="offer-section">
     <legend>{{if eq .Lang "da"}}Omfang{{else}}Scope{{end}}</legend>
     <label for="scope">{{if eq .Lang "da"}}Hvad skal løses?{{else}}What will you do?{{end}}</label>
@@ -521,8 +536,17 @@
       <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{$inputs.delivery_days}}" {{if $invalid.proposal_delivery_days}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >
     </div>
   </fieldset>
+  <fieldset class="offer-section" data-offer-appointment>
+    <legend>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</legend>
+    <label for="proposal-appointment-minutes">{{if eq .Lang "da"}}Varighed (minutter){{else}}Duration (minutes){{end}}</label>
+    <input id="proposal-appointment-minutes" name="appointment_minutes" type="number" min="1" max="1440" step="1" value="{{$inputs.appointment_minutes}}">
+    <label for="proposal-appointment-terms-en">{{if eq .Lang "da"}}Konsultationsvilkår (engelsk){{else}}Consultation terms (English){{end}}</label>
+    <textarea id="proposal-appointment-terms-en" name="appointment_terms_en" rows="3" maxlength="4000" data-character-limit="2000">{{$inputs.appointment_terms_en}}</textarea>
+    <label for="proposal-appointment-terms-da">{{if eq .Lang "da"}}Konsultationsvilkår (dansk){{else}}Consultation terms (Danish){{end}}</label>
+    <textarea id="proposal-appointment-terms-da" name="appointment_terms_da" rows="3" maxlength="4000" data-character-limit="2000">{{$inputs.appointment_terms_da}}</textarea>
+  </fieldset>
   <details class="offer-terms" {{if $expanded}}open{{end}}>
-    <summary>{{if eq .Lang "da"}}Vilkår og ydelsestype{{else}}Terms and service type{{end}}</summary>
+    <summary>{{if eq .Lang "da"}}Vilkår{{else}}Terms{{end}}</summary>
     <div class="offer-section">
       <label for="one-time-terms">{{if eq .Lang "da"}}Vilkår for engangsydelsen{{else}}One-time terms{{end}}</label>
       <textarea id="one-time-terms" name="one_time_terms" rows="3" maxlength="1200" data-character-limit="600" required {{if $invalid.one_time_terms}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.one_time_terms}}</textarea>
@@ -536,21 +560,6 @@
         <textarea id="processing-schedule-en" name="processing_schedule_en" rows="4" maxlength="4000" data-character-limit="2000" {{if $invalid.processing_schedule}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.processing_schedule_en}}</textarea>
         <label for="processing-schedule-da">{{if eq .Lang "da"}}Dansk bilag{{else}}Danish schedule{{end}}</label>
         <textarea id="processing-schedule-da" name="processing_schedule_da" rows="4" maxlength="4000" data-character-limit="2000" {{if $invalid.processing_schedule}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{$inputs.processing_schedule_da}}</textarea>
-      </fieldset>
-      <label for="proposal-service-kind">{{if eq .Lang "da"}}Ydelsestype{{else}}Service type{{end}}</label>
-      <select id="proposal-service-kind" name="service_kind" required {{if $invalid.proposal_service_kind}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>
-        <option value="" {{if $placeholder}}selected{{end}}>{{if eq .Lang "da"}}Vælg en type{{else}}Choose a type{{end}}</option>
-        <option value="software" {{if $software}}selected{{end}}>{{if eq .Lang "da"}}Softwarearbejde{{else}}Software work{{end}}</option>
-        <option value="appointment" {{if $appointment}}selected{{end}}>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</option>
-      </select>
-      <fieldset class="offer-section" data-offer-appointment>
-        <legend>{{if eq .Lang "da"}}Betalt konsultation{{else}}Paid consultation{{end}}</legend>
-        <label for="proposal-appointment-minutes">{{if eq .Lang "da"}}Varighed (minutter){{else}}Duration (minutes){{end}}</label>
-        <input id="proposal-appointment-minutes" name="appointment_minutes" type="number" min="1" max="1440" step="1" value="{{$inputs.appointment_minutes}}">
-        <label for="proposal-appointment-terms-en">{{if eq .Lang "da"}}Konsultationsvilkår (engelsk){{else}}Consultation terms (English){{end}}</label>
-        <textarea id="proposal-appointment-terms-en" name="appointment_terms_en" rows="3" maxlength="4000" data-character-limit="2000">{{$inputs.appointment_terms_en}}</textarea>
-        <label for="proposal-appointment-terms-da">{{if eq .Lang "da"}}Konsultationsvilkår (dansk){{else}}Consultation terms (Danish){{end}}</label>
-        <textarea id="proposal-appointment-terms-da" name="appointment_terms_da" rows="3" maxlength="4000" data-character-limit="2000">{{$inputs.appointment_terms_da}}</textarea>
       </fieldset>
     </div>
   </details>

@@ -47,8 +47,16 @@
       <section aria-labelledby="family-title">
         <span class="legacy-anchor" id="-self-hosted-personal-apps" aria-hidden="true"></span>
         <div class="section-heading"><p class="eyebrow">02</p><h2 id="family-title">{data.text.work}</h2><p>{data.text.intro}</p></div>
-        <article class="work-example">
-          <div><p class="eyebrow">{data.work.kind}</p><h3>AS Coaching og Vaner</h3><p class="description">{data.work.text}</p></div>
+        <article class="work-example" id={data.caseStudy?.anchor}>
+          <div>
+            <p class="eyebrow">{data.work.kind}</p>
+            <h3>AS Coaching og Vaner</h3>
+            <p class="description">{data.work.text}</p>
+            {#if data.caseStudy}
+              <p class="description">{data.caseStudy.detail}</p>
+              <a class="case-inquiry" href={data.caseStudy.inquiryUrl}>{data.caseStudy.inquiryLabel}<span aria-hidden="true">→</span></a>
+            {/if}
+          </div>
           <a class="work-preview" href={coachingOriginal} target="_blank" rel="noopener"><enhanced:img src="../../../../../src/assets/ascoaching-homepage.jpg?w=240;480" alt={data.workPreviewAlt} sizes="(max-width: 520px) 96px, 240px" loading="lazy" /><span>{data.workPreviewAction}<span aria-hidden="true">↗</span></span></a>
           <a class="visit" href="https://ascoachingogvaner.dk/">{data.workVisitAction}<span aria-hidden="true">↗</span></a>
         </article>
@@ -109,7 +117,9 @@
   .legacy-anchor { display: block; scroll-margin-top: 1.5rem; }
   .work-example { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 0 2rem; margin-top: 1.5rem; padding-block: 1.5rem; border-block: 1px solid var(--line); }
   .work-example .eyebrow { margin-bottom: .6rem; }
+  .work-example[id] { scroll-margin-top: 1.5rem; }
   .description { font-size: .9rem; margin-top: 1rem; max-width: 640px; }
+  .case-inquiry { margin-top: .5rem; font-weight: 600; }
   .work-preview { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: .8rem; text-decoration: none; cursor: zoom-in; display: block; }
   .work-preview :global(img) { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
   .work-preview > span { display: flex; align-items: center; gap: .5rem; min-height: 44px; }

@@ -24,6 +24,7 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedWorkspaceMilestones(t *testin
 		"<th scope=\"row\">Order to work start</th> <td>2 h 00 min</td> <td>1</td>",
 		"<th scope=\"row\">Work start to ready for review</th> <td>3 h 00 min</td> <td>1</td>",
 		"<th scope=\"row\">Ready for review to verified handoff</th> <td>1 h 00 min</td> <td>1</td>",
+		"<th scope=\"row\">Wait for customer input</th> <td>1 h 00 min</td> <td>2</td>",
 	} {
 		if !strings.Contains(section, row) {
 			t.Errorf("monthly report is missing %q", row)
@@ -31,11 +32,13 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedWorkspaceMilestones(t *testin
 	}
 	danish, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-03&lang=da"))
 	if !strings.Contains(danish, "Fra opstart til klar til gennemgang") ||
-		!strings.Contains(danish, "<td>3 t 00 min</td>") {
+		!strings.Contains(danish, "<td>3 t 00 min</td>") ||
+		!strings.Contains(danish, "<th scope=\"row\">Ventetid på svar fra kunden</th> <td>1 t 00 min</td> <td>2</td>") {
 		t.Fatal("the Danish view is missing the localized work timing")
 	}
 	other, _ := monthlyDeliverySection(mustPage(t, b, customerWorkspacePath+"?workspace=other-workspace&view=pace-usage&month=2026-03&lang=en"))
-	if !strings.Contains(other, "<td>20 h 00 min</td> <td>1</td>") || strings.Contains(other, "<td>4 h 00 min</td>") {
+	if !strings.Contains(other, "<td>20 h 00 min</td> <td>1</td>") || strings.Contains(other, "<td>4 h 00 min</td>") ||
+		strings.Contains(other, "Wait for customer input") {
 		t.Fatal("the report did not isolate the selected workspace's delivery timings")
 	}
 	empty, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-04&lang=en"))
@@ -43,11 +46,23 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedWorkspaceMilestones(t *testin
 		t.Fatal("a month without completion showed the previous month's times")
 	}
 
+	requestPath := "/portal/operator/requests/" + proposalRequestID
+	for _, localized := range []struct{ lang, label, total string }{
+		{"en", "Total recorded wait for customer input", "2 h 00 min"},
+		{"da", "Samlet ventetid på svar fra kunden", "2 t 00 min"},
+	} {
+		page := strings.Join(strings.Fields(mustPage(t, b, requestPath+"?lang="+localized.lang)), " ")
+		if !strings.Contains(page, `id="customer-input-wait"> <dt>`+localized.label+`</dt> <dd>`+localized.total+`</dd>`) {
+			t.Fatalf("the %s request view did not total the two completed waits", localized.lang)
+		}
+	}
+
 	// Pausing project progress stops those reads without affecting sharing
 	// already authorized by the separate quote capability.
 	billingFlags(t, b, true)
 	limited, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-03&lang=en"))
-	if !strings.Contains(limited, "Shared offer to order") || strings.Contains(limited, "Work start to ready for review") {
+	if !strings.Contains(limited, "Shared offer to order") || strings.Contains(limited, "Work start to ready for review") ||
+		strings.Contains(limited, "Wait for customer input") {
 		t.Fatal("pausing progress did not close the corresponding timing stages")
 	}
 	b.signOut()
@@ -79,6 +94,20 @@ func monthlyDeliveryFixture(t *testing.T) *browserFixture {
 	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=$2 WHERE request_id=$1`, proposalRequestID, march.Add(4*time.Hour))
 	fixtureExec(t, owner, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject,recorded_at)
  SELECT id,client_id,1,$3,'in-progress','fixture','operator',$2 FROM portal_requests WHERE id=$1`, proposalRequestID, march.Add(6*time.Hour), secret())
+	for i, entry := range []struct {
+		stage projectProgressStage
+		at    time.Duration
+	}{
+		{progressAwaitInput, 6*time.Hour + 30*time.Minute},
+		{progressInProgress, 7 * time.Hour},
+		{progressAwaitInput, 7*time.Hour + 15*time.Minute},
+		{progressInProgress, 8*time.Hour + 45*time.Minute},
+		{progressAwaitInput, 8*time.Hour + 50*time.Minute},
+	} {
+		fixtureExec(t, owner, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject,recorded_at)
+ SELECT id,client_id,$3,$4,$5,'fixture','operator',$2 FROM portal_requests WHERE id=$1`,
+			proposalRequestID, march.Add(entry.at), i+2, secret(), entry.stage)
+	}
 	seedVerifiedDelivery(t, owner, proposalRequestID)
 	fixtureExec(t, owner, `UPDATE portal_work_events SET recorded_at=$2 WHERE request_id=$1 AND kind='ready'`, proposalRequestID, march.Add(9*time.Hour))
 	fixtureExec(t, owner, `UPDATE portal_project_handoffs SET verified_at=$2 WHERE request_id=$1`, proposalRequestID, march.Add(10*time.Hour))
