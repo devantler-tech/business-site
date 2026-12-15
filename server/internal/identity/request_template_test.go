@@ -82,6 +82,7 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 				page := b.requestPage(r, "receipt", request, nil, "")
 				page.SharedProposal, page.Acceptances, page.Order = tc.shared, tc.acceptances, tc.order
 				page.BillingEnabled = page.Order != nil
+				page.OriginalAgreement = page.Order != nil
 				if err := b.templates().ExecuteTemplate(w, "requests.html", page); err != nil {
 					t.Fatal(err)
 				}
@@ -97,7 +98,93 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 				if tc.shared != nil && !strings.Contains(body, `<h2 id="shared-proposal">`+proposalHeading+"</h2>") {
 					t.Error("the proposal section should identify the details independently of the stage")
 				}
+				if tc.order != nil {
+					title := strings.Index(body, "<h1>Fictional project</h1>")
+					agreement := strings.Index(body, "/agreement\"")
+					payment := strings.Index(body, `id="order-payment"`)
+					history := strings.Index(body, `<details class="order-history order-terms">`)
+					proposal := strings.Index(body, `id="shared-proposal"`)
+					if title < 0 || agreement <= title || payment <= agreement || history <= payment || proposal <= history {
+						t.Error("an order should lead with its title, original confirmation and payment, followed by collapsed offer history")
+					}
+				}
 			})
 		}
+	}
+}
+
+func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		t.Run(lang, func(t *testing.T) {
+			page := serviceQuoteClientPage(lang)
+			page.View = "receipt"
+			page.CardOption, page.BillingEnabled = true, true
+			page.Order = &projectOrder{Collection: "card", OneTimeMinor: 600000, MonthlyMinor: 30000}
+			page.Checkouts = []orderCheckout{
+				{Purpose: "one-time", State: "open", URL: "https://checkout.stripe.invalid/once"},
+				{Purpose: "monthly", State: "open", URL: "https://checkout.stripe.invalid/monthly"},
+			}
+			once, monthly := "Continue to payment", "Set up monthly payments"
+			onceLabel, monthlyLabel := "One-time amount", "Monthly amount"
+			if lang == "da" {
+				once, monthly = "Fortsæt til betaling", "Opret månedlig kortbetaling"
+				onceLabel, monthlyLabel = "Engangsbeløb", "Månedsbeløb"
+			}
+			_, body := serviceQuoteRender(t, "requests.html", page)
+			for _, checkout := range []struct{ purpose, url, action, amount string }{
+				{"one-time", "once", once, onceLabel + " · 6000 DKK"},
+				{"monthly", "monthly", monthly, monthlyLabel + " · 300 DKK"},
+			} {
+				id := "checkout-amount-" + checkout.purpose
+				label := strings.Index(body, `id="`+id+`">`+checkout.amount+"</strong>")
+				action := strings.Index(body, `href="https://checkout.stripe.invalid/`+checkout.url+`" aria-describedby="`+id+`">`+checkout.action+"</a>")
+				if label < 0 || action <= label {
+					t.Errorf("%s checkout action must follow and reference its price", checkout.purpose)
+				}
+			}
+			if strings.Contains(body, "<dt>"+onceLabel+"</dt>") || strings.Contains(body, "<dt>"+monthlyLabel+"</dt>") {
+				t.Error("payment rows already show these amounts")
+			}
+
+			page.CardCountryHold = true
+			page.Checkouts = page.Checkouts[1:]
+			_, body = serviceQuoteRender(t, "requests.html", page)
+			if !strings.Contains(body, "<dt>"+onceLabel+"</dt><dd>6000 DKK</dd>") ||
+				strings.Contains(body, "checkout.stripe.invalid/once") {
+				t.Error("unavailable checkout must show the recorded amount without a payment link")
+			}
+		})
+	}
+}
+
+func TestRecordedCardReceiptShowsTheEndOfMonthlyBilling(t *testing.T) {
+	for _, tc := range []struct{ lang, paid, end, schedule string }{
+		{"en", "Paid", "Monthly billing ends", "charged to your card on the 1st"},
+		{"da", "Betalt", "Månedlig betaling slutter", "trækkes på dit kort den 1."},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			page := serviceQuoteClientPage(tc.lang)
+			page.View = "receipt"
+			page.CardOption, page.BillingEnabled = true, true
+			page.Order = &projectOrder{
+				Collection:   "card",
+				MonthlyMinor: 30000,
+				End:          &orderEnd{LastMonth: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+			}
+			page.Checkouts = []orderCheckout{{Purpose: "monthly", State: "paid"}}
+			_, body := serviceQuoteRender(t, "requests.html", page)
+			if !strings.Contains(body, "<span>"+tc.paid+"</span>") ||
+				strings.Contains(body, "Active, charged") || strings.Contains(body, "Aktiv, trækkes") {
+				t.Error("the paid checkout should not imply a renewal after the order ends")
+			}
+
+			page.Checkouts = nil
+			_, body = serviceQuoteRender(t, "requests.html", page)
+			if !strings.Contains(body, "<dd>300 DKK</dd>") ||
+				!strings.Contains(body, "<dt>"+tc.end+"</dt>") || !strings.Contains(body, "2026-12") ||
+				strings.Contains(body, tc.schedule) {
+				t.Error("the receipt should show the amount and final month without an ongoing schedule")
+			}
+		})
 	}
 }
