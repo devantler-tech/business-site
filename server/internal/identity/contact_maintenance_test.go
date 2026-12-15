@@ -560,11 +560,11 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 // Validate the native retry action and its adjacent guidance before comparing the rest of the page.
 func checkSignInRetry(markup, lang string) (string, error) {
 	label := "Sign in with another account"
-	guidance := "If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>."
+	guidance := "To sign in with GitHub, choose <strong>Use another account</strong>, then <strong>GitHub</strong>."
 	// cspell:words vælge
 	if lang == "da" {
 		label = "Log ind med en anden konto"
-		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>."
+		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Brug en anden konto</strong> og så <strong>GitHub</strong>."
 	}
 	form := `
 <form method="post" action="/portal/sign-in/retry?lang=` + lang + `">

@@ -98,12 +98,12 @@
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <button class="button" type="submit">{{if eq .Lang `da`}}Log ind med en anden konto{{else}}Sign in with another account{{end}}</button>
 </form>
-{{/* cspell:words vælge */}}
-<p>{{if eq .Lang `da`}}Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>.{{else}}If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>.{{end}}</p>
+{{/* cspell:words vælge webstedsdata */}}
+<p>{{if eq .Lang `da`}}Hvis du bruger GitHub til login, skal du først vælge <strong>Brug en anden konto</strong> og så <strong>GitHub</strong>.{{else}}To sign in with GitHub, choose <strong>Use another account</strong>, then <strong>GitHub</strong>.{{end}}</p>
 {{end}}
 {{with .IdentityHost}}<details>
   <summary>{{if eq $.Lang `da`}}Fjern konti fra denne browser{{else}}Remove remembered accounts{{end}}</summary>
-  <p>{{if eq $.Lang `da`}}Slet cookies for <strong>{{.}}</strong> i din browsers indstillinger. Log ind igen.{{else}}Clear site data for <strong>{{.}}</strong> in your browser settings to remove the remembered accounts on this browser.{{end}}</p>
+  <p>{{if eq $.Lang `da`}}Fjern webstedsdata for <strong>{{.}}</strong> i din browsers indstillinger. Det fjerner gemte konti fra denne browser. Log ind igen.{{else}}In your browser’s site data settings, remove data for <strong>{{.}}</strong>. This clears the list of remembered accounts in this browser. You may need to sign in again.{{end}}</p>
 </details>{{end}}
 {{else if or (eq .Kind `sign-out-handoff`) (eq .Kind `broker-handoff`)}}<p>{{if eq .Kind `sign-out-handoff`}}{{if eq .Lang `da`}}Du bliver logget ud.{{else}}Signing you out.{{end}}{{else if eq .Lang `da`}}Du bliver sendt videre til dit login.{{else}}Continuing to your sign-in.{{end}}</p><a id="broker-continue" href="{{.BrokerURL}}">{{if ne .Kind `sign-out-handoff`}}{{.Action}}{{else if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
 {{else if eq .Kind `operator`}}<h2>{{.Operator}}</h2>
