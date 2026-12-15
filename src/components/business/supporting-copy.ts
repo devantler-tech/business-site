@@ -1,4 +1,5 @@
 import { publishedOffer } from './published-offer.ts'
+import type { Locale } from './business-copy.ts'
 import { customerScopeCopy } from './customer-scope.ts'
 
 export const previewSupporting = {
@@ -94,8 +95,14 @@ export const previewSupporting = {
   }
 } as const
 
+type SupportingCopy = {
+  [Language in Locale]: Omit<typeof previewSupporting[Language], keyof typeof publishedOffer.supporting[Language]>
+  & Record<Exclude<keyof typeof publishedOffer.supporting[Language], 'principles'>, string>
+  & { principles: Array<{ title: string, text: string }> }
+}
+
 /** Select public supporting copy without reading framework or private environment. */
-export function createSupportingCopy (revisedOffer: boolean) {
+export function createSupportingCopy (revisedOffer: boolean): SupportingCopy {
   const selected = revisedOffer
     ? previewSupporting
     : {

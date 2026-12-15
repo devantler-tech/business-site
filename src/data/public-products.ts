@@ -3,6 +3,8 @@ import trackedSnapshot from './github-stars.json' with { type: 'json' }
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 
 type Product = (typeof products)[number] & { showcaseTool?: boolean }
+type RankedProduct = Product & { stars: number }
+
 interface RepositoryMetadata { private: boolean, archived: boolean, fork: boolean }
 
 interface StarSnapshot {
@@ -13,7 +15,7 @@ interface StarSnapshot {
 }
 
 // Missing reads must fail the build, not make a popular product look unstarred.
-export function rankPublicProducts (catalogue: Product[], stars: StarSnapshot) {
+export function rankPublicProducts (catalogue: Product[], stars: StarSnapshot): RankedProduct[] {
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(stars.observedAt) ||
     !Number.isFinite(Date.parse(stars.observedAt)) ||
@@ -42,7 +44,7 @@ export function rankPublicProducts (catalogue: Product[], stars: StarSnapshot) {
 // The editorial inventory stays complete. Only curated, maintained tools earn a
 // business showcase of up to six; live visibility/status and popularity come from
 // a complete forge read. A curated set smaller than six is published without filler.
-export function selectPublicTools (catalogue: Product[], stars: StarSnapshot) {
+export function selectPublicTools (catalogue: Product[], stars: StarSnapshot): RankedProduct[] {
   if (
     typeof stars.fetchedAt !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(stars.fetchedAt) ||

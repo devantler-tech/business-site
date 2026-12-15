@@ -1,6 +1,6 @@
 import { FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY } from '$app/env/private'
 import { companyFacts } from '../../../src/components/business/company-copy'
-import { createBusinessCopy, guideOffers, linkedInUrl, vatPriceMarker } from '../../../src/components/business/business-copy'
+import { type Locale, createBusinessCopy, guideOffers, linkedInUrl, vatPriceMarker } from '../../../src/components/business/business-copy'
 import { createClientCopy } from '../../../src/components/business/client-copy'
 import { createSupportingCopy } from '../../../src/components/business/supporting-copy'
 
@@ -20,7 +20,13 @@ export const business = {
 // Only public, rendered footer data crosses the server boundary: the CVR and email.
 // The phone number belongs only on the company page and terms. In particular,
 // the postal address is read exclusively by the two company-page loaders.
-export function businessFrame (locale: 'en' | 'da') {
+interface BusinessFrame {
+  identity: { cvr: typeof company.cvr, email: string } | null
+  inquiryUrl: string
+  footer: { identity: string, note: string, registration: string, about: string, projects: string, contact: string }
+}
+
+export function businessFrame (locale: Locale): BusinessFrame {
   const t = business.copy[locale]
   return {
     identity: FEATURE_COMPANY_IDENTITY ? { cvr: company.cvr, email: company.email } : null,

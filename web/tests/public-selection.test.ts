@@ -11,7 +11,7 @@ void test('retired frontend and portfolio switches leave the current presentatio
   const keys = [...retired, 'FEATURE_PREVIEW_BANNER']
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]))
   try {
-    for (const key of keys) delete process.env[key]
+    for (const key of keys) Reflect.deleteProperty(process.env, key)
     assert.equal(selectedFrontend(directory), 'svelte')
     writeFileSync(join(directory, '.env.production'), retired.map(key => `${key}=false\n`).join(''))
     assert.equal(selectedFrontend(directory), 'svelte')
@@ -23,7 +23,7 @@ void test('retired frontend and portfolio switches leave the current presentatio
     assert.throws(() => selectedFrontend(directory), /unsupported/)
   } finally {
     for (const key of keys) {
-      if (previous[key] === undefined) delete process.env[key]
+      if (previous[key] === undefined) Reflect.deleteProperty(process.env, key)
       else process.env[key] = previous[key]
     }
     rmSync(directory, { recursive: true })

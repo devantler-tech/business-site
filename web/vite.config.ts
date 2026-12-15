@@ -1,9 +1,10 @@
 import { defineConfig, loadEnv } from 'vite'
 import { sveltekit } from '@sveltejs/kit/vite'
+import type { Builder } from '@sveltejs/kit'
 import adapter from '@sveltejs/adapter-static'
 import { enhancedImages } from '@sveltejs/enhanced-img'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { capturePublicArtifact } from '../scripts/public-build.mjs'
 import { frontendEntries, checkUnseenRoutes } from './src/public-routes.ts'
 import { readJournal, journalArchives } from '../src/data/journal.mjs'
@@ -57,12 +58,12 @@ export default defineConfig(({ mode }) => ({
     sveltekit({
       adapter: {
         ...adapter(),
-        async adapt (builder) {
+        async adapt (builder: Builder) {
           // These literal HTML/module dependencies are content assets, not
           // application imports. Populate the client directory before adaptation
           // so both framework preview and static publication serve the same closure.
           for (const asset of readReadingReference().assets) {
-            const file = `${builder.getClientDirectory()}/${asset.filename}`
+            const file = join(builder.getClientDirectory(), asset.filename)
             mkdirSync(dirname(file), { recursive: true })
             writeFileSync(file, Buffer.from(asset.source, 'base64'))
           }

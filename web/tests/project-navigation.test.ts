@@ -38,7 +38,7 @@ void test('the actual legacy redirect retains incoming fragments and uses locali
         document: { currentScript: { dataset: { destination: '/projects/', fallback } } },
         location: { hash, replace: (value: string) => { destination = value } }
       })
-      assert.equal(destination, '/projects/' + (hash || fallback))
+      assert.equal(destination, '/projects/' + (hash !== '' ? hash : fallback))
     }
   }
 })

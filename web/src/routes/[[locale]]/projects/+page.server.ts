@@ -1,14 +1,12 @@
-import { error } from '@sveltejs/kit'
+import { localizedPage } from '#lib/localized-page.ts'
 import { business } from '#lib/business.server.ts'
 import { clientProducts } from '../../../../../src/components/business/client-products'
 import { coachingCase, coachingCaseId, professionalWork } from '../../../../../src/components/business/professional-work'
 import { portfolioText, ksailStories, legacyAnchors } from '../../../../../src/components/business/portfolio-content'
-import { publicStarSnapshot, publicProducts, selectPublicTools } from '../../../../../src/data/public-products'
+import { publicStarSnapshot, publicProducts, selectPublicTools } from '../../../../../src/data/public-products.ts'
 import catalogue from '../../../../../src/data/public-products.json'
 
-export const load = ({ params }: { params: { locale?: string } }) => {
-  if ((params.locale !== undefined && params.locale !== 'da')) error(404)
-  const locale: 'en' | 'da' = params.locale === 'da' ? 'da' : 'en'
+export const load = localizedPage(locale => {
   const t = business.client[locale]
   const s = business.supporting[locale]
   const example = coachingCase[locale]
@@ -17,6 +15,8 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     if (description === '') throw new Error(`Missing business description for ${product.repository} (${locale})`)
   }
   const products = selectPublicTools(catalogue, publicStarSnapshot)
+  const checkedAt = publicStarSnapshot.fetchedAt
+  if (checkedAt === undefined) throw new Error('Tools need a GitHub observation timestamp')
   return {
     locale,
     title: s.projectsTitle,
@@ -31,7 +31,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     })),
     hiddenAnchors: publicProducts.filter(product => !products.some(item => item.repository === product.repository))
       .flatMap(product => legacyAnchors[product.repository] ?? []),
-    checkedAt: publicStarSnapshot.fetchedAt!,
+    checkedAt,
     text: portfolioText[locale],
     ksail: ksailStories[locale],
     projectIndex: s.projectIndex,
@@ -65,4 +65,4 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     workPreviewAction: business.copy[locale].workPreviewAction,
     workVisitAction: business.copy[locale].workVisitAction
   }
-}
+})

@@ -5,7 +5,7 @@ import discovery from 'virtual:public-discovery'
 export const prerender = true
 
 /** Only the captured feed dependency closure becomes static image routes. */
-export function entries () {
+export function entries (): Array<{ image: string }> {
   return feed !== null ? [...new Set([...feed.assets, ...(discovery ?? [])].filter(asset => asset.filename.startsWith('_astro/')).map(asset => asset.filename.slice('_astro/'.length)))].map(image => ({ image })) : []
 }
 

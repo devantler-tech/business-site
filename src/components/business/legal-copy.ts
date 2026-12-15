@@ -25,7 +25,7 @@ export function traderLine (locale: Locale, facts: { cvr: string, owner: string,
 }
 
 // Portal-only text is unreleased content: it renders only with FEATURE_PORTAL_PRIVACY (default off).
-const privacy = (portal: boolean) => ({
+const privacy = (portal: boolean): Record<Locale, LegalPage> => ({
   en: {
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
@@ -240,7 +240,7 @@ const privacy = (portal: boolean) => ({
   }
 }) satisfies Record<Locale, LegalPage>
 
-const terms = (revisedOffer: boolean) => ({
+const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
   en: {
     title: 'Terms for projects and hosting',
     description: 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',

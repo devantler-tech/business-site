@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 const posts = [{ title: 'An authored article', description: 'A useful description', date: '2026-01-07T00:00:00.000Z', href: 'https://devantler.tech/blog/example/' }]
 const fixture = `<?xml version="1.0"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:fh="http://purl.org/syndication/history/1.0"><channel><title>Devantler Tech | Journal</title><description>Authored work</description><link>https://devantler.tech/</link><language>en</language><fh:complete/><atom:link rel="self" href="https://devantler.tech/blog/rss.xml"/><item><title>An authored article</title><link>${posts[0].href}</link><guid isPermaLink="true">${posts[0].href}</guid><description>A useful description</description><pubDate>Wed, 07 Jan 2026 00:00:00 GMT</pubDate><content:encoded><![CDATA[<p>Complete authored content, including æ, ø and å.</p><img src="https://devantler.tech/_astro/cover.hash.webp" srcset="/_astro/cover.small.webp 640w, /_astro/cover.large.webp 1280w">]]></content:encoded><category>software</category></item></channel></rss>`
 
-async function adapter () {
-  return import('../../src/data/journal-feed.mjs')
+async function adapter (): Promise<typeof import('../../src/data/journal-feed.mjs')> {
+  return await import('../../src/data/journal-feed.mjs')
 }
 
 void test('the complete feed retains channel, authored identity, content and local image variants', async () => {

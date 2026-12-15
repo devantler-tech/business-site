@@ -1,3 +1,4 @@
+import type { JournalArchiveData } from '#lib/journal-page.ts'
 import { error } from '@sveltejs/kit'
 import posts from 'virtual:journal'
 import archives from 'virtual:journal-archives'
@@ -5,7 +6,7 @@ import { browseJournal } from '../../../../../../src/components/business/journal
 import { journalDescription } from '../../../../../../src/components/business/journal-config.js'
 
 /** Admit only an actual complete topic/author archive; unknown categories and slugs are 404. */
-export const load = ({ params }: { params: { kind: string, slug: string } }) => {
+export const load = ({ params }: { params: { kind: string, slug: string } }): JournalArchiveData => {
   const archive = archives.find(item => item.path === `/blog/${params.kind}/${params.slug}/`)
   if (archive === undefined) error(404)
   return {

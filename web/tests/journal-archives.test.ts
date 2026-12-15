@@ -9,7 +9,7 @@ void test('topic and author archives retain all actual members in source order',
   const posts = Array.from({ length: 7 }, (_, index) => ({
     title: `Post ${index}`,
     href: `https://devantler.tech/blog/post-${index}/`,
-    tags: [{ label: index % 2 ? 'go' : 'Go', href: 'https://devantler.tech/blog/tags/go/' },
+    tags: [{ label: index % 2 !== 0 ? 'go' : 'Go', href: 'https://devantler.tech/blog/tags/go/' },
       ...(index === 0 ? [{ label: 'Web', href: 'https://devantler.tech/blog/tags/web/' }] : [])],
     authors: index === 0 ? [{ name: 'Second author', url: 'https://example.com/profile' }, { name: 'Nikolai Emil Damm', url: 'https://github.com/devantler' }] : [{ name: 'Nikolai Emil Damm', url: 'https://github.com/devantler' }]
   }))

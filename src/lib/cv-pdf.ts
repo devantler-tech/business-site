@@ -143,7 +143,7 @@ class CvRenderer {
     for (const [name, data] of Object.entries(FONTS)) this.doc.registerFont(name, data)
   }
 
-  render (): Promise<Buffer> {
+  async render (): Promise<Buffer> {
     const chunks: Buffer[] = []
     const done = new Promise<Buffer>((resolve, reject) => {
       this.doc.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -161,7 +161,7 @@ class CvRenderer {
     }
     this.drawPageNumbers()
     this.doc.end()
-    return done
+    return await done
   }
 
   // ─── Main column ───
@@ -442,5 +442,5 @@ export async function renderCvPdf (cv: Cv, portraitDataUri: string): Promise<Buf
     .resize(PORTRAIT.pixels, PORTRAIT.pixels, { fit: 'cover' })
     .jpeg({ quality: 85 })
     .toBuffer()
-  return new CvRenderer(cv, photo).render()
+  return await new CvRenderer(cv, photo).render()
 }

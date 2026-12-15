@@ -5,7 +5,9 @@ import { runInNewContext } from 'node:vm'
 import { compile } from 'svelte/compiler'
 
 const script = readFileSync(new URL('../src/lib/journal-diagrams.js', import.meta.url), 'utf8')
-const tick = (): Promise<unknown> => new Promise(resolve => setTimeout(resolve, 0))
+const tick = async (): Promise<void> => {
+  await new Promise<void>(resolve => setTimeout(resolve, 0))
+}
 const svg = (content: string): string => `<svg viewBox="0 0 1200 200">${content}</svg>`
 
 void test("compiled diagram styles keep mindmap labels on the site's theme-safe palette", () => {
@@ -13,18 +15,28 @@ void test("compiled diagram styles keep mindmap labels on the site's theme-safe 
   assert.ok(css)
   const shapes = css.code.match(/\.diagram-canvas \.mindmap-node \.label-container\s*\{([^}]+)\}/)?.[1]
   const labels = css.code.match(/\.diagram-canvas \.mindmap-node \.nodeLabel\s*\{([^}]+)\}/)?.[1]
-  assert.ok(shapes && labels, 'all mindmap nodes need the contained palette, not only the root')
+  assert.ok(shapes !== undefined && shapes !== '' && labels !== undefined && labels !== '', 'all mindmap nodes need the contained palette, not only the root')
   assert.match(shapes, /fill:\s*var\(--paper\)\s*!important/)
   assert.match(labels, /color:\s*var\(--ink\)\s*!important/)
 })
 
-function page (load: () => Promise<unknown>, count = 2, sanitize = (value: string) => value) {
+interface DiagramFixture {
+  figures: Array<{
+    attributes: Map<string, string>
+    canvas: { innerHTML: string }
+    status: { textContent: string }
+    image: { style: { width: string } }
+  }>
+  theme: (value: string) => void
+}
+
+function page (load: () => Promise<unknown>, count = 2, sanitize = (value: string) => value): DiagramFixture {
   let themeChanged = (): void => {}
   const document = { documentElement: { dataset: { theme: 'light' } }, querySelectorAll: () => figures }
   const figures = Array.from({ length: count }, (_, index) => {
     const attributes = new Map([['data-diagram-id', `diagram-${index}`]])
     const image = { style: { width: '' }, getAttribute: () => canvas.innerHTML.match(/viewBox="([^"]*)"/)?.[1] ?? null, setAttribute () {} }
-    const canvas = { innerHTML: '', set textContent (_value: string) { this.innerHTML = '' }, setAttribute: (name: string, value: string) => attributes.set(name, value), querySelector: () => /<svg(?:\s|>)/.test(canvas.innerHTML) ? image : null }
+    const canvas = { innerHTML: '', get textContent () { return this.innerHTML.replace(/<[^>]*>/g, '') }, set textContent (value: string) { this.innerHTML = value }, setAttribute: (name: string, value: string) => attributes.set(name, value), querySelector: () => /<svg(?:\s|>)/.test(canvas.innerHTML) ? image : null }
     const status = { textContent: '' }
     return { attributes, canvas, status, image, getAttribute: (name: string) => attributes.get(name), setAttribute: (name: string, value: string) => attributes.set(name, value), querySelector: (selector: string) => selector === '.diagram-canvas' ? canvas : selector === '.diagram-status' ? status : { textContent: selector === 'details pre' ? `flowchart LR\n A${index}-->B${index}` : `Diagram ${index + 1}` } }
   })

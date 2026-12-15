@@ -6,10 +6,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { assertSameJournalCover } from './journal-cover.mjs'
 
-async function adapter () {
-  let module: typeof import('../../src/data/journal.mjs') | undefined
-  await assert.doesNotReject(async () => { module = await import('../../src/data/journal.mjs') }, 'the real Journal metadata adapter must exist')
-  return module!
+async function adapter (): Promise<typeof import('../../src/data/journal.mjs')> {
+  return await import('../../src/data/journal.mjs')
 }
 const post = (title: string, date = '2026-01-01', extra = ''): string => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A **useful** summary.\ndescription: A useful description.\nauthors: [devantler]\ntags: [Kubernetes, Hello World]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nReading body.\n`
 void test('the real authored archive supplies ordered dates, excerpts, destinations and all page boundaries', async () => {
@@ -91,7 +89,7 @@ void test('browse choices preserve the ten recent posts and count-ranked topics 
   assert.equal(new Set(browse.tags.map(tag => tag.href)).size, browse.tags.length)
   for (const [index, tag] of browse.tags.entries()) {
     const previous = browse.tags[index - 1]
-    if (previous) assert.ok(previous.count > tag.count || (previous.count === tag.count && previous.label.localeCompare(tag.label) <= 0))
+    if (previous !== undefined) assert.ok(previous.count > tag.count || (previous.count === tag.count && previous.label.localeCompare(tag.label) <= 0))
   }
 })
 void test('image parity rejects a permutation of otherwise unique, valid cover assets', async () => {

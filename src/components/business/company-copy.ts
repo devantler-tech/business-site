@@ -31,7 +31,7 @@ export const companyCopy = {
   }
 } satisfies Record<Locale, Record<string, string>>
 
-export const companyCopyFor = () => companyCopy
-export const companyFacts = () => company
+export const companyCopyFor = (): typeof companyCopy => companyCopy
+export const companyFacts = (): typeof company => company
 /** A dialable tel: link: keeps a leading plus and the digits, drops spacing and punctuation. */
 export const telHref = (phone: string): string => `tel:${phone.replace(/[^+\d]/g, '')}`
