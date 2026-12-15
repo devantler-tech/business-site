@@ -116,6 +116,45 @@ func TestPublicRoutesAndClosedPortal(t *testing.T) {
 	}
 }
 
+func TestPublicNotFoundKeepsLocale(t *testing.T) {
+	files := publicFixture()
+	files["da/404.html"] = &fstest.MapFile{Data: []byte("<h1>Siden blev ikke fundet</h1>")}
+	localized, err := Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := loadPublicFixture(t)
+	portal := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("Portal fallback"))
+	})
+	hosts := Hosts{Public: "devantler.tech", Portal: "portal.devantler.tech"}
+	hosted := localized.HostHandler(portal, hosts)
+	for _, tc := range []struct {
+		name, method, url, lang, body string
+		handler                       http.Handler
+	}{
+		{"Danish", http.MethodGet, "https://devantler.tech/da/ukendt/", "da", "<h1>Siden blev ikke fundet</h1>", hosted},
+		{"Danish HEAD", http.MethodHead, "https://devantler.tech/da/ukendt/", "da", "", hosted},
+		{"Danish error document", http.MethodGet, "https://devantler.tech/da/404.html", "da", "<h1>Siden blev ikke fundet</h1>", hosted},
+		{"English", http.MethodGet, "https://devantler.tech/day/missing/", "en", "<h1>Page not found</h1>", hosted},
+		{"Older artifact", http.MethodGet, "https://devantler.tech/da/ukendt/", "en", "<h1>Page not found</h1>", older.HostHandler(portal, hosts)},
+		{"Private host", http.MethodGet, "https://portal.devantler.tech/da/404.html", "", "Portal fallback", hosted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			tc.handler.ServeHTTP(w, httptest.NewRequest(tc.method, tc.url, nil))
+			if w.Code != http.StatusNotFound || w.Body.String() != tc.body || w.Header().Get("Content-Language") != tc.lang {
+				t.Fatalf("status=%d language=%q body=%q; want 404 language=%q body=%q",
+					w.Code, w.Header().Get("Content-Language"), w.Body.String(), tc.lang, tc.body)
+			}
+			if tc.lang != "" && (w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "text/html; charset=utf-8") {
+				t.Fatalf("error document response headers = %v", w.Header())
+			}
+		})
+	}
+}
+
 // TestRejectsUnsafeArtifact rejects private files, links and incomplete bilingual output.
 func TestRejectsUnsafeArtifact(t *testing.T) {
 	for _, name := range []string{"portal/index.html", "server/key.txt", ".env", ".git/config", "assets/.secret", "identity.sql", "source.go", "go.mod", "private.pem", "key.key"} {

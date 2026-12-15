@@ -122,6 +122,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   assert.equal(process.argv.length,3,"Public selection requires its caller's current build nonce");
   const reference = new Map(publicEntries().filter(path=>path.endsWith("/")).map(path=>[`${path.slice(1)}index.html`,Buffer.alloc(0)]));
   reference.set("404.html",Buffer.alloc(0));
+  reference.set("da/404.html",Buffer.alloc(0));
   for (const prefix of ["", "da/"]) if (!reference.has(`${prefix}company/index.html`)) reference.set(`${prefix}company/index.html`,Buffer.from(`<!doctype html><html lang="${prefix?"da":"en"}"><head><meta name="robots" content="noindex"><meta http-equiv="refresh" content="2;url=/${prefix}"><link rel="canonical" href="https://devantler.tech/${prefix}"></head><body><a href="/${prefix}">Devantler Tech</a></body></html>`));
   promoteSelection("web/build",reference,"dist",{nonce:process.argv[2],manifest:".generated/selected-public-artifact.json"});
 }
