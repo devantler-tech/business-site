@@ -620,6 +620,17 @@ button:hover,
   margin-block: 0.9rem;
 }
 
+.project-start-confirmation label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.65rem;
+  min-block-size: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+
 .billing-end-review form label {
   display: flex;
   align-items: flex-start;
@@ -749,16 +760,6 @@ form.pace-plan-choice label {
   border-block-start: 1px solid var(--line);
   margin-block-start: 1.25rem;
   padding-block-start: 1rem;
-}
-
-.project-start-confirmation label {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 0.65rem;
-  min-block-size: 44px;
-  font-weight: 650;
-  cursor: pointer;
 }
 
 .project-start-confirmation input {
@@ -950,31 +951,14 @@ main:has(.request-composer) {
   margin-block-start: clamp(2.5rem, 5vw, 4.5rem);
 }
 
-main:has(> .intro[data-project-flow]) {
-  max-inline-size: 72rem;
-  margin-block-start: clamp(1.6rem, 4vw, 3rem);
-}
-
 .intro[data-project-flow] {
   margin-block-end: 1.5rem;
-}
-
-.intro[data-project-flow] h1 {
-  margin-block-end: 0.65rem;
-  font-size: clamp(1.95rem, 4.2vw, 3rem);
-  overflow-wrap: anywhere;
 }
 
 .project-breadcrumb {
   margin-block-end: 0.9rem;
   font-size: 0.9rem;
   font-weight: 650;
-}
-
-.intro[data-project-flow] .offer-review-entry {
-  max-inline-size: 44rem;
-  margin-block-start: 1.25rem;
-  gap: 0.75rem;
 }
 
 .intro[data-project-flow] .project-stage {
@@ -985,12 +969,6 @@ main:has(> .intro[data-project-flow]) {
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
   color: var(--ink);
   font-weight: 650;
-}
-
-.intro[data-project-flow] + section {
-  margin-block-start: 0;
-  padding-block-start: 0;
-  border-block-start: 0;
 }
 
 .project-panel,
@@ -1005,11 +983,6 @@ main:has(> .intro[data-project-flow]) {
 
 .project-intake {
   max-inline-size: 52rem;
-}
-
-.project-intake .request-composer {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.1rem;
 }
 
 .request-composer-fields {
@@ -1037,14 +1010,6 @@ main:has(> .intro[data-project-flow]) {
   margin: 0;
   font-size: 1.25rem;
   letter-spacing: -0.02em;
-}
-
-.checkout-project .request-receipt dt {
-  margin-block-start: 1rem;
-}
-
-.checkout-project .request-receipt dd {
-  margin-block-start: 0.22rem;
 }
 
 .checkout-project #order-delivery-window {
@@ -1104,12 +1069,6 @@ main:has(> .intro[data-project-flow]) {
   font-weight: 700;
 }
 
-.checkout-decision .project-order-form > button {
-  inline-size: 100%;
-  min-block-size: 44px;
-  text-wrap: balance;
-}
-
 .project-resources:not(:empty) {
   margin-block-start: 0.9rem;
   border-block-start: 1px solid var(--line);
@@ -1123,16 +1082,6 @@ main:has(> .intro[data-project-flow]) {
   .order-checkouts > li {
     align-items: center;
   }
-}
-
-.order-history > summary,
-.recorded-order details > summary,
-:where(main:has(> .intro[data-project-flow])) .order-terms > summary {
-  min-block-size: 44px;
-  padding-block: 0.55rem;
-  cursor: pointer;
-  font-size: 0.95rem;
-  font-weight: 650;
 }
 
 .project-offer-heading {
@@ -1158,26 +1107,12 @@ main:has(> .intro[data-project-flow]) {
   line-height: 1.55;
 }
 
-:where(.intro[data-project-flow] + section) .proposal-summary .offer-prices {
-  padding-inline: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--bg);
-  font-variant-numeric: tabular-nums;
-}
-
 .project-offer-decisions {
   display: grid;
   gap: 0.75rem;
   margin-block-start: 1.1rem;
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--line);
-}
-
-.project-offer-decisions .offer-decline {
-  margin-block-start: 0;
-  padding-block-start: 0;
-  border-block-start: 0;
 }
 
 @media (width <= 52rem) {
@@ -2735,6 +2670,84 @@ main:has(> .client-home) {
   padding-block-start: 0.85rem;
   border-block-start: 1px solid var(--operator-rule);
 }
+
+/* Project flow overrides follow the shared component styles. */
+
+.order-history > summary,
+:where(main:has(> .intro[data-project-flow])) .order-terms > summary,
+.recorded-order details > summary {
+  min-block-size: 44px;
+  padding-block: 0.55rem;
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+main:has(> .intro[data-project-flow]) {
+  max-inline-size: 72rem;
+  margin-block-start: clamp(1.6rem, 4vw, 3rem);
+}
+
+
+.intro[data-project-flow] h1 {
+  margin-block-end: 0.65rem;
+  font-size: clamp(1.95rem, 4.2vw, 3rem);
+  overflow-wrap: anywhere;
+}
+
+
+.intro[data-project-flow] .offer-review-entry {
+  max-inline-size: 44rem;
+  margin-block-start: 1.25rem;
+  gap: 0.75rem;
+}
+
+
+.intro[data-project-flow] + section {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+
+.project-intake .request-composer {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+}
+
+
+.checkout-project .request-receipt dt {
+  margin-block-start: 1rem;
+}
+
+
+.checkout-project .request-receipt dd {
+  margin-block-start: 0.22rem;
+}
+
+
+.checkout-decision .project-order-form > button {
+  inline-size: 100%;
+  min-block-size: 44px;
+  text-wrap: balance;
+}
+
+
+:where(.intro[data-project-flow] + section) .proposal-summary .offer-prices {
+  padding-inline: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+
+
+.project-offer-decisions .offer-decline {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
 
 @media (width <= 44rem) {
   .operator-page {
