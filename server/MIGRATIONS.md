@@ -676,6 +676,8 @@ an unknown outcome stays held by its stable provider reference. When the
 directory cannot verify an address, the worker defers that candidate without
 spending an SMTP attempt so it can process deliveries for other customers.
 SMTP acceptance is recorded separately from delivery to the customer.
+The trigger selects both the review-page language and the matching standard
+Trustpilot email template in Danish or English.
 
 Dispatch also needs an approved Trustpilot inbox in the projected
 `PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE` and the default-off
