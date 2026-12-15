@@ -31,6 +31,9 @@
 {{else}}<p>{{if eq .Lang `da`}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>{{end}}
 <p><a href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a></p>
 {{else if eq .Kind `appointment-booking`}}
+{{template "appointment-week-toolbar" .}}
+<details class="booking-date-jump">
+<summary>{{if eq .Lang `da`}}Gå til dato{{else}}Jump to date{{end}}</summary>
 <form class="booking-date" method="get">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <div>
@@ -39,13 +42,7 @@
   </div>
   <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis dag{{else}}Show day{{end}}</button>
 </form>
-{{if or .AppointmentPreviousDay .AppointmentNextDay (not .AppointmentShowWeek)}}
-<nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
-{{with .AppointmentPreviousDay}}<a href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
-{{if not .AppointmentShowWeek}}<a href="{{root}}/appointments/new?week={{.AppointmentDate}}&amp;lang={{.Lang}}">{{if eq .Lang `da`}}Hele ugen{{else}}Whole week{{end}}</a>{{end}}
-{{with .AppointmentNextDay}}<a href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
-</nav>
-{{end}}
+</details>
 {{if .AppointmentAvailabilityUnavailable}}
 <p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
 <a class="operator-secondary" href="{{.AppointmentRetryURL}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
@@ -264,12 +261,24 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
 <body>{{end}}
 
+{{define "appointment-week-toolbar"}}
+<nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
+  {{with .AppointmentPreviousDay}}<a class="booking-previous-week" href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
+  <div class="booking-week-range">
+    {{$days := .AppointmentSlotDays}}
+    {{if eq (len $days) 7}}
+    <span><time datetime="{{(index $days 0).Date}}">{{(index $days 0).Label}}</time> – <time datetime="{{(index $days 6).Date}}">{{(index $days 6).Label}}</time></span>
+    {{end}}
+    {{if not .AppointmentShowWeek}}
+    <a href="{{root}}/appointments/new?week={{.AppointmentDate}}&amp;lang={{.Lang}}">{{if eq .Lang `da`}}Hele ugen{{else}}Whole week{{end}}</a>
+    {{end}}
+  </div>
+  {{with .AppointmentNextDay}}<a class="booking-next-week" href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
+</nav>
+{{end -}}
+
 {{define "appointment-week-navigation"}}
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
-  {{$days := .AppointmentSlotDays}}
-  {{if eq (len $days) 7}}
-  <p class="booking-week-range"><time datetime="{{(index $days 0).Date}}">{{(index $days 0).Label}}</time> – <time datetime="{{(index $days 6).Date}}">{{(index $days 6).Label}}</time></p>
-  {{end}}
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
   <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if and (not $.AppointmentShowWeek) (eq .Date $.AppointmentDate)}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-indicator" aria-hidden="true"></span></a>
@@ -286,10 +295,11 @@
   <div class="booking-week-agenda">
     {{range .AppointmentSlotDays}}
     <div class="booking-agenda-day">
-      <h2>{{template "appointment-day-label" .}}</h2>
       {{if .Slots}}
+      <h2><a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day">{{template "appointment-day-label" .}}</a></h2>
       {{template "appointment-slots" .}}
       {{else}}
+      <h2>{{template "appointment-day-label" .}}</h2>
       <p class="booking-day-empty">{{if eq $.Lang `da`}}Ingen ledige tider{{else}}No available times{{end}}</p>
       {{end}}
     </div>
