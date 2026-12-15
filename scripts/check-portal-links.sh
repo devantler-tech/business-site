@@ -51,10 +51,13 @@ checked=0
 while IFS= read -r record || [[ -n "$record" ]]; do
   # A dump includes ordinary links even when an include filter is supplied.
   [[ "$record" =~ $github_record ]] || continue
+  # Use a regular output file so curl can truncate a failed response before retrying.
+  # A 404 or 410 still fails immediately.
   status="$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" |
     env -u GITHUB_TOKEN curl --disable --config - --proto '=https' --max-redirs 0 \
       --silent --show-error --connect-timeout 5 --max-time 15 \
-      --output /dev/null --write-out '%{http_code}' -- "$record")"
+      --retry 3 --retry-delay 2 --retry-max-time 30 \
+      --output "$work/response" --write-out '%{http_code}' -- "$record")"
   if [[ "$status" != 200 ]]; then
     printf 'GitHub reference check failed (%s): %s\n' "$status" "$record" >&2
     exit 1
