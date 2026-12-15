@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words aftalegrundlag betingelser betalingsvejledningen trin
+// cspell:words fristen regnes aftalegrundlag betingelser betalingsvejledningen trin
 
 import (
 	"context"
