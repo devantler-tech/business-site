@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 const (
@@ -68,8 +67,8 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 	b := billingFixture(t)
 	path := "/portal/requests/" + proposalRequestID
 	for lang, label := range map[string]string{
-		"en": "I ask for work to begin within the 14-day withdrawal period",
-		"da": "Jeg beder om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage",
+		"en": "I ask for work to begin before the withdrawal period ends",
+		"da": "Jeg beder om, at arbejdet begynder inden fortrydelsesfristens udløb",
 	} {
 		_, body, _ := b.request("GET", path+"?lang="+lang, nil, "")
 		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-withdrawal">`) || !strings.Contains(body, label) {
@@ -78,7 +77,7 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 	}
 	bad := orderForm(t, b, "en")
 	bad.Del("early_start")
-	if status, body, _ := b.request("POST", path+"/orders", bad, b.site.URL); status != 409 || !strings.Contains(body, "Confirm that you want work to begin within 14 days") {
+	if status, body, _ := b.request("POST", path+"/orders", bad, b.site.URL); status != 409 || !strings.Contains(body, "Confirm that you want work to begin before the withdrawal period ends") {
 		t.Fatalf("an order without the express request was admitted or did not explain how to continue: %d", status)
 	}
 	var count int
@@ -126,16 +125,11 @@ func TestOrderWithoutEarlyStartWaits(t *testing.T) {
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT early_start_at IS NOT NULL FROM portal_orders`).Scan(&early); err != nil || early {
 		t.Fatal("an early start was recorded without the client's request", err)
 	}
-	var placed time.Time
-	if err := b.pool.QueryRow(b.f.ctx, `SELECT placed_at FROM portal_orders`).Scan(&placed); err != nil {
-		t.Fatal(err)
-	}
-	from := projectOrder{Placed: placed}.WorkStartsFrom()
-	if body := receipt(t, b, "en"); !strings.Contains(body, "Work begins on "+from+" at the earliest") || !strings.Contains(body, "you get back what you have paid without undue delay") {
+	if body := receipt(t, b, "en"); !strings.Contains(body, "Work begins after the withdrawal period ends") || !strings.Contains(body, "you get back what you have paid without undue delay") {
 		t.Fatal("the receipt does not say when work may start")
 	}
 	_, body, f := operatorOrderForm(t, b, "waiting-operator")
-	if !strings.Contains(body, "No early start: work may begin on "+from) || strings.Contains(body, "Mark the work completely finished") {
+	if !strings.Contains(body, "No early start: work may begin after the withdrawal period ends") || strings.Contains(body, "Mark the work completely finished") {
 		t.Fatal("the operator page does not show that work waits")
 	}
 	if status, _, _ := b.request("POST", completionPath, f, b.site.URL); status != 409 {

@@ -302,9 +302,12 @@ the sale of paces (#891).
   is recorded and the order's own path is on. If Stripe does not confirm the card
   subscription's end, the client's end still stands and the operator's page offers to ask
   Stripe again.
-- **The client withdraws.** A consumer may withdraw from the agreement for 14 days after the
-  order, through a withdrawal function in the portal (Consumer Contracts Act, sections 18,
-  19 and 20 a). The portal cannot tell a business from a consumer, so every client gets it.
+- **The client withdraws.** The ordinary 14-day period starts when the customer receives the
+  required withdrawal information on a durable medium if that is later than ordering
+  (Consumer Contracts Act, sections 18, 19 and 20 a). While receipt is unproven, the portal
+  keeps the withdrawal action available through the statutory outer limit of 12 months after
+  the initial 14-day period. The portal offers the same action to all customer workspaces.
+  Internal test orders use the simulated 14-day window.
   - The receipt shows **Fortryd aftale** / **Withdraw from contract** with the last day. It
     opens a separate **Bekræft fortrydelse** / **Confirm withdrawal**
     (`POST /requests/{id}/withdrawal`), under the same request lock and client membership as
@@ -327,7 +330,7 @@ the sale of paces (#891).
     Numina credit note. They also confirm the withdrawal to the client by email. The client's
     receipt shows the time and asks them to keep it.
 - **Project start and withdrawal.** New project delivery windows run from the order date.
-  The paid project checkout requires the client's express request to start within the 14-day
+  The paid project checkout requires the client's express request to start within the
   withdrawal period and acknowledgement that withdrawal ends at full performance. The control
   starts unchecked, and checkout explains proportional payment on withdrawal after work begins
   (Consumer Contracts Act, sections 13(3), 18(2)(2), 21 and 25).
@@ -335,8 +338,8 @@ the sale of paces (#891).
     the agreement. Internal projects record the same start timing through the internal order
     action. Work still requires the applicable approval and funding evidence.
   - Existing orders retain their recorded timing on retry. Where there was no request to
-    start early, the receipt states the first possible work date, and work approval is held
-    until the withdrawal period ends (`WORK-APPROVALS.md`).
+    start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
+    Customer receipts explain that rule without inferring the date from the order timestamp.
   - With it, the operator marks the work **completely finished** once it is
     (`portal_order_completions`). That ends the right of withdrawal: the receipt says so,
     and a withdrawal is refused.
@@ -369,8 +372,8 @@ The portal sends two emails itself, in the language the client used:
 
 - an **order confirmation** when an order is placed (Consumer Contracts Act, section 13). It
   starts with the order number, payment instructions and a link to the portal, then lists prices,
-  scope and deliverables. It records the early-start request
-  or the first day work may begin, the last day to withdraw and how, and links to the terms
+  scope and deliverables. It records the early-start request or the rule for when work may
+  begin, explains how the withdrawal period is calculated and how to withdraw, and links to the terms
   with the model withdrawal form. The complete terms and form, including the
   existing privately projected trader address, are copied into the email from
   the runtime's immutable public serving snapshot. The original acceptance ID,
@@ -544,7 +547,7 @@ invoice or subscription. v19 binds every new work approval to its order's settle
 never refunded or disputed, through composite keys; earlier approvals keep their invoice binding. v20
 adds the client as an order end's source: the client ends monthly billing after the current
 month, recorded once with the client's identity under the request's client lock. v21 records
-a client's withdrawal within 14 days and Stripe's confirmed end of its card subscription, both
+a client's withdrawal and Stripe's confirmed end of its card subscription, both
 SELECT/INSERT only; a withdrawn order is never billed or charged again and funds no work
 approval, and its subscription end takes precedence over one scheduled earlier. v22 records
 the start timing, dated with the order. Historical orders without the client's request to
