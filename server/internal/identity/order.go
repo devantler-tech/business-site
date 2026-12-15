@@ -290,7 +290,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 		quote := appointmentQuoteRef{Request: id, Version: current.Proposal.Version, Hash: proposalHash}
 		if hold.Revision != selection.Revision || hold.Quote != quote || !hold.HeldUntil.After(placed) ||
-			(!earlyStart && hold.Slot.Start.Before(withdrawalDeadline(placed))) {
+			(!earlyStart && hold.Slot.Start.Before(orderWithdrawalDeadline(placed, collection))) {
 			return projectOrder{}, errProposalConflict
 		}
 		heldUntil = &hold.HeldUntil
@@ -388,7 +388,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			}
 		}
 	}
-	when := projectOrder{Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
+	when := projectOrder{Collection: collection, Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
 	var monthlyNotice string
 	if monthly > 0 && !internal {
 		monthlyNotice = monthlyBillingNotice(mc.Lang, collection == "invoice", collection == "card", addons)
