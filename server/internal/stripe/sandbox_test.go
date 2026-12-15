@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/stripe/fixture"
 )
 
 type sandboxTransport func(*http.Request) (*http.Response, error)
@@ -31,7 +33,7 @@ func TestSandboxWebhookRequiresTestModeAndItsOwnSignature(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			payload := []byte(tc.payload)
-			event, err := VerifySandboxEvent(payload, Sign(payload, tc.signer, now), sandboxSecret, now)
+			event, err := VerifySandboxEvent(payload, fixture.Sign(payload, tc.signer, now), sandboxSecret, now)
 			if (err == nil) != (name == "test event") || (err == nil && event.ID != "evt_fixture") {
 				t.Fatalf("unexpected sandbox event verification: %v", err)
 			}
