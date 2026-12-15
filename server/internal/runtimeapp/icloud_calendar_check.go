@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/booking"
+	"github.com/devantler-tech/business-site/server/internal/booking/caldav"
 )
 
 // ErrICloudCalendarVerification keeps provider replies and private inputs out of the receipt.
@@ -46,8 +47,12 @@ func verifyICloudCalendar(ctx context.Context, file string, now time.Time,
 		return fmt.Errorf("%w: calendar configuration rejected", ErrICloudCalendarVerification)
 	}
 	window := booking.Interval{Start: start.Add(-time.Minute), End: end.Add(time.Minute)}
-	snapshot, err := booking.CombineBusy(source).Busy(ctx, window)
+	query := &iCloudVerificationQuery{BusyProvider: source}
+	snapshot, err := booking.CombineBusy(query).Busy(ctx, window)
 	if err != nil {
+		if query.failure != "" {
+			return fmt.Errorf("%w: %s", ErrICloudCalendarVerification, query.failure)
+		}
 		return fmt.Errorf("%w: availability query failed", ErrICloudCalendarVerification)
 	}
 	for _, busy := range snapshot.Busy {
@@ -56,4 +61,26 @@ func verifyICloudCalendar(ctx context.Context, file string, now time.Time,
 		}
 	}
 	return fmt.Errorf("%w: expected busy interval absent", ErrICloudCalendarVerification)
+}
+
+// Capture the verifier's fixed reason before the shared aggregator reduces errors
+// to generic unavailability. The aggregator still validates and merges the intervals.
+type iCloudVerificationQuery struct {
+	booking.BusyProvider
+	failure string
+}
+
+func (query *iCloudVerificationQuery) Busy(ctx context.Context, window booking.Interval) (booking.BusySnapshot, error) {
+	if query.BusyProvider == nil {
+		return booking.BusySnapshot{}, booking.ErrUnavailable
+	}
+	verifier, ok := query.BusyProvider.(interface {
+		VerifyBusy(context.Context, booking.Interval) (booking.BusySnapshot, error)
+	})
+	if !ok {
+		return query.BusyProvider.Busy(ctx, window)
+	}
+	snapshot, err := verifier.VerifyBusy(ctx, window)
+	query.failure = caldav.FreeBusyFailure(err)
+	return snapshot, err
 }
