@@ -46,6 +46,15 @@ function allowsPublication(condition, context) {
   });
 }
 
+test('main builds finish while superseded pull request builds can stop', async () => {
+  const yaml = await import('js-yaml');
+  const workflow = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8'));
+  assert.deepEqual(workflow.concurrency, {
+    group: 'ci-${{ github.workflow }}-${{ github.ref }}',
+    'cancel-in-progress': "${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}",
+  });
+});
+
 test('a skipped optional ancestor cannot suppress a fully validated main publication', async () => {
   const yaml = await import('js-yaml');
   const w = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8'));
