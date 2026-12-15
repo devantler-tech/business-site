@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -148,34 +149,38 @@ func (b *browser) endOrder(w http.ResponseWriter, r *http.Request) {
 	b.proposalMutationResult(w, r, err, "error")
 }
 
-// parseClientOrderForm admits exactly the order on a client's withdrawal form.
-func parseClientOrderForm(r *http.Request) (string, bool) {
+func parseWithdrawalForm(r *http.Request) (order, name string, valid bool) {
 	if err := r.ParseForm(); err != nil {
-		return "", false
+		return "", "", false
 	}
-	for name, values := range r.PostForm {
+	for field, values := range r.PostForm {
 		if len(values) != 1 {
-			return "", false
+			return "", "", false
 		}
-		switch name {
-		case "csrf_token", "lang", "order":
+		switch field {
+		case "csrf_token", "lang", "order", "name":
 		default:
-			return "", false
+			return "", "", false
 		}
 	}
-	order := r.PostForm.Get("order")
-	return order, opaqueRequestID.MatchString(order)
+	name = r.PostForm.Get("name")
+	// An order receipt opened before this field was added can still be submitted.
+	if r.PostForm.Has("name") && !contactText(name, 120, true) {
+		return "", "", false
+	}
+	order = r.PostForm.Get("order")
+	return order, strings.TrimSpace(name), opaqueRequestID.MatchString(order)
 }
 
 // withdrawClientOrder confirms the client's withdrawal from their own receipt.
 func (b *browser) withdrawClientOrder(w http.ResponseWriter, r *http.Request) {
-	order, valid := parseClientOrderForm(r)
+	order, name, valid := parseWithdrawalForm(r)
 	if !valid {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
 	mail := mailContext{Lang: language(r), Portal: b.origin + b.base()}
-	b.clientOrderResult(w, r, b.foundation.withdrawOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, mail))
+	b.clientOrderResult(w, r, b.foundation.withdrawOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, name, mail))
 }
 
 // clientEndMonthlyBilling ends the order's monthly billing after the current

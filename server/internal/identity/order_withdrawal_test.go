@@ -135,6 +135,10 @@ func TestOrderWithdrawalRemainsAvailableAfterDelayedWrittenNotice(t *testing.T) 
 	// This receipt records the relay's acceptance today. It cannot prove the
 	// day the customer received the written information.
 	orderIntakeFixture(t, b, true)
+	if strings.Contains(receipt(t, b, "en"), "Last day to withdraw") ||
+		strings.Contains(receipt(t, b, "da"), "Frist for at fortryde") {
+		t.Fatal("receipt stated a deadline without proof of notice")
+	}
 	withdrawalForm(t, b, "da")
 	form := withdrawalForm(t, b, "en")
 	for range 2 {
