@@ -31,10 +31,16 @@ function assertStages(w) {
     assert.ok(job['continue-on-error'] == null || job['continue-on-error'] === false);
     assert.equal(job['timeout-minutes'], 10, 'do not extend the existing job budget');
     assert.deepEqual(job.permissions, { contents: 'read' });
-    for (const gate of ['validation', 'status']) {
-      assert.ok(w.jobs[gate].needs.includes(name));
-      assert.ok(w.jobs[gate].steps[0].with['job-results'].includes('${{ needs.' + name + '.result }}'));
-    }
+    const publisher = w.jobs['publish-container'];
+    const status = w.jobs.status;
+    const result = 'needs.' + name + '.result';
+    const publicationRequirement = name === 'test-combined-runtime'
+      ? `${result} == 'success'`
+      : `contains(fromJSON('["success","skipped"]'), ${result})`;
+    assert.ok(publisher.needs.includes(name));
+    assert.ok(publisher.if.includes(publicationRequirement));
+    assert.ok(status.needs.includes(name));
+    assert.ok(status.steps[0].with['job-results'].includes('${{ ' + result + ' }}'));
   }
   assert.equal(runtime.services, undefined, 'packaging does not provision the identity database again');
   const checkout = runtime.steps.find(s => s.uses?.startsWith('actions/checkout@'));
@@ -69,7 +75,6 @@ function assertStages(w) {
     assert.equal(installs[0].if, undefined);
     assert.ok(installs[0]['continue-on-error'] == null || installs[0]['continue-on-error'] === false);
   }
-  assert.deepEqual(w.jobs['publish-container'].needs, ['validation', 'test-combined-runtime']);
 }
 
 test('CI isolates setup and packaging without weakening the complete publication chain', () => assertStages(workflow));
@@ -183,10 +188,14 @@ for (const [name, mutate] of [
     runtime.steps = runtime.steps.filter(s => s.id !== 'tenant-renderer');
     runtime.steps.push(setup);
   }],
-  ...['validation', 'status'].flatMap(gate => ['test-portal-quality', 'test-portal-identity', 'test-portal-flows', 'test-combined-runtime'].flatMap(stage => [
-    [`${gate} omits ${stage}`, w => { w.jobs[gate].needs = w.jobs[gate].needs.filter(n => n !== stage); }],
-    [`${gate} ignores ${stage} result`, w => { w.jobs[gate].steps[0].with['job-results'] = w.jobs[gate].steps[0].with['job-results'].replace('${{ needs.' + stage + '.result }}', 'success'); }],
-  ])),
+  ...['test-portal-quality', 'test-portal-identity', 'test-portal-flows', 'test-combined-runtime'].flatMap(stage => [
+    ...['publish-container', 'status'].map(gate => [
+      `${gate} omits ${stage}`,
+      w => { w.jobs[gate].needs = w.jobs[gate].needs.filter(n => n !== stage); },
+    ]),
+    [`publish-container ignores ${stage} result`, w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace(`needs.${stage}.result`, "'success'"); }],
+    [`status ignores ${stage} result`, w => { w.jobs.status.steps[0].with['job-results'] = w.jobs.status.steps[0].with['job-results'].replace('${{ needs.' + stage + '.result }}', 'success'); }],
+  ]),
   ...['npm ci', 'npm --prefix web ci'].flatMap(command => [
     [`conditional ${command}`, w => { w.jobs['test-combined-runtime'].steps.find(s => s.run === command).if = 'false'; }],
     [`ignored ${command} failure`, w => { w.jobs['test-combined-runtime'].steps.find(s => s.run === command)['continue-on-error'] = true; }],

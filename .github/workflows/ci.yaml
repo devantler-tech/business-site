@@ -726,44 +726,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Publication waits for complete validation; final required checks also
-  # cover signing, provenance verification and the published-image smoke test.
-  validation:
-    name: CI - Prepublication Checks
-    runs-on: ubuntu-latest
-    if: always()
-    permissions: {}
-    needs:
-      - changes
-      - build-docs
-      - audit-docs
-      - test-docs-audit-wrapper
-      - test-docs-npm-toolchain
-      - drift-check-active-projects
-      - test-repository-contracts
-      - test-portal-identity
-      - test-portal-flows
-      - test-portal-quality
-      - test-tenant-admission
-      - test-combined-runtime
-    steps:
-      - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@3584c9fc7bcc8e16ee9127a336a25789e53c1f3e # v26.12.11
-        with:
-          job-results: >-
-            ${{ needs.changes.result }}
-            ${{ needs.build-docs.result }}
-            ${{ needs.audit-docs.result }}
-            ${{ needs.test-docs-audit-wrapper.result }}
-            ${{ needs.test-docs-npm-toolchain.result }}
-            ${{ needs.drift-check-active-projects.result }}
-            ${{ needs.test-repository-contracts.result }}
-            ${{ needs.test-portal-identity.result }}
-            ${{ needs.test-portal-flows.result }}
-            ${{ needs.test-portal-quality.result }}
-            ${{ needs.test-tenant-admission.result }}
-            ${{ needs.test-combined-runtime.result }}
-
+  # Required checks report every validator and the signed-image publication.
   status:
     name: CI - Required Checks
     runs-on: ubuntu-latest
@@ -783,7 +746,6 @@ jobs:
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
-      - validation
       - publish-container
     steps:
       - name: Check job results
@@ -803,7 +765,6 @@ jobs:
             ${{ needs.test-portal-quality.result }}
             ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
-            ${{ needs.validation.result }}
             ${{ needs.publish-container.result }}
       - name: Require actual main-push container publication
         if: >-
@@ -814,13 +775,35 @@ jobs:
           PUBLICATION_RESULT: ${{ needs.publish-container.result }}
         run: test "$PUBLICATION_RESULT" = success
 
-  # The same run distributes its tested bytes only after the complete CI gate.
-  # No privileged workflow_run crosses from an untrusted PR to registry writes.
+  # Evaluate every validator before allocating the publisher runner. Skipped
+  # jobs may be valid, but the tested image must exist in this main-push run.
   publish-container:
-    needs: [validation, test-combined-runtime]
+    needs:
+      - changes
+      - build-docs
+      - audit-docs
+      - test-docs-audit-wrapper
+      - test-docs-npm-toolchain
+      - drift-check-active-projects
+      - test-repository-contracts
+      - test-portal-identity
+      - test-portal-flows
+      - test-portal-quality
+      - test-tenant-admission
+      - test-combined-runtime
     if: >-
       !cancelled() &&
-      needs.validation.result == 'success' &&
+      contains(fromJSON('["success","skipped"]'), needs.changes.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.build-docs.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.audit-docs.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-docs-audit-wrapper.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-docs-npm-toolchain.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.drift-check-active-projects.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-repository-contracts.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-portal-identity.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-portal-flows.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-portal-quality.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result) &&
       needs.test-combined-runtime.result == 'success' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
