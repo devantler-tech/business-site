@@ -317,8 +317,13 @@ jobs:
         run: |
           archive="$(mktemp)"
           trap 'rm -f -- "$archive"' EXIT
-          curl --disable --proto '=https' --fail --silent --show-error --location --retry 2 --max-time 60 \
-            --output "$archive" https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          download_lychee() {
+            curl --disable --proto '=https' --fail --silent --show-error --location \
+              --retry 2 --max-time 60 --output "$archive" "$@"
+          }
+          download_lychee https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz ||
+            download_lychee --header 'Accept: application/octet-stream' \
+              https://api.github.com/repos/lycheeverse/lychee/releases/assets/409959156
           printf '%s  %s\n' '1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a' "$archive" | sha256sum --check --status
           install_dir="$RUNNER_TEMP/portal-link-checker"
           mkdir -p "$install_dir"
@@ -407,7 +412,7 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test core runtime behavior
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
@@ -483,7 +488,7 @@ jobs:
         working-directory: .
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test work approval and review boundary
         if: matrix.cohort == 'flows'
         shell: bash

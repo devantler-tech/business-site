@@ -16,8 +16,8 @@ func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
 	review := workNativeForm(t, page, "proposal-review")
 	status, body, _ := b.request(http.MethodPost, request+"/proposal-review", review, b.site.URL)
 	if status != http.StatusOK || strings.Contains(body, request+`/proposal-acceptance"`) ||
-		strings.Contains(body, "Recorded acceptance confirms") || !strings.Contains(body, "Devantler Tech needs to update this quote") ||
-		!strings.Contains(body, "If you haven’t accepted an offer, you can edit your request after declining.") {
+		strings.Contains(body, "Accepting saves your decision") || !strings.Contains(body, "Devantler Tech needs to update this quote") ||
+		!strings.Contains(body, "Declining reopens editing if you haven’t accepted an offer.") {
 		t.Fatalf("the held offer could not be reviewed for a decline alone: %d", status)
 	}
 	form := workNativeForm(t, body, "proposal-decline")

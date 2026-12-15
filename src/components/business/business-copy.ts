@@ -115,12 +115,6 @@ const previewCopy = {
     ],
     qualityScope: 'Checks fit the project. Capacity, backups and human support terms are specified in your quote.',
     qualityLink: 'See the checks in practice',
-    processTitle: 'A clear agreement before a line of code.',
-    steps: [
-      { title: 'Describe the need', text: 'Share what your business does, the problem you want solved, your budget and your preferred timing.' },
-      { title: 'Agree the first iteration', text: 'Review the initial project quote in the portal. It covers deliverables, price, hosting needs, ownership, support and the expected schedule.' },
-      { title: 'Review, launch, grow', text: 'Try the result before launch. With a Pace subscription, you can use the portal to prioritize new features after launch.' },
-    ],
     profile: 'About Devantler Tech', blog: 'Read the journal', technical: 'Technical projects',
     contactTitle: 'What would make your working day easier?',
     contactText: 'Send me a few lines about your business and what you’d like to make easier. A rough budget and timing help, but you don’t need to arrive with a technical specification.',
@@ -197,12 +191,6 @@ const previewCopy = {
     ],
     qualityScope: 'Kontrollen tilpasses projektet. Kapacitet, backup og personlig support beskrives i tilbuddet.',
     qualityLink: 'Se kontrollen i praksis',
-    processTitle: 'En klar aftale før den første linje kode.',
-    steps: [
-      { title: 'Beskriv dit behov', text: 'Fortæl, hvad din virksomhed laver, hvilket problem du vil løse, dit budget og din ønskede tidsplan.' },
-      { title: 'Aftal den første etape', text: 'Gennemgå projektets første tilbud i kundeportalen. Her står leverancer, pris, hostingbehov, ejerskab, support og den forventede tidsplan.' },
-      { title: 'Afprøv, lancér, udbyg', text: 'Afprøv resultatet før lancering. Med et Pace-abonnement kan du bruge kundeportalen til at prioritere nye funktioner efter lancering.' },
-    ],
     profile: 'Om Devantler Tech', blog: 'Læs journalen (engelsk)', technical: 'Tekniske projekter (engelsk)',
     contactTitle: 'Hvad ville gøre din arbejdsdag lettere?',
     contactText: 'Send mig et par linjer om din virksomhed og det, du gerne vil gøre lettere. Et omtrentligt budget og en tidsplan hjælper, men du behøver ikke en teknisk specifikation.',
@@ -226,13 +214,11 @@ return {
     ...selected.en,
     ...customerScopeCopy.en,
     offerCopy: selected.en.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.en.websiteDescription } : offer),
-    steps: selected.en.steps.map((step, index) => index === 0 ? { ...step, text: customerScopeCopy.en.firstStep } : step),
   },
   da: {
     ...selected.da,
     ...customerScopeCopy.da,
     offerCopy: selected.da.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.da.websiteDescription } : offer),
-    steps: selected.da.steps.map((step, index) => index === 0 ? { ...step, text: customerScopeCopy.da.firstStep } : step),
   },
 };
 }

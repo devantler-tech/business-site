@@ -14,15 +14,12 @@ const (
 	settlementPath = "/portal/operator/requests/" + proposalRequestID + "/withdrawal-settlement"
 )
 
-// placeEarlyStartOrder places an invoice order whose client ticked the
-// optional request to start work within the withdrawal period.
-func placeEarlyStartOrder(t *testing.T, b *browserFixture) {
+// placeDeferredOrder loads an order with the start timing accepted before
+// checkout required an express request for new projects.
+func placeDeferredOrder(t *testing.T, b *browserFixture) {
 	t.Helper()
-	f := orderForm(t, b, "en")
-	f.Set("early_start", "yes")
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
-		t.Fatalf("early-start order refused: %d", status)
-	}
+	placeInvoiceOrder(t, b)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET early_start_at=NULL WHERE request_id=$1`, proposalRequestID)
 }
 
 // paidInvoiceOrder settles the order's acceptance invoice at Numina.
@@ -46,7 +43,7 @@ func withdrawnPaidEarlyStart(t *testing.T) (*browserFixture, *http.Client) {
 	t.Helper()
 	b := billingFixture(t)
 	fake, cfg := newFakeNumina(t)
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	paidInvoiceOrder(t, b, fake, cfg)
 	withdraw(t, b)
 	return b, b.client
@@ -65,21 +62,34 @@ func operatorOrderForm(t *testing.T, b *browserFixture, subject string) (*http.C
 	return b.client, body, url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}, "order": {orderID(t, b)}}
 }
 
-// TestOrderRecordsTheEarlyStartRequest offers the request to start early as an
-// optional box, not ticked in advance, dates it with the order, and keeps a retry from
-// changing it.
+// TestOrderRecordsTheEarlyStartRequest requires an explicit customer action
+// and dates it with the order. A retry cannot change the request.
 func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 	b := billingFixture(t)
-	_, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=da", nil, "")
-	if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes">Begynd arbejdet inden for fortrydelsesfristen på 14 dage.`) || strings.Contains(body, `name="early_start" value="yes" checked`) {
-		t.Fatal("the order step does not offer an optional early-start request that is not ticked")
+	path := "/portal/requests/" + proposalRequestID
+	for lang, label := range map[string]string{
+		"en": "I ask for work to begin within the 14-day withdrawal period",
+		"da": "Jeg beder om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage",
+	} {
+		_, body, _ := b.request("GET", path+"?lang="+lang, nil, "")
+		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-withdrawal">`) || !strings.Contains(body, label) {
+			t.Fatalf("the %s order form lacks a required, unchecked request to start", lang)
+		}
 	}
 	bad := orderForm(t, b, "en")
+	bad.Del("early_start")
+	if status, body, _ := b.request("POST", path+"/orders", bad, b.site.URL); status != 409 || !strings.Contains(body, "Confirm that you want work to begin within 14 days") {
+		t.Fatalf("an order without the express request was admitted or did not explain how to continue: %d", status)
+	}
+	var count int
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT count(*) FROM portal_orders`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("missing request left %d orders: %v", count, err)
+	}
 	bad.Set("early_start", "on")
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", bad, b.site.URL); status != 400 {
+	if status, _, _ := b.request("POST", path+"/orders", bad, b.site.URL); status != 400 {
 		t.Fatalf("an unknown early-start value was admitted: %d", status)
 	}
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	var same bool
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT early_start_at=placed_at FROM portal_orders`).Scan(&same); err != nil || !same {
 		t.Fatal("the early-start request is not dated with the order", err)
@@ -108,7 +118,10 @@ func orderRetry(t *testing.T, b *browserFixture) url.Values {
 // and promises a full refund on withdrawal.
 func TestOrderWithoutEarlyStartWaits(t *testing.T) {
 	b := billingFixture(t)
-	placeInvoiceOrder(t, b)
+	placeDeferredOrder(t, b)
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", orderRetry(t, b), b.site.URL); status != 303 {
+		t.Fatalf("a historic deferred order could not be retried: %d", status)
+	}
 	var early bool
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT early_start_at IS NOT NULL FROM portal_orders`).Scan(&early); err != nil || early {
 		t.Fatal("an early start was recorded without the client's request", err)
@@ -194,7 +207,7 @@ func TestEarlyStartSettlementCoveringThePayment(t *testing.T) {
 // for a withdrawal without an early start.
 func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	b := billingFixture(t)
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	client := b.client
 	f := withdrawalForm(t, b, "en")
 	_, body, g := operatorOrderForm(t, b, "completing-operator")
@@ -219,7 +232,7 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 // gets back everything they paid.
 func TestWithdrawalWithoutEarlyStartOwesNothing(t *testing.T) {
 	b := billingFixture(t)
-	placeInvoiceOrder(t, b)
+	placeDeferredOrder(t, b)
 	withdraw(t, b)
 	_, body, f := operatorOrderForm(t, b, "refunding-operator")
 	if strings.Contains(body, `name="owed_dkk"`) {
