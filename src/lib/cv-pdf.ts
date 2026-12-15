@@ -70,6 +70,7 @@ const STYLE = {
 } satisfies Record<string, TextStyle>
 
 const displayUrl = (url: string): string => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+const hasText = (value: string | undefined): value is string => typeof value === 'string' && value.length > 0
 
 interface EntryLayout {
   title: string
@@ -190,7 +191,7 @@ class CvRenderer {
 
   private roles (heading: string, roles: Role[]): void {
     roles.forEach((role, i) => {
-      const meta = `${role.organisation}, ${role.location}` + (role.engagement ? ` · ${role.engagement}` : '')
+      const meta = `${role.organisation}, ${role.location}` + (hasText(role.engagement) ? ` · ${role.engagement}` : '')
       this.entry(
         { title: role.title, meta, period: role.period, summary: role.summary, bullets: role.highlights },
         i === 0 ? heading : undefined
@@ -213,33 +214,34 @@ class CvRenderer {
   private entry (item: EntryLayout, heading?: string): void {
     const x = MAIN.x + TIMELINE_INDENT
     const width = MAIN_WIDTH - TIMELINE_INDENT
-    const periodWidth = item.period ? this.width(item.period, STYLE.period) + 14 : 0
+    const period = item.period
+    const periodWidth = hasText(period) ? this.width(period, STYLE.period) + 14 : 0
     // A link without a subtitle takes the subtitle's place, so a project reads as "name → where to find it".
-    const linkAsMeta = !item.meta && item.url
-    const link = item.url ? { text: displayUrl(item.url), link: item.url } : undefined
+    const linkAsMeta = !hasText(item.meta)
+    const link = hasText(item.url) ? { text: displayUrl(item.url), link: item.url } : undefined
 
     const blocks: Block[] = [
       { gap: 0, text: item.title, x, width: width - periodWidth, style: STYLE.entryTitle },
-      ...(linkAsMeta && link ? [{ gap: 2, ...link, x, width, style: STYLE.link }] : []),
-      ...(item.meta ? [{ gap: 2, text: item.meta, x, width, style: STYLE.entryMeta }] : []),
-      ...(item.summary ? [{ gap: 5, text: item.summary, x, width, style: STYLE.body }] : []),
+      ...(linkAsMeta && link !== undefined ? [{ gap: 2, ...link, x, width, style: STYLE.link }] : []),
+      ...(hasText(item.meta) ? [{ gap: 2, text: item.meta, x, width, style: STYLE.entryMeta }] : []),
+      ...(hasText(item.summary) ? [{ gap: 5, text: item.summary, x, width, style: STYLE.body }] : []),
       ...(item.bullets ?? []).map((text) => ({ gap: 3, text, x: x + 11, width: width - 11, style: STYLE.body, bullet: true })),
-      ...(!linkAsMeta && link ? [{ gap: 4, ...link, x, width, style: STYLE.link }] : [])
+      ...(!linkAsMeta && link !== undefined ? [{ gap: 4, ...link, x, width, style: STYLE.link }] : [])
     ]
 
     this.place(() => {
-      if (heading) this.drawSectionHeader(heading)
+      if (hasText(heading)) this.drawSectionHeader(heading)
       if (!this.measuring) this.timeline.push(this.y + STYLE.entryTitle.size * 0.55)
-      if (item.period) {
-        this.text(item.period, x + width - periodWidth + 14, this.y + 2, periodWidth - 14, STYLE.period, {
+      if (hasText(period)) {
+        this.text(period, x + width - periodWidth + 14, this.y + 2, periodWidth - 14, STYLE.period, {
           align: 'right',
           lineBreak: false
         })
       }
       for (const block of blocks) {
         this.y += block.gap
-        if (block.bullet) this.circle(x + 3, this.y + STYLE.body.size * 0.55, 1.4, COLOR.accentOnWhite)
-        this.y += this.text(block.text, block.x, this.y, block.width, block.style, block.link ? { link: block.link } : {})
+        if (block.bullet === true) this.circle(x + 3, this.y + STYLE.body.size * 0.55, 1.4, COLOR.accentOnWhite)
+        this.y += this.text(block.text, block.x, this.y, block.width, block.style, hasText(block.link) ? { link: block.link } : {})
       }
       this.y += 6
     })
@@ -341,7 +343,7 @@ class CvRenderer {
     ]
     for (const row of rows) {
       y += this.text(row.label, SIDEBAR_X, y, SIDEBAR_WIDTH, STYLE.sideMuted)
-      y += 1 + this.text(row.value, SIDEBAR_X, y + 1, SIDEBAR_WIDTH, STYLE.sideValue, row.url ? { link: row.url } : {})
+      y += 1 + this.text(row.value, SIDEBAR_X, y + 1, SIDEBAR_WIDTH, STYLE.sideValue, hasText(row.url) ? { link: row.url } : {})
       y += 6
     }
     return y - 6
@@ -359,8 +361,8 @@ class CvRenderer {
   private sideList (items: Entry[], y: number): number {
     for (const item of items) {
       y += this.text(item.title, SIDEBAR_X, y, SIDEBAR_WIDTH, { ...STYLE.sideValue, font: 'sansSemibold', color: COLOR.white })
-      if (item.subtitle) y += 1 + this.text(item.subtitle, SIDEBAR_X, y + 1, SIDEBAR_WIDTH, STYLE.sideMuted)
-      if (item.summary) y += 2 + this.text(item.summary, SIDEBAR_X, y + 2, SIDEBAR_WIDTH, STYLE.sideValue)
+      if (hasText(item.subtitle)) y += 1 + this.text(item.subtitle, SIDEBAR_X, y + 1, SIDEBAR_WIDTH, STYLE.sideMuted)
+      if (hasText(item.summary)) y += 2 + this.text(item.summary, SIDEBAR_X, y + 2, SIDEBAR_WIDTH, STYLE.sideValue)
       y += 6
     }
     return y - 6
@@ -406,7 +408,7 @@ class CvRenderer {
   private circle (x: number, y: number, radius: number, fill: string, stroke?: string): void {
     if (this.measuring) return
     const shape = this.doc.circle(x, y, radius)
-    if (stroke) shape.fillAndStroke(fill, stroke)
+    if (hasText(stroke)) shape.fillAndStroke(fill, stroke)
     else shape.fill(fill)
   }
 
