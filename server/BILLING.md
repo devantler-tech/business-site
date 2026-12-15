@@ -392,9 +392,11 @@ does not depend on those new-order prerequisites. Its receipt uses the current
 contact address, or the original order-confirmation recipient if that contact
 has been removed. One replica at a time (an
 advisory lock) sends the queue every minute and records each delivery
-(`portal_mail_deliveries`). A failure stops the pass and is tried again on the next one; a
-message whose delivery record was lost may arrive twice. The operator's page shows each email
-as queued or sent.
+(`portal_mail_deliveries`). Failed submissions receive their own retry time while the
+worker continues with other mail. The delays increase from one minute to at most
+one hour and survive a restart. A retry preserves the original message ID. A message
+whose delivery record was lost may arrive twice. The operator sees whether an email
+is queued, scheduled for retry, or accepted by the relay.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
