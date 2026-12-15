@@ -4,12 +4,16 @@ import { parse } from "parse5";
 
 /**
  * @param {import("parse5").DefaultTreeAdapterTypes.Node} node
+ * @param {string} tagName
  * @returns {import("parse5").DefaultTreeAdapterTypes.Element[]}
  */
-function scriptsIn(node) {
-  if ("tagName" in node && node.tagName === "script") return [node];
-  return "childNodes" in node ? node.childNodes.flatMap(scriptsIn) : [];
+function elementsIn(node, tagName) {
+  if ("tagName" in node && node.tagName === tagName) return [node];
+  return "childNodes" in node ? node.childNodes.flatMap(child => elementsIn(child, tagName)) : [];
 }
+
+/** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
+const attribute = (element, name) => element.attrs.find(value => value.name === name)?.value;
 
 const enabled = process.argv[2] === "enabled";
 assert.ok(enabled || process.argv[2] === "disabled", "declare enabled or disabled output");
@@ -70,7 +74,7 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes('href="https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"'));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
   }
-  const scripts = scriptsIn(parse(html));
+  const scripts = elementsIn(parse(html), "script");
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
   assert.equal(scripts.length, expected.length, "only the local controllers for this route");
   for (const [index, script] of scripts.entries()) {
@@ -82,6 +86,31 @@ for (const [path, locale, title] of pages) {
     await readFile(new URL(src.slice(1), root));
   }
   assert.doesNotMatch(html, /sveltekit\.start|data:text\/javascript/, "no application hydration or inline program URLs");
+}
+/** @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {URL} file */
+async function checkPageWrapper(document, file) {
+  const [body] = elementsIn(document, "body");
+  assert.ok(body, "the rendered page must have a body");
+  const wrappers = body.childNodes.flatMap(node =>
+    "tagName" in node && node.tagName === "div" && attribute(node, "data-business-site-root") !== undefined ? [node] : []
+  );
+  assert.equal(wrappers.length, 1, "the rendered page must keep one SvelteKit wrapper");
+  assert.equal(attribute(wrappers[0], "style"), undefined, "the SvelteKit wrapper must use its stylesheet");
+  const [head] = elementsIn(document, "head");
+  assert.ok(head, "the rendered page must have a head");
+  const inline = elementsIn(head, "style").flatMap(style =>
+    style.childNodes.flatMap(node => "value" in node ? [node.value] : [])
+  );
+  const route = new URL(file.href.slice(root.href.length), "https://build.invalid/");
+  const links = elementsIn(head, "link").flatMap(link => {
+    const href = attribute(link, "href");
+    if (attribute(link, "rel") !== "stylesheet" || !href) return [];
+    const url = new URL(href, route);
+    return url.origin === route.origin && url.pathname.startsWith("/_app/immutable/") ? [url.pathname] : [];
+  });
+  const stylesheets = await Promise.all(links.map(href => readFile(new URL(href.slice(1), root), "utf8")));
+  assert.match([...inline, ...stylesheets].join("\n"), /\[data-business-site-root\]\s*\{\s*display\s*:\s*contents\s*;?\s*\}/,
+    "the page head must style the wrapper before rendering");
 }
 /** @param {URL} dir @returns {Promise<URL[]>} */
 async function walk(dir) {
@@ -98,6 +127,25 @@ for (const file of await walk(root)) {
   if (file.pathname.endsWith(".html")) {
     const html = await readFile(file, "utf8");
     assert.ok(!/fixture-only|PORTAL_|portal_identity_test|COMPANY_POSTAL_ADDRESS/.test(html));
+    if (enabled && file.href !== new URL("404.html", root).href) {
+      const document = parse(html);
+      await checkPageWrapper(document, file);
+      if (file.href === new URL("index.html", root).href) {
+        const wrapper = elementsIn(document, "div").find(element => attribute(element, "data-business-site-root") !== undefined);
+        assert.ok(wrapper);
+        const attributes = wrapper.attrs;
+        wrapper.attrs = attributes.filter(value => value.name !== "data-business-site-root");
+        await assert.rejects(checkPageWrapper(document, file), /must keep one SvelteKit wrapper/);
+        wrapper.attrs = attributes;
+
+        const [head] = elementsIn(document, "head");
+        assert.ok(head);
+        head.childNodes = head.childNodes.filter(node =>
+          !("tagName" in node && (node.tagName === "style" || (node.tagName === "link" && attribute(node, "rel") === "stylesheet")))
+        );
+        await assert.rejects(checkPageWrapper(document, file), /must style the wrapper/);
+      }
+    }
   }
 }
 console.log(`Svelte frontend output: ${enabled ? "enabled bilingual routes" : "no candidate routes"} verified`);
