@@ -9,14 +9,14 @@ export const customerScope = {
   en: {
     title: 'Who I work with',
     audience: 'Private customers and businesses in Denmark and the rest of the EU.',
-    boundary: 'We confirm the scope, price and applicable VAT before agreeing a project. Projects outside the EU need a separate assessment before I can make an offer.',
+    boundary: 'We confirm the scope, price and applicable VAT before agreeing a project. Projects outside the EU need a separate assessment before I can make an offer.'
   },
   da: {
     title: 'Hvem jeg samarbejder med',
     audience: 'Privatkunder og virksomheder i Danmark og resten af EU.',
-    boundary: 'Vi afklarer opgavens omfang, pris og momsbehandling, før vi aftaler et projekt. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud.',
-  },
-} as const;
+    boundary: 'Vi afklarer opgavens omfang, pris og momsbehandling, før vi aftaler et projekt. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud.'
+  }
+} as const
 
 // Permanent invitation after verified source-owned publication (#149).
 export const customerScopeCopy = {
@@ -31,9 +31,9 @@ export const customerScopeCopy = {
     steps: [
       { title: 'Tell me about your idea', text: 'We’ll talk it through by email or phone. The first conversation is free.' },
       { title: 'Review your proposal', text: 'I’ll invite you to the client portal, where you can review and accept your proposal.' },
-      { title: 'Follow your project', text: 'Track progress, review what I deliver and send further requests in the portal.' },
+      { title: 'Follow your project', text: 'Track progress, review what I deliver and send further requests in the portal.' }
     ],
-    principle: 'You get a chance to try the result and a practical handover. The technical choices serve what you need to get done.',
+    principle: 'You get a chance to try the result and a practical handover. The technical choices serve what you need to get done.'
   },
   da: {
     title: 'Softwareudvikling som en tjeneste | Devantler Tech',
@@ -46,8 +46,8 @@ export const customerScopeCopy = {
     steps: [
       { title: 'Fortæl om din idé', text: 'Vi taler om den på e-mail eller telefon. Den første samtale er gratis.' },
       { title: 'Gennemgå dit tilbud', text: 'Jeg inviterer dig til kundeportalen, hvor du kan gennemgå og acceptere dit tilbud.' },
-      { title: 'Følg projektet', text: 'Følg arbejdet, gennemgå leverancer og send nye forespørgsler i portalen.' },
+      { title: 'Følg projektet', text: 'Følg arbejdet, gennemgå leverancer og send nye forespørgsler i portalen.' }
     ],
-    principle: 'Du får mulighed for at afprøve resultatet og en praktisk overdragelse. De tekniske valg skal understøtte det, du har brug for at få gjort.',
-  },
-} as const;
+    principle: 'Du får mulighed for at afprøve resultatet og en praktisk overdragelse. De tekniske valg skal understøtte det, du har brug for at få gjort.'
+  }
+} as const

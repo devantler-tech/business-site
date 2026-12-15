@@ -1,48 +1,67 @@
-import { error } from "@sveltejs/kit";
-import { business } from "#lib/business.server.ts";
-import { clientProducts } from "../../../../../src/components/business/client-products";
-import { coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
-import { portfolioText, ksailStories, legacyAnchors } from "../../../../../src/components/business/portfolio-content";
-import { publicStarSnapshot, publicProducts, selectPublicTools } from "../../../../../src/data/public-products";
-import catalogue from "../../../../../src/data/public-products.json";
+import { error } from '@sveltejs/kit'
+import { business } from '#lib/business.server.ts'
+import { clientProducts } from '../../../../../src/components/business/client-products'
+import { coachingCase, coachingCaseId, professionalWork } from '../../../../../src/components/business/professional-work'
+import { portfolioText, ksailStories, legacyAnchors } from '../../../../../src/components/business/portfolio-content'
+import { publicStarSnapshot, publicProducts, selectPublicTools } from '../../../../../src/data/public-products'
+import catalogue from '../../../../../src/data/public-products.json'
 
 export const load = ({ params }: { params: { locale?: string } }) => {
-  if ((params.locale !== undefined && params.locale !== "da")) error(404);
-  const locale: "en" | "da" = params.locale === "da" ? "da" : "en";
-  const t = business.client[locale];
-  const s = business.supporting[locale];
-  const example = coachingCase[locale];
+  if ((params.locale !== undefined && params.locale !== 'da')) error(404)
+  const locale: 'en' | 'da' = params.locale === 'da' ? 'da' : 'en'
+  const t = business.client[locale]
+  const s = business.supporting[locale]
+  const example = coachingCase[locale]
   for (const product of publicProducts) {
-    if (!clientProducts[product.repository]?.[locale]) throw new Error(`Missing business description for ${product.repository} (${locale})`);
+    if (!clientProducts[product.repository]?.[locale]) throw new Error(`Missing business description for ${product.repository} (${locale})`)
   }
-  const products = selectPublicTools(catalogue, publicStarSnapshot);
+  const products = selectPublicTools(catalogue, publicStarSnapshot)
   return {
-    locale, title: s.projectsTitle, description: portfolioText[locale].pageIntro,
+    locale,
+    title: s.projectsTitle,
+    description: portfolioText[locale].pageIntro,
     products: products.map(product => ({
-      repository: product.repository, name: product.name, stars: product.stars,
-      description: clientProducts[product.repository][locale], terms: product.terms?.[locale],
-      anchors: legacyAnchors[product.repository] ?? [],
+      repository: product.repository,
+      name: product.name,
+      stars: product.stars,
+      description: clientProducts[product.repository][locale],
+      terms: product.terms?.[locale],
+      anchors: legacyAnchors[product.repository] ?? []
     })),
     hiddenAnchors: publicProducts.filter(product => !products.some(item => item.repository === product.repository))
       .flatMap(product => legacyAnchors[product.repository] ?? []),
     checkedAt: publicStarSnapshot.fetchedAt!,
-    text: portfolioText[locale], ksail: ksailStories[locale],
-    projectIndex: s.projectIndex, researchTitle: s.researchTitle, thesis: s.thesis, contact: s.contact,
+    text: portfolioText[locale],
+    ksail: ksailStories[locale],
+    projectIndex: s.projectIndex,
+    researchTitle: s.researchTitle,
+    thesis: s.thesis,
+    contact: s.contact,
     labels: {
-      productVisit: t.productVisit, journal: t.journal, platformTitle: t.platformTitle, platformText: t.platformText,
-      qualityBridge: t.qualityBridge, qualityAction: t.qualityAction, researchLabel: t.researchLabel,
-      researchText: t.researchText, details: t.details, researchBackground: t.researchBackground,
-      researchBackgroundText: t.researchBackgroundText, researchDiagram: t.researchDiagram,
+      productVisit: t.productVisit,
+      journal: t.journal,
+      platformTitle: t.platformTitle,
+      platformText: t.platformText,
+      qualityBridge: t.qualityBridge,
+      qualityAction: t.qualityAction,
+      researchLabel: t.researchLabel,
+      researchText: t.researchText,
+      details: t.details,
+      researchBackground: t.researchBackground,
+      researchBackgroundText: t.researchBackgroundText,
+      researchDiagram: t.researchDiagram
     },
     work: professionalWork[locale],
-    caseStudy: business.coachingCaseEnabled ? {
-      anchor: coachingCaseId,
-      detail: example.detail,
-      inquiryLabel: example.inquiryLabel,
-      inquiryUrl: `${business.inquiryUrl}?subject=${encodeURIComponent(example.subject)}`,
-    } : null,
+    caseStudy: business.coachingCaseEnabled
+      ? {
+          anchor: coachingCaseId,
+          detail: example.detail,
+          inquiryLabel: example.inquiryLabel,
+          inquiryUrl: `${business.inquiryUrl}?subject=${encodeURIComponent(example.subject)}`
+        }
+      : null,
     workPreviewAlt: business.copy[locale].workPreviewAlt,
     workPreviewAction: business.copy[locale].workPreviewAction,
-    workVisitAction: business.copy[locale].workVisitAction,
-  };
-};
+    workVisitAction: business.copy[locale].workVisitAction
+  }
+}
