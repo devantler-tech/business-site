@@ -502,6 +502,11 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.OriginalAgreement = agreement != ""
+		page.PaceAgreementID, _, err = b.foundation.readCustomerPaceAgreement(ctx, p, client, id, "")
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 		if page.View == "receipt" && b.foundation.projectProgressReady(ctx) {
 			page.Progress, err = readProjectProgressPage(ctx, b.foundation.pool, id, client, p)
 			if err != nil {
@@ -605,6 +610,7 @@ type requestPageData struct {
 	CardCountryHold   bool
 	Order             *projectOrder
 	OriginalAgreement bool
+	PaceAgreementID   string
 	OrderAcceptance   string
 	OrderProposal     *projectProposal
 	OrderTerms        *orderTermsCopy

@@ -62,8 +62,8 @@
 {{- if $editableReceipt}}
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
 {{end -}}
-{{if $ordered}}
 {{template "order-confirmation-download" .}}
+{{if $ordered}}
 {{if $tracking}}{{template "project-progress-section" .}}{{end}}
 {{if .BillingEnabled}}{{template "recorded-order" .}}{{end}}
 <details class="order-history order-terms"><summary>{{if eq .Lang `da`}}Forespørgsel og tidligere tilbud{{else}}Request and offer history{{end}}</summary>
@@ -119,7 +119,6 @@
 </form>{{end -}}
 {{if .Review}}</div>
 {{end}}</section>{{end}}{{if or (and .Review .CanDecline) $lead $offerReady}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
-{{if not $ordered}}{{template "order-confirmation-download" .}}{{end -}}
 {{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
 {{end}}{{with .Request.Cancelled}}<p role="status">{{if eq $.Lang `da`}}Du annullerede forespørgslen den{{else}}You cancelled this request on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $.Lang `da`}}Du skylder ikke noget for den.{{else}}You owe nothing for it.{{end}}</p>
 {{else -}}
@@ -263,6 +262,7 @@
 </section>{{if and (ne .View `list`) (not $guided)}}<a class="back" href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Dine forespørgsler{{else}}Your requests{{end}}</a>{{end}}<br><a class="back" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dit arbejdsområde{{else}}Back to your workspace{{end}}</a></main>{{template "portal-footer" .}}
 {{define "order-confirmation-download" -}}
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>{{end -}}
+{{if .PaceAgreementID}}<p><a href="{{root}}/requests/{{.Request.ID}}/pace-change/{{.PaceAgreementID}}/agreement">{{if eq .Lang `da`}}Hent din seneste Pace-bekræftelse{{else}}Download your latest Pace confirmation{{end}}</a></p>{{end -}}
 {{end -}}
 {{define "recorded-order" -}}
 <section class="portal-order project-panel recorded-order" aria-labelledby="order-payment"><h2 id="order-payment">{{if eq .Order.Collection `internal`}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
