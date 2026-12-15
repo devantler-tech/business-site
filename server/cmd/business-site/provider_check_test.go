@@ -31,6 +31,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	const iCloud = "--verify-icloud-calendar-projection"
 	const stalwart = "--verify-stalwart-calendar-projection"
 	const stripe = "--verify-company-stripe-test-projection"
+	const offerAgent = "--verify-offer-agent-projection"
 	for _, provider := range []struct {
 		name string
 		flag string
@@ -40,6 +41,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 		{"iCloud", iCloud, runtimeapp.ErrICloudCalendarVerification},
 		{"Stalwart", stalwart, runtimeapp.ErrStalwartCalendarVerification},
 		{"Stripe", stripe, runtimeapp.ErrCompanyStripeTestVerification},
+		{"Offer agent", offerAgent, runtimeapp.ErrOfferAgentVerification},
 	} {
 		t.Run(provider.name, func(t *testing.T) {
 			assertRefused(t, provider.err, provider.flag, projection)
@@ -54,4 +56,5 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	assertRefused(t, runtimeapp.ErrStalwartCalendarVerification, stalwart, projection, stripe, projection)
 	publicProfile = "default"
 	assertRefused(t, runtimeapp.ErrCompanyStripeTestVerification, stripe, projection)
+	assertRefused(t, runtimeapp.ErrOfferAgentVerification, offerAgent, projection)
 }
