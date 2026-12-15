@@ -270,6 +270,11 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
+	if checkout, ok := b.resolveCheckoutContact(r.WithContext(ctx), authority.principal); ok &&
+		b.contactResponseAllowed(ctx, authority, false) {
+		http.Redirect(w, r, checkout.orderURL(language(r)), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/portal/contact?lang="+language(r), http.StatusSeeOther)
 }
 
@@ -279,6 +284,7 @@ type contactPageData struct {
 	NameLabel, EmailLabel, CompanyLabel, Save, Pending, FormError, Workspace string
 	VerificationEnabled                                                      bool
 	Verify, VerificationHelp                                                 string
+	CheckoutContactURL, CheckoutReturnURL                                    string
 }
 
 // contactPage constructs localized display data without introducing a wait.
