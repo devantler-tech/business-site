@@ -289,17 +289,15 @@
 <ul class="request-list order-checkouts" role="list">
   {{range .Checkouts}}<li>
     <div>
-      <strong id="checkout-amount-{{.Purpose}}">
-        {{- if eq .Purpose "monthly" -}}
-          {{if eq $.Lang "da"}}Månedsbeløb{{else}}Monthly amount{{end}} · {{$.Order.MonthlyDKK}} DKK
-        {{- else -}}
-          {{if eq $.Lang "da"}}Engangsbeløb{{else}}One-time amount{{end}} · {{$.Order.OneTimeDKK}} DKK
-        {{- end -}}
-      </strong>
-      {{if and (eq .Purpose "monthly") (ne .State "paid")}}<div>{{template "monthly-card-timing" $.Lang}}</div>{{end}}
+      {{if eq .Purpose "monthly"}}
+      <strong id="checkout-amount-monthly">{{if eq $.Lang "da"}}Månedsbeløb{{else}}Monthly amount{{end}} · {{$.Order.MonthlyDKK}} DKK</strong>
+      {{if ne .State "paid"}}<div>{{template "monthly-card-timing" $.Lang}}</div>{{end}}
+      {{else}}
+      <strong id="checkout-amount-one-time">{{if eq $.Lang "da"}}Engangsbeløb{{else}}One-time amount{{end}} · {{$.Order.OneTimeDKK}} DKK</strong>
+      {{end}}
     </div>
     {{if .Open}}
-    <a class="checkout-link" aria-describedby="checkout-amount-{{.Purpose}}" href="{{.URL}}">
+    <a class="checkout-link" href="{{.URL}}" aria-describedby="checkout-amount-{{.Purpose}}">
       {{- if eq .Purpose "monthly"}}{{if eq $.Lang "da"}}Opret månedlig kortbetaling{{else}}Set up monthly payments{{end}}
       {{- else}}{{if eq $.Lang "da"}}Fortsæt til betaling{{else}}Continue to payment{{end}}{{end -}}
     </a>

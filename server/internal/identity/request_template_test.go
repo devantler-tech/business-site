@@ -137,7 +137,7 @@ func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 			} {
 				id := "checkout-amount-" + checkout.purpose
 				label := strings.Index(body, `id="`+id+`">`+checkout.amount+"</strong>")
-				action := strings.Index(body, `aria-describedby="`+id+`" href="https://checkout.stripe.invalid/`+checkout.url+`">`+checkout.action+"</a>")
+				action := strings.Index(body, `href="https://checkout.stripe.invalid/`+checkout.url+`" aria-describedby="`+id+`">`+checkout.action+"</a>")
 				if label < 0 || action <= label {
 					t.Errorf("%s checkout action must follow and reference its price", checkout.purpose)
 				}
