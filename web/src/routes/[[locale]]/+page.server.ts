@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit'
-import { FEATURE_ADDONS } from '$app/env/private'
+import { FEATURE_ADDONS, FEATURE_PROJECT_PRICE_CLARITY } from '$app/env/private'
 import { business } from '#lib/business.server.ts'
 import { launchSetupOf } from '../../../../src/components/business/business-copy'
 import { coachingCase, coachingCaseId, professionalWork } from '../../../../src/components/business/professional-work'
@@ -32,9 +32,9 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       perMonth: t.perMonth,
       currency: t.currency,
       offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), ...t.offerCopy[i] })),
-      normalLabel: t.normalLabel,
+      normalLabel: FEATURE_PROJECT_PRICE_CLARITY ? t.regularPriceLabel : t.normalLabel,
       launchLabel: t.launchLabel,
-      launchNote: t.launchNote,
+      launchNote: FEATURE_PROJECT_PRICE_CLARITY ? `${t.noHostingPriceNote} ${t.launchNote}` : t.launchNote,
       hostingExcluded: t.hostingExcluded,
       // Listed only once they can be ordered: the portal sells them (#21).
       addons: !FEATURE_ADDONS ? undefined : { ...addonsCopy[locale], items: standardAddons.map((a) => ({ id: a.id, price: a.price, monthly: a.kind === 'monthly', each: (a.max ?? 1) > 1, ...a.text[locale] })) },

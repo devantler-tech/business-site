@@ -4,6 +4,7 @@ import { parseBooleanRelease } from './public-routes.ts'
 export const variables = defineEnvVars({
   FEATURE_COMPANY_IDENTITY: { static: true, schema: parseBooleanRelease },
   FEATURE_OFFER_COPY: { static: true, schema: parseBooleanRelease },
+  FEATURE_PROJECT_PRICE_CLARITY: { static: true, schema: parseBooleanRelease },
   FEATURE_COACHING_CASE_STUDY: { static: true, schema: parseBooleanRelease },
   FEATURE_PORTAL_PRIVACY: { static: true, schema: parseBooleanRelease },
   FEATURE_ADDONS: { static: true, schema: parseBooleanRelease },

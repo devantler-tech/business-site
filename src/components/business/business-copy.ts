@@ -78,14 +78,14 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       publicCode: 'My code on GitHub',
       servicesTitle: 'What I can help you with',
       servicesIntro: 'Your first project has a fixed-price proposal with an agreed scope and schedule. The first consultation is free.',
-      // The price pair on each offer card: the normal one-time price (struck through, as it
-      // applies only after the launch offer) beside the launch price, then hosting on its own
-      // line, which the one-time price never includes.
+      // Each offer card compares the normal and launch one-time prices, with hosting on its own line.
       starting: 'One-time project price',
       monthly: 'Optional hosting:',
       perMonth: '/ month',
       currency: 'DKK',
       normalLabel: `Normal price after the first ${launchDiscount.limit} customers`,
+      regularPriceLabel: 'Normal price without the launch discount',
+      noHostingPriceNote: 'The normal one-time price applies to projects ordered without hosting.',
       launchLabel: `Launch price: first ${launchDiscount.limit} customers who choose hosting`,
       hostingExcluded: ', not included in the one-time price',
       launchNote: `Launch offer: the first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off its one-time price. Hosting is charged at the normal monthly price. The offer ends when the ${launchDiscount.limit}th customer has ordered, and the normal one-time prices apply after that. Your proposal confirms whether a launch place is still available.`,
@@ -180,6 +180,8 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       perMonth: '/ måned',
       currency: 'kr.',
       normalLabel: `Normalpris efter de første ${launchDiscount.limit} kunder`,
+      regularPriceLabel: 'Normalpris uden introduktionsrabat',
+      noHostingPriceNote: 'Bestiller du uden hosting, gælder den normale engangspris.',
       launchLabel: `Introduktionspris: de første ${launchDiscount.limit} kunder, der vælger hosting`,
       hostingExcluded: ', ikke inkluderet i engangsprisen',
       launchNote: `Introduktionstilbud: De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris. Hosting koster den normale månedspris. Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt, og derefter gælder de normale engangspriser. Dit skriftlige tilbud bekræfter, om der stadig er en plads til introduktionsprisen.`,
