@@ -154,10 +154,11 @@ function assertRuntime(workflow) {
     assert.equal(qualitySteps[index].if, undefined);
     assert.ok(qualitySteps[index]["continue-on-error"] == null || qualitySteps[index]["continue-on-error"] === false);
   }
-  for (const gate of [workflow.jobs.validation, workflow.jobs.status]) {
-    assert.ok(gate.needs.includes("test-portal-quality"));
-    assert.match(gate.steps[0].with["job-results"], /needs\.test-portal-quality\.result/);
-  }
+  const publisher = workflow.jobs["publish-container"];
+  assert.ok(publisher.needs.includes("test-portal-quality"));
+  assert.ok(publisher.if.includes(`contains(fromJSON('["success","skipped"]'), needs.test-portal-quality.result)`));
+  assert.ok(workflow.jobs.status.needs.includes("test-portal-quality"));
+  assert.match(workflow.jobs.status.steps[0].with["job-results"], /needs\.test-portal-quality\.result/);
   for (const index of [packageGo, packageNode, packageInstall, compilerInstall, inventory, build, smoke, extract, uploadIndex]) {
     assert.equal(packageSteps[index].if, undefined, "required package steps cannot be conditional");
     assert.ok(packageSteps[index]["continue-on-error"] == null || packageSteps[index]["continue-on-error"] === false);
