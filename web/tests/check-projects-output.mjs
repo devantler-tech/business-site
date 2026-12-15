@@ -1,31 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { parse } from "parse5";
+import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import catalogue from "../../src/data/public-products.json" with { type: "json" };
 import { publicStarSnapshot, selectPublicTools } from "../../src/data/public-products.ts";
 
-/**
- * @param {import("parse5").DefaultTreeAdapterTypes.Node} node
- * @returns {import("parse5").DefaultTreeAdapterTypes.Element[]}
- */
-function scriptsIn(node) {
-  if ("tagName" in node && node.tagName === "script") return [node];
-  return "childNodes" in node ? node.childNodes.flatMap(scriptsIn) : [];
-}
-
-const enabled = process.argv[2] === "enabled";
-assert.ok(enabled || process.argv[2] === "disabled");
-const root = new URL("../build/", import.meta.url);
+const enabled = outputEnabled(process.argv[2]);
 const expected = selectPublicTools(catalogue, publicStarSnapshot);
 for (const locale of ["en", "da"]) {
   const prefix = locale === "da" ? "da/" : "";
   const path = `${prefix}projects/index.html`;
-  if (!enabled) {
-    await assert.rejects(readFile(new URL(path, root)), { code: "ENOENT" });
-    continue;
-  }
-  let html = "";
-  await assert.doesNotReject(async () => { html = await readFile(new URL(path, root), "utf8"); }, `missing enabled Projects route: ${path}`);
+  const html = await readOutputPage(path, enabled, `missing enabled Projects route: ${path}`);
+  if (html === null) continue;
   const cards = [...html.matchAll(/data-public-product="([^"]+)" data-stars="(\d+)"/g)];
   assert.ok(cards.length >= 3 && cards.length <= 6, "a curated showcase of up to six tools, without filler");
   assert.deepEqual(cards.map(([, name, stars]) => [name, Number(stars)]), expected.map(({ repository, stars }) => [repository, stars]));
@@ -58,7 +43,7 @@ for (const locale of ["en", "da"]) {
   assert.ok(!/Family project|family member|Familieprojekt|familieprojekter|Wedding App|github\.com\/[^"]+\/blob\//.test(html));
   assert.equal(/mailto:|CVR|46830385/.test(html),process.env.FEATURE_COMPANY_IDENTITY === "true");
   assert.ok(!/sveltekit.start/.test(html));
-  const scripts = scriptsIn(parse(html));
+  const scripts = outputScripts(html);
   const controllers = [
     /^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/,
     /^\/_app\/immutable\/assets\/project-reveal\.[A-Za-z0-9_-]+\.js$/,
