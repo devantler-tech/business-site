@@ -29,7 +29,9 @@ inside the request transaction:
   migration-owned workspace grant. It records zero due and creates no charge.
   A failed funding read makes the order ineligible.
 - When work may start: the client asked for an early start when ordering, or the
-  14-day withdrawal period has ended (Consumer Contracts Act, section 18).
+  applicable withdrawal period has ended (Consumer Contracts Act, sections 18 and 19).
+  Without proof of receipt of the written withdrawal information, customer orders use
+  the statutory outer limit.
   PostgreSQL supplies the time for this check. If the time cannot be read,
   eligibility is unavailable. A withdrawn order never funds work.
 - Exact client acceptor and original operator identities, workspaces and

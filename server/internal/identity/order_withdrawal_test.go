@@ -13,19 +13,14 @@ import (
 const withdrawalPath = "/portal/requests/" + proposalRequestID + "/withdrawal"
 
 // withdrawalForm reads the client's withdrawal from the receipt: an entry
-// that says what it does, the last day, and a separate confirmation button
+// that says what it does and a separate confirmation button
 // (Consumer Contracts Act, section 20 a).
 func withdrawalForm(t *testing.T, b *browserFixture, lang string) url.Values {
 	t.Helper()
 	body, f := receiptOrderForm(t, b, lang)
 	labels := map[string][2]string{"da": {"Fortryd aftale", "Bekræft fortrydelse"}, "en": {"Withdraw from contract", "Confirm withdrawal"}}[lang]
-	var placed time.Time
-	if err := b.pool.QueryRow(b.f.ctx, `SELECT placed_at FROM portal_orders`).Scan(&placed); err != nil {
-		t.Fatal(err)
-	}
-	last := projectOrder{Placed: placed}.WithdrawUntil()
-	if !strings.Contains(body, "<summary>"+labels[0]+"</summary>") || !strings.Contains(body, ">"+labels[1]+"</button>") || !strings.Contains(body, " "+last+".") && !strings.Contains(body, " "+last+" ") {
-		t.Fatalf("receipt offers no withdrawal until %s", last)
+	if !strings.Contains(body, "<summary>"+labels[0]+"</summary>") || !strings.Contains(body, ">"+labels[1]+"</button>") {
+		t.Fatal("receipt offers no withdrawal confirmation")
 	}
 	return f
 }
@@ -92,8 +87,10 @@ func TestInvoiceBillingClientWithdraws(t *testing.T) {
 		t.Fatal("the receipt does not show the withdrawal")
 	}
 	triageSignIn(t, b, "withdrawal-operator", "operator-workspace", "operator")
-	if _, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "The client withdrew from the agreement on") || !strings.Contains(body, "Refund what was paid without undue delay and within 14 days") {
-		t.Fatal("the operator page does not show the withdrawal")
+	_, body, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
+	if !strings.Contains(body, "The client withdrew from the agreement on") || !strings.Contains(body, `name="owed_dkk"`) ||
+		!strings.Contains(body, "refund only what was paid beyond it, without undue delay and within 14 days") {
+		t.Fatal("the operator page does not show the withdrawal and proportional settlement")
 	}
 }
 
@@ -125,9 +122,44 @@ func TestPrivateCardClientWithdraws(t *testing.T) {
 	}
 }
 
-// TestOrderWithdrawalEndsAfterFourteenDays offers and admits no withdrawal
-// once the period has passed.
-func TestOrderWithdrawalEndsAfterFourteenDays(t *testing.T) {
+func TestOrderWithdrawalRemainsAvailableAfterDelayedWrittenNotice(t *testing.T) {
+	b, invoices, billing := danishOrderFixture(t)
+	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET placed_at=placed_at-interval '30 days'`); err != nil {
+		t.Fatal(err)
+	}
+	m := &fakeMailer{}
+	messages := deliverFixtureMail(t, b, m)
+	if len(messages) != 1 || !strings.Contains(messages[0].Body, "the period runs from the day you receive it") {
+		t.Fatal("the first confirmation does not explain the withdrawal period")
+	}
+	// This receipt records the relay's acceptance today. It cannot prove the
+	// day the customer received the written information.
+	orderIntakeFixture(t, b, true)
+	if strings.Contains(receipt(t, b, "en"), "Last day to withdraw") ||
+		strings.Contains(receipt(t, b, "da"), "Frist for at fortryde") {
+		t.Fatal("receipt stated a deadline without proof of notice")
+	}
+	withdrawalForm(t, b, "da")
+	form := withdrawalForm(t, b, "en")
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, withdrawalPath, form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("withdrawal refused after a late confirmation: %d", status)
+		}
+	}
+	if withdrawn, _, _ := withdrawal(t, b); !withdrawn {
+		t.Fatal("withdrawal was not recorded")
+	}
+	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil || invoices.count() != 0 {
+		t.Fatalf("billing continued after the withdrawal: %v", err)
+	}
+	if sent := deliverFixtureMail(t, b, m); len(sent) != 2 || sent[1].Subject != "Receipt for your withdrawal" {
+		t.Fatal("the withdrawal did not send one acknowledgment")
+	}
+}
+
+// TestOrderWithdrawalEndsAtTheUnprovenNoticeLimit offers and admits no
+// withdrawal after the statutory outer limit has passed.
+func TestOrderWithdrawalEndsAtTheUnprovenNoticeLimit(t *testing.T) {
 	for _, trial := range []struct {
 		name   string
 		paused bool
@@ -136,7 +168,7 @@ func TestOrderWithdrawalEndsAfterFourteenDays(t *testing.T) {
 			b, _, _ := danishOrderFixture(t)
 			f := withdrawalForm(t, b, "en")
 			orderIntakeFixture(t, b, trial.paused)
-			if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET placed_at=placed_at-interval '30 days'`); err != nil {
+			if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET placed_at=placed_at-interval '13 months'`); err != nil {
 				t.Fatal(err)
 			}
 			status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
@@ -171,7 +203,7 @@ func TestWithdrawalDeadlineCountsFromTheNextDay(t *testing.T) {
 		"2028-05-22T12:00:00Z": "2028-06-06", // Constitution Day
 	} {
 		at, _ := time.Parse(time.RFC3339, placed)
-		o := projectOrder{Placed: at}
+		o := projectOrder{Placed: at, Collection: "internal"}
 		if o.WithdrawUntil() != last {
 			t.Errorf("an order placed %s may be withdrawn until %s, want %s", placed, o.WithdrawUntil(), last)
 		}
@@ -182,6 +214,27 @@ func TestWithdrawalDeadlineCountsFromTheNextDay(t *testing.T) {
 	for year, want := range map[int]string{2024: "2024-03-31", 2025: "2025-04-20", 2026: "2026-04-05", 2027: "2027-03-28", 2028: "2028-04-16"} {
 		if got := easterSunday(year).Format("2006-01-02"); got != want {
 			t.Errorf("Easter %d is %s, want %s", year, got, want)
+		}
+	}
+}
+
+func TestOrderWithdrawalDeadlineForUnprovenNotice(t *testing.T) {
+	for _, trial := range []struct{ placed, exclusiveEnd string }{
+		{"2024-02-15T12:00:00Z", "2025-03-01"}, // 29 February becomes the last day of the month.
+		{"2026-02-20T12:00:00Z", "2027-03-09"}, // The anniversary falls on a Saturday.
+		{"2026-11-16T12:00:00Z", "2027-12-01"},
+	} {
+		placed, err := time.Parse(time.RFC3339, trial.placed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		end := orderWithdrawalDeadline(placed, "invoice").In(copenhagen)
+		if end.Format(time.DateOnly) != trial.exclusiveEnd || end.Hour() != 0 || end.Minute() != 0 {
+			t.Errorf("unproven notice for %s ends at %s, want midnight on %s", trial.placed, end, trial.exclusiveEnd)
+		}
+		order := projectOrder{Placed: placed, Collection: "invoice"}
+		if !order.withdrawableAt(end.Add(-time.Microsecond)) || order.withdrawableAt(end) {
+			t.Errorf("withdrawal availability does not end at the midnight boundary for %s", trial.placed)
 		}
 	}
 }

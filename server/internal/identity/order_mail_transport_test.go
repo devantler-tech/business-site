@@ -62,7 +62,20 @@ func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
 			}
 
 			withdrawal := withdrawalForm(t, b, trial.lang)
-			for range 2 {
+			_, withdrawalPage, _ := b.request(http.MethodGet, path+"?lang="+trial.lang, nil, "")
+			channel := map[string]string{"en": "Sent by email", "da": "Sendes på e-mail"}[trial.lang]
+			if !strings.Contains(withdrawalPage, `id="withdrawal-name" name="name" value="Fictional Client"`) ||
+				!strings.Contains(withdrawalPage, "<dd>"+channel+"</dd>") ||
+				!strings.Contains(withdrawalPage, "<code>"+orderKey+"</code></dd>") {
+				t.Fatal("the withdrawal form does not show the customer, order and receipt channel")
+			}
+			withdrawal.Set("name", "Fictional Client\nInvalid line")
+			if status, _, _ := b.request(http.MethodPost, withdrawalPath, withdrawal, b.site.URL); status != http.StatusBadRequest {
+				t.Fatalf("a multiline withdrawal name was accepted: %d", status)
+			}
+			const signedName = "Fictional Customer"
+			for _, name := range []string{signedName, "Fictional Retry"} {
+				withdrawal.Set("name", name)
 				if status, _, _ := b.request(http.MethodPost, withdrawalPath, withdrawal, b.site.URL); status != http.StatusSeeOther {
 					t.Fatalf("withdrawal or its retry was refused during the pause: %d", status)
 				}
@@ -72,8 +85,10 @@ func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
 			if len(messages) != 2 {
 				t.Fatalf("SMTP received %d messages after retrying the withdrawal, want 2", len(messages))
 			}
-			if got := checkOrderMailDelivery(t, b, messages[1], orderKey, "withdrawal-receipt", trial.withdrawal); !strings.Contains(got, orderKey) {
-				t.Error("SMTP withdrawal receipt does not identify the withdrawn order")
+			label := map[string]string{"en": "Name: ", "da": "Navn: "}[trial.lang]
+			if got := checkOrderMailDelivery(t, b, messages[1], orderKey, "withdrawal-receipt", trial.withdrawal); !strings.Contains(got, orderKey) ||
+				!strings.Contains(got, label+signedName+"\n") || strings.Contains(got, "Fictional Retry") {
+				t.Error("SMTP withdrawal receipt does not identify the withdrawn order and original declaration")
 			}
 			if status, body, _ := b.request(http.MethodGet, path+"/agreement?lang="+trial.lang, nil, ""); status != http.StatusOK || body != original {
 				t.Fatalf("the original agreement changed after terms publication, retries or withdrawal: %d", status)

@@ -500,10 +500,7 @@ func (v *customerViews) finish() {
 
 	// One that is ordered by card and withdrawn from.
 	v.open("/requests/" + app + "?lang=en")
-	v.submit("/requests/{id}/orders", app, func(form url.Values) {
-		form.Set("collection", "card")
-		form.Del("early_start")
-	})
+	v.submit("/requests/{id}/orders", app, func(form url.Values) { form.Set("collection", "card") })
 	if !strings.Contains(v.page[1], `class="checkout-link" href="`+v.b.site.URL+rootPath(outsidePath)+`?lang=en"`) {
 		v.t.Error("the payment link in the customer view doesn't stay in the view")
 	}

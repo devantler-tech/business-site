@@ -414,6 +414,18 @@ before committing; responses recheck it after audit recording. Policy changes re
 restart, and already issued tokens remain bounded by their five-minute expiry. Source tests
 do not prove that the platform has provisioned or activated a machine identity.
 
+The production-profile executable accepts one exclusive
+`--verify-offer-agent-projection /absolute/path` command for a separately
+reviewed verifier workload. Give it a confined JSON file with `clientSecret`,
+`assignedRequest`, and `unassignedRequest`. Use two synthetic requests in
+different workspaces, with only the first assigned to a read-only offer
+agent. The workload requests the agent's short-lived tokens from customer Dex
+and uses both to read the assigned request. It also checks that the other
+request, wider operator inventory, draft writes, the operator page and
+anonymous reads are refused. It reports only the result and keeps the
+credential, tokens and records inside the workload. This command handles no
+browser login and needs no browser credential or portal database access.
+
 Revocation takes the identity's invitation/sign-in lock, so a revoked invitation cannot
 be redeemed. Deactivation commits the portal membership's refusal and changes its
 incarnation before asking ZITADEL to deactivate the corresponding Customers user. A

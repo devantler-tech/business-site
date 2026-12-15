@@ -3,12 +3,10 @@ package identity
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +16,7 @@ import (
 
 	"github.com/devantler-tech/business-site/server/internal/stripe"
 	"github.com/devantler-tech/business-site/server/internal/stripe/fixture"
+	"golang.org/x/net/html"
 )
 
 const webhookSecret = "whsec_fixture"
@@ -293,6 +292,26 @@ func receipt(t *testing.T, b *browserFixture, lang string) string {
 	return body
 }
 
+// cardCheckoutRetryForm submits the recorded offer with its original order controls.
+func cardCheckoutRetryForm(t *testing.T, body string) url.Values {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, form := range serviceQuoteElements(doc, "form") {
+		if serviceQuoteAttr(form, "action") != "/portal/requests/"+proposalRequestID+"/orders" {
+			continue
+		}
+		fields := serviceQuoteFormValues(form)
+		if fields.Get("collection") == "card" && fields.Get("csrf_token") != "" && fields.Get("acceptance") != "" {
+			return fields
+		}
+	}
+	t.Fatal("receipt did not offer to restart card payment")
+	return nil
+}
+
 // TestPrivateCardOneOffIsFundedOnlyBySignedEvents covers a one-off order paid
 // through Checkout (card or MobilePay), including an asynchronous payment.
 func TestPrivateCardOneOffIsFundedOnlyBySignedEvents(t *testing.T) {
@@ -324,7 +343,7 @@ func TestPrivateCardOneOffIsFundedOnlyBySignedEvents(t *testing.T) {
 	if sendEvent(t, b, "evt_1", "checkout.session.completed", session, webhookSecret) != 200 || len(chargeStates(t, b)) != 0 {
 		t.Fatal("an unpaid (asynchronous) completion funded the order")
 	}
-	if body := receipt(t, b, "en"); !strings.Contains(body, "payment processing") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "Start card payment") {
+	if body := receipt(t, b, "en"); !strings.Contains(body, "Payment processing") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "Start card payment") {
 		t.Fatal("a processing payment was not shown as processing")
 	}
 	session["payment_status"] = "paid"
@@ -420,7 +439,7 @@ func TestPrivateCardSubscriptionChargesMonthlyInAdvance(t *testing.T) {
 	if sendEvent(t, b, "evt_wrong", "invoice.paid", wrong, webhookSecret) != 200 || len(chargeStates(t, b)) != 2 {
 		t.Fatal("a renewal for a different amount funded a month")
 	}
-	if body := receipt(t, b, "da"); !strings.Contains(body, "aktiv, trækkes den 1. i måneden") || strings.Contains(body, "Start kortbetaling") {
+	if body := receipt(t, b, "da"); !strings.Contains(body, "Aktiv, trækkes den 1. i måneden") || strings.Contains(body, "Start kortbetaling") {
 		t.Fatal("the active subscription is not shown")
 	}
 }
@@ -482,12 +501,10 @@ func TestPrivateCardRetriesKeepEverySession(t *testing.T) {
 		t.Fatal("late unpaid completion refused")
 	}
 	body := receipt(t, b, "da")
-	csrf := csrfInput.FindStringSubmatch(body)
-	acceptance := regexp.MustCompile(`name="acceptance" value="([A-Z2-7]{26})"`).FindStringSubmatch(body)
-	if strings.Contains(body, "cs_test_1") || !strings.Contains(body, "Start kortbetaling") || len(csrf) != 2 || len(acceptance) != 2 {
+	if strings.Contains(body, "cs_test_1") || !strings.Contains(body, "Start kortbetaling") {
 		t.Fatal("a failed payment did not offer a new attempt")
 	}
-	restart := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"da"}, "acceptance": {acceptance[1]}, "collection": {"card"}}
+	restart := cardCheckoutRetryForm(t, body)
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL); status != 303 || len(fake.sessions()) != 2 {
 		t.Fatal("restart did not create a new checkout")
 	}
@@ -527,12 +544,10 @@ func TestPrivateCardRefusesAnUnconfirmedVATRate(t *testing.T) {
 	restart := func() {
 		t.Helper()
 		body := receipt(t, b, "en")
-		csrf := csrfInput.FindStringSubmatch(body)
-		acceptance := regexp.MustCompile(`name="acceptance" value="([A-Z2-7]{26})"`).FindStringSubmatch(body)
-		if strings.Contains(body, "checkout.stripe.invalid") || len(csrf) != 2 || len(acceptance) != 2 {
-			t.Fatal("the receipt does not offer to start the payment again")
+		if strings.Contains(body, "checkout.stripe.invalid") {
+			t.Fatal("the receipt offered checkout with an unconfirmed tax rate")
 		}
-		f := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}, "acceptance": {acceptance[1]}, "collection": {"card"}}
+		f := cardCheckoutRetryForm(t, body)
 		if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
 			t.Fatalf("restart refused: %d", status)
 		}
@@ -569,12 +584,10 @@ func TestPrivateCardRecoversALostCheckoutReply(t *testing.T) {
 	fake.mu.Unlock()
 	placeCardOrder(t, b)
 	body := receipt(t, b, "en")
-	csrf := csrfInput.FindStringSubmatch(body)
-	acceptance := regexp.MustCompile(`name="acceptance" value="([A-Z2-7]{26})"`).FindStringSubmatch(body)
-	if !strings.Contains(body, "Start card payment") || len(csrf) != 2 || len(acceptance) != 2 {
+	if !strings.Contains(body, "Start card payment") {
 		t.Fatal("a lost Checkout reply did not offer a new attempt")
 	}
-	restart := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}, "acceptance": {acceptance[1]}, "collection": {"card"}}
+	restart := cardCheckoutRetryForm(t, body)
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL); status != 303 || len(fake.sessions()) != 2 {
 		t.Fatalf("the unchanged retry did not create its own session: %d", len(fake.sessions()))
 	}

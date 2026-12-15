@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words Placering
+
 import (
 	"fmt"
 	"slices"
@@ -10,25 +12,29 @@ import (
 // This independent literal specifies the entire ordinary request-form main.
 // It never calls the application renderer or edits a rendered document to make
 // an expectation. Unchanged states retain their frozen bodies.
-const ordinaryRequestFormExpectation = `<main id="main"><div class="intro"><h1>@HEADING@</h1>
+const ordinaryRequestFormExpectation = `<main id="main"><div class="intro" data-project-flow>
+<nav class="project-breadcrumb" aria-label="@LOCATION@"><a href="/portal/requests?lang=@LANG@">@REQUESTS@</a></nav><h1>@HEADING@</h1>
 <p>@INTRO@</p></div>
 <section aria-label="@TITLE@">
 @ERROR@
 
-<form class="contact-form request-form" method="post" action="/portal/requests">
+<form class="contact-form request-form project-panel project-intake" method="post" action="/portal/requests">
 <input type="hidden" name="csrf_token" value=""><input type="hidden" name="submission_key" value="fictional-submission"><input type="hidden" name="lang" value="@LANG@">
 <div class="request-composer">
 <div class="request-composer-brief">
 <h2>@DETAILS@</h2>
+<div class="request-composer-fields"><div>
 <label for="request-product">@QUESTION@</label>
 <select id="request-product" name="product" required aria-describedby="request-assessment">@OPTIONS@</select>
 <p id="request-assessment">@ASSESSMENT@</p>
+</div><div>
 <label for="request-title">@PROJECT@</label><input id="request-title" name="title" value="Fictional request" maxlength="240" data-character-limit="120" required aria-describedby="title-limit"><p id="title-limit" class="field-limit">@TITLE_LIMIT@</p>
-<label for="request-brief">@GOAL@</label><textarea id="request-brief" name="brief" rows="7" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy">Synthetic link-validation content</textarea><p id="brief-limit" class="field-limit">@BRIEF_LIMIT@</p>
+</div></div>
+<label for="request-brief">@GOAL@</label><textarea id="request-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy">Synthetic link-validation content</textarea><p id="brief-limit" class="field-limit">@BRIEF_LIMIT@</p>
 <p id="request-privacy">@PRIVACY@</p>
 </div>
-<div class="request-composer-options" data-request-options>
-<h2>@OFFER@</h2>
+<details class="request-composer-options" data-request-options@OPEN@>
+<summary>@OFFER@</summary>
 <label for="request-hosting">Hosting</label>
 <select id="request-hosting" name="request_hosting">
 <option value="">@HELP@</option>
@@ -47,7 +53,7 @@ const ordinaryRequestFormExpectation = `<main id="main"><div class="intro"><h1>@
 <legend>@ADDONS@</legend>
 <p>@PRICE@</p>
 @FEATURES@</fieldset>
-</div>
+</details>
 </div>
 <div class="request-composer-submit">
 <button type="submit">@SEND@</button>
@@ -55,13 +61,13 @@ const ordinaryRequestFormExpectation = `<main id="main"><div class="intro"><h1>@
 </div>
 </form>
 
-</section><a class="back" href="/portal/requests?lang=@LANG@">@REQUESTS@</a><br><a class="back" href="/portal/?lang=@LANG@">@BACK@</a></main>`
+</section><br><a class="back" href="/portal/?lang=@LANG@">@BACK@</a></main>`
 
 func ordinaryRequestExpectation(lang, selected string, invalid bool) string {
 	words := []string{
 		"@LANG@", "en", "@TITLE@", "Your project requests",
 		"@HEADING@", "Request an offer", "@INTRO@", "Tell us about your project. You can decide when you receive an offer.",
-		"@DETAILS@", "Your project", "@OFFER@", "Options for your offer",
+		"@DETAILS@", "Your project", "@OFFER@", "Hosting and add-ons (optional)", "@LOCATION@", "Location",
 		"@HELP@", "Help me decide", "@MANAGED@", "Managed hosting", "@STANDALONE@", "No hosting", "@LATER@", "Decide later",
 		"@PACE_HINT@", "Optional capacity for ongoing development with managed hosting.", "@ADDONS@", "Common add-ons",
 		"@PRICE@", "One-time prices include VAT.", "@FREE@", "Sending a request is free.",
@@ -75,7 +81,7 @@ func ordinaryRequestExpectation(lang, selected string, invalid bool) string {
 		words = []string{
 			"@LANG@", "da", "@TITLE@", "Dine projektforespørgsler",
 			"@HEADING@", "Bed om et tilbud", "@INTRO@", "Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.",
-			"@DETAILS@", "Dit projekt", "@OFFER@", "Ønsker til tilbuddet",
+			"@DETAILS@", "Dit projekt", "@OFFER@", "Hosting og tilvalg (valgfrit)", "@LOCATION@", "Placering",
 			"@HELP@", "Hjælp mig med at vælge", "@MANAGED@", "Administreret hosting", "@STANDALONE@", "Uden hosting", "@LATER@", "Vælg senere",
 			"@PACE_HINT@", "Valgfri kapacitet til videreudvikling med administreret hosting.", "@ADDONS@", "Tilvalg",
 			"@PRICE@", "Engangspriser inkl. moms.", "@FREE@", "Det er gratis at sende en forespørgsel.",
@@ -94,11 +100,12 @@ func ordinaryRequestExpectation(lang, selected string, invalid bool) string {
 		}
 		options += `<option value="` + kind + `" ` + selection + `>` + labels[i] + `</option>`
 	}
-	alert := ""
+	alert, open := "", ""
 	if invalid {
 		alert = `<p role="alert" class="form-error">` + problem + `</p>`
+		open = " open"
 	}
-	words = append(words, "@OPTIONS@", options, "@ERROR@", alert, "@FEATURES@", requestFeatureReference(lang))
+	words = append(words, "@OPTIONS@", options, "@ERROR@", alert, "@OPEN@", open, "@FEATURES@", requestFeatureReference(lang))
 	return strings.NewReplacer(words...).Replace(ordinaryRequestFormExpectation)
 }
 
@@ -150,16 +157,16 @@ func ordinaryRequestReferences() []string {
 	// its historical layout through maintenanceReferenceDigests.
 	result[17] = "75f10082787d25afc2bbe9dd22deb54c4fbf673935f5137dad991d329d2a4dd6"
 	result[36] = "552ad87c2c635ae62198192ff1ed4cfead5fd238b7b7be12e901a22b1b59ff0d"
-	// Shared offer and acceptance review now present prices before the scope.
-	// Indices follow the bilingual order in maintenanceCases.
-	result[3] = "38563420110e6bd8484a111970fcf66fdafeda57ea9c9059e15b5ae4f5149f08"
-	result[7] = "d694e8047a2820be3bd07c0730fff6ad6c37de8019a50eb16c200c0c87bb05e2"
-	result[11] = "6d02c7068258a992d77c46f3115c712aa48889b36da49e9b4796e7dc92bfd1b8"
-	result[15] = "2af71d38beb495e9f7bec20f809625b000523308b1383bb2bd4c554e6bae009a"
-	result[22] = "f01bf314ea0e7a57a3b275185b15561a2f20acc14179ce83abe487e7a579b5ef"
-	result[26] = "d0641e7ee640d916a64c4d229dba842b3e07001dd8e0a654b6604cc68657e42f"
-	result[30] = "8f4d44149e24042478e699b276f5dbba8a580966ea25fd33a3e6bded7ae1df78"
-	result[34] = "53fe1c4a79d64681709a25f65b2f2facac5253f8c775f8592b0fe103050ff5ed"
+	// Shared offers lead with the versioned proposal and its decision controls.
+	// The independently compared bodies move the proposal ahead of the brief.
+	result[3] = "5e4e04c2af50a258d5ac2ccea201eed26bf4d30a893ee46623e83aaabc0fe3f1"
+	result[7] = "70bb9e326afb373e93fe9bb6c51974d6abf2363d17b476095626d72fe0d6ba13"
+	result[11] = "84f3f594737777036a8d6f03dbc7ce783374bb37f03e5ae29ebd1b30e52c97fd"
+	result[15] = "9889131ca1b1715727e3b8da53492ca81acc7179425c7737bad3f41793421df7"
+	result[22] = "1fd9fe9a876f73e607941b306f12b34513250c640e536043509e33fada4f9965"
+	result[26] = "3f3927e2b7bc9f78fcc60f7bcd8d57532526d0b970099aa347d0605123fb24fd"
+	result[30] = "9d63764ab004190d803134e85807355fcfc7d4678f5f8b13b048b7e59dec4fb1"
+	result[34] = "6e30a9f5a3d8c6242787f0f9aae8e75b0c3929a74d585bdcea216355dea7ca80"
 	return result
 }
 

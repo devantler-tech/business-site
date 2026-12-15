@@ -16,6 +16,7 @@ import (
 var copenhagen = mustLocation("Europe/Copenhagen")
 
 var errOrderIntakePaused = errors.New("new orders are paused")
+var errProjectStartRequired = errors.New("the customer must request the project start before ordering")
 
 func mustLocation(name string) *time.Location {
 	location, err := time.LoadLocation(name)
@@ -210,9 +211,10 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	switch {
 	case err == nil:
 		// A retry names the order's own add-ons; it keeps their stored prices,
-		// whatever the catalogue says now.
+		// whatever the catalogue says now. Internal orders keep their stored
+		// timing independently of any old checkbox value on a retry.
 		if existing.Acceptance != acceptance || existing.Collection != collection || existing.appointment != selection ||
-			(existing.EarlyStart != nil) != earlyStart || (existing.Launch != nil) != launch || existing.UpdatesAcknowledged != updateAcknowledged || !sameAddons(existing.Addons, addonValues) {
+			(!internal && (existing.EarlyStart != nil) != earlyStart) || (existing.Launch != nil) != launch || existing.UpdatesAcknowledged != updateAcknowledged || !sameAddons(existing.Addons, addonValues) {
 			return projectOrder{}, errProposalConflict
 		}
 		return existing, s.commitOrder(ctx, p, tx, ready)
@@ -225,6 +227,14 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	isAppointmentQuote := current.Proposal.ContentFormat == 2 && current.Proposal.Service.Kind == proposalServiceAppointment
 	if isAppointmentQuote != appointment {
 		return projectOrder{}, ErrDenied
+	}
+	if !appointment {
+		if !internal && !earlyStart {
+			return projectOrder{}, errProjectStartRequired
+		}
+		// Placing an internal project order selects the standard start date.
+		// Existing orders keep their stored date, including historical deferrals.
+		earlyStart = true
 	}
 	if !s.orderIntakeReady(ctx) {
 		return projectOrder{}, errOrderIntakePaused
@@ -280,7 +290,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 		quote := appointmentQuoteRef{Request: id, Version: current.Proposal.Version, Hash: proposalHash}
 		if hold.Revision != selection.Revision || hold.Quote != quote || !hold.HeldUntil.After(placed) ||
-			(!earlyStart && hold.Slot.Start.Before(withdrawalDeadline(placed))) {
+			(!earlyStart && hold.Slot.Start.Before(orderWithdrawalDeadline(placed, collection))) {
 			return projectOrder{}, errProposalConflict
 		}
 		heldUntil = &hold.HeldUntil
@@ -320,8 +330,8 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if placed.IsZero() {
 		placed = time.Now()
 	}
-	// The client's express request to start within the withdrawal period is
-	// dated with the order itself.
+	// Date the express customer request or the internal project's start policy
+	// with the order itself.
 	var early *time.Time
 	if earlyStart {
 		early = &placed
@@ -378,7 +388,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			}
 		}
 	}
-	when := projectOrder{Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
+	when := projectOrder{Collection: collection, Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
 	var monthlyNotice string
 	if monthly > 0 && !internal {
 		monthlyNotice = monthlyBillingNotice(mc.Lang, collection == "invoice", collection == "card", addons)
@@ -464,16 +474,18 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	return o, nil
 }
 
-// readClientOrder returns the client's own order, or nil when none is placed.
+// readClientOrder keeps previously placed customer orders readable while
+// payment processing is unavailable. Internal orders keep their own gate.
 func (s *Foundation) readClientOrder(ctx context.Context, p Principal, id string) (*projectOrder, error) {
-	if !s.portalOrdersReady(ctx) {
-		return nil, ErrDenied
-	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {
 		return nil, err
 	}
-	return readOrderFor(ctx, tx, id, client, func() error { return s.commitOrder(ctx, p, tx, s.portalOrdersReady) })
+	order, err := readOrderFor(ctx, tx, id, client, func() error { return s.commitClientProposal(ctx, p, tx, time.Time{}) })
+	if order != nil && order.Collection == "internal" && !s.internalOrderingReady(ctx) {
+		return nil, err
+	}
+	return order, err
 }
 
 // readOperatorOrder returns a request's order for a current operator, and the
@@ -567,8 +579,7 @@ func parseOrderForm(r *http.Request) (acceptance, collection string, earlyStart,
 		switch name {
 		case "csrf_token", "lang", "acceptance", "collection", "addon", "terms_hash":
 		case "early_start", "launch", "update_acknowledged":
-			// The optional request, never ticked in advance, to start within the
-			// withdrawal period, and the launch discount the client was shown.
+			// Accept only the explicit affirmative value of these controls.
 			if values[0] != "yes" {
 				return "", "", false, false, false
 			}
@@ -615,6 +626,8 @@ func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err 
 		b.renderUpdateTermsError(w, r, "update-terms-missing")
 	case errors.Is(err, errUpdateTermsAck):
 		b.renderUpdateTermsError(w, r, "update-terms-acknowledgement")
+	case errors.Is(err, errProjectStartRequired):
+		b.renderRequests(w, r, http.StatusConflict, "project-start-required", projectRequest{ID: r.PathValue("id")}, nil, "")
 	case errors.Is(err, errLaunchChanged):
 		// The receipt shows the order form again at the new price.
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&launch=ended", http.StatusSeeOther)
