@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	nethtml "golang.org/x/net/html"
 )
 
 func TestAddonChoicesAreValidated(t *testing.T) {
@@ -71,9 +73,25 @@ func TestAddonsOrderAndInvoice(t *testing.T) {
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, "")
 	_, summary, _ := strings.Cut(body, `id="order-boundary"`)
 	button := strings.Index(summary, ">Order with obligation to pay</button>")
-	if status != 200 || button < 0 || !strings.Contains(summary[:button], "<dt>Extra language × 2</dt><dd>3000 DKK</dd>") ||
-		!strings.Contains(summary[:button], "<dt>Total</dt><dd>7495 DKK once and 174 DKK a month</dd>") {
-		t.Fatal("the order summary does not show the chosen add-ons and the total before the button")
+	if status != 200 || button < 0 {
+		t.Fatalf("the order summary has no payment button: HTTP %d", status)
+	}
+	doc, err := nethtml.Parse(strings.NewReader(summary[:button]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prices := make(map[string]string)
+	for _, label := range serviceQuoteElements(doc, "dt") {
+		value := label.NextSibling
+		for value != nil && value.Type != nethtml.ElementNode {
+			value = value.NextSibling
+		}
+		if value != nil && value.Data == "dd" {
+			prices[serviceQuoteText(label)] = serviceQuoteText(value)
+		}
+	}
+	if prices["Extra language × 2"] != "3000 DKK" || prices["Total"] != "7495 DKK once and 174 DKK a month" {
+		t.Fatal("the chosen add-on and exact total must appear before the payment button")
 	}
 	f, _ := orderFormFields(t, b, "en")
 	f.Set("collection", "invoice")
@@ -189,9 +207,23 @@ func TestAddonsCardPaymentAndLaunchDiscount(t *testing.T) {
 func TestAddonInvalidChoiceIsKept(t *testing.T) {
 	b := billingFixture(t)
 	query := url.Values{"lang": {"en"}, "addon": {"pace-slow", "pace-fast", "seo"}}
-	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, "")
-	if status != 200 || !strings.Contains(body, "That combination of add-ons is not possible.") || strings.Contains(body, ">Order with obligation to pay</button>") {
-		t.Fatal("an impossible add-on choice was not explained, or still offered an order")
+	path := "/portal/requests/" + proposalRequestID
+	status, body, _ := b.request("GET", path+"?"+query.Encode(), nil, "")
+	doc, err := nethtml.Parse(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alerts := serviceQuoteElements(doc, "p")
+	if status != 200 || !slices.ContainsFunc(alerts, func(p *nethtml.Node) bool {
+		return serviceQuoteAttr(p, "role") == "alert" &&
+			strings.TrimSpace(serviceQuoteText(p)) == "That combination of add-ons is unavailable. Change your choices and select Review total."
+	}) {
+		t.Fatalf("an impossible add-on choice needs a recovery message: HTTP %d", status)
+	}
+	if slices.ContainsFunc(serviceQuoteElements(doc, "form"), func(form *nethtml.Node) bool {
+		return serviceQuoteAttr(form, "action") == path+"/orders"
+	}) || strings.Contains(body, ">Order with obligation to pay</button>") {
+		t.Fatal("checkout offered an order despite an impossible add-on choice")
 	}
 	if !strings.Contains(body, `value="seo" checked`) {
 		t.Error("the independent search-engine setup choice was cleared")
