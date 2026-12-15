@@ -1,6 +1,7 @@
 {
   "version": "0.2",
   "import": ["./.cspell.json", "@cspell/dict-da-dk"],
+  "language": "en,en-GB",
   "overrides": [
     {
       "filename": ["src/components/business/**", "src/data/public-products.json"],
@@ -19,6 +20,30 @@
         "upjet",
         "wayfinding"
       ]
+    },
+    {
+      "filename": "web/src/**",
+      "words": [
+        "Funen",
+        "Vaner",
+        "ascoaching",
+        "damm",
+        "dotnet",
+        "ksail",
+        "mindmap",
+        "nikolai",
+        "pdfs",
+        "prerenders",
+        "wayfinding"
+      ]
+    },
+    {
+      "filename": [
+        "web/src/lib/Shell.svelte",
+        "web/src/lib/TrustpilotLink.svelte",
+        "web/src/routes/*/about/+page.svelte"
+      ],
+      "language": "en,en-GB,da-DK"
     }
   ]
 }
