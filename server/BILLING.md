@@ -368,7 +368,8 @@ the sale of paces (#891).
 The portal sends two emails itself, in the language the client used:
 
 - an **order confirmation** when an order is placed (Consumer Contracts Act, section 13). It
-  restates the order, its scope, prices and terms, the payment path, the early-start request
+  starts with the order number, payment instructions and a link to the portal, then lists prices,
+  scope and deliverables. It records the early-start request
   or the first day work may begin, the last day to withdraw and how, and links to the terms
   with the model withdrawal form. The complete terms and form, including the
   existing privately projected trader address, are copied into the email from
