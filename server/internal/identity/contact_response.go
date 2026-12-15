@@ -166,6 +166,7 @@ func (b *browser) renderContact(w http.ResponseWriter, r *http.Request, status i
 	page := b.contactPage(r, d, problem, verification)
 	if checkout, ok := b.resolveCheckoutContact(r, authority.principal); ok {
 		lang, other := page.Lang, "da"
+		page.Kind = "checkout-contact"
 		page.Save, page.Workspace = "Save and return to order review", "Back to order review"
 		page.Intro = "These details apply to this workspace."
 		if lang == "da" {
