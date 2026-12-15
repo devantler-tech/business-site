@@ -57,7 +57,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['caldav', 'ical', 'DisableKeepAlives', 'DTEND', 'DTSTAMP', 'DTSTART', 'EXDATE', 'EXRULE',
       'FBTYPE', 'FREEBUSY', 'PRODID', 'RDATE', 'RRULE', 'VCALENDAR', 'VFREEBUSY'],
   }, {
-    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go,runtimeapp/stalwart_calendar_check{,_test}.go}',
+    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go,runtimeapp/stalwart_calendar_check{,_test}.go,runtimeapp/icloud_calendar_check.go}',
     words: ['caldav'],
   }, {
     filename: 'server/internal/booking/combined_busy.go',
@@ -310,6 +310,8 @@ test('calendar protocol terms are accepted in the adapter and typos remain visib
   const aggregation = join(root, 'server/internal/booking/combined_busy.go');
   const selectedHost = check('caldav', runtime);
   assert.equal(selectedHost.status, 0, selectedHost.output);
+  const iCloudVerifier = check('caldav', join(root, 'server/internal/runtimeapp/icloud_calendar_check.go'));
+  assert.equal(iCloudVerifier.status, 0, iCloudVerifier.output);
   const dependency = check('errgroup', aggregation);
   assert.equal(dependency.status, 0, dependency.output);
   for (const [word, file] of [['caldav', scopedFile], ['VFREEBUSY', scopedFile], ['VFREEBYSU', calendarFile],
