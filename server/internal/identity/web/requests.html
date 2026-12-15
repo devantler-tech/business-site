@@ -84,7 +84,7 @@
 {{if .OrderIntakePaused}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
 {{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}{{if and .SharedProposal (not $ordering)}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
 <div class="project-offer-heading">{{end}}<h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>
-{{if $guided}}<p>Version {{.SharedProposal.Version}}</p></div>{{end}}
+{{- if $guided}}<p>Version {{.SharedProposal.Version}}</p></div>{{end}}
 {{if not (or $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{end -}}
 {{with .SharedProposal}}{{if not $guided}}<h3>Version {{.Version}}</h3>{{end}}
