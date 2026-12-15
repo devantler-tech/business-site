@@ -103,6 +103,10 @@ func TestCardPaceLateReceiptMovesRenewal(t *testing.T) {
 			t.Fatalf("the provider received a new price before withdrawal closed: %v", err)
 		}
 	}
+	if status := cardPaceInvoice(t, b, order, initialRenewal, *clock, 12500); status != http.StatusOK ||
+		chargeStates(t, b)[monthPeriod(initialRenewal)] != "settled" {
+		t.Fatalf("the original price did not fund the renewal postponed by the late receipt: %d", status)
+	}
 	*clock = renewal.Add(-time.Hour)
 	if status, _, _ := b.request(http.MethodPost, receiptPath, fields, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("replayed buyer receipt returned %d", status)
@@ -110,5 +114,25 @@ func TestCardPaceLateReceiptMovesRenewal(t *testing.T) {
 	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(stripe.calls) != 1 ||
 		!stripe.calls[0].RenewAt.Equal(renewal) || !stripe.calls[0].ReadyAt.Equal(deadline) {
 		t.Fatalf("the verified notice did not set the correct Stripe renewal: %v", err)
+	}
+}
+
+func TestCardPaceUnacknowledgedChangeKeepsRenewalFunding(t *testing.T) {
+	b, recorder, clock, renewal := openCardPaceFixture(t)
+	order := orderID(t, b)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	deliverFixtureMail(t, b, mailFixture(t, b))
+	*clock = renewal.Add(time.Hour)
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 0 {
+		t.Fatalf("the provider received a new price without a buyer receipt: %v", err)
+	}
+	for range 2 {
+		if status := cardPaceInvoice(t, b, order, renewal, *clock, 12500); status != http.StatusOK {
+			t.Fatalf("the original-price renewal returned %d", status)
+		}
+	}
+	charges := chargeStates(t, b)
+	if len(charges) != 1 || charges[monthPeriod(renewal)] != "settled" {
+		t.Fatalf("charges after replaying the renewal = %v, want one settled month", charges)
 	}
 }
