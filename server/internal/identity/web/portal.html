@@ -1,7 +1,7 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `operator-support`}}{{template "operator-support" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
+<main id="main" tabindex="-1">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `operator-support`}}{{template "operator-support" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
@@ -355,7 +355,7 @@
 
 {{define "appointment-day-label"}}<time datetime="{{.Date}}"><span class="booking-weekday">{{.Weekday}}</span> {{.Label}}</time>{{end -}}
 
-{{define "portal-header"}}<a class="skip" href="#main">{{if eq .Lang `da`}}Gå til indhold{{else}}Skip to content{{end}}</a>
+{{define "portal-header"}}<a class="skip" href="#main" tabindex="0">{{if eq .Lang `da`}}Gå til indhold{{else}}Skip to content{{end}}</a>
 <header><a class="brand" href="{{public .Lang}}" aria-label="Devantler Tech"><img class="brand-logo brand-on-dark" src="{{root}}/assets/logo-dark.svg" alt="" width="191" height="36"><img class="brand-logo brand-on-light" src="{{root}}/assets/logo-light.svg" alt="" width="191" height="36"></a><nav aria-label="{{if eq .Lang `da`}}Indstillinger{{else}}Preferences{{end}}"><a href="{{if eq .Kind `contact`}}?lang={{if eq .Lang `da`}}en{{else}}da{{end}}{{else}}{{.LanguageURL}}{{end}}" lang="{{if eq .Lang `da`}}en{{else}}da{{end}}">{{if eq .Lang `da`}}English{{else}}Dansk{{end}}</a><label>{{.Theme}}<select id="theme"><option value="auto">{{.System}}</option><option value="light">{{.Light}}</option><option value="dark">{{.Dark}}</option></select></label></nav></header>{{if .ClientPreview}}
 <div class="preview-mode">
   <strong>{{if eq .Lang `da`}}Kundevisning med opdigtede data{{else}}Customer view with fictional data{{end}}</strong>
