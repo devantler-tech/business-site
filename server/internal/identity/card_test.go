@@ -343,7 +343,7 @@ func TestPrivateCardOneOffIsFundedOnlyBySignedEvents(t *testing.T) {
 	if sendEvent(t, b, "evt_1", "checkout.session.completed", session, webhookSecret) != 200 || len(chargeStates(t, b)) != 0 {
 		t.Fatal("an unpaid (asynchronous) completion funded the order")
 	}
-	if body := receipt(t, b, "en"); !strings.Contains(body, "payment processing") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "Start card payment") {
+	if body := receipt(t, b, "en"); !strings.Contains(body, "Payment processing") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "Start card payment") {
 		t.Fatal("a processing payment was not shown as processing")
 	}
 	session["payment_status"] = "paid"
@@ -439,7 +439,7 @@ func TestPrivateCardSubscriptionChargesMonthlyInAdvance(t *testing.T) {
 	if sendEvent(t, b, "evt_wrong", "invoice.paid", wrong, webhookSecret) != 200 || len(chargeStates(t, b)) != 2 {
 		t.Fatal("a renewal for a different amount funded a month")
 	}
-	if body := receipt(t, b, "da"); !strings.Contains(body, "aktiv, trækkes den 1. i måneden") || strings.Contains(body, "Start kortbetaling") {
+	if body := receipt(t, b, "da"); !strings.Contains(body, "Aktiv, trækkes den 1. i måneden") || strings.Contains(body, "Start kortbetaling") {
 		t.Fatal("the active subscription is not shown")
 	}
 }
