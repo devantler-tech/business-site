@@ -294,11 +294,11 @@ The WebApp mounts one required Secret projection. Before adding the following
 files to it, verify that Platform supplies each corresponding key. A missing
 key keeps every new Pod from starting, including the public pages.
 
-| Secret key              | File under `/run/webapp-inputs/` |
-|-------------------------|----------------------------------|
-| Numina `api-key`        | `numina-api-key`                 |
-| Stripe `api-key`        | `stripe-api-key`                 |
-| Stripe `webhook-secret` | `stripe-webhook-secret`          |
+| Credential            | File under `/run/webapp-inputs/` |
+|-----------------------|----------------------------------|
+| Numina API key        | `numina-api-key`                 |
+| Stripe API key        | `stripe-api-key`                 |
+| Stripe webhook secret | `stripe-webhook-secret`          |
 
 Each file uses the disclosure projection's confinement: a nonempty regular
 file, root- or process-owned, mode 0440 with the application's primary group,
