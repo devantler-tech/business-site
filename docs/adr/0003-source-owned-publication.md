@@ -10,7 +10,9 @@ deployed artifacts to the source repository and its required checks.
 CI tests the exact source revision and builds the production runtime. The
 release workflow admits the source and its CI evidence. The runtime publisher
 independently verifies the release and publishes the signed image and manifests.
-The repository publication switch governs both workflows.
+Release mode and the runtime publisher both require
+`RUNTIME_PUBLICATION_ENABLED` to be `true`. The release workflow can run its
+admission checks in dry-run mode even when the switch is off.
 [Release workflow](../../.github/workflows/release-runtime.yaml) ·
 [Runtime publisher](../../.github/workflows/publish-runtime.yaml)
 
