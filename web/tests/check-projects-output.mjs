@@ -28,6 +28,21 @@ for (const locale of ["en", "da"]) {
   const inquirySubject = locale === "da" ? "Hjemmeside på Fyn" : "Website enquiry from the AS Coaching case study";
   assert.equal(html.includes('id="as-coaching-og-vaner"'), caseStudyPreview, "the case study has a shareable heading destination only in the preview");
   assert.equal(html.includes(`href="mailto:ned@devantler.tech?subject=${encodeURIComponent(inquirySubject)}"`), caseStudyPreview, "the preview has the localized inquiry link");
+  const integrationPreview = process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+  const integration = html.match(/<article\b[^>]*\bid="bookkeeper-integration"[^>]*>([\s\S]*?)<\/article>/)?.[1];
+  const integrationSubject = locale === "da" ? "Integrationsprojekt via Bookkeeper" : "Integration enquiry from Bookkeeper";
+  const integrationMail = `mailto:ned@devantler.tech?subject=${encodeURIComponent(integrationSubject)}`;
+  assert.equal(Boolean(integration), integrationPreview, "the integration case follows its own release flag");
+  assert.equal(html.includes(integrationMail), integrationPreview, "the integration inquiry follows the same flag as the case");
+  if (integration) {
+    assert.ok(integration.includes('href="https://github.com/devantler-tech/bookkeeper"'));
+    assert.ok(integration.includes(`href="/${prefix}#services"`));
+    const inquiryLink = integration.match(/href="(mailto:[^"]+)"/)?.[1];
+    assert.ok(inquiryLink?.startsWith(integrationMail));
+    const prompts = new URL(inquiryLink.replaceAll("&amp;", "&")).searchParams.get("body")?.split("\r\n\r\n");
+    assert.equal(prompts?.length, 3, "the email asks for the workflow, systems and preferred timing");
+    assert.equal(prompts[0], locale === "da" ? "Hvad vil du gerne automatisere?" : "What would you like to automate?");
+  }
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
   const checked = html.match(/<time datetime="([^"]+)">([^<]+)<\/time>/);
