@@ -69,8 +69,8 @@ func TestOrderMailFailureDoesNotHoldTheWithdrawalReceipt(t *testing.T) {
 func TestOrderMailRestartsWithoutOlderFailedMessagesBlockingNewMail(t *testing.T) {
 	b := openOrderMailFixture(t)
 	owner := migrationDB(t)
-	const firstChange = "BBBBBBBBBBBBBBBBBBBBBBBBBA"
-	const withdrawalID = "WWWWWWWWWWWWWWWWWWWWWWWWWW"
+	firstChange := strings.Repeat("B", 25) + "A"
+	withdrawalID := strings.Repeat("W", 26)
 	fixtureExec(t, owner, `INSERT INTO portal_pace_changes(id,order_id,addon_id,addon_minor,monthly_minor,
  effective_month,accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
  SELECT repeat('B',25)||chr(64+number),$1,'pace-slow',50000,59900,'2027-01-01',
