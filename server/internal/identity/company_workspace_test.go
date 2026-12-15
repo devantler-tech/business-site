@@ -94,11 +94,20 @@ func TestOperatorCanSubmitCompanyWorkWithTheSameSignIn(t *testing.T) {
 	if status != http.StatusSeeOther || b.cookie().Value == companyCookie.Value {
 		t.Fatalf("leaving company mode did not restore operator access: %d", status)
 	}
-	const operatorInbox = "/portal/operator/requests?lang=en"
-	if !strings.Contains(mustPage(t, b, operatorInbox), title) {
-		t.Fatal("company request was missing from the normal operator inbox")
-	}
+	const unrelated = "Fictional customer workspace request"
+	seedTriageRequest(t, b, strings.Repeat("W", 26), unrelated, time.Now())
 	for _, lang := range []string{"en", "da"} {
+		inbox := "/portal/operator/requests?lang=" + lang
+		list := mustPage(t, b, inbox)
+		_, afterTitle, found := strings.Cut(list, ">"+title+"</a>")
+		row, _, closed := strings.Cut(afterTitle, "</li>")
+		if !found || !closed || !strings.Contains(row, operatorWorkspace) || !strings.Contains(list, unrelated) {
+			t.Errorf("%s inbox did not name the company workspace on its request", lang)
+		}
+		results := mustPage(t, b, inbox+"&q="+strings.ToUpper(operatorWorkspace))
+		if !strings.Contains(results, ">"+title+"</a>") || strings.Contains(results, unrelated) {
+			t.Errorf("%s workspace search did not isolate the company request", lang)
+		}
 		audit := mustPage(t, b, "/portal/operator/audit?lang="+lang+"&q="+operatorWorkspace)
 		label := `class="operator-audit-target">· <strong>` + operatorWorkspace + "</strong>"
 		if got := strings.Count(audit, label); got != 2 {
