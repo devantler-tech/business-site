@@ -44,11 +44,11 @@ exit 42
     assert.equal(JSON.parse(readFileSync(capture)).frontend,undefined,'A retired frontend variable cannot select another application');
     writeFileSync(path.join(root, 'scripts/refresh-public-stars.sh'), '#!/bin/sh\nprintf "{}" > "$1"\n');
     const production = spawnSync('bash', ['scripts/package-runtime.sh', '--development', '--production-template', '--svelte'], {
-      cwd: root, timeout: 10000, env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false' },
+      cwd: root, timeout: 10000, env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     const released = JSON.parse(readFileSync(capture));
     assert.deepEqual(released, { profile: 'production-template', company: 'true', address: '', preview: 'false',
-      offer: 'false', caseStudy: 'true', priceClarity: 'false' });
+      offer: 'false', caseStudy: 'true', priceClarity: 'true' });
   } finally { rmSync(root, { recursive: true }); }
 });
