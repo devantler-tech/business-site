@@ -342,8 +342,10 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return errors.New("incomplete maintained page references")
 	}
 	expected := want[index]
-	if !task && name == "triage.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "empty-drafts" {
-		expected = maintenanceEmptyOfferHistoryDigests[lang]
+	if !task && name == "triage.html" {
+		if updated, ok := maintenanceOfferEditorDigests[index]; ok {
+			expected = updated
+		}
 	}
 	if got != expected {
 		return errors.New("maintained page state differs from frozen reference")
@@ -351,9 +353,18 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	return nil
 }
 
-var maintenanceEmptyOfferHistoryDigests = map[string]string{
-	"en": "1fea52c91db712ab66c2a43253b2575d6a78d0975b4c919bfd8541d31a38818c",
-	"da": "a743ec206d1b86ee5cdbe1c8901e5c5e525a9a544c64381ed0e6d1a7503e0c32",
+// Only the ten bilingual triage states with an editable offer use this layout.
+var maintenanceOfferEditorDigests = map[int]string{
+	6:  "6348ca457396e4042ca64bb8f8281366b5080404fabc18c2558187c542c49727",
+	7:  "5fe923451e99cb74d7c5d9b4e83176fc83dda9f25e1d919c538a60816539a14b",
+	9:  "6c0f8453fcd83c7ba058080bf1f261761be50ef4957fc2033f3215a23b81ff80",
+	10: "bf309bb1cc48b6ebb1e81150a93756bc88ca24447720f4e7b4719460bf47e22d",
+	11: "d8e5bc4b894178fab8af7124a553e0aad8a0d08fe88a651835edd11dcab37cfd",
+	18: "9d7f8473e7bb7da23fc2a61759aa7512ecb3b1fbd4a57f98663ee561c6309b1c",
+	19: "b223d815d1c3a231e9bb94b7fc2722d79dc6b4611a8efe6e977e923e124f8abb",
+	21: "1c5e0cd8ac978672de2b180b650c3c7194b2d1123542c4301b0396ecf1f242aa",
+	22: "d94a00131beb258923caeb230cfea3b9b971cad7d6cb8ffcc417f7516ab18cb1",
+	23: "c43770fd0c010f68e1a16e36d92dcc877afc97a032c45e1aa39faa945084f328",
 }
 
 const (

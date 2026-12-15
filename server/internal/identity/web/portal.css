@@ -833,6 +833,17 @@ form.pace-plan-choice label {
   field-sizing: content;
 }
 
+.offer-kind {
+  display: grid;
+  gap: 0.375rem;
+  padding-block-end: 1.25rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.offer-kind select {
+  max-inline-size: 24rem;
+}
+
 .offer-section {
   min-inline-size: 0;
   display: grid;
