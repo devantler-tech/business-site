@@ -226,8 +226,12 @@ VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p
 // monthly billing, bill monthly and not be withdrawn: the withdrawal's own,
 // earlier end must stand.
 func (s *Foundation) orderWrite(ctx context.Context, p Principal, id, orderID string, begin func(context.Context, Principal, string) (pgx.Tx, string, error), monthly bool) (pgx.Tx, projectOrder, error) {
-	paidReady := s.orderReady(ctx)
-	if !paidReady && !s.internalOrderingReady(ctx) {
+	return s.orderWriteGuarded(ctx, p, id, orderID, begin, monthly, s.orderReady)
+}
+
+func (s *Foundation) orderWriteGuarded(ctx context.Context, p Principal, id, orderID string, begin func(context.Context, Principal, string) (pgx.Tx, string, error), monthly bool, customerReady func(context.Context) bool) (pgx.Tx, projectOrder, error) {
+	customerPathReady := customerReady(ctx)
+	if !customerPathReady && !s.internalOrderingReady(ctx) {
 		return nil, projectOrder{}, ErrDenied
 	}
 	tx, client, err := begin(ctx, p, id)
@@ -235,7 +239,7 @@ func (s *Foundation) orderWrite(ctx context.Context, p Principal, id, orderID st
 		return nil, projectOrder{}, err
 	}
 	o, err := readOrderTx(ctx, tx, id, client)
-	if err == nil && (o.Collection == "internal" && !s.internalOrderingReady(ctx) || o.Collection != "internal" && !paidReady) {
+	if err == nil && (o.Collection == "internal" && !s.internalOrderingReady(ctx) || o.Collection != "internal" && !customerPathReady) {
 		err = ErrDenied
 	}
 	if err == nil && (o.ID != orderID || (monthly && (o.MonthlyMinor == 0 || o.Withdrawn != nil))) {

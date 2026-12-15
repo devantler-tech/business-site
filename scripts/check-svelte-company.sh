@@ -17,7 +17,7 @@ for mode in false published preview independent template unset; do
   false) export FEATURE_COMPANY_IDENTITY=false FEATURE_OFFER_COPY=false ;;
   published) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=false ;;
   preview) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_PORTAL_PRIVACY=true FEATURE_COACHING_CASE_STUDY=true ;;
-  template) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_PORTAL_PRIVACY=true ;;
+  template) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_PORTAL_PRIVACY=true FEATURE_COACHING_CASE_STUDY=true ;;
   independent) export FEATURE_COMPANY_IDENTITY=false FEATURE_OFFER_COPY=true FEATURE_COACHING_CASE_STUDY=true ;;
   esac
   export COMPANY_POSTAL_ADDRESS=$'Example & <b>company-address-fixture-187</b> 1\n1234 Exampletown'

@@ -175,9 +175,13 @@ func TestDeleteCustomerAccountRequiresVerifiedProviderRemoval(t *testing.T) {
 	b.client.Jar = operatorJar
 	provider.err = nil
 	journal.confirmErr = errors.New("fixture confirmation unavailable")
-	if status, _, _ := b.request("POST", path, form, b.site.URL); status != http.StatusServiceUnavailable || provider.effects != 1 ||
+	status, body, _ := managementNativeResponse(b, path+"?lang=da", form)
+	if status != http.StatusServiceUnavailable || provider.effects != 1 ||
 		journal.confirmed != (CustomerDeletionTarget{}) {
 		t.Fatalf("provider removal without an independent confirmation appeared complete: %d", status)
+	}
+	if !strings.Contains(body, `href="/portal/operator/customer-accounts?lang=da&amp;view=pending-deletions"`) {
+		t.Fatal("an unconfirmed deletion did not offer direct access to the pending deletions")
 	}
 	var pendingConfirmation bool
 	if err := b.pool.QueryRow(t.Context(), `SELECT confirmed_at IS NULL

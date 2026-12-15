@@ -205,6 +205,11 @@ add-ons disclosure. The two offer-review references record the labelled offer
 panel, version and confirmation action. The shared frames, other request
 states and historical task references retain their previous expectations.
 
+Eight ordinary shared-offer references place the versioned proposal before
+the original request in English and Danish. Each new expectation moves the
+complete proposal section in an existing baseline document. The comparison
+covers all 38 ordinary request states.
+
 ## Historical comparison boundary
 
 The test-only `-contact-maintenance-task` option selects the frozen original
