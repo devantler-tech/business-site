@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words aftalegrundlag betingelser betalingsvejledningen trin
+// cspell:words fristen regnes aftalegrundlag betingelser betalingsvejledningen trin
 
 import (
 	"context"
@@ -137,7 +137,7 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	if len(sent) != 1 || sent[0].To != "client@example.invalid" || sent[0].Subject != "Ordrebekræftelse fra Devantler Tech" {
 		t.Fatalf("order confirmation not sent once to the client: %+v", sent)
 	}
-	for _, want := range []string{fixtureTermsDA, "Ordre: " + order, "Leverancer:\n" + deliverables, "Engangspris: 2995 DKK", "Månedspris: 99 DKK", "Betaling: faktura", "Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage", "til og med ", "ned@devantler.tech", "CVR 46830385"} {
+	for _, want := range []string{fixtureTermsDA, "Ordre: " + order, "Leverancer:\n" + deliverables, "Engangspris: 2995 DKK", "Månedspris: 99 DKK", "Betaling: faktura", "Du bad om, at arbejdet begynder inden fortrydelsesfristens udløb", "regnes fristen fra den dag, du modtager dem", "ned@devantler.tech", "CVR 46830385"} {
 		if !strings.Contains(sent[0].Body, want) {
 			t.Errorf("confirmation lacks %q:\n%s", want, sent[0].Body)
 		}
