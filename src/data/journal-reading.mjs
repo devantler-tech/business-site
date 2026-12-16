@@ -241,6 +241,7 @@ export async function captureReadingReference() {
     }
     for (const item of reading.metadata) {
       if (item.property !== "og:image" && item.name !== "twitter:image") continue;
+      assert.ok(item.content, "Reading sharing image address required");
       const href = new URL(item.content);
       assert.equal(href.origin,"https://devantler.tech","Reading sharing image must be on devantler.tech");
       metadataImages.add(href.pathname);
