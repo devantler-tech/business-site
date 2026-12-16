@@ -1,5 +1,6 @@
 import { launchDiscount, type Locale } from './business-copy.ts';
 import { paceHostingCopy, pacePriceSummary } from './addons.ts';
+import { portalCopy } from './portal-copy.ts';
 import company from '../../data/company.json' with { type: 'json' };
 
 // Privacy notice and customer terms (#19). Plain statements of what the business
@@ -12,7 +13,7 @@ export type LegalBlock = string | { list: readonly string[] } | { links: readonl
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
 export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
 
-const updated = { en: 'Last updated 14 December 2026.', da: 'Senest opdateret 14. december 2026.' } as const;
+const updated = { en: 'Last updated 16 December 2026.', da: 'Senest opdateret 16. december 2026.' } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
@@ -76,10 +77,13 @@ const privacy = (portal: boolean) => ({
         'My legal basis is my legitimate interest in resolving reported portal problems and checking that support access is appropriate (GDPR Article 6(1)(f)). I record who opened the view, when, the case reference and the account involved. The daily cleanup deletes support access logs once they reach 90 days. You can object using the contact details under Your rights below.',
       ] }] : []),
       ...(portal ? [{ title: 'Review invitations', blocks: [
-        'After I hand over or close out work you have had a chance to use, I may invite you once to review your experience on Trustpilot. I use your email address and preferred language to ask for feedback, and an invitation reference to prevent duplicates. My legal basis is my legitimate interest in learning from customers’ experiences and collecting reliable feedback (GDPR Article 6(1)(f)).',
-        'Trustpilot A/S sends the invitation on my behalf. It receives your email address, preferred language and invitation reference and may keep invitation data for up to two years. I keep a record of the invitation or your opt-out until your portal account is deleted.',
-        `You can opt out under Email preferences in the customer portal or by writing to me at ${company.email}. Your access and service continue if you opt out.`,
-        { links: [{ href: 'https://corporate.trustpilot.com/legal/for-businesses/data-processing-agreement/oct-2026', label: 'Trustpilot’s data processing terms for invitations' }] },
+        'After I hand over or close out work you have had a chance to use, I may invite you once to review your experience on Trustpilot. My legal basis is my legitimate interest in learning from customers’ experiences (GDPR Article 6(1)(f)).',
+        'Trustpilot A/S sends the invitation on my behalf. It receives your email address, preferred language and an invitation reference that prevents duplicates. It may keep invitation details for up to two years. Its data processing terms set safeguards for transfers outside the EEA and UK. I keep your invitation or opt-out record until your portal account is deleted.',
+        `To opt out, sign in and open Email preferences, or write to me at ${company.email}. Your access and service continue if you opt out.`,
+        { links: [
+          { href: portalCopy.en.href, label: 'Sign in to the customer portal' },
+          { href: 'https://corporate.trustpilot.com/legal/for-businesses/data-processing-agreement/oct-2026', label: 'Trustpilot’s data processing terms for invitations' },
+        ] },
       ] }] : []),
       { title: 'Who else receives the data', blocks: [
         'I do not sell personal data or share it for marketing. These providers receive data:',
@@ -155,10 +159,13 @@ const privacy = (portal: boolean) => ({
         'Behandlingsgrundlaget er min berettigede interesse i at løse de portalproblemer, du melder, og kontrollere adgangen (artikel 6, stk. 1, litra f). Jeg registrerer, hvem der åbnede visningen, tidspunktet, sagens reference og den konto, sagen gælder. Adgangsloggen slettes ved den daglige oprydning, når den er 90 dage gammel. Du kan gøre indsigelse som beskrevet under Dine rettigheder nedenfor.',
       ] }] : []),
       ...(portal ? [{ title: 'Invitationer til at skrive anmeldelser', blocks: [
-        'Når jeg har afleveret eller afsluttet arbejde, som du har haft mulighed for at bruge, kan jeg invitere dig én gang til at anmelde din oplevelse på Trustpilot. Jeg bruger din e-mailadresse og dit foretrukne sprog til at bede om feedback og en invitationsreference til at undgå gentagelser. Behandlingsgrundlaget er min berettigede interesse i at lære af kundernes oplevelser og indsamle pålidelig feedback (GDPR artikel 6, stk. 1, litra f).',
-        'Trustpilot A/S sender invitationen på mine vegne. Trustpilot modtager din e-mailadresse, dit foretrukne sprog og invitationsreferencen og kan gemme invitationsoplysningerne i op til to år. Jeg gemmer oplysninger om invitationen eller dit fravalg, indtil din portalkonto er slettet.',
-        `Du kan fravælge invitationer under E-mailindstillinger i kundeportalen eller ved at skrive til mig på ${company.email}. Du beholder din adgang og dine ydelser, hvis du fravælger invitationer.`,
-        { links: [{ href: 'https://corporate.trustpilot.com/legal/for-businesses/data-processing-agreement/oct-2026', label: 'Trustpilots databehandlingsvilkår for invitationer' }] },
+        'Når jeg har afleveret eller afsluttet arbejde, som du har haft mulighed for at bruge, kan jeg invitere dig én gang til at anmelde din oplevelse på Trustpilot. Behandlingsgrundlaget er min berettigede interesse i at lære af kundernes oplevelser (GDPR artikel 6, stk. 1, litra f).',
+        'Trustpilot A/S sender invitationen på mine vegne. Trustpilot modtager din e-mailadresse, dit foretrukne sprog og en invitationsreference, der forhindrer gentagelser. Trustpilot kan gemme invitationsoplysningerne i op til to år. Databehandlingsvilkårene beskriver garantierne for overførsel uden for EØS og Storbritannien. Jeg gemmer oplysninger om din invitation eller dit fravalg, indtil din portalkonto er slettet.',
+        `Du kan fravælge invitationer ved at logge ind og åbne E-mailindstillinger eller ved at skrive til mig på ${company.email}. Du beholder din adgang og dine ydelser, hvis du fravælger invitationer.`,
+        { links: [
+          { href: portalCopy.da.href, label: 'Log ind på kundeportalen' },
+          { href: 'https://corporate.trustpilot.com/legal/for-businesses/data-processing-agreement/oct-2026', label: 'Trustpilots databehandlingsvilkår for invitationer' },
+        ] },
       ] }] : []),
       { title: 'Hvem modtager ellers oplysningerne', blocks: [
         'Jeg sælger ikke personoplysninger og deler dem ikke til markedsføring. Disse leverandører modtager oplysninger:',
