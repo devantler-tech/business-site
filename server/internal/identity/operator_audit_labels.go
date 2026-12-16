@@ -119,6 +119,7 @@ var auditActions = map[string][2]string{
 	agentOfferDraftSave:         {"Save private offer draft", "Gem privat udkast til tilbud"},
 	agentOfferFeedback:          {"Read offer feedback", "Læs feedback på tilbud"},
 	agentProjectFeedbackRead:    {"Read delivery feedback", "Læs feedback på leveringen"},
+	agentPortalView:             {"View portal page as agent", "Se portalside som agent"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
 	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},

@@ -47,6 +47,7 @@ var agentActions = map[string]bool{
 	agentOfferDraftRead: true, agentOfferDraftSave: true,
 	agentOfferFeedback:       true,
 	agentProjectFeedbackRead: true,
+	agentPortalView:          true,
 }
 
 type agentSubject struct {
@@ -110,6 +111,9 @@ type agentPolicy struct {
 	subjects         map[string]map[string]bool
 	offerRequests    map[string]map[string]bool
 	feedbackRequests map[string]map[string]bool
+	// viewers hold only the page-view grant: they read redacted pages and
+	// nothing from the JSON API, so no unredacted customer data reaches them.
+	viewers map[string]bool
 }
 
 // LinkAgents installs only public policy and a verifier. Platform administration
@@ -136,6 +140,9 @@ func (s *Foundation) agentAllowed(ctx context.Context, p Principal, action, requ
 		return false
 	}
 	grants, listed := s.agents.subjects[p.subject]
+	if s.agents.viewers[p.subject] || action == agentPortalView {
+		return listed && s.agents.viewers[p.subject] && action == agentPortalView && grants[action]
+	}
 	switch action {
 	case agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback:
 		return listed && grants[action] && s.agents.offerRequests[p.subject][request]
@@ -197,15 +204,8 @@ func operatorAuditTarget(target string) string {
 // agentAuthorization refuses ambiguous headers and any browser-session input.
 // A failed bearer never falls back to a signed-in human's broader authority.
 func (b *browser) agentAuthorization(r *http.Request, action string) (*operatorAuthority, int) {
-	values := r.Header.Values("Authorization")
-	if len(values) != 1 || b.foundation.agents == nil {
-		return nil, http.StatusUnauthorized
-	}
-	scheme, raw, ok := strings.Cut(values[0], " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" || strings.ContainsAny(raw, " \t\r\n,") {
-		return nil, http.StatusUnauthorized
-	}
-	if _, err := r.Cookie("__Host-portal_session"); err == nil {
+	raw, ok := agentBearer(r)
+	if !ok || b.foundation.agents == nil || hasSessionCookie(r) {
 		return nil, http.StatusUnauthorized
 	}
 	p, err := b.foundation.agents.broker.VerifyMachine(r.Context(), raw)
@@ -247,6 +247,7 @@ func parseAgents(issuer, browserAudience, audience, raw string) (*agentPolicy, e
 	policy := &agentPolicy{
 		subjects:      make(map[string]map[string]bool, len(entries)),
 		offerRequests: map[string]map[string]bool{}, feedbackRequests: map[string]map[string]bool{},
+		viewers: map[string]bool{},
 	}
 	for _, entry := range entries {
 		if entry.Issuer != issuer || !machineSubject(entry.Subject) || policy.subjects[entry.Subject] != nil || len(entry.Grants) > len(agentActions) {
@@ -279,6 +280,14 @@ func parseAgents(issuer, browserAudience, audience, raw string) (*agentPolicy, e
 				return nil, ErrDenied
 			}
 			policy.feedbackRequests[entry.Subject] = requests
+		}
+		if grants[agentPortalView] {
+			// A viewer is a dedicated identity: combining the redacted page view
+			// with any API read or write would hand it unredacted records.
+			if len(grants) != 1 || entry.OfferRequests != nil || entry.FeedbackRequests != nil {
+				return nil, ErrDenied
+			}
+			policy.viewers[entry.Subject] = true
 		}
 		policy.subjects[entry.Subject] = grants
 	}
