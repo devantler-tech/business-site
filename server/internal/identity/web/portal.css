@@ -815,10 +815,13 @@ form.pace-plan-choice label {
   grid-column: 1 / -1;
 }
 
+.request-timing {
+  max-inline-size: 46rem;
+  margin-block: 1.25rem;
+}
+
 .request-detail-timing {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  padding-block-start: 1rem;
-  border-block-start: 1px solid var(--line);
 }
 
 .request-detail-timing > div {
@@ -947,11 +950,13 @@ form.pace-plan-choice label {
   color: var(--muted);
 }
 
-.offer-terms {
+.offer-terms,
+.request-timing {
   border-block-start: 1px solid var(--line);
 }
 
-.offer-terms summary {
+.offer-terms summary,
+.request-timing summary {
   min-block-size: 44px;
   padding-block: 0.65rem;
   font-weight: 650;

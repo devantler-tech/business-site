@@ -68,14 +68,20 @@ func TestOperatorSeesAnUnansweredOfferAndItsShareTime(t *testing.T) {
 	b.signOut()
 	b.as("proposal-operator")
 	b.finish(b.start())
-	for lang, copy := range map[string]string{
-		"en": "Waiting for customer decision",
-		"da": "Afventer kundens svar",
+	for lang, copy := range map[string]struct{ status, timing, firstShare string }{
+		"en": {"Waiting for customer decision", "Time between milestones", "Time to first shared offer"},
+		"da": {"Afventer kundens svar", "Tid mellem milepæle", "Tid til første delte tilbud"},
 	} {
 		status, body, _ := b.request(http.MethodGet, "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, copy) ||
+		if status != http.StatusOK || !strings.Contains(body, copy.status) ||
 			!strings.Contains(body, `datetime="`+shared.UTC().Format(time.RFC3339)+`"`) {
 			t.Fatalf("%s follow-up did not show the actual share time and customer wait: %d", lang, status)
+		}
+		before, after, found := strings.Cut(body, "<details class=\"request-timing\">\n<summary>"+copy.timing+"</summary>")
+		timings, _, closed := strings.Cut(after, "</details>")
+		if !found || !closed || !strings.Contains(before, `id="offer-editor-title"`) ||
+			!strings.Contains(timings, "<dt>"+copy.firstShare+"</dt>") {
+			t.Fatalf("%s timing must be available in a closed disclosure after the editor", lang)
 		}
 	}
 	draft := proposalForm(t, b)
