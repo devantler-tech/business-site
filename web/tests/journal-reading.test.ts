@@ -58,16 +58,23 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   assert.match(titled.html, /data-code="echo kept"/, "code in a note keeps its copy control");
   const untitled = await renderMarkdownBody(":::tip[]\nEmpty titles use the kind.\n:::\n");
   assert.match(untitled.html, /<p class="reading-note__title">Tip<\/p><p>Empty titles use the kind.<\/p>/);
+  const nested = await renderMarkdownBody("> :::warning\n> Quoted **note**.\n> :::\n\n- item\n\n  :::tip[Listed]\n  Inside.\n  :::\n");
+  assert.match(nested.html, /^<blockquote>\s*<aside class="reading-note reading-note--warning"><p class="reading-note__title">Warning<\/p><p>Quoted <strong>note<\/strong>.<\/p><\/aside>\s*<\/blockquote>/);
+  assert.match(nested.html, /<li>\s*<p>item<\/p>\s*<aside class="reading-note reading-note--tip"><p class="reading-note__title">Listed<\/p><p>Inside.<\/p><\/aside>\s*<\/li>/);
 });
 
-test("prose that looks like a directive keeps its authored text, and unknown blocks fail closed", async () => {
+test("prose that looks like a directive renders as ordinary Markdown, and unknown blocks fail closed", async () => {
   const { renderMarkdownBody } = await import("../../src/data/markdown.mjs");
   const {html} = await renderMarkdownBody("Æ 🎉 open localhost:8080, pull :latest, :abbr[**x**]{title=y} and smile :D\n\n::leaf[kept]\n");
-  assert.equal(html, "<p>Æ 🎉 open localhost:8080, pull :latest, :abbr[**x**]{title=y} and smile :D</p>\n<p>::leaf[kept]</p>");
-  // A `::name` line inside a paragraph stays part of that paragraph, as it does without directives.
+  assert.equal(html, "<p>Æ 🎉 open localhost:8080, pull :latest, :abbr[<strong>x</strong>]{title=y} and smile :D</p>\n<p>::leaf[kept]</p>");
+  // A `::name` line stays part of its paragraph, list item, hard break or heading.
   const lines = await renderMarkdownBody("First line\n::before\n::after\nLast line\n\n> Quoted\n> ::marker\n\n::lead\nThen text.\n\n- item\n  ::x\n  more\n- ::y\n");
   assert.equal(lines.html, "<p>First line\n::before\n::after\nLast line</p>\n<blockquote>\n<p>Quoted\n::marker</p>\n</blockquote>\n<p>::lead\nThen text.</p>\n<ul>\n<li>item\n::x\nmore</li>\n<li>::y</li>\n</ul>");
+  const blocks = await renderMarkdownBody("Broken  \n::line\n\n::heading\n---\n");
+  assert.match(blocks.html, /^<p>Broken<br>\n::line<\/p>/);
+  assert.match(blocks.html, /<h2 id="heading">::heading<\/h2>/);
   await assert.rejects(renderMarkdownBody(":::details\nHidden.\n:::\n"), /Unsupported Markdown directive/);
+  await assert.rejects(renderMarkdownBody(":::note\nNever closed.\n"), /Unclosed Markdown note/);
   await assert.rejects(renderMarkdownBody('<aside data-note="unknown">Forged.</aside>'), /Unsupported Markdown note/);
 });
 

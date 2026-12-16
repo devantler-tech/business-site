@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { markdownToHast, defineMdastPlugin } from "satteri";
 import GithubSlugger from "github-slugger";
 import { ExpressiveCode, loadShikiTheme } from "expressive-code";
@@ -15,73 +16,68 @@ export const escapeHtml = value => String(value).replaceAll("&", "&amp;").replac
  * `:::name` blocks also accept `danger`. */
 const notes = /** @type {Record<string,string>} */ ({note:"Note",tip:"Tip",important:"Important",warning:"Warning",caution:"Caution",danger:"Danger"});
 const githubAlert = /^\[!(note|tip|important|warning|caution)\]\s*/i;
-/** @param {any} node @param {{source:string}} ctx */
-const literal = (node, ctx) => {
-  const value = ctx.source.slice(node.position.start.offset, node.position.end.offset);
-  assert.ok(value.startsWith(":"), "Markdown directive source mismatch");
-  return {type:"text",value};
-};
-/** Whether block `a` ends on the line before block `b` starts, with no blank line between them.
- * @param {any} a @param {any} b @param {{source:string}} ctx */
-const adjacentLines = (a, b, ctx) => ["paragraph","leafDirective"].includes(a?.type) && ["paragraph","leafDirective"].includes(b?.type)
-  && ctx.source.slice(a.position.end.offset, b.position.start.offset).split("\n").length === 2;
-// `:::note` blocks become notes. Satteri's directive syntax also reads `:name` and `::name`,
-// which ordinary prose (`localhost:8080`, `:latest`) produces, so those keep their authored text.
-// A `::name` line is read as its own block, so it records which neighbouring lines it shares a
-// paragraph with, and whether it sits in a tight list item, and `joinLines` puts the text back.
-const directives = defineMdastPlugin({
-  name: "devantler-notes",
-  containerDirective(node, ctx) {
-    assert.ok(Object.hasOwn(notes, node.name), `Unsupported Markdown directive ":::${node.name}"`);
-    const titled = node.children[0]?.type === "paragraph" && node.children[0].data?.directiveLabel === true;
-    ctx.setField(node, "data", {hName:"aside",hProperties:{dataNote:node.name,dataNoteTitled:String(titled)}});
-  },
-  leafDirective(node, ctx) {
-    const parent = ctx.parent(node), siblings = parent.children, index = /** @type {number} */ (ctx.indexOf(node));
-    const list = parent.type === "listItem" ? /** @type {any} */ (ctx.parent(parent)) : undefined;
-    const tight = list !== undefined && !list.spread && !list.children.some((/** @type {any} */ item) => item.spread);
-    const hProperties = {dataJoinPrevious:String(adjacentLines(siblings[index - 1], node, ctx)),dataJoinNext:String(adjacentLines(node, siblings[index + 1], ctx)),dataJoinInline:String(tight)};
-    // A custom node, because a tight list item would drop a paragraph's line breaks.
-    ctx.replaceNode(node, {type:"directiveLine",data:{hName:"p",hProperties},children:[literal(node, ctx)]});
-  },
-  textDirective(node, ctx) { ctx.replaceNode(node, literal(node, ctx)); },
-});
+const features = {gfm:true,frontmatter:false,rawHtml:true,smartPunctuation:true};
 
-/** Rejoin each `::name` line with the paragraph lines it was written between, in place.
- * @param {any} parent */
-function joinLines(parent) {
-  if (!parent.children) return;
-  /** @type {any[]} */
-  const children = [];
-  /** @type {any} the last kept paragraph, while only whitespace follows it */
-  let last;
-  let inlineEnd = false;
-  const blank = (/** @type {any} */ node) => node.type === "text" && !node.value.trim();
-  for (const node of parent.children) {
-    if (blank(node)) { children.push(node); continue; }
-    const paragraph = node.type === "element" && node.tagName === "p";
-    if (paragraph && node.properties?.dataJoinInline === "true") {
-      // A tight list item holds its lines as text, without paragraphs.
-      if (children.every(blank)) children.length = 0;
-      children.push(...node.children);
-      last = undefined;
-      inlineEnd = true;
-      continue;
-    }
-    inlineEnd = false;
-    if (paragraph && last && (node.properties?.dataJoinPrevious === "true" || last.properties?.dataJoinNext === "true")) {
-      children.splice(children.indexOf(last) + 1);
-      last.children.push({type:"text",value:"\n"}, ...node.children);
-      last.properties = {...last.properties, dataJoinNext:node.properties?.dataJoinNext};
-      continue;
-    }
-    children.push(node);
-    last = paragraph ? node : undefined;
+/** Replace each `:::note` block's opening and closing lines with comment markers, so the rest of
+ * the source parses as ordinary Markdown. Satteri's directive syntax would also read prose such
+ * as `:latest` or a `::name` line, so it is used only to find the note blocks.
+ * @param {string} source @param {string} marker
+ * @returns {{source:string,blocks:{kind:string,label:string|undefined}[]}} */
+function markNotes(source, marker) {
+  /** @type {{start:number,end:number,kind:string,label:string|undefined}[]} */
+  const blocks = [];
+  markdownToHast(source, {features:{...features,directive:true},mdastPlugins:[defineMdastPlugin({
+    name: "devantler-notes",
+    containerDirective(directive, ctx) {
+      const node = /** @type {any} */ (directive);
+      assert.ok(Object.hasOwn(notes, node.name), `Unsupported Markdown directive ":::${node.name}"`);
+      const label = node.children[0]?.data?.directiveLabel === true ? node.children[0] : undefined;
+      assert.ok(!label || ctx.source[label.position.start.offset] === "[", "Markdown note source mismatch");
+      blocks.push({start:node.position.start.offset,end:node.position.end.offset,kind:node.name,label:label && ctx.source.slice(label.position.start.offset + 1, label.position.end.offset - 1)});
+    },
+  })]});
+  /** @type {[number,number,string][]} */
+  const edits = [];
+  for (const [index,{start,end}] of blocks.entries()) {
+    assert.ok(source.startsWith(":::", start), "Markdown note source mismatch");
+    const lineEnd = source.indexOf("\n", start), last = source.lastIndexOf("\n", end - 1) + 1;
+    const close = /^[ \t>]*(?=:{3,}[ \t]*$)/.exec(source.slice(last, end));
+    assert.ok(lineEnd !== -1 && lineEnd < last && close, "Unclosed Markdown note");
+    edits.push([start, lineEnd, `<!--${marker}:${index}-->`], [last + close[0].length, end, `<!--${marker}-->`]);
   }
-  if (inlineEnd) while (children.length > 0 && blank(children.at(-1))) children.pop();
-  for (const node of children) if (node.properties) for (const flag of ["dataJoinPrevious","dataJoinNext","dataJoinInline"]) delete node.properties[flag];
-  parent.children = children;
+  for (const [from,to,value] of edits.sort((a, b) => b[0] - a[0])) source = source.slice(0, from) + value + source.slice(to);
+  return {source,blocks};
 }
+
+/** Wrap the content between each pair of note markers in an `aside` for `note` to title, in place.
+ * @param {any} parent @param {string} marker @param {{kind:string,label:string|undefined}[]} blocks @param {Set<number>} opened */
+function wrapNotes(parent, marker, blocks, opened) {
+  if (!parent.children) return;
+  /** @type {any[][]} */
+  const stack = [[]];
+  for (const node of parent.children) {
+    const value = node.type === "comment" && node.value.startsWith(marker) ? node.value.slice(marker.length) : undefined;
+    if (value === "") {
+      assert.ok(stack.length > 1, "Markdown note structure mismatch");
+      stack.pop();
+    } else if (value !== undefined) {
+      const index = Number(value.slice(1)), block = blocks[index];
+      assert.ok(block && !opened.has(index), "Markdown note structure mismatch");
+      opened.add(index);
+      const title = block.label === undefined ? [] : [{type:"element",tagName:"p",properties:{},children:inline(block.label)}];
+      const aside = {type:"element",tagName:"aside",properties:{dataNote:block.kind,dataNoteTitled:String(block.label !== undefined)},children:title};
+      stack.at(-1)?.push(aside);
+      stack.push(aside.children);
+    } else if (stack.length === 1 || node.type !== "text" || node.value.trim()) {
+      wrapNotes(node, marker, blocks, opened);
+      stack.at(-1)?.push(node);
+    }
+  }
+  assert.equal(stack.length, 1, "Markdown note structure mismatch");
+  parent.children = stack[0];
+}
+/** A note title's inline content. @param {string} label */
+const inline = label => /** @type {any} */ (markdownToHast(label, {features})).children.find((/** @type {any} */ node) => node.tagName === "p")?.children ?? [{type:"text",value:label}];
 
 /** Turn a GitHub alert or a `:::note` block into a titled Devantler Tech note, in place.
  * @param {any} node */
@@ -115,12 +111,14 @@ function note(node) {
  * @param {string} source @param {{image?:(src:string)=>Promise<Record<string,unknown>>}} options
  */
 export async function renderMarkdownBody(source, {image} = {}) {
-  const tree = markdownToHast(source, {features:{gfm:true,frontmatter:false,rawHtml:true,smartPunctuation:true,directive:true},mdastPlugins:[directives]});
+  const marker = `devantler-note-${randomUUID()}`, marked = markNotes(source, marker), opened = new Set();
+  const tree = markdownToHast(marked.source, {features});
+  wrapNotes(tree, marker, marked.blocks, opened);
+  assert.equal(opened.size, marked.blocks.length, "Markdown note structure mismatch");
   const slugger = new GithubSlugger();
   const styles = new Set();
   /** @param {any} parent */
   async function visit(parent) {
-    joinLines(parent);
     for (const [index,node] of (parent.children ?? []).entries()) {
       if (node.type === "text") assert.ok(!/^(?:import|export)\s/m.test(node.value), "Executable MDX is unsupported");
       if (node.type === "raw") throw new Error("Unsupported raw Markdown content");
