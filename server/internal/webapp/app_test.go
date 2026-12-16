@@ -116,6 +116,7 @@ func TestPublicRoutesAndClosedPortal(t *testing.T) {
 	}
 }
 
+// cspell:words fundet
 func TestPublicNotFoundKeepsLocale(t *testing.T) {
 	files := publicFixture()
 	files["da/404.html"] = &fstest.MapFile{Data: []byte("<h1>Siden blev ikke fundet</h1>")}
