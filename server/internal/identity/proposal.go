@@ -320,6 +320,9 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid,NULLIF($31,''),NULLIF($32,''))`, values...); err != nil {
 			return errTriageStorage
 		}
+		if err := recordOperatorOffer(ctx, tx, p, auditOfferDraft, id, version+1); err != nil {
+			return err
+		}
 	}
 	return commitProposalWrite(ctx, p, tx, s.proposalsReady)
 }
