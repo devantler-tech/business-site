@@ -126,7 +126,7 @@ jobs:
       - name: Setup Flux artifact reader
         uses: fluxcd/flux2/action@23dcfe98fe672acdf44ecd9c60cbac41b57f5de8 # v2.10.1
         with:
-          version: '2.10.1'
+          version: "2.10.1"
       - name: Authenticate only for registry reads
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
