@@ -201,7 +201,7 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: 'Your right of withdrawal (private customers)', blocks: [
         'As a private customer, you can withdraw from your agreement within 14 days, without giving a reason. The 14 days run from the day the agreement is made. If you receive these terms in writing only later, they run from that day instead. If the last day is a Saturday, Sunday, public holiday, 5 June, 24 December or 31 December, you have until the next working day.',
-        'In the client portal, open your order receipt and choose “Withdraw from contract”. I’ll email you a receipt with your withdrawal and the date and time you submitted it.',
+        'In the client portal, open the project request for your order and choose “Withdraw from contract”. I’ll email you a receipt with your withdrawal and the date and time you submitted it.',
         `To withdraw, tell me clearly before the deadline, for example by email to ${company.email}. You can use the form below, but you do not have to. It is enough to send your message before the deadline.`,
         'Project checkout is set up for work to begin within the withdrawal period. Before you order, I ask you to expressly request that start in a separate checkbox and acknowledge that your right to withdraw ends if I fully complete the work before the withdrawal period expires.',
         'If you withdraw after work has started at your request, you pay only for the part of the service I have already delivered. The amount is proportionate to the full price of the agreement.',
@@ -279,7 +279,7 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: 'Din fortrydelsesret (privatkunder)', blocks: [
         'Som privatkunde kan du fortryde din aftale inden for 14 dage uden at give en begrundelse. De 14 dage regnes fra den dag, aftalen indgås. Får du først disse betingelser på skrift senere, regnes de i stedet fra den dag. Falder den sidste dag på en lørdag, søndag, helligdag, grundlovsdag, juleaftensdag eller nytårsaftensdag, har du frist til den følgende hverdag.',
-        'Åbn din ordrekvittering i kundeportalen, og vælg »Fortryd aftale«. Jeg sender dig en kvittering på e-mail med din fortrydelse og dato og klokkeslæt for indsendelsen.',
+        'Åbn projektforespørgslen for din bestilling i kundeportalen, og vælg »Fortryd aftale«. Jeg sender dig en kvittering på e-mail med din fortrydelse og dato og klokkeslæt for indsendelsen.',
         `Hvis du vil fortryde, skal du give mig en tydelig besked inden fristen, fx på e-mail til ${company.email}. Du kan bruge formularen nedenfor, men det er ikke et krav. Det er nok, at du sender beskeden inden fristens udløb.`,
         'Projektbestillinger er tilrettelagt, så arbejdet kan begynde inden for fortrydelsesfristen. Før du bestiller, beder jeg dig i et særskilt afkrydsningsfelt om at anmode udtrykkeligt om, at arbejdet begynder inden fristens udløb. Samtidig anerkender du, at fortrydelsesretten ophører, hvis jeg har udført arbejdet helt inden da.',
         'Fortryder du, efter at arbejdet er begyndt på din anmodning, betaler du kun for den del af ydelsen, jeg allerede har leveret. Beløbet står i forhold til den samlede pris for aftalen.',
