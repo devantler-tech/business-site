@@ -57,7 +57,7 @@
               <a class="case-inquiry" href={data.caseStudy.inquiryUrl}>{data.caseStudy.inquiryLabel}<span aria-hidden="true">→</span></a>
             {/if}
           </div>
-          <a class="work-preview" href={coachingOriginal} target="_blank" rel="noopener"><enhanced:img src="../../../../../src/assets/ascoaching-homepage.jpg?w=240;480" alt={data.workPreviewAlt} sizes="(max-width: 520px) 96px, 240px" loading="lazy" /><span>{data.workPreviewAction}<span aria-hidden="true">↗</span></span></a>
+          <a class="work-preview" href={coachingOriginal} target="_blank" rel="noopener"><enhanced:img src="../../../../../src/assets/ascoaching-homepage.jpg?w=240;480" alt={data.workPreviewAlt} sizes="240px" loading="lazy" /><span>{data.workPreviewAction}<span aria-hidden="true">↗</span></span></a>
           <a class="visit" href="https://ascoachingogvaner.dk/">{data.workVisitAction}<span aria-hidden="true">↗</span></a>
         </article>
         <article data-hosting-project class="hosting"><span class="legacy-anchor" id="️-platform---" aria-hidden="true"></span><h3>{t.platformTitle}</h3><div><p>{t.platformText}</p><a href={`${home}#services`}>{data.text.hostingAction}<span aria-hidden="true">→</span></a></div></article>
@@ -128,5 +128,10 @@
   .hosting .legacy-anchor { grid-column: 1 / -1; }
   .hosting h3 { font-size: 1.15rem; } .hosting p { font-size: .9rem; }
   @media (max-width: 760px) { .projects-page { padding-block: 2.5rem; } section { padding-block: 2.5rem; } .collection, .featured, .hosting { grid-template-columns: 1fr; gap: 1.5rem; } .catalogue-heading { grid-template-columns: 1fr; gap: 0; } .catalogue-heading :global(picture), .catalogue-heading :global(img) { display: none; } .quality-bridge { padding: 1rem; margin-bottom: 2.5rem; } .collection { gap: 0; } .featured { gap: 2rem; padding-block: 2rem; } .ksail-story { padding-left: 1.25rem; } }
-  @media (max-width: 520px) { .work-example { grid-template-columns: minmax(0, 1fr) 96px; gap: 0 1rem; } .work-example h3 { font-size: 1.1rem; } .work-preview > span { font-size: .7rem; } }
+  @media (max-width: 520px) {
+    .work-example { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+    .work-preview, .visit { grid-column: 1; grid-row: auto; }
+    .work-preview { width: min(100%, 240px); }
+    .visit { margin-top: 0; }
+  }
 </style>

@@ -1,19 +1,8 @@
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { parse } from "parse5";
+import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 
-/**
- * @param {import("parse5").DefaultTreeAdapterTypes.Node} node
- * @returns {import("parse5").DefaultTreeAdapterTypes.Element[]}
- */
-function scriptsIn(node) {
-  if ("tagName" in node && node.tagName === "script") return [node];
-  return "childNodes" in node ? node.childNodes.flatMap(scriptsIn) : [];
-}
-
-const enabled = process.argv[2] === "enabled";
-assert.ok(enabled || process.argv[2] === "disabled", "declare enabled or disabled output");
-const root = new URL("../build/", import.meta.url);
+const enabled = outputEnabled(process.argv[2]);
 const pages = [
   ["index.html", "en", "I build websites"],
   ["da/index.html", "da", "Jeg bygger hjemmesider"],
@@ -21,12 +10,8 @@ const pages = [
   ["da/about/index.html", "da", "Om Devantler Tech"],
 ];
 for (const [path, locale, title] of pages) {
-  if (!enabled) {
-    await assert.rejects(readFile(new URL(path, root)), { code: "ENOENT" });
-    continue;
-  }
-  let html = "";
-  await assert.doesNotReject(async () => { html = await readFile(new URL(path, root), "utf8"); }, `missing enabled candidate route: ${path}`);
+  const html = await readOutputPage(path, enabled, `missing enabled candidate route: ${path}`);
+  if (html === null) continue;
   assert.ok(html.includes(`<html lang="${locale}">`));
   assert.ok(html.includes(`<h1`) && html.includes(title));
   assert.ok(html.includes("Nikolai Emil Damm"));
@@ -53,6 +38,16 @@ for (const [path, locale, title] of pages) {
       assert.match(html, new RegExp(`data-offer="${id}"[^>]*data-setup="${setup}"[^>]*data-monthly="${monthly}"`));
     }
     const services = html.match(/<section\b[^>]*id="services"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
+    const priceClarityPreview = process.env.FEATURE_PROJECT_PRICE_CLARITY === "true";
+    const regularPriceLabel = locale === "da" ? "Normalpris uden introduktionsrabat" : "Normal price without the launch discount";
+    const currentPriceLabel = locale === "da" ? "Normalpris efter de første 50 kunder" : "Normal price after the first 50 customers";
+    const noHostingPriceNote = locale === "da"
+      ? "Bestiller du uden hosting, gælder den normale engangspris."
+      : "The normal one-time price applies to projects ordered without hosting.";
+    assert.equal(services.split(priceClarityPreview ? regularPriceLabel : currentPriceLabel).length - 1, 3,
+      "each price card uses the regular-price label for the selected build");
+    assert.equal(services.includes(noHostingPriceNote), priceClarityPreview,
+      "the price without hosting is explained only when the clarification is enabled");
     const location = services.match(/<p\b[^>]*data-hosting-location[^>]*>([\s\S]*?)<\/p>/)?.[1];
     assert.ok(location, "the verified hosting location sits with the hosting offer");
     assert.match(location, locale === "da" ? /i EU på servere hos Hetzner/ : /in the EU, on Hetzner servers/);
@@ -70,7 +65,7 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes('href="https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"'));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
   }
-  const scripts = scriptsIn(parse(html));
+  const scripts = outputScripts(html);
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
   assert.equal(scripts.length, expected.length, "only the local controllers for this route");
   for (const [index, script] of scripts.entries()) {

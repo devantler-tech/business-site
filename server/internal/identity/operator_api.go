@@ -237,6 +237,11 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		// A native form uses the same action and audit record as JSON callers.
 		// The fixed return path cannot be supplied by the caller.
 		if r.Method == "POST" && route.action != agentOfferDraftSave && strings.Contains(r.Header.Get("Accept"), "text/html") {
+			if route.action == deleteCustomerAccountAction && b.foundation.customerDeletion != nil &&
+				(status == http.StatusBadRequest || status == http.StatusServiceUnavailable) {
+				b.render(w, r, status, "operator-account-deletion-error", "", "")
+				return
+			}
 			switch status {
 			case http.StatusOK:
 				http.Redirect(w, r, b.operatorFormReturn(r, route.action, result), http.StatusSeeOther)
@@ -284,7 +289,7 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 func (b *browser) operatorFormReturn(r *http.Request, action string, result []byte) string {
 	query := url.Values{"lang": {language(r)}}
 	switch {
-	case action == "customers.accounts.delete":
+	case action == deleteCustomerAccountAction:
 		if r.PostForm.Get("confirm") == "RETRY" {
 			query.Set("view", pendingDeletionsView)
 		}

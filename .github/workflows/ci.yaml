@@ -596,9 +596,8 @@ jobs:
               "$policies/restrict-tenant-route-hostnames.yaml" "$policies/restrict-webapp-child-ownership.yaml" \
               "$policies/restrict-tenant-secret-stores.yaml" "$policies/restrict-tenant-network-policies.yaml"
 
-  # Separate setup/build budget; identity and quality must finish successfully first.
+  # Build and test the image independently. Publication still needs every validator.
   test-combined-runtime:
-    needs: [test-portal-quality, test-portal-identity, test-portal-flows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -734,7 +733,7 @@ jobs:
   # Required checks report every validator and the signed-image publication.
   status:
     name: CI - Required Checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     if: always()
     permissions:
       actions: read
@@ -754,7 +753,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@3584c9fc7bcc8e16ee9127a336a25789e53c1f3e # v26.12.11
+        uses: devantler-tech/.github/actions/aggregate-job-checks@06a7520baab33018908490c9a9517f1b8c5386e7 # v26.12.18
         with:
           check-workflow-startup: "true"
           job-results: >-

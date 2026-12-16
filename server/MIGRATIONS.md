@@ -815,3 +815,10 @@ The migration preserves existing invitation delivery records and adds a marker
 for an operator-requested fourth attempt after three confirmed failures. An
 unconfirmed attempt stays held for reconciliation. Apply v104 to both stores
 before deploying the runtime that offers the retry.
+
+## v105 separates retry timing for order email
+
+The migration adds a retry schedule for failed order and Pace email submissions.
+The original messages and successful submissions keep their existing records.
+Removing a message also removes its retry schedule. Apply v105 to both stores
+before deploying the runtime.

@@ -90,6 +90,14 @@ references were then recorded from the branding change's own rendered output, an
 the body references were not touched. Any later frame change needs its own
 reviewed record here.
 
+### Portal keyboard skip target (2026-12-15, #1426)
+
+The shared skip link is keyboard focusable. It moves focus to the start of the
+page content, after the sidebar on operator pages. The rendered-document checks
+verify both focus targets. The reference comparison then projects those exact
+attributes back to their historical values so the other frame and body checks
+can use their existing hashes.
+
 ### Shared portal footer and project navigation (2026-12-04, #1007)
 
 The private frame includes a linked brand and footer navigation for contact,
@@ -204,6 +212,11 @@ reference for the request breadcrumb, field groups and optional hosting and
 add-ons disclosure. The two offer-review references record the labelled offer
 panel, version and confirmation action. The shared frames, other request
 states and historical task references retain their previous expectations.
+
+Eight ordinary shared-offer references place the versioned proposal before
+the original request in English and Danish. Each new expectation moves the
+complete proposal section in an existing baseline document. The comparison
+covers all 38 ordinary request states.
 
 ## Historical comparison boundary
 

@@ -684,6 +684,16 @@ func TestBrowserCurrentRevocationExpiryAndIsolation(t *testing.T) {
 	if s == 200 {
 		t.Fatal("expired durable session accepted")
 	}
+	for _, lang := range []struct{ code, title string }{
+		{"en", "Sign in to continue"},
+		{"da", "Log ind for at åbne siden"},
+	} {
+		status, body, _ := b.request("GET", "/portal/operator?lang="+lang.code, nil, "")
+		if status != http.StatusForbidden || !strings.Contains(body, "<h1>"+lang.title+"</h1>") ||
+			!strings.Contains(body, `href="/portal/sign-in?lang=`+lang.code+`"`) || strings.Contains(body, "operator-client") {
+			t.Fatalf("expired operator session lacks shared sign-in recovery (%s), status=%d", lang.code, status)
+		}
+	}
 }
 
 func TestBrowserCSRFAndClosedFlags(t *testing.T) {

@@ -51,7 +51,7 @@ function assertRuntime(workflow) {
   const qualitySteps = quality.steps;
   const runtime = workflow.jobs["test-combined-runtime"];
   assert.equal(runtime.if, undefined);
-  assert.deepEqual(runtime.needs, ["test-portal-quality", "test-portal-identity", "test-portal-flows"]);
+  assert.equal(runtime.needs, undefined);
   const packageSteps = runtime.steps;
   const node = steps.findIndex((s) => s.uses?.startsWith("actions/setup-node@"));
   const install = qualitySteps.findIndex((s) => s.run === "npm ci" && s["working-directory"] === ".");

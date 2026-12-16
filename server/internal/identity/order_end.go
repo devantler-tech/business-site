@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -148,34 +149,38 @@ func (b *browser) endOrder(w http.ResponseWriter, r *http.Request) {
 	b.proposalMutationResult(w, r, err, "error")
 }
 
-// parseClientOrderForm admits exactly the order on a client's withdrawal form.
-func parseClientOrderForm(r *http.Request) (string, bool) {
+func parseWithdrawalForm(r *http.Request) (order, name string, valid bool) {
 	if err := r.ParseForm(); err != nil {
-		return "", false
+		return "", "", false
 	}
-	for name, values := range r.PostForm {
+	for field, values := range r.PostForm {
 		if len(values) != 1 {
-			return "", false
+			return "", "", false
 		}
-		switch name {
-		case "csrf_token", "lang", "order":
+		switch field {
+		case "csrf_token", "lang", "order", "name":
 		default:
-			return "", false
+			return "", "", false
 		}
 	}
-	order := r.PostForm.Get("order")
-	return order, opaqueRequestID.MatchString(order)
+	name = r.PostForm.Get("name")
+	// An order receipt opened before this field was added can still be submitted.
+	if r.PostForm.Has("name") && !contactText(name, 120, true) {
+		return "", "", false
+	}
+	order = r.PostForm.Get("order")
+	return order, strings.TrimSpace(name), opaqueRequestID.MatchString(order)
 }
 
 // withdrawClientOrder confirms the client's withdrawal from their own receipt.
 func (b *browser) withdrawClientOrder(w http.ResponseWriter, r *http.Request) {
-	order, valid := parseClientOrderForm(r)
+	order, name, valid := parseWithdrawalForm(r)
 	if !valid {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
 	mail := mailContext{Lang: language(r), Portal: b.origin + b.base()}
-	b.clientOrderResult(w, r, b.foundation.withdrawOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, mail))
+	b.clientOrderResult(w, r, b.foundation.withdrawOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, name, mail))
 }
 
 // clientEndMonthlyBilling ends the order's monthly billing after the current
@@ -221,8 +226,12 @@ VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p
 // monthly billing, bill monthly and not be withdrawn: the withdrawal's own,
 // earlier end must stand.
 func (s *Foundation) orderWrite(ctx context.Context, p Principal, id, orderID string, begin func(context.Context, Principal, string) (pgx.Tx, string, error), monthly bool) (pgx.Tx, projectOrder, error) {
-	paidReady := s.orderReady(ctx)
-	if !paidReady && !s.internalOrderingReady(ctx) {
+	return s.orderWriteGuarded(ctx, p, id, orderID, begin, monthly, s.orderReady)
+}
+
+func (s *Foundation) orderWriteGuarded(ctx context.Context, p Principal, id, orderID string, begin func(context.Context, Principal, string) (pgx.Tx, string, error), monthly bool, customerReady func(context.Context) bool) (pgx.Tx, projectOrder, error) {
+	customerPathReady := customerReady(ctx)
+	if !customerPathReady && !s.internalOrderingReady(ctx) {
 		return nil, projectOrder{}, ErrDenied
 	}
 	tx, client, err := begin(ctx, p, id)
@@ -230,7 +239,7 @@ func (s *Foundation) orderWrite(ctx context.Context, p Principal, id, orderID st
 		return nil, projectOrder{}, err
 	}
 	o, err := readOrderTx(ctx, tx, id, client)
-	if err == nil && (o.Collection == "internal" && !s.internalOrderingReady(ctx) || o.Collection != "internal" && !paidReady) {
+	if err == nil && (o.Collection == "internal" && !s.internalOrderingReady(ctx) || o.Collection != "internal" && !customerPathReady) {
 		err = ErrDenied
 	}
 	if err == nil && (o.ID != orderID || (monthly && (o.MonthlyMinor == 0 || o.Withdrawn != nil))) {
