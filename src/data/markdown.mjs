@@ -21,8 +21,14 @@ const literal = (node, ctx) => {
   assert.ok(value.startsWith(":"), "Markdown directive source mismatch");
   return {type:"text",value};
 };
+/** Whether block `a` ends on the line before block `b` starts, with no blank line between them.
+ * @param {any} a @param {any} b @param {{source:string}} ctx */
+const adjacentLines = (a, b, ctx) => ["paragraph","leafDirective"].includes(a?.type) && ["paragraph","leafDirective"].includes(b?.type)
+  && ctx.source.slice(a.position.end.offset, b.position.start.offset).split("\n").length === 2;
 // `:::note` blocks become notes. Satteri's directive syntax also reads `:name` and `::name`,
 // which ordinary prose (`localhost:8080`, `:latest`) produces, so those keep their authored text.
+// A `::name` line is read as its own block, so it records which neighbouring lines it shares a
+// paragraph with, and whether it sits in a tight list item, and `joinLines` puts the text back.
 const directives = defineMdastPlugin({
   name: "devantler-notes",
   containerDirective(node, ctx) {
@@ -30,9 +36,52 @@ const directives = defineMdastPlugin({
     const titled = node.children[0]?.type === "paragraph" && node.children[0].data?.directiveLabel === true;
     ctx.setField(node, "data", {hName:"aside",hProperties:{dataNote:node.name,dataNoteTitled:String(titled)}});
   },
-  leafDirective(node, ctx) { ctx.replaceNode(node, {type:"paragraph",children:[literal(node, ctx)]}); },
+  leafDirective(node, ctx) {
+    const parent = ctx.parent(node), siblings = parent.children, index = /** @type {number} */ (ctx.indexOf(node));
+    const list = parent.type === "listItem" ? /** @type {any} */ (ctx.parent(parent)) : undefined;
+    const tight = list !== undefined && !list.spread && !list.children.some((/** @type {any} */ item) => item.spread);
+    const hProperties = {dataJoinPrevious:String(adjacentLines(siblings[index - 1], node, ctx)),dataJoinNext:String(adjacentLines(node, siblings[index + 1], ctx)),dataJoinInline:String(tight)};
+    // A custom node, because a tight list item would drop a paragraph's line breaks.
+    ctx.replaceNode(node, {type:"directiveLine",data:{hName:"p",hProperties},children:[literal(node, ctx)]});
+  },
   textDirective(node, ctx) { ctx.replaceNode(node, literal(node, ctx)); },
 });
+
+/** Rejoin each `::name` line with the paragraph lines it was written between, in place.
+ * @param {any} parent */
+function joinLines(parent) {
+  if (!parent.children) return;
+  /** @type {any[]} */
+  const children = [];
+  /** @type {any} the last kept paragraph, while only whitespace follows it */
+  let last;
+  let inlineEnd = false;
+  const blank = (/** @type {any} */ node) => node.type === "text" && !node.value.trim();
+  for (const node of parent.children) {
+    if (blank(node)) { children.push(node); continue; }
+    const paragraph = node.type === "element" && node.tagName === "p";
+    if (paragraph && node.properties?.dataJoinInline === "true") {
+      // A tight list item holds its lines as text, without paragraphs.
+      if (children.every(blank)) children.length = 0;
+      children.push(...node.children);
+      last = undefined;
+      inlineEnd = true;
+      continue;
+    }
+    inlineEnd = false;
+    if (paragraph && last && (node.properties?.dataJoinPrevious === "true" || last.properties?.dataJoinNext === "true")) {
+      children.splice(children.indexOf(last) + 1);
+      last.children.push({type:"text",value:"\n"}, ...node.children);
+      last.properties = {...last.properties, dataJoinNext:node.properties?.dataJoinNext};
+      continue;
+    }
+    children.push(node);
+    last = paragraph ? node : undefined;
+  }
+  if (inlineEnd) while (children.length > 0 && blank(children.at(-1))) children.pop();
+  for (const node of children) if (node.properties) for (const flag of ["dataJoinPrevious","dataJoinNext","dataJoinInline"]) delete node.properties[flag];
+  parent.children = children;
+}
 
 /** Turn a GitHub alert or a `:::note` block into a titled Devantler Tech note, in place.
  * @param {any} node */
@@ -71,6 +120,7 @@ export async function renderMarkdownBody(source, {image} = {}) {
   const styles = new Set();
   /** @param {any} parent */
   async function visit(parent) {
+    joinLines(parent);
     for (const [index,node] of (parent.children ?? []).entries()) {
       if (node.type === "text") assert.ok(!/^(?:import|export)\s/m.test(node.value), "Executable MDX is unsupported");
       if (node.type === "raw") throw new Error("Unsupported raw Markdown content");

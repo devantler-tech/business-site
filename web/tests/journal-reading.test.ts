@@ -64,6 +64,9 @@ test("prose that looks like a directive keeps its authored text, and unknown blo
   const { renderMarkdownBody } = await import("../../src/data/markdown.mjs");
   const {html} = await renderMarkdownBody("Æ 🎉 open localhost:8080, pull :latest, :abbr[**x**]{title=y} and smile :D\n\n::leaf[kept]\n");
   assert.equal(html, "<p>Æ 🎉 open localhost:8080, pull :latest, :abbr[**x**]{title=y} and smile :D</p>\n<p>::leaf[kept]</p>");
+  // A `::name` line inside a paragraph stays part of that paragraph, as it does without directives.
+  const lines = await renderMarkdownBody("First line\n::before\n::after\nLast line\n\n> Quoted\n> ::marker\n\n::lead\nThen text.\n\n- item\n  ::x\n  more\n- ::y\n");
+  assert.equal(lines.html, "<p>First line\n::before\n::after\nLast line</p>\n<blockquote>\n<p>Quoted\n::marker</p>\n</blockquote>\n<p>::lead\nThen text.</p>\n<ul>\n<li>item\n::x\nmore</li>\n<li>::y</li>\n</ul>");
   await assert.rejects(renderMarkdownBody(":::details\nHidden.\n:::\n"), /Unsupported Markdown directive/);
   await assert.rejects(renderMarkdownBody('<aside data-note="unknown">Forged.</aside>'), /Unsupported Markdown note/);
 });
