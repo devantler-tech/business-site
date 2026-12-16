@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { markdownToHast } from "satteri";
+import { markdownToHast, defineMdastPlugin } from "satteri";
 import GithubSlugger from "github-slugger";
 import { ExpressiveCode, loadShikiTheme } from "expressive-code";
 import { toHtml } from "hast-util-to-html";
@@ -11,12 +11,62 @@ const text = node => node.type === "text" ? node.value : (node.children ?? []).m
 /** @param {unknown} value */
 export const escapeHtml = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
+/** Note kinds and their default titles. GitHub alerts (`> [!NOTE]`) use the first five;
+ * `:::name` blocks also accept `danger`. */
+const notes = /** @type {Record<string,string>} */ ({note:"Note",tip:"Tip",important:"Important",warning:"Warning",caution:"Caution",danger:"Danger"});
+const githubAlert = /^\[!(note|tip|important|warning|caution)\]\s*/i;
+/** @param {any} node @param {{source:string}} ctx */
+const literal = (node, ctx) => {
+  const value = ctx.source.slice(node.position.start.offset, node.position.end.offset);
+  assert.ok(value.startsWith(":"), "Markdown directive source mismatch");
+  return {type:"text",value};
+};
+// `:::note` blocks become notes. Satteri's directive syntax also reads `:name` and `::name`,
+// which ordinary prose (`localhost:8080`, `:latest`) produces, so those keep their authored text.
+const directives = defineMdastPlugin({
+  name: "devantler-notes",
+  containerDirective(node, ctx) {
+    assert.ok(Object.hasOwn(notes, node.name), `Unsupported Markdown directive ":::${node.name}"`);
+    const titled = node.children[0]?.type === "paragraph" && node.children[0].data?.directiveLabel === true;
+    ctx.setField(node, "data", {hName:"aside",hProperties:{dataNote:node.name,dataNoteTitled:String(titled)}});
+  },
+  leafDirective(node, ctx) { ctx.replaceNode(node, {type:"paragraph",children:[literal(node, ctx)]}); },
+  textDirective(node, ctx) { ctx.replaceNode(node, literal(node, ctx)); },
+});
+
+/** Turn a GitHub alert or a `:::note` block into a titled Devantler Tech note, in place.
+ * @param {any} node */
+function note(node) {
+  let kind, title;
+  const first = node.children?.find((/** @type {any} */ child) => child.type === "element");
+  if (node.tagName === "aside" && node.properties?.dataNote) {
+    kind = String(node.properties.dataNote);
+    assert.ok(Object.hasOwn(notes, kind), "Unsupported Markdown note");
+    if (node.properties.dataNoteTitled === "true") {
+      assert.equal(first?.tagName, "p", "Markdown note title must be a paragraph");
+      node.children.splice(node.children.indexOf(first), 1);
+      if (text(first).trim()) title = first.children;
+    }
+  } else if (node.tagName === "blockquote" && first?.tagName === "p") {
+    const start = first.children?.[0];
+    const alert = start?.type === "text" && start.value.match(githubAlert);
+    if (!alert) return;
+    kind = alert[1].toLowerCase();
+    start.value = start.value.slice(alert[0].length);
+    // `> [!NOTE]` on its own line, followed by a blank `>` line, leaves an empty paragraph.
+    if (first.children.every((/** @type {any} */ child) => child.type === "text" && !child.value.trim())) node.children.splice(node.children.indexOf(first), 1);
+  } else return;
+  node.tagName = "aside";
+  node.properties = {className:["reading-note",`reading-note--${kind}`]};
+  node.children.unshift({type:"element",tagName:"p",properties:{className:["reading-note__title"]},children:title ?? [{type:"text",value:notes[kind]}]});
+}
+
 /** Compile authored Markdown, never execute MDX imports, expressions or components.
  * Images are resolved by the build owner; rendering does not fetch remote resources.
  * @param {string} source @param {{image?:(src:string)=>Promise<Record<string,unknown>>}} options
  */
 export async function renderMarkdownBody(source, {image} = {}) {
-  const tree = markdownToHast(source, {features:{gfm:true,frontmatter:false,rawHtml:true,smartPunctuation:true}});
+  const tree = markdownToHast(source, {features:{gfm:true,frontmatter:false,rawHtml:true,smartPunctuation:true,directive:true},mdastPlugins:[directives]});
   const slugger = new GithubSlugger();
   const styles = new Set();
   /** @param {any} parent */
@@ -45,20 +95,7 @@ export async function renderMarkdownBody(source, {image} = {}) {
         continue;
       }
       if (node.tagName === "img" && image && !/^https:\/\//.test(node.properties.src)) Object.assign(node.properties, await image(node.properties.src));
-      // GitHub-style alerts keep their native prose and visible label.
-      if (node.tagName === "blockquote") {
-        const first = node.children?.find((/** @type {any} */ child) => child.tagName === "p");
-        const start = first?.children?.[0];
-        const alert = start?.type === "text" && start.value.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/);
-        if (alert) {
-          start.value = start.value.slice(alert[0].length);
-          node.tagName = "aside";
-          const kinds = /** @type {Record<string,string>} */ ({NOTE:"note",TIP:"tip",IMPORTANT:"caution",WARNING:"caution",CAUTION:"danger"});
-          const kind = kinds[alert[1]];
-          node.properties = {className:["starlight-aside", `starlight-aside--${kind}`]};
-          node.children.unshift({type:"element",tagName:"p",properties:{className:["starlight-aside__title"]},children:[{type:"text",value:kind[0].toUpperCase()+kind.slice(1)}]});
-        }
-      }
+      note(node);
       await visit(node);
       if (/^h[2-6]$/.test(node.tagName)) {
         const label = `Section titled “${text(node)}”`;

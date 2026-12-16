@@ -31,6 +31,43 @@ test("native Markdown preserves authored diagrams and rejects executable MDX and
   }
 });
 
+test("GitHub alerts render as titled Devantler Tech notes with their authored kind", async () => {
+  const { renderMarkdownBody } = await import("../../src/data/markdown.mjs");
+  for (const [marker, kind, title] of [["NOTE","note","Note"],["TIP","tip","Tip"],["IMPORTANT","important","Important"],["WARNING","warning","Warning"],["CAUTION","caution","Caution"],["note","note","Note"]]) {
+    const {html} = await renderMarkdownBody(`> [!${marker}]\n> Read **this** first.\n`);
+    assert.match(html, new RegExp(`^<aside class="reading-note reading-note--${kind}"><p class="reading-note__title">${title}</p>\\s*<p>Read <strong>this</strong> first.</p>\\s*</aside>$`));
+  }
+  const spaced = await renderMarkdownBody("> [!TIP]\n>\n> A separate paragraph.\n");
+  assert.match(spaced.html, /<p class="reading-note__title">Tip<\/p>\s*<p>A separate paragraph.<\/p>/);
+  assert.equal((spaced.html.match(/<p/g) ?? []).length, 2, "the marker line leaves no empty paragraph");
+  for (const quote of ["> An ordinary quotation.\n", "> Quoted first.\n>\n> [!NOTE] is only an alert on the first line.\n", "> [!DANGER]\n> GitHub has no danger alert.\n"]) {
+    const {html} = await renderMarkdownBody(quote);
+    assert.match(html, /^<blockquote>/);
+    assert.ok(!html.includes('class="reading-note'), "an ordinary quotation stays a quotation");
+  }
+});
+
+test("Markdown note blocks render as the same notes, with optional formatted titles", async () => {
+  const { renderMarkdownBody } = await import("../../src/data/markdown.mjs");
+  for (const kind of ["note","tip","important","warning","caution","danger"]) {
+    const {html} = await renderMarkdownBody(`:::${kind}\nKeep **going**.\n:::\n`);
+    assert.equal(html, `<aside class="reading-note reading-note--${kind}"><p class="reading-note__title">${kind[0].toUpperCase()+kind.slice(1)}</p><p>Keep <strong>going</strong>.</p></aside>`);
+  }
+  const titled = await renderMarkdownBody(":::caution[Mind *the* gap]\nFirst.\n\n- A list\n\n```bash\necho kept\n```\n:::\n");
+  assert.match(titled.html, /^<aside class="reading-note reading-note--caution"><p class="reading-note__title">Mind <em>the<\/em> gap<\/p><p>First.<\/p><ul>/);
+  assert.match(titled.html, /data-code="echo kept"/, "code in a note keeps its copy control");
+  const untitled = await renderMarkdownBody(":::tip[]\nEmpty titles use the kind.\n:::\n");
+  assert.match(untitled.html, /<p class="reading-note__title">Tip<\/p><p>Empty titles use the kind.<\/p>/);
+});
+
+test("prose that looks like a directive keeps its authored text, and unknown blocks fail closed", async () => {
+  const { renderMarkdownBody } = await import("../../src/data/markdown.mjs");
+  const {html} = await renderMarkdownBody("Æ 🎉 open localhost:8080, pull :latest, :abbr[**x**]{title=y} and smile :D\n\n::leaf[kept]\n");
+  assert.equal(html, "<p>Æ 🎉 open localhost:8080, pull :latest, :abbr[**x**]{title=y} and smile :D</p>\n<p>::leaf[kept]</p>");
+  await assert.rejects(renderMarkdownBody(":::details\nHidden.\n:::\n"), /Unsupported Markdown directive/);
+  await assert.rejects(renderMarkdownBody('<aside data-note="unknown">Forged.</aside>'), /Unsupported Markdown note/);
+});
+
 test("the reading bridge preserves actual prose, bookmarks, dates and title-labelled neighbours", async () => {
   const { extractReading } = await adapter();
   const reading = extractReading(fixture, post);
