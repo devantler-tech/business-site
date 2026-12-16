@@ -46,7 +46,7 @@ func TestOperatorAuditRecordsCommittedOfferChanges(t *testing.T) {
 		lang, draft, share, withdraw string
 	}{
 		{"en", "Save private offer draft", "Share offer", "Withdraw offer"},
-		{"da", "Gem privat tilbudsudkast", "Del tilbud", "Træk tilbud tilbage"},
+		{"da", "Gem privat udkast", "Del tilbud", "Træk tilbud tilbage"},
 	} {
 		page := mustPage(t, b, "/portal/operator/audit?lang="+localized.lang+"&actor=me&q="+url.QueryEscape(title))
 		if strings.Count(page, "<strong>"+localized.draft+"</strong>") != 2 ||

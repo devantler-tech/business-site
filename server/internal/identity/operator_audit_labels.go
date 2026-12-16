@@ -128,7 +128,7 @@ var auditActions = map[string][2]string{
 	agentOfferDraftSave:         {"Save private offer draft", "Gem privat udkast til tilbud"},
 	agentOfferFeedback:          {"Read offer feedback", "Læs feedback på tilbud"},
 	agentProjectFeedbackRead:    {"Read delivery feedback", "Læs feedback på leveringen"},
-	auditOfferDraft:             {"Save private offer draft", "Gem privat tilbudsudkast"},
+	auditOfferDraft:             {"Save private offer draft", "Gem privat udkast"},
 	auditOfferShare:             {"Share offer", "Del tilbud"},
 	auditOfferWithdraw:          {"Withdraw offer", "Træk tilbud tilbage"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
