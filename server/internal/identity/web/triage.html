@@ -57,7 +57,7 @@
   {{- with $.OfferFollowUp}}
   <div id="offer-follow-up">
     <dt>{{if eq $.Lang `da`}}Status for tilbuddet{{else}}Offer follow-up{{end}}</dt>
-    <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} <time datetime="{{.Since.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Since.UTC.Format `2006-01-02 15:04`}}</time> UTC{{end}}</dd>
+    <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} {{template "request-submitted-time" .Since}}{{end}}</dd>
   </div>
   {{- end}}
   {{- with $.Progress.Confirmable}}
