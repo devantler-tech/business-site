@@ -1,10 +1,11 @@
 ---
-# The dev and production overlays scope the practice migrator to their own
-# namespace, Secret and signed runtime image.
+# The practice overlay supplies the signed runtime image. The production
+# overlay also selects its own name, namespace and Secret.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: business-site-dev-migration
+  namespace: business-site-dev
   annotations:
     kustomize.toolkit.fluxcd.io/force: enabled
 spec:
