@@ -12,7 +12,7 @@ export type LegalBlock = string | { list: readonly string[] } | { links: readonl
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
 export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
 
-const updated = { en: 'Last updated 5 December 2026.', da: 'Senest opdateret 5. december 2026.' } as const;
+const updated = { en: 'Last updated 16 December 2026.', da: 'Senest opdateret 16. december 2026.' } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
