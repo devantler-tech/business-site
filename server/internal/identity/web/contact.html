@@ -1,7 +1,7 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main"><div class="intro"><h1>{{.Title}}</h1>
+<main id="main" tabindex="-1"><div class="intro"><h1>{{.Title}}</h1>
 <p>{{.Intro}}</p></div>
 <section aria-label="{{.Title}}">
 {{if .FormError}}<p class="form-error" role="alert">{{.FormError}}</p>{{end}}

@@ -47,9 +47,9 @@ func (b *browser) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 
 	page := b.data(r, "appointments", "", nosurf.Token(r))
 	page.ClientTasks = b.clientTasks(ctx, "appointments")
-	page.Title, page.Intro = "Your appointments", "Your introductory calls and consultations with Devantler Tech."
+	page.Title, page.Intro = "Your appointments", ""
 	if page.Lang == "da" {
-		page.Title, page.Intro = "Dine aftaler", "Dine indledende samtaler og rådgivning med Devantler Tech."
+		page.Title = "Dine aftaler"
 	}
 	allowCancellation := b.foundation.appointmentCancellationReady(ctx)
 	appointments, err := b.foundation.readAppointmentHistory(ctx, client, page.Lang, appointmentHistoryLimit+1, allowCancellation)
@@ -58,7 +58,13 @@ func (b *browser) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.AppointmentsLimited = len(appointments) > appointmentHistoryLimit
-	page.Appointments = appointments[:min(len(appointments), appointmentHistoryLimit)]
+	for _, appointment := range appointments[:min(len(appointments), appointmentHistoryLimit)] {
+		if appointment.Upcoming {
+			page.UpcomingAppointments = append(page.UpcomingAppointments, appointment)
+		} else {
+			page.PastAppointments = append(page.PastAppointments, appointment)
+		}
+	}
 	if b.foundation.appointmentBookingReady(ctx) {
 		_, alreadyBooked, err := readIntroductionEntitlement(ctx, b.foundation.pool, client)
 		if err != nil {
