@@ -151,7 +151,7 @@ jq -e '.branches==["main"] and (.plugins|length)==3 and .plugins[0][0]=="@semant
 jq -e '[.plugins[0][1].releaseRules[] | select(.type=="docs")] ==
   [{"type":"docs","scope":"privacy","release":"patch"}]' "$root/.releaserc" >/dev/null || fail 'published privacy notices must trigger a patch release'
 ci="$(yq -o=json '.' "$root/.github/workflows/ci.yaml")"
-# Require source CI and both always-run aggregates to include all three actual contract suites.
+# Require all three contract suites in source CI, publication and the required check.
 ci_valid() {
   jq -e '
     . as $workflow | .jobs["test-repository-contracts"] as $job |
@@ -162,14 +162,20 @@ ci_valid() {
       ($matches|length)==1 and $matches[0].if==null and
       ($matches[0]["continue-on-error"]==null or $matches[0]["continue-on-error"]==false)) and
     any($steps[]; (.uses//""|startswith("actions/setup-go@")) and .with["go-version-file"]=="server/go.mod") and
-    all(["status","validation"][]; . as $name | $workflow.jobs[$name].if=="always()" and
-      ($workflow.jobs[$name].needs|index("test-repository-contracts"))!=null)
+    ($workflow.jobs.status | .if=="always()" and
+      (.needs|index("test-repository-contracts"))!=null and
+      (.steps[0].with["job-results"]|contains("${{ needs.test-repository-contracts.result }}"))) and
+    ($workflow.jobs["publish-container"] |
+      (.needs|index("test-repository-contracts"))!=null and
+      (.if|contains("contains(fromJSON(\u0027[\u0022success\u0022,\u0022skipped\u0022]\u0027), needs.test-repository-contracts.result)")))
   ' >/dev/null
 }
 ci_valid <<<"$ci" || fail 'real receipt, verifier and workflow controls must run unconditionally in source CI'
 for mutation in '.jobs["test-repository-contracts"].steps |= map(select(.run!="bash scripts/runtime-verification.test.sh"))' \
   '.jobs["test-repository-contracts"].steps |= map(if .run=="bash scripts/runtime-release.test.sh" then .if="false" else . end)' \
-  '.jobs["test-repository-contracts"].steps |= map(if .run=="bash scripts/runtime-release.test.sh" then .["continue-on-error"]=true else . end)'; do
+  '.jobs["test-repository-contracts"].steps |= map(if .run=="bash scripts/runtime-release.test.sh" then .["continue-on-error"]=true else . end)' \
+  '.jobs["publish-container"].needs -= ["test-repository-contracts"]' \
+  '.jobs["publish-container"].if |= sub("needs.test-repository-contracts.result";"\u0027success\u0027")'; do
   if ci_valid <<<"$(jq "$mutation" <<<"$ci")"; then fail 'optional or absent runtime release controls accepted'; fi
 done
 printf 'runtime publisher contract: PASS — explicit release input, immutable callers, own-repository signing and independent verification\n'

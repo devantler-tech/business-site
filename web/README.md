@@ -57,6 +57,13 @@ HTML documents; shared data, scripts and unrelated routes must never carry it. L
 fictional addresses. `PUBLIC_CONTENT_PROFILE=production-template` retains the existing Go runtime's
 escaped address placeholders. Invalid profiles fail. Revised-offer copy remains separately gated.
 
+`FEATURE_COACHING_CASE_STUDY=true` previews the bilingual coaching example and its email inquiry
+links when company identity is enabled. The production-template package enables the case study.
+The default package keeps it hidden.
+
+`FEATURE_PROJECT_PRICE_CLARITY=true` previews the bilingual pricing labels and explains which
+one-time price applies when a project is ordered without hosting. Both packages default to false.
+
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old
 preview/client/featured presentation combinations fail rather than silently changing the result.

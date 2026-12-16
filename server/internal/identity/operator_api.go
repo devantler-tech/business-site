@@ -237,6 +237,11 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		// A native form uses the same action and audit record as JSON callers.
 		// The fixed return path cannot be supplied by the caller.
 		if r.Method == "POST" && route.action != agentOfferDraftSave && strings.Contains(r.Header.Get("Accept"), "text/html") {
+			if route.action == deleteCustomerAccountAction && b.foundation.customerDeletion != nil &&
+				(status == http.StatusBadRequest || status == http.StatusServiceUnavailable) {
+				b.render(w, r, status, "operator-account-deletion-error", "", "")
+				return
+			}
 			switch status {
 			case http.StatusOK:
 				http.Redirect(w, r, b.operatorFormReturn(r, route.action, result), http.StatusSeeOther)
@@ -284,7 +289,7 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 func (b *browser) operatorFormReturn(r *http.Request, action string, result []byte) string {
 	query := url.Values{"lang": {language(r)}}
 	switch {
-	case action == "customers.accounts.delete":
+	case action == deleteCustomerAccountAction:
 		if r.PostForm.Get("confirm") == "RETRY" {
 			query.Set("view", pendingDeletionsView)
 		}
@@ -306,6 +311,9 @@ func (b *browser) operatorFormReturn(r *http.Request, action string, result []by
 	case r.URL.Query().Get("focus") == "workspace":
 		if workspace := r.PostForm.Get("workspace"); validCustomerWorkspace(workspace) {
 			query.Set("workspace", workspace)
+			if action == "invitations.retry-email" {
+				return b.visible(customerWorkspacePath) + "?" + query.Encode() + "#operator-pending"
+			}
 		}
 	}
 	return b.visible(customerWorkspacePath) + "?" + query.Encode()
@@ -335,6 +343,10 @@ func (b *browser) operatorAuditPage(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, status, "unavailable", "", "")
 	case http.StatusBadRequest:
 		b.render(w, r, status, "operator-action-error", "", "")
+	case http.StatusUnauthorized:
+		b.render(w, r, http.StatusForbidden, "operator-sign-in-required", "", "")
+	case http.StatusForbidden:
+		b.render(w, r, status, "operator-access-denied", "", "")
 	default:
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 	}
@@ -349,7 +361,8 @@ const pendingInvitationsSQL = `SELECT i.subject,i.client_id,i.role,i.expires_at,
  CASE WHEN n.invitation_digest IS NULL OR n.native_setup THEN ''
       WHEN d.delivered_at IS NOT NULL THEN 'sent'
       WHEN n.submission_unconfirmed THEN 'unconfirmed'
-      WHEN n.attempt_count>=3 THEN 'failed'
+      WHEN n.attempt_count=3 AND NOT n.operator_retry THEN 'retry-available'
+      WHEN n.attempt_count>=4 THEN 'failed'
       WHEN n.last_attempt_at IS NOT NULL THEN 'retrying' ELSE 'queued' END
  FROM portal_invitations i
  LEFT JOIN portal_workspace_invitation_notices n ON n.invitation_digest=i.token_digest

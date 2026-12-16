@@ -24,17 +24,17 @@ test("operator validation gets its own database runner and checks its complete i
 });
 const commands = [
   "node --test scripts/identity-cohorts.test.mjs",
-  "go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl",
+  "go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl",
   "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-core.jsonl",
   "go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl",
   "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl",
-  "node ../scripts/identity-cohorts.mjs core commerce broker",
+  "node ../scripts/identity-cohorts.mjs core broker",
   "node ../scripts/identity-cohorts.mjs work private",
   "go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl",
   "go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl",
   "go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl",
   "go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl",
-  "node ../scripts/identity-cohorts.mjs preview journeys",
+  "node ../scripts/identity-cohorts.mjs commerce preview journeys",
   "go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))' | tee test-broker.jsonl",
   "node ../scripts/identity-cohorts.mjs operator contact-migration",
   "go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl",
@@ -43,10 +43,10 @@ const commands = [
 // database job verifies its own cohorts against the complete compiled inventory.
 const jobNames = ["test-portal-quality", "test-portal-identity", "test-portal-flows"];
 const placements = [
-  [0, 0], [1, 1], [1, 2], [1, 8], [1, 12], [1, 5], [2, 1],
+  [0, 0], [1, 1], [1, 2], [1, 12], [1, 5], [2, 1],
   [2, 3, "flows"], [2, 4, "flows"], [2, 6, "flows"],
   [2, 7, "operator"], [2, 14, "operator"], [2, 13, "operator"],
-  [2, 9, "preview"], [2, 10, "preview"], [2, 11, "preview"],
+  [2, 8, "preview"], [2, 9, "preview"], [2, 10, "preview"], [2, 11, "preview"],
 ].map(([job, command, cohort]) => ({
   name: jobNames[job],
   command: commands[command],
@@ -60,7 +60,7 @@ function checkWorkflow(w) {
   assert.ok(quality);
   assert.equal(quality.if, undefined);
   assert.ok(quality["continue-on-error"] == null || quality["continue-on-error"] === false);
-  assert.deepEqual(w.jobs["test-combined-runtime"].needs, ["test-portal-quality", "test-portal-identity", "test-portal-flows"]);
+  assert.equal(w.jobs["test-combined-runtime"].needs, undefined);
   assert.equal(job.if, undefined);
   assert.ok(job["continue-on-error"] == null || job["continue-on-error"] === false);
   const flows = w.jobs["test-portal-flows"];
@@ -72,7 +72,7 @@ function checkWorkflow(w) {
   assert.equal(flows.steps.filter(provision).length, 1, "the second database needs the same provisioned roles");
   assert.deepEqual(flows.steps.find(provision), job.steps.find(provision));
   const previous = {
-    "test-portal-identity": job.steps.findIndex((s) => s.run === "bash scripts/check-go-contact.sh"),
+    "test-portal-identity": job.steps.findIndex(provision),
     "test-portal-flows": flows.steps.findIndex(provision),
   };
   assert.ok(Object.values(previous).every((index) => index >= 0));
@@ -184,9 +184,9 @@ for (const [name, mutate] of [
   ["a verifier that drops the private cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[6]).run = "node ../scripts/identity-cohorts.mjs work"; }],
   ["operator tests moved back to the shared runner", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[7]).if = "matrix.cohort == 'flows'"; }],
   ["a verifier that drops the contact and migration cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[13]).run = "node ../scripts/identity-cohorts.mjs operator"; }],
-  ["a verifier that drops the journeys cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[11]).run = "node ../scripts/identity-cohorts.mjs preview"; }],
-  ["a verifier that drops the commerce cohort", (w) => { w.jobs["test-portal-identity"].steps.find((s) => s.run === commands[5]).run = "node ../scripts/identity-cohorts.mjs core broker"; }],
-  ["a verifier that drops the broker cohort", (w) => { w.jobs["test-portal-identity"].steps.find((s) => s.run === commands[5]).run = "node ../scripts/identity-cohorts.mjs core commerce"; }],
+  ["a verifier that drops the journeys cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[11]).run = "node ../scripts/identity-cohorts.mjs commerce preview"; }],
+  ["a verifier that drops the commerce cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[11]).run = "node ../scripts/identity-cohorts.mjs preview journeys"; }],
+  ["a verifier that drops the broker cohort", (w) => { w.jobs["test-portal-identity"].steps.find((s) => s.run === commands[5]).run = "node ../scripts/identity-cohorts.mjs core"; }],
 ])
   test(`workflow refuses ${name}`, () => {
     const changed = structuredClone(workflow);

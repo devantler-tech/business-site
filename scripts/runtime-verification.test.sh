@@ -106,11 +106,10 @@ if [[ "${MISSING_PRACTICE:-false}" == true ]]; then rm "$5/practice/kustomizatio
 if [[ "${ALTER_PRACTICE:-false}" == true ]]; then yq -i 'del(.patches)' "$5/practice/kustomization.yaml"; fi
 if [[ "${EXTRA_PRACTICE_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/practice/extra.yaml"; fi
 if [[ "${MISSING_STORE:-false}" == true ]]; then rm "$5/prod/secret-store.yaml"; fi
-if [[ "${MISSING_DISCLOSURE:-false}" == true ]]; then rm "$5/prod/external-secret-disclosure.yaml"; fi
 if [[ "${ALTER_STORE:-false}" == true ]]; then yq -i '.spec.provider.vault.auth.kubernetes.role="foreign-tenant"' "$5/prod/secret-store.yaml"; fi
-if [[ "${ALTER_DISCLOSURE:-false}" == true ]]; then yq -i '.spec.data[0].remoteRef.property="unapproved"' "$5/prod/external-secret-disclosure.yaml"; fi
-if [[ "${MISSING_STRIPE:-false}" == true ]]; then rm "$5/prod/external-secret-stripe.yaml"; fi
-if [[ "${ALTER_NUMINA:-false}" == true ]]; then yq -i '.spec.data[0].remoteRef.key="apps/other/numina"' "$5/prod/external-secret-numina.yaml"; fi
+if [[ "${REINTRODUCE_DISCLOSURE:-false}" == true ]]; then
+  printf 'kind: ExternalSecret\n' > "$5/prod/external-secret-disclosure.yaml"
+fi
 if [[ "${MISSING_MIGRATION:-false}" == true ]]; then rm "$5/prod/job-portal-migration.yaml"; fi
 if [[ "${ALTER_MIGRATION:-false}" == true ]]; then yq -i '.spec.template.spec.containers[0].args[1]="--migration-database-file"' "$5/prod/job-portal-migration.yaml"; fi
 if [[ "${MISSING_RETENTION:-false}" == true ]]; then rm "$5/prod/cronjob-portal-retention.yaml"; fi
@@ -189,8 +188,8 @@ verify TAG_KIND=tag || fail 'a matching annotated release tag must verify'
 for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 ALTER_MANIFEST=true EXTRA_MEMBER=true \
   EXTRA_NESTED_MEMBER=true EXTRA_DIRECTORY=true MISSING_PREVIEW_MIGRATION=true \
   ALTER_PREVIEW_MIGRATION=true MISSING_PRACTICE=true ALTER_PRACTICE=true EXTRA_PRACTICE_MEMBER=true \
-  MISSING_STORE=true MISSING_DISCLOSURE=true ALTER_STORE=true ALTER_DISCLOSURE=true \
-  MISSING_STRIPE=true ALTER_NUMINA=true MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true \
+  MISSING_STORE=true ALTER_STORE=true REINTRODUCE_DISCLOSURE=true \
+  MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true \
   ALTER_RETENTION=true MISSING_BOOKKEEPER=true ALTER_BOOKKEEPER=true EXTRA_BOOKKEEPER_MEMBER=true \
   VERSION=01.2.3 FOOTER_STAMP=missing FOOTER_STAMP=mismatched FOOTER_STAMP=duplicate \
   RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= \

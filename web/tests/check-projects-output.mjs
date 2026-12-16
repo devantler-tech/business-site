@@ -1,31 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { parse } from "parse5";
+import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import catalogue from "../../src/data/public-products.json" with { type: "json" };
 import { publicStarSnapshot, selectPublicTools } from "../../src/data/public-products.ts";
 
-/**
- * @param {import("parse5").DefaultTreeAdapterTypes.Node} node
- * @returns {import("parse5").DefaultTreeAdapterTypes.Element[]}
- */
-function scriptsIn(node) {
-  if ("tagName" in node && node.tagName === "script") return [node];
-  return "childNodes" in node ? node.childNodes.flatMap(scriptsIn) : [];
-}
-
-const enabled = process.argv[2] === "enabled";
-assert.ok(enabled || process.argv[2] === "disabled");
-const root = new URL("../build/", import.meta.url);
+const enabled = outputEnabled(process.argv[2]);
 const expected = selectPublicTools(catalogue, publicStarSnapshot);
 for (const locale of ["en", "da"]) {
   const prefix = locale === "da" ? "da/" : "";
   const path = `${prefix}projects/index.html`;
-  if (!enabled) {
-    await assert.rejects(readFile(new URL(path, root)), { code: "ENOENT" });
-    continue;
-  }
-  let html = "";
-  await assert.doesNotReject(async () => { html = await readFile(new URL(path, root), "utf8"); }, `missing enabled Projects route: ${path}`);
+  const html = await readOutputPage(path, enabled, `missing enabled Projects route: ${path}`);
+  if (html === null) continue;
   const cards = [...html.matchAll(/data-public-product="([^"]+)" data-stars="(\d+)"/g)];
   assert.ok(cards.length >= 3 && cards.length <= 6, "a curated showcase of up to six tools, without filler");
   assert.deepEqual(cards.map(([, name, stars]) => [name, Number(stars)]), expected.map(({ repository, stars }) => [repository, stars]));
@@ -39,6 +24,10 @@ for (const locale of ["en", "da"]) {
   assert.ok(html.includes('PolyForm Shield'));
   assert.ok(html.includes('href="https://github.com/orgs/devantler-tech/repositories"'));
   assert.ok(html.includes('href="https://ascoachingogvaner.dk/"'));
+  const caseStudyPreview = process.env.FEATURE_COACHING_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+  const inquirySubject = locale === "da" ? "Hjemmeside på Fyn" : "Website enquiry from the AS Coaching case study";
+  assert.equal(html.includes('id="as-coaching-og-vaner"'), caseStudyPreview, "the case study has a shareable heading destination only in the preview");
+  assert.equal(html.includes(`href="mailto:ned@devantler.tech?subject=${encodeURIComponent(inquirySubject)}"`), caseStudyPreview, "the preview has the localized inquiry link");
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
   const checked = html.match(/<time datetime="([^"]+)">([^<]+)<\/time>/);
@@ -54,7 +43,7 @@ for (const locale of ["en", "da"]) {
   assert.ok(!/Family project|family member|Familieprojekt|familieprojekter|Wedding App|github\.com\/[^"]+\/blob\//.test(html));
   assert.equal(/mailto:|CVR|46830385/.test(html),process.env.FEATURE_COMPANY_IDENTITY === "true");
   assert.ok(!/sveltekit.start/.test(html));
-  const scripts = scriptsIn(parse(html));
+  const scripts = outputScripts(html);
   const controllers = [
     /^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/,
     /^\/_app\/immutable\/assets\/project-reveal\.[A-Za-z0-9_-]+\.js$/,

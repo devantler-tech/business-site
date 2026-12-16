@@ -112,17 +112,21 @@ test('manual selection persists with the native documentation key and system rep
   assert.equal(view.values.get('starlight-theme'), '');
 });
 
-test('system changes are live but never override an explicit choice', () => {
-  const view = page();
-  view.ready();
-  view.system(true);
-  assert.equal(view.root.dataset.theme, 'light');
+function assertChoiceOverridesSystem(view) {
   view.choose('dark');
   view.system(false);
   view.system(true);
   assert.equal(view.root.dataset.theme, 'dark');
   view.choose('auto');
   assert.equal(view.root.dataset.theme, 'light');
+}
+
+test('system changes are live but never override an explicit choice', () => {
+  const view = page();
+  view.ready();
+  view.system(true);
+  assert.equal(view.root.dataset.theme, 'light');
+  assertChoiceOverridesSystem(view);
   view.system(false);
   assert.equal(view.root.dataset.theme, 'dark');
 });
@@ -131,12 +135,7 @@ test('blocked storage still allows switching and retains the in-page explicit ch
   const view = page({ blocked: true, light: true });
   view.ready();
   assert.equal(view.root.dataset.theme, 'light');
-  view.choose('dark');
-  view.system(false);
-  view.system(true);
-  assert.equal(view.root.dataset.theme, 'dark');
-  view.choose('auto');
-  assert.equal(view.root.dataset.theme, 'light');
+  assertChoiceOverridesSystem(view);
 });
 
 test('a change from another tab synchronizes theme and control, unrelated storage does not', () => {

@@ -19,6 +19,9 @@ func TestStalwartAvailabilityRequiresEvidenceOfAccess(t *testing.T) {
 	starts := probeStart.AddDate(0, 0, 2)
 	coverage := booking.Interval{Start: starts, End: starts.Add(time.Hour)}
 	const knownBusy = `{"utcStart":"2026-03-29T21:15:00Z","utcEnd":"2026-03-29T21:30:00Z","busyStatus":"confirmed","event":null}`
+	const outsideWorkingHours = `{"utcStart":"2026-03-29T21:14:59Z","utcEnd":"2026-03-29T21:30:01Z","busyStatus":"unavailable"}`
+	const splitWorkingHours = `{"utcStart":"2026-03-29T21:20:00Z","utcEnd":"2026-03-29T21:30:01Z","busyStatus":"unavailable"},` +
+		`{"utcStart":"2026-03-29T21:14:59Z","utcEnd":"2026-03-29T21:20:00Z","busyStatus":"confirmed"}`
 	const overlap = `{"utcStart":"2026-03-31T21:00:00Z","utcEnd":"2026-03-31T21:30:00Z","busyStatus":"tentative"}`
 	for _, trial := range []struct {
 		name, proof, periods string
@@ -26,6 +29,10 @@ func TestStalwartAvailabilityRequiresEvidenceOfAccess(t *testing.T) {
 		unavailable          bool
 	}{
 		{name: "verified empty window", proof: knownBusy},
+		{name: "outside working hours proves access", proof: outsideWorkingHours},
+		{name: "overlapping event splits the unavailable period by status", proof: splitWorkingHours},
+		{name: "gap in working hours proof", proof: strings.Replace(splitWorkingHours, "21:20:00Z", "21:20:01Z", 1), unavailable: true},
+		{name: "incomplete working hours proof", proof: strings.Replace(outsideWorkingHours, "21:14:59Z", "21:15:01Z", 1), unavailable: true},
 		{name: "busy period clipped to the selected window", proof: knownBusy, periods: overlap, want: 1},
 		{name: "revoked share", unavailable: true},
 		{name: "wrong evidence", proof: overlap, unavailable: true},

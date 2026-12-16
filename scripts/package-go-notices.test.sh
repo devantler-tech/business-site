@@ -7,21 +7,24 @@ mkdir -p "$scratch/bin"
 printf '%s\n' '#!/usr/bin/env bash' 'set -eu' 'case "$*" in' \
   '  "env GOROOT") printenv GO_NOTICES_FIXTURE_ROOT ;;' \
   '  "env GOVERSION") printf "%s\n" go1.27.2 ;;' \
-  '  *) exit 17 ;;' 'esac' > "$scratch/bin/go"
+  '  *) exit 17 ;;' 'esac' >"$scratch/bin/go"
 chmod +x "$scratch/bin/go"
 
-fail() { printf 'Go notices: FAIL — %s\n' "$*" >&2; exit 1; }
+fail() {
+  printf 'Go notices: FAIL — %s\n' "$*" >&2
+  exit 1
+}
 prepare() {
   rm -rf -- "$scratch/case"
   mkdir -p "$scratch/case/output" "$scratch/case/$1"
   fixture_root="$scratch/case/$1"
-  printf 'go1.27.2\ntime fixture\n' > "$fixture_root/VERSION"
-  printf 'fictional Go license\n' > "$fixture_root/LICENSE"
-  printf 'fictional Go patent notice\n' > "$fixture_root/PATENTS"
+  printf 'go1.27.2\ntime fixture\n' >"$fixture_root/VERSION"
+  printf 'fictional Go license\n' >"$fixture_root/LICENSE"
+  printf 'fictional Go patent notice\n' >"$fixture_root/PATENTS"
 }
 run_copy() {
   env PATH="$scratch/bin:$PATH" GO_NOTICES_FIXTURE_ROOT="$fixture_root" \
-    bash "$repo/scripts/package-go-notices.sh" "$scratch/case/output" > "$scratch/result" 2>&1
+    bash "$repo/scripts/package-go-notices.sh" "$scratch/case/output" >"$scratch/result" 2>&1
 }
 accept() {
   run_copy || fail "$1 rejected"
@@ -58,11 +61,11 @@ rm -- "$fixture_root/PATENTS"
 reject 'missing patent notice'
 
 prepare official/go
-: > "$fixture_root/LICENSE"
+: >"$fixture_root/LICENSE"
 reject 'empty license'
 
 prepare official/go
-printf 'go1.26.1\n' > "$fixture_root/VERSION"
+printf 'go1.26.1\n' >"$fixture_root/VERSION"
 reject 'compiler and distribution version mismatch'
 
 prepare unrelated/1.27.2/libexec

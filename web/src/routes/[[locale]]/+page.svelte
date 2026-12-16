@@ -80,7 +80,12 @@
       <div class="container section">
         <div class="section-heading"><h2 id="work-title">{t.work.heading}</h2><p>{t.work.intro}</p></div>
         <article class="work-example" data-work-example="coaching" data-compact-work>
-          <div><p class="eyebrow">{t.work.kind}</p><h3>AS Coaching og Vaner</h3><p class="description">{t.work.text}</p></div>
+          <div>
+            <p class="eyebrow">{t.work.kind}</p><h3>AS Coaching og Vaner</h3><p class="description">{t.work.text}</p>
+            {#if t.workCase}
+              <a class="text-link" href={`${home}projects/#${t.workCase.anchor}`}>{t.workCase.label}<span aria-hidden="true">→</span></a>
+            {/if}
+          </div>
           <a class="work-preview" href={coachingOriginal} target="_blank" rel="noopener">
             <enhanced:img src="../../../../src/assets/ascoaching-homepage.jpg?w=160;240;320;480" alt={t.workPreviewAlt} sizes="(max-width: 520px) 96px, 240px" loading="lazy" />
             <span>{t.workPreviewAction}<span aria-hidden="true">↗</span></span>

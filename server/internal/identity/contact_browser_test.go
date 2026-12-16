@@ -294,9 +294,13 @@ func TestContactAnonymousAndExpiredSessionsDeny(t *testing.T) {
 	}
 	denied := func(kind, token string) {
 		for _, method := range []string{"GET", "POST"} {
-			s, _, _ := b.request(method, "/portal/contact", contactForm(token, "0", "A", "a@example.invalid", ""), b.site.URL)
+			s, body, _ := b.request(method, "/portal/contact?lang=en", contactForm(token, "0", "A", "a@example.invalid", ""), b.site.URL)
 			if s != 401 {
 				t.Fatalf("%s %s=%d", kind, method, s)
+			}
+			if method == http.MethodGet && (!strings.Contains(body, "<h1>Sign in to continue</h1>") ||
+				!strings.Contains(body, `href="/portal/sign-in?lang=en"`)) {
+				t.Fatalf("%s contact page lacks shared sign-in recovery", kind)
 			}
 		}
 	}

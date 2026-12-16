@@ -16,6 +16,10 @@ func (c readOnlyCalendar) Busy(ctx context.Context, coverage booking.Interval) (
 	return c.client.Busy(ctx, coverage)
 }
 
+func (c readOnlyCalendar) VerifyBusy(ctx context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
+	return c.client.busy(ctx, coverage)
+}
+
 // NewICloudBusy binds one explicitly selected collection to CalDAV free/busy.
 // It performs no discovery and only exposes interval reads.
 func NewICloudBusy(origin, collection string, credentials func(context.Context) (string, string, error)) (booking.BusyProvider, error) {

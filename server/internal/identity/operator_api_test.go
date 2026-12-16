@@ -145,7 +145,8 @@ func TestOperatorAPIOnlyForOperators(t *testing.T) {
 			t.Fatalf("%s without a session: %d", route.path, s)
 		}
 	}
-	if s, _, _ := b.request("GET", "/portal/operator/audit", nil, ""); s != http.StatusForbidden || len(b.auditRows()) != 0 {
+	if s, body, _ := b.request("GET", "/portal/operator/audit?lang=en", nil, ""); s != http.StatusForbidden ||
+		!strings.Contains(body, `href="/portal/sign-in?lang=en"`) || len(b.auditRows()) != 0 {
 		t.Fatalf("the audit page answered or recorded an anonymous browser: %d", s)
 	}
 
@@ -156,7 +157,8 @@ func TestOperatorAPIOnlyForOperators(t *testing.T) {
 			t.Fatalf("a client reached %s: %d", route.path, s)
 		}
 	}
-	if s, _, _ := b.request("GET", "/portal/operator/audit", nil, ""); s != http.StatusForbidden {
+	if s, body, _ := b.request("GET", "/portal/operator/audit?lang=en", nil, ""); s != http.StatusForbidden ||
+		!strings.Contains(body, "Operator access required") || strings.Contains(body, `href="/portal/sign-in?lang=en"`) {
 		t.Fatalf("a client reached the audit page: %d", s)
 	}
 	if got := b.auditRows(); len(got) != len(routes)+1 || got[0] != "other invitations.list refused" || got[len(got)-1] != "other audit.view refused" {
@@ -199,6 +201,12 @@ func TestOperatorAPIOnlyForOperators(t *testing.T) {
 	}
 	if got := b.auditRows(); got[len(got)-1] != "operator audit.view allowed" {
 		t.Fatalf("viewing the audit page was not recorded: %q", got)
+	}
+	fixtureExec(t, b.pool, `UPDATE portal_sessions SET expiry=clock_timestamp()-interval '1 minute'`)
+	if s, body, _ := b.request("GET", "/portal/operator/audit?lang=da", nil, ""); s != http.StatusForbidden ||
+		!strings.Contains(body, "Log ind for at åbne siden") || !strings.Contains(body, `href="/portal/sign-in?lang=da"`) ||
+		strings.Contains(body, "Læs API-beskrivelse") {
+		t.Fatalf("an expired operator session did not receive shared sign-in without audit data: %d", s)
 	}
 }
 

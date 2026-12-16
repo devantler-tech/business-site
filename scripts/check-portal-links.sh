@@ -6,9 +6,9 @@ export LC_ALL=C
 # the required portal quality job checks these records with a read-only token.
 readonly github_record='^https://api\.github\.com/repos/(devantler-tech/(business-site|monorepo)/(issues|pulls)/[1-9][0-9]*|justinas/nosurf/security-advisories/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$'
 case "${1:-}" in
-  --github-records) shift ;;
-  -h|--help|-V|--version) exec lychee "$@" ;;
-  *) exec lychee "$@" --exclude "$github_record" ;;
+--github-records) shift ;;
+-h | --help | -V | --version) exec lychee "$@" ;;
+*) exec lychee "$@" --exclude "$github_record" ;;
 esac
 if [[ ! "${GITHUB_TOKEN:-}" =~ ^[a-zA-Z0-9_.-]+$ || "$GITHUB_TOKEN" == HIDDEN_BY_MEGALINTER ]]; then
   echo 'GitHub reference checker requires a read-only credential' >&2
@@ -32,7 +32,10 @@ NODE
   cd "$root/server"
   git ls-files -z -- '*.md' '*.mdx' '*.markdown' '*.html' '*.htm' '*.rst' '*.txt' \
     '*.json' '*.jsonc' '*.json5' '*.yaml' '*.yml' >"$work/sources"
-  [[ -s "$work/sources" ]] || { echo 'GitHub reference checker found no source inputs' >&2; exit 1; }
+  [[ -s "$work/sources" ]] || {
+    echo 'GitHub reference checker found no source inputs' >&2
+    exit 1
+  }
   while IFS= read -r -d '' input; do set -- "$@" "$input"; done <"$work/arguments"
   while IFS= read -r -d '' input; do set -- "$@" "$input"; done <"$work/sources"
 fi
@@ -48,10 +51,13 @@ checked=0
 while IFS= read -r record || [[ -n "$record" ]]; do
   # A dump includes ordinary links even when an include filter is supplied.
   [[ "$record" =~ $github_record ]] || continue
+  # Use a regular output file so curl can truncate a failed response before retrying.
+  # A 404 or 410 still fails immediately.
   status="$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" |
     env -u GITHUB_TOKEN curl --disable --config - --proto '=https' --max-redirs 0 \
       --silent --show-error --connect-timeout 5 --max-time 15 \
-      --output /dev/null --write-out '%{http_code}' -- "$record")"
+      --retry 3 --retry-delay 2 --retry-max-time 30 \
+      --output "$work/response" --write-out '%{http_code}' -- "$record")"
   if [[ "$status" != 200 ]]; then
     printf 'GitHub reference check failed (%s): %s\n' "$status" "$record" >&2
     exit 1

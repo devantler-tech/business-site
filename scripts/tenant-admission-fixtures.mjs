@@ -54,15 +54,6 @@ const directResources = [
     }],
   },
   {
-    kind: "ExternalSecret",
-    version: "external-secrets.io/v1",
-    names: ["business-site-disclosure", "business-site-numina", "business-site-stripe"],
-    policies: [{
-      policy: secretStores,
-      deny: (object) => { object.spec.secretStoreRef.kind = "ClusterSecretStore"; },
-    }],
-  },
-  {
     kind: "SecretStore",
     version: "external-secrets.io/v1",
     names: ["openbao"],

@@ -31,6 +31,8 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		}
 		for _, fragment := range []string{
 			`class="operator-navigation"`,
+			`aria-controls="operator-menu-links" aria-expanded="false" hidden`,
+			`id="operator-menu-links">`,
 			`href="/portal` + page.active + "?lang=" + lang + `" aria-current="` + page.current + `"`,
 			`action="/portal/logout?lang=` + lang + `"`,
 			page.detail,

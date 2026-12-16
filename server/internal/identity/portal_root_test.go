@@ -82,7 +82,7 @@ func TestOperatorRequestWorkflowsUseTheSameSidebar(t *testing.T) {
 					t.Fatal(err)
 				}
 				markup := output.String()
-				if !strings.Contains(markup, `<main id="main" class="operator-page">`) ||
+				if !strings.Contains(markup, `<main class="operator-page">`) ||
 					!strings.Contains(markup, `class="operator-content"`) ||
 					strings.Count(markup, `class="operator-navigation"`) != 1 {
 					t.Error("operator request workflow did not use the shared sidebar layout")

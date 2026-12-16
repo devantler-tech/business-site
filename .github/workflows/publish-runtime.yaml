@@ -1,6 +1,7 @@
+---
 name: Publish - Public Runtime
 
-on:
+"on":
   release:
     types: [published]
 
@@ -93,7 +94,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Publish and sign the release as this repository
-        uses: devantler-tech/.github/actions/publish-app@c397bbc3bee9ec3fc5c87570ec957664f2a39df9 # v26.10.3
+        uses: devantler-tech/.github/actions/publish-app@06a7520baab33018908490c9a9517f1b8c5386e7 # v26.12.18
         with:
           mode: prebuilt-webapp
           app-name: business-site

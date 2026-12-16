@@ -414,6 +414,18 @@ before committing; responses recheck it after audit recording. Policy changes re
 restart, and already issued tokens remain bounded by their five-minute expiry. Source tests
 do not prove that the platform has provisioned or activated a machine identity.
 
+The production-profile executable accepts one exclusive
+`--verify-offer-agent-projection /absolute/path` command for a separately
+reviewed verifier workload. Give it a confined JSON file with `clientSecret`,
+`assignedRequest`, and `unassignedRequest`. Use two synthetic requests in
+different workspaces, with only the first assigned to a read-only offer
+agent. The workload requests the agent's short-lived tokens from customer Dex
+and uses both to read the assigned request. It also checks that the other
+request, wider operator inventory, draft writes, the operator page and
+anonymous reads are refused. It reports only the result and keeps the
+credential, tokens and records inside the workload. This command handles no
+browser login and needs no browser credential or portal database access.
+
 Revocation takes the identity's invitation/sign-in lock, so a revoked invitation cannot
 be redeemed. Deactivation commits the portal membership's refusal and changes its
 incarnation before asking ZITADEL to deactivate the corresponding Customers user. A
@@ -623,6 +635,14 @@ same restored databases, private service routes, and network isolation.
 It requires the independent journal scope supplied by the recovery controller.
 It opens no listener and returns a receipt for that exact restore run and
 journal only after replay succeeds.
+
+The paired rehearsal can include a `sessionToken` and an RFC3339 `expiresAt`
+in both of its journal projections. Use separate sessions for seeding and replay,
+bound to the rehearsal namespace and approved journal scope. Both fields are
+required together and the credentials must expire within one hour. The portal
+checks expiry when opening the journal and before signing requests. The live
+portal configuration and its separate registration command use their existing
+projection.
 
 ## Agent rules
 

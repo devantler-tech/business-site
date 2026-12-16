@@ -36,7 +36,7 @@ var presentationAssets = map[string]string{
 // browserPage renders every private page with portal links under "/portal".
 var browserPage = pages(internalRoot, "", webapp.ReleaseVersion{})
 
-// templateFuncs binds the portal mount and language-preserving public navigation.
+// templateFuncs binds portal navigation and shared presentation helpers.
 // The public origin is empty when both surfaces share a host.
 func templateFuncs(root, site string, version webapp.ReleaseVersion) template.FuncMap {
 	return template.FuncMap{"root": func() string { return root }, "public": func(lang string) string {
@@ -44,7 +44,9 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 			return site + "/da/"
 		}
 		return site + "/"
-	}, "cardPaymentMethods": cardPaymentMethods, "releaseVersion": func() webapp.ReleaseVersion { return version }}
+	}, "cardPaymentMethods": cardPaymentMethods, "releaseVersion": func() webapp.ReleaseVersion { return version },
+		"copenhagenTime": func(stamp time.Time) time.Time { return stamp.In(copenhagen) },
+	}
 }
 
 // pages parses the private templates. They write portal links as {{root}}: "/portal"
@@ -450,6 +452,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change", b.confirmPaceChange)
+	routes.handle(customerAudience, "GET /portal/requests/{id}/pace-change/{change}/agreement", b.downloadPaceAgreement)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change/withdrawal", b.withdrawPaceChange)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/order-end", b.confirmBillingEnd(false))
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/withdrawal", b.withdrawClientOrder)
@@ -899,7 +902,7 @@ type pageData struct {
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
-	Appointments                                                                                                                     []appointmentHistoryItem
+	UpcomingAppointments, PastAppointments                                                                                           []appointmentHistoryItem
 	NextAppointment                                                                                                                  *appointmentHistoryItem
 	AppointmentSlotDays                                                                                                              []appointmentSlotDay
 	AppointmentHasSlots, AppointmentShowWeek                                                                                         bool
@@ -937,6 +940,13 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 
 // render escapes all page data and exposes no broker tokens or raw store errors.
 func (b *browser) render(w http.ResponseWriter, r *http.Request, status int, kind, client, token string) {
+	// A browser may arrive without a session or after the store discarded an
+	// expired one. Both can recover through the shared sign-in.
+	if kind == "error" && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		(status == http.StatusUnauthorized || status == http.StatusForbidden) &&
+		!time.Now().Before(b.principal(r.Context()).expires) && !b.signedInCustomer(r.Context()) {
+		kind = "sign-in-required"
+	}
 	b.renderPortalPage(w, status, b.data(r, kind, client, token))
 }
 
@@ -1052,6 +1062,27 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Title, d.Intro = "Choose another time", ""
 		if d.Lang == "da" {
 			d.Title = "Vælg en anden tid"
+		}
+	}
+	switch kind {
+	case "sign-in-required", "operator-sign-in-required":
+		d.Title, d.Intro = "Sign in to continue", ""
+		if kind == "operator-sign-in-required" {
+			d.Title = "Sign in to the operator portal"
+		}
+		if d.Lang == "da" {
+			d.Title = "Log ind for at åbne siden"
+		}
+	case "operator-access-denied":
+		d.Title, d.Intro = "Operator access required", ""
+		if d.Lang == "da" {
+			d.Title = "Adgang for operatører"
+		}
+	case "operator-account-deletion-error":
+		d.Title, d.Intro = "Account deletion unconfirmed", ""
+		d.LanguageURL = b.visible(customerAccountsPath) + "?lang=" + other + "&view=" + pendingDeletionsView
+		if d.Lang == "da" {
+			d.Title = "Sletningen blev ikke bekræftet"
 		}
 	}
 	if kind == "operator-invitation-error" {

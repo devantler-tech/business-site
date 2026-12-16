@@ -1,3 +1,4 @@
+---
 # Runs the portal retention purge once a day (server/README.md, "Retention purge
 # job"), with the release's own image: kustomization.yaml copies the WebApp's
 # pinned image into it. It reads the migration Job's Secret as the migration

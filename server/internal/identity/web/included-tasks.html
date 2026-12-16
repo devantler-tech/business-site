@@ -1,9 +1,9 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main" class="operator-page">
+<main class="operator-page">
   {{template "operator-navigation" .}}
-  <div class="operator-content">
+  <div class="operator-content" id="main" tabindex="-1">
     <div class="operator-heading"><div><h1>{{.Title}}</h1>
     {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div></div>
 <section aria-labelledby="included-record">

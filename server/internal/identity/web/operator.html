@@ -1,9 +1,9 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main" class="operator-page">
+<main class="operator-page">
   {{template "operator-navigation" .}}
-  <div class="operator-content">
+  <div class="operator-content" id="main" tabindex="-1">
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
@@ -41,21 +41,24 @@
 
 {{define "operator-navigation"}}
 <nav class="operator-navigation" aria-label="{{if eq .Lang `da`}}Operatørportal{{else}}Operator workspace{{end}}">
-  <ul>
-    <li><a href="{{root}}/operator?lang={{.Lang}}" aria-current="{{if eq .Kind `operator`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Oversigt{{else}}Overview{{end}}</a></li>
-    <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if or (eq .Kind `operator-invite`) (eq .Kind `operator-support`)}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</a></li>
-    <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
-    {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
-    {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
-    {{end}}{{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Indberetninger{{else}}Issue reports{{end}}</a></li>
-    {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
-  </ul>
-  {{if .CSRF}}
-  <form method="post" action="{{root}}/logout?lang={{.Lang}}">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <button type="submit" class="operator-secondary">{{.Logout}}</button>
-  </form>
-  {{end}}
+  <button type="button" class="operator-menu-toggle operator-secondary" aria-controls="operator-menu-links" aria-expanded="false" hidden>Menu</button>
+  <div class="operator-menu-links" id="operator-menu-links">
+    <ul>
+      <li><a href="{{root}}/operator?lang={{.Lang}}" aria-current="{{if eq .Kind `operator`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Oversigt{{else}}Overview{{end}}</a></li>
+      <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if or (eq .Kind `operator-invite`) (eq .Kind `operator-support`)}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</a></li>
+      <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
+      {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
+      {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
+      {{end}}{{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Indberetninger{{else}}Issue reports{{end}}</a></li>
+      {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
+    </ul>
+    {{if .CSRF}}
+    <form method="post" action="{{root}}/logout?lang={{.Lang}}">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <button type="submit" class="operator-secondary">{{.Logout}}</button>
+    </form>
+    {{end}}
+  </div>
 </nav>
 {{end}}
 
@@ -322,6 +325,7 @@
   </div>
   {{if .NameSearchMessage}}<p role="status">{{.NameSearchMessage}}</p>
   {{else if .Events}}
+  {{template "audit-pages" .}}
   <ol class="operator-events">
     {{range .Events}}
     <li>
@@ -331,21 +335,25 @@
     </li>
     {{end}}
   </ol>
+  {{template "audit-pages" .}}
   {{else}}<p>{{if eq .Lang "da"}}Ingen hændelser matcher de valgte filtre.{{else}}No events match these filters.{{end}}</p>{{end}}
+</section>
+{{end}}
+
+{{define "audit-pages"}}
   {{if or .Newer .Older}}
   <nav class="operator-audit-pages" aria-label="{{if eq .Lang `da`}}Sider i revisionsloggen{{else}}Audit log pages{{end}}">
     {{if .Newer}}<a class="operator-secondary" href="{{.Newer}}#audit-events">{{if eq .Lang "da"}}Nyere hændelser{{else}}Newer events{{end}}</a>{{end}}
     {{if .Older}}<a class="operator-secondary" href="{{.Older}}#audit-events">{{if eq .Lang "da"}}Ældre hændelser{{else}}Older events{{end}}</a>{{end}}
   </nav>
   {{end}}
-</section>
 {{end}}
 
 {{define "audit-filters"}}
 <summary>{{if eq .Lang "da"}}Flere filtre{{else}}More filters{{end}}</summary>
 <div class="operator-audit-filter-fields">
   <div>
-    <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktørtype{{else}}Actor type{{end}}</label>
+    <label class="operator-audit-label" for="audit-actor">{{if eq .Lang "da"}}Aktør{{else}}Actor{{end}}</label>
     <select id="audit-actor" name="actor">
       <option value="">{{if eq .Lang "da"}}Alle aktører{{else}}All actors{{end}}</option>
       {{range .ActorChoices}}{{template "audit-choice" .}}{{end}}

@@ -676,6 +676,8 @@ an unknown outcome stays held by its stable provider reference. When the
 directory cannot verify an address, the worker defers that candidate without
 spending an SMTP attempt so it can process deliveries for other customers.
 SMTP acceptance is recorded separately from delivery to the customer.
+The trigger selects both the review-page language and the matching standard
+Trustpilot email template in Danish or English.
 
 Dispatch also needs an approved Trustpilot inbox in the projected
 `PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE` and the default-off
@@ -799,3 +801,24 @@ counts. A case purge removes the statement with its decision.
 The migration creates an empty queue in both stores. Earlier reporter messages
 and decisions remain readable through their original tables. Apply v102 to
 both stores before deploying the runtime that reads customer statements.
+
+## v103 limits review invitations to recent deliveries
+
+The worker lists and reserves mail attempts within 24 hours of the verified
+delivery. An expired invitation stays in the queue as the record that enforces
+one invitation per customer. Previously submitted and unconfirmed attempts
+remain available for reconciliation. Apply v103 to both stores.
+
+## v104 adds one operator retry for workspace invitation email
+
+The migration preserves existing invitation delivery records and adds a marker
+for an operator-requested fourth attempt after three confirmed failures. An
+unconfirmed attempt stays held for reconciliation. Apply v104 to both stores
+before deploying the runtime that offers the retry.
+
+## v105 separates retry timing for order email
+
+The migration adds a retry schedule for failed order and Pace email submissions.
+The original messages and successful submissions keep their existing records.
+Removing a message also removes its retry schedule. Apply v105 to both stores
+before deploying the runtime.

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/devantler-tech/business-site/server/internal/mail"
@@ -260,5 +261,130 @@ func TestWorkspaceInvitationStopsAfterThreeRefusals(t *testing.T) {
 	const workspacePage = "/portal/operator/customers?lang=en&workspace=client-b"
 	if status, page, _ := b.request("GET", workspacePage, nil, ""); status != http.StatusOK || !strings.Contains(page, "Email failed after three attempts") {
 		t.Fatalf("the workspace did not show the retry limit: %d", status)
+	}
+}
+
+const invitationRetryPage = "/portal/operator/customers?lang=en&workspace=client-b"
+const invitationRetryPath = operatorAPIRoot + "/invitations/retry-email?focus=workspace"
+
+func invitationRetryForm(t *testing.T, b *browserFixture) (url.Values, time.Time) {
+	t.Helper()
+	var expires time.Time
+	if err := b.pool.QueryRow(t.Context(), "SELECT expires_at FROM portal_invitations WHERE client_id='client-b' AND NOT revoked").Scan(&expires); err != nil {
+		t.Fatal(err)
+	}
+	subject := customeridentity.DexSubject("customer-42", customeridentity.ZitadelConnectorID)
+	return url.Values{"workspace": {"client-b"}, "subject": {subject}, "expires": {expires.Format(time.RFC3339Nano)}, "csrf_token": {b.csrf(invitationRetryPage)}}, expires
+}
+
+func TestWorkspaceInvitationOperatorRetriesAConfirmedFailureOnce(t *testing.T) {
+	ctx := t.Context()
+	refused := errors.New("fixture recipient refused")
+	var messages []mail.Message
+	b := queueReturningCustomerNotice(t, func(_ context.Context, message mail.Message) error {
+		messages = append(messages, message)
+		if len(messages) <= 3 {
+			return refused
+		}
+		return nil
+	})
+	form, expires := invitationRetryForm(t, b)
+	retry := func(want int) {
+		t.Helper()
+		if status, _, _ := b.request(http.MethodPost, invitationRetryPath, form, b.site.URL); status != want {
+			t.Errorf("retry returned %d, want %d", status, want)
+		}
+	}
+	retry(http.StatusBadRequest)
+	for range 3 {
+		if err := b.svc.SendQueuedMail(ctx); !errors.Is(err, refused) {
+			t.Fatalf("the worker did not report the refusal: %v", err)
+		}
+	}
+	// Replay the upgrade with the three delivery failures already recorded.
+	owner := migrationDB(t)
+	rewindWorkspaceInvitationEmailRetryFixture(t, owner)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 103)
+	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+	for _, page := range []struct{ path, retryLabel string }{
+		{invitationRetryPage, "Retry email"},
+		{"/portal/operator/customers?lang=da&workspace=client-b", "Prøv at sende igen"},
+	} {
+		if status, body, _ := b.request(http.MethodGet, page.path, nil, ""); status != http.StatusOK ||
+			!strings.Contains(body, "/invitations/retry-email") || !strings.Contains(body, page.retryLabel) {
+			t.Errorf("failed invitation did not offer a retry at %s: %d", page.path, status)
+		}
+	}
+	form.Set("expires", expires.Add(-time.Hour).Format(time.RFC3339Nano))
+	retry(http.StatusBadRequest)
+	form.Set("expires", expires.Format(time.RFC3339Nano))
+	form.Set("workspace", "other-workspace")
+	retry(http.StatusBadRequest)
+	form.Set("workspace", "client-b")
+	form.Set("recipient", "different@example.test")
+	retry(http.StatusBadRequest)
+	form.Del("recipient")
+	token := form.Get("csrf_token")
+	form.Del("csrf_token")
+	retry(http.StatusForbidden)
+	form.Set("csrf_token", token)
+	status, headers := managementNativeRequest(b, invitationRetryPath+"&lang=da", form)
+	const retryLocation = "/portal/operator/customers?lang=da&workspace=client-b"
+	if status != http.StatusSeeOther || headers.Get("Location") != retryLocation+"#operator-pending" {
+		t.Fatalf("the retry did not return to pending invitations: %d %q", status, headers.Get("Location"))
+	}
+	if status, page, _ := b.request(http.MethodGet, retryLocation, nil, ""); status != http.StatusOK ||
+		!strings.Contains(page, "Sender igen") || strings.Contains(page, "/invitations/retry-email") {
+		t.Fatalf("the workspace did not show the queued retry: %d", status)
+	}
+	retry(http.StatusBadRequest)
+	if len(messages) != 3 {
+		t.Fatal("the operator request sent email synchronously")
+	}
+	if err := b.svc.SendQueuedMail(ctx); err != nil || len(messages) != 4 {
+		t.Fatalf("the queued retry sent %d total messages: %v", len(messages), err)
+	}
+	if messages[0].ID != messages[3].ID || messages[0].To != messages[3].To {
+		t.Fatal("the retry changed the message identity or recipient")
+	}
+	retry(http.StatusBadRequest)
+	var count int
+	if err := b.pool.QueryRow(ctx, `SELECT count(*) FROM portal_operator_audit
+ WHERE action='invitations.retry-email' AND outcome='allowed' AND target=$1`, form.Get("subject")).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("expected one recorded operator retry: %d %v", count, err)
+	}
+	var after time.Time
+	if err := b.pool.QueryRow(ctx, "SELECT expires_at FROM portal_invitations WHERE client_id='client-b' AND NOT revoked").Scan(&after); err != nil || !after.Equal(expires) {
+		t.Fatalf("the invitation expiry changed: %v", err)
+	}
+}
+
+func TestWorkspaceInvitationOperatorCannotRetryUnconfirmedDelivery(t *testing.T) {
+	refused := errors.New("fixture recipient refused")
+	attempts := 0
+	b := queueReturningCustomerNotice(t, func(context.Context, mail.Message) error {
+		attempts++
+		if attempts < 3 {
+			return refused
+		}
+		return mail.ErrDeliveryUnconfirmed
+	})
+	for _, outcome := range []error{refused, refused, mail.ErrDeliveryUnconfirmed} {
+		if err := b.svc.SendQueuedMail(t.Context()); !errors.Is(err, outcome) {
+			t.Fatalf("delivery returned %v, want %v", err, outcome)
+		}
+	}
+	form, _ := invitationRetryForm(t, b)
+	if status, page, _ := b.request(http.MethodGet, invitationRetryPage, nil, ""); status != http.StatusOK ||
+		!strings.Contains(page, "Email delivery unconfirmed") || strings.Contains(page, "/invitations/retry-email") {
+		t.Fatalf("an unconfirmed delivery exposed a retry action: %d", status)
+	}
+	if status, _, _ := b.request(http.MethodPost, invitationRetryPath, form, b.site.URL); status != http.StatusBadRequest {
+		t.Fatalf("an unconfirmed delivery could be retried: %d", status)
+	}
+	if err := b.svc.SendQueuedMail(t.Context()); err != nil || attempts != 3 {
+		t.Fatalf("the unconfirmed invitation was replayed: %d attempts, %v", attempts, err)
 	}
 }

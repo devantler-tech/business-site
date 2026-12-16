@@ -50,7 +50,7 @@ run_check() {
 
 pass_case() {
   local label="$1"
-  if ! run_check > "$root/result" 2>&1; then
+  if ! run_check >"$root/result" 2>&1; then
     cat "$root/result" >&2
     printf 'Failed positive control: %s\n' "$label" >&2
     exit 1
@@ -60,7 +60,7 @@ pass_case() {
 
 fail_case() {
   local label="$1" expected="$2"
-  if run_check > "$root/result" 2>&1 || ! grep -Fq -- "$expected" "$root/result"; then
+  if run_check >"$root/result" 2>&1 || ! grep -Fq -- "$expected" "$root/result"; then
     cat "$root/result" >&2
     printf 'Failed negative control: %s (expected %s)\n' "$label" "$expected" >&2
     exit 1
@@ -69,7 +69,7 @@ fail_case() {
 }
 
 git init -q "$nested"
-printf '%s\n' 'name: Nested fixture' > "$nested/action.yml"
+printf '%s\n' 'name: Nested fixture' >"$nested/action.yml"
 git -C "$nested" add -- action.yml
 commit "$nested"
 nested_pin="$(git -C "$nested" rev-parse HEAD)"
@@ -79,7 +79,7 @@ mkdir -p "$automation/actions/"{alpha,beta,current-alpha} "$automation/.github/w
   "$site/src/"{content,data} "$site/web/src"
 git init -q "$root"
 git init -q "$automation"
-cat > "$root/.gitmodules" <<'GITMODULES'
+cat >"$root/.gitmodules" <<'GITMODULES'
 [submodule "apps/demo"]
     path = apps/demo
     url = https://example.invalid/demo
@@ -92,13 +92,13 @@ cat > "$root/.gitmodules" <<'GITMODULES'
 GITMODULES
 git -C "$root" add -- .gitmodules
 for action in alpha beta current-alpha; do
-  printf '%s\n' 'name: Fixture' > "$automation/actions/$action/action.yaml"
+  printf '%s\n' 'name: Fixture' >"$automation/actions/$action/action.yaml"
 done
-printf 'on:\n  workflow_call:\n' > "$automation/.github/workflows/ci-one.yaml"
-printf 'on: workflow_call\n' > "$automation/.github/workflows/cd-two.yml"
-printf 'on: [push, workflow_call]\n' > "$automation/.github/workflows/current-ci.yml"
-printf 'on: push\n' > "$automation/.github/workflows/ordinary.yaml"
-cat > "$inventory" <<'INVENTORY'
+printf 'on:\n  workflow_call:\n' >"$automation/.github/workflows/ci-one.yaml"
+printf 'on: workflow_call\n' >"$automation/.github/workflows/cd-two.yml"
+printf 'on: [push, workflow_call]\n' >"$automation/.github/workflows/current-ci.yml"
+printf 'on: push\n' >"$automation/.github/workflows/ordinary.yaml"
+cat >"$inventory" <<'INVENTORY'
 action alpha
 action beta
 action current-alpha
@@ -111,8 +111,8 @@ submodule github/devantler-tech/.github-public section
 product .github
 product ksail
 INVENTORY
-printf '[{"repository":".github"},{"repository":"ksail"}]\n' > "$site/src/data/public-products.json"
-printf '%s\n' 'https://github.com/devantler-tech/.github' > "$site/web/src/links.txt"
+printf '[{"repository":".github"},{"repository":"ksail"}]\n' >"$site/src/data/public-products.json"
+printf '%s\n' 'https://github.com/devantler-tech/.github' >"$site/web/src/links.txt"
 publish_automation
 
 pass_case 'pinned catalogue and separately checked out site'
@@ -125,8 +125,8 @@ cmp "$root/without-nested" "$root/result"
 
 fresh
 mkdir -p "$automation/actions/dirty"
-printf '%s\n' 'name: Dirty action' > "$automation/actions/dirty/action.yml"
-printf 'on: workflow_call\n' > "$automation/.github/workflows/dirty.yml"
+printf '%s\n' 'name: Dirty action' >"$automation/actions/dirty/action.yml"
+printf 'on: workflow_call\n' >"$automation/.github/workflows/dirty.yml"
 pass_case 'untracked checkout additions are ignored'
 stage_automation
 pass_case 'a different checked-out automation commit cannot replace the gitlink pin'
@@ -160,16 +160,16 @@ publish_automation
 fail_case 'removed callable workflow is detected' 'Stale in inventory: [cd-two]'
 
 fresh
-printf 'on: push\njobs:\n  fixture:\n    steps:\n      - run: echo workflow_call\n' > "$automation/.github/workflows/ci-one.yml"
+printf 'on: push\njobs:\n  fixture:\n    steps:\n      - run: echo workflow_call\n' >"$automation/.github/workflows/ci-one.yml"
 publish_automation
 pass_case 'ordinary namesake and script text cannot create a callable workflow'
-printf 'on: workflow_call\n' > "$automation/.github/workflows/ci-one.yml"
+printf 'on: workflow_call\n' >"$automation/.github/workflows/ci-one.yml"
 publish_automation
 fail_case 'duplicate callable basenames are rejected' 'Duplicate reusable workflow basename: ci-one'
 
 for input in 'on: [' 'on: 23' 'on: [push, 23]'; do
   fresh
-  printf '%s\n' "$input" > "$automation/.github/workflows/ordinary.yaml"
+  printf '%s\n' "$input" >"$automation/.github/workflows/ordinary.yaml"
   publish_automation
   fail_case "invalid pinned workflow triggers: $input" 'Cannot parse workflow triggers'
 done
@@ -198,7 +198,7 @@ done
 
 for entry in 'action alpha' 'workflow ci-one' 'submodule apps/demo section' 'submodule apps/bad sectoin' 'submodule apps/bad' 'product ksail'; do
   fresh
-  printf '%s\n' "$entry" >> "$inventory"
+  printf '%s\n' "$entry" >>"$inventory"
   fail_case "duplicate or invalid entry: $entry" 'Invalid Projects inventory'
 done
 
@@ -209,11 +209,11 @@ for disposition in section grouped infra omitted; do
 done
 
 fresh
-printf '[submodule "new"]\n  path = apps/new\n  url = https://example.invalid/new\n' >> "$root/.gitmodules"
+printf '[submodule "new"]\n  path = apps/new\n  url = https://example.invalid/new\n' >>"$root/.gitmodules"
 fail_case 'uncurated submodule path is detected' 'Submodule representation drift'
 
 fresh
-printf '[{"repository":".github"}]\n' > "$site/src/data/public-products.json"
+printf '[{"repository":".github"}]\n' >"$site/src/data/public-products.json"
 fail_case 'public product removal is detected' 'Public product catalogue drift'
 
 fresh
@@ -221,21 +221,21 @@ rm -- "$site/src/data/public-products.json"
 fail_case 'missing public catalogue fails closed' 'Public product catalogue not found'
 
 fresh
-printf '[{"repository":"ksail"},{"repository":"ksail"}]\n' > "$site/src/data/public-products.json"
+printf '[{"repository":"ksail"},{"repository":"ksail"}]\n' >"$site/src/data/public-products.json"
 fail_case 'duplicated public catalogue entries fail closed' 'Cannot read the public product catalogue'
 
 for name in reusable-workflows actions maintenance; do
   fresh
-  printf '%s\n' "https://github.com/DEVANTLER-TECH/$name.git" > "$site/web/src/links.txt"
+  printf '%s\n' "https://github.com/DEVANTLER-TECH/$name.git" >"$site/web/src/links.txt"
   fail_case "retired repository link is caught in Svelte source: $name" 'Retired-repo link'
   fresh
-  printf '%s\n' "https://github.com/devantler-tech/$name#history" > "$site/src/content/reference.md"
+  printf '%s\n' "https://github.com/devantler-tech/$name#history" >"$site/src/content/reference.md"
   fail_case "retired repository fragment is caught in public content: $name" 'Retired-repo link'
   fresh
-  printf '%s\n' "https://github.com/devantler-tech/$name-example" > "$site/web/src/links.txt"
+  printf '%s\n' "https://github.com/devantler-tech/$name-example" >"$site/web/src/links.txt"
   pass_case "similarly named repository is allowed: $name"
   fresh
-  printf '[{"repository":".github"},{"repository":"ksail"},{"repository":"%s"}]\n' "$name" > "$site/src/data/public-products.json"
-  printf 'product %s\n' "$name" >> "$inventory"
+  printf '[{"repository":".github"},{"repository":"ksail"},{"repository":"%s"}]\n' "$name" >"$site/src/data/public-products.json"
+  printf 'product %s\n' "$name" >>"$inventory"
   fail_case "generated catalogue URL still rejects retired repository: $name" 'the public catalogue generates a link'
 done

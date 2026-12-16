@@ -66,11 +66,11 @@ const previewCopy = {
     publicCode: 'My code on GitHub',
     servicesTitle: 'What I can help you with',
     servicesIntro: 'Your first project has a fixed-price proposal with an agreed scope and schedule. The first consultation is free.',
-    // The price pair on each offer card: the normal one-time price (struck through, as it
-    // applies only after the launch offer) beside the launch price, then hosting on its own
-    // line, which the one-time price never includes.
+    // Each offer card compares the normal and launch one-time prices, with hosting on its own line.
     starting: 'One-time project price', monthly: 'Optional hosting:', perMonth: '/ month', currency: 'DKK',
     normalLabel: `Normal price after the first ${launchDiscount.limit} customers`,
+    regularPriceLabel: 'Normal price without the launch discount',
+    noHostingPriceNote: 'The normal one-time price applies to projects ordered without hosting.',
     launchLabel: `Launch price: first ${launchDiscount.limit} customers who choose hosting`,
     hostingExcluded: ', not included in the one-time price',
     launchNote: `Launch offer: the first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off its one-time price. Hosting is charged at the normal monthly price. The offer ends when the ${launchDiscount.limit}th customer has ordered, and the normal one-time prices apply after that. Your proposal confirms whether a launch place is still available.`,
@@ -115,12 +115,6 @@ const previewCopy = {
     ],
     qualityScope: 'Checks fit the project. Capacity, backups and human support terms are specified in your quote.',
     qualityLink: 'See the checks in practice',
-    processTitle: 'A clear agreement before a line of code.',
-    steps: [
-      { title: 'Describe the need', text: 'Share what your business does, the problem you want solved, your budget and your preferred timing.' },
-      { title: 'Agree the first iteration', text: 'Review the initial project quote in the portal. It covers deliverables, price, hosting needs, ownership, support and the expected schedule.' },
-      { title: 'Review, launch, grow', text: 'Try the result before launch. With a Pace subscription, you can use the portal to prioritize new features after launch.' },
-    ],
     profile: 'About Devantler Tech', blog: 'Read the journal', technical: 'Technical projects',
     contactTitle: 'What would make your working day easier?',
     contactText: 'Send me a few lines about your business and what you’d like to make easier. A rough budget and timing help, but you don’t need to arrive with a technical specification.',
@@ -153,6 +147,8 @@ const previewCopy = {
     servicesIntro: 'Dit første projekt får et fastpristilbud med aftalt omfang og tidsplan. Den første samtale er gratis.',
     starting: 'Engangspris for projektet', monthly: 'Valgfri hosting:', perMonth: '/ måned', currency: 'kr.',
     normalLabel: `Normalpris efter de første ${launchDiscount.limit} kunder`,
+    regularPriceLabel: 'Normalpris uden introduktionsrabat',
+    noHostingPriceNote: 'Bestiller du uden hosting, gælder den normale engangspris.',
     launchLabel: `Introduktionspris: de første ${launchDiscount.limit} kunder, der vælger hosting`,
     hostingExcluded: ', ikke inkluderet i engangsprisen',
     launchNote: `Introduktionstilbud: De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris. Hosting koster den normale månedspris. Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt, og derefter gælder de normale engangspriser. Dit skriftlige tilbud bekræfter, om der stadig er en plads til introduktionsprisen.`,
@@ -197,12 +193,6 @@ const previewCopy = {
     ],
     qualityScope: 'Kontrollen tilpasses projektet. Kapacitet, backup og personlig support beskrives i tilbuddet.',
     qualityLink: 'Se kontrollen i praksis',
-    processTitle: 'En klar aftale før den første linje kode.',
-    steps: [
-      { title: 'Beskriv dit behov', text: 'Fortæl, hvad din virksomhed laver, hvilket problem du vil løse, dit budget og din ønskede tidsplan.' },
-      { title: 'Aftal den første etape', text: 'Gennemgå projektets første tilbud i kundeportalen. Her står leverancer, pris, hostingbehov, ejerskab, support og den forventede tidsplan.' },
-      { title: 'Afprøv, lancér, udbyg', text: 'Afprøv resultatet før lancering. Med et Pace-abonnement kan du bruge kundeportalen til at prioritere nye funktioner efter lancering.' },
-    ],
     profile: 'Om Devantler Tech', blog: 'Læs journalen (engelsk)', technical: 'Tekniske projekter (engelsk)',
     contactTitle: 'Hvad ville gøre din arbejdsdag lettere?',
     contactText: 'Send mig et par linjer om din virksomhed og det, du gerne vil gøre lettere. Et omtrentligt budget og en tidsplan hjælper, men du behøver ikke en teknisk specifikation.',
@@ -226,13 +216,11 @@ return {
     ...selected.en,
     ...customerScopeCopy.en,
     offerCopy: selected.en.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.en.websiteDescription } : offer),
-    steps: selected.en.steps.map((step, index) => index === 0 ? { ...step, text: customerScopeCopy.en.firstStep } : step),
   },
   da: {
     ...selected.da,
     ...customerScopeCopy.da,
     offerCopy: selected.da.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.da.websiteDescription } : offer),
-    steps: selected.da.steps.map((step, index) => index === 0 ? { ...step, text: customerScopeCopy.da.firstStep } : step),
   },
 };
 }

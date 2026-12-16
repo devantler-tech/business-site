@@ -13,16 +13,12 @@ function keys(value, allowed) {
 export function validateTenantPackage(input) {
   assert.ok(typeof input === "string" && Buffer.byteLength(input) <= 262144, "input size");
   const docs = yaml.loadAll(input);
-  assert.equal(docs.length, 14, "resource count");
+  assert.equal(docs.length, 11, "resource count");
   const named = (kind, name) => docs.find((d) => d?.kind === kind && d?.metadata?.name === name);
   const app = named("WebApp", "business-site");
   const network = named("CiliumNetworkPolicy", "business-site");
   const budget = docs.find((d) => d?.kind === "PodDisruptionBudget");
   const store = docs.find((d) => d?.kind === "SecretStore");
-  const secrets = docs.filter((d) => d?.kind === "ExternalSecret");
-  const secret = (name) => secrets.find((d) => d?.metadata?.name === name);
-  const [disclosure, numina, stripe] = ["business-site-disclosure", "business-site-numina", "business-site-stripe"].map(secret);
-  assert.equal(secrets.length, 3, "external secret count");
   const routes = docs.filter((d) => d?.kind === "HTTPRoute");
   for (const resource of [app, network, budget]) {
     keys(resource, ["apiVersion", "kind", "metadata", "spec"]);
@@ -37,13 +33,9 @@ export function validateTenantPackage(input) {
     maxUnavailable: 1,
     selector: { matchLabels: { "app.kubernetes.io/name": "business-site" } },
   });
-  for (const [resource, name] of [[store, "openbao"], [disclosure, "business-site-disclosure"], [numina, "business-site-numina"], [stripe, "business-site-stripe"]]) {
-    keys(resource, ["apiVersion", "kind", "metadata", "spec"]);
-    keys(resource.metadata, ["name", "namespace"]);
-    assert.equal(resource.apiVersion, "external-secrets.io/v1");
-    assert.equal(resource.metadata.name, name);
-    assert.equal(resource.metadata.namespace, "business-site");
-  }
+  keys(store, ["apiVersion", "kind", "metadata", "spec"]);
+  assert.equal(store.apiVersion, "external-secrets.io/v1");
+  assert.deepEqual(store.metadata, { name: "openbao", namespace: "business-site" });
   assert.deepEqual(store.spec, {
     provider: {
       vault: {
@@ -54,16 +46,6 @@ export function validateTenantPackage(input) {
       },
     },
   });
-  // Each Secret reads named properties of one exact entry through the namespaced store.
-  const synchronized = (target, key, properties) => ({
-    refreshInterval: "1h",
-    secretStoreRef: { name: "openbao", kind: "SecretStore" },
-    target: { name: target, creationPolicy: "Owner" },
-    data: properties.map(([secretKey, property]) => ({ secretKey, remoteRef: { key, property } })),
-  });
-  assert.deepEqual(disclosure.spec, synchronized("business-site-disclosure", "apps/business-site/public-disclosure", [["company-disclosure", "company-disclosure"]]));
-  assert.deepEqual(numina.spec, synchronized("business-site-numina", "apps/business-site/numina", [["api-key", "api-key"]]));
-  assert.deepEqual(stripe.spec, synchronized("business-site-stripe", "apps/business-site/stripe", [["api-key", "api-key"], ["webhook-secret", "webhook-secret"]]));
   // Each public name attaches to its own listener; nothing else may claim a host.
   const route = (name, listeners, hostnames) => ({
     apiVersion: "gateway.networking.k8s.io/v1",

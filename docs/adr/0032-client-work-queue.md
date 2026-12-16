@@ -180,8 +180,10 @@ Free introductory bookings are recorded in appointment history.
   each measured stage. A stage belongs to the Copenhagen month in which it
   ends. The report uses the exact shared version chosen for the order, the first
   recorded work start, and the review event attached to a verified handoff.
-  Stages without evidence contribute no sample. These intervals include time
-  spent waiting, so they cannot identify a wait reason or predict a delivery date.
+  Stages without evidence contribute no sample. The operator's request detail
+  totals completed periods marked as awaiting customer input. The monthly report
+  shows their median and count in the month the project status changed.
+  Delivery dates come from the applicable offer.
 - The other bounds: one feature at a time per customer, ten open features, the request's length
   limit, the four-hour turn, and fixes only by the operator's decision.
 

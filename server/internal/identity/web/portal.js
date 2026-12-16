@@ -14,6 +14,21 @@ if (theme) {
   });
 }
 
+const operatorMenu = document.querySelector('.operator-menu-toggle');
+if (operatorMenu) {
+  operatorMenu.addEventListener('click', () => {
+    const expanded = operatorMenu.getAttribute('aria-expanded') === 'true';
+    operatorMenu.setAttribute('aria-expanded', String(!expanded));
+  });
+  operatorMenu.closest('nav').addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || operatorMenu.getAttribute('aria-expanded') !== 'true' || !operatorMenu.getClientRects().length) return;
+    event.preventDefault();
+    operatorMenu.setAttribute('aria-expanded', 'false');
+    operatorMenu.focus();
+  });
+  operatorMenu.hidden = false;
+}
+
 // Count Unicode code points like Go and PostgreSQL, not UTF-16 storage units.
 // The server remains authoritative, including when JavaScript is unavailable.
 function requestCharacterError(value, limit, lang) {
@@ -88,8 +103,18 @@ if (offerEditor) {
   monthly.addEventListener('input', refreshOffer);
   window.addEventListener('pageshow', refreshOffer);
   offerEditor.addEventListener('invalid', (event) => {
-    const terms = event.target.closest('details');
-    if (terms) terms.open = true;
+    const field = event.target;
+    const terms = field.closest('details:not([open])');
+    if (!terms) return;
+    terms.open = true;
+    const firstInvalid = [...offerEditor.elements].find((input) => input.willValidate && !input.validity.valid);
+    if (field !== firstInvalid) return;
+    // WebKit can skip focus during native validation when the field was hidden.
+    requestAnimationFrame(() => {
+      if (field.validity.valid || document.activeElement === field) return;
+      field.focus();
+      field.reportValidity();
+    });
   }, true);
   refreshOffer();
 }
