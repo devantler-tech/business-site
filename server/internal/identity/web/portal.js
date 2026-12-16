@@ -103,8 +103,18 @@ if (offerEditor) {
   monthly.addEventListener('input', refreshOffer);
   window.addEventListener('pageshow', refreshOffer);
   offerEditor.addEventListener('invalid', (event) => {
-    const terms = event.target.closest('details');
-    if (terms) terms.open = true;
+    const field = event.target;
+    const terms = field.closest('details:not([open])');
+    if (!terms) return;
+    terms.open = true;
+    const firstInvalid = [...offerEditor.elements].find((input) => input.willValidate && !input.validity.valid);
+    if (field !== firstInvalid) return;
+    // WebKit can skip focus during native validation when the field was hidden.
+    requestAnimationFrame(() => {
+      if (field.validity.valid || document.activeElement === field) return;
+      field.focus();
+      field.reportValidity();
+    });
   }, true);
   refreshOffer();
 }

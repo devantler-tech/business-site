@@ -100,6 +100,24 @@ test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
 });
 
+test("the project terms explain the standard start and the customer's withdrawal rights", () => {
+  const cases = [
+    { locale: "en", delivery: /the delivery window starts on the day you order/,
+      request: /expressly request.*in a separate checkbox/, completed: /fully complete the work before the withdrawal period expires/,
+      proportionate: /proportionate to the full price of the agreement/, deferral: /If you do not ask for an early start/ },
+    { locale: "da", delivery: /leveringsfristen fra den dag, du bestiller/,
+      request: /særskilt afkrydsningsfelt.*anmode udtrykkeligt/, completed: /udført arbejdet helt inden da/,
+      proportionate: /står i forhold til den samlede pris/, deferral: /Beder du ikke om tidlig start/ },
+  ] as const;
+  for (const item of cases) {
+    for (const revisedOffer of [false, true]) {
+      const text = flat(legalPage("terms", item.locale, true, revisedOffer));
+      for (const required of [item.delivery, item.request, item.completed, item.proportionate]) assert.match(text, required);
+      assert.doesNotMatch(text, item.deferral);
+    }
+  }
+});
+
 test("the revised offer aligns the hosting and Pace terms in both languages", () => {
   const cases = [
     { locale: "en", hosting: /bug fixes, security updates and routine maintenance/,

@@ -1,6 +1,6 @@
 # Check private comparison source inputs
 
-`cmd/contact-trial-inputs` is the offline source-admission component for #213.
+`cmd/contact-trial-inputs` checks the frozen source inputs from #213.
 It reads local Git objects, never executes the inspected revisions, and performs
 no network, build, database, browser or measurement operation. Production runtime
 construction and publication do not import it.
@@ -26,9 +26,8 @@ arbitrary repositories or permission to execute an untrusted author's branch.
   --output /private/receipt-directory
 ```
 
-This unchanged-source example validates identities only. It does not implement
-the required maintenance task or supply a completed comparison. Each trial side
-must name its own immutable maintenance-task commit when those are prepared.
+The actual maintenance-task commits are listed in
+[ADR 0017](../docs/adr/0017-retain-go-private-presentation.md).
 
 The checker requires the exact merged ADR 0014 plan, the merged ADR 0015 amendment
 and their recorded document hashes. Both sources must descend from the amended
@@ -64,9 +63,7 @@ actual tree identities, their complete path deltas and dependency hashes.
 Diagnostics contain no paths, source text or raw Git errors. Git reads share a
 30-second context deadline; the bounded local receipt write follows admission.
 
-The frozen policy is explicit code, not a parser for prose. A changed baseline,
-dependency or allowed boundary needs a reviewed, dated amendment and an updated
-checker before measurement. Current main is not an interchangeable comparator.
+The checker enforces the original baseline, dependencies and path boundary.
 
 Run its real-Git and filesystem controls with:
 
@@ -75,14 +72,8 @@ GOTOOLCHAIN=local go test -race ./internal/trialinput \
   ./cmd/contact-trial-inputs -count=1 -timeout=30s
 ```
 
-The declared `scripts/compare-private-contact.sh` entrypoint is still unfinished.
-Issue #213 retains exact tool/runtime versions, disposable database admission,
-immutable
-artifact packaging, unchanged host/controller identity, paired timing collection,
-RSS/process/build observations, every failure, maintenance/holdout/browser proof
-and same-state rollback. Freeze and review that complete runner before collecting
-comparative samples. This receipt does not prove a budget, extend the observation
-window, select a framework, activate the portal or authorize customer data/payments.
+Issue #213 closed as not planned before the comparison runner was built. Use
+the checker to inspect the retained source evidence.
 
 ## Agent rules
 

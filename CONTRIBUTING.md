@@ -89,6 +89,9 @@ not waived. The separate Go module has exact Go, disposable PostgreSQL and packa
 in [server/README.md](server/README.md). Read [server/AGENTS.md](server/AGENTS.md) before backend
 changes; never substitute a production database or enable private routes for a documentation test.
 
+The shared Go workflow runs MegaLinter against the server module. Resolve its findings before
+requesting review. The portal quality and site build jobs cover their own checks in the CI workflow.
+
 ## Submit for review
 
 Set up commit signing before committing. Stage only the files you deliberately changed, then

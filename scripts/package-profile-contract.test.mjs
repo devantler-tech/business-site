@@ -16,11 +16,12 @@ test('actual default packager pins safe presentation inputs rather than inheriti
     writeFileSync(path.join(root, 'bin/go'), '#!/bin/sh\nprintf "go version go1.27.5 linux/amd64\\n"\n', { mode: 0o700 });
     writeFileSync(path.join(root, 'bin/npm'), `#!/bin/bash
 if [[ "$1" == --version ]]; then printf '11.19.1\\n'; exit 0; fi
-"${process.execPath}" -e 'require("node:fs").writeFileSync(process.env.CAPTURE, JSON.stringify({profile:process.env.PUBLIC_CONTENT_PROFILE,company:process.env.FEATURE_COMPANY_IDENTITY,address:process.env.COMPANY_POSTAL_ADDRESS,preview:process.env.FEATURE_PREVIEW_BANNER,offer:process.env.FEATURE_OFFER_COPY,frontend:process.env.FEATURE_SVELTE_FRONTEND}))'
+"${process.execPath}" -e 'require("node:fs").writeFileSync(process.env.CAPTURE, JSON.stringify({profile:process.env.PUBLIC_CONTENT_PROFILE,company:process.env.FEATURE_COMPANY_IDENTITY,address:process.env.COMPANY_POSTAL_ADDRESS,preview:process.env.FEATURE_PREVIEW_BANNER,offer:process.env.FEATURE_OFFER_COPY,caseStudy:process.env.FEATURE_COACHING_CASE_STUDY,priceClarity:process.env.FEATURE_PROJECT_PRICE_CLARITY}))'
 exit 42
 `, { mode: 0o700 });
     const capture = path.join(root, 'captured.json');
-    const boundaryEnv = { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, CAPTURE: capture };
+    const boundaryEnv = { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, CAPTURE: capture,
+      FEATURE_COACHING_CASE_STUDY: 'true', FEATURE_PROJECT_PRICE_CLARITY: 'true' };
     for (const declaration of [null, 'latest\n', '26\n']) {
       if (declaration === null) rmSync(path.join(root, '.node-version'));
       else writeFileSync(path.join(root, '.node-version'), declaration);
@@ -33,21 +34,22 @@ exit 42
     cpSync('.node-version', path.join(root, '.node-version'));
     const result = spawnSync('bash', ['scripts/package-runtime.sh', '--development'], {
       cwd: root, timeout: 10000,
-      env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, CAPTURE: capture,
+      env: { ...boundaryEnv,
         COMPANY_POSTAL_ADDRESS: 'Fictional private input', PUBLIC_CONTENT_PROFILE: 'production-template', FEATURE_COMPANY_IDENTITY: 'true', FEATURE_OFFER_COPY: 'true', FEATURE_PREVIEW_BANNER: 'true', FEATURE_SVELTE_FRONTEND: 'true' },
     });
     assert.equal(result.status, 42, 'The boundary double stops immediately after capturing the actual build invocation');
-    assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false' });
+    const defaults = JSON.parse(readFileSync(capture));
+    assert.deepEqual(defaults, { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false', caseStudy: 'false', priceClarity: 'false' });
     const selected = spawnSync('bash',['scripts/package-runtime.sh','--development','--default','--svelte'], {cwd:root,timeout:10000,env:boundaryEnv});
     assert.equal(selected.status,42);
-    assert.equal(JSON.parse(readFileSync(capture)).frontend,undefined,'A retired frontend variable cannot select another application');
+    assert.deepEqual(JSON.parse(readFileSync(capture)), defaults, 'The explicit Svelte argument uses the default build settings');
     writeFileSync(path.join(root, 'scripts/refresh-public-stars.sh'), '#!/bin/sh\nprintf "{}" > "$1"\n');
     const production = spawnSync('bash', ['scripts/package-runtime.sh', '--development', '--production-template', '--svelte'], {
-      cwd: root, timeout: 10000, env: boundaryEnv,
+      cwd: root, timeout: 10000, env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     const released = JSON.parse(readFileSync(capture));
     assert.deepEqual(released, { profile: 'production-template', company: 'true', address: '', preview: 'false',
-      offer: 'false' });
+      offer: 'false', caseStudy: 'true', priceClarity: 'false' });
   } finally { rmSync(root, { recursive: true }); }
 });

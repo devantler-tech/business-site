@@ -191,6 +191,8 @@ GRANT SELECT,INSERT ON portal_work_approvals,portal_work_revocations,portal_work
 GRANT UPDATE(approval_id,generation) ON portal_work_current TO portal_runtime;
 GRANT SELECT,INSERT ON portal_orders,portal_numina_contacts TO portal_runtime;
 GRANT SELECT,INSERT ON portal_pace_changes,portal_pace_withdrawals,portal_pace_mail_deliveries TO portal_runtime;
+GRANT SELECT,INSERT ON portal_order_mail_retries TO portal_runtime;
+GRANT UPDATE(failed_attempts,retry_at) ON portal_order_mail_retries TO portal_runtime;
 GRANT SELECT,INSERT ON portal_card_pace_intents,portal_card_pace_applications TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_pace_pricing(text,text,timestamptz) TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE ON portal_order_charges,portal_card_checkouts TO portal_runtime;
@@ -205,7 +207,7 @@ GRANT SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge
 GRANT SELECT,INSERT ON portal_operator_audit,portal_customer_deletions TO portal_runtime;
 GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries TO portal_runtime;
-GRANT UPDATE(last_attempt_at,attempt_count,submission_unconfirmed) ON portal_workspace_invitation_notices TO portal_runtime;
+GRANT UPDATE(last_attempt_at,attempt_count,submission_unconfirmed,operator_retry) ON portal_workspace_invitation_notices TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspaces TO portal_runtime;
 GRANT SELECT ON portal_internal_funding_workspaces TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(display_name,closed_at) ON portal_workspace_settings TO portal_runtime;

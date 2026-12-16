@@ -20,6 +20,7 @@ func TestOperatorManagementContract(t *testing.T) {
 	}
 	for _, action := range []struct{ method, path, id string }{
 		{"POST", "/invitations/revoke", "invitations.revoke"},
+		{"POST", "/invitations/retry-email", "invitations.retry-email"},
 		{"POST", "/workspaces", "workspaces.create"},
 		{"POST", "/workspaces/rename", "workspaces.rename"},
 		{"POST", "/workspaces/delete", "workspaces.delete"},
@@ -106,7 +107,7 @@ func TestOperatorManagementRefusesClients(t *testing.T) {
 	b.finish(b.startInvited("client-a", "client-a", "client"))
 	b.invite("pending-customer", "client-b", "client")
 	token := b.csrf("/portal/")
-	for _, path := range []string{"/invitations/revoke", "/workspaces", "/workspaces/rename", "/workspaces/delete", "/members/deactivate", "/members/reactivate", "/members/remove"} {
+	for _, path := range []string{"/invitations/revoke", "/invitations/retry-email", "/workspaces", "/workspaces/rename", "/workspaces/delete", "/members/deactivate", "/members/reactivate", "/members/remove"} {
 		form := url.Values{"workspace": {"client-b"}, "subject": {"pending-customer"}, "csrf_token": {token}}
 		status, body, _ := b.request("POST", operatorAPIRoot+path, form, b.site.URL)
 		if status != http.StatusForbidden || strings.Contains(body, "pending-customer") {

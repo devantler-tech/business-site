@@ -8,12 +8,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/stripe/fixture"
 )
 
 func TestSignatureVerification(t *testing.T) {
 	payload := []byte(`{"id":"evt_1","type":"checkout.session.completed"}`)
 	now := time.Unix(1_800_000_000, 0)
-	good := Sign(payload, "whsec_fixture", now)
+	good := fixture.Sign(payload, "whsec_fixture", now)
 	if err := VerifySignature(payload, good, "whsec_fixture", now.Add(time.Minute)); err != nil {
 		t.Fatal("genuine signature refused", err)
 	}

@@ -85,6 +85,30 @@ func TestOrderIntakePausePreservesExistingWithdrawalAndRetry(t *testing.T) {
 	}
 }
 
+func TestOrderWithdrawalWithBillingPathsDisabled(t *testing.T) {
+	b, _, _ := danishOrderFixture(t)
+	billingFlags(t, b, false)
+	withdrawalForm(t, b, "da")
+	form := withdrawalForm(t, b, "en")
+	path := "/portal/requests/" + proposalRequestID
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusNotFound {
+		t.Errorf("disabled billing exposed a new order endpoint: %d", status)
+	}
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, withdrawalPath, form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("withdrawal or its retry needed a payment provider: %d", status)
+		}
+	}
+	status, body, _ := b.request(http.MethodGet, path, nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "You withdrew from the agreement on") {
+		t.Errorf("withdrawal receipt was unavailable while billing was disabled: %d", status)
+	}
+	var receipts int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_mail_outbox WHERE kind='withdrawal-receipt'`).Scan(&receipts); err != nil || receipts != 1 {
+		t.Fatalf("expected one durable withdrawal acknowledgement, got %d: %v", receipts, err)
+	}
+}
+
 type orderIntakePauseAtCommit struct {
 	openfeature.FeatureProvider
 	reads atomic.Int32

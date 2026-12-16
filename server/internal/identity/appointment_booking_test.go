@@ -153,6 +153,18 @@ func TestIntroductionWeekNavigationOpensTheFirstAvailableDay(t *testing.T) {
 			!strings.Contains(page, `?week=`+previous+`&amp;lang=`+lang+`"`) {
 			t.Fatalf("%s week did not offer Tuesday and Saturday together with one reservation action", lang)
 		}
+		if strings.Count(page, `class="booking-agenda-day"`) != 7 {
+			t.Errorf("%s appointment calendar did not render all seven dates", lang)
+		}
+		for _, day := range []time.Time{tuesday, saturday} {
+			headingLink := `<h2><a href="` + introductionPickerPath + `?date=` + day.Format(time.DateOnly) + `&amp;lang=` + lang + `#booking-selected-day">`
+			if !strings.Contains(page, headingLink) {
+				t.Errorf("%s appointment calendar heading did not link to %s", lang, day.Format(time.DateOnly))
+			}
+		}
+		if strings.Contains(page, `<h2><a href="`+introductionPickerPath+`?date=`+mondayDate) {
+			t.Errorf("%s appointment calendar linked the closed Monday", lang)
+		}
 	}
 	for _, query := range []string{"?week=", "?week=invalid", "?week=" + mondayDate + "&date=" + mondayDate} {
 		if status, _, _ := b.request(http.MethodGet, introductionPickerPath+query, nil, ""); status != http.StatusNotFound {
@@ -212,7 +224,7 @@ func TestIntroductionPickerLabelsAWeekAcrossNewYear(t *testing.T) {
 				AppointmentSlotDays: groupAppointmentSlots(week, slots, trial.lang),
 			}
 			var rendered strings.Builder
-			for _, name := range []string{"appointment-week-navigation", "appointment-day"} {
+			for _, name := range []string{"appointment-week-toolbar", "appointment-week-navigation", "appointment-day"} {
 				if err := browserPage.ExecuteTemplate(&rendered, name, page); err != nil {
 					t.Fatal(err)
 				}

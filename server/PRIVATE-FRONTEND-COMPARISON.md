@@ -1,12 +1,16 @@
 # Private frontend comparison protocol
 
+[ADR 0017](../docs/adr/0017-retain-go-private-presentation.md) records the
+decision to retain Go for the private portal. The Go contact-journey benchmark
+below is still available. The candidate section records the original plan.
+
 ## Scope and frozen comparator
 
 The comparator is the working Go portal at
 `0fd607782623d6e469c511c5ebbab194ab676ac1`, including its shared private layout.
 The public Svelte site is not evidence of authenticated application behavior.
-Issue #142 owns the eventual decision; #197 supplies the reproducible Go baseline.
-This protocol is committed before any Svelte private rendering experiment.
+Issue #197 supplied the reproducible Go baseline for the decision tracked in #142.
+This protocol was committed before the Svelte private rendering experiment.
 
 The measured task is sequential sign-in, workspace, contact read, native save,
 reload, stale-edit refusal, recovery reload and logout for two fictional clients, followed by a
@@ -57,7 +61,7 @@ estimates, browser execution work or process memory. This in-process TLS fixture
 is a correctness/comparison harness, not a deployed service or production SLA.
 Harness RSS must not be called deployed Go service RSS.
 
-## Candidate experiment, declared before implementation
+## Historical candidate experiment
 
 The smallest candidate is contact presentation only over the same Go handlers,
 store, sessions, flags and native forms. Compare the complete candidate artifact

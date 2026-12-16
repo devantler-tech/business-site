@@ -41,7 +41,8 @@ webhook are verified under Platform #7239.
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.
 When it shares a host with the public site (local runs and most tests), each is under `/portal`.
 
-After the client accepts the current proposal, the receipt page asks how they want to pay.
+After the client accepts the current proposal, the receipt page shows the payment method
+or offers a choice when both methods are available.
 Just before the button it repeats the scope, the one-time and monthly prices and their terms.
 The button reads **Bestil med betalingspligt** / **Order with obligation to pay**, as the
 Consumer Contracts Act, section 12, requires of an order button.
@@ -301,9 +302,12 @@ the sale of paces (#891).
   is recorded and the order's own path is on. If Stripe does not confirm the card
   subscription's end, the client's end still stands and the operator's page offers to ask
   Stripe again.
-- **The client withdraws.** A consumer may withdraw from the agreement for 14 days after the
-  order, through a withdrawal function in the portal (Consumer Contracts Act, sections 18,
-  19 and 20 a). The portal cannot tell a business from a consumer, so every client gets it.
+- **The client withdraws.** The ordinary 14-day period starts when the customer receives the
+  required withdrawal information on a durable medium if that is later than ordering
+  (Consumer Contracts Act, sections 18, 19 and 20 a). While receipt is unproven, the portal
+  keeps the withdrawal action available through the statutory outer limit of 12 months after
+  the initial 14-day period. The portal offers the same action to all customer workspaces.
+  Internal test orders use the simulated 14-day window.
   - The receipt shows **Fortryd aftale** / **Withdraw from contract** with the last day. It
     opens a separate **Bekræft fortrydelse** / **Confirm withdrawal**
     (`POST /requests/{id}/withdrawal`), under the same request lock and client membership as
@@ -325,18 +329,17 @@ the sale of paces (#891).
     without undue delay and within 14 days by the same payment method: a Stripe refund, or a
     Numina credit note. They also confirm the withdrawal to the client by email. The client's
     receipt shows the time and asks them to keep it.
-- **Starting work within the withdrawal period.** No work starts within the 14 days unless
-  the client asks for it (Consumer Contracts Act, sections 18(2)(2), 21 and 25).
-  - The order step offers one optional box, never ticked in advance: **Begynd arbejdet inden for
-    fortrydelsesfristen på 14 dage. Jeg er klar over, at jeg betaler for det udførte arbejde,
-    hvis jeg fortryder, og at jeg mister fortrydelsesretten, når arbejdet er helt udført.** /
-    **Start the work within the 14-day withdrawal period. I understand that if I withdraw, I
-    pay for the work done until then, and that I lose the right of withdrawal once the work is
-    completely finished.** A ticked box is recorded on the order with its own timestamp
-    (`early_start_at`, migration v22). A retry cannot change it, and the receipt and the
-    operator's page show it.
-  - Without it, the receipt says when work may start, and no work approval is admitted
-    before the withdrawal period has ended (`WORK-APPROVALS.md`).
+- **Project start and withdrawal.** New project delivery windows run from the order date.
+  The paid project checkout requires the client's express request to start within the
+  withdrawal period and acknowledgement that withdrawal ends at full performance. The control
+  starts unchecked, and checkout explains proportional payment on withdrawal after work begins
+  (Consumer Contracts Act, sections 13(3), 18(2)(2), 21 and 25).
+  - The request is dated with the order (`early_start_at`, migration v22) and retained with
+    the agreement. Internal projects record the same start timing through the internal order
+    action. Work still requires the applicable approval and funding evidence.
+  - Existing orders retain their recorded timing on retry. Where there was no request to
+    start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
+    Customer receipts explain that rule without inferring the date from the order timestamp.
   - With it, the operator marks the work **completely finished** once it is
     (`portal_order_completions`). That ends the right of withdrawal: the receipt says so,
     and a withdrawal is refused.
@@ -368,8 +371,9 @@ the sale of paces (#891).
 The portal sends two emails itself, in the language the client used:
 
 - an **order confirmation** when an order is placed (Consumer Contracts Act, section 13). It
-  restates the order, its scope, prices and terms, the payment path, the early-start request
-  or the first day work may begin, the last day to withdraw and how, and links to the terms
+  starts with the order number, payment instructions and a link to the portal, then lists prices,
+  scope and deliverables. It records the early-start request or the rule for when work may
+  begin, explains how the withdrawal period is calculated and how to withdraw, and links to the terms
   with the model withdrawal form. The complete terms and form, including the
   existing privately projected trader address, are copied into the email from
   the runtime's immutable public serving snapshot. The original acceptance ID,
@@ -388,9 +392,11 @@ does not depend on those new-order prerequisites. Its receipt uses the current
 contact address, or the original order-confirmation recipient if that contact
 has been removed. One replica at a time (an
 advisory lock) sends the queue every minute and records each delivery
-(`portal_mail_deliveries`). A failure stops the pass and is tried again on the next one; a
-message whose delivery record was lost may arrive twice. The operator's page shows each email
-as queued or sent.
+(`portal_mail_deliveries`). Failed submissions receive their own retry time while the
+worker continues with other mail. The delays increase from one minute to at most
+one hour and survive a restart. A retry preserves the original message ID. A message
+whose delivery record was lost may arrive twice. The operator sees whether an email
+is queued, scheduled for retry, or accepted by the relay.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
@@ -541,12 +547,13 @@ invoice or subscription. v19 binds every new work approval to its order's settle
 never refunded or disputed, through composite keys; earlier approvals keep their invoice binding. v20
 adds the client as an order end's source: the client ends monthly billing after the current
 month, recorded once with the client's identity under the request's client lock. v21 records
-a client's withdrawal within 14 days and Stripe's confirmed end of its card subscription, both
+a client's withdrawal and Stripe's confirmed end of its card subscription, both
 SELECT/INSERT only; a withdrawn order is never billed or charged again and funds no work
-approval, and its subscription end takes precedence over one scheduled earlier. v22 records the
-client's optional request to start early, dated with the order; without it no work is approved
-within the withdrawal period. After a withdrawal that followed an early start, the operator
-records the amount owed once, and a completion record ends the right of withdrawal. v23 queues
+approval, and its subscription end takes precedence over one scheduled earlier. v22 records
+the start timing, dated with the order. Historical orders without the client's request to
+start early require the withdrawal period to end before approval. After a withdrawal that
+followed an early start, the operator records the amount owed once. A completion record
+ends the right of withdrawal. v23 queues
 the order confirmation and withdrawal receipt with what causes them and sends them through the
 site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. The exclusive
 `--retention-purge` job deletes a former client's records 3 years after their last membership

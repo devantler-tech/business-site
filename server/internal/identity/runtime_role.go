@@ -291,6 +291,17 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
  AND has_column_privilege(current_user,'portal_workspace_invitation_notices','last_attempt_at','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_invitation_notices','attempt_count','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_invitation_notices','submission_unconfirmed','UPDATE')
+ AND has_column_privilege(current_user,'portal_workspace_invitation_notices','operator_retry','UPDATE')
+ AND has_table_privilege(current_user,'portal_order_mail_retries','SELECT')
+ AND has_table_privilege(current_user,'portal_order_mail_retries','INSERT')
+ AND has_column_privilege(current_user,'portal_order_mail_retries','failed_attempts','UPDATE')
+ AND has_column_privilege(current_user,'portal_order_mail_retries','retry_at','UPDATE')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles role WHERE (role.rolname=current_user OR pg_has_role(current_user,role.oid,'MEMBER')) AND (
+   has_any_column_privilege(role.oid,'portal_order_mail_retries','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+   OR has_table_privilege(role.oid,'portal_order_mail_retries','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR EXISTS (SELECT 1 FROM unnest(ARRAY['outbox_id','pace_change_id','pace_withdrawal_id','message_key']) immutable(column_name)
+    WHERE has_column_privilege(role.oid,'portal_order_mail_retries',immutable.column_name,'UPDATE'))))
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles role WHERE (role.rolname=current_user OR pg_has_role(current_user,role.oid,'MEMBER')) AND (
    has_any_column_privilege(role.oid,'portal_workspace_invitation_notices','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')

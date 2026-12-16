@@ -1,8 +1,8 @@
 import { error } from "@sveltejs/kit";
-import { FEATURE_ADDONS } from "$app/env/private";
+import { FEATURE_ADDONS, FEATURE_PROJECT_PRICE_CLARITY } from "$app/env/private";
 import { business } from "#lib/business.server.ts";
 import { launchSetupOf } from "../../../../src/components/business/business-copy";
-import { professionalWork } from "../../../../src/components/business/professional-work";
+import { coachingCase, coachingCaseId, professionalWork } from "../../../../src/components/business/professional-work";
 import { addonsCopy, standardAddons } from "../../../../src/components/business/addons";
 
 export const load = ({ params }: { params: { locale?: string } }) => {
@@ -20,7 +20,10 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       promise: t.promise, servicesTitle: t.servicesTitle, servicesIntro: t.servicesIntro,
       starting: t.starting, monthly: t.monthly, perMonth: t.perMonth, currency: t.currency,
       offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), ...t.offerCopy[i] })),
-      normalLabel: t.normalLabel, launchLabel: t.launchLabel, launchNote: t.launchNote, hostingExcluded: t.hostingExcluded,
+      normalLabel: FEATURE_PROJECT_PRICE_CLARITY ? t.regularPriceLabel : t.normalLabel,
+      launchLabel: t.launchLabel,
+      launchNote: FEATURE_PROJECT_PRICE_CLARITY ? `${t.noHostingPriceNote} ${t.launchNote}` : t.launchNote,
+      hostingExcluded: t.hostingExcluded,
       // Listed only once they can be ordered: the portal sells them (#21).
       addons: !FEATURE_ADDONS ? undefined : { ...addonsCopy[locale], items: standardAddons.map((a) => ({ id: a.id, price: a.price, monthly: a.kind === "monthly", each: (a.max ?? 1) > 1, ...a.text[locale] })) },
       otherRequest: t.otherRequest,
@@ -29,6 +32,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       qualityEyebrow: c.qualityEyebrow, qualityTitle: c.qualityTitle, qualityIntro: c.qualityIntro,
       quality: c.quality, qualityScope: c.qualityScope,
       work: professionalWork[locale], workPreviewAlt: t.workPreviewAlt, workPreviewAction: t.workPreviewAction,
+      workCase: business.coachingCaseEnabled ? { anchor: coachingCaseId, label: coachingCase[locale].link } : null,
       workVisitAction: t.workVisitAction, portfolioBridge: c.portfolioBridge, portfolioLink: t.portfolioLink,
       processTitle: t.processTitle, steps: t.steps, contact: t.contact, contactTitle: t.contactTitle,
       contactText: t.contactText, contactAction: t.contactAction, contactNote: t.contactNote, contactAlternative: t.contactAlternative,

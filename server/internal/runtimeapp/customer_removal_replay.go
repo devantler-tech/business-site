@@ -81,7 +81,7 @@ func ReplayRestoredCustomerRemovals(ctx context.Context, filename string) (strin
 	if err != nil {
 		return "", ErrConfig
 	}
-	store, err := readCustomerRemovalJournal(input.JournalFile, input.JournalSHA256)
+	store, err := readCustomerRemovalJournal(input.JournalFile, input.JournalSHA256, ns)
 	if err != nil {
 		return "", ErrConfig
 	}

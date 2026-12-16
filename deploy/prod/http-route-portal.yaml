@@ -1,3 +1,4 @@
+---
 # portal.devantler.tech on its own gateway listener. The runtime opens the portal
 # at / and redirects public pages to devantler.tech.
 apiVersion: gateway.networking.k8s.io/v1

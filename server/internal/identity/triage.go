@@ -18,8 +18,10 @@ import (
 )
 
 const triagePageSize = 20
+const deliveryReviewFilter = "delivery-review"
 
 var errTriageStorage = errors.New("request inbox unavailable")
+var errDeliveryReviewUnavailable = errors.New("delivery review unavailable")
 
 type triageCursor struct {
 	Submitted time.Time
@@ -50,7 +52,7 @@ func (q triageListQuery) validate() (triageCursor, bool) {
 		return triageCursor{}, false
 	}
 	switch q.OfferFilter {
-	case "", "needs-offer", "waiting":
+	case "", "needs-offer", "waiting", deliveryReviewFilter:
 	default:
 		return triageCursor{}, false
 	}
@@ -179,24 +181,29 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
  CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- COALESCE(wsp.display_name,''),inbox.stage,inbox.draft
+ inbox.workspace,inbox.stage,inbox.draft
  FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
+ LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
  CROSS JOIN LATERAL (
-  SELECT CASE WHEN $3='' THEN `+requestStageCase("$10")+` ELSE '' END,
+  SELECT COALESCE(wsp.display_name,company.id,''),
+   CASE WHEN $3='' THEN `+requestStageCase("$10")+` ELSE '' END,
    CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END
- ) inbox(stage,draft)
+ ) inbox(workspace,stage,draft)
  WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
   AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7))
  AND ($3='' OR q.id=$3)
  AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
  AND ($8='' OR q.client_id=$8)
- AND ($3<>'' OR $11='' OR strpos(lower(`+requestCurrentTitle+`),lower($11))>0 OR strpos(lower(wsp.display_name),lower($11))>0)
+ AND ($3<>'' OR $11='' OR strpos(lower(`+requestCurrentTitle+`),lower($11))>0 OR strpos(lower(inbox.workspace),lower($11))>0)
  AND ($3<>'' OR $12='' OR
   ($12='needs-offer' AND $9 AND inbox.stage IN ('request-received','proposal-declined','proposal-withdrawn')) OR
-  ($12='waiting' AND $10 AND inbox.stage='proposal-ready'))
+  ($12='waiting' AND $10 AND inbox.stage='proposal-ready') OR
+  CASE WHEN $12='delivery-review' AND $10 AND o.id IS NOT NULL AND c.request_id IS NULL AND q.project_order_id IS NULL THEN
+   EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
+  ELSE false END)
  ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
-		p.membershipIncarnation, scope, sharing, acceptance, filter.Search, filter.OfferFilter)
+		p.membershipIncarnation, scope, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -267,18 +274,26 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	includedEnabled := !b.practice && id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := !b.practice && id != "" && b.foundation.hostingCoverageReady(r.Context())
 	filter.Search = strings.TrimSpace(filter.Search)
-	rows, err := b.foundation.readTriage(r.Context(), p, id, cursor, filter)
+	filterDeliveryReview := id == "" && filter.OfferFilter == deliveryReviewFilter
+	var rows []projectRequest
+	if filterDeliveryReview {
+		rows, err = b.readInboxDeliveryReviews(r, cursor, filter)
+	} else {
+		rows, err = b.foundation.readTriage(r.Context(), p, id, cursor, filter)
+	}
+	deliveryReviewUnavailable := errors.Is(err, errDeliveryReviewUnavailable)
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
 	}
-	if err != nil {
+	if err != nil && !deliveryReviewUnavailable {
 		b.triageError(w, r, err)
 		return
 	}
 	page := b.triagePage(r, rows, id, filter)
 	page.PracticeAvailable = b.foundation.clientPreview != nil
-	if id == "" && !b.practice {
+	page.DeliveryReviewUnavailable = deliveryReviewUnavailable
+	if id == "" && !b.practice && !filterDeliveryReview {
 		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
 			b.triageError(w, r, err)
 			return
@@ -309,12 +324,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.DeliveryRequired = deliveryWindowRequired
 		page.DeliveryShareReady = deliveryShareReady
 		page.UpdateTermsEnabled = updatesEnabled
-		if version, ok := proposalNumber(q.Get("reissue"), 50); ok && (deliveryWindowRequired || updatesEnabled) {
+		if version, ok := proposalNumber(q.Get("reissue"), 50); ok {
 			for i := range proposals {
 				draft := &proposals[i]
 				if draft.Version == version && ((deliveryWindowRequired && draft.MissingDeliveryWindow()) ||
-					(updatesEnabled && draft.MissingUpdateTerms())) {
-					page.Reissue = &proposals[i]
+					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && draft.InvalidAppointmentPrice())) {
+					page.Reissue = draft
 					break
 				}
 			}
@@ -389,8 +404,48 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	_ = b.templates().ExecuteTemplate(w, "triage.html", page)
 }
 
-// Only inspect orders on the displayed page. The detail page still verifies
-// the current event and obtains the evidence when the operator opens it.
+func (s *Foundation) inboxDeliveryReviewReady(ctx context.Context) bool {
+	return s.operatorProjectProgressReady(ctx) && s.acceptanceReady(ctx) && s.portalOrdersReady(ctx)
+}
+
+// Filtering uses the same handoff candidate used for the row shortcut, before
+// the list's page limit. Bind the original session even when nothing matched.
+func (b *browser) readInboxDeliveryReviews(r *http.Request, cursor triageCursor, filter triageListQuery) ([]projectRequest, error) {
+	if b.practice {
+		return nil, ErrDenied
+	}
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current {
+		return nil, ErrDenied
+	}
+	s := b.foundation
+	p := snapshot.original.principal
+	workspace, err := s.triageMembership(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if !s.inboxDeliveryReviewReady(ctx) {
+		if !s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", s.pool) {
+			return nil, ErrDenied
+		}
+		return nil, errDeliveryReviewUnavailable
+	}
+	requests, err := s.readTriage(ctx, p, "", cursor, filter)
+	if err != nil {
+		return nil, err
+	}
+	if !s.inboxDeliveryReviewReady(ctx) || !s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", s.pool) {
+		return nil, ErrDenied
+	}
+	for i := range requests {
+		requests[i].Inbox.ReviewDelivery = true
+	}
+	return requests, nil
+}
+
+// On unfiltered pages only inspect the orders already selected for display.
+// The detail page obtains and verifies the current evidence on its own.
 func (b *browser) loadInboxDeliveryReviews(r *http.Request, requests []projectRequest) error {
 	var ids []string
 	for _, request := range requests {
@@ -407,16 +462,13 @@ func (b *browser) loadInboxDeliveryReviews(r *http.Request, requests []projectRe
 		return ErrDenied
 	}
 	s := b.foundation
-	ready := func() bool {
-		return s.operatorProjectProgressReady(ctx) && s.acceptanceReady(ctx) && s.portalOrdersReady(ctx)
-	}
 	p := snapshot.original.principal
 	workspace, err := s.triageMembership(ctx, p)
 	if err != nil {
 		return err
 	}
 	var reviews []string
-	if ready() {
+	if s.inboxDeliveryReviewReady(ctx) {
 		rows, err := s.pool.Query(ctx, `SELECT q.id FROM portal_requests q WHERE q.id=ANY($1)
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$2,$3,$4::uuid))`,
@@ -428,7 +480,7 @@ func (b *browser) loadInboxDeliveryReviews(r *http.Request, requests []projectRe
 		if err != nil {
 			return errTriageStorage
 		}
-		if !ready() {
+		if !s.inboxDeliveryReviewReady(ctx) {
 			return ErrDenied
 		}
 	}
@@ -512,6 +564,8 @@ func (q triageListQuery) url(path, lang string) string {
 type triagePageData struct {
 	pageData
 	triageListQuery
+	DeliveryReviewUnavailable bool
+
 	Progress             projectProgressPage
 	PaceFunding          string
 	WorkReviewEnabled    bool

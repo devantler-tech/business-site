@@ -393,12 +393,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		if page.DeliveryMissing || page.UpdateTermsHold {
 			page.CanAccept = false
 		}
-		if billing {
-			if page.Order, err = b.foundation.readClientOrder(r.Context(), b.principal(r.Context()), id); err != nil {
+		if billing || receipt.Ordered {
+			if page.Order, err = b.foundation.readClientOrder(ctx, p, id); err != nil {
 				b.triageError(w, r, err)
 				return
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
+		}
+		if billing {
 			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
@@ -488,6 +490,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
+	if page.Order != nil && page.Order.Withdrawable() {
+		// A missing contact name must not prevent a customer from withdrawing.
+		if contact, scopedClient, err := b.foundation.readContactScoped(ctx, p); err == nil && scopedClient == client {
+			page.WithdrawalName = contact.Name
+		}
+	}
 	if len(rows) > 0 && (id == "" || sharing && (page.SharedProposal == nil || acceptance && !page.CanDecline)) {
 		page.RecordedStages, err = b.foundation.readRequestStages(ctx, client, rows)
 		if err != nil {
@@ -502,6 +510,11 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.OriginalAgreement = agreement != ""
+		page.PaceAgreementID, _, err = b.foundation.readCustomerPaceAgreement(ctx, p, client, id, "")
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 		if page.View == "receipt" && b.foundation.projectProgressReady(ctx) {
 			page.Progress, err = readProjectProgressPage(ctx, b.foundation.pool, id, client, p)
 			if err != nil {
@@ -604,7 +617,9 @@ type requestPageData struct {
 	CardOption        bool
 	CardCountryHold   bool
 	Order             *projectOrder
+	WithdrawalName    string
 	OriginalAgreement bool
+	PaceAgreementID   string
 	OrderAcceptance   string
 	OrderProposal     *projectProposal
 	OrderTerms        *orderTermsCopy

@@ -121,9 +121,18 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       assert.ok(links(main).some(([,href]) => href === `/${prefix}company/`),`${kind} page links to the postal address instead of copying it`);
       const required = kind === "privacy"
         ? (locale === "da" ? ["Datatilsynet","seks måneder","fem år","cookies"] : ["Datatilsynet","six months","five years","cookies"])
-        : (locale === "da" ? ["14 dage","Standardfortrydelsesformular","sætte kryds","helt udført","Nævnenes Hus","købeloven"] : ["14 days","Withdrawal form","ticking the box","completely finished","Nævnenes Hus","Sale of Goods Act"]);
+        : (locale === "da" ? ["14 dage","Standardfortrydelsesformular","Nævnenes Hus","købeloven"] : ["14 days","Withdrawal form","Nævnenes Hus","Sale of Goods Act"]);
       for (const phrase of required) assert.ok(text(main).includes(phrase),`${kind} page is missing: ${phrase}`);
       if (kind === "terms") {
+        const earlyStartTerms = locale === "da"
+          ? ["særskilt afkrydsningsfelt", "anmode udtrykkeligt", "arbejdet begynder inden fristens udløb",
+            "fortrydelsesretten ophører, hvis jeg har udført arbejdet helt inden da"]
+          : ["expressly request", "separate checkbox",
+            "your right to withdraw ends if I fully complete the work before the withdrawal period expires"];
+        assert.ok(
+          walk(main).some(node => node.tagName === "p" && earlyStartTerms.every(phrase => text(node).includes(phrase))),
+          `${locale} terms explain the separate express request and when withdrawal ends`,
+        );
         const [publishedNotice, paceNotice] = locale === "da"
           ? ["en måneds varsel", "Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger."]
           : ["one month’s notice", "Monthly billing ends after the billing month in which you cancel."];
