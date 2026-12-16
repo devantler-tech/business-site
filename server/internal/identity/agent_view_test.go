@@ -1,15 +1,20 @@
 package identity
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
 // Every page of the operator area and the company workspace is either an agent
@@ -153,12 +158,135 @@ func (b *browserFixture) agentViewCounts() (sessions, memberships, audit int) {
 	return sessions, memberships, audit
 }
 
+// nonAgentAuditRows counts every audit row an operator or other actor wrote.
+func (b *browserFixture) nonAgentAuditRows() int {
+	b.t.Helper()
+	var rows int
+	if err := b.pool.QueryRow(b.t.Context(), `SELECT count(*) FROM portal_operator_audit WHERE actor_kind<>'agent'`).Scan(&rows); err != nil {
+		b.t.Fatal(err)
+	}
+	return rows
+}
+
+// agentViewPause holds the first identity check a bound agent view makes inside
+// its page, after the server selected the membership it reads with. The flags are
+// the fixture's own; only that one evaluation waits.
+type agentViewPause struct {
+	openfeature.FeatureProvider
+	paused           atomic.Bool
+	blocked, release chan struct{}
+}
+
+func (p *agentViewPause) BooleanEvaluation(ctx context.Context, key string, fallback bool, evaluation openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
+	if key == "portal-identity" && agentViewerFrom(ctx) != nil && p.paused.CompareAndSwap(false, true) {
+		close(p.blocked)
+		select {
+		case <-p.release:
+		case <-ctx.Done():
+		}
+	}
+	return p.FeatureProvider.BooleanEvaluation(ctx, key, fallback, evaluation)
+}
+
+func pauseAgentView(t *testing.T, b *browserFixture) *agentViewPause {
+	t.Helper()
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, name := range append(acceptanceFlagNames(), "portal-internal-ordering", "portal-invoice-billing") {
+		flags[name] = memprovider.InMemoryFlag{Key: name, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	}
+	p := &agentViewPause{FeatureProvider: memprovider.NewInMemoryProvider(flags), blocked: make(chan struct{}), release: make(chan struct{})}
+	if err := b.flags.SetProviderAndWait(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// pausedAgentView sends one agent view of the company home page, runs change while
+// the page is held after its membership was selected, and returns the answer.
+func pausedAgentView(t *testing.T, b *browserFixture, token string, change func()) (int, http.Header) {
+	t.Helper()
+	pause := pauseAgentView(t, b)
+	type answer struct {
+		status  int
+		headers http.Header
+	}
+	answers := make(chan answer, 1)
+	go func() {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, b.site.URL+"/portal/?lang=en", nil)
+		if err != nil {
+			answers <- answer{}
+			return
+		}
+		r.Header.Set("Authorization", "Bearer "+token)
+		res, err := agentClient(b).Do(r)
+		if err != nil {
+			answers <- answer{}
+			return
+		}
+		_, _ = io.Copy(io.Discard, res.Body)
+		_ = res.Body.Close()
+		answers <- answer{res.StatusCode, res.Header}
+	}()
+	select {
+	case <-pause.blocked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the agent view never reached its page's identity check")
+	}
+	change()
+	close(pause.release)
+	got := <-answers
+	return got.status, got.headers
+}
+
+// An agent view that loses its selected membership mid-page is refused where a
+// person would be sent to sign in: no login attempt and no identity provider.
+func TestMachineViewNeverStartsASignIn(t *testing.T) {
+	b, token := agentViewFixture(t)
+	attempts := func() int {
+		var rows int
+		if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_login_attempts`).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before := attempts()
+	status, headers := pausedAgentView(t, b, token, func() {
+		fixtureExec(t, migrationDB(t), "UPDATE portal_memberships SET revoked=true WHERE client_id=$1 AND role='client'", operatorWorkspace)
+	})
+	if after := attempts(); after != before {
+		t.Fatalf("an agent view started %d login attempts", after-before)
+	}
+	if headers.Get("Location") != "" || status == http.StatusOK || status == http.StatusSeeOther {
+		t.Fatalf("an agent view without its membership answered %d to %q", status, headers.Get("Location"))
+	}
+}
+
+// A view whose token expires while its page renders is still recorded.
+func TestMachineViewRecordsAViewWhoseTokenExpiresMidPage(t *testing.T) {
+	b, _ := agentViewFixture(t)
+	expires := time.Now().Add(3 * time.Second).Truncate(time.Second)
+	token := b.f.token(t, customeridentity.DexSubject(fixtureAgentAudience, ""), "", map[string]any{"aud": fixtureAgentAudience, "exp": expires.Unix()})
+	_, _, audited := b.agentViewCounts()
+	status, _ := pausedAgentView(t, b, token, func() {
+		time.Sleep(time.Until(expires) + 200*time.Millisecond)
+	})
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("a view whose token expired mid-page answered %d", status)
+	}
+	if _, _, after := b.agentViewCounts(); after != audited+1 {
+		t.Fatalf("a view whose token expired mid-page wrote %d audit rows", after-audited)
+	}
+}
+
 // An agent loads every listed page with the operator's templates and switches,
 // sees placeholders instead of customer data, and leaves no session or membership.
 func TestMachineViewRendersOperatorAndCompanyPagesRedacted(t *testing.T) {
 	b, token := agentViewFixture(t)
 	sessions, memberships, audited := b.agentViewCounts()
+	// Only agents act between the two snapshots, so any other row is misattributed.
+	humans := b.nonAgentAuditRows()
 	views := 0
+	operatorViews := map[string]int{}
 	for pattern, area := range agentViewPages {
 		path := strings.TrimPrefix(pattern, "GET ")
 		path = strings.TrimSuffix(path, "{$}")
@@ -171,10 +299,7 @@ func TestMachineViewRendersOperatorAndCompanyPagesRedacted(t *testing.T) {
 		views++
 		switch {
 		case area == agentViewOperator:
-			// The same page answers the agent as it answers the operator's own session.
-			if own, _, _ := b.request(http.MethodGet, path, nil, ""); status != own {
-				t.Errorf("agent view of %s answered %d, the operator %d", path, status, own)
-			}
+			operatorViews[path] = status
 		case status != http.StatusOK && status != http.StatusNotFound:
 			t.Errorf("agent view of %s answered %d", path, status)
 		}
@@ -190,7 +315,7 @@ func TestMachineViewRendersOperatorAndCompanyPagesRedacted(t *testing.T) {
 	for path, placeholders := range map[string][]string{
 		"/portal/operator/requests?lang=en":                                  {agentPlaceholders[agentFreeText]},
 		"/portal/operator/requests/" + agentViewCustomerRequest + "?lang=en": {agentPlaceholders[agentFreeText]},
-		"/portal/requests?lang=en":                                           {agentPlaceholders[agentFreeText]},
+		"/portal/requests?lang=en":                                           {agentPlaceholders[agentFreeText], agentPlaceholders[agentName]},
 		"/portal/requests/" + agentViewCompanyRequest + "?lang=en":           {agentPlaceholders[agentFreeText]},
 		"/portal/contact?lang=en":                                            {agentPlaceholders[agentName], agentPlaceholders[agentEmail]},
 	} {
@@ -216,10 +341,14 @@ func TestMachineViewRendersOperatorAndCompanyPagesRedacted(t *testing.T) {
 	if afterAudit-audited != views {
 		t.Fatalf("%d agent views wrote %d audit rows", views, afterAudit-audited)
 	}
-	var unattributed int
-	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_operator_audit
- WHERE action<>'portal.view' AND at > now()-interval '5 minutes' AND actor_kind<>'agent' AND actor_subject<>$1`, sharedOperator).Scan(&unattributed); err != nil || unattributed != 0 {
-		t.Fatalf("an agent view was recorded as a human actor: %d, %v", unattributed, err)
+	if after := b.nonAgentAuditRows(); after != humans {
+		t.Fatalf("agent views wrote %d audit rows that are not marked agent", after-humans)
+	}
+	// The same page answers the agent as it answers the operator's own session.
+	for path, status := range operatorViews {
+		if own, _, _ := b.request(http.MethodGet, path, nil, ""); status != own {
+			t.Errorf("agent view of %s answered %d, the operator %d", path, status, own)
+		}
 	}
 	// The operator's own session still renders real data.
 	if page := mustPage(t, b, "/portal/operator/requests?lang=en"); !strings.Contains(page, "Fictional bakery storefront") {

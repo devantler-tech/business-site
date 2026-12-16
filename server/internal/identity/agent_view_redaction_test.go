@@ -140,6 +140,16 @@ func TestMachineViewFailsClosedOnUnknownText(t *testing.T) {
 	if err := redactAgentValue(hiddenValue, 0); err == nil {
 		t.Fatal("unexported text passed redaction")
 	}
+	// A value the walk cannot examine refuses the page, even where it is marked safe.
+	for name, model := range map[string]any{
+		"function":          &struct{ Run func() }{Run: func() {}},
+		"channel":           &struct{ Done chan string }{Done: make(chan string)},
+		"function in value": &struct{ Any any }{Any: func() {}},
+	} {
+		if err := redactAgentValue(reflect.ValueOf(model).Elem(), agentSafe); err == nil {
+			t.Errorf("a page holding a %s passed redaction", name)
+		}
+	}
 	// A submitted offer form never belongs in a read-only view.
 	corrected := triagePageData{OfferCorrection: &offerCorrection{Field: "scope", form: url.Values{"scope": {"Ada Fictional's shop"}}}}
 	if _, err := redactAgentModel(corrected); err == nil {

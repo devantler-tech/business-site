@@ -168,13 +168,14 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[paceUsageSummary](): {
 		"FundedTime": agentSafe, "Month": agentSafe, "Paid": agentSafe, "PerHour": agentSafe, "Worked": agentSafe,
 	},
-	// Client and InviteWorkspace are workspace IDs; the rest is layout and copy.
+	// Client is the workspace's display name, which can be a customer's name.
+	// InviteWorkspace is a workspace ID; the rest is layout and copy.
 	// Map fields elsewhere are keyed by record IDs or languages.
 	reflect.TypeFor[pageData](): {
 		"Action": agentSafe, "AppointmentDate": agentSafe, "AppointmentFirstDate": agentSafe,
 		"AppointmentLastDate": agentSafe, "AppointmentNextDay": agentSafe, "AppointmentPreviousDay": agentSafe,
 		"AppointmentRetryURL": agentSafe, "Back": agentSafe, "Boundary": agentSafe, "BrokerURL": agentSafe,
-		"CSRF": agentSafe, "Client": agentSafe, "Dark": agentSafe, "Error": agentSafe, "IdentityHost": agentSafe,
+		"CSRF": agentSafe, "Client": agentName, "Dark": agentSafe, "Error": agentSafe, "IdentityHost": agentSafe,
 		"InboxReturnURL": agentSafe, "Intro": agentSafe, "InviteWorkspace": agentSafe, "Kind": agentSafe,
 		"Lang": agentSafe, "LanguageURL": agentSafe, "Light": agentSafe, "Logout": agentSafe, "Operator": agentSafe,
 		"RequestID": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe,
@@ -412,6 +413,14 @@ func redactAgentValue(v reflect.Value, class agentText) error {
 				return err
 			}
 		}
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Float64, reflect.Complex64, reflect.Complex128:
+		// Numbers and switches hold no text.
+	default:
+		// Functions, channels, unsafe pointers and anything else this walk does
+		// not know refuse the page rather than pass through unexamined.
+		return errAgentRedaction
 	}
 	return nil
 }

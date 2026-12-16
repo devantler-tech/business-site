@@ -557,7 +557,18 @@ func (b *browser) operatorSignIn(w http.ResponseWriter, r *http.Request) {
 // subject instead. A current member goes home, so a link here cannot sign anyone
 // out. A browser that keeps being refused gets one static page, never a loop.
 func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector string) {
-	switch _, _, err := b.foundation.membership(r.Context(), b.principal(r.Context())); {
+	_, _, err := b.foundation.membership(r.Context(), b.principal(r.Context()))
+	if b.agentView {
+		// An agent view never signs in: it starts no login attempt and is never sent
+		// to the identity provider, whatever happened to its selected membership.
+		if err != nil && !errors.Is(err, ErrDenied) {
+			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+			return
+		}
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	switch {
 	case err == nil:
 		http.Redirect(w, r, "/portal/?lang="+language(r), http.StatusSeeOther)
 		return

@@ -18,6 +18,9 @@ import (
 // one exception to "machine calls cannot open human pages".
 const agentPortalView = "portal.view"
 
+// agentViewAuditTimeout bounds the audit insert of one agent view on its own.
+const agentViewAuditTimeout = 5 * time.Second
+
 type agentViewArea uint8
 
 const (
@@ -320,7 +323,12 @@ func (b *browser) serveAgentPage(w http.ResponseWriter, r *http.Request) {
 // finishAgentPage records the view and reports whether the caller may release its
 // page. A refusal, an unrecorded view or a failed final check answers here.
 func (b *browser) finishAgentPage(ctx context.Context, w http.ResponseWriter, machine Principal, pattern string, status int, outcome string, current func() bool) bool {
-	if b.foundation.audit(ctx, machine, "agent", agentPortalView, pattern, outcome) != nil {
+	// The row outlives the token: a view whose token expires mid-page is still
+	// recorded, while the release check below keeps the token's own bound.
+	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), agentViewAuditTimeout)
+	err := b.foundation.audit(record, machine, "agent", agentPortalView, pattern, outcome)
+	cancel()
+	if err != nil {
 		status, current = http.StatusServiceUnavailable, nil
 	}
 	if current != nil {
