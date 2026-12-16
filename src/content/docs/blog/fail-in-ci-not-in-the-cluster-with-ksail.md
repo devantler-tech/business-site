@@ -37,7 +37,7 @@ Everything below runs without a cluster or Docker. The schema check downloads ea
 
 ## A policy rejection, caught on a laptop
 
-Here is a tiny repository: a Deployment, and a Kyverno policy that requires every image to be pinned: a tag other than `latest`, or a digest. The policy matches Pods; Kyverno's autogen applies it to Deployments too.
+Here is a tiny repository: a Deployment, and a Kyverno policy that requires each image under `containers` to be pinned: a tag other than `latest`, or a digest. Init containers would need a pattern of their own. The policy matches Pods; Kyverno's autogen applies it to Deployments too.
 
 ```yaml title="k8s/disallow-latest-tag.yaml"
 apiVersion: kyverno.io/v1
