@@ -38,10 +38,15 @@ for (const locale of ["en", "da"]) {
     assert.ok(integration.includes('href="https://github.com/devantler-tech/bookkeeper"'));
     assert.ok(integration.includes(`href="/${prefix}#services"`));
     const inquiryLink = integration.match(/href="(mailto:[^"]+)"/)?.[1];
-    assert.ok(inquiryLink?.startsWith(integrationMail));
-    const prompts = new URL(inquiryLink.replaceAll("&amp;", "&")).searchParams.get("body")?.split("\r\n\r\n");
-    assert.equal(prompts?.length, 3, "the email asks for the workflow, systems and preferred timing");
-    assert.equal(prompts[0], locale === "da" ? "Hvad vil du gerne automatisere?" : "What would you like to automate?");
+    assert.ok(inquiryLink, "the integration case contains an inquiry link");
+    const inquiry = new URL(inquiryLink.replaceAll("&amp;", "&"));
+    assert.equal(inquiry.pathname, "ned@devantler.tech");
+    assert.equal(inquiry.searchParams.get("subject"), integrationSubject);
+    assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
+      "Hvad vil du gerne automatisere?", "Hvilke systemer drejer det sig om?", "Hvornår skal det være klar? (Valgfrit)",
+    ] : [
+      "What would you like to automate?", "Which systems are involved?", "When would you like it ready? (Optional)",
+    ], "the email asks for the workflow, systems and optional timing");
   }
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
