@@ -10,7 +10,7 @@ tags:
   - flux
   - ksail
 description: Manifests that pass a schema check can still be rejected by your own Kyverno policies after Flux applies them. KSail's workload validate now runs those policies offline, as Flux would apply your repo, so the failure shows up in the pull request.
-excerpt: Manifests that pass a schema check can still be rejected by your own Kyverno policies after Flux applies them. KSail's workload validate now runs those policies offline, as Flux would apply your repo, so the failure shows up in the pull request.
+excerpt: A green pull request can still fail at Flux reconcile when Kyverno rejects it. Here is what KSail's offline policy checks catch, what they cannot, and a CI gate to copy.
 cover:
   alt: Illustration of paper sheets passing an inspection gate on a workshop rail, with one sheet set aside in a tray
   image: ../../../assets/editorial/journal-gitops-checks.webp
@@ -21,7 +21,7 @@ A manifest can pass every schema check and still never run. Your cluster's Kyver
 [KSail](https://ksail.devantler.tech/) is my CLI for creating Kubernetes clusters and delivering workloads to them with GitOps. Since August, most of the work on it has gone into closing that gap: `ksail workload validate` now evaluates your repository's own Kyverno policies offline, against the manifests as Flux would build and apply them. This post shows what that catches, where its limits are, and how to make it a CI gate.
 
 > [!NOTE]
-> The commands and output in this post are from KSail v7.217 (checked on 16 December 2026).
+> The commands and output in this post are from KSail v7.217.13 (checked on 16 December 2026).
 
 ## Install
 
@@ -33,11 +33,11 @@ brew install --cask devantler-tech/tap/ksail
 curl -fsSL https://github.com/devantler-tech/ksail/releases/latest/download/install.sh | sh
 ```
 
-Everything below runs offline, with no cluster and no Docker.
+Everything below runs without a cluster or Docker. The schema check downloads each resource kind's schema the first time it sees that kind, then caches it. To work fully offline, run `ksail workload validate` once with network access first.
 
 ## A policy rejection, caught on a laptop
 
-Here is a tiny repository: a Deployment, and a Kyverno policy that forbids unpinned images. The policy matches Pods; Kyverno's autogen applies it to Deployments too.
+Here is a tiny repository: a Deployment, and a Kyverno policy that requires every image to be pinned: a tag other than `latest`, or a digest. The policy matches Pods; Kyverno's autogen applies it to Deployments too.
 
 ```yaml title="k8s/disallow-latest-tag.yaml"
 apiVersion: kyverno.io/v1
@@ -57,7 +57,7 @@ spec:
         pattern:
           spec:
             containers:
-              - image: "!*:latest"
+              - image: "*:* & !*:latest"
 ```
 
 ```yaml title="k8s/web.yaml"
@@ -96,7 +96,7 @@ $ ksail workload validate ./k8s --kyverno-policies
     policy "disallow-latest-tag" rule "autogen-require-pinned-image" failed for Deployment/default/web (in <repo>/k8s): validation error: Pin the image to a version; ':latest' is not allowed. rule autogen-require-pinned-image failed at path /spec/template/spec/containers/0/image/
 ```
 
-The command exits with status 1, so a CI job fails right there. Pin the image to `nginx:1.29.3` and the same command passes and exits 0. (I shortened the path in the output above.)
+The command exits with status 1, so a CI job fails right there. An image with no tag at all, such as `nginx`, fails the same way. Pin the image to `nginx:1.29.3`, or to a digest, and the same command passes and exits 0. (I shortened the path in the output above.)
 
 If your `ksail.yaml` sets `spec.cluster.policyEngine` to Kyverno, you do not need the flag: policy checks are on by default.
 
