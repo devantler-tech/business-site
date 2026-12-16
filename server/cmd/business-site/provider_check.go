@@ -46,6 +46,13 @@ func registerProviderCheckOptions(flags *flag.FlagSet) []providerCheckOption {
 			verify:      runtimeapp.VerifyCompanyStripeTest,
 			refused:     runtimeapp.ErrCompanyStripeTestVerification,
 		},
+		{
+			name:        "verify-offer-agent-projection",
+			description: "verify read-only offer agent access from a confined projection",
+			receipt:     "Assigned offer read verified and wider access refused",
+			verify:      runtimeapp.VerifyOfferAgent,
+			refused:     runtimeapp.ErrOfferAgentVerification,
+		},
 	}
 	for i := range checks {
 		check := &checks[i]

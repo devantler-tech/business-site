@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words leveringsfristen regnes
+
 import (
 	"errors"
 	"net/http"
@@ -45,11 +47,10 @@ func TestSoftwareProposalKeepsItsDeliveryWindow(t *testing.T) {
 
 func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 	for _, trial := range []struct {
-		lang, duration, from, monthly string
-		early                         bool
+		lang, duration, from, reviewStart, monthly string
 	}{
-		{"en", "21 calendar days", "after the order is placed", "0", true},
-		{"da", "21 kalenderdage", "efter fortrydelsesfristens udløb", "99", false},
+		{"en", "21 calendar days", "after the order is placed", "The delivery window starts on the day you order.", "0"},
+		{"da", "21 kalenderdage", "efter ordren er afgivet", "Leveringsfristen regnes fra den dag, du bestiller.", "99"},
 	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			b := proposalFixture(t)
@@ -68,7 +69,7 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			path := "/portal/requests/" + proposalRequestID
 			review := workNativeForm(t, mustPage(t, b, path+"?lang="+trial.lang), "proposal-review")
 			status, body, _ := b.request(http.MethodPost, path+"/proposal-review", review, b.site.URL)
-			if status != http.StatusOK || !strings.Contains(body, trial.duration) || !strings.Contains(body, trial.from) {
+			if status != http.StatusOK || !strings.Contains(body, trial.duration) || !strings.Contains(body, trial.reviewStart) {
 				t.Fatalf("the %s confirmation page lost the delivery window: %d", trial.lang, status)
 			}
 			accept := workNativeForm(t, body, "proposal-acceptance")
@@ -87,9 +88,6 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			}
 			form, _ := orderFormFields(t, b, trial.lang)
 			form.Set("collection", "invoice")
-			if trial.early {
-				form.Set("early_start", "yes")
-			}
 			for range 2 {
 				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
 					t.Fatalf("placing or retrying the software order returned %d", status)

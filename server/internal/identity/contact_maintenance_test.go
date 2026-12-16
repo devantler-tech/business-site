@@ -269,7 +269,7 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	if err := checkMaintenanceDocument(markup, lang, name == "contact.html", task); err != nil {
 		return err
 	}
-	frame, err := maintenanceFrameDigest(markup, lang, task)
+	frame, err := maintenanceFrameDigest(maintenanceSkipReference(markup), lang, task)
 	if err != nil || len(maintenanceFrameReferences[name]) != count || frame != maintenanceFrameReferences[name][index] {
 		return errors.New("complete private frame differs from frozen reference")
 	}
@@ -333,7 +333,7 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 			return err
 		}
 	}
-	got, err := maintenanceMainDigest(markup, maintenanceDraftKey(name, index))
+	got, err := maintenanceMainDigest(maintenanceSkipReference(markup), maintenanceDraftKey(name, index))
 	if err != nil {
 		return err
 	}
@@ -560,11 +560,11 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 // Validate the native retry action and its adjacent guidance before comparing the rest of the page.
 func checkSignInRetry(markup, lang string) (string, error) {
 	label := "Sign in with another account"
-	guidance := "If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>."
+	guidance := "To sign in with GitHub, choose <strong>Use another account</strong>, then <strong>GitHub</strong>."
 	// cspell:words vælge
 	if lang == "da" {
 		label = "Log ind med en anden konto"
-		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>."
+		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Brug en anden konto</strong> og så <strong>GitHub</strong>."
 	}
 	form := `
 <form method="post" action="/portal/sign-in/retry?lang=` + lang + `">
@@ -618,7 +618,18 @@ func checkRequestListStage(markup, lang string) (string, error) {
 // text. The complete frozen body still pins its placement and every other node.
 func checkRequestReceiptStageHeading(markup, lang, state string) (string, error) {
 	const summary = `<section class="proposal-summary" aria-labelledby="shared-proposal">`
-	if strings.Contains(markup, `<h2 id="shared-proposal">`) {
+	if state == "review" {
+		for _, hook := range []struct{ current, frozen string }{
+			{`<div class="intro" data-project-flow>`, `<div class="intro project-header">`},
+			{`<section aria-label="`, `<section class="project-content" aria-label="`},
+			{summary, `<section class="proposal-summary project-panel project-offer" aria-labelledby="shared-proposal">`},
+		} {
+			if strings.Count(markup, hook.current) != 1 {
+				return "", errors.New("review layout differs from its independent reference")
+			}
+			markup = strings.Replace(markup, hook.current, hook.frozen, 1)
+		}
+	} else if strings.Contains(markup, `<h2 id="shared-proposal">`) {
 		if strings.Count(markup, summary) != 1 {
 			return "", errors.New("shared proposal must have one labelled offer summary")
 		}
@@ -694,6 +705,17 @@ type maintenanceDOM struct {
 	Namespace string
 	Attr      []html.Attribute
 	Children  []maintenanceDOM
+}
+
+// The new keyboard targets are checked independently before this projection.
+// Preserve the older reference hashes for all other markup and behavior.
+func maintenanceSkipReference(markup string) string {
+	return strings.NewReplacer(
+		`<a class="skip" href="#main" tabindex="0">`, `<a class="skip" href="#main">`,
+		`<main id="main" tabindex="-1">`, `<main id="main">`,
+		`<main class="operator-page">`, `<main id="main" class="operator-page">`,
+		`<div class="operator-content" id="main" tabindex="-1">`, `<div class="operator-content">`,
+	).Replace(markup)
 }
 
 // Frame projection retains the whole document except the independently checked
@@ -1205,7 +1227,7 @@ func TestContactMaintenanceNonContactRejections(t *testing.T) {
 
 func maintenanceMainRange(t *testing.T, markup string) (int, int) {
 	t.Helper()
-	start := strings.Index(markup, `<main id="main"`)
+	start := strings.Index(markup, `<main `)
 	end := strings.Index(markup, `</main>`)
 	if start < 0 || end <= start {
 		t.Fatal("actual main content unavailable")
@@ -1595,6 +1617,9 @@ func checkMaintenanceState(markup string, page contactPageData, task bool) error
 	if err != nil {
 		return errors.New("cannot parse contact state")
 	}
+	if err := checkPortalSkipFocus(doc); err != nil {
+		return err
+	}
 	alerts, confirmations, pending := 0, 0, 0
 	var form, confirmation *html.Node
 	for n := range doc.Descendants() {
@@ -1674,7 +1699,7 @@ func checkMaintenanceState(markup string, page contactPageData, task bool) error
 	if index < 0 || len(expected) != 12 {
 		return errors.New("unknown frozen contact state")
 	}
-	got, err := maintenanceContactDigest(markup, page.Lang, task)
+	got, err := maintenanceContactDigest(maintenanceSkipReference(markup), page.Lang, task)
 	if err != nil || got != expected[index] {
 		return errors.New("complete contact body differs from frozen reference")
 	}
@@ -1876,6 +1901,9 @@ func checkMaintenanceDocument(markup, lang string, contact, task bool) error {
 	if err != nil {
 		return errors.New("cannot parse presentation")
 	}
+	if err := checkPortalSkipFocus(doc); err != nil {
+		return err
+	}
 	counts := map[string]int{}
 	theme := "Appearance"
 	if task {
@@ -1894,7 +1922,7 @@ func checkMaintenanceDocument(markup, lang string, contact, task bool) error {
 		if n.Data == "html" && linkAttribute(n, "lang") == lang {
 			counts["language"]++
 		}
-		if n.Data == "main" && linkAttribute(n, "id") == "main" {
+		if n.Data == "main" {
 			counts["main"]++
 		}
 		if n.Data == "footer" && strings.HasPrefix(maintenanceText(n), "Devantler Tech") {

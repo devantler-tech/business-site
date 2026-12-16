@@ -48,9 +48,12 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 				}
 				doc, body := serviceQuoteRender(t, "requests.html", page)
 				var guidance *html.Node
-				for _, section := range serviceQuoteElements(doc, "section") {
-					if serviceQuoteAttr(section, "aria-labelledby") == "before-order" {
-						guidance = section
+				for _, disclosure := range serviceQuoteElements(doc, "details") {
+					if serviceQuoteAttr(disclosure, "aria-labelledby") == "before-order" {
+						guidance = disclosure
+						if serviceQuoteHasAttr(disclosure, "open") {
+							t.Error("secondary order guidance should start collapsed")
+						}
 					}
 				}
 				if (guidance != nil) != state.show {
@@ -58,6 +61,9 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 				}
 				if !state.show {
 					return
+				}
+				if strings.Contains(body, `id="portal-order"`) {
+					t.Error("the offer review entry shows a payment section before there is an order to place")
 				}
 				oneTime := proposal.OneTimeMinor > 0
 				text := serviceQuoteText(guidance)
@@ -161,8 +167,8 @@ func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
 	}
 	for _, lang := range []string{"en", "da"} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
-		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) ||
-			!strings.Contains(body, `id="collection-invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
+		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) || strings.Contains(body, `class="order-payment-methods"`) ||
+			!strings.Contains(body, `type="hidden" name="collection" value="invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
 			t.Fatalf("%s order did not show the same payment method and contact correction", lang)
 		}
 	}
@@ -218,7 +224,7 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 					t.Fatalf("placing the %s order returned %d", order.name, status)
 				}
 				status, receipt, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
-				if status != http.StatusOK || !strings.Contains(receipt, label+expected+".") {
+				if status != http.StatusOK || !strings.Contains(receipt, "<p>"+expected+". ") {
 					t.Errorf("the %s receipt does not show %q", order.name, expected)
 				}
 				if order.oneTime == 0 && strings.Contains(receipt, "MobilePay") {

@@ -228,12 +228,13 @@ Customers can select any offered time or open a single date from the week
 navigation. Both views submit the same reservation form and recheck availability
 before a time is held.
 
-The read-only appointment history shows confirmed and cancelled introductory
+Appointment history shows confirmed and cancelled introductory
 calls and recorded fixed-quote consultations for the signed-in customer's
 workspace. Consultations appear only after the exact held slot is committed
 as the appointment order's durable fulfillment. The history displays Copenhagen
-time and lists upcoming appointments before past or cancelled ones. The portal
-rechecks the original session before releasing the page. Production uses the independently
+time, shows upcoming appointments first and keeps past and cancelled appointments
+under an expandable history section. The portal rechecks the original session
+before releasing the page. Production uses the independently
 default-off `PORTAL_APPOINTMENT_HISTORY_FLAG` and `PORTAL_APPOINTMENT_BOOKING_FLAG` settings.
 The separate `portal-appointment-cancellation` switch enables the client form
 for an active free introduction until its recorded cancellation deadline.

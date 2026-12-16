@@ -96,12 +96,8 @@ func (holds appointmentHoldPolicy) confirmIntroduction(ctx context.Context, tx p
 	return hold, nil
 }
 
-// cancelIntroduction releases a confirmed slot within the deadline recorded
-// at confirmation. The original slot remains part of the client's history.
-func cancelIntroduction(ctx context.Context, tx pgx.Tx, reservation, client string, revision int) (appointmentHold, error) {
-	return cancelIntroductionGuarded(ctx, tx, reservation, client, revision, nil)
-}
-
+// cancelIntroductionGuarded releases a confirmed slot within its recorded
+// deadline while preserving the original appointment in the client's history.
 func cancelIntroductionGuarded(ctx context.Context, tx pgx.Tx, reservation, client string, revision int, guard func() error) (appointmentHold, error) {
 	hold, now, err := lockAppointmentHoldRevision(ctx, tx, reservation, client, revision, guard)
 	if err != nil {
