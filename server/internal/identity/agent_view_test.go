@@ -71,19 +71,25 @@ func TestMachineViewGrantIsDedicated(t *testing.T) {
 		{"unknown view", []string{"portal.view.all"}, false},
 	} {
 		t.Run(policy.name, func(t *testing.T) {
-			raw, err := json.Marshal([]agentSubject{{Issuer: issuer, Subject: subject, Grants: policy.grants}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if allowed := ValidateAgents(issuer, "portal", fixtureAgentAudience, string(raw)) == nil; allowed != policy.valid {
-				t.Fatalf("policy admission = %t, want %t", allowed, policy.valid)
-			}
+			wantAgentPolicyAdmission(t, agentSubject{Issuer: issuer, Subject: subject, Grants: policy.grants}, policy.valid)
 		})
 	}
 }
 
-// agentViewUngranted is a verified machine that holds no grant at all.
-var agentViewUngranted = customeridentity.DexSubject("machine-without-grants", "")
+// wantAgentPolicyAdmission checks whether startup admits a policy that holds only this machine.
+func wantAgentPolicyAdmission(t *testing.T, machine agentSubject, valid bool) {
+	t.Helper()
+	raw, err := json.Marshal([]agentSubject{machine})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if allowed := ValidateAgents(machine.Issuer, "portal", fixtureAgentAudience, string(raw)) == nil; allowed != valid {
+		t.Fatalf("policy admission = %t, want %t", allowed, valid)
+	}
+}
+
+// agentViewNoGrants is a verified machine that holds no grant at all.
+var agentViewNoGrants = customeridentity.DexSubject("machine-without-grants", "")
 
 const (
 	agentViewCustomerRequest = "CCCCCCCCCCCCCCCCCCCCCCCCCC"
@@ -130,7 +136,7 @@ func agentViewFixture(t *testing.T) (*browserFixture, string) {
 	subject := customeridentity.DexSubject(fixtureAgentAudience, "")
 	raw, err := json.Marshal([]agentSubject{
 		{Issuer: b.f.issuer, Subject: subject, Grants: []string{agentPortalView}},
-		{Issuer: b.f.issuer, Subject: agentViewUngranted},
+		{Issuer: b.f.issuer, Subject: agentViewNoGrants},
 	})
 	if err != nil || b.svc.LinkAgents(b.f.ctx, fixtureAgentAudience, string(raw)) != nil {
 		t.Fatal("configure synthetic machines")
@@ -301,7 +307,7 @@ func TestMachineViewRefusesAllButReadOnlyListedPages(t *testing.T) {
 	}
 
 	// A verified machine without the view grant is refused and recorded.
-	if status, _, _ := agentRequest(t, b, agentClient(b), http.MethodGet, "/portal/operator?lang=en", fixtureAgentToken(t, b, agentViewUngranted)); status != http.StatusForbidden {
+	if status, _, _ := agentRequest(t, b, agentClient(b), http.MethodGet, "/portal/operator?lang=en", fixtureAgentToken(t, b, agentViewNoGrants)); status != http.StatusForbidden {
 		t.Fatalf("a machine without the view grant loaded a page: %d", status)
 	}
 	if rows := b.auditRows(); rows[len(rows)-1] != "agent portal.view refused" {

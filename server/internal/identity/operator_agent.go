@@ -112,7 +112,7 @@ type agentPolicy struct {
 	offerRequests    map[string]map[string]bool
 	feedbackRequests map[string]map[string]bool
 	// viewers hold only the page-view grant: they read redacted pages and
-	// nothing from the JSON API, so no unredacted customer data reaches them.
+	// nothing from the JSON API, so no raw customer data reaches them.
 	viewers map[string]bool
 }
 
@@ -283,7 +283,7 @@ func parseAgents(issuer, browserAudience, audience, raw string) (*agentPolicy, e
 		}
 		if grants[agentPortalView] {
 			// A viewer is a dedicated identity: combining the redacted page view
-			// with any API read or write would hand it unredacted records.
+			// with any API read or write would hand it raw customer records.
 			if len(grants) != 1 || entry.OfferRequests != nil || entry.FeedbackRequests != nil {
 				return nil, ErrDenied
 			}

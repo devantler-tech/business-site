@@ -107,7 +107,7 @@ func TestMachineViewClassifiesEveryPageText(t *testing.T) {
 			}
 		}
 	}
-	// The registry is not the only line of defence: a redacted class must exist
+	// The registry is not the only safeguard: a redacted class must exist
 	// for every kind of customer data the decision names.
 	for _, class := range []agentText{agentName, agentEmail, agentPhone, agentAddress, agentFreeText} {
 		if agentPlaceholders[class] == "" {
