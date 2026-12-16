@@ -168,7 +168,8 @@ main > section > #project-progress:first-child {
 
 .acceptance-receipt summary,
 .invoice-record summary,
-.appointment-cancellation summary {
+.appointment-cancellation summary,
+.appointment-history summary {
   cursor: pointer;
   min-height: 44px;
   line-height: 1.7;
