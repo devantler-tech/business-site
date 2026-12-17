@@ -1,6 +1,8 @@
 import { launchDiscount, type Locale } from './business-copy.ts';
 import { paceHostingCopy, pacePriceSummary } from './addons.ts';
 import company from '../../data/company.json' with { type: 'json' };
+import { processingAgreement } from './processing-agreement.ts';
+import { aiServiceNames, hostedProcessorLines } from './processors.ts';
 
 // Privacy notice and customer terms (#19). Plain statements of what the business
 // does and of the statutory rights, not a compliance claim. These pages link to
@@ -10,10 +12,13 @@ import company from '../../data/company.json' with { type: 'json' };
 /** A paragraph, a bullet list, or a list of links. */
 export type LegalBlock = string | { list: readonly string[] } | { links: readonly { href: string; label: string }[] };
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
-export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
+export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace'; version?: string };
 
-const updated = { en: 'Last updated 5 December 2026.', da: 'Senest opdateret 5. december 2026.' } as const;
+const updated = { en: 'Last updated 17 December 2026.', da: 'Senest opdateret 17. december 2026.' } as const;
+/** The AI services in running text, named as in the processor list. */
+const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
+const agreementPath = { en: '/processing-agreement/', da: '/da/processing-agreement/' } as const;
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
 export function traderLine(locale: Locale, facts: { cvr: string; owner: string; email: string; phone?: string }): string {
@@ -24,7 +29,9 @@ export function traderLine(locale: Locale, facts: { cvr: string; owner: string; 
 }
 
 // Portal-only text is unreleased content: it renders only with FEATURE_PORTAL_PRIVACY (default off).
-const privacy = (portal: boolean) => ({
+// The hosted-project text goes out with the processing agreement and the revised
+// offer (#912, #891): it renders only with FEATURE_OFFER_COPY (default off).
+const privacy = (portal: boolean, hosting: boolean) => ({
   en: {
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
@@ -45,6 +52,7 @@ const privacy = (portal: boolean) => ({
       { title: 'Visiting the website', blocks: [
         'Like every website, the server that delivers a page receives your IP address, browser details and the address of the page you ask for. This is used only to deliver the website and keep it secure, not to track you. The legal basis is my legitimate interest in running a secure website (GDPR Article 6(1)(f)).',
         'The website runs on my own platform on Hetzner servers in the EU and reaches you through Cloudflare’s network. These technical logs are kept only as long as they are needed for operation and security.',
+        `AI services from ${aiServices.en} help me run the platform and can read these logs, so your IP address may be processed in the USA. Those transfers rely on the EU standard contractual clauses.`,
       ] },
       { title: 'When you report a problem', blocks: [
         'I use the category, description and any page address you submit to investigate problems with the website or portal. Your email address is optional and lets me reply about your report. My legal basis is my legitimate interest in keeping the service working and resolving reported problems (GDPR Article 6(1)(f)).',
@@ -60,8 +68,17 @@ const privacy = (portal: boolean) => ({
         'About customers I keep name and contact details, company details if you buy as a business, the agreement, invoices and payments. I use them to deliver the agreed work and hosting, to invoice and to keep accounts.',
         'The legal basis is our agreement (GDPR Article 6(1)(b)) and my legal duties to keep accounts and report VAT (Article 6(1)(c)).',
         'Accounting records, including invoices, are kept for five years from the end of the financial year they belong to, as the Danish Bookkeeping Act requires. Other customer correspondence is kept while the agreement runs and afterwards only as long as it is needed to handle any claims.',
-        'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
+        ...(hosting ? [
+          'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
+          { links: [{ href: agreementPath.en, label: 'Data processing agreement for hosting' }] },
+        ] : ['When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.']),
       ] },
+      ...(hosting ? [{ title: 'Projects I host', blocks: [
+        'If you visit or use a website, app or service that I host for a customer, the customer decides how your personal data is used there, and the customer’s own privacy notice applies. I process the data on the customer’s behalf.',
+        'These other processors may process the personal data in a project I host. Each project’s processing schedule names the ones it uses:',
+        { list: hostedProcessorLines('en') },
+        'Before I add or replace one of them, I tell the customers it concerns by email 30 days in advance.',
+      ] }] : []),
       ...(portal ? [{ title: 'The customer portal', blocks: [
         'Access to the customer portal at portal.devantler.tech is by invitation. In your workspace you can update your contact details, send project requests and respond to proposals.',
         'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
@@ -79,6 +96,7 @@ const privacy = (portal: boolean) => ({
         'I do not sell personal data or share it for marketing. These providers receive data:',
         { list: [
           'hosting and network providers: Hetzner and Cloudflare;',
+          `AI services from ${aiServices.en}, which help me run the platform and can read its technical logs. The data may be processed in the USA, and those transfers rely on the EU standard contractual clauses;`,
           portal ? 'my email provider, and Amazon Web Services for sign-in and portal emails;' : 'my email provider;',
           'Numina, for accounting and invoices;',
           'Stripe, if you pay by card or MobilePay. Your card details go to Stripe and never reach me. Stripe also uses payment data for its own fraud prevention and legal duties' + (portal ? ';' : '.'),
@@ -115,6 +133,7 @@ const privacy = (portal: boolean) => ({
       { title: 'Når du besøger hjemmesiden', blocks: [
         'Som ved alle hjemmesider modtager den server, der leverer siden, din IP-adresse, oplysninger om din browser og adressen på den side, du beder om. Det bruges kun til at levere hjemmesiden og holde den sikker, ikke til at spore dig. Behandlingsgrundlaget er min legitime interesse i at drive en sikker hjemmeside (databeskyttelsesforordningens artikel 6, stk. 1, litra f).',
         'Hjemmesiden kører på min egen platform på Hetzner-servere i EU og når frem til dig gennem Cloudflares netværk. Disse tekniske logs gemmes kun, så længe de er nødvendige for drift og sikkerhed.',
+        `AI-tjenester fra ${aiServices.da} hjælper mig med at drive platformen og kan læse disse logs, så din IP-adresse kan blive behandlet i USA. Overførslerne bygger på EU’s standardkontraktbestemmelser.`,
       ] },
       { title: 'Når du melder et problem', blocks: [
         'Jeg bruger den kategori, beskrivelse og eventuelle sideadresse, du sender, til at undersøge problemer med hjemmesiden eller portalen. Din e-mailadresse er frivillig og giver mig mulighed for at svare på din henvendelse. Behandlingsgrundlaget er min legitime interesse i at holde tjenesten i drift og løse de problemer, der bliver meldt (artikel 6, stk. 1, litra f).',
@@ -130,8 +149,17 @@ const privacy = (portal: boolean) => ({
         'Om kunder gemmer jeg navn og kontaktoplysninger, virksomhedsoplysninger, hvis du køber som virksomhed, aftalen, fakturaer og betalinger. Jeg bruger dem til at levere det aftalte arbejde og den aftalte hosting, til fakturering og til regnskab.',
         'Behandlingsgrundlaget er vores aftale (artikel 6, stk. 1, litra b) og mine retlige forpligtelser til at føre regnskab og indberette moms (artikel 6, stk. 1, litra c).',
         'Regnskabsmateriale, herunder fakturaer, opbevares i fem år fra udgangen af det regnskabsår, det vedrører, som bogføringsloven kræver. Anden korrespondance med kunder gemmes, mens aftalen løber, og derefter kun så længe, det er nødvendigt for at håndtere eventuelle krav.',
-        'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
+        ...(hosting ? [
+          'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
+          { links: [{ href: agreementPath.da, label: 'Databehandleraftale for hosting' }] },
+        ] : ['Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.']),
       ] },
+      ...(hosting ? [{ title: 'Projekter, jeg hoster', blocks: [
+        'Besøger eller bruger du en hjemmeside, app eller tjeneste, som jeg hoster for en kunde, er det kunden, der bestemmer, hvordan dine personoplysninger bruges dér, og kundens egen privatlivspolitik gælder. Jeg behandler oplysningerne på kundens vegne.',
+        'Disse underdatabehandlere kan behandle personoplysningerne i et projekt, jeg hoster. Projektets behandlingsbilag nævner dem, det bruger:',
+        { list: hostedProcessorLines('da') },
+        'Før jeg tilføjer eller udskifter en af dem, skriver jeg til de kunder, det angår, på e-mail 30 dage før.',
+      ] }] : []),
       ...(portal ? [{ title: 'Kundeportalen', blocks: [
         'Du får adgang til kundeportalen på portal.devantler.tech efter invitation. I dit arbejdsområde kan du opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud.',
         'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
@@ -149,6 +177,7 @@ const privacy = (portal: boolean) => ({
         'Jeg sælger ikke personoplysninger og deler dem ikke til markedsføring. Disse leverandører modtager oplysninger:',
         { list: [
           'hosting- og netværksleverandører: Hetzner og Cloudflare,',
+          `AI-tjenester fra ${aiServices.da}, som hjælper mig med at drive platformen og kan læse dens tekniske logs. Oplysningerne kan blive behandlet i USA, og overførslerne bygger på EU’s standardkontraktbestemmelser,`,
           portal ? 'min e-mailudbyder og Amazon Web Services til e-mails om login og portalen,' : 'min e-mailudbyder,',
           'Numina til regnskab og fakturaer,',
           'Stripe, hvis du betaler med kort eller MobilePay. Dine kortoplysninger går til Stripe og kommer aldrig frem til mig. Stripe bruger også betalingsoplysninger til egen forebyggelse af svindel og egne lovkrav' + (portal ? ',' : '.'),
@@ -359,11 +388,12 @@ const terms = (revisedOffer: boolean) => ({
   },
 } as const satisfies Record<Locale, LegalPage>);
 
-export type LegalKind = 'privacy' | 'terms';
+export type LegalKind = 'privacy' | 'terms' | 'processing-agreement';
 
-/** Use the same release setting for the public offer and its terms. */
+/** Use the same release setting for the public offer, its terms and the processing agreement for hosting. */
 export function legalPage(kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false): LegalPage {
-  if (kind === 'privacy') return privacy(portal)[locale];
+  if (kind === 'processing-agreement') return processingAgreement[locale];
+  if (kind === 'privacy') return privacy(portal, revisedOffer)[locale];
   const copy = terms(revisedOffer)[locale];
   return revisedOffer ? { ...copy, offerProfile: 'pace' } : copy;
 }

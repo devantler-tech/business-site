@@ -25,15 +25,7 @@ func TestHostedPaceChangeReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, lang := range []string{"en", "da"} {
-		status, body, _ := b.request("GET", path+"?lang="+lang+"&pace=pace-medium", nil, "")
-		if status != 200 {
-			t.Fatalf("the %s receipt returned %d", lang, status)
-		}
-		reviewStart := strings.Index(body, `id="pace-review"`)
-		if reviewStart < 0 {
-			t.Fatalf("the %s receipt has no Pace review", lang)
-		}
-		review, _, _ := strings.Cut(body[reviewStart:], "</section>")
+		review := receiptPaceReview(t, b, path, lang)
 		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · 1500 DKK`, "674 DKK", "1674 DKK", `<time datetime="`, fixtureTermsDA} {
 			if !strings.Contains(review, want) {
 				t.Errorf("the %s Pace review is missing %q", lang, want)
@@ -44,6 +36,21 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	if status, body, _ := b.request("GET", path+"?lang=en&pace=pace-medium", nil, ""); status != 404 || strings.Contains(body, `id="pace-review"`) {
 		t.Fatalf("the Pace review disclosed another customer's order: %d", status)
 	}
+}
+
+// receiptPaceReview reads the medium Pace change review on the order receipt.
+func receiptPaceReview(t *testing.T, b *browserFixture, path, lang string) string {
+	t.Helper()
+	status, body, _ := b.request("GET", path+"?lang="+lang+"&pace=pace-medium", nil, "")
+	if status != 200 {
+		t.Fatalf("the %s receipt returned %d", lang, status)
+	}
+	reviewStart := strings.Index(body, `id="pace-review"`)
+	if reviewStart < 0 {
+		t.Fatalf("the %s receipt has no Pace review", lang)
+	}
+	review, _, _ := strings.Cut(body[reviewStart:], "</section>")
+	return review
 }
 
 func TestInvoicePaceAmendmentIsUnavailableOnCardCheckout(t *testing.T) {
