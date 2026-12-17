@@ -15,6 +15,9 @@ type TermsSnapshot struct {
 	Text                [2]string
 	PaceOffer           bool
 	ProcessingAgreement ProcessingAgreement
+	// Phone is the published company number already appended to Text, so an
+	// order confirmation can name it beside the email address (#908).
+	Phone string
 }
 
 // ProcessingAgreement is the bilingual legal text for new hosted orders.
@@ -96,6 +99,7 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 		}
 	}
 	result.ProcessingAgreement = a.processingAgreement()
+	result.Phone = businessPhone
 	return result, nil
 }
 

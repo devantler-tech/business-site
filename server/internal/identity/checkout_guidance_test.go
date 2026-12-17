@@ -66,15 +66,39 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 					t.Error("the offer review entry shows a payment section before there is an order to place")
 				}
 				oneTime := proposal.OneTimeMinor > 0
-				text := serviceQuoteText(guidance)
+				// The accepted payment methods are visible when ordering starts
+				// (Consumer Contracts Act, section 11(4)); the steps can stay collapsed.
+				var methods *html.Node
+				for _, paragraph := range serviceQuoteElements(doc, "p") {
+					if serviceQuoteAttr(paragraph, "id") == "accepted-payment-methods" {
+						methods = paragraph
+					}
+				}
+				if methods == nil {
+					t.Fatal("the accepted payment methods are not shown when ordering starts")
+				}
+				for parent := methods.Parent; parent != nil; parent = parent.Parent {
+					if parent.Type == html.ElementNode && parent.Data == "details" {
+						t.Error("the accepted payment methods are hidden in a collapsed section")
+					}
+				}
+				shown, text := serviceQuoteText(methods), serviceQuoteText(guidance)
 				for _, want := range []struct {
 					text string
 					show bool
 				}{{l.invoice, state.invoice}, {l.card, state.card && !oneTime}, {l.mobile, state.card && oneTime},
-					{l.monthly, state.card && oneTime && state.monthly}, {l.languages, true}, {l.confirmation, true}} {
-					if strings.Contains(text, want.text) != want.show {
+					{l.monthly, state.card && oneTime && state.monthly}} {
+					if strings.Contains(shown, want.text) != want.show {
 						t.Errorf("unexpected availability of %q", want.text)
 					}
+				}
+				for _, want := range []string{l.languages, l.confirmation} {
+					if !strings.Contains(text, want) {
+						t.Errorf("the order guidance omits %q", want)
+					}
+				}
+				if review := strings.Index(body, `/proposal-review"`); strings.Index(body, `id="accepted-payment-methods"`) > review {
+					t.Error("the accepted payment methods follow the proposal review action")
 				}
 				review := strings.Index(body, `/proposal-review"`)
 				if review < 0 || strings.Index(body, `id="before-order"`) > review {

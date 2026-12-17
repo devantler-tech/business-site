@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words Betales også
+
 import (
 	"context"
 	"errors"
@@ -42,30 +44,81 @@ func billingLocation(collection string) *time.Location {
 	return copenhagen
 }
 
+// monthlyWording holds the sentences that describe how the portal bills and
+// ends a monthly amount. The checkout, each monthly amount and the confirmation
+// all read them here, so no second text can drift from the rule.
+type monthlyWording struct {
+	lead, cancel, cancelWithAddon, last, unchanged string
+	invoiceStart, cardStart                        string
+	// Each monthly amount: when it starts (firstOfNextMonth), that it runs until
+	// ended, and where and to when it ends (the client's order-end and addon-end
+	// routes, effective after the billing month of clientLastBilledMonth).
+	starts, endHere, endAddon, addonFollows string
+}
+
+var monthlyWordings = map[string]monthlyWording{
+	"en": {
+		lead:            "Monthly billing continues until you end it.",
+		cancel:          "Cancel from this request",
+		cancelWithAddon: "Cancel all monthly billing or an individual monthly add-on from this request",
+		last:            "Billing ends after the month in which you end it.",
+		unchanged:       "Existing invoices and payments stay as they are.",
+		invoiceStart:    "For invoices, the billing month starts on the 1st at ",
+		cardStart:       "For cards, the billing month starts on the 1st at ",
+		starts:          "Billed from the month after you order, until you end it.",
+		endHere:         "You can end it on this request.",
+		endAddon:        "You can end this add-on on its own on this request.",
+		addonFollows:    "It also ends when you end monthly billing.",
+	},
+	"da": {
+		lead:            "Månedlig betaling fortsætter, indtil du opsiger den.",
+		cancel:          "Opsig fra denne forespørgsel",
+		cancelWithAddon: "Opsig hele den månedlige betaling eller et enkelt månedligt tilvalg fra denne forespørgsel",
+		last:            "Betalingen stopper efter den måned, hvor du opsiger.",
+		unchanged:       "Fakturaer og betalinger ændres ikke.",
+		invoiceStart:    "Ved faktura begynder måneden den 1. ved ",
+		cardStart:       "Ved kortbetaling begynder måneden den 1. ved ",
+		starts:          "Betales fra måneden efter din bestilling, indtil du opsiger.",
+		endHere:         "Du kan opsige her på forespørgslen.",
+		endAddon:        "Du kan opsige tilvalget for sig her på forespørgslen.",
+		addonFollows:    "Det ophører også, når du opsiger den månedlige betaling.",
+	},
+}
+
+func monthlyWordingFor(lang string) monthlyWording {
+	if lang == "da" {
+		return monthlyWordings["da"]
+	}
+	return monthlyWordings["en"]
+}
+
 // monthlyBillingNotice describes the same rule used by both cancellation forms.
 // Checkout lists the methods on offer and a confirmation lists the chosen one.
 func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
-	lead, cancel := "Monthly billing continues until you end it.", "Cancel from this request"
-	cancelWithAddon := "Cancel all monthly billing or an individual monthly add-on from this request"
-	last := "Billing ends after the month in which you end it. Existing invoices and payments stay as they are."
-	invoiceStart, cardStart := "For invoices, the billing month starts on the 1st at ", "For cards, the billing month starts on the 1st at "
-	if lang == "da" {
-		lead, cancel = "Månedlig betaling fortsætter, indtil du opsiger den.", "Opsig fra denne forespørgsel"
-		cancelWithAddon = "Opsig hele den månedlige betaling eller et enkelt månedligt tilvalg fra denne forespørgsel"
-		last = "Betalingen stopper efter den måned, hvor du opsiger. Fakturaer og betalinger ændres ikke."
-		invoiceStart, cardStart = "Ved faktura begynder måneden den 1. ved ", "Ved kortbetaling begynder måneden den 1. ved "
-	}
+	w := monthlyWordingFor(lang)
+	cancel := w.cancel
 	if slices.ContainsFunc(addons, orderAddon.Monthly) {
-		cancel = cancelWithAddon
+		cancel = w.cancelWithAddon
 	}
-	text := lead + " " + cancel + ". " + last
+	text := w.lead + " " + cancel + ". " + w.last + " " + w.unchanged
 	if invoice {
-		text += " " + invoiceStart + billingMidnight(lang, "invoice") + "."
+		text += " " + w.invoiceStart + billingMidnight(lang, "invoice") + "."
 	}
 	if card {
-		text += " " + cardStart + billingMidnight(lang, "card") + "."
+		text += " " + w.cardStart + billingMidnight(lang, "card") + "."
 	}
 	return text
+}
+
+// monthlyAmountTerm is shown beside one monthly amount before the order and in
+// the confirmation (Consumer Contracts Act, sections 8(1) and 12(1)): how long it
+// runs, and how and to when it can be ended. An add-on can be ended on its own.
+func monthlyAmountTerm(lang string, addon bool) string {
+	w := monthlyWordingFor(lang)
+	if addon {
+		return w.starts + " " + w.endAddon + " " + w.last + " " + w.addonFollows
+	}
+	return w.starts + " " + w.endHere + " " + w.last
 }
 
 func billingMidnight(lang, collection string) string {

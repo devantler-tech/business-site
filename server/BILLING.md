@@ -41,9 +41,18 @@ webhook are verified under Platform #7239.
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.
 When it shares a host with the public site (local runs and most tests), each is under `/portal`.
 
-After the client accepts the current proposal, the receipt page shows the payment method
-or offers a choice when both methods are available.
-Just before the button it repeats the scope, the one-time and monthly prices and their terms.
+When ordering starts, the offer shows the accepted payment methods and the service area outside
+any collapsed section (Consumer Contracts Act, section 11(4)). After the client accepts the
+current proposal, the receipt page shows the payment method or offers a choice when both
+methods are available.
+Just before the button it repeats the scope, the one-time and monthly prices and their terms,
+and the delivery window in the confirmation's own words (section 8(1)). Beside each monthly
+amount, each monthly add-on included, it states how long the amount runs and how and when it
+ends: billed from the month after the order until the client ends it on the request, stopping
+after the billing month in which it is ended (`monthlyAmountTerm`, the same wording table as the
+monthly billing notice). A short list then gives the ordering steps, how to correct a mistake
+before ordering, the two ordering languages and that the agreement stays in the portal, where
+the client can open the original confirmation again (e-commerce act, section 10).
 The button reads **Bestil med betalingspligt** / **Order with obligation to pay**, as the
 Consumer Contracts Act, section 12, requires of an order button.
 Placing the order binds that acceptance to exactly one collection path, so an order never has
@@ -376,7 +385,9 @@ The portal sends two emails itself, in the language the client used:
   begin, explains how the withdrawal period is calculated and how to withdraw, and links to the terms
   with the model withdrawal form. The complete terms and form, including the
   existing privately projected trader address, are copied into the email from
-  the runtime's immutable public serving snapshot. The original acceptance ID,
+  the runtime's immutable public serving snapshot. Each monthly amount carries the same
+  duration and end sentence as the checkout, and the sign-off names the published company phone
+  number that the copied terms already state (`LinkOrderTerms` refuses a phone they do not). The original acceptance ID,
   proposal version/content reference and terms reference are retained with it;
 - a **withdrawal receipt** when the client withdraws (section 20 a), with what happens to
   what they paid.
