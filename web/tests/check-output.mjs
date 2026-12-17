@@ -1,5 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { parse } from "parse5";
 import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 
 const enabled = outputEnabled(process.argv[2]);
@@ -65,7 +66,11 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes('href="https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"'));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
   }
-  const scripts = outputScripts(html);
+  const emitted = outputScripts(html);
+  const structured = emitted.filter(script => script.attrs.some(attribute => attribute.name === "type" && attribute.value === "application/ld+json"));
+  assert.equal(structured.length, isHome ? 1 : 0, "Home alone carries the business structured data");
+  if (isHome) checkHomeStructuredData(html, locale, structured[0]);
+  const scripts = emitted.filter(script => !structured.includes(script));
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
   assert.equal(scripts.length, expected.length, "only the local controllers for this route");
   for (const [index, script] of scripts.entries()) {
@@ -78,6 +83,45 @@ for (const [path, locale, title] of pages) {
   }
   assert.doesNotMatch(html, /sveltekit\.start|data:text\/javascript/, "no application hydration or inline program URLs");
 }
+/**
+ * Check Home's schema.org data against the prices and questions the page itself shows.
+ * @param {string} html @param {string} locale @param {import("parse5").DefaultTreeAdapterTypes.Element} script
+ */
+function checkHomeStructuredData(html, locale, script) {
+  /** @type {any[]} */
+  const graph = JSON.parse(script.childNodes.map(child => "value" in child ? child.value : "").join(""))["@graph"];
+  const business = graph.find(item => item["@type"] === "ProfessionalService");
+  assert.ok(business, "Home describes the business");
+  assert.equal(business.name, "Devantler Tech");
+  assert.equal(business.url, `https://devantler.tech/${locale === "da" ? "da/" : ""}`);
+  assert.ok(!("address" in business) && !/streetAddress|postalCode|PostalAddress/.test(JSON.stringify(graph)), "no postal address outside the company page");
+  assert.equal("email" in business, process.env.FEATURE_COMPANY_IDENTITY === "true", "the email follows the company identity release");
+  assert.deepEqual(business.areaServed.map((/** @type {any} */ area) => area["@type"]), ["Country", "Place"]);
+  /** @type {any[]} */
+  const offers = business.hasOfferCatalog.itemListElement;
+  for (const [id, setup, monthly] of [["website",6000,300],["app",15000,800],["service",9500,500]]) {
+    assert.match(html, new RegExp(`data-offer="${id}"[^>]*data-setup="${setup}"[^>]*data-monthly="${monthly}"`), "structured prices are the page's prices");
+    for (const price of [setup, monthly]) {
+      const offer = offers.find(item => item.price === price);
+      assert.ok(offer && offer.priceCurrency === "DKK" && offer.priceSpecification.valueAddedTaxIncluded === true, `${id} lists DKK ${price} including VAT`);
+    }
+  }
+  assert.equal(offers.length, 6, "three projects and their optional hosting");
+  const faq = graph.find(item => item["@type"] === "FAQPage");
+  /** @param {any} node @returns {any[]} */
+  const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
+  /** @param {any} node @returns {string} */
+  const text = node => node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(text).join("");
+  const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
+    .map(article => ["h3", "p"].map(tag => text(nodes(article).find(node => node.tagName === tag))));
+  if (process.env.FEATURE_OFFER_COPY === "true") {
+    assert.ok(!faq && !visible.length, "the revised offer preview has no published answers");
+    return;
+  }
+  assert.ok(faq && visible.length === 5, "Home answers five buyer questions");
+  assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");
+}
+
 /** @param {URL} dir @returns {Promise<URL[]>} */
 async function walk(dir) {
   const files = [];

@@ -43,6 +43,27 @@ export function vatPriceMarker(locale: Locale): string {
   return locale === 'da' ? 'inkl. moms' : 'incl. VAT';
 }
 
+/** A whole-krone price as the price cards show it: "DKK 6,000" in English, "6.000 kr." in Danish. */
+export function formatDkk(locale: Locale, value: number): string {
+  const amount = new Intl.NumberFormat(locale === 'da' ? 'da-DK' : 'en-GB').format(value);
+  return locale === 'da' ? `${amount} kr.` : `DKK ${amount}`;
+}
+
+/** Home search title and description in the words buyers search with. The website
+ * price is the offer data's normal one-time price, never a second copy of it. */
+export function searchCopy(locale: Locale): { title: string; description: string } {
+  const website = vatInclusiveOffers.find(offer => offer.id === 'website');
+  if (!website) throw new Error('The website offer has no price');
+  const price = `${formatDkk(locale, website.setup)} ${vatPriceMarker(locale)}`;
+  return locale === 'da' ? {
+    title: 'Få lavet hjemmeside til fast pris – Fyn og hele Danmark | Devantler Tech',
+    description: `Hjemmeside til fast pris: ${price}. Også webapps og webservices til privatkunder og virksomheder i Danmark og EU. Den første samtale er gratis.`,
+  } : {
+    title: 'Fixed-price websites and web apps – Denmark and the EU | Devantler Tech',
+    description: `Fixed-price website: ${price}. Web apps and web services too, for private customers and businesses in Denmark and the EU. Free first consultation.`,
+  };
+}
+
 export const linkedInUrl = 'https://www.linkedin.com/in/nikolai-emil-damm-14a786150/';
 /** Permanent customer invitation with independent identity and offer choices. */
 export function createBusinessCopy(companyIdentityEnabled: boolean, revisedOffer: boolean) {
@@ -59,7 +80,7 @@ const previewCopy = {
     headline: 'I build websites\nand useful software.',
     intro: 'Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services for businesses—and I’m the person you’ll talk to about your project.',
     primary: 'Tell me what you need', secondary: 'Explore services',
-    availability: 'Planning projects from January 2027',
+    availability: 'Booking projects now – work starts January 2027',
     promise: ['Clear scope, room to grow', 'Build + optional hosting', 'Direct contact with the developer'],
     developerRole: 'Developer behind Devantler Tech · Funen, Denmark',
     developerNote: 'You’ll work directly with me, from our first conversation to the handover.',
@@ -138,7 +159,7 @@ const previewCopy = {
     headline: 'Jeg bygger hjemmesider\nog nyttig software.',
     intro: 'Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services til virksomheder—og det er mig, du taler med om dit projekt.',
     primary: 'Fortæl om dit behov', secondary: 'Se ydelserne',
-    availability: 'Planlægger projekter fra januar 2027',
+    availability: 'Tager imod bestillinger nu – arbejdet starter i januar 2027',
     promise: ['Klart omfang, plads til at vokse', 'Udvikling og valgfri hosting', 'Direkte kontakt med udvikleren'],
     developerRole: 'Udvikleren bag Devantler Tech · Fyn, Danmark',
     developerNote: 'Du samarbejder direkte med mig, fra vores første samtale til overdragelsen.',
@@ -215,11 +236,13 @@ return {
   en: {
     ...selected.en,
     ...customerScopeCopy.en,
+    ...searchCopy('en'),
     offerCopy: selected.en.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.en.websiteDescription } : offer),
   },
   da: {
     ...selected.da,
     ...customerScopeCopy.da,
+    ...searchCopy('da'),
     offerCopy: selected.da.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.da.websiteDescription } : offer),
   },
 };

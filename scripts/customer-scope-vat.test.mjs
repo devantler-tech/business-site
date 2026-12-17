@@ -12,7 +12,7 @@ for (const locale of ['en', 'da']) {
       : 'Privatkunder og virksomheder i Danmark og resten af EU.');
     const text = [customerScope[locale].boundary, ...Object.values(customerScopeCopy[locale])].join(' ');
     assert.doesNotMatch(text, /businesses in Denmark(?=[.—]|$)|Danish businesses|virksomheder i Danmark\.|danske virksomheder|cannot currently take on projects for businesses|foreløbig ikke påtage mig projekter for virksomheder|PMV/iu);
-    for (const field of ['description', 'footer']) assert.match(customerScopeCopy[locale][field], locale === 'en'
+    assert.match(customerScopeCopy[locale].footer, locale === 'en'
       ? /private customers and businesses in Denmark and the EU/
       : /privatkunder og virksomheder i Danmark og EU/);
   });
