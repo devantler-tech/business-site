@@ -57,6 +57,22 @@ test('proposals for the revised offer agree with both published languages', () =
   }
 });
 
+// A generated quote stores the hosting paragraph and the VAT line as its monthly
+// terms (generatedProposal), so detail beyond the stored limit belongs in the terms.
+test('generated quotes keep their monthly terms within the stored limit', () => {
+  const sql = readFileSync(new URL('../server/internal/identity/quote-monthly-terms.sql', import.meta.url), 'utf8');
+  const limit = Number(sql.match(/char_length\(monthly_terms\) <= (\d+)/)?.[1]);
+  assert.ok(limit > 0, 'the monthly terms limit was not found');
+  const go = readFileSync(new URL('../server/internal/identity/proposal.go', import.meta.url), 'utf8');
+  assert.equal(Number(go.match(/\{"monthly_terms", "monthly-terms", (\d+),/)?.[1]), limit, 'the Go validation and the stored limit differ');
+  for (const lang of ['en', 'da']) {
+    for (const hosting of [catalogue.hosting[lang], catalogue.paceHosting[lang]]) {
+      const length = [...`${hosting} ${catalogue.vat[lang]}`].length;
+      assert.ok(length <= limit, `${lang} monthly terms have ${length} characters, over ${limit}`);
+    }
+  }
+});
+
 test('the revised homepage and terms show the same monthly Pace prices as the portal catalogue', () => {
   const revised = createBusinessCopy(true, true);
   for (const [locale, tiers, period] of [
@@ -131,4 +147,76 @@ test('the add-on drift check notices a changed add-on price', () => {
   const changed = structuredClone(catalogue);
   changed.addons[0].price += 1;
   assert.notDeepEqual(changed.addons, JSON.parse(JSON.stringify(standardAddons)));
+});
+
+// The decisions of 16 December 2026 on business-site#891: Pace priority and its
+// monthly share, billing and tier changes, and fixed-stage project cancellation.
+// They stay in the revised offer until its publication is approved.
+test('the revised terms state the decided Pace, billing and project cancellation rules', () => {
+  const termsText = (locale, revised) => legalPage('terms', locale, true, revised).sections
+    .flatMap(section => section.blocks)
+    .flatMap(block => typeof block === 'string' ? [block] : block.list ?? [])
+    .join('\n');
+  for (const [locale, clauses, hours] of [
+    ['en', [
+      'Each pace includes a share of work each month in proportion to its price.',
+      'A higher pace is served first, but a request that has waited seven days for its next turn goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up.',
+      'Hosting is free until then, and Pace work starts in the first paid month.',
+      'Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
+      'from the 1st of the month after you order',
+      // A new pace waits out its withdrawal period (quotePaceChange); an ending does not.
+      'The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended.',
+      'If you buy as a business, the change waits for the same period, even though you have no right of withdrawal.',
+      'Ending hosting ends Pace on the same date, and features not yet started are cancelled.',
+      'Work not started: you pay nothing.',
+      '25% of the project price in your proposal, or less if less of the work has been done.',
+      'First version delivered for your review: 75% of the project price, or less if less of the work has been done.',
+      'I tell you in writing what you pay and what you get back, and it takes effect when you confirm.',
+      'within 14 days of your confirmation',
+      'The project’s hosting and Pace end after the billing month in which you confirm.',
+    ], /\b(\d+|one|two|three|four|five|six|eight|ten|twelve|sixteen|twenty|twenty-four|thirty|forty)[\s-]*([a-z]+[\s-]+)?(hours?|hrs?)\b/i],
+    ['da', [
+      'Hvert tempo giver hver måned en andel af arbejdet i forhold til sin pris.',
+      'Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage på sin næste tur, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op.',
+      'Hosting er gratis indtil da, og arbejdet i Pace begynder i den første betalte måned.',
+      'Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
+      'fra den 1. i måneden efter din bestilling',
+      'Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet.',
+      'Køber du som virksomhed, venter skiftet i den samme periode, selvom du ikke har fortrydelsesret.',
+      'Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres.',
+      'Arbejdet er ikke begyndt: Du betaler intet.',
+      '25 % af projektprisen i dit tilbud, eller mindre, hvis en mindre del af arbejdet er udført.',
+      'Den første version er leveret til din gennemgang: 75 % af projektprisen, eller mindre, hvis en mindre del af arbejdet er udført.',
+      'oplyser jeg dig skriftligt, hvad du betaler, og hvad du får tilbage, og den får virkning, når du bekræfter.',
+      'senest 14 dage efter din bekræftelse',
+      'Projektets hosting og Pace ophører efter den faktureringsmåned, hvor du bekræfter.',
+    ], /\b(\d+|en|to|tre|fire|fem|seks|otte|ti|tolv|seksten|tyve|fireogtyve|tredive|fyrre)[\s-]*([a-zæøå]+[\s-]*)?timer?\b/iu],
+  ]) {
+    const active = termsText(locale, true);
+    const inactive = termsText(locale, false);
+    for (const clause of clauses) {
+      assert.ok(active.includes(clause), `${locale} revised terms omit: ${clause}`);
+      assert.ok(!inactive.includes(clause), `${locale} published terms expose: ${clause}`);
+    }
+    const homepageCopy = createBusinessCopy(true, true)[locale];
+    assert.ok(homepageCopy, `${locale} revised homepage copy is missing`);
+    const homepage = JSON.stringify(homepageCopy);
+    for (const text of [active, catalogue.paceHosting[locale], paceHostingCopy[locale].pace, homepage]) {
+      assert.ok(!hours.test(text), `${locale} revised offer must not publish Pace hours`);
+    }
+  }
+});
+
+test('the revised terms carry their own date and name the cancellation section', () => {
+  for (const [locale, date, cancelling] of [
+    ['en', '17 December 2026', 'cancelling a project'],
+    ['da', '17. december 2026', 'afbestilling af et projekt'],
+  ]) {
+    const revised = legalPage('terms', locale, true, true);
+    const current = legalPage('terms', locale, true, false);
+    assert.ok(revised.updated.includes(date), `${locale} revised terms keep the old date`);
+    assert.ok(!current.updated.includes(date), `${locale} published terms show the revised date`);
+    assert.ok(revised.description.includes(cancelling), `${locale} revised description omits cancellation`);
+    assert.ok(!current.description.includes(cancelling), `${locale} published description names cancellation`);
+  }
 });
