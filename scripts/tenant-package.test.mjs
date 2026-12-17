@@ -327,7 +327,7 @@ test("the rendered package projects the platform's runtime Secret with portal se
     items: [
       "disclosure", "portal-settings", "portal-client-secret", "portal-database-ca",
       "smtp-username", "smtp-password", "portal-zitadel-token", "portal-stalwart-booking",
-      "portal-company-stripe-key", "portal-company-stripe-webhook-secret",
+      "portal-company-stripe-key", "portal-company-stripe-webhook-secret", "numina-api-key",
     ].map((path) => ({ key: path === "disclosure" ? "company-disclosure" : path, path })),
   }]);
   // Each projected file the runtime reads is a path the projection actually supplies.
@@ -419,6 +419,14 @@ for (const [name, mutate] of [
   ["a company Stripe signing secret at a different path", (d) => {
     const items = d[0].spec.secretProjections[0].items;
     items.find((item) => item.key === "portal-company-stripe-webhook-secret").path = "stripe-webhook-secret";
+  }],
+  ["a missing Numina invoice key item", (d) => {
+    const projection = d[0].spec.secretProjections[0];
+    projection.items = projection.items.filter((item) => item.key !== "numina-api-key");
+  }],
+  ["a Numina invoice key at a different path", (d) => {
+    const items = d[0].spec.secretProjections[0].items;
+    items.find((item) => item.key === "numina-api-key").path = "numina-token";
   }],
   ["a migration credential item", (d) => { d[0].spec.secretProjections[0].items.push({ key: "migration-database", path: "migration-database" }); }],
   ["a renamed settings path", (d) => { d[0].spec.secretProjections[0].items[1].path = "settings"; }],
