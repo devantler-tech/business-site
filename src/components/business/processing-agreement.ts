@@ -15,6 +15,17 @@ import company from '../../data/company.json' with { type: 'json' };
 /** The approved version: the date of the maintainer's decisions. */
 export const processingAgreementVersion = '2026-12-17';
 
+/**
+ * SHA-256 of the agreement's text in both languages for every approved version.
+ * web/tests/processing-agreement.test.ts fails when the text no longer matches
+ * the digest of processingAgreementVersion: changed wording, including a change
+ * to the processor list, needs a new version and a new entry here. Never edit an
+ * existing entry, because orders keep the version their customer accepted.
+ */
+export const processingAgreementDigests: Readonly<Record<string, string>> = {
+  '2026-12-17': 'd0b6e3f3c9f7bad7d84841808f81e83f8db290f3652fd0bbbbbed1e93d62d294',
+};
+
 const en: LegalPage = {
   title: 'Data processing agreement for hosting',
   description: 'The standard data processing agreement (GDPR Article 28) that is part of every order with hosting from Devantler Tech.',
@@ -42,7 +53,7 @@ const en: LegalPage = {
       'An instruction that changes the agreed work or price is handled like any other change under the terms for projects and hosting.',
     ] },
     { title: '4. Confidentiality', blocks: [
-      'Only I have access to the personal data in your project. AI services are not given access to it. I keep it confidential, also after the agreement ends.',
+      'Within Devantler Tech, only I have access to the personal data in your project. AI services are not given access to it. I keep it confidential, also after the agreement ends.',
       'If anyone else is ever to work with the data, I first make sure that they are bound by confidentiality.',
     ] },
     { title: '5. Security', blocks: [
@@ -126,7 +137,7 @@ const da: LegalPage = {
       'En instruks, der ændrer det aftalte arbejde eller prisen, behandles som alle andre ændringer efter vilkårene for projekter og hosting.',
     ] },
     { title: '4. Tavshedspligt', blocks: [
-      'Det er kun mig, der har adgang til personoplysningerne i dit projekt. AI-tjenester får ikke adgang til dem. Jeg holder dem fortrolige, også efter at aftalen er ophørt.',
+      'Hos Devantler Tech er det kun mig, der har adgang til personoplysningerne i dit projekt. AI-tjenester får ikke adgang til dem. Jeg holder dem fortrolige, også efter at aftalen er ophørt.',
       'Skal andre nogensinde arbejde med oplysningerne, sørger jeg først for, at de har tavshedspligt.',
     ] },
     { title: '5. Sikkerhed', blocks: [

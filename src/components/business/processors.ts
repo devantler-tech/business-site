@@ -3,8 +3,13 @@ import type { Locale } from './business-copy.ts';
 // The one list of other processors that hosted projects use (#912). The data
 // processing agreement, the privacy notice and the per-offer processing
 // schedules in server/processing-schedules/ all name exactly these providers;
-// web/tests/processing-agreement.test.ts keeps the three in step. A change here
-// is a change of processor: the customers it concerns get 30 days' notice.
+// web/tests/processing-agreement.test.ts keeps the three in step. This list is
+// section 6 of agreement version 2026-12-17 (processingAgreementVersion): a
+// change here changes the agreement, so it needs a new version and digest, and
+// the customers it concerns get 30 days' notice.
+//
+// Amazon Web Services EMEA SARL is the AWS contracting party for accounts in
+// Europe, the Middle East and Africa under the AWS Customer Agreement.
 //
 // The maintainer decided on 17 December 2026 that no AI service gets access to
 // hosted projects' personal data until a data processing agreement covers it
@@ -54,8 +59,8 @@ export const hostedProcessors: readonly HostedProcessor[] = [
     safeguard: 'dpf-scc',
   },
   {
-    name: 'Amazon Web Services',
-    based: { en: 'USA', da: 'USA' },
+    name: 'Amazon Web Services EMEA SARL',
+    based: { en: 'Luxembourg', da: 'Luxembourg' },
     role: {
       en: 'the email a project sends, only for a project that sends email, through Amazon SES in Frankfurt, in the EU',
       da: 'de e-mails, et projekt sender, kun for et projekt, der sender e-mails, gennem Amazon SES i Frankfurt, i EU',

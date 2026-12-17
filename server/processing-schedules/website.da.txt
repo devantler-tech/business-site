@@ -12,7 +12,7 @@ Underdatabehandlere (USA: EU's standardkontraktbestemmelser og, hvis certificere
 - Hetzner Online GmbH: servere og lagerplads. Tyskland og Finland (EU).
 - Cloudflare, Inc.: backup, som kan ligge uden for EU{, og for et Devantler Tech-domæne DNS og det netværk, der leverer siden, globalt}. USA.
 - GitHub, Inc.: sidens kode og bygning, herunder det indhold, du offentliggør. USA.
-- {Amazon Web Services: e-mails, siden sender. Frankfurt (EU). Slet, hvis ingen.}
+- {Amazon Web Services EMEA SARL: e-mails, siden sender. Frankfurt (EU). Luxembourg. Slet, hvis ingen.}
 Logs og backup: tekniske logs gemmes i 2 dage. Daglig backup gemmes i op til 30 dage.
 Sikkerhed: som i aftalens punkt 5. {Ekstra foranstaltninger for projektet, eller "Ingen".}
 Ophør: en kopi, hvis du beder om den senest 30 dage efter ophøret. Sletning fra platformen efter 30 dage. Backup udløber senest 30 dage senere.

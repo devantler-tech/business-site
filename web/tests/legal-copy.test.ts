@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { legalPage, type LegalPage } from "../../src/components/business/legal-copy.ts";
+import { hostedProcessorLines } from "../../src/components/business/processors.ts";
 
 const flat = (page: LegalPage) => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === "string" ? [block] : "list" in block ? [...block.list] : block.links.map(link => link.label))])].join("\n");
@@ -110,22 +111,52 @@ test("the revised offer aligns the hosting and Pace terms in both languages", ()
   }
 });
 
-test("the revised offer adds only the hosted-project text to the privacy notice", () => {
+test("the revised offer changes the privacy notice only where hosting needs it", () => {
   const cases = [
-    { locale: "en", customers: "Customers", hosted: "Projects I host", agreement: "/processing-agreement/" },
-    { locale: "da", customers: "Kunder", hosted: "Projekter, jeg hoster", agreement: "/da/processing-agreement/" },
+    {
+      locale: "en", customers: "Customers", updated: "Last updated 17 December 2026.",
+      before: "When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.",
+      after: "When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.",
+      link: { href: "/processing-agreement/", label: "Data processing agreement for hosting" },
+      hosted: { title: "Projects I host", blocks: [
+        "If you visit or use a website, app or service that I host for a customer, the customer decides how your personal data is used there, and the customer’s own privacy notice applies. I process the data on the customer’s behalf.",
+        "These other processors may process the personal data in a project I host. Each project’s processing schedule names the ones it uses:",
+        { list: hostedProcessorLines("en") },
+        "Before I add or replace one of them, I tell the customers it concerns by email 30 days in advance.",
+      ] },
+    },
+    {
+      locale: "da", customers: "Kunder", updated: "Senest opdateret 17. december 2026.",
+      before: "Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.",
+      after: "Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.",
+      link: { href: "/da/processing-agreement/", label: "Databehandleraftale for hosting" },
+      hosted: { title: "Projekter, jeg hoster", blocks: [
+        "Besøger eller bruger du en hjemmeside, app eller tjeneste, som jeg hoster for en kunde, er det kunden, der bestemmer, hvordan dine personoplysninger bruges dér, og kundens egen privatlivspolitik gælder. Jeg behandler oplysningerne på kundens vegne.",
+        "Disse underdatabehandlere kan behandle personoplysningerne i et projekt, jeg hoster. Projektets behandlingsbilag nævner dem, det bruger:",
+        { list: hostedProcessorLines("da") },
+        "Før jeg tilføjer eller udskifter en af dem, skriver jeg til de kunder, det angår, på e-mail 30 dage før.",
+      ] },
+    },
   ] as const;
-  for (const { locale, customers, hosted, agreement } of cases) {
+  for (const { locale, customers, updated, before, after, link, hosted } of cases) {
     for (const portal of [false, true]) {
       const current = legalPage("privacy", locale, portal, false), revised = legalPage("privacy", locale, portal, true);
-      const unchanged = (page: typeof current) => page.sections.filter(section => section.title !== customers && section.title !== hosted);
-      assert.deepEqual(unchanged(revised), unchanged(current), `${locale} privacy notice changes only for hosted projects`);
-      assert.equal(current.sections.some(section => section.title === hosted), false);
-      const section = revised.sections.find(item => item.title === hosted);
-      assert.ok(section, `${locale} hosted-project processors are listed with the revised offer`);
-      const links = (page: typeof current) => page.sections.flatMap(item => item.blocks.flatMap(block => typeof block === "object" && "links" in block ? block.links.map(link => link.href) : []));
-      assert.ok(links(revised).includes(agreement) && !links(current).includes(agreement), `${locale} privacy notice links the agreement only when it exists`);
-      assert.match(flat(revised), locale === "da" ? /kundens egen privatlivspolitik gælder/ : /the customer’s own privacy notice applies/);
+      const index = current.sections.findIndex(section => section.title === customers);
+      assert.ok(index >= 0);
+      const customerBlocks = current.sections[index].blocks;
+      assert.equal(customerBlocks.at(-1), before, `${locale} current notice ends the customer section with the general agreement`);
+      // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
+      assert.deepEqual(revised, {
+        ...current,
+        updated,
+        sections: [
+          ...current.sections.slice(0, index),
+          { title: customers, blocks: [...customerBlocks.slice(0, -1), after, { links: [link] }] },
+          hosted,
+          ...current.sections.slice(index + 1),
+        ],
+      }, `${locale} privacy notice (portal ${portal}) changes only where hosting needs it`);
+      assert.notEqual(current.updated, updated);
     }
   }
 });

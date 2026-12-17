@@ -38,5 +38,8 @@ test("the processing agreement for hosting exists only with company identity and
   }
   // The company pages keep following company identity alone.
   assert.deepEqual(frontendEntries("true", "false").filter(path => path.endsWith("/terms/")), ["/terms/", "/da/terms/"]);
-  assert.throws(() => processingAgreementReleased("true", "ambiguous"), /true or false/);
+  for (const identity of [undefined, "false", "true"]) {
+    assert.throws(() => processingAgreementReleased(identity, "ambiguous"), /true or false/, `identity ${identity} still rejects an invalid offer flag`);
+    assert.throws(() => processingAgreementReleased("ambiguous", identity), /true or false/, `offer ${identity} still rejects an invalid identity flag`);
+  }
 });

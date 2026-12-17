@@ -1265,7 +1265,7 @@
     },
     {
       "filename": "server/internal/identity/web/triage.html",
-      "words": ["Genoptag", "hostingprisen", "mellem", "milepæle", "teknologi"]
+      "words": ["Genoptag", "hostingprisen", "mellem", "milepæle", "teknologi", "bilagene", "krøllede", "parenteser"]
     },
     {
       "filename": "server/internal/identity/{project_handoff_test.go,web/triage.html}",
@@ -1462,6 +1462,18 @@
     {
       "filename": "server/internal/stripe/pace{,_test}.go",
       "words": ["livemode", "sched"]
+    },
+    {
+      "filename": "server/processing-schedules/*.da.txt",
+      "words": ["adgangsnøgler", "ansatte", "administratorer", "afsenderens", "appen", "appens", "artikel", "behandler", "behandlingsbilag", "besked", "besøgende", "bookingappen", "bookinger", "brugerne", "brugerroller", "bygning", "certificeret", "daglig", "dataansvarlig", "databasen", "databehandler", "databeskyttelsesforordningens", "domæne", "foran", "foranstaltninger", "forbinder", "frisør", "globalt", "hashet", "hemmeligheder", "hoste", "hvem", "indtaster", "kontaktformularen", "kopi", "ligge", "loginoplysninger", "løber", "mellem", "navne", "netværk", "numre", "offentliggør", "ophør", "ophøret", "ordrelinjer", "personer", "punkt", "påmindelser", "salonen", "salonens", "samt", "servere", "servicen", "servicens", "sidens", "sikkerhed", "skriftlig", "skriver", "slettet", "standardkontraktbestemmelser", "systemerne", "tekniske", "tjeneste", "totrinslogin", "tyskland", "udleveret", "underdatabehandlere", "undtagen", "vedligeholde", "vegne", "webappen", "webservicen"]
+    },
+    {
+      "filename": "server/processing-schedules/sample-web-app.{en,da}.txt",
+      "words": ["Eksempelvej", "Klip", "klipogkroller", "Krøller"]
+    },
+    {
+      "filename": "server/processing-schedules/*.txt",
+      "words": ["EMEA", "SARL"]
     }
   ]
 }

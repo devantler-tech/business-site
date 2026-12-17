@@ -11,7 +11,7 @@ Other processors (USA: the EU standard contractual clauses and, if certified, th
 - Hetzner Online GmbH: servers, storage and the database. Germany and Finland (EU).
 - Cloudflare, Inc.: backups, which may be stored outside the EU{, and for a Devantler Tech domain, DNS and the network that delivers the app, worldwide}. USA.
 - GitHub, Inc.: the app's code and build, with no data from the app's database. USA.
-- {Amazon Web Services: email the app sends. Frankfurt (EU). Delete if none.}
+- {Amazon Web Services EMEA SARL: email the app sends. Frankfurt (EU). Luxembourg. Delete if none.}
 Services the app uses on your behalf are yours, under your own agreements: {names, or "None"}.
 Logs and backups: technical logs are kept for 2 days. Daily backups, including the database, are kept for up to 30 days.
 Security: as in section 5 of the agreement, plus {user roles, two-step sign-in for administrators, other}.

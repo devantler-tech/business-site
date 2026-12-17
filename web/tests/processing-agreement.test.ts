@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { legalPage, type LegalPage } from "../../src/components/business/legal-copy.ts";
-import { processingAgreement, processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
+import { processingAgreement, processingAgreementDigests, processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
 import { hostedProcessors, hostedProcessorLines } from "../../src/components/business/processors.ts";
 
 // The standard data processing agreement for hosting (#912), its per-offer
@@ -32,6 +33,17 @@ test("both languages carry one version the portal accepts", () => {
   assert.equal(processingAgreementVersion, "2026-12-17");
   for (const locale of locales) assert.equal(legalPage("processing-agreement", locale, false).version, processingAgreementVersion);
   for (const kind of ["privacy", "terms"] as const) for (const locale of locales) assert.equal(legalPage(kind, locale, true, true).version, undefined);
+});
+
+test("the version changes whenever the text does", () => {
+  const digest = createHash("sha256").update(JSON.stringify(locales.map(locale => plain(processingAgreement[locale])))).digest("hex");
+  assert.equal(digest, processingAgreementDigests[processingAgreementVersion],
+    `the agreement text changed: give it a new processingAgreementVersion and add the digest ${digest}`);
+  const versions = Object.keys(processingAgreementDigests);
+  assert.equal(versions.at(-1), processingAgreementVersion, "the current version is the newest entry");
+  assert.equal(new Set(Object.values(processingAgreementDigests)).size, versions.length, "two versions cannot share one text");
+  // The processor list is section 6 of the agreement; its comment names the version it belongs to.
+  assert.ok(readFileSync(new URL("../../src/components/business/processors.ts", import.meta.url), "utf8").includes(`agreement version ${processingAgreementVersion}`));
 });
 
 test("each language is complete, within the portal's 65,536 bytes and free of refused characters", () => {
@@ -108,7 +120,7 @@ test("Cloudflare's network is only for sites on a Devantler Tech domain", () => 
 
 test("the agreement, the privacy notice and every schedule use one list of processors", () => {
   const names = hostedProcessors.map(processor => processor.name);
-  assert.deepEqual(names, ["Hetzner Online GmbH", "Cloudflare, Inc.", "GitHub, Inc.", "Amazon Web Services"]);
+  assert.deepEqual(names, ["Hetzner Online GmbH", "Cloudflare, Inc.", "GitHub, Inc.", "Amazon Web Services EMEA SARL"]);
   for (const locale of locales) {
     const lists = (page: LegalPage) => page.sections.flatMap(section => section.blocks.flatMap(block => typeof block === "object" && "list" in block ? [[...block.list]] : []));
     assert.ok(lists(processingAgreement[locale]).some(list => JSON.stringify(list) === JSON.stringify(hostedProcessorLines(locale))), `${locale} agreement lists the processors`);
@@ -143,8 +155,8 @@ test("no AI provider is named or given access, in either language", () => {
 
 test("only Devantler Tech has access, and AI services are not given access", () => {
   const confidentiality = (locale: typeof locales[number]) => processingAgreement[locale].sections[3].blocks.join("\n");
-  assert.match(confidentiality("en"), /^Only I have access to the personal data in your project\. AI services are not given access to it\. I keep it confidential, also after the agreement ends\./);
-  assert.match(confidentiality("da"), /^Det er kun mig, der har adgang til personoplysningerne i dit projekt\. AI-tjenester får ikke adgang til dem\. Jeg holder dem fortrolige, også efter at aftalen er ophørt\./);
+  assert.match(confidentiality("en"), /^Within Devantler Tech, only I have access to the personal data in your project\. AI services are not given access to it\. I keep it confidential, also after the agreement ends\./);
+  assert.match(confidentiality("da"), /^Hos Devantler Tech er det kun mig, der har adgang til personoplysningerne i dit projekt\. AI-tjenester får ikke adgang til dem\. Jeg holder dem fortrolige, også efter at aftalen er ophørt\./);
   // New processors still need 30 days' notice by email.
   assert.match(agreement.en, /Before I add or replace a processor, I tell you by email 30 days in advance/);
   assert.match(agreement.da, /Før jeg tilføjer eller udskifter en underdatabehandler, skriver jeg til dig på e-mail 30 dage før/);
@@ -178,6 +190,6 @@ test("a filled sample schedule stays within the limit with every optional line k
     assert.ok([...text].length <= 2000, `${locale} sample has ${[...text].length} code points`);
     assert.doesNotMatch(text, /[{}[\]]/, `${locale} sample still holds a field to fill`);
     assert.match(text, /CVR 12345678, Eksempelvej 100/, `${locale} sample uses fictional customer data`);
-    assert.match(text, locale === "da" ? /Devantler Tech-domæne DNS.*\n.*\n- Amazon Web Services: e-mails/ : /Devantler Tech domain, DNS.*\n.*\n- Amazon Web Services: email/, `${locale} sample keeps the optional lines`);
+    assert.match(text, locale === "da" ? /Devantler Tech-domæne DNS.*\n.*\n- Amazon Web Services EMEA SARL: e-mails/ : /Devantler Tech domain, DNS.*\n.*\n- Amazon Web Services EMEA SARL: email/, `${locale} sample keeps the optional lines`);
   }
 });

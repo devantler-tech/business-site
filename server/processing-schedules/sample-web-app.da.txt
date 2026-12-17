@@ -11,7 +11,7 @@ Underdatabehandlere (USA: EU's standardkontraktbestemmelser og, hvis certificere
 - Hetzner Online GmbH: servere, lagerplads og databasen. Tyskland og Finland (EU).
 - Cloudflare, Inc.: backup, som kan ligge uden for EU, og for et Devantler Tech-domæne DNS og det netværk, der leverer appen, globalt. USA.
 - GitHub, Inc.: appens kode og bygning, uden oplysninger fra appens database. USA.
-- Amazon Web Services: e-mails, appen sender. Frankfurt (EU).
+- Amazon Web Services EMEA SARL: e-mails, appen sender. Frankfurt (EU). Luxembourg.
 Tjenester, som appen bruger på dine vegne, er dine og hører under dine egne aftaler: en SMS-tjeneste til påmindelser, som salonen selv har aftale med.
 Logs og backup: tekniske logs gemmes i 2 dage. Daglig backup, også af databasen, gemmes i op til 30 dage.
 Sikkerhed: som i aftalens punkt 5 samt brugerroller og totrinslogin for alle ansatte.

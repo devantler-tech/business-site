@@ -17,9 +17,10 @@ const identityRoutes = ["/[[locale]]/company", "/[[locale]]/privacy", "/[[locale
 export const processingAgreementEntries = ["/processing-agreement/", "/da/processing-agreement/"] as const;
 const processingAgreementRoute = "/[[locale]]/processing-agreement";
 
-/** Both release settings must be on before the processing agreement exists. */
+/** Both release settings must be on before the processing agreement exists. Both are parsed first, so an invalid value fails the build whatever the other one says. */
 export function processingAgreementReleased(identity?: string, offer?: string): boolean {
-  return parseBooleanRelease(identity) && parseBooleanRelease(offer);
+  const identityReleased = parseBooleanRelease(identity), offerReleased = parseBooleanRelease(offer);
+  return identityReleased && offerReleased;
 }
 
 /** Svelte owns every public route in every build. */

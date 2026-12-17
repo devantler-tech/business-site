@@ -10,13 +10,15 @@ bash scripts/build-journal-reference.sh >"$scratch/content.log" 2>&1 || {
   tail -80 "$scratch/content.log" >&2
   exit 1
 }
-for mode in false published preview independent template unset; do
+for mode in false published preview hosted independent template unset; do
   unset FEATURE_COMPANY_IDENTITY FEATURE_OFFER_COPY FEATURE_PORTAL_PRIVACY FEATURE_COACHING_CASE_STUDY \
     FEATURE_PROJECT_PRICE_CLARITY PUBLIC_CONTENT_PROFILE COMPANY_POSTAL_ADDRESS
   case "$mode" in
   false) export FEATURE_COMPANY_IDENTITY=false FEATURE_OFFER_COPY=false FEATURE_PROJECT_PRICE_CLARITY=false ;;
   published) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=false FEATURE_PROJECT_PRICE_CLARITY=true ;;
   preview) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_PORTAL_PRIVACY=true FEATURE_COACHING_CASE_STUDY=true FEATURE_PROJECT_PRICE_CLARITY=true ;;
+  # The revised offer and its hosting agreement without the portal's privacy text.
+  hosted) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_COACHING_CASE_STUDY=true FEATURE_PROJECT_PRICE_CLARITY=true ;;
   template) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_PORTAL_PRIVACY=true FEATURE_COACHING_CASE_STUDY=true ;;
   independent) export FEATURE_COMPANY_IDENTITY=false FEATURE_OFFER_COPY=true FEATURE_COACHING_CASE_STUDY=true ;;
   esac

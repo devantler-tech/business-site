@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
+import { processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
+import { hostedProcessors } from "../../src/components/business/processors.ts";
 
 /** @typedef {{nodeName:string,tagName?:string,value?:string,attrs?:{name:string,value:string}[],childNodes?:MarkupNode[]}} MarkupNode */
 /** @param {MarkupNode} node @returns {MarkupNode[]} */
@@ -33,27 +35,28 @@ const files = dir => readdirSync(dir, {withFileTypes:true}).flatMap(entry => ent
 /** The portal's privacy section is released separately from the rest of the notice. */
 const portalPrivacy = process.env.FEATURE_PORTAL_PRIVACY === "true";
 const paceOffer = process.env.FEATURE_OFFER_COPY === "true";
-/** The standard processing agreement for hosting goes out with the revised offer (#912). */
-const processingAgreementVersion = "2026-12-17";
 /** The portal's plain text for a published agreement, as server/internal/webapp/order_terms.go documentText reads it.
+ * Words split on /\s+/u like Go's strings.Fields. The two differ only for U+0085 (a space to Go) and U+FEFF
+ * (a space to JavaScript); both are control or format characters, which make the document invalid in either reader.
  * @param {MarkupNode} root @returns {{text:string,valid:boolean}} */
 const portalText = root => {
   let out = "", valid = true;
-  /** @param {MarkupNode} node */
-  const visit = node => {
+  /** @param {MarkupNode} node @param {MarkupNode|undefined} parent */
+  const visit = (node, parent) => {
     if (node.nodeName === "#text") {
       if (/[^\P{Cc}\n\r\t]|\p{Cf}/u.test(node.value ?? "")) valid = false;
-      out += " " + (node.value ?? "").split(/[\t\n\f\r ]+/).filter(Boolean).join(" ") + " ";
+      out += " " + (node.value ?? "").split(/\s+/u).filter(Boolean).join(" ") + " ";
       return;
     }
     if (["script","style","iframe","object","embed","form","input","button"].includes(node.tagName ?? "")) { valid = false; return; }
-    const block = ["h1","h2","h3","p","li","br","address"].includes(node.tagName ?? "");
+    // A span is a line of its own only directly inside <address>, as in the Go reader.
+    const block = ["h1","h2","h3","p","li","br","address"].includes(node.tagName ?? "") || (node.tagName === "span" && parent?.tagName === "address");
     if (block) out += "\n";
-    for (const child of node.childNodes ?? []) visit(child);
+    for (const child of node.childNodes ?? []) visit(child, node);
     if (node.tagName === "a" && attr(node,"href") !== undefined) out += " (" + attr(node,"href") + ") ";
     if (block) out += "\n";
   };
-  visit(root);
+  visit(root, undefined);
   return { text: out.split("\n").map(line => line.trim()).filter(Boolean).join("\n\n"), valid };
 };
 /** The published phone number, or "" until the business adds one to company.json. */
@@ -170,13 +173,19 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         : (locale === "da" ? ["Forbrugerens underskrift","Bestilt den (*)/modtaget den (*)"] : ["Signature of consumer(s)","Ordered on (*)/received on (*)"]);
       for (const phrase of listed) assert.ok(items.some(item => item.includes(phrase)),`${kind} list is missing: ${phrase}`);
       if (kind === "privacy") {
-        for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
-          assert.equal(text(main).includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
-        }
         const sections = walk(main).filter(node => node.tagName === "section");
         /** @param {string} title */
         const withHeading = (title) => sections.find(section =>
           section.childNodes?.some(node => node.tagName === "h2" && text(node) === title));
+        // The hosted-project processors go out with the revised offer and name their own providers, GitHub included.
+        const hosted = withHeading(locale === "da" ? "Projekter, jeg hoster" : "Projects I host");
+        assert.equal(!!hosted, paceOffer, `${locale} hosted-project processors follow FEATURE_OFFER_COPY`);
+        if (hosted) for (const { name } of hostedProcessors) assert.ok(text(hosted).includes(name), `${locale} hosted section names ${name}`);
+        const hostedNodes = new Set(hosted ? walk(hosted) : []);
+        const ownText = walk(main).filter(node => node.nodeName === "#text" && !hostedNodes.has(node)).map(node => node.value).join(" ").replace(/\s+/g, " ");
+        for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
+          assert.equal(ownText.includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
+        }
         const portal = withHeading(locale === "da" ? "Kundeportalen" : "The customer portal");
         assert.equal(!!portal, portalPrivacy, `${locale} portal retention follows FEATURE_PORTAL_PRIVACY`);
         const backupPeriod = locale === "da" ? "30 dage" : "30 days";

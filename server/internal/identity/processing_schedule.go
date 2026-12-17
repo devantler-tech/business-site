@@ -22,8 +22,16 @@ func normalizeProcessingSchedule(english, danish string) processingSchedule {
 	}
 }
 
+// complete accepts a schedule only when both languages fit the limits and no
+// template field is left unfilled: the templates in processing-schedules/ mark
+// every field to fill or delete in braces, so a brace means the operator has
+// not finished (#912).
 func (s processingSchedule) complete() bool {
-	return validRequestText(s.English, processingScheduleLimit, true) && validRequestText(s.Danish, processingScheduleLimit, true)
+	return completeScheduleText(s.English) && completeScheduleText(s.Danish)
+}
+
+func completeScheduleText(text string) bool {
+	return validRequestText(text, processingScheduleLimit, true) && !strings.ContainsAny(text, "{}")
 }
 
 func (s processingSchedule) forLanguage(lang string) string {
