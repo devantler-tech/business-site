@@ -710,6 +710,17 @@ function assertAdmissionCI(workflow) {
   ]) {
     assert.ok(check.run.includes(`"$policies/${policy}.yaml"`));
   }
+  const pin = job.steps.find((step) => step.id === "platform-pin");
+  assert.ok(pin, "the Platform pin must be checked against Platform main");
+  assert.equal(pin.if, undefined);
+  assert.equal(pin["continue-on-error"], undefined);
+  assert.equal(pin.shell, "bash");
+  assert.deepEqual(pin.env, { GH_TOKEN: "${{ github.token }}" });
+  assert.ok(job.steps.indexOf(source) < job.steps.indexOf(pin));
+  assert.ok(pin.run.includes('pin="$(git -C .tenant-policy-source rev-parse HEAD)"'));
+  assert.ok(pin.run.includes('status="$(gh api "repos/devantler-tech/platform/compare/${pin}...main" --jq .status)"'));
+  assert.match(pin.run, /^\s*ahead\|identical\) echo .*;;$/m);
+  assert.match(pin.run, /^\s*\*\) echo .*; exit 1 ;;$/m);
   const publisher = workflow.jobs["publish-container"];
   assert.ok(publisher.needs.includes("test-tenant-admission"));
   assert.ok(publisher.if.includes(`contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result)`));
@@ -731,6 +742,13 @@ test("the policy check is required and uses an immutable read-only Platform sour
     (job) => { job.steps.find((step) => step.id === "generated-workloads")["continue-on-error"] = true; },
     (job) => { job.steps.find((step) => step.id === "tenant-admission").env.ADMISSION_DIRECTORY = "fixtures"; },
     (job) => { job.steps.find((step) => step.id === "tenant-admission")["continue-on-error"] = true; },
+    (job) => { job.steps = job.steps.filter((step) => step.id !== "platform-pin"); },
+    (job) => { job.steps.find((step) => step.id === "platform-pin")["continue-on-error"] = true; },
+    (job) => { job.steps.find((step) => step.id === "platform-pin").run = "true"; },
+    (job) => {
+      const pin = job.steps.find((step) => step.id === "platform-pin");
+      pin.run = pin.run.replace("ahead|identical)", "ahead|identical|behind|diverged)");
+    },
   ]) {
     const changed = structuredClone(workflow);
     mutate(changed.jobs["test-tenant-admission"]);

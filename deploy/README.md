@@ -301,14 +301,15 @@ key keeps every new Pod from starting, including the public pages.
 
 | Credential            | File under `/run/webapp-inputs/` |
 |-----------------------|----------------------------------|
-| Numina API key        | `numina-api-key`                 |
 | Stripe API key        | `stripe-api-key`                 |
 | Stripe webhook secret | `stripe-webhook-secret`          |
 
-Each file uses the disclosure projection's confinement: a nonempty regular
-file, root- or process-owned, mode 0440 with the application's primary group,
-at most 16 KiB. One trailing LF or CRLF is removed. The runtime reads a file
-only when the portal settings name it, so until then nothing reads these keys.
+The runtime reads a key file only when the portal settings name it, so until
+then nothing reads these keys, and `numina-api-key` may be empty until
+`PORTAL_NUMINA_TOKEN_FILE` names it. A named file uses the disclosure
+projection's confinement: a nonempty regular file, root- or process-owned,
+mode 0440 with the application's primary group, at most 16 KiB. One trailing
+LF or CRLF is removed.
 
 To configure a path, add its lines to the portal settings file. The runtime
 refuses billing lines unless the five dependency keys above are present:
