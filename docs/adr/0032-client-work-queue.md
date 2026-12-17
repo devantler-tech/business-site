@@ -220,7 +220,8 @@ change the rest of this decision.
 - An agent hour must earn 100 DKK net, so Slow, Medium and Fast get 4, 12 and 24 hours a month. The
   maintainer confirmed this on 16 December 2026 (#891), with no rollover and a review after three
   months of real numbers. The terms publish no hours: they say that a higher pace is served first
-  unless a request has waited seven days, and that a used-up monthly share loses its priority. `paceHourDKK` stays 0 until the release that
+  unless a request within its share has waited seven days, and that past a used-up monthly share a
+  request waits behind all other work until the 1st. `paceHourDKK` stays 0 until the release that
   publishes those terms sets it to 100.
 - The weekly approval of each paid project and the operator's decision on each fix are kept.
 

@@ -185,10 +185,11 @@ or bump an `addon-candidate` issue that describes only the request, never the cu
 The revised offer is preview-only under default-off `FEATURE_OFFER_COPY`. Hosting covers
 monitoring, backups, bug fixes, security updates and routine maintenance. Slow, Medium and Fast
 Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. A
-higher tier goes first, but a request waiting seven days goes ahead regardless of tier. Delivery
-timing depends on the work and available capacity.
-A used-up monthly share loses its priority until the 1st; never publish Pace hours. Monthly
-services are paid in advance from the 1st after the order, with no part months. A new tier starts
+higher tier goes first, but a request within its share waiting seven days goes ahead regardless
+of tier. Delivery timing depends on the work and available capacity.
+Past a used-up monthly share, requests wait behind all other work until the 1st; never publish
+Pace hours. Monthly services are paid in advance from the 1st after the order, with no part
+months. A new tier starts
 on the 1st of the first month after its 14-day withdrawal period; ending Pace does not wait.
 A project cancelled after the withdrawal period costs 0, 25 (or less when less of the work is
 done), 75 or 100% by stage, confirmed to the customer in writing before it takes effect (#891);
