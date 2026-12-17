@@ -223,7 +223,7 @@ const terms = (revisedOffer: boolean) => ({
         'After the withdrawal period, or at any time if you buy as a business, you can cancel a project before it is finished. What you pay depends on how far the work has come:',
         { list: [
           'Work not started: you pay nothing.',
-          'Work started, but no version shown to you yet: 25% of the project price in your proposal.',
+          'Work started, but no version shown to you yet: 25% of the project price in your proposal, or less if less of the work has been done.',
           'First version delivered for your review: 75% of the project price.',
           'Project finished: the full price.',
         ] },
@@ -314,7 +314,7 @@ const terms = (revisedOffer: boolean) => ({
         'Efter fortrydelsesfristen, eller når som helst hvis du køber som virksomhed, kan du afbestille et projekt, før det er færdigt. Hvad du betaler, afhænger af, hvor langt arbejdet er nået:',
         { list: [
           'Arbejdet er ikke begyndt: Du betaler intet.',
-          'Arbejdet er begyndt, men du har endnu ikke set en version: 25 % af projektprisen i dit tilbud.',
+          'Arbejdet er begyndt, men du har endnu ikke set en version: 25 % af projektprisen i dit tilbud, eller mindre, hvis en mindre del af arbejdet er udført.',
           'Den første version er leveret til din gennemgang: 75 % af projektprisen.',
           'Projektet er færdigt: hele prisen.',
         ] },
