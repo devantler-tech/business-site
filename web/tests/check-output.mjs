@@ -19,7 +19,6 @@ for (const [path, locale, title] of pages) {
   const suffix = isHome ? "" : "about/";
   assert.ok(html.includes(`rel="canonical" href="https://devantler.tech/${locale === "da" ? "da/" : ""}${suffix}"`));
   for (const language of ["en", "da", "x-default"]) assert.ok(html.includes(`hreflang="${language}"`));
-  assert.ok(html.includes('href="#main"') && html.includes('id="main"'));
   assert.ok(html.includes('id="theme-select"'));
   const languageGroup = html.match(/<div\b[^>]*class="languages(?:\s[^"]*)?"[^>]*>/)?.[0] ?? "";
   const languageLabel = locale === "da" ? "Vælg sprog" : "Choose language";
@@ -93,6 +92,11 @@ for (const file of await walk(root)) {
   if (file.pathname.endsWith(".html")) {
     const html = await readFile(file, "utf8");
     assert.ok(!/fixture-only|PORTAL_|portal_identity_test|COMPANY_POSTAL_ADDRESS/.test(html));
+    if (html.includes("data-business-footer")) {
+      assert.match(html, /<a\b[^>]*\shref="#main"[^>]*>/, `missing skip link on ${file.pathname}`);
+      assert.match(html, /<main\b(?=[^>]*\sid="main")(?=[^>]*\stabindex="-1")[^>]*>/,
+        `skip link must focus the main content on ${file.pathname}`);
+    }
   }
 }
 console.log(`Svelte frontend output: ${enabled ? "enabled bilingual routes" : "no candidate routes"} verified`);
