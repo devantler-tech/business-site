@@ -46,6 +46,10 @@ type Principal struct {
 	// sign-in. Unbound broker/domain proofs have not become browser sessions.
 	membershipIncarnation string
 	preview               previewOperator
+	// viewer marks an agent's read-only page view. The principal then reads with
+	// the scope of the internal membership the server selected for it, has no
+	// browser session, and is recorded as the verified machine identity.
+	viewer *agentViewer
 }
 
 // NewBroker discovers the configured HTTPS issuer through maintained OIDC code.
@@ -618,6 +622,11 @@ func (s *Foundation) membershipState(ctx context.Context, p Principal) (string, 
 	}
 	if p.isClientPreview() {
 		return s.previewClient(ctx, p)
+	}
+	// An agent view reads with its selected membership only while the verified
+	// machine still holds its view grant.
+	if p.viewer != nil && !s.agentViewAllowed(ctx, p) {
+		return "", "", "", ErrDenied
 	}
 	// Legacy platform identities can only be operators.
 	connector := customeridentity.DexConnector(p.subject)
