@@ -61,6 +61,11 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   const nested = await renderMarkdownBody("> :::warning\n> Quoted **note**.\n> :::\n\n- item\n\n  :::tip[Listed]\n  Inside.\n  :::\n");
   assert.match(nested.html, /^<blockquote>\s*<aside class="reading-note reading-note--warning"><p class="reading-note__title">Warning<\/p><p>Quoted <strong>note<\/strong>.<\/p><\/aside>\s*<\/blockquote>/);
   assert.match(nested.html, /<li>\s*<p>item<\/p>\s*<aside class="reading-note reading-note--tip"><p class="reading-note__title">Listed<\/p><p>Inside.<\/p><\/aside>\s*<\/li>/);
+  const html = await renderMarkdownBody(":::note\n<div>Raw HTML last.</div>\n:::\n## After\n\n> :::tip\n> <div>Quoted.</div>\n> :::\n> Still quoted.\n");
+  assert.match(html.html, /<div>Raw HTML last.<\/div><\/aside>\s*<div class="sl-heading-wrapper level-h2"><h2 id="after">After<\/h2>/, "a note ending in HTML keeps the next heading");
+  assert.match(html.html, /<div>Quoted.<\/div><\/aside>\s*<p>Still quoted.<\/p>\s*<\/blockquote>/);
+  const referenced = await renderMarkdownBody(":::note[See [the guide][g]]\nBody.\n:::\n\n[G]: https://example.com/guide \"Guide\"\n");
+  assert.match(referenced.html, /<p class="reading-note__title">See <a href="https:\/\/example.com\/guide" title="Guide">the guide<\/a><\/p>/, "a title resolves the document's link definitions");
 });
 
 test("prose that looks like a directive renders as ordinary Markdown, and unknown blocks fail closed", async () => {

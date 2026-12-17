@@ -22,10 +22,13 @@ const features = {gfm:true,frontmatter:false,rawHtml:true,smartPunctuation:true}
  * the source parses as ordinary Markdown. Satteri's directive syntax would also read prose such
  * as `:latest` or a `::name` line, so it is used only to find the note blocks.
  * @param {string} source @param {string} marker
- * @returns {{source:string,blocks:{kind:string,label:string|undefined}[]}} */
+ * @returns {{source:string,blocks:{kind:string,label:string|undefined}[],definitions:string}} */
 function markNotes(source, marker) {
-  /** @type {{start:number,end:number,kind:string,label:string|undefined}[]} */
+  /** @type {{start:number,end:number,kind:string,label:string|undefined,html:boolean}[]} */
   const blocks = [];
+  /** @type {string[]} */
+  const definitions = [];
+  const escape = (/** @type {string} */ value, /** @type {RegExp} */ special) => value.replace(special, "\\$&");
   markdownToHast(source, {features:{...features,directive:true},mdastPlugins:[defineMdastPlugin({
     name: "devantler-notes",
     containerDirective(directive, ctx) {
@@ -33,25 +36,30 @@ function markNotes(source, marker) {
       assert.ok(Object.hasOwn(notes, node.name), `Unsupported Markdown directive ":::${node.name}"`);
       const label = node.children[0]?.data?.directiveLabel === true ? node.children[0] : undefined;
       assert.ok(!label || ctx.source[label.position.start.offset] === "[", "Markdown note source mismatch");
-      blocks.push({start:node.position.start.offset,end:node.position.end.offset,kind:node.name,label:label && ctx.source.slice(label.position.start.offset + 1, label.position.end.offset - 1)});
+      blocks.push({start:node.position.start.offset,end:node.position.end.offset,kind:node.name,label:label && ctx.source.slice(label.position.start.offset + 1, label.position.end.offset - 1),html:node.children.at(-1)?.type === "html"});
+    },
+    // Titles are parsed on their own, so they get the document's link definitions.
+    definition(node) {
+      definitions.push(`[${node.label ?? node.identifier}]: <${escape(node.url, /[<>\\]/g)}>${node.title == null ? "" : ` "${escape(node.title, /["\\]/g)}"`}`);
     },
   })]});
   /** @type {[number,number,string][]} */
   const edits = [];
-  for (const [index,{start,end}] of blocks.entries()) {
+  for (const [index,{start,end,html}] of blocks.entries()) {
     assert.ok(source.startsWith(":::", start), "Markdown note source mismatch");
     const lineEnd = source.indexOf("\n", start), last = source.lastIndexOf("\n", end - 1) + 1;
-    const close = /^[ \t>]*(?=:{3,}[ \t]*$)/.exec(source.slice(last, end));
-    assert.ok(lineEnd !== -1 && lineEnd < last && close, "Unclosed Markdown note");
-    edits.push([start, lineEnd, `<!--${marker}:${index}-->`], [last + close[0].length, end, `<!--${marker}-->`]);
+    const prefix = /^[ \t>]*(?=:{3,}[ \t]*$)/.exec(source.slice(last, end))?.[0];
+    assert.ok(lineEnd !== -1 && lineEnd < last && prefix !== undefined, "Unclosed Markdown note");
+    // Raw HTML runs to the next blank line, so a note ending in HTML gets one before its closing marker.
+    edits.push([start, lineEnd, `<!--${marker}:${index}-->`], [last, end, `${html ? `${prefix.trimEnd()}\n` : ""}${prefix}<!--${marker}-->`]);
   }
   for (const [from,to,value] of edits.sort((a, b) => b[0] - a[0])) source = source.slice(0, from) + value + source.slice(to);
-  return {source,blocks};
+  return {source,blocks,definitions:definitions.join("\n")};
 }
 
 /** Wrap the content between each pair of note markers in an `aside` for `note` to title, in place.
- * @param {any} parent @param {string} marker @param {{kind:string,label:string|undefined}[]} blocks @param {Set<number>} opened */
-function wrapNotes(parent, marker, blocks, opened) {
+ * @param {any} parent @param {string} marker @param {{blocks:{kind:string,label:string|undefined}[],definitions:string}} marked @param {Set<number>} opened */
+function wrapNotes(parent, marker, marked, opened) {
   if (!parent.children) return;
   /** @type {any[][]} */
   const stack = [[]];
@@ -61,23 +69,23 @@ function wrapNotes(parent, marker, blocks, opened) {
       assert.ok(stack.length > 1, "Markdown note structure mismatch");
       stack.pop();
     } else if (value !== undefined) {
-      const index = Number(value.slice(1)), block = blocks[index];
+      const index = Number(value.slice(1)), block = marked.blocks[index];
       assert.ok(block && !opened.has(index), "Markdown note structure mismatch");
       opened.add(index);
-      const title = block.label === undefined ? [] : [{type:"element",tagName:"p",properties:{},children:inline(block.label)}];
+      const title = block.label === undefined ? [] : [{type:"element",tagName:"p",properties:{},children:inline(block.label, marked.definitions)}];
       const aside = {type:"element",tagName:"aside",properties:{dataNote:block.kind,dataNoteTitled:String(block.label !== undefined)},children:title};
       stack.at(-1)?.push(aside);
       stack.push(aside.children);
     } else if (stack.length === 1 || node.type !== "text" || node.value.trim()) {
-      wrapNotes(node, marker, blocks, opened);
+      wrapNotes(node, marker, marked, opened);
       stack.at(-1)?.push(node);
     }
   }
   assert.equal(stack.length, 1, "Markdown note structure mismatch");
   parent.children = stack[0];
 }
-/** A note title's inline content. @param {string} label */
-const inline = label => /** @type {any} */ (markdownToHast(label, {features})).children.find((/** @type {any} */ node) => node.tagName === "p")?.children ?? [{type:"text",value:label}];
+/** A note title's inline content. @param {string} label @param {string} definitions */
+const inline = (label, definitions) => /** @type {any} */ (markdownToHast(`${label}\n\n${definitions}`, {features})).children.find((/** @type {any} */ node) => node.tagName === "p")?.children ?? [{type:"text",value:label}];
 
 /** Turn a GitHub alert or a `:::note` block into a titled Devantler Tech note, in place.
  * @param {any} node */
@@ -113,7 +121,7 @@ function note(node) {
 export async function renderMarkdownBody(source, {image} = {}) {
   const marker = `devantler-note-${randomUUID()}`, marked = markNotes(source, marker), opened = new Set();
   const tree = markdownToHast(marked.source, {features});
-  wrapNotes(tree, marker, marked.blocks, opened);
+  wrapNotes(tree, marker, marked, opened);
   assert.equal(opened.size, marked.blocks.length, "Markdown note structure mismatch");
   const slugger = new GithubSlugger();
   const styles = new Set();
