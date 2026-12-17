@@ -72,8 +72,8 @@ test("every approved deadline appears in both languages", () => {
   };
   for (const locale of locales) for (const deadline of deadlines[locale]) assert.match(agreement[locale], deadline, `${locale} agreement`);
   const retention: Record<typeof locales[number], RegExp[]> = {
-    en: [/technical logs are kept for 2 days/, /kept for up to 30 days/, /within 30 days after hosting ends/, /from the platform after 30 days/, /at the latest 30 days later/],
-    da: [/tekniske logs gemmes i 2 dage/, /gemmes i op til 30 dage/, /senest 30 dage efter ophøret/, /fra platformen efter 30 dage/, /senest 30 dage senere/],
+    en: [/technical logs are kept for 2 days in the log store\. Log files on the servers rotate as they grow and are deleted with each new version\./, /kept for up to 30 days/, /within 30 days after hosting ends/, /from the platform after 30 days/, /at the latest 30 days later/],
+    da: [/tekniske logs gemmes i 2 dage i loglageret\. Logfiler på serverne roteres, når de vokser, og slettes ved hver ny version\./, /gemmes i op til 30 dage/, /senest 30 dage efter ophøret/, /fra platformen efter 30 dage/, /senest 30 dage senere/],
   };
   for (const { offer, locale, text } of [...templates, ...samples.map(sample => ({ offer: "sample", ...sample }))]) {
     for (const deadline of retention[locale]) assert.match(text, deadline, `${offer} ${locale} schedule`);
@@ -123,7 +123,7 @@ test("Cloudflare's network is only for sites on a Devantler Tech domain", () => 
 
 test("the agreement, the privacy notice and every schedule use one list of processors", () => {
   const names = hostedProcessors.map(processor => processor.name);
-  assert.deepEqual(names, ["Hetzner Online GmbH", "Cloudflare, Inc.", "GitHub, Inc.", "Amazon Web Services EMEA SARL"]);
+  assert.deepEqual(names, ["Hetzner Online GmbH", "Cloudflare, Inc.", "GitHub, Inc.", "Amazon Web Services EMEA SARL", "Anthropic Ireland, Limited", "OpenAI Ireland Limited"]);
   for (const locale of locales) {
     const lists = (page: LegalPage) => page.sections.flatMap(section => section.blocks.flatMap(block => typeof block === "object" && "list" in block ? [[...block.list]] : []));
     assert.ok(lists(processingAgreement[locale]).some(list => JSON.stringify(list) === JSON.stringify(hostedProcessorLines(locale))), `${locale} agreement lists the processors`);
@@ -136,30 +136,40 @@ test("the agreement, the privacy notice and every schedule use one list of proce
   }
 });
 
-// Maintainer, 17 December 2026: no AI service gets access to hosted projects'
-// personal data until a data processing agreement covers it (enforced by
-// devantler-tech/platform#7919), and Slack is not a processor: alerts move to
-// GitHub issues without hosted projects' personal data (devantler-tech/platform#4683).
-const aiProvider = /Anthropic|OpenAI|Claude|Codex|\bGPT/i;
+// Maintainer, 17 December 2026: AI services keep reading the platform's technical
+// logs for operations, so both AI providers are named, by the Irish entity that
+// contracts in the EEA, everywhere the processors are listed. Slack is not a
+// processor: alerts move to GitHub issues without hosted projects' personal data
+// (devantler-tech/platform#4683).
+const aiProviders = ["Anthropic Ireland, Limited", "OpenAI Ireland Limited"] as const;
 
-test("no AI provider is named or given access, in either language", () => {
-  for (const sample of ["Anthropic, PBC", "OpenAI", "Claude Opus", "codex-local", "GPT-5"]) assert.match(sample, aiProvider, "the check recognises the provider");
+test("both AI providers are named consistently, in either language", () => {
   for (const locale of locales) {
-    assert.doesNotMatch(agreement[locale], aiProvider, `${locale} agreement names an AI provider`);
-    assert.doesNotMatch(hostedPrivacy[locale], aiProvider, `${locale} privacy notice names an AI provider`);
-    assert.doesNotMatch(agreement[locale], /agent/i, `${locale} agreement still gives agents access`);
-    for (const line of hostedProcessorLines(locale)) assert.doesNotMatch(line, /\bAI\b|agent/i, `${locale} processor list includes an AI service`);
+    const lines = hostedProcessorLines(locale).filter(line => /\bAI\b/.test(line));
+    assert.deepEqual(lines.map(line => line.slice(0, line.indexOf(" ("))), [...aiProviders], `${locale} processor list names both AI providers`);
+    for (const line of lines) {
+      assert.match(line, locale === "da" ? /\(Irland\): AI-tjenester, der hjælper med at drive og vedligeholde platformen\. De kan læse tekniske logs, som kan indeholde IP-adresser, og oplysningerne kan blive behandlet i USA\. Overførsler til USA bygger på EU’s standardkontraktbestemmelser\.$/
+        : /\(Ireland\): AI services that help operate and maintain the platform\. They can read technical logs, which may contain IP addresses, and the data may be processed in the USA\. Transfers to the USA rely on the EU standard contractual clauses\.$/, `${locale} AI provider line`);
+    }
+    for (const name of aiProviders) {
+      assert.ok(agreement[locale].includes(name), `${locale} agreement names ${name}`);
+      assert.ok(hostedPrivacy[locale].includes(name), `${locale} privacy notice names ${name}`);
+    }
+    // Only the Irish contracting entities, never a product or the US parent.
+    assert.doesNotMatch(agreement[locale], /Claude|Codex|\bGPT|ChatGPT|Anthropic, PBC|OpenAI OpCo/, `${locale} agreement names a product or another entity`);
   }
   for (const { offer, locale, text } of [...templates, ...samples.map(sample => ({ offer: "sample", ...sample }))]) {
-    assert.doesNotMatch(text, aiProvider, `${offer} ${locale} schedule names an AI provider`);
-    assert.doesNotMatch(text, /\bAI\b|agent/i, `${offer} ${locale} schedule mentions AI`);
+    assert.ok(text.includes(locale === "da"
+      ? "- Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester, der hjælper med at drive platformen og kan læse tekniske logs. USA. Irland."
+      : "- Anthropic Ireland, Limited and OpenAI Ireland Limited: AI services that help run the platform and can read technical logs. USA. Ireland."), `${offer} ${locale} schedule names both AI providers`);
+    assert.doesNotMatch(text, /Claude|Codex|\bGPT/, `${offer} ${locale} schedule names a product`);
   }
 });
 
-test("only Devantler Tech has access, and AI services are not given access", () => {
+test("only Devantler Tech has access, and AI services read technical logs without training on them", () => {
   const confidentiality = (locale: typeof locales[number]) => processingAgreement[locale].sections[3].blocks.join("\n");
-  assert.match(confidentiality("en"), /^Within Devantler Tech, only I have access to the personal data in your project\. AI services are not given access to it\. I keep it confidential, also after the agreement ends\./);
-  assert.match(confidentiality("da"), /^Hos Devantler Tech er det kun mig, der har adgang til personoplysningerne i dit projekt\. AI-tjenester får ikke adgang til dem\. Jeg holder dem fortrolige, også efter at aftalen er ophørt\./);
+  assert.match(confidentiality("en"), /^Within Devantler Tech, only I have access to the personal data in your project\. I use AI services to help run the platform\. They can read technical logs, which may contain IP addresses\. Training their models on the data is turned off, and I check that it stays off\. I keep the personal data confidential, also after the agreement ends\./);
+  assert.match(confidentiality("da"), /^Hos Devantler Tech er det kun mig, der har adgang til personoplysningerne i dit projekt\. Jeg bruger AI-tjenester til at hjælpe med at drive platformen\. De kan læse tekniske logs, som kan indeholde IP-adresser\. Træning af deres modeller på oplysningerne er slået fra, og jeg kontrollerer, at den forbliver slået fra\. Jeg holder personoplysningerne fortrolige, også efter at aftalen er ophørt\./);
   // New processors still need 30 days' notice by email.
   assert.match(agreement.en, /Before I add or replace a processor, I tell you by email 30 days in advance/);
   assert.match(agreement.da, /Før jeg tilføjer eller udskifter en underdatabehandler, skriver jeg til dig på e-mail 30 dage før/);

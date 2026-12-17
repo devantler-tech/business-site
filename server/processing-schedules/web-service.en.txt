@@ -7,12 +7,13 @@ Personal data and people:
 - Data the service stores itself: {what and for how long, or "Nothing beyond the logs"}.
 - Calls to the service: the caller's address, the time and the result, in technical logs.
 - Special categories (GDPR Article 9), children's data or national identity numbers: {"None", or what and why, under a separate written agreement}.
-Other processors (USA: the EU standard contractual clauses and, if certified, the EU–US Data Privacy Framework):
+Other processors (transfers to the USA: see section 6 of the agreement):
 - Hetzner Online GmbH: servers and storage. Germany and Finland (EU).
 - Cloudflare, Inc.: backups, which may be stored outside the EU{, and for a Devantler Tech domain, DNS and the network in front of the service, worldwide}. USA.
 - GitHub, Inc.: the service's code and build, with none of the data it handles. USA.
 - {Amazon Web Services EMEA SARL: email the service sends. Frankfurt (EU). Luxembourg. Delete if none.}
+- Anthropic Ireland, Limited and OpenAI Ireland Limited: AI services that help run the platform and can read technical logs. USA. Ireland.
 The systems the service connects to are yours, under your own agreements. They are not my processors.
-Logs and backups: technical logs are kept for 2 days. Daily backups are kept for up to 30 days.
+Logs and backups: technical logs are kept for 2 days in the log store. Log files on the servers rotate as they grow and are deleted with each new version. Daily backups are kept for up to 30 days.
 Security: as in section 5 of the agreement. Keys to your systems are kept in the platform's secret store. {Extra measures, or "None".}
 End: a copy on request within 30 days after hosting ends. Deletion from the platform after 30 days. Backups expire at the latest 30 days later.

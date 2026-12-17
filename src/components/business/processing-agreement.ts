@@ -22,10 +22,11 @@ export const processingAgreementVersion = '2026-12-17';
  * to the processor list, needs a new version and a new entry here. Never edit an
  * entry once a customer may have accepted its version, because orders keep the
  * version their customer accepted. The maintainer's wording fixes of 17 December
- * 2026 kept 2026-12-17 because no customer had accepted any version yet.
+ * 2026, and the AI services and log wording that followed, kept 2026-12-17
+ * because nothing was published and no customer had accepted any version yet.
  */
 export const processingAgreementDigests: Readonly<Record<string, string>> = {
-  '2026-12-17': '276d00f21eea087cc272e3aade9019af876df37eb0e5085331f3d69a35060ce1',
+  '2026-12-17': '2d0972b1f8bd72aa57ff65a5b32d3c94167fb96b329d3ae8790a8492f9e977ad',
 };
 
 /**
@@ -37,8 +38,8 @@ export const processingAgreementDigests: Readonly<Record<string, string>> = {
  */
 export const processingAgreementPortalDigests: Readonly<Record<string, Readonly<Record<'en' | 'da', string>>>> = {
   '2026-12-17': {
-    en: '69bb54cc2a2e385f2948a4cf15c20905e54080008d3b1773d2c09f2268c9fd7b',
-    da: 'a43dd7779a15bd993a12ccaa7aad3d35844d88f4f395955fdef5b9c352597691',
+    en: '0211c410b6a05e3f72cac234a118032ae22c78d8c6208ba5babbdf4e4e7e21cf',
+    da: 'c9b47cf79d446b591f24aa83aa4a4dfa68b075021141c4ffb0a98fc454934d82',
   },
 };
 
@@ -69,7 +70,7 @@ const en: LegalPage = {
       'An instruction that changes the agreed work or price is handled like any other change under the terms for projects and hosting.',
     ] },
     { title: '4. Confidentiality', blocks: [
-      'Within Devantler Tech, only I have access to the personal data in your project. AI services are not given access to it. I keep it confidential, also after the agreement ends.',
+      'Within Devantler Tech, only I have access to the personal data in your project. I use AI services to help run the platform. They can read technical logs, which may contain IP addresses. Training their models on the data is turned off, and I check that it stays off. I keep the personal data confidential, also after the agreement ends.',
       'If anyone else is ever to work with the data, I first make sure that they are bound by confidentiality.',
     ] },
     { title: '5. Security', blocks: [
@@ -153,7 +154,7 @@ const da: LegalPage = {
       'En instruks, der ændrer det aftalte arbejde eller prisen, behandles som alle andre ændringer efter vilkårene for projekter og hosting.',
     ] },
     { title: '4. Tavshedspligt', blocks: [
-      'Hos Devantler Tech er det kun mig, der har adgang til personoplysningerne i dit projekt. AI-tjenester får ikke adgang til dem. Jeg holder dem fortrolige, også efter at aftalen er ophørt.',
+      'Hos Devantler Tech er det kun mig, der har adgang til personoplysningerne i dit projekt. Jeg bruger AI-tjenester til at hjælpe med at drive platformen. De kan læse tekniske logs, som kan indeholde IP-adresser. Træning af deres modeller på oplysningerne er slået fra, og jeg kontrollerer, at den forbliver slået fra. Jeg holder personoplysningerne fortrolige, også efter at aftalen er ophørt.',
       'Skal andre nogensinde arbejde med oplysningerne, sørger jeg først for, at de har tavshedspligt.',
     ] },
     { title: '5. Sikkerhed', blocks: [

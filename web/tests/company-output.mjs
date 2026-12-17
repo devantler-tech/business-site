@@ -223,11 +223,11 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       const stored = createHash("sha256").update(extracted.text).digest("hex");
       assert.equal(stored,processingAgreementPortalDigests[processingAgreementVersion]?.[/** @type {"en"|"da"} */ (locale)],
         `the ${locale} text the portal stores changed: give the agreement a new version and record its digest ${stored}`);
-      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","AI-tjenester får ikke adgang","Amazon Web Services"]
-        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","AI services are not given access","Amazon Web Services"]) {
+      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","De kan læse tekniske logs","Anthropic Ireland, Limited","OpenAI Ireland Limited","Amazon Web Services"]
+        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","They can read technical logs","Anthropic Ireland, Limited","OpenAI Ireland Limited","Amazon Web Services"]) {
         assert.ok(extracted.text.includes(phrase),`${locale} agreement is missing: ${phrase}`);
       }
-      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[|Anthropic|OpenAI|Claude|Codex|\bGPT|Slack/i,`${locale} agreement keeps a withdrawn deadline, a draft bracket, an AI provider or Slack`);
+      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[|Claude|Codex|\bGPT|Slack/i,`${locale} agreement keeps a withdrawn deadline, a draft bracket, an AI product name or Slack`);
       const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
       assert.ok(privacy && links(privacy).some(([,href]) => href === `/${prefix}processing-agreement/`),"privacy notice links the agreement in the same language");
     }
