@@ -128,20 +128,14 @@ func TestHostedOrderWithABracedScheduleSavedBeforeTheRuleKeepsVerifying(t *testi
 		t.Fatalf("the stored confirmation did not download: %d", status)
 	}
 
-	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, currentMonth(time.Now()), proposalRequestID); err != nil {
-		t.Fatal(err)
-	}
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, currentMonth(time.Now()), proposalRequestID); err != nil {
+		t.Fatal(err)
+	}
 	for _, lang := range []string{"en", "da"} {
-		status, body, _ := b.request(http.MethodGet, requestPath+"?lang="+lang+"&pace=pace-medium", nil, "")
-		reviewStart := strings.Index(body, `id="pace-review"`)
-		if status != http.StatusOK || reviewStart < 0 {
-			t.Fatalf("the %s Pace change terms did not load: %d", lang, status)
-		}
-		review, _, _ := strings.Cut(body[reviewStart:], "</section>")
-		if !strings.Contains(review, bracedProcessingSchedule.forLanguage(lang)) {
+		if !strings.Contains(receiptPaceReview(t, b, requestPath, lang), bracedProcessingSchedule.forLanguage(lang)) {
 			t.Errorf("the %s Pace change terms lost the order's schedule", lang)
 		}
 	}
