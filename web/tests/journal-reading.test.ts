@@ -87,7 +87,9 @@ test("prose that looks like a directive renders as ordinary Markdown, and unknow
   assert.match(blocks.html, /<h2 id="heading">::heading<\/h2>/);
   await assert.rejects(renderMarkdownBody(":::details\nHidden.\n:::\n"), /Unsupported Markdown directive/);
   await assert.rejects(renderMarkdownBody(":::note\nNever closed.\n"), /Unclosed Markdown note/);
-  await assert.rejects(renderMarkdownBody('<aside data-note="unknown">Forged.</aside>'), /Unsupported Markdown note/);
+  for (const authored of ['<aside data-note="unknown">Authored.</aside>', '<aside data-note="note" data-note-titled="true"><div>Authored.</div></aside>']) {
+    assert.equal((await renderMarkdownBody(authored)).html, authored, "authored HTML stays as written");
+  }
 });
 
 test("the reading bridge preserves actual prose, bookmarks, dates and title-labelled neighbours", async () => {

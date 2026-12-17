@@ -78,7 +78,7 @@ const keepNoteParagraphs = marker => defineMdastPlugin({
   },
 });
 
-/** Wrap the content between each pair of note markers in an `aside` for `note` to title, in place.
+/** Wrap the content between each pair of note markers in a titled note, in place.
  * @param {any} parent @param {string} marker @param {{blocks:{kind:string,label:string|undefined}[],definitions:string}} marked @param {Set<number>} opened */
 function wrapNotes(parent, marker, marked, opened) {
   if (!parent.children) return;
@@ -97,8 +97,8 @@ function wrapNotes(parent, marker, marked, opened) {
       const index = Number(value.slice(1)), block = marked.blocks[index];
       assert.ok(block && !opened.has(index), "Markdown note structure mismatch");
       opened.add(index);
-      const title = block.label === undefined ? [] : [{type:"element",tagName:"p",properties:{},children:inline(block.label, marked.definitions)}];
-      const aside = {type:"element",tagName:"aside",properties:{dataNote:block.kind,dataNoteTitled:String(block.label !== undefined)},children:title};
+      const label = block.label === undefined ? [] : inline(block.label, marked.definitions);
+      const aside = noteElement(block.kind, text({children:label}).trim() ? label : undefined, []);
       stack.at(-1)?.push(aside);
       stack.push(aside.children);
     } else if (stack.length === 1 || node.type !== "text" || node.value.trim()) {
@@ -112,31 +112,24 @@ function wrapNotes(parent, marker, marked, opened) {
 /** A note title's inline content. @param {string} label @param {string} definitions */
 const inline = (label, definitions) => /** @type {any} */ (markdownToHast(`${label}\n\n${definitions}`, {features})).children.find((/** @type {any} */ node) => node.tagName === "p")?.children ?? [{type:"text",value:label}];
 
-/** Turn a GitHub alert or a `:::note` block into a titled Devantler Tech note, in place.
+/** A titled Devantler Tech note. A missing title falls back to the kind's name.
+ * @param {string} kind @param {any[]|undefined} title @param {any[]} children */
+const noteElement = (kind, title, children) => ({type:"element",tagName:"aside",properties:{className:["reading-note",`reading-note--${kind}`]},children:[{type:"element",tagName:"p",properties:{className:["reading-note__title"]},children:title ?? [{type:"text",value:notes[kind]}]}, ...children]});
+
+/** Turn a GitHub alert (`> [!NOTE]`) into a titled Devantler Tech note, in place. Authored HTML,
+ * such as an `aside`, stays as written.
  * @param {any} node */
 function note(node) {
-  let kind, title;
   const first = node.children?.find((/** @type {any} */ child) => child.type === "element");
-  if (node.tagName === "aside" && node.properties?.dataNote) {
-    kind = String(node.properties.dataNote);
-    assert.ok(Object.hasOwn(notes, kind), "Unsupported Markdown note");
-    if (node.properties.dataNoteTitled === "true") {
-      assert.equal(first?.tagName, "p", "Markdown note title must be a paragraph");
-      node.children.splice(node.children.indexOf(first), 1);
-      if (text(first).trim()) title = first.children;
-    }
-  } else if (node.tagName === "blockquote" && first?.tagName === "p") {
-    const start = first.children?.[0];
-    const alert = start?.type === "text" && start.value.match(githubAlert);
-    if (!alert) return;
-    kind = alert[1].toLowerCase();
-    start.value = start.value.slice(alert[0].length);
-    // `> [!NOTE]` on its own line, followed by a blank `>` line, leaves an empty paragraph.
-    if (first.children.every((/** @type {any} */ child) => child.type === "text" && !child.value.trim())) node.children.splice(node.children.indexOf(first), 1);
-  } else return;
-  node.tagName = "aside";
-  node.properties = {className:["reading-note",`reading-note--${kind}`]};
-  node.children.unshift({type:"element",tagName:"p",properties:{className:["reading-note__title"]},children:title ?? [{type:"text",value:notes[kind]}]});
+  if (node.tagName !== "blockquote" || first?.tagName !== "p") return;
+  const start = first.children?.[0];
+  const alert = start?.type === "text" && start.value.match(githubAlert);
+  if (!alert) return;
+  const kind = alert[1].toLowerCase();
+  start.value = start.value.slice(alert[0].length);
+  // `> [!NOTE]` on its own line, followed by a blank `>` line, leaves an empty paragraph.
+  if (first.children.every((/** @type {any} */ child) => child.type === "text" && !child.value.trim())) node.children.splice(node.children.indexOf(first), 1);
+  Object.assign(node, noteElement(kind, undefined, node.children));
 }
 
 /** Compile authored Markdown, never execute MDX imports, expressions or components.
