@@ -189,7 +189,8 @@ tier determines priority. Delivery timing depends on the work and available capa
 A used-up monthly share loses its priority until the 1st; never publish Pace hours. Monthly
 services are paid in advance from the 1st after the order, with no part months, and a tier change
 starts on the next 1st. A project cancelled after the withdrawal period costs 0, 25, 75 or 100%
-by stage (#891, #899).
+by stage, confirmed to the customer in writing before it takes effect (#891); a portal flow
+for it (#899) waits for real demand.
 Obtain agreement to a higher hosting price before the change starts or the price applies.
 Keep the homepage, terms and generated quotes on the same offer. The portal uses the
 offer recorded in the complete bilingual terms from its admitted public artifact.

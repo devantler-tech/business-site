@@ -151,7 +151,9 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'Work not started: you pay nothing.',
       '25% of the project price',
       '75% of the project price',
-      'within 14 days of the cancellation',
+      'I tell you in writing what you pay and what you get back, and it takes effect when you confirm.',
+      'within 14 days of your confirmation',
+      'The project’s hosting and Pace end after the billing month in which you confirm.',
     ], /\b\d+\s*(agent\s+)?hours?\b/i],
     ['da', [
       'Ønsker fra et højere tempo behandles først.',
@@ -162,7 +164,9 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'Arbejdet er ikke begyndt: Du betaler intet.',
       '25 % af projektprisen',
       '75 % af projektprisen',
-      'senest 14 dage efter afbestillingen',
+      'oplyser jeg dig skriftligt, hvad du betaler, og hvad du får tilbage, og den får virkning, når du bekræfter.',
+      'senest 14 dage efter din bekræftelse',
+      'Projektets hosting og Pace ophører efter den faktureringsmåned, hvor du bekræfter.',
     ], /\b\d+\s*timer?\b/i],
   ]) {
     const active = termsText(locale, true);

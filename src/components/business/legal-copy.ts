@@ -227,7 +227,7 @@ const terms = (revisedOffer: boolean) => ({
           'First version delivered for your review: 75% of the project price.',
           'Project finished: the full price.',
         ] },
-        'Before you confirm the cancellation, the client portal shows what you pay and what you get back. I refund the rest of what you have paid within 14 days of the cancellation, to the payment method you used. You keep the work you have paid for, and I hand over the code as your proposal describes.',
+        `To cancel, write to me, for example by email to ${company.email}. Before the cancellation takes effect, I tell you in writing what you pay and what you get back, and it takes effect when you confirm. I refund the rest of what you have paid within 14 days of your confirmation, to the payment method you used. You keep the work you have paid for, and I hand over the code as your proposal describes. The project’s hosting and Pace end after the billing month in which you confirm.`,
         'This cancellation is separate from your right of withdrawal as a private customer, described above.',
       ] }] : []),
       { title: revisedOffer ? 'Hosting, Pace and cancellation' : 'Hosting and ending it', blocks: [
@@ -317,7 +317,7 @@ const terms = (revisedOffer: boolean) => ({
           'Den første version er leveret til din gennemgang: 75 % af projektprisen.',
           'Projektet er færdigt: hele prisen.',
         ] },
-        'Inden du bekræfter afbestillingen, viser kundeportalen, hvad du betaler, og hvad du får tilbage. Resten af det, du har betalt, tilbagebetaler jeg senest 14 dage efter afbestillingen med samme betalingsmiddel, som du brugte. Du beholder det arbejde, du har betalt for, og jeg overdrager koden som beskrevet i dit tilbud.',
+        `Du afbestiller ved at skrive til mig, fx på e-mail til ${company.email}. Inden afbestillingen får virkning, oplyser jeg dig skriftligt, hvad du betaler, og hvad du får tilbage, og den får virkning, når du bekræfter. Resten af det, du har betalt, tilbagebetaler jeg senest 14 dage efter din bekræftelse med samme betalingsmiddel, som du brugte. Du beholder det arbejde, du har betalt for, og jeg overdrager koden som beskrevet i dit tilbud. Projektets hosting og Pace ophører efter den faktureringsmåned, hvor du bekræfter.`,
         'Afbestillingen er adskilt fra din fortrydelsesret som privatkunde, som er beskrevet ovenfor.',
       ] }] : []),
       { title: revisedOffer ? 'Hosting, Pace og opsigelse' : 'Hosting og opsigelse', blocks: [
