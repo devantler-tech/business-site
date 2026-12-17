@@ -184,13 +184,15 @@ prices; anything else is a fixed quote. When a customer asks for something outsi
 or bump an `addon-candidate` issue that describes only the request, never the customer.
 The revised offer is preview-only under default-off `FEATURE_OFFER_COPY`. Hosting covers
 monitoring, backups, bug fixes, security updates and routine maintenance. Slow, Medium and Fast
-Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. The
-tier determines priority. Delivery timing depends on the work and available capacity.
+Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. A
+higher tier goes first, but a request waiting seven days goes ahead regardless of tier. Delivery
+timing depends on the work and available capacity.
 A used-up monthly share loses its priority until the 1st; never publish Pace hours. Monthly
-services are paid in advance from the 1st after the order, with no part months, and a tier change
-starts on the next 1st. A project cancelled after the withdrawal period costs 0, 25, 75 or 100%
-by stage, confirmed to the customer in writing before it takes effect (#891); a portal flow
-for it (#899) waits for real demand.
+services are paid in advance from the 1st after the order, with no part months. A new tier starts
+on the 1st of the first month after its 14-day withdrawal period; ending Pace does not wait.
+A project cancelled after the withdrawal period costs 0, 25, 75 or 100% by stage, confirmed to
+the customer in writing before it takes effect (#891); a portal flow for it (#899) waits for
+real demand.
 Obtain agreement to a higher hosting price before the change starts or the price applies.
 Keep the homepage, terms and generated quotes on the same offer. The portal uses the
 offer recorded in the complete bilingual terms from its admitted public artifact.

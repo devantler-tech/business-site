@@ -143,10 +143,11 @@ test('the revised terms state the decided Pace, billing and project cancellation
     .join('\n');
   for (const [locale, clauses, hours] of [
     ['en', [
-      'A higher pace is served first.',
+      'A higher pace is served first, but a request that has waited seven days goes ahead regardless of pace.',
       'your requests wait behind those of customers still within theirs until it renews on the 1st.',
       'from the 1st of the month after you order',
-      'The new pace starts on the 1st of the next month',
+      // A new pace waits out its withdrawal period (quotePaceChange); an ending does not.
+      'The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended, and the portal shows the date before you confirm.',
       'Ending hosting ends Pace on the same date, and features not yet started are cancelled.',
       'Work not started: you pay nothing.',
       '25% of the project price',
@@ -156,10 +157,10 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'The project’s hosting and Pace end after the billing month in which you confirm.',
     ], /\b\d+\s*(agent\s+)?hours?\b/i],
     ['da', [
-      'Ønsker fra et højere tempo behandles først.',
+      'Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage, kommer foran uanset tempo.',
       'venter dine ønsker bag ønsker fra kunder, der stadig er inden for deres, indtil andelen fornyes den 1.',
       'fra den 1. i måneden efter din bestilling',
-      'Det nye tempo begynder den 1. i den følgende måned',
+      'Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet, og portalen viser datoen, før du bekræfter.',
       'Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres.',
       'Arbejdet er ikke begyndt: Du betaler intet.',
       '25 % af projektprisen',
