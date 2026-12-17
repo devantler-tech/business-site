@@ -247,6 +247,35 @@ Every production build checks all emitted HTML for automatic external scripts an
 attributes, including explicit rollback builds. Links to other websites remain ordinary links;
 public repository metadata is refreshed by the runtime packager, not by visitors' browsers.
 
+Visitor statistics through the platform's self-hosted Umami are counted only after a visitor
+says yes. They are prepared behind the default-off `FEATURE_VISITOR_STATISTICS`, which
+`scripts/package-runtime.sh` pins `false` in every profile until the maintainer switches them on
+(`scripts/package-profile-contract.test.mjs`). They run only together with
+`FEATURE_COMPANY_IDENTITY`, whose privacy notice describes them.
+
+Released, every business-layout page loads one local controller,
+`src/components/business/statistics-consent.js`, which sends nothing itself. The reviewed tracker
+element (`src/components/business/visitor-statistics.ts`: devantler.tech only, Do Not Track honoured,
+no query strings or fragments) waits inert in a `<template data-statistics-tracker>`; the controller
+copies it into the page only after a yes. Until there is an answer, a banner asks with equal Yes and
+No buttons; the privacy page asks in its own statistics section instead, and a footer link reopens
+the question. The only stored value is `devantler-statistics-consent` in `localStorage`: the answer
+and the day it was given, asked again after 12 months. A no, or withdrawing later, reloads the page
+so a running tracker stops at once. Contact and sign-in links carry the click events named in
+`visitor-statistics.ts`; they are plain links, and the tracker sends their events only after a yes.
+
+`scripts/visitor-privacy.mjs` admits exactly that tracker, only inside its template, and those events,
+and only in a released build; it also inspects template content. `web/tests/check-statistics-output.mjs`
+and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
+`web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
+`web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium: no
+tracker request before a yes, a yes loads it, a no and a withdrawal stop it, the banner is reachable
+by keyboard and its answers look the same. That check needs Playwright, which the site does not
+install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
+
+The privacy notice states 12-month retention; switching statistics on needs the matching deletion
+job on the Umami side.
+
 The appearance selector uses the local `starlight-theme` preference only to remember System,
 Light or Dark. Removing the statistics client does not eliminate requests needed to serve the
 website or establish the absence of hosting logs. Processing purposes, recipients, retention,
