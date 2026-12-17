@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
-import { processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
+import { processingAgreementPortalDigests, processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
 import { hostedProcessors } from "../../src/components/business/processors.ts";
 
 /** @typedef {{nodeName:string,tagName?:string,value?:string,attrs?:{name:string,value:string}[],childNodes?:MarkupNode[]}} MarkupNode */
@@ -219,6 +220,9 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       assert.ok(extracted.valid,`${locale} agreement holds content the portal refuses`);
       assert.ok(Buffer.byteLength(extracted.text,"utf8") <= 65536,`${locale} agreement exceeds the portal limit`);
       assert.ok(Buffer.byteLength(extracted.text,"utf8") > 8000,`${locale} agreement rendered without its text`);
+      const stored = createHash("sha256").update(extracted.text).digest("hex");
+      assert.equal(stored,processingAgreementPortalDigests[processingAgreementVersion]?.[/** @type {"en"|"da"} */ (locale)],
+        `the ${locale} text the portal stores changed: give the agreement a new version and record its digest ${stored}`);
       for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","AI-tjenester får ikke adgang","Amazon Web Services"]
         : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","AI services are not given access","Amazon Web Services"]) {
         assert.ok(extracted.text.includes(phrase),`${locale} agreement is missing: ${phrase}`);

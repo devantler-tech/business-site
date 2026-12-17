@@ -104,6 +104,9 @@ test("backups are never said to stay in the EU", () => {
     assert.match(agreement[locale], locale === "da" ? /Cloudflare, Inc\. \(USA\): sikkerhedskopierne .*EU-US Data Privacy Framework og EU’s standardkontraktbestemmelser/
       : /Cloudflare, Inc\. \(USA\): the backups .*EU–US Data Privacy Framework and the EU standard contractual clauses/);
   }
+  // Section 7: a transfer may rely on either safeguard or both (maintainer, 17 December 2026).
+  assert.match(agreement.en, /which safeguard applies: the EU–US Data Privacy Framework, which the European Commission has found adequate for certified companies, the EU standard contractual clauses, or both\./);
+  assert.match(agreement.da, /hvilken garanti overførslen bygger på: EU-US Data Privacy Framework, som Europa-Kommissionen har vurderet sikrer et tilstrækkeligt beskyttelsesniveau hos certificerede virksomheder, EU’s standardkontraktbestemmelser eller begge dele\./);
   for (const { offer, locale, text } of templates) assert.match(text, locale === "da" ? /Cloudflare, Inc\.: backup, som kan ligge uden for EU/ : /Cloudflare, Inc\.: backups, which may be stored outside the EU/, `${offer} ${locale}`);
 });
 
@@ -160,6 +163,9 @@ test("only Devantler Tech has access, and AI services are not given access", () 
   // New processors still need 30 days' notice by email.
   assert.match(agreement.en, /Before I add or replace a processor, I tell you by email 30 days in advance/);
   assert.match(agreement.da, /Før jeg tilføjer eller udskifter en underdatabehandler, skriver jeg til dig på e-mail 30 dage før/);
+  // Section 11: a processor change follows section 6, not the customer's acceptance (maintainer, 17 December 2026).
+  assert.match(agreement.en, /I can change this agreement only if you accept the change\. The exceptions are changes to the other processors, which follow section 6, and changes the law requires, which I tell you about as early as I can\./);
+  assert.match(agreement.da, /Jeg kan kun ændre aftalen, hvis du accepterer ændringen\. Undtaget er ændringer af underdatabehandlerne, som følger punkt 6, og ændringer, som loven kræver\. Dem giver jeg dig besked om så tidligt som muligt\./);
 });
 
 test("Slack is not a processor and appears nowhere", () => {

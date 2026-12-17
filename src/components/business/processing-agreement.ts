@@ -20,10 +20,26 @@ export const processingAgreementVersion = '2026-12-17';
  * web/tests/processing-agreement.test.ts fails when the text no longer matches
  * the digest of processingAgreementVersion: changed wording, including a change
  * to the processor list, needs a new version and a new entry here. Never edit an
- * existing entry, because orders keep the version their customer accepted.
+ * entry once a customer may have accepted its version, because orders keep the
+ * version their customer accepted. The maintainer's wording fixes of 17 December
+ * 2026 kept 2026-12-17 because no customer had accepted any version yet.
  */
 export const processingAgreementDigests: Readonly<Record<string, string>> = {
-  '2026-12-17': 'd0b6e3f3c9f7bad7d84841808f81e83f8db290f3652fd0bbbbbed1e93d62d294',
+  '2026-12-17': '276d00f21eea087cc272e3aade9019af876df37eb0e5085331f3d69a35060ce1',
+};
+
+/**
+ * SHA-256 of the text the portal stores for each language of every approved
+ * version: what it extracts from the built <main data-processing-agreement>
+ * (server/internal/webapp/order_terms.go; portalText in web/tests/company-output.mjs).
+ * A markup change inside <main>, in LegalPage.svelte or Shell.svelte, changes
+ * that text, so it needs a new version and new entries just like a wording change.
+ */
+export const processingAgreementPortalDigests: Readonly<Record<string, Readonly<Record<'en' | 'da', string>>>> = {
+  '2026-12-17': {
+    en: '69bb54cc2a2e385f2948a4cf15c20905e54080008d3b1773d2c09f2268c9fd7b',
+    da: 'a43dd7779a15bd993a12ccaa7aad3d35844d88f4f395955fdef5b9c352597691',
+  },
 };
 
 const en: LegalPage = {
@@ -78,7 +94,7 @@ const en: LegalPage = {
       'I give every other processor the same data protection obligations as this agreement, by contract. I remain responsible to you for their work.',
     ] },
     { title: '7. Transfers outside the EU and the EEA', blocks: [
-      'Some of the other processors are based in the USA, so data may be processed there. This includes the backups, which may be stored outside the EU. Section 6 states for each processor what it does with the data and which safeguard applies: the EU–US Data Privacy Framework, which the European Commission has found adequate for certified companies, or the EU standard contractual clauses.',
+      'Some of the other processors are based in the USA, so data may be processed there. This includes the backups, which may be stored outside the EU. Section 6 states for each processor what it does with the data and which safeguard applies: the EU–US Data Privacy Framework, which the European Commission has found adequate for certified companies, the EU standard contractual clauses, or both.',
       'I make no other transfers unless you ask me to in writing.',
     ] },
     { title: '8. Helping you', blocks: [
@@ -102,7 +118,7 @@ const en: LegalPage = {
       'I keep a record of the processing I carry out for you (GDPR Article 30(2)), and I cooperate with the Danish Data Protection Agency.',
     ] },
     { title: '11. Changes, law and courts', blocks: [
-      'I can change this agreement only if you accept the change, unless the law requires it. In that case I tell you as early as I can.',
+      'I can change this agreement only if you accept the change. The exceptions are changes to the other processors, which follow section 6, and changes the law requires, which I tell you about as early as I can.',
       'If this agreement differs from the terms for projects and hosting or from your proposal on data protection, this agreement applies.',
       'The agreement is governed by Danish law. Disputes are settled by the Danish courts. If you are a private customer, this does not limit your right under EU rules to go to court in your own country.',
       'The agreement applies for as long as I process personal data for you.',
@@ -162,7 +178,7 @@ const da: LegalPage = {
       'Hver underdatabehandler får ved kontrakt de samme forpligtelser til at beskytte data som i denne aftale. Jeg er fortsat ansvarlig over for dig for deres arbejde.',
     ] },
     { title: '7. Overførsel til lande uden for EU og EØS', blocks: [
-      'Nogle af underdatabehandlerne har hovedsæde i USA, så oplysninger kan blive behandlet dér. Det gælder også sikkerhedskopierne, som kan blive opbevaret uden for EU. Punkt 6 oplyser for hver underdatabehandler, hvad den gør med oplysningerne, og hvilken garanti overførslen bygger på: EU-US Data Privacy Framework, som Europa-Kommissionen har vurderet sikrer et tilstrækkeligt beskyttelsesniveau hos certificerede virksomheder, eller EU’s standardkontraktbestemmelser.',
+      'Nogle af underdatabehandlerne har hovedsæde i USA, så oplysninger kan blive behandlet dér. Det gælder også sikkerhedskopierne, som kan blive opbevaret uden for EU. Punkt 6 oplyser for hver underdatabehandler, hvad den gør med oplysningerne, og hvilken garanti overførslen bygger på: EU-US Data Privacy Framework, som Europa-Kommissionen har vurderet sikrer et tilstrækkeligt beskyttelsesniveau hos certificerede virksomheder, EU’s standardkontraktbestemmelser eller begge dele.',
       'Jeg foretager ikke andre overførsler, medmindre du skriftligt beder mig om det.',
     ] },
     { title: '8. Hjælp til dig', blocks: [
@@ -186,7 +202,7 @@ const da: LegalPage = {
       'Jeg fører en fortegnelse over de behandlinger, jeg udfører for dig (databeskyttelsesforordningens artikel 30, stk. 2), og jeg samarbejder med Datatilsynet.',
     ] },
     { title: '11. Ændringer, lovvalg og værneting', blocks: [
-      'Jeg kan kun ændre aftalen, hvis du accepterer ændringen, medmindre loven kræver den. I så fald giver jeg dig besked så tidligt som muligt.',
+      'Jeg kan kun ændre aftalen, hvis du accepterer ændringen. Undtaget er ændringer af underdatabehandlerne, som følger punkt 6, og ændringer, som loven kræver. Dem giver jeg dig besked om så tidligt som muligt.',
       'Er der forskel på denne aftale og vilkårene for projekter og hosting eller dit tilbud, når det gælder databeskyttelse, går denne aftale forud.',
       'Aftalen er underlagt dansk ret. Tvister afgøres af de danske domstole. Er du privatkunde, begrænser det ikke din ret efter EU-reglerne til at gå til domstolene i dit eget land.',
       'Aftalen gælder, så længe jeg behandler personoplysninger for dig.',

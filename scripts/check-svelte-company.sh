@@ -35,6 +35,7 @@ for mode in false published preview hosted independent template unset; do
   node web/tests/check-projects-output.mjs enabled
   node web/tests/check-discovery-output.mjs enabled
   if [[ "$mode" == published ]]; then node web/tests/company-output-controls.mjs; fi
+  if [[ "$mode" == hosted ]]; then node web/tests/company-output-controls.mjs agreement; fi
   node scripts/check-customer-scope.mjs web/build true
   node scripts/check-offer-rollout.mjs web/build
   printf 'Actual Svelte company configuration: %s PASS\n' "$mode"
