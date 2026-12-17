@@ -157,7 +157,8 @@ test('the revised terms state the decided Pace, billing and project cancellation
     .join('\n');
   for (const [locale, clauses, hours] of [
     ['en', [
-      'A higher pace is served first, but a request within your pace’s share of work for the month that has waited seven days goes ahead regardless of pace.',
+      'A higher pace is served first, but a request that has waited seven days goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up.',
+      'Hosting is free until then, and Pace work starts in the first paid month.',
       'Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
       'from the 1st of the month after you order',
       // A new pace waits out its withdrawal period (quotePaceChange); an ending does not.
@@ -172,7 +173,8 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'The project’s hosting and Pace end after the billing month in which you confirm.',
     ], /\b(\d+|one|two|three|four|five|six|eight|ten|twelve|sixteen|twenty|twenty-four|thirty|forty)[\s-]*(agent\s+)?hours?\b/i],
     ['da', [
-      'Ønsker fra et højere tempo behandles først, men et ønske inden for dit tempos andel af arbejdet for måneden, der har ventet i syv dage, kommer foran uanset tempo.',
+      'Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op.',
+      'Hosting er gratis indtil da, og arbejdet i Pace begynder i den første betalte måned.',
       'Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
       'fra den 1. i måneden efter din bestilling',
       'Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet.',
@@ -184,7 +186,7 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'oplyser jeg dig skriftligt, hvad du betaler, og hvad du får tilbage, og den får virkning, når du bekræfter.',
       'senest 14 dage efter din bekræftelse',
       'Projektets hosting og Pace ophører efter den faktureringsmåned, hvor du bekræfter.',
-    ], /\b(\d+|en|to|tre|fire|fem|seks|otte|ti|tolv|seksten|tyve|fireogtyve|tredive|fyrre)[\s-]*timer?\b/i],
+    ], /\b(\d+|en|to|tre|fire|fem|seks|otte|ti|tolv|seksten|tyve|fireogtyve|tredive|fyrre)[\s-]*(agent[\s-]*)?timer?\b/i],
   ]) {
     const active = termsText(locale, true);
     const inactive = termsText(locale, false);

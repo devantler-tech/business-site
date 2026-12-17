@@ -222,7 +222,7 @@ const terms = (revisedOffer: boolean) => ({
         '(*) Delete as appropriate.',
       ] },
       ...(revisedOffer ? [{ title: 'Cancelling a project', blocks: [
-        'After the withdrawal period, or at any time if you buy as a business, you can cancel a project before it is finished. What you pay for the project depends on how far the work has come:',
+        'After the withdrawal period, or at any time if you buy as a business, you can cancel a project. What you pay for the project depends on how far the work has come:',
         { list: [
           'Work not started: you pay nothing.',
           'Work started, but no version shown to you yet: 25% of the project price in your proposal, or less if less of the work has been done.',
@@ -232,13 +232,13 @@ const terms = (revisedOffer: boolean) => ({
         `To cancel, write to me, for example by email to ${company.email}. Before the cancellation takes effect, I tell you in writing what you pay and what you get back, and it takes effect when you confirm. I refund the rest of what you have paid within 14 days of your confirmation, to the payment method you used. You keep the work you have paid for, and I hand over the code as your proposal describes. The project’s hosting and Pace end after the billing month in which you confirm.`,
         'This cancellation is separate from your right of withdrawal as a private customer, described above.',
       ] }] : []),
-      { title: revisedOffer ? 'Hosting, Pace and cancellation' : 'Hosting and ending it', blocks: [
+      { title: revisedOffer ? 'Hosting, Pace and ending them' : 'Hosting and ending it', blocks: [
         ...(revisedOffer ? [
           paceHostingCopy.en.hosting,
           paceHostingCopy.en.pace,
-          'A higher pace is served first, but a request within your pace’s share of work for the month that has waited seven days goes ahead regardless of pace. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
+          'A higher pace is served first, but a request that has waited seven days goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
           `${pacePriceSummary('en')} You can request features for your existing project in the client portal.`,
-          'Hosting and Pace are paid in advance for each calendar month, from the 1st of the month after you order. The days before then are free, and you never pay for part of a month. Your order confirmation shows the prices and when monthly billing starts.',
+          'Hosting and Pace are paid in advance for each calendar month, from the 1st of the month after you order. Hosting is free until then, and Pace work starts in the first paid month. You never pay for part of a month. Your order confirmation shows the prices and when monthly billing starts.',
           'You can move between Slow, Medium and Fast Pace in the client portal. The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended. If you buy as a business, the change waits for the same period, even though you have no right of withdrawal. The portal shows the date before you confirm. No month is charged twice, and nothing is prorated.',
           paceHostingCopy.en.priceApproval,
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
@@ -315,7 +315,7 @@ const terms = (revisedOffer: boolean) => ({
         '(*) Det ikke relevante udstreges.',
       ] },
       ...(revisedOffer ? [{ title: 'Afbestilling af et projekt', blocks: [
-        'Efter fortrydelsesfristen, eller når som helst hvis du køber som virksomhed, kan du afbestille et projekt, før det er færdigt. Hvad du betaler for projektet, afhænger af, hvor langt arbejdet er nået:',
+        'Efter fortrydelsesfristen, eller når som helst hvis du køber som virksomhed, kan du afbestille et projekt. Hvad du betaler for projektet, afhænger af, hvor langt arbejdet er nået:',
         { list: [
           'Arbejdet er ikke begyndt: Du betaler intet.',
           'Arbejdet er begyndt, men du har endnu ikke set en version: 25 % af projektprisen i dit tilbud, eller mindre, hvis en mindre del af arbejdet er udført.',
@@ -329,9 +329,9 @@ const terms = (revisedOffer: boolean) => ({
         ...(revisedOffer ? [
           paceHostingCopy.da.hosting,
           paceHostingCopy.da.pace,
-          'Ønsker fra et højere tempo behandles først, men et ønske inden for dit tempos andel af arbejdet for måneden, der har ventet i syv dage, kommer foran uanset tempo. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
+          'Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
           `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
-          'Hosting og Pace betales forud for hver kalendermåned fra den 1. i måneden efter din bestilling. Dagene inden da er gratis, og du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.',
+          'Hosting og Pace betales forud for hver kalendermåned fra den 1. i måneden efter din bestilling. Hosting er gratis indtil da, og arbejdet i Pace begynder i den første betalte måned. Du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.',
           'Du kan skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet. Køber du som virksomhed, venter skiftet i den samme periode, selvom du ikke har fortrydelsesret. Portalen viser datoen, før du bekræfter. Ingen måned betales to gange, og intet beregnes forholdsmæssigt.',
           paceHostingCopy.da.priceApproval,
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
