@@ -39,8 +39,9 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       processTitle: t.processTitle, steps: t.steps, contact: t.contact, contactTitle: t.contactTitle,
       contactText: t.contactText, contactAction: t.contactAction, contactNote: t.contactNote, contactAlternative: t.contactAlternative,
     },
-    // Answers come from the published offer and terms; the revised preview has none yet (#18).
-    faq: FEATURE_OFFER_COPY ? null : publishedFaq(locale, t.availability),
+    // Answers quote the published offer and terms, which are public only with company
+    // identity (/terms/ is otherwise 404); the revised preview has none yet (#18).
+    faq: FEATURE_OFFER_COPY || !business.companyEnabled ? null : publishedFaq(locale, t.availability),
     // Structured data names the public email only where the footer shows it.
     email: business.companyEnabled ? companyFacts().email : undefined,
     inquiryUrl: business.inquiryUrl,

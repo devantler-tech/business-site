@@ -90,10 +90,13 @@ for (const [path, locale, title] of pages) {
 function checkHomeStructuredData(html, locale, script) {
   /** @type {any[]} */
   const graph = JSON.parse(script.childNodes.map(child => "value" in child ? child.value : "").join(""))["@graph"];
-  const business = graph.find(item => item["@type"] === "ProfessionalService");
-  assert.ok(business, "Home describes the business");
+  const business = graph.find(item => item["@type"] === "Organization");
+  assert.ok(business, "Home describes the business as an Organization, which needs no postal address");
   assert.equal(business.name, "Devantler Tech");
   assert.equal(business.url, `https://devantler.tech/${locale === "da" ? "da/" : ""}`);
+  assert.equal(business["@id"], `${business.url}#business`, "each language page has its own node");
+  const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+  assert.ok([...title].length <= 60 && title.endsWith(" | Devantler Tech"), `Home title fits a search result with the brand: ${title}`);
   assert.ok(!("address" in business) && !/streetAddress|postalCode|PostalAddress/.test(JSON.stringify(graph)), "no postal address outside the company page");
   assert.equal("email" in business, process.env.FEATURE_COMPANY_IDENTITY === "true", "the email follows the company identity release");
   assert.deepEqual(business.areaServed.map((/** @type {any} */ area) => area["@type"]), ["Country", "Place"]);
@@ -114,8 +117,9 @@ function checkHomeStructuredData(html, locale, script) {
   const text = node => node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(text).join("");
   const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
     .map(article => ["h3", "p"].map(tag => text(nodes(article).find(node => node.tagName === tag))));
-  if (process.env.FEATURE_OFFER_COPY === "true") {
-    assert.ok(!faq && !visible.length, "the revised offer preview has no published answers");
+  // The answers quote the customer terms, which are public only with company identity.
+  if (process.env.FEATURE_OFFER_COPY === "true" || process.env.FEATURE_COMPANY_IDENTITY !== "true") {
+    assert.ok(!faq && !visible.length, "no published answers without the published terms, or in the revised offer preview");
     return;
   }
   assert.ok(faq && visible.length === 5, "Home answers five buyer questions");

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { customerScope, customerScopeCopy } from '../src/components/business/customer-scope.ts';
+import { searchCopy } from '../src/components/business/business-copy.ts';
 import { assertCustomerScope } from './check-customer-scope.mjs';
 
 // These visitor expectations follow #149's ordinary-VAT premise. They do not
@@ -10,9 +11,9 @@ for (const locale of ['en', 'da']) {
     assert.equal(customerScope[locale].audience, locale === 'en'
       ? 'Private customers and businesses in Denmark and the rest of the EU.'
       : 'Privatkunder og virksomheder i Danmark og resten af EU.');
-    const text = [customerScope[locale].boundary, ...Object.values(customerScopeCopy[locale])].join(' ');
+    const text = [customerScope[locale].boundary, ...Object.values(customerScopeCopy[locale]), ...Object.values(searchCopy(locale))].join(' ');
     assert.doesNotMatch(text, /businesses in Denmark(?=[.—]|$)|Danish businesses|virksomheder i Danmark\.|danske virksomheder|cannot currently take on projects for businesses|foreløbig ikke påtage mig projekter for virksomheder|PMV/iu);
-    assert.match(customerScopeCopy[locale].footer, locale === 'en'
+    for (const field of [customerScopeCopy[locale].footer, searchCopy(locale).description]) assert.match(field, locale === 'en'
       ? /private customers and businesses in Denmark and the EU/
       : /privatkunder og virksomheder i Danmark og EU/);
   });

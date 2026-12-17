@@ -4,7 +4,8 @@ import company from '../../data/company.json' with { type: 'json' };
 
 // schema.org data for the home page: the business, its fixed VAT-inclusive prices and
 // the visible buyer questions. Callers pass the page's own offer data, so prices are
-// never copied here. No postal address: the address belongs only on the company page.
+// never copied here. No postal address: the address belongs only on the company page,
+// so the business is an Organization, not a LocalBusiness type, which expects one.
 
 export type StructuredOffer = { id: string; title: string; description: string; setup: number; monthly: number };
 export type HomeStructuredInput = {
@@ -33,8 +34,8 @@ export function homeStructuredData(input: HomeStructuredInput): string {
   const url = `${origin}/${input.locale === 'da' ? 'da/' : ''}`;
   const absolute = (path: string) => new URL(path, origin).href;
   const business = {
-    '@type': 'ProfessionalService',
-    '@id': `${origin}/#business`,
+    '@type': 'Organization',
+    '@id': `${url}#business`,
     name: company.name,
     url,
     description: input.description,

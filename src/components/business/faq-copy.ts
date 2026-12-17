@@ -27,12 +27,6 @@ function termsParagraph(locale: Locale, section: keyof typeof termsTitles.en, in
   return paragraph;
 }
 
-const offerPrice = (id: 'website' | 'app' | 'service') => {
-  const offer = vatInclusiveOffers.find(item => item.id === id);
-  if (!offer) throw new Error(`No published price for ${id}`);
-  return offer;
-};
-
 const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
 
 /** The published buyer questions and answers, or none while the revised offer is previewed. */
@@ -42,10 +36,11 @@ export function publishedFaq(locale: Locale, availability: string): { title: str
   const vat = vatPriceMarker(locale);
   const price = (value: number) => formatDkk(locale, value);
   const list = new Intl.ListFormat(locale === 'da' ? 'da' : 'en-GB', { type: 'conjunction' });
-  const monthly = list.format((['website', 'app', 'service'] as const).map((id, index) =>
-    `${price(offerPrice(id).monthly)} for ${lowerFirst(offers[index].title)}`));
+  // The offer copy and prices pair by position, as on the price cards; a test pins the order.
+  const monthly = list.format(vatInclusiveOffers.map((offer, index) =>
+    `${price(offer.monthly)} for ${lowerFirst(offers[index].title)}`));
   const includes = website.includes.map(lowerFirst).join('; ');
-  const setup = offerPrice('website').setup;
+  const setup = vatInclusiveOffers[0].setup;
   const entries: FaqEntry[] = locale === 'da' ? [
     { id: 'website-price', question: 'Hvad koster en hjemmeside, og hvad er med i prisen?',
       answer: `En hjemmeside koster ${price(setup)} ${vat} som engangspris. De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, betaler ${price(launchSetupOf(setup))} ${vat}. Prisen omfatter: ${includes}. ${website.boundary}` },

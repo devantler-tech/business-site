@@ -56,10 +56,10 @@ export function searchCopy(locale: Locale): { title: string; description: string
   if (!website) throw new Error('The website offer has no price');
   const price = `${formatDkk(locale, website.setup)} ${vatPriceMarker(locale)}`;
   return locale === 'da' ? {
-    title: 'Få lavet hjemmeside til fast pris – Fyn og hele Danmark | Devantler Tech',
+    title: 'Få lavet hjemmeside til fast pris – Fyn | Devantler Tech',
     description: `Hjemmeside til fast pris: ${price}. Også webapps og webservices til privatkunder og virksomheder i Danmark og EU. Den første samtale er gratis.`,
   } : {
-    title: 'Fixed-price websites and web apps – Denmark and the EU | Devantler Tech',
+    title: 'Fixed-price websites and web apps | Devantler Tech',
     description: `Fixed-price website: ${price}. Web apps and web services too, for private customers and businesses in Denmark and the EU. Free first consultation.`,
   };
 }
