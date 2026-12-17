@@ -41,7 +41,7 @@ test("the hero says projects can be booked now", () => {
   assert.equal(createBusinessCopy(true, false).da.availability, "Tager imod bestillinger nu – arbejdet starter i januar 2027");
 });
 
-test("the contact note rules out meeting booking, not project booking", () => {
+test("the contact note mentions only instant support, never booking", () => {
   for (const offer of [false, true]) for (const identity of [false, true]) {
     const copy = createBusinessCopy(identity, offer);
     assert.match(copy.en.contactNote, /There is no instant-support service\.$/);
