@@ -108,13 +108,7 @@ func TestPrivateAgentOfferPolicyCannotCombineAccess(t *testing.T) {
 		{"publish grant", []string{agentOfferDraftRead, "offers.publish"}, []string{proposalRequestID}, false},
 	} {
 		t.Run(policy.name, func(t *testing.T) {
-			raw, err := json.Marshal([]agentSubject{{Issuer: issuer, Subject: subject, Grants: policy.grants, OfferRequests: policy.ids}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if allowed := ValidateAgents(issuer, "portal", fixtureAgentAudience, string(raw)) == nil; allowed != policy.valid {
-				t.Fatalf("policy admission = %t, want %t", allowed, policy.valid)
-			}
+			wantAgentPolicyAdmission(t, agentSubject{Issuer: issuer, Subject: subject, Grants: policy.grants, OfferRequests: policy.ids}, policy.valid)
 		})
 	}
 }

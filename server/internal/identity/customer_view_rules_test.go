@@ -22,6 +22,8 @@ var customerViewCode = map[string]string{
 	// Whose session it is, and that the operator behind it still has their authority.
 	"appointment_cancellation.go cancelAppointmentWithAuthority": "authority",
 	"appointment_cancellation.go requireAppointmentWriteMember":  "authority",
+	// Agent page views read the operator area and company workspace, which the view has neither of.
+	"agent_view.go serveAgentPage":                        "authority",
 	"browser.go Browser":                                  "authority",
 	"browser.go principal":                                "authority",
 	"browser.go sessionPrincipal":                         "authority",
