@@ -186,6 +186,10 @@ The revised offer is preview-only under default-off `FEATURE_OFFER_COPY`. Hostin
 monitoring, backups, bug fixes, security updates and routine maintenance. Slow, Medium and Fast
 Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. The
 tier determines priority. Delivery timing depends on the work and available capacity.
+A used-up monthly share loses its priority until the 1st; never publish Pace hours. Monthly
+services are paid in advance from the 1st after the order, with no part months, and a tier change
+starts on the next 1st. A project cancelled after the withdrawal period costs 0, 25, 75 or 100%
+by stage (#891, #899).
 Obtain agreement to a higher hosting price before the change starts or the price applies.
 Keep the homepage, terms and generated quotes on the same offer. The portal uses the
 offer recorded in the complete bilingual terms from its admitted public artifact.

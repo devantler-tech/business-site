@@ -132,3 +132,47 @@ test('the add-on drift check notices a changed add-on price', () => {
   changed.addons[0].price += 1;
   assert.notDeepEqual(changed.addons, JSON.parse(JSON.stringify(standardAddons)));
 });
+
+// The decisions of 16 December 2026 on business-site#891: Pace priority and its
+// monthly share, billing and tier changes, and fixed-stage project cancellation.
+// They stay in the revised offer until its publication is approved.
+test('the revised terms state the decided Pace, billing and project cancellation rules', () => {
+  const termsText = (locale, revised) => legalPage('terms', locale, true, revised).sections
+    .flatMap(section => section.blocks)
+    .flatMap(block => typeof block === 'string' ? [block] : block.list ?? [])
+    .join('\n');
+  for (const [locale, clauses, hours] of [
+    ['en', [
+      'A higher pace is served first.',
+      'your requests wait behind those of customers still within theirs until it renews on the 1st.',
+      'from the 1st of the month after you order',
+      'The new pace starts on the 1st of the next month',
+      'Ending hosting ends Pace on the same date, and features not yet started are cancelled.',
+      'Work not started: you pay nothing.',
+      '25% of the project price',
+      '75% of the project price',
+      'within 14 days of the cancellation',
+    ], /\b\d+\s*(agent\s+)?hours?\b/i],
+    ['da', [
+      'Ønsker fra et højere tempo behandles først.',
+      'venter dine ønsker bag ønsker fra kunder, der stadig er inden for deres, indtil andelen fornyes den 1.',
+      'fra den 1. i måneden efter din bestilling',
+      'Det nye tempo begynder den 1. i den følgende måned',
+      'Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres.',
+      'Arbejdet er ikke begyndt: Du betaler intet.',
+      '25 % af projektprisen',
+      '75 % af projektprisen',
+      'senest 14 dage efter afbestillingen',
+    ], /\b\d+\s*timer?\b/i],
+  ]) {
+    const active = termsText(locale, true);
+    const inactive = termsText(locale, false);
+    for (const clause of clauses) {
+      assert.ok(active.includes(clause), `${locale} revised terms omit: ${clause}`);
+      assert.ok(!inactive.includes(clause), `${locale} published terms expose: ${clause}`);
+    }
+    for (const text of [active, catalogue.paceHosting[locale]]) {
+      assert.ok(!hours.test(text), `${locale} revised offer must not publish Pace hours`);
+    }
+  }
+});

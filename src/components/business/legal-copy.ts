@@ -219,13 +219,26 @@ const terms = (revisedOffer: boolean) => ({
         ] },
         '(*) Delete as appropriate.',
       ] },
+      ...(revisedOffer ? [{ title: 'Cancelling a project', blocks: [
+        'After the withdrawal period, or at any time if you buy as a business, you can cancel a project before it is finished. What you pay depends on how far the work has come:',
+        { list: [
+          'Work not started: you pay nothing.',
+          'Work started, but no version shown to you yet: 25% of the project price in your proposal.',
+          'First version delivered for your review: 75% of the project price.',
+          'Project finished: the full price.',
+        ] },
+        'Before you confirm the cancellation, the client portal shows what you pay and what you get back. I refund the rest of what you have paid within 14 days of the cancellation, to the payment method you used. You keep the work you have paid for, and I hand over the code as your proposal describes.',
+        'This cancellation is separate from your right of withdrawal as a private customer, described above.',
+      ] }] : []),
       { title: revisedOffer ? 'Hosting, Pace and cancellation' : 'Hosting and ending it', blocks: [
         ...(revisedOffer ? [
           paceHostingCopy.en.hosting,
           paceHostingCopy.en.pace,
-          `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your order confirmation shows the prices and when monthly billing starts.`,
+          `${pacePriceSummary('en')} You can request features for your existing project in the client portal.`,
+          'Hosting and Pace are paid in advance for each calendar month, from the 1st of the month after you order. The days before then are free, and you never pay for part of a month. Your order confirmation shows the prices and when monthly billing starts.',
+          'You can move between Slow, Medium and Fast Pace in the client portal. The new pace starts on the 1st of the next month, so no month is charged twice and nothing is prorated.',
           paceHostingCopy.en.priceApproval,
-          'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts.',
+          'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
           'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.',
         ] : [
           'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
@@ -296,13 +309,26 @@ const terms = (revisedOffer: boolean) => ({
         ] },
         '(*) Det ikke relevante udstreges.',
       ] },
+      ...(revisedOffer ? [{ title: 'Afbestilling af et projekt', blocks: [
+        'Efter fortrydelsesfristen, eller når som helst hvis du køber som virksomhed, kan du afbestille et projekt, før det er færdigt. Hvad du betaler, afhænger af, hvor langt arbejdet er nået:',
+        { list: [
+          'Arbejdet er ikke begyndt: Du betaler intet.',
+          'Arbejdet er begyndt, men du har endnu ikke set en version: 25 % af projektprisen i dit tilbud.',
+          'Den første version er leveret til din gennemgang: 75 % af projektprisen.',
+          'Projektet er færdigt: hele prisen.',
+        ] },
+        'Inden du bekræfter afbestillingen, viser kundeportalen, hvad du betaler, og hvad du får tilbage. Resten af det, du har betalt, tilbagebetaler jeg senest 14 dage efter afbestillingen med samme betalingsmiddel, som du brugte. Du beholder det arbejde, du har betalt for, og jeg overdrager koden som beskrevet i dit tilbud.',
+        'Afbestillingen er adskilt fra din fortrydelsesret som privatkunde, som er beskrevet ovenfor.',
+      ] }] : []),
       { title: revisedOffer ? 'Hosting, Pace og opsigelse' : 'Hosting og opsigelse', blocks: [
         ...(revisedOffer ? [
           paceHostingCopy.da.hosting,
           paceHostingCopy.da.pace,
-          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.`,
+          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
+          'Hosting og Pace betales forud for hver kalendermåned fra den 1. i måneden efter din bestilling. Dagene inden da er gratis, og du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.',
+          'Du kan skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det nye tempo begynder den 1. i den følgende måned, så ingen måned betales to gange, og intet beregnes forholdsmæssigt.',
           paceHostingCopy.da.priceApproval,
-          'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder.',
+          'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
           'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         ] : [
           'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',

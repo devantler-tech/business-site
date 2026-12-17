@@ -118,12 +118,12 @@ export const addonsCopy = {
 export const paceHostingCopy = {
   en: {
     hosting: 'Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price.',
-    pace: 'Pace is a separate monthly add-on for developing new features of any size for a hosted project. Your tier helps determine priority. Individual features have no fixed delivery date.',
+    pace: 'Pace is a separate monthly add-on for developing new features of any size for a hosted project. A higher pace is served first. Once your pace’s share of work for the month is used, your requests wait behind those of customers still within theirs until it renews on the 1st. Individual features have no fixed delivery date.',
     priceApproval: 'If a request would raise your hosting price, I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.',
   },
   da: {
     hosting: 'Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris.',
-    pace: 'Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt. Dit tempo har betydning for prioriteringen. Der er ingen fast leveringsdato for den enkelte funktion.',
+    pace: 'Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt. Ønsker fra et højere tempo behandles først. Når dit tempos andel af arbejdet for måneden er brugt, venter dine ønsker bag ønsker fra kunder, der stadig er inden for deres, indtil andelen fornyes den 1. Der er ingen fast leveringsdato for den enkelte funktion.',
     priceApproval: 'Hvis et ønske øger din hostingpris, får du oplyst den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris.',
   },
 } as const;
