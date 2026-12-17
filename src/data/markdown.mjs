@@ -16,7 +16,7 @@ export const escapeHtml = value => String(value).replaceAll("&", "&amp;").replac
  * `:::name` blocks also accept `danger`. */
 const notes = /** @type {Record<string,string>} */ ({note:"Note",tip:"Tip",important:"Important",warning:"Warning",caution:"Caution",danger:"Danger"});
 /** A GitHub alert marker, alone on its line. */
-const githubAlert = /^\[!(note|tip|important|warning|caution)\][ \t]*(\r?\n|$)/i;
+const githubAlert = /^\[!(note|tip|important|warning|caution)\][ \t]*(\n|$)/i;
 const features = {gfm:true,frontmatter:false,rawHtml:true,smartPunctuation:true};
 
 /** Replace each `:::note` block's opening and closing lines with comment markers, so the rest of
@@ -121,9 +121,15 @@ function inline(label, definitions) {
   return blocks[0].children;
 }
 
+/** Title paragraphs this renderer made. A title's first line follows `:::note[`, so it never starts a source line. */
+const titles = new WeakSet();
 /** A titled Devantler Tech note. A missing title falls back to the kind's name.
  * @param {string} kind @param {any[]|undefined} title @param {any[]} children */
-const noteElement = (kind, title, children) => ({type:"element",tagName:"aside",properties:{className:["reading-note",`reading-note--${kind}`]},children:[{type:"element",tagName:"p",properties:{className:["reading-note__title"]},children:title ?? [{type:"text",value:notes[kind]}]}, ...children]});
+const noteElement = (kind, title, children) => {
+  const heading = {type:"element",tagName:"p",properties:{className:["reading-note__title"]},children:title ?? [{type:"text",value:notes[kind]}]};
+  titles.add(heading);
+  return {type:"element",tagName:"aside",properties:{className:["reading-note",`reading-note--${kind}`]},children:[heading, ...children]};
+};
 
 /** Turn a GitHub alert (`> [!NOTE]`) into a titled Devantler Tech note, in place. Authored HTML,
  * such as an `aside`, stays as written.
@@ -149,8 +155,9 @@ function note(node) {
  * @param {string} source @param {{image?:(src:string)=>Promise<Record<string,unknown>>}} options
  */
 export async function renderMarkdownBody(source, {image} = {}) {
-  // Satteri drops a leading byte order mark, so its offsets count from after it.
-  source = source.replace(/^﻿/, "");
+  // Satteri drops a leading byte order mark before reporting offsets and reads CR and CRLF as line
+  // endings, so the source is normalized once, for both parses.
+  source = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const marker = `devantler-note-${randomUUID()}`, marked = markNotes(source, marker), opened = new Set();
   const tree = markdownToHast(marked.source, {features,mdastPlugins:[keepNoteParagraphs(marker)]});
   wrapNotes(tree, marker, marked, opened);
@@ -160,7 +167,8 @@ export async function renderMarkdownBody(source, {image} = {}) {
   /** @param {any} parent */
   async function visit(parent) {
     for (const [index,node] of (parent.children ?? []).entries()) {
-      if (node.type === "text") assert.ok(!/^(?:import|export)\s/m.test(node.value), "Executable MDX is unsupported");
+      // An MDX statement starts a source line, which a generated title's first line never does.
+      if (node.type === "text") assert.ok(!/^(?:import|export)\s/m.test(titles.has(parent) && index === 0 ? node.value.replace(/^[^\n]*/, "") : node.value), "Executable MDX is unsupported");
       if (node.type === "raw") throw new Error("Unsupported raw Markdown content");
       if (node.type !== "element") continue;
       assert.ok(elements.has(node.tagName), "Unsupported executable Markdown element");

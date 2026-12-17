@@ -65,6 +65,14 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   assert.match(literal.html, /<p class="reading-note__title">- <strong>Item<\/strong><\/p>/);
   const bom = await renderMarkdownBody("﻿:::note\nAfter a byte order mark.\n:::\n");
   assert.equal(bom.html, '<aside class="reading-note reading-note--note"><p class="reading-note__title">Note</p><p>After a byte order mark.</p></aside>');
+  for (const ending of ["\r", "\r\n"]) {
+    const lines = await renderMarkdownBody([":::note", "Other line endings.", ":::", "## After", ""].join(ending));
+    assert.match(lines.html, /^<aside class="reading-note reading-note--note"><p class="reading-note__title">Note<\/p><p>Other line endings.<\/p><\/aside>\s*<div class="sl-heading-wrapper level-h2"><h2 id="after">After<\/h2>/);
+  }
+  const prose = await renderMarkdownBody(":::tip[export a report]\nThen import it.\n:::\n");
+  assert.match(prose.html, /<p class="reading-note__title">export a report<\/p><p>Then import it.<\/p>/, "a title is prose, not an MDX statement");
+  await assert.rejects(renderMarkdownBody(":::note\nexport const unsafe = 1\n:::\n"), /Executable MDX is unsupported/);
+  await assert.rejects(renderMarkdownBody('<p class="reading-note__title">export const unsafe = 1</p>\n'), /Executable MDX is unsupported/);
   const nested = await renderMarkdownBody("> :::warning\n> Quoted **note**.\n> :::\n\n- item\n\n  :::tip[Listed]\n  Inside.\n  :::\n");
   assert.match(nested.html, /^<blockquote>\s*<aside class="reading-note reading-note--warning"><p class="reading-note__title">Warning<\/p><p>Quoted <strong>note<\/strong>.<\/p><\/aside>\s*<\/blockquote>/);
   assert.match(nested.html, /<li>\s*<p>item<\/p>\s*<aside class="reading-note reading-note--tip"><p class="reading-note__title">Listed<\/p><p>Inside.<\/p><\/aside>\s*<\/li>/);
