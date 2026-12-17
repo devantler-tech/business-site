@@ -170,7 +170,7 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       // List items carry the withdrawal form and the recipients; headings alone must not satisfy them.
       const items = walk(main).filter(node => node.tagName === "li").map(text);
       const listed = kind === "privacy"
-        ? ["Numina","Stripe","Cloudflare"]
+        ? ["Numina","Stripe","Cloudflare","Anthropic Ireland, Limited","OpenAI Ireland Limited"]
         : (locale === "da" ? ["Forbrugerens underskrift","Bestilt den (*)/modtaget den (*)"] : ["Signature of consumer(s)","Ordered on (*)/received on (*)"]);
       for (const phrase of listed) assert.ok(items.some(item => item.includes(phrase)),`${kind} list is missing: ${phrase}`);
       if (kind === "privacy") {
@@ -184,6 +184,8 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         if (hosted) for (const { name } of hostedProcessors) assert.ok(text(hosted).includes(name), `${locale} hosted section names ${name}`);
         const hostedNodes = new Set(hosted ? walk(hosted) : []);
         const ownText = walk(main).filter(node => node.nodeName === "#text" && !hostedNodes.has(node)).map(node => node.value).join(" ").replace(/\s+/g, " ");
+        // The AI services read the technical logs of this website and the portal too, so the notice names them outside the hosted-project list.
+        for (const name of ["Anthropic Ireland, Limited", "OpenAI Ireland Limited"]) assert.ok(ownText.includes(name), `${locale} privacy notice names ${name} as a recipient`);
         for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
           assert.equal(ownText.includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
         }

@@ -2,7 +2,7 @@ import { launchDiscount, type Locale } from './business-copy.ts';
 import { paceHostingCopy, pacePriceSummary } from './addons.ts';
 import company from '../../data/company.json' with { type: 'json' };
 import { processingAgreement } from './processing-agreement.ts';
-import { hostedProcessorLines } from './processors.ts';
+import { aiServiceNames, hostedProcessorLines } from './processors.ts';
 
 // Privacy notice and customer terms (#19). Plain statements of what the business
 // does and of the statutory rights, not a compliance claim. These pages link to
@@ -14,7 +14,9 @@ export type LegalBlock = string | { list: readonly string[] } | { links: readonl
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
 export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace'; version?: string };
 
-const updated = { en: 'Last updated 5 December 2026.', da: 'Senest opdateret 5. december 2026.' } as const;
+const updated = { en: 'Last updated 17 December 2026.', da: 'Senest opdateret 17. december 2026.' } as const;
+/** The AI services in running text, named as in the processor list. */
+const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
 const agreementPath = { en: '/processing-agreement/', da: '/da/processing-agreement/' } as const;
 
@@ -34,7 +36,7 @@ const privacy = (portal: boolean, hosting: boolean) => ({
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
     intro: `This page explains which personal data Devantler Tech handles, why, for how long, and what your rights are. It covers this website, email enquiries${portal ? ', customer agreements and the customer portal' : ' and customer agreements'}.`,
-    updated: hosting ? 'Last updated 17 December 2026.' : updated.en,
+    updated: updated.en,
     sections: [
       { title: 'Who is responsible', blocks: [
         `Devantler Tech (CVR ${company.cvr}), the sole proprietorship of ${company.owner}, is responsible for your personal data. Write to ${company.email} about anything on this page.`,
@@ -50,6 +52,7 @@ const privacy = (portal: boolean, hosting: boolean) => ({
       { title: 'Visiting the website', blocks: [
         'Like every website, the server that delivers a page receives your IP address, browser details and the address of the page you ask for. This is used only to deliver the website and keep it secure, not to track you. The legal basis is my legitimate interest in running a secure website (GDPR Article 6(1)(f)).',
         'The website runs on my own platform on Hetzner servers in the EU and reaches you through Cloudflare’s network. These technical logs are kept only as long as they are needed for operation and security.',
+        `AI services from ${aiServices.en} help me run the platform and can read these logs, so your IP address may be processed in the USA. Those transfers rely on the EU standard contractual clauses.`,
       ] },
       { title: 'When you report a problem', blocks: [
         'I use the category, description and any page address you submit to investigate problems with the website or portal. Your email address is optional and lets me reply about your report. My legal basis is my legitimate interest in keeping the service working and resolving reported problems (GDPR Article 6(1)(f)).',
@@ -93,6 +96,7 @@ const privacy = (portal: boolean, hosting: boolean) => ({
         'I do not sell personal data or share it for marketing. These providers receive data:',
         { list: [
           'hosting and network providers: Hetzner and Cloudflare;',
+          `AI services from ${aiServices.en}, which help me run the platform and can read its technical logs. The data may be processed in the USA, and those transfers rely on the EU standard contractual clauses;`,
           portal ? 'my email provider, and Amazon Web Services for sign-in and portal emails;' : 'my email provider;',
           'Numina, for accounting and invoices;',
           'Stripe, if you pay by card or MobilePay. Your card details go to Stripe and never reach me. Stripe also uses payment data for its own fraud prevention and legal duties' + (portal ? ';' : '.'),
@@ -113,7 +117,7 @@ const privacy = (portal: boolean, hosting: boolean) => ({
     title: 'Privatliv og cookies',
     description: 'Sådan behandler Devantler Tech personoplysninger, hvad hjemmesiden gemmer på din enhed, og dine rettigheder.',
     intro: `Her kan du læse, hvilke personoplysninger Devantler Tech behandler, hvorfor, hvor længe, og hvilke rettigheder du har. Det gælder hjemmesiden, henvendelser på e-mail${portal ? ', kundeaftaler og kundeportalen' : ' og kundeaftaler'}.`,
-    updated: hosting ? 'Senest opdateret 17. december 2026.' : updated.da,
+    updated: updated.da,
     sections: [
       { title: 'Hvem er ansvarlig', blocks: [
         `Devantler Tech (CVR ${company.cvr}), ${company.owner}s enkeltmandsvirksomhed, er dataansvarlig for dine personoplysninger. Skriv til ${company.email}, hvis du har spørgsmål til denne side.`,
@@ -129,6 +133,7 @@ const privacy = (portal: boolean, hosting: boolean) => ({
       { title: 'Når du besøger hjemmesiden', blocks: [
         'Som ved alle hjemmesider modtager den server, der leverer siden, din IP-adresse, oplysninger om din browser og adressen på den side, du beder om. Det bruges kun til at levere hjemmesiden og holde den sikker, ikke til at spore dig. Behandlingsgrundlaget er min legitime interesse i at drive en sikker hjemmeside (databeskyttelsesforordningens artikel 6, stk. 1, litra f).',
         'Hjemmesiden kører på min egen platform på Hetzner-servere i EU og når frem til dig gennem Cloudflares netværk. Disse tekniske logs gemmes kun, så længe de er nødvendige for drift og sikkerhed.',
+        `AI-tjenester fra ${aiServices.da} hjælper mig med at drive platformen og kan læse disse logs, så din IP-adresse kan blive behandlet i USA. Overførslerne bygger på EU’s standardkontraktbestemmelser.`,
       ] },
       { title: 'Når du melder et problem', blocks: [
         'Jeg bruger den kategori, beskrivelse og eventuelle sideadresse, du sender, til at undersøge problemer med hjemmesiden eller portalen. Din e-mailadresse er frivillig og giver mig mulighed for at svare på din henvendelse. Behandlingsgrundlaget er min legitime interesse i at holde tjenesten i drift og løse de problemer, der bliver meldt (artikel 6, stk. 1, litra f).',
@@ -172,6 +177,7 @@ const privacy = (portal: boolean, hosting: boolean) => ({
         'Jeg sælger ikke personoplysninger og deler dem ikke til markedsføring. Disse leverandører modtager oplysninger:',
         { list: [
           'hosting- og netværksleverandører: Hetzner og Cloudflare,',
+          `AI-tjenester fra ${aiServices.da}, som hjælper mig med at drive platformen og kan læse dens tekniske logs. Oplysningerne kan blive behandlet i USA, og overførslerne bygger på EU’s standardkontraktbestemmelser,`,
           portal ? 'min e-mailudbyder og Amazon Web Services til e-mails om login og portalen,' : 'min e-mailudbyder,',
           'Numina til regnskab og fakturaer,',
           'Stripe, hvis du betaler med kort eller MobilePay. Dine kortoplysninger går til Stripe og kommer aldrig frem til mig. Stripe bruger også betalingsoplysninger til egen forebyggelse af svindel og egne lovkrav' + (portal ? ',' : '.'),

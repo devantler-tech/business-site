@@ -15,7 +15,8 @@ import type { Locale } from './business-copy.ts';
 // platform's technical logs for operations, so Anthropic and OpenAI are listed,
 // each by the Irish entity that contracts with customers in the EEA. Neither US
 // parent is on the EU–US Data Privacy Framework list, and both name the EU
-// standard contractual clauses for transfers. Platform alerts carry no hosted
+// standard contractual clauses for transfers. The privacy notice names the same
+// two, because they can also read the technical logs of this website and the portal. Platform alerts carry no hosted
 // project's personal data (devantler-tech/platform#4683), so no alerting service
 // is listed.
 
@@ -31,6 +32,9 @@ export type HostedProcessor = {
   role: Record<Locale, string>;
   safeguard: TransferSafeguard;
 };
+
+/** The AI services that help run the platform and can read its technical logs. */
+export const aiServiceNames = ['Anthropic Ireland, Limited', 'OpenAI Ireland Limited'] as const;
 
 export const hostedProcessors: readonly HostedProcessor[] = [
   {
@@ -69,7 +73,7 @@ export const hostedProcessors: readonly HostedProcessor[] = [
     },
     safeguard: 'scc',
   },
-  ...(['Anthropic Ireland, Limited', 'OpenAI Ireland Limited'] as const).map((name): HostedProcessor => ({
+  ...aiServiceNames.map((name): HostedProcessor => ({
     name,
     based: { en: 'Ireland', da: 'Irland' },
     role: {

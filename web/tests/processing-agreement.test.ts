@@ -138,10 +138,15 @@ test("the agreement, the privacy notice and every schedule use one list of proce
 
 // Maintainer, 17 December 2026: AI services keep reading the platform's technical
 // logs for operations, so both AI providers are named, by the Irish entity that
-// contracts in the EEA, everywhere the processors are listed. Slack is not a
-// processor: alerts move to GitHub issues without hosted projects' personal data
-// (devantler-tech/platform#4683).
+// contracts in the EEA, everywhere the processors are listed and in the privacy
+// notice's recipients, since they also read this website's and the portal's logs.
+// Slack is not a processor: alerts move to GitHub issues without hosted projects'
+// personal data (devantler-tech/platform#4683).
 const aiProviders = ["Anthropic Ireland, Limited", "OpenAI Ireland Limited"] as const;
+/** A product name or a US parent: the texts name only the Irish contracting entities. */
+const productOrParent = /Claude|Codex|\bGPT|ChatGPT|Anthropic,? PBC|OpenAI,? (?:OpCo|Inc\b|L\.?L\.?C\b)/i;
+/** The privacy notice in every release combination: portal text on or off, hosted-project text on or off. */
+const privacyNotices = locales.flatMap(locale => [false, true].flatMap(portal => [false, true].map(hosting => ({ locale, label: `${locale} privacy notice (portal ${portal}, hosting ${hosting})`, page: legalPage("privacy", locale, portal, hosting) }))));
 
 test("both AI providers are named consistently, in either language", () => {
   for (const locale of locales) {
@@ -155,15 +160,44 @@ test("both AI providers are named consistently, in either language", () => {
       assert.ok(agreement[locale].includes(name), `${locale} agreement names ${name}`);
       assert.ok(hostedPrivacy[locale].includes(name), `${locale} privacy notice names ${name}`);
     }
-    // Only the Irish contracting entities, never a product or the US parent.
-    assert.doesNotMatch(agreement[locale], /Claude|Codex|\bGPT|ChatGPT|Anthropic, PBC|OpenAI OpCo/, `${locale} agreement names a product or another entity`);
+    assert.doesNotMatch(agreement[locale], productOrParent, `${locale} agreement names a product or another entity`);
   }
   for (const { offer, locale, text } of [...templates, ...samples.map(sample => ({ offer: "sample", ...sample }))]) {
     assert.ok(text.includes(locale === "da"
       ? "- Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester, der hjælper med at drive platformen og kan læse tekniske logs. USA. Irland."
       : "- Anthropic Ireland, Limited and OpenAI Ireland Limited: AI services that help run the platform and can read technical logs. USA. Ireland."), `${offer} ${locale} schedule names both AI providers`);
-    assert.doesNotMatch(text, /Claude|Codex|\bGPT/, `${offer} ${locale} schedule names a product`);
+    assert.doesNotMatch(text, productOrParent, `${offer} ${locale} schedule names a product or another entity`);
   }
+});
+
+test("the product and parent check recognises them, and not the Irish entities", () => {
+  for (const sample of ["claude code", "Claude Opus", "codex-local", "GPT-5", "ChatGPT Business", "Anthropic PBC", "Anthropic, PBC", "OpenAI OpCo, LLC", "OpenAI, Inc.", "OpenAI LLC"]) assert.match(sample, productOrParent, `the check recognises ${sample}`);
+  for (const name of aiProviders) assert.doesNotMatch(name, productOrParent, `the check accepts ${name}`);
+});
+
+test("the privacy notice names both AI providers as recipients of the technical logs, with the transfer safeguard", () => {
+  for (const processor of hostedProcessors.filter(item => (aiProviders as readonly string[]).includes(item.name))) assert.equal(processor.safeguard, "scc", `${processor.name} relies on the standard contractual clauses, as the privacy notice says`);
+  for (const { locale, label, page } of privacyNotices) {
+    const section = (title: string) => {
+      const found = page.sections.find(item => item.title === title);
+      assert.ok(found, `${label} has the section ${title}`);
+      return found.blocks.flatMap(block => typeof block === "string" ? [block] : "list" in block ? [...block.list] : []);
+    };
+    const visiting = section(locale === "da" ? "Når du besøger hjemmesiden" : "Visiting the website");
+    const recipients = section(locale === "da" ? "Hvem modtager ellers oplysningerne" : "Who else receives the data");
+    assert.ok(visiting.includes(locale === "da"
+      ? "AI-tjenester fra Anthropic Ireland, Limited og OpenAI Ireland Limited hjælper mig med at drive platformen og kan læse disse logs, så din IP-adresse kan blive behandlet i USA. Overførslerne bygger på EU’s standardkontraktbestemmelser."
+      : "AI services from Anthropic Ireland, Limited and OpenAI Ireland Limited help me run the platform and can read these logs, so your IP address may be processed in the USA. Those transfers rely on the EU standard contractual clauses."), `${label} says the AI services read the visitors' technical logs`);
+    assert.ok(recipients.includes(locale === "da"
+      ? "AI-tjenester fra Anthropic Ireland, Limited og OpenAI Ireland Limited, som hjælper mig med at drive platformen og kan læse dens tekniske logs. Oplysningerne kan blive behandlet i USA, og overførslerne bygger på EU’s standardkontraktbestemmelser,"
+      : "AI services from Anthropic Ireland, Limited and OpenAI Ireland Limited, which help me run the platform and can read its technical logs. The data may be processed in the USA, and those transfers rely on the EU standard contractual clauses;"), `${label} lists the AI services as recipients`);
+    for (const name of aiProviders) {
+      assert.ok(visiting.some(text => text.includes(name)), `${label} names ${name} where it describes visits`);
+      assert.ok(recipients.some(text => text.includes(name)), `${label} names ${name} as a recipient`);
+    }
+    assert.doesNotMatch(plain(page), productOrParent, `${label} names a product or another entity`);
+  }
+  assert.equal(privacyNotices.length, 8, "the check covered both languages and every release combination");
 });
 
 test("only Devantler Tech has access, and AI services read technical logs without training on them", () => {
