@@ -76,10 +76,7 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", accept, b.site.URL); status != http.StatusSeeOther {
 				t.Fatalf("quoting the delivery window prevented acceptance: %d", status)
 			}
-			if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
- VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
-				t.Fatal(err)
-			}
+			insertFixtureClientContact(t, b)
 			checkout := mustPage(t, b, path+"?lang="+trial.lang)
 			start := strings.Index(checkout, `id="order-delivery-window"`)
 			end := strings.Index(checkout, `name="early_start"`)
