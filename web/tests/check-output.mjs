@@ -121,8 +121,9 @@ function checkHomeStructuredData(html, locale, script) {
     assert.ok(hosting.priceSpecification["@type"] === "UnitPriceSpecification" && hosting.priceSpecification.referenceQuantity?.value === 1 && hosting.priceSpecification.referenceQuantity?.unitCode === "MON", `${id}: the hosting price is per month`);
   }
   assert.equal(offers.length, 6, "three projects and their optional hosting");
-  // The prices include Danish VAT, which EU businesses outside Denmark are not charged.
-  for (const offer of offers) if (offer.priceSpecification.valueAddedTaxIncluded) assert.equal(offer.eligibleRegion, "DK", `${offer["@id"]}: a VAT-inclusive price is for Denmark`);
+  // The VAT-inclusive prices hold for every private customer and every business in Denmark;
+  // the terms explain the EU business exception, so no Offer is limited to a region.
+  for (const offer of offers) assert.ok(!("eligibleRegion" in offer), `${offer["@id"]}: no region limit`);
   const faq = graph.find(item => item["@type"] === "FAQPage");
   /** @param {any} node @returns {any[]} */
   const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
@@ -138,6 +139,9 @@ function checkHomeStructuredData(html, locale, script) {
   assert.ok(faq && visible.length === 4, "Home answers four buyer questions");
   assert.ok(!visible.some(([question]) => /How long does a project take|Hvor lang tid tager et projekt/.test(question)), "no project-duration question until the January wording changes (#1495)");
   assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");
+  assert.ok(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da"
+    ? "betaler 4.500 kr. inkl. moms som projektets engangspris. Hosting koster derudover den normale månedspris."
+    : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), "the launch price is the one-time project price, with hosting on top");
 }
 
 /** @param {URL} dir @returns {Promise<URL[]>} */

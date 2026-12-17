@@ -62,18 +62,19 @@ export const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() +
 
 /** Home search title and description in the words buyers search with. The website
  * price is the offer data's normal one-time price, never a second copy of it. It includes
- * Danish VAT, which EU businesses outside Denmark are not charged, so the description
- * states it to buyers in Denmark only. */
+ * Danish VAT, which every private customer pays, in Denmark and elsewhere in the EU, and so
+ * do businesses in Denmark. EU businesses outside Denmark are charged without Danish VAT
+ * (reverse charge), so the description never offers them this price. */
 export function searchCopy(locale: Locale): { title: string; description: string } {
   const website = vatInclusiveOffers.find(offer => offer.id === 'website');
   if (!website) throw new Error('The website offer has no price');
   const price = `${formatDkk(locale, website.setup)} ${vatPriceMarker(locale)}`;
   return locale === 'da' ? {
     title: 'Få lavet hjemmeside til fast pris – Fyn | Devantler Tech',
-    description: `Hjemmeside til fast pris for privatkunder og virksomheder i Danmark: ${price}. Også webapps og webservices. Den første samtale er gratis.`,
+    description: `Hjemmeside til fast pris: ${price} for privatkunder i Danmark og EU samt virksomheder i Danmark. Også webapps og webservices. Gratis første samtale.`,
   } : {
     title: 'Fixed-price websites and web apps | Devantler Tech',
-    description: `Fixed-price website for private customers and businesses in Denmark: ${price}. Web apps and web services too. Free first consultation.`,
+    description: `Fixed-price website: ${price} for private customers in Denmark and the EU and businesses in Denmark. Web apps too. Free first consultation.`,
   };
 }
 

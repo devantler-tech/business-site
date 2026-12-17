@@ -44,7 +44,7 @@ export function publishedFaq(locale: Locale): { title: string; entries: FaqEntry
   const setup = vatInclusiveOffers[0].setup;
   const entries: FaqEntry[] = locale === 'da' ? [
     { id: 'website-price', question: 'Hvad koster en hjemmeside, og hvad er med i prisen?',
-      answer: `En hjemmeside koster ${price(setup)} ${vat} som engangspris. De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, betaler ${price(launchSetupOf(setup))} ${vat}. ${launchAvailability(locale)} Prisen omfatter: ${includes}. ${website.boundary}` },
+      answer: `En hjemmeside koster ${price(setup)} ${vat} som engangspris. De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, betaler ${price(launchSetupOf(setup))} ${vat} som projektets engangspris. Hosting koster derudover den normale månedspris. ${launchAvailability(locale)} Prisen omfatter: ${includes}. ${website.boundary}` },
     { id: 'hosting', question: 'Hvad koster hosting, og hvad dækker den?',
       answer: `${termsParagraph(locale, 'hosting', 0)} Månedsprisen er ${monthly}, ${vat}.` },
     { id: 'ending-hosting', question: 'Hvordan opsiger jeg hosting, og får jeg min kode?',
@@ -53,7 +53,7 @@ export function publishedFaq(locale: Locale): { title: string; entries: FaqEntry
       answer: termsParagraph(locale, 'proposal', 0) },
   ] : [
     { id: 'website-price', question: 'What does a website cost, and what is included?',
-      answer: `A website costs ${price(setup)} ${vat} as a one-time price. The first ${launchDiscount.limit} customers who order a project together with hosting pay ${price(launchSetupOf(setup))} ${vat}. ${launchAvailability(locale)} The price includes: ${includes}. ${website.boundary}` },
+      answer: `A website costs ${price(setup)} ${vat} as a one-time price. The first ${launchDiscount.limit} customers who order a project together with hosting pay ${price(launchSetupOf(setup))} ${vat} as the one-time project price. Hosting is charged on top at the normal monthly price. ${launchAvailability(locale)} The price includes: ${includes}. ${website.boundary}` },
     { id: 'hosting', question: 'What does hosting cost, and what does it cover?',
       answer: `${termsParagraph(locale, 'hosting', 0)} The monthly price is ${monthly}, ${vat}.` },
     { id: 'ending-hosting', question: 'How do I end hosting, and do I get my code?',

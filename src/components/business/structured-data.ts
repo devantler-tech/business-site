@@ -29,9 +29,6 @@ const areas = {
 const hostingName = { en: (title: string) => `Hosting for ${lowerFirst(title)}`, da: (title: string) => `Hosting af ${lowerFirst(title)}` };
 
 const vatIncluded = (price: number) => ({ '@type': 'PriceSpecification', price, priceCurrency: 'DKK', valueAddedTaxIncluded: true });
-// The prices include Danish VAT, which applies to buyers in Denmark; EU businesses
-// outside Denmark are not charged it. The business still serves the EU (areaServed).
-const vatRegion = 'DK';
 
 /** The home page's JSON-LD, escaped for an inline data block. */
 export function homeStructuredData(input: HomeStructuredInput): string {
@@ -61,7 +58,6 @@ export function homeStructuredData(input: HomeStructuredInput): string {
           price: offer.setup,
           priceCurrency: 'DKK',
           priceSpecification: vatIncluded(offer.setup),
-          eligibleRegion: vatRegion,
         },
         {
           '@type': 'Offer',
@@ -75,7 +71,6 @@ export function homeStructuredData(input: HomeStructuredInput): string {
             '@type': 'UnitPriceSpecification',
             referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' },
           },
-          eligibleRegion: vatRegion,
         },
       ]),
     },

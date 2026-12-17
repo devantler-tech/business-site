@@ -9,9 +9,9 @@ for (const identity of [false, true]) for (const offer of [false, true]) {
   test(`permanent customer invitation is independent of identity=${identity}, offer=${offer}`, () => {
     const selected = createBusinessCopy(identity, offer);
     for (const locale of ['en', 'da']) {
-      // The description's price includes Danish VAT, so it names buyers in Denmark only.
-      assert.match(selected[locale].description, locale === 'da' ? /privatkunder og virksomheder i Danmark: / : /private customers and businesses in Denmark: /);
-      assert.doesNotMatch(selected[locale].description, /\bEU\b/);
+      // The description's price includes Danish VAT, which private customers in Denmark and
+      // the EU and businesses in Denmark pay; EU businesses outside Denmark do not.
+      assert.match(selected[locale].description, locale === 'da' ? /inkl\. moms for privatkunder i Danmark og EU samt virksomheder i Danmark\./ : /incl\. VAT for private customers in Denmark and the EU and businesses in Denmark\./);
       assert.match(selected[locale].intro, /\(SDaaS\)/);
       assert.match(selected[locale].intro, locale === 'da' ? /privatkunder og virksomheder i Danmark og resten af EU/ : /from Funen, Denmark\..*private customers and businesses across the EU/);
       assert.doesNotMatch(selected[locale].title, /for businesses|til virksomheder/);

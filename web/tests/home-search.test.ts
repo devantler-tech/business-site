@@ -19,8 +19,11 @@ test("home search copy names what buyers search for and the offer's own website 
   for (const locale of locales) {
     const { title, description } = searchCopy(locale);
     assert.ok(description.includes(formatDkk(locale, website.setup)), `${locale}: the description price is the offer price`);
-    // The price includes Danish VAT, which EU businesses outside Denmark are not charged.
-    assert.doesNotMatch(description, /\bEU\b/, `${locale}: the VAT-inclusive price is stated to buyers in Denmark only`);
+    // The price includes Danish VAT, which every private customer pays, in Denmark and the
+    // rest of the EU, and so do businesses in Denmark. EU businesses outside Denmark do not.
+    assert.match(description, locale === "da" ? /inkl\. moms for privatkunder i Danmark og EU samt virksomheder i Danmark\./ : /incl\. VAT for private customers in Denmark and the EU and businesses in Denmark\./,
+      `${locale}: the VAT-inclusive price is offered to private customers in Denmark and the EU and to businesses in Denmark`);
+    assert.doesNotMatch(description, locale === "da" ? /virksomheder(?! i Danmark\.)/ : /businesses(?! in Denmark\.)/, `${locale}: no business outside Denmark is offered the VAT-inclusive price`);
     assert.ok(description.length <= 160, `${locale}: the description fits a search result`);
     assert.ok([...title].length <= 60, `${locale}: the title, brand included, fits a search result`);
     assert.ok(title.endsWith(" | Devantler Tech"), `${locale}: the title ends with the brand`);
@@ -80,6 +83,10 @@ test("buyer answers come from the published offer and terms", () => {
     const offer = publishedOffer.copy[locale].offerCopy[0];
     assert.ok(answer("website-price").includes(formatDkk(locale, website.setup)));
     assert.ok(answer("website-price").includes(formatDkk(locale, launchSetupOf(website.setup))));
+    // Like the launch note: the launch price is the one-time project price, and hosting is extra.
+    assert.ok(answer("website-price").includes(locale === "da"
+      ? `betaler ${formatDkk(locale, launchSetupOf(website.setup))} inkl. moms som projektets engangspris. Hosting koster derudover den normale månedspris.`
+      : `pay ${formatDkk(locale, launchSetupOf(website.setup))} incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price.`), `${locale}: the launch price is the project price, with hosting on top`);
     assert.ok(answer("website-price").endsWith(offer.boundary));
     for (const item of offer.includes) assert.ok(answer("website-price").toLocaleLowerCase().includes(item.toLocaleLowerCase()));
     for (const { monthly } of vatInclusiveOffers) assert.ok(answer("hosting").includes(formatDkk(locale, monthly)));
@@ -146,10 +153,11 @@ test("structured data repeats the page's offers without a postal address", () =>
   assert.deepEqual(business.founder, { "@type": "Person", name: company.owner, sameAs: ["https://example.invalid/"] });
   const prices = business.hasOfferCatalog.itemListElement.map((item: { price: number; priceSpecification: { valueAddedTaxIncluded: boolean } }) => [item.price, item.priceSpecification.valueAddedTaxIncluded]);
   assert.deepEqual(prices, vatInclusiveOffers.flatMap(offer => [[offer.setup, true], [offer.monthly, true]]));
-  type StructuredOfferNode = { "@id": string; price: number; eligibleRegion?: string; priceSpecification: { "@type": string; price: number; valueAddedTaxIncluded: boolean; referenceQuantity?: { value: number; unitCode: string } } };
+  type StructuredOfferNode = { "@id": string; price: number; priceSpecification: { "@type": string; price: number; valueAddedTaxIncluded: boolean; referenceQuantity?: { value: number; unitCode: string } } };
   const items: StructuredOfferNode[] = business.hasOfferCatalog.itemListElement;
-  // Danish VAT applies to buyers in Denmark; EU businesses outside Denmark are not charged it.
-  for (const item of items) if (item.priceSpecification.valueAddedTaxIncluded) assert.equal(item.eligibleRegion, "DK", `${item["@id"]}: a VAT-inclusive price is for Denmark`);
+  // The VAT-inclusive prices hold for every private customer and every business in Denmark,
+  // so no Offer is limited to a region; the terms explain the EU business exception.
+  for (const item of items) assert.ok(!("eligibleRegion" in item), `${item["@id"]}: no region limit`);
   assert.deepEqual(business.areaServed.map((area: { name: string }) => area.name), ["Denmark", "European Union"], "the business still serves the EU");
   for (const offer of vatInclusiveOffers) {
     const setup = items.find(item => item["@id"] === `https://devantler.tech/#offer-${offer.id}`)!;
@@ -191,7 +199,7 @@ const schemaProperties: Record<string, string[]> = {
   Country: thing,
   Place: thing,
   OfferCatalog: [...thing, "itemListElement"],
-  Offer: [...thing, "itemOffered", "price", "priceCurrency", "priceSpecification", "areaServed", "eligibleRegion"],
+  Offer: [...thing, "itemOffered", "price", "priceCurrency", "priceSpecification", "areaServed"],
   Service: thing,
   PriceSpecification: [...thing, "price", "priceCurrency", "valueAddedTaxIncluded"],
   UnitPriceSpecification: [...thing, "price", "priceCurrency", "valueAddedTaxIncluded", "referenceQuantity", "unitCode"],
