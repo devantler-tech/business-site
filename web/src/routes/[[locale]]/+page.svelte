@@ -5,7 +5,6 @@
   import { portalCopy } from "../../../../src/components/business/portal-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
-  import favicon from "../../../../public/favicon.png?url";
   import sharingImage from "virtual:business-sharing";
   import type { load } from "./+page.server";
   let { data }: { data: ReturnType<typeof load> } = $props();
@@ -16,10 +15,12 @@
   // "DKK 6,000" in English, "6.000 kr." in Danish.
   const money = (value: number) => data.locale === "en" ? `${t.currency} ${format(value)}` : `${format(value)} ${t.currency}`;
   // The same offers and answers the page shows, as schema.org data for search engines.
+  // The logo is the stable /favicon.png route, not a content-hashed asset that changes per build.
+  const stableLogo = "/favicon.png";
   let structuredData = $derived(homeStructuredData({
     locale: data.locale, description: data.description, catalogue: t.servicesTitle,
     offers: t.offers.map(({ id, title, description, setup, monthly }) => ({ id, title, description, setup, monthly })),
-    faq: data.faq?.entries, email: data.email, logo: favicon, image: sharingImage ?? favicon, sameAs: [linkedInUrl],
+    faq: data.faq?.entries, email: data.email, logo: stableLogo, image: sharingImage ?? stableLogo, sameAs: [linkedInUrl],
   }));
 </script>
 

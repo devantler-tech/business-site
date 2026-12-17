@@ -45,7 +45,7 @@ test("offer copy and prices pair by position in the same order", () => {
 test("buyer answers come from the published offer and terms", () => {
   for (const locale of locales) {
     const copy = createBusinessCopy(true, false)[locale];
-    const { entries } = publishedFaq(locale, copy.availability);
+    const { entries } = publishedFaq(locale);
     assert.deepEqual(entries.map(entry => entry.id), ["website-price", "hosting", "ending-hosting", "timing", "first-conversation"]);
     const answer = (id: string) => entries.find(entry => entry.id === id)!.answer;
     const offer = publishedOffer.copy[locale].offerCopy[0];
@@ -58,7 +58,9 @@ test("buyer answers come from the published offer and terms", () => {
     const published = terms(locale);
     const quoted = published.filter(paragraph => entries.some(entry => entry.answer.includes(paragraph)));
     assert.equal(quoted.length, 6, `${locale}: hosting cover, ending and handover, the schedule and the first conversation`);
-    assert.ok(answer("timing").endsWith(`${copy.availability}.`));
+    // Only what the terms say: the proposal's delivery window and when it starts, not the hero's booking line.
+    assert.equal(answer("timing"), published.find(paragraph => paragraph.startsWith(locale === "da" ? "Dit tilbud oplyser tidsplanen." : "Your proposal states the schedule.")));
+    assert.ok(!answer("timing").includes(copy.availability) && !answer("timing").includes("2027"), `${locale}: the schedule answer does not mix in the booking line`);
     assert.match(answer("first-conversation"), locale === "da" ? /Den første samtale er gratis/ : /The first conversation is free/);
     // The revised offer's terms stay out of the published answers.
     for (const entry of entries) assert.doesNotMatch(entry.answer, /Pace/);
@@ -67,7 +69,7 @@ test("buyer answers come from the published offer and terms", () => {
 
 test("structured data repeats the page's offers without a postal address", () => {
   const offers = vatInclusiveOffers.map(offer => ({ ...offer, title: offer.id, description: offer.id }));
-  const faq = publishedFaq("en", "Booking projects now").entries;
+  const faq = publishedFaq("en").entries;
   const base = { locale: "en" as const, description: "D", catalogue: "C", offers, logo: "/favicon.png", image: "https://devantler.tech/_astro/profile.webp", sameAs: ["https://example.invalid/"] };
   const data = JSON.parse(homeStructuredData({ ...base, faq, email: "ned@devantler.tech" }));
   const [business, questions] = data["@graph"];
@@ -114,7 +116,7 @@ test("structured data uses only types and properties schema.org defines for them
     const copy = createBusinessCopy(true, false)[locale];
     const offers = vatInclusiveOffers.map((offer, index) => ({ ...offer, title: copy.offerCopy[index].title, description: copy.offerCopy[index].description }));
     const data = JSON.parse(homeStructuredData({ locale, description: copy.description, catalogue: copy.servicesTitle, offers,
-      faq: publishedFaq(locale, copy.availability).entries, email: "ned@devantler.tech", logo: "/favicon.png", image: "/favicon.png", sameAs: ["https://example.invalid/"] }));
+      faq: publishedFaq(locale).entries, email: "ned@devantler.tech", logo: "/favicon.png", image: "/favicon.png", sameAs: ["https://example.invalid/"] }));
     assert.deepEqual(Object.keys(data), ["@context", "@graph"]);
     let checked = 0;
     const visit = (value: unknown, path: string): void => {

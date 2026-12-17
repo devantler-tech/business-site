@@ -30,7 +30,7 @@ function termsParagraph(locale: Locale, section: keyof typeof termsTitles.en, in
 const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
 
 /** The published buyer questions and answers, or none while the revised offer is previewed. */
-export function publishedFaq(locale: Locale, availability: string): { title: string; entries: FaqEntry[] } {
+export function publishedFaq(locale: Locale): { title: string; entries: FaqEntry[] } {
   const offers = publishedOffer.copy[locale].offerCopy;
   const website = offers[0];
   const vat = vatPriceMarker(locale);
@@ -49,7 +49,7 @@ export function publishedFaq(locale: Locale, availability: string): { title: str
     { id: 'ending-hosting', question: 'Hvordan opsiger jeg hosting, og får jeg min kode?',
       answer: [1, 2, -1].map(index => termsParagraph(locale, 'hosting', index)).join(' ') },
     { id: 'timing', question: 'Hvor lang tid tager et projekt?',
-      answer: `${termsParagraph(locale, 'delivery', 1)} ${availability}.` },
+      answer: termsParagraph(locale, 'delivery', 1) },
     { id: 'first-conversation', question: 'Hvordan foregår den første samtale, og er den gratis?',
       answer: termsParagraph(locale, 'proposal', 0) },
   ] : [
@@ -60,7 +60,7 @@ export function publishedFaq(locale: Locale, availability: string): { title: str
     { id: 'ending-hosting', question: 'How do I end hosting, and do I get my code?',
       answer: [1, 2, -1].map(index => termsParagraph(locale, 'hosting', index)).join(' ') },
     { id: 'timing', question: 'How long does a project take?',
-      answer: `${termsParagraph(locale, 'delivery', 1)} ${availability}.` },
+      answer: termsParagraph(locale, 'delivery', 1) },
     { id: 'first-conversation', question: 'How does the first conversation work, and is it free?',
       answer: termsParagraph(locale, 'proposal', 0) },
   ];

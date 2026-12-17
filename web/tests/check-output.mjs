@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
@@ -95,6 +96,8 @@ function checkHomeStructuredData(html, locale, script) {
   assert.equal(business.name, "Devantler Tech");
   assert.equal(business.url, `https://devantler.tech/${locale === "da" ? "da/" : ""}`);
   assert.equal(business["@id"], `${business.url}#business`, "each language page has its own node");
+  assert.equal(business.logo, "https://devantler.tech/favicon.png", "the logo is the stable favicon route, not a hashed asset");
+  assert.ok(existsSync(new URL("favicon.png", root)), "the build serves the logo at /favicon.png");
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
   assert.ok([...title].length <= 60 && title.endsWith(" | Devantler Tech"), `Home title fits a search result with the brand: ${title}`);
   assert.ok(!("address" in business) && !/streetAddress|postalCode|PostalAddress/.test(JSON.stringify(graph)), "no postal address outside the company page");
