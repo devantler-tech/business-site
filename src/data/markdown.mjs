@@ -99,7 +99,8 @@ function wrapNotes(parent, marker, marked, opened) {
       assert.ok(block && !opened.has(index), "Markdown note structure mismatch");
       opened.add(index);
       const label = block.label === undefined ? [] : inline(block.label, marked.definitions);
-      const aside = noteElement(block.kind, text({children:label}).trim() ? label : undefined, []);
+      // Only a title of whitespace falls back to the kind's name; an image or other element is kept.
+      const aside = noteElement(block.kind, label.some((/** @type {any} */ node) => node.type !== "text" || node.value.trim()) ? label : undefined, []);
       stack.at(-1)?.push(aside);
       stack.push(aside.children);
     } else if (stack.length === 1 || node.type !== "text" || node.value.trim()) {

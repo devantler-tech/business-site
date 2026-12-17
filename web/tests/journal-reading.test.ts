@@ -60,6 +60,8 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   assert.match(titled.html, /data-code="echo kept"/, "code in a note keeps its copy control");
   const untitled = await renderMarkdownBody(":::tip[]\nEmpty titles use the kind.\n:::\n");
   assert.match(untitled.html, /<p class="reading-note__title">Tip<\/p><p>Empty titles use the kind.<\/p>/);
+  const pictured = await renderMarkdownBody(":::note[![Diagram](https://example.com/diagram.png)]\nx\n:::\n");
+  assert.match(pictured.html, /<p class="reading-note__title"><img src="https:\/\/example\.com\/diagram\.png" alt="Diagram"><\/p>/, "an image-only title keeps its image");
   const literal = await renderMarkdownBody(":::note[# **Heading**]\nx\n:::\n\n:::tip[- **Item**]\ny\n:::\n");
   assert.match(literal.html, /<p class="reading-note__title"># <strong>Heading<\/strong><\/p>/, "a title is inline Markdown");
   assert.match(literal.html, /<p class="reading-note__title">- <strong>Item<\/strong><\/p>/);
