@@ -12,8 +12,6 @@ Other processors (USA: the EU standard contractual clauses and, if certified, th
 - Cloudflare, Inc.: backups, which may be stored outside the EU{, and for a Devantler Tech domain, DNS and the network that delivers the app, worldwide}. USA.
 - GitHub, Inc.: the app's code and build, with no data from the app's database. USA.
 - {Amazon Web Services: email the app sends. Frankfurt (EU). Delete if none.}
-- Anthropic, PBC and OpenAI: AI models for my operating agents, which may read the app's data and logs. USA.
-- Slack Technologies, LLC: alerts, which can quote the app's logs. USA.
 Services the app uses on your behalf are yours, under your own agreements: {names, or "None"}.
 Logs and backups: technical logs are kept for 2 days. Daily backups, including the database, are kept for up to 30 days.
 Security: as in section 5 of the agreement, plus {user roles, two-step sign-in for administrators, other}.

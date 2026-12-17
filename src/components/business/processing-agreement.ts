@@ -42,8 +42,8 @@ const en: LegalPage = {
       'An instruction that changes the agreed work or price is handled like any other change under the terms for projects and hosting.',
     ] },
     { title: '4. Confidentiality', blocks: [
-      'Apart from the other processors in section 6, only I and the AI agents that operate the platform for me have access to the personal data in your project. The agents may read your project’s data and logs only to run, monitor, maintain and fix it, on my instructions. The AI providers whose models run the agents are other processors, named in section 6.',
-      'I keep the personal data confidential, also after the agreement ends. If any other person is ever to work with the data, I first make sure that they are bound by confidentiality.',
+      'Only I have access to the personal data in your project. AI services are not given access to it. I keep it confidential, also after the agreement ends.',
+      'If anyone else is ever to work with the data, I first make sure that they are bound by confidentiality.',
     ] },
     { title: '5. Security', blocks: [
       'I protect the data with measures that fit the risk (GDPR Article 32). These are in place today:',
@@ -126,8 +126,8 @@ const da: LegalPage = {
       'En instruks, der ændrer det aftalte arbejde eller prisen, behandles som alle andre ændringer efter vilkårene for projekter og hosting.',
     ] },
     { title: '4. Tavshedspligt', blocks: [
-      'Ud over underdatabehandlerne i punkt 6 er det kun mig og de AI-agenter, der driver platformen for mig, der har adgang til personoplysningerne i dit projekt. Agenterne må kun læse dit projekts oplysninger og logs for at drive, overvåge, vedligeholde og rette det, efter mine instrukser. De AI-leverandører, hvis modeller kører agenterne, er underdatabehandlere og står i punkt 6.',
-      'Jeg holder personoplysningerne fortrolige, også efter at aftalen er ophørt. Skal andre personer nogensinde arbejde med oplysningerne, sørger jeg først for, at de har tavshedspligt.',
+      'Det er kun mig, der har adgang til personoplysningerne i dit projekt. AI-tjenester får ikke adgang til dem. Jeg holder dem fortrolige, også efter at aftalen er ophørt.',
+      'Skal andre nogensinde arbejde med oplysningerne, sørger jeg først for, at de har tavshedspligt.',
     ] },
     { title: '5. Sikkerhed', blocks: [
       'Jeg beskytter oplysningerne med foranstaltninger, der passer til risikoen (databeskyttelsesforordningens artikel 32). Disse er på plads i dag:',

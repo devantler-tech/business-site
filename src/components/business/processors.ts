@@ -5,6 +5,12 @@ import type { Locale } from './business-copy.ts';
 // schedules in server/processing-schedules/ all name exactly these providers;
 // web/tests/processing-agreement.test.ts keeps the three in step. A change here
 // is a change of processor: the customers it concerns get 30 days' notice.
+//
+// The maintainer decided on 17 December 2026 that no AI service gets access to
+// hosted projects' personal data until a data processing agreement covers it
+// (enforced by the platform, devantler-tech/platform#7919), and that platform
+// alerts carry no hosted project's personal data (devantler-tech/platform#4683).
+// So the list names no AI provider and no alerting service.
 
 /** How personal data reaches a provider outside the EU, if it does. */
 export type TransferSafeguard = 'eu' | 'scc' | 'dpf-scc';
@@ -18,11 +24,6 @@ export type HostedProcessor = {
   role: Record<Locale, string>;
   safeguard: TransferSafeguard;
 };
-
-const agents = {
-  en: 'AI models that run the agents that operate the platform for me. The agents may read a hosted project’s data and logs to run, monitor, maintain and fix it',
-  da: 'AI-modeller, der kører de agenter, som driver platformen for mig. Agenterne kan læse et hostet projekts oplysninger og logs for at drive, overvåge, vedligeholde og rette det',
-} as const;
 
 export const hostedProcessors: readonly HostedProcessor[] = [
   {
@@ -60,17 +61,6 @@ export const hostedProcessors: readonly HostedProcessor[] = [
       da: 'de e-mails, et projekt sender, kun for et projekt, der sender e-mails, gennem Amazon SES i Frankfurt, i EU',
     },
     safeguard: 'scc',
-  },
-  { name: 'Anthropic, PBC', based: { en: 'USA', da: 'USA' }, role: agents, safeguard: 'scc' },
-  { name: 'OpenAI', based: { en: 'USA', da: 'USA' }, role: agents, safeguard: 'scc' },
-  {
-    name: 'Slack Technologies, LLC',
-    based: { en: 'USA', da: 'USA' },
-    role: {
-      en: 'the platform’s operational alerts, which can include details from a hosted project, such as lines from its logs',
-      da: 'platformens driftsalarmer, som kan indeholde detaljer fra et hostet projekt, fx linjer fra dets logs',
-    },
-    safeguard: 'dpf-scc',
   },
 ];
 

@@ -210,11 +210,11 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       assert.ok(extracted.valid,`${locale} agreement holds content the portal refuses`);
       assert.ok(Buffer.byteLength(extracted.text,"utf8") <= 65536,`${locale} agreement exceeds the portal limit`);
       assert.ok(Buffer.byteLength(extracted.text,"utf8") > 8000,`${locale} agreement rendered without its text`);
-      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","Anthropic, PBC","OpenAI","Slack Technologies, LLC"]
-        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","Anthropic, PBC","OpenAI","Slack Technologies, LLC"]) {
+      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","AI-tjenester får ikke adgang","Amazon Web Services"]
+        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","AI services are not given access","Amazon Web Services"]) {
         assert.ok(extracted.text.includes(phrase),`${locale} agreement is missing: ${phrase}`);
       }
-      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[/,`${locale} agreement keeps a withdrawn deadline or a draft bracket`);
+      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[|Anthropic|OpenAI|Claude|Codex|\bGPT|Slack/i,`${locale} agreement keeps a withdrawn deadline, a draft bracket, an AI provider or Slack`);
       const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
       assert.ok(privacy && links(privacy).some(([,href]) => href === `/${prefix}processing-agreement/`),"privacy notice links the agreement in the same language");
     }

@@ -12,8 +12,6 @@ Underdatabehandlere (USA: EU's standardkontraktbestemmelser og, hvis certificere
 - Cloudflare, Inc.: backup, som kan ligge uden for EU{, og for et Devantler Tech-domæne DNS og det netværk, der ligger foran servicen, globalt}. USA.
 - GitHub, Inc.: servicens kode og bygning, uden de oplysninger, den behandler. USA.
 - {Amazon Web Services: e-mails, servicen sender. Frankfurt (EU). Slet, hvis ingen.}
-- Anthropic, PBC og OpenAI: AI-modeller til mine driftsagenter, som kan læse servicens oplysninger og logs. USA.
-- Slack Technologies, LLC: alarmer, som kan citere servicens logs. USA.
 De systemer, servicen forbinder til, er dine og hører under dine egne aftaler. De er ikke mine underdatabehandlere.
 Logs og backup: tekniske logs gemmes i 2 dage. Daglig backup gemmes i op til 30 dage.
 Sikkerhed: som i aftalens punkt 5. Adgangsnøgler til dine systemer ligger i platformens lager til hemmeligheder. {Ekstra foranstaltninger, eller "Ingen".}

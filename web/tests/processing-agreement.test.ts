@@ -108,7 +108,7 @@ test("Cloudflare's network is only for sites on a Devantler Tech domain", () => 
 
 test("the agreement, the privacy notice and every schedule use one list of processors", () => {
   const names = hostedProcessors.map(processor => processor.name);
-  assert.deepEqual(names, ["Hetzner Online GmbH", "Cloudflare, Inc.", "GitHub, Inc.", "Amazon Web Services", "Anthropic, PBC", "OpenAI", "Slack Technologies, LLC"]);
+  assert.deepEqual(names, ["Hetzner Online GmbH", "Cloudflare, Inc.", "GitHub, Inc.", "Amazon Web Services"]);
   for (const locale of locales) {
     const lists = (page: LegalPage) => page.sections.flatMap(section => section.blocks.flatMap(block => typeof block === "object" && "list" in block ? [[...block.list]] : []));
     assert.ok(lists(processingAgreement[locale]).some(list => JSON.stringify(list) === JSON.stringify(hostedProcessorLines(locale))), `${locale} agreement lists the processors`);
@@ -121,27 +121,38 @@ test("the agreement, the privacy notice and every schedule use one list of proce
   }
 });
 
-test("each AI provider that runs the agents is a named processor with country and safeguard", () => {
-  for (const name of ["Anthropic, PBC", "OpenAI"]) {
-    const processor = hostedProcessors.find(item => item.name === name);
-    assert.ok(processor);
-    assert.equal(processor.based.en, "USA");
-    assert.equal(processor.safeguard, "scc");
-    assert.match(processor.role.en, /AI models that run the agents.*read a hosted project’s data and logs/);
+// Maintainer, 17 December 2026: no AI service gets access to hosted projects'
+// personal data until a data processing agreement covers it (enforced by
+// devantler-tech/platform#7919), and Slack is not a processor: alerts move to
+// GitHub issues without hosted projects' personal data (devantler-tech/platform#4683).
+const aiProvider = /Anthropic|OpenAI|Claude|Codex|\bGPT/i;
+
+test("no AI provider is named or given access, in either language", () => {
+  for (const sample of ["Anthropic, PBC", "OpenAI", "Claude Opus", "codex-local", "GPT-5"]) assert.match(sample, aiProvider, "the check recognises the provider");
+  for (const locale of locales) {
+    assert.doesNotMatch(agreement[locale], aiProvider, `${locale} agreement names an AI provider`);
+    assert.doesNotMatch(hostedPrivacy[locale], aiProvider, `${locale} privacy notice names an AI provider`);
+    assert.doesNotMatch(agreement[locale], /agent/i, `${locale} agreement still gives agents access`);
+    for (const line of hostedProcessorLines(locale)) assert.doesNotMatch(line, /\bAI\b|agent/i, `${locale} processor list includes an AI service`);
   }
-  assert.match(agreement.en, /Anthropic, PBC \(USA\): AI models.*EU standard contractual clauses/);
-  assert.match(agreement.en, /OpenAI \(USA\): AI models.*EU standard contractual clauses/);
-  assert.match(agreement.da, /Anthropic, PBC \(USA\): AI-modeller.*EU’s standardkontraktbestemmelser/);
-  assert.match(agreement.da, /OpenAI \(USA\): AI-modeller.*EU’s standardkontraktbestemmelser/);
-  assert.match(agreement.en, /Slack Technologies, LLC \(USA\): the platform’s operational alerts, which can include details from a hosted project/);
+  for (const { offer, locale, text } of [...templates, ...samples.map(sample => ({ offer: "sample", ...sample }))]) {
+    assert.doesNotMatch(text, aiProvider, `${offer} ${locale} schedule names an AI provider`);
+    assert.doesNotMatch(text, /\bAI\b|agent/i, `${offer} ${locale} schedule mentions AI`);
+  }
 });
 
-test("confidentiality names the AI agents instead of claiming sole access", () => {
+test("only Devantler Tech has access, and AI services are not given access", () => {
   const confidentiality = (locale: typeof locales[number]) => processingAgreement[locale].sections[3].blocks.join("\n");
-  assert.match(confidentiality("en"), /AI agents that operate the platform for me have access.*may read your project’s data and logs only to run, monitor, maintain and fix it/s);
-  assert.match(confidentiality("da"), /AI-agenter, der driver platformen for mig, der har adgang.*må kun læse dit projekts oplysninger og logs/s);
-  assert.doesNotMatch(agreement.en, /Only I have access/);
-  assert.doesNotMatch(agreement.da, /Det er kun mig, der har adgang/);
+  assert.match(confidentiality("en"), /^Only I have access to the personal data in your project\. AI services are not given access to it\. I keep it confidential, also after the agreement ends\./);
+  assert.match(confidentiality("da"), /^Det er kun mig, der har adgang til personoplysningerne i dit projekt\. AI-tjenester får ikke adgang til dem\. Jeg holder dem fortrolige, også efter at aftalen er ophørt\./);
+  // New processors still need 30 days' notice by email.
+  assert.match(agreement.en, /Before I add or replace a processor, I tell you by email 30 days in advance/);
+  assert.match(agreement.da, /Før jeg tilføjer eller udskifter en underdatabehandler, skriver jeg til dig på e-mail 30 dage før/);
+});
+
+test("Slack is not a processor and appears nowhere", () => {
+  for (const text of everything) assert.doesNotMatch(text, /Slack/i);
+  assert.ok(everything.length >= 12, "the check covered the agreement, the privacy notice and every schedule");
 });
 
 test("sensitive data needs a separate written agreement, and no unconfirmed sign-in claim is made", () => {

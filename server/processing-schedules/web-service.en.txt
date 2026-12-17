@@ -12,8 +12,6 @@ Other processors (USA: the EU standard contractual clauses and, if certified, th
 - Cloudflare, Inc.: backups, which may be stored outside the EU{, and for a Devantler Tech domain, DNS and the network in front of the service, worldwide}. USA.
 - GitHub, Inc.: the service's code and build, with none of the data it handles. USA.
 - {Amazon Web Services: email the service sends. Frankfurt (EU). Delete if none.}
-- Anthropic, PBC and OpenAI: AI models for my operating agents, which may read the service's data and logs. USA.
-- Slack Technologies, LLC: alerts, which can quote the service's logs. USA.
 The systems the service connects to are yours, under your own agreements. They are not my processors.
 Logs and backups: technical logs are kept for 2 days. Daily backups are kept for up to 30 days.
 Security: as in section 5 of the agreement. Keys to your systems are kept in the platform's secret store. {Extra measures, or "None".}
