@@ -32,6 +32,30 @@ test('light accent text and buttons have sufficient contrast on the public site'
   }
 });
 
+test('journal note titles and text have sufficient contrast on their tinted background in every palette', () => {
+  const stylesheet = readFileSync(new URL('../web/src/theme.css', import.meta.url), 'utf8');
+  const reading = readFileSync(new URL('../web/src/lib/JournalReading.svelte', import.meta.url), 'utf8');
+  const tint = Number(reading.match(/color-mix\(in srgb, var\(--tone\) (\d+)%, var\(--paper\)\)/)?.[1]) / 100;
+  assert.ok(tint > 0 && tint < 1, 'note background tint is declared');
+  const palettes = {
+    Dark: stylesheet.match(/:root\s*\{([^}]+)\}/)?.[1],
+    'selected Light': stylesheet.match(/:root\[data-theme="light"\]\s*\{([^}]+)\}/)?.[1],
+    'System Light fallback': stylesheet.match(/@media \(prefers-color-scheme: light\)\s*\{\s*:root:not\(\[data-theme\]\)\s*\{([^}]+)\}/)?.[1],
+  };
+  const rgb = hex => hex.slice(1).match(/../g).map(pair => parseInt(pair, 16));
+  const ratio = (a, b) => { const [darker, lighter] = [luminance(a), luminance(b)].sort((x, y) => x - y); return (lighter + 0.05) / (darker + 0.05); };
+  for (const [mode, rule] of Object.entries(palettes)) {
+    assert.ok(rule, mode + ' palette is present');
+    const colors = Object.fromEntries([...rule.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})\s*;/gi)].map(([, token, value]) => [token, value]));
+    for (const tone of ['accent', 'note-tip', 'note-important', 'note-warning', 'note-caution']) {
+      assert.ok(colors[tone] && colors.paper && colors.ink, mode + ' declares ' + tone + ', paper and ink');
+      const background = '#' + rgb(colors[tone]).map((channel, index) => Math.round(channel * tint + rgb(colors.paper)[index] * (1 - tint)).toString(16).padStart(2, '0')).join('');
+      assert.ok(ratio(colors[tone], background) >= 4.5, mode + ' ' + tone + ' note title needs 4.5:1 contrast');
+      assert.ok(ratio(colors.ink, background) >= 4.5, mode + ' ' + tone + ' note text needs 4.5:1 contrast');
+    }
+  }
+});
+
 // Only browser boundaries are simulated; every test executes the actual page script.
 function page({ stored = null, light = false, blocked = false } = {}) {
   const values = new Map([['starlight-theme', stored]]);
