@@ -17,7 +17,8 @@ export type HomeStructuredInput = {
   email?: string;
   logo: string;
   image: string;
-  sameAs: readonly string[];
+  /** The founder's own profiles; they describe the person, so the business node has none. */
+  founderSameAs: readonly string[];
 };
 
 const origin = 'https://devantler.tech';
@@ -42,10 +43,9 @@ export function homeStructuredData(input: HomeStructuredInput): string {
     logo: absolute(input.logo),
     image: absolute(input.image),
     ...(input.email ? { email: input.email } : {}),
-    founder: { '@type': 'Person', name: company.owner },
+    founder: { '@type': 'Person', name: company.owner, sameAs: input.founderSameAs },
     areaServed: areas[input.locale],
     knowsLanguage: ['da', 'en'],
-    sameAs: input.sameAs,
     hasOfferCatalog: {
       '@type': 'OfferCatalog',
       name: input.catalogue,

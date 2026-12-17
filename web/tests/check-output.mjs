@@ -102,6 +102,9 @@ function checkHomeStructuredData(html, locale, script) {
   assert.ok([...title].length <= 60 && title.endsWith(" | Devantler Tech"), `Home title fits a search result with the brand: ${title}`);
   assert.ok(!("address" in business) && !/streetAddress|postalCode|PostalAddress/.test(JSON.stringify(graph)), "no postal address outside the company page");
   assert.equal("email" in business, process.env.FEATURE_COMPANY_IDENTITY === "true", "the email follows the company identity release");
+  assert.ok(!("sameAs" in business), "the founder's profile describes the founder, not the business");
+  assert.equal(business.founder?.["@type"], "Person");
+  assert.ok(Array.isArray(business.founder.sameAs) && business.founder.sameAs.every((/** @type {string} */ url) => url.startsWith("https://")), "the founder links only to https profiles");
   assert.deepEqual(business.areaServed.map((/** @type {any} */ area) => area["@type"]), ["Country", "Place"]);
   /** @type {any[]} */
   const offers = business.hasOfferCatalog.itemListElement;
@@ -125,7 +128,8 @@ function checkHomeStructuredData(html, locale, script) {
     assert.ok(!faq && !visible.length, "no published answers without the published terms, or in the revised offer preview");
     return;
   }
-  assert.ok(faq && visible.length === 5, "Home answers five buyer questions");
+  assert.ok(faq && visible.length === 4, "Home answers four buyer questions");
+  assert.ok(!visible.some(([question]) => /How long does a project take|Hvor lang tid tager et projekt/.test(question)), "no project-duration question until the January wording changes (#1495)");
   assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");
 }
 

@@ -20,7 +20,7 @@
   let structuredData = $derived(homeStructuredData({
     locale: data.locale, description: data.description, catalogue: t.servicesTitle,
     offers: t.offers.map(({ id, title, description, setup, monthly }) => ({ id, title, description, setup, monthly })),
-    faq: data.faq?.entries, email: data.email, logo: stableLogo, image: sharingImage ?? stableLogo, sameAs: [linkedInUrl],
+    faq: data.faq?.entries, email: data.email, logo: stableLogo, image: sharingImage ?? stableLogo, founderSameAs: [linkedInUrl],
   }));
 </script>
 
