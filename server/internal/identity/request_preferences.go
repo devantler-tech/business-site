@@ -14,24 +14,24 @@ type requestPreferences struct {
 
 func parseRequestPreferences(form url.Values, product, project string) (requestPreferences, bool) {
 	p := requestPreferences{Hosting: form.Get("request_hosting"), Pace: form.Get("request_pace")}
-	switch p.Hosting {
-	case "", "include", "standalone":
-	default:
-		return p, false
-	}
-	if project != "" || product == "other" {
-		return p, p.Hosting == "" && p.Pace == "" && len(form["request_addon"]) == 0
-	}
-	if p.Pace != "" && (p.Hosting != "include" || !isRequestPace(p.Pace)) {
-		return p, false
-	}
 	values := form["request_addon"]
+	if project != "" || product == "other" {
+		return requestPreferences{}, p.Hosting == "" && p.Pace == "" && len(values) == 0
+	}
+	validHosting := p.Hosting == "" || p.Hosting == "include" || p.Hosting == "standalone"
+	validPace := p.Pace == "" || (p.Hosting == "include" && isRequestPace(p.Pace))
+	if !validHosting {
+		p.Hosting = ""
+	}
+	if !validPace {
+		p.Pace = ""
+	}
 	for _, offer := range availableAddons(product, false) {
 		if slices.Contains(values, offer.ID) {
 			p.Addons = append(p.Addons, offer.ID)
 		}
 	}
-	return p, len(p.Addons) == len(values)
+	return p, validHosting && validPace && len(p.Addons) == len(values)
 }
 
 func isRequestPace(id string) bool {
