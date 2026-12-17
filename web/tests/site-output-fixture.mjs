@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parse } from "parse5";
+import { statisticsReleased } from "../../scripts/visitor-privacy.mjs";
+import { trackerAttributes } from "../../src/components/business/visitor-statistics.ts";
 
 export const outputRoot = new URL("../build/", import.meta.url);
 
@@ -31,7 +33,18 @@ function scriptsIn(node) {
   return "childNodes" in node ? node.childNodes.flatMap(scriptsIn) : [];
 }
 
+/**
+ * A business page's scripts without the statistics tracker, which loads exactly once when
+ * statistics are released and never otherwise. scripts/visitor-privacy.mjs checks its attributes.
+ * @template {{attrs?: {name: string, value: string}[]}} T @param {T[]} scripts
+ */
+export function withoutTracker(scripts) {
+  const trackers = scripts.filter(script => (script.attrs ?? []).some(attribute => attribute.name === "src" && attribute.value === trackerAttributes.src));
+  assert.equal(trackers.length, statisticsReleased() ? 1 : 0, "the statistics tracker loads once when statistics are released, never otherwise");
+  return scripts.filter(script => !trackers.includes(script));
+}
+
 /** @param {string} html */
 export function outputScripts(html) {
-  return scriptsIn(parse(html));
+  return withoutTracker(scriptsIn(parse(html)));
 }

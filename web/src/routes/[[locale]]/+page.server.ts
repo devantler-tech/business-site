@@ -39,5 +39,6 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     },
     inquiryUrl: business.inquiryUrl,
     companyEnabled: business.companyEnabled,
+    statistics: business.statisticsEnabled,
   };
 };

@@ -247,6 +247,18 @@ Every production build checks all emitted HTML for automatic external scripts an
 attributes, including explicit rollback builds. Links to other websites remain ordinary links;
 public repository metadata is refreshed by the runtime packager, not by visitors' browsers.
 
+Cookie-free visitor statistics through the platform's self-hosted Umami are prepared behind the
+default-off `FEATURE_VISITOR_STATISTICS`, which `scripts/package-runtime.sh` pins `false`. They
+run only together with `FEATURE_COMPANY_IDENTITY`, whose privacy notice describes them. Released,
+every business-layout page loads the one reviewed tracker (`src/components/business/visitor-statistics.ts`:
+devantler.tech only, Do Not Track honoured, no query strings or fragments). Contact and sign-in links
+then carry the click events named there, and the privacy notice gains the statistics paragraphs.
+`scripts/visitor-privacy.mjs` admits exactly that tracker and those events, and only in a released
+build; `web/tests/check-statistics-output.mjs` and the `statistics` modes of
+`scripts/check-svelte-company.sh` check the built pages both ways. The tracker sets no cookies and
+writes no browser storage. Before counting, it reads Do Not Track and the `umami.disabled` setting.
+Releasing it waits on the open decisions below.
+
 The appearance selector uses the local `starlight-theme` preference only to remember System,
 Light or Dark. Removing the statistics client does not eliminate requests needed to serve the
 website or establish the absence of hosting logs. Processing purposes, recipients, retention,
