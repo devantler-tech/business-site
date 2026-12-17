@@ -16,7 +16,6 @@ var auditWorkspaceActions = []string{
 
 var auditRequestActions = []string{
 	agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
-	auditOfferDraft, auditOfferShare, auditOfferWithdraw,
 }
 
 var auditPersonTargetActions = []string{
@@ -56,18 +55,10 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		}
 		return auditLabel(lang, "Workspace unavailable", "Arbejdsområde ikke tilgængeligt")
 	case slices.Contains(auditRequestActions, e.Action) && e.Outcome == "allowed" && (e.Kind == "operator" || e.Kind == "agent"):
-		title := e.RequestTitle
-		if title == "" {
-			title = auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
+		if e.RequestTitle != "" {
+			return e.RequestTitle
 		}
-		switch e.Action {
-		case auditOfferDraft, auditOfferShare, auditOfferWithdraw:
-			_, version, _ := strings.Cut(e.Target, "/")
-			if number, valid := proposalNumber(version, 50); valid && number > 0 {
-				title += " · Version " + version
-			}
-		}
-		return title
+		return auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
 	case auditHasCustomerTarget(e.Action):
 		unavailable := auditLabel(lang, "Customer unavailable", "Kunde ikke tilgængelig")
 		if e.Issuer == broker && e.Outcome == "allowed" {
@@ -128,9 +119,7 @@ var auditActions = map[string][2]string{
 	agentOfferDraftSave:         {"Save private offer draft", "Gem privat udkast til tilbud"},
 	agentOfferFeedback:          {"Read offer feedback", "Læs feedback på tilbud"},
 	agentProjectFeedbackRead:    {"Read delivery feedback", "Læs feedback på leveringen"},
-	auditOfferDraft:             {"Save private offer draft", "Gem privat udkast"},
-	auditOfferShare:             {"Share offer", "Del tilbud"},
-	auditOfferWithdraw:          {"Withdraw offer", "Træk tilbud tilbage"},
+	agentPortalView:             {"View portal page as agent", "Se side i portalen som agent"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
 	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},
