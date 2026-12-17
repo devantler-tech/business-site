@@ -204,7 +204,7 @@ const terms = (revisedOffer: boolean) => ({
       : 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
     intro: 'These terms apply when you agree a project or hosting with Devantler Tech. Your written proposal gives the details of your project. Where the proposal and these terms differ, the proposal applies, but no proposal reduces your rights as a private customer.',
     // Set the revised date to the publication day in the change that turns FEATURE_OFFER_COPY on.
-    updated: revisedOffer ? 'Last updated 17 December 2026.' : 'Last updated 15 December 2026.',
+    updated: revisedOffer ? 'Last updated 17 December 2026.' : 'Last updated 18 December 2026.',
     sections: [
       { title: 'Who you agree with', blocks: [
         traderLine('en', company),
@@ -298,7 +298,7 @@ const terms = (revisedOffer: boolean) => ({
       ? 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret, afbestilling af et projekt, Pace og hosting.'
       : 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
     intro: 'Disse betingelser gælder, når du aftaler et projekt eller hosting med Devantler Tech. Dit skriftlige tilbud beskriver detaljerne i dit projekt. Er der uoverensstemmelse mellem tilbuddet og betingelserne, gælder tilbuddet, men intet tilbud forringer dine rettigheder som privatkunde.',
-    updated: revisedOffer ? 'Senest opdateret 17. december 2026.' : 'Senest opdateret 15. december 2026.',
+    updated: revisedOffer ? 'Senest opdateret 17. december 2026.' : 'Senest opdateret 18. december 2026.',
     sections: [
       { title: 'Hvem du indgår aftale med', blocks: [
         traderLine('da', company),
