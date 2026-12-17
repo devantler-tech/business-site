@@ -40,9 +40,10 @@ function markNotes(source, marker) {
       blocks.push({start:node.position.start.offset,end:node.position.end.offset,kind:node.name,label:label && ctx.source.slice(label.position.start.offset + 1, label.position.end.offset - 1),html:node.children.at(-1)?.type === "html"});
     },
     // Titles are parsed on their own, so they get the document's link definitions. The values
-    // are already decoded, so `&` is escaped to keep an entity from being decoded twice.
+    // are already decoded, so `&` is escaped to keep an entity from being decoded twice. The
+    // label is the identifier: its source text, still escaped, which references are matched on.
     definition(node) {
-      definitions.push(`[${node.label ?? node.identifier}]: <${escape(node.url, /[<>\\&]/g)}>${node.title == null ? "" : ` "${escape(node.title, /["\\&]/g)}"`}`);
+      definitions.push(`[${node.identifier}]: <${escape(node.url, /[<>\\&]/g)}>${node.title == null ? "" : ` "${escape(node.title, /["\\&]/g)}"`}`);
     },
   })]});
   /** @type {[number,number,string][]} */

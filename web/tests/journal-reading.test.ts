@@ -60,8 +60,9 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   assert.match(titled.html, /data-code="echo kept"/, "code in a note keeps its copy control");
   const untitled = await renderMarkdownBody(":::tip[]\nEmpty titles use the kind.\n:::\n");
   assert.match(untitled.html, /<p class="reading-note__title">Tip<\/p><p>Empty titles use the kind.<\/p>/);
-  const pictured = await renderMarkdownBody(":::note[![Diagram](https://example.com/diagram.png)]\nx\n:::\n");
-  assert.match(pictured.html, /<p class="reading-note__title"><img src="https:\/\/example\.com\/diagram\.png" alt="Diagram"><\/p>/, "an image-only title keeps its image");
+  // A title image goes through the build's image resolver, like any article image.
+  const pictured = await renderMarkdownBody(":::note[![Diagram](./diagram.png)]\nx\n:::\n", {image: async src => ({src: `/_astro/${src.slice(2, -4)}.abc123.png`, width: 10, height: 5})});
+  assert.match(pictured.html, /<p class="reading-note__title"><img src="\/_astro\/diagram\.abc123\.png" alt="Diagram" width="10" height="5"><\/p>/, "an image-only title keeps its resolved image");
   const literal = await renderMarkdownBody(":::note[# **Heading**]\nx\n:::\n\n:::tip[- **Item**]\ny\n:::\n");
   assert.match(literal.html, /<p class="reading-note__title"># <strong>Heading<\/strong><\/p>/, "a title is inline Markdown");
   assert.match(literal.html, /<p class="reading-note__title">- <strong>Item<\/strong><\/p>/);
@@ -90,6 +91,14 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   const links = entities.html.match(/<a [^>]*>/g) ?? [];
   assert.equal(links.length, 2);
   assert.equal(links[0], links[1], "a title links exactly where the same reference does");
+  const references = String.raw`[one][a\]b] [two][A&amp;B] [three][c\\d]`;
+  const labelled = await renderMarkdownBody(`:::note[${references}]\nx\n:::\n\n${references}\n\n` + String.raw`[a\]b]: /one
+[A&amp;B]: /two
+[c\\d]: /three
+`);
+  const labelledLinks = labelled.html.match(/<a [^>]*>[^<]*<\/a>/g) ?? [];
+  assert.deepEqual(labelledLinks.slice(3), ['<a href="/one">one</a>', '<a href="/two">two</a>', '<a href="/three">three</a>']);
+  assert.deepEqual(labelledLinks.slice(0, 3), labelledLinks.slice(3), "a title matches labels with escapes and entities as the document does");
   const indented = await renderMarkdownBody(":::note\n- <div>Listed HTML.</div>\n  :::\n## After\n\n- :::tip\n  Item note.\n  :::\n- plain\n");
   assert.match(indented.html, /<li>\s*<div>Listed HTML.<\/div>\s*<\/li>\s*<\/ul><\/aside>\s*<div class="sl-heading-wrapper level-h2"><h2 id="after">After<\/h2>/, "an indented closing fence closes its own note");
   assert.match(indented.html, /<li>\s*<aside class="reading-note reading-note--tip"><p class="reading-note__title">Tip<\/p><p>Item note.<\/p><\/aside>\s*<\/li>\s*<li>plain<\/li>/, "a note in a tight list keeps its paragraphs, and the list stays tight");
