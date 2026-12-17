@@ -189,11 +189,11 @@ higher tier goes first, but a request within its share waiting seven days goes a
 of tier. Delivery timing depends on the work and available capacity.
 Past a used-up monthly share, requests wait behind all other work until the 1st; never publish
 Pace hours. Monthly services are paid in advance from the 1st after the order, with no part
-months. A new tier starts
-on the 1st of the first month after its 14-day withdrawal period; ending Pace does not wait.
-A project cancelled after the withdrawal period costs 0, 25 (or less when less of the work is
-done), 75 or 100% by stage, confirmed to the customer in writing before it takes effect (#891);
-a portal flow for it (#899) waits for real demand.
+months. A new tier starts on the 1st of the first month after its 14-day withdrawal period;
+ending Pace does not wait.
+A project cancelled after the withdrawal period costs 0, 25, 75 or 100% by stage, with 25 and 75
+lowered when less of the work is done, confirmed to the customer in writing before it takes
+effect (#891); a portal flow for it (#899) waits for real demand.
 Obtain agreement to a higher hosting price before the change starts or the price applies.
 Keep the homepage, terms and generated quotes on the same offer. A generated quote stores the
 hosting paragraph and VAT line as its monthly terms within 600 characters, so detail goes in the
