@@ -145,7 +145,7 @@ jobs:
         working-directory: .
         env:
           FEATURE_COMPANY_IDENTITY: "true"
-          FEATURE_OFFER_COPY: "false"
+          FEATURE_OFFER_COPY: "true"
           COMPANY_POSTAL_ADDRESS: "Example Road 1\n1234 Exampletown"
         run: npm run build
       - name: Verify the actual public artifact excludes portal identity

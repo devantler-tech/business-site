@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createBusinessCopy, launchDiscount, vatInclusiveOffers } from '../src/components/business/business-copy.ts';
 import { paceHostingCopy, standardAddons } from '../src/components/business/addons.ts';
-import { legalPage } from '../src/components/business/legal-copy.ts';
+import { legalPage, revisedOfferPublished } from '../src/components/business/legal-copy.ts';
 
 // The portal generates proposals from server/internal/identity/offerings.json
 // (ADR 0030, #552). It must say exactly what the published site says, at the
@@ -207,15 +207,21 @@ test('the revised terms state the decided Pace, billing and project cancellation
   }
 });
 
-test('the revised terms carry their own date and name the cancellation section', () => {
-  for (const [locale, date, cancelling] of [
-    ['en', '17 December 2026', 'cancelling a project'],
-    ['da', '17. december 2026', 'afbestilling af et projekt'],
+test('the revised terms carry their publication date and name the cancellation section', () => {
+  // The maintainer approved the revised wording on 17 December 2026 (#1494); it
+  // cannot be published before that. The merge step sets the actual day.
+  assert.match(revisedOfferPublished, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(revisedOfferPublished >= '2026-12-17', 'the revised offer is published on or after its approval');
+  const day = new Date(`${revisedOfferPublished}T00:00:00Z`);
+  for (const [locale, label, date, cancelling] of [
+    ['en', 'Last updated', new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(day), 'cancelling a project'],
+    ['da', 'Senest opdateret', new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(day), 'afbestilling af et projekt'],
   ]) {
     const revised = legalPage('terms', locale, true, true);
     const current = legalPage('terms', locale, true, false);
-    assert.ok(revised.updated.includes(date), `${locale} revised terms keep the old date`);
+    assert.equal(revised.updated, `${label} ${date}.`, `${locale} revised terms show their publication date`);
     assert.ok(!current.updated.includes(date), `${locale} published terms show the revised date`);
+    assert.equal(legalPage('privacy', locale, true, true).updated, revised.updated, `${locale} the privacy notice's hosting text shares the date`);
     assert.ok(revised.description.includes(cancelling), `${locale} revised description omits cancellation`);
     assert.ok(!current.description.includes(cancelling), `${locale} published description names cancellation`);
   }

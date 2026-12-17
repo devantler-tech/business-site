@@ -50,6 +50,6 @@ exit 42
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     const released = JSON.parse(readFileSync(capture));
     assert.deepEqual(released, { profile: 'production-template', company: 'true', address: '', preview: 'false',
-      offer: 'false', caseStudy: 'true', priceClarity: 'false' });
+      offer: 'true', caseStudy: 'true', priceClarity: 'false' });
   } finally { rmSync(root, { recursive: true }); }
 });

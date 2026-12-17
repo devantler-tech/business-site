@@ -15,6 +15,26 @@ export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
 export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace'; version?: string };
 
 const updated = { en: 'Last updated 17 December 2026.', da: 'Senest opdateret 17. december 2026.' } as const;
+
+/**
+ * The day the revised offer goes live (#891): the release whose production-template
+ * package turns FEATURE_OFFER_COPY on. MERGE STEP: set this to that release's publication
+ * day before merging. The revised terms and the privacy notice's hosting text show it.
+ */
+export const revisedOfferPublished = '2026-12-17';
+const months = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  da: ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'],
+} as const;
+const published = /^(\d{4})-(\d{2})-(\d{2})$/.exec(revisedOfferPublished);
+if (!published || new Date(Date.UTC(+published[1], +published[2] - 1, +published[3])).toISOString().slice(0, 10) !== revisedOfferPublished) {
+  throw new Error('revisedOfferPublished must be a calendar date written YYYY-MM-DD');
+}
+/** The "last updated" line of the pages the revised offer changes. */
+const revisedUpdated = {
+  en: `Last updated ${+published[3]} ${months.en[+published[2] - 1]} ${published[1]}.`,
+  da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`,
+} as const;
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
@@ -36,7 +56,7 @@ const privacy = (portal: boolean, hosting: boolean) => ({
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
     intro: `This page explains which personal data Devantler Tech handles, why, for how long, and what your rights are. It covers this website, email enquiries${portal ? ', customer agreements and the customer portal' : ' and customer agreements'}.`,
-    updated: updated.en,
+    updated: hosting ? revisedUpdated.en : updated.en,
     sections: [
       { title: 'Who is responsible', blocks: [
         `Devantler Tech (CVR ${company.cvr}), the sole proprietorship of ${company.owner}, is responsible for your personal data. Write to ${company.email} about anything on this page.`,
@@ -117,7 +137,7 @@ const privacy = (portal: boolean, hosting: boolean) => ({
     title: 'Privatliv og cookies',
     description: 'Sådan behandler Devantler Tech personoplysninger, hvad hjemmesiden gemmer på din enhed, og dine rettigheder.',
     intro: `Her kan du læse, hvilke personoplysninger Devantler Tech behandler, hvorfor, hvor længe, og hvilke rettigheder du har. Det gælder hjemmesiden, henvendelser på e-mail${portal ? ', kundeaftaler og kundeportalen' : ' og kundeaftaler'}.`,
-    updated: updated.da,
+    updated: hosting ? revisedUpdated.da : updated.da,
     sections: [
       { title: 'Hvem er ansvarlig', blocks: [
         `Devantler Tech (CVR ${company.cvr}), ${company.owner}s enkeltmandsvirksomhed, er dataansvarlig for dine personoplysninger. Skriv til ${company.email}, hvis du har spørgsmål til denne side.`,
@@ -203,8 +223,7 @@ const terms = (revisedOffer: boolean) => ({
       ? 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal, cancelling a project, Pace and hosting.'
       : 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
     intro: 'These terms apply when you agree a project or hosting with Devantler Tech. Your written proposal gives the details of your project. Where the proposal and these terms differ, the proposal applies, but no proposal reduces your rights as a private customer.',
-    // Set the revised date to the publication day in the change that turns FEATURE_OFFER_COPY on.
-    updated: revisedOffer ? 'Last updated 17 December 2026.' : 'Last updated 22 November 2026.',
+    updated: revisedOffer ? revisedUpdated.en : 'Last updated 22 November 2026.',
     sections: [
       { title: 'Who you agree with', blocks: [
         traderLine('en', company),
@@ -297,7 +316,7 @@ const terms = (revisedOffer: boolean) => ({
       ? 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret, afbestilling af et projekt, Pace og hosting.'
       : 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
     intro: 'Disse betingelser gælder, når du aftaler et projekt eller hosting med Devantler Tech. Dit skriftlige tilbud beskriver detaljerne i dit projekt. Er der uoverensstemmelse mellem tilbuddet og betingelserne, gælder tilbuddet, men intet tilbud forringer dine rettigheder som privatkunde.',
-    updated: revisedOffer ? 'Senest opdateret 17. december 2026.' : 'Senest opdateret 22. november 2026.',
+    updated: revisedOffer ? revisedUpdated.da : 'Senest opdateret 22. november 2026.',
     sections: [
       { title: 'Hvem du indgår aftale med', blocks: [
         traderLine('da', company),
