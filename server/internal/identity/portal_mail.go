@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin
+// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon
 
 import (
 	"context"
@@ -57,6 +57,7 @@ type orderMail struct {
 	OneTimeDKK, MonthlyDKK                                               int64
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
 	MonthlyBillingNotice                                                 string
+	MonthlyAmountTerm, AddonMonthlyTerm, Phone                           string
 	Placed, Withdrawn, WithdrawalName                                    string
 	EarlyStart, CompanyTestCheckout                                      bool
 	BaseOneTimeDKK, BaseMonthlyDKK                                       int64
@@ -90,8 +91,10 @@ Priser
 ------
 {{if .BaseOneTimeDKK}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
 {{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
-{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
-{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
+{{with .MonthlyAmountTerm}}  {{.}}
+{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
+{{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
+{{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
 {{end}}
@@ -124,7 +127,7 @@ Opstart og fortrydelse
 Betingelser og standardfortrydelsesformular: {{.}}{{end}}
 
 Venlig hilsen
-Devantler Tech · CVR 46830385 · ned@devantler.tech
+Devantler Tech · CVR 46830385 · ned@devantler.tech{{with .Phone}} · Telefon {{.}}{{end}}
 
 Aftalegrundlag
 --------------
@@ -157,8 +160,10 @@ Prices
 ------
 {{if .BaseOneTimeDKK}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
 {{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
-{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
-{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
+{{with .MonthlyAmountTerm}}  {{.}}
+{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
+{{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
+{{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
 {{end}}
@@ -191,7 +196,7 @@ Start and withdrawal
 Agreement terms and model withdrawal form: {{.}}{{end}}
 
 Kind regards
-Devantler Tech · CVR 46830385 · ned@devantler.tech
+Devantler Tech · CVR 46830385 · ned@devantler.tech{{with .Phone}} · Phone {{.}}{{end}}
 
 Agreement record
 ----------------

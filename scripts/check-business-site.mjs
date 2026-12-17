@@ -114,7 +114,7 @@ for (const locale of ['en', 'da']) {
       assert.ok(offer && attr(offer, 'data-setup') === setup && attr(offer, 'data-monthly') === monthly);
     }
     const availability = nodes.find(node => hasClass(node, 'availability'));
-    assert.equal(text(availability).trim(), locale === 'da' ? 'Planlægger projekter fra januar 2027' : 'Planning projects from January 2027');
+    assert.equal(text(availability).trim(), locale === 'da' ? 'Tager imod bestillinger nu – arbejdet starter i januar 2027' : 'Booking projects now – work starts January 2027');
     const other = nodes.find(node => attr(node, 'data-offer') === 'other');
     assert.ok(other, 'Visitors can enquire about other requests');
     assert.equal(attr(other, 'data-setup'), undefined, 'Case-by-case work has no invented starting price');
