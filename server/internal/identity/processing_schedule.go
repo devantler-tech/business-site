@@ -30,12 +30,21 @@ func (s processingSchedule) complete() bool {
 	return validRequestText(s.English, processingScheduleLimit, true) && validRequestText(s.Danish, processingScheduleLimit, true)
 }
 
-// filled is the authoring check for a new offer version only. The templates in
-// processing-schedules/ mark every field to fill in or delete in braces, so a
-// brace means the operator has not finished (#912). Readers of stored evidence
-// never call it.
+// unfilledScheduleMarks are what an unfinished schedule still holds (#912). The
+// templates in processing-schedules/ put every field to fill in or delete in
+// braces, and the optional fields carry an instruction inside their braces. An
+// operator who deletes only the braces leaves that instruction behind.
+var unfilledScheduleMarks = []string{"{", "}", "Delete if none", "Delete if no form", "Slet, hvis ingen"}
+
+// filled is the authoring check for a new offer version only: neither language
+// holds a template brace or instruction. Readers of stored evidence never call it.
 func (s processingSchedule) filled() bool {
-	return !strings.ContainsAny(s.English, "{}") && !strings.ContainsAny(s.Danish, "{}")
+	for _, mark := range unfilledScheduleMarks {
+		if strings.Contains(s.English, mark) || strings.Contains(s.Danish, mark) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s processingSchedule) forLanguage(lang string) string {

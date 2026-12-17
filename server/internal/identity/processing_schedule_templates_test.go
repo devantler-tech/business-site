@@ -3,6 +3,7 @@ package identity
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -54,6 +55,46 @@ func TestProcessingScheduleTemplatesNeedFilling(t *testing.T) {
 	}
 	if sample.forLanguage("da") != sample.Danish || sample.forLanguage("en") != sample.English {
 		t.Error("schedule languages are crossed")
+	}
+}
+
+// Deleting only the braces from a template never passes the authoring check:
+// the instruction inside an optional field stays behind. Each instruction left
+// in an otherwise filled schedule is refused on its own too.
+func TestProcessingScheduleTemplatesRefuseDeletingOnlyTheBraces(t *testing.T) {
+	sample := readProcessingScheduleTemplate(t, "sample-web-app")
+	field := regexp.MustCompile(`\{([^{}]*)\}`)
+	instructions := 0
+	for _, name := range []string{"website", "web-app", "web-service"} {
+		template := readProcessingScheduleTemplate(t, name)
+		for _, lang := range []string{"en", "da"} {
+			text := template.forLanguage(lang)
+			unbraced := strings.NewReplacer("{", "", "}", "").Replace(text)
+			if unbraced == text || strings.ContainsAny(unbraced, "{}") {
+				t.Fatalf("%s %s: the braces were not deleted", name, lang)
+			}
+			withSample := func(own string) processingSchedule {
+				if lang == "da" {
+					return processingSchedule{English: sample.English, Danish: own}
+				}
+				return processingSchedule{English: own, Danish: sample.Danish}
+			}
+			if withSample(unbraced).filled() {
+				t.Errorf("%s %s template passed with only its braces deleted", name, lang)
+			}
+			for _, match := range field.FindAllStringSubmatch(text, -1) {
+				if !strings.Contains(match[1], "Delete if") && !strings.Contains(match[1], "Slet, hvis") {
+					continue
+				}
+				instructions++
+				if withSample(sample.forLanguage(lang) + "\n" + match[1]).filled() {
+					t.Errorf("%s %s instruction passed: %q", name, lang, match[1])
+				}
+			}
+		}
+	}
+	if instructions != 8 {
+		t.Fatalf("examined %d template instructions, want 8", instructions)
 	}
 }
 

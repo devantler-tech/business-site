@@ -88,7 +88,8 @@ func TestProposalBraceRuleAppliesOnlyToNewOfferVersions(t *testing.T) {
 
 // An offer saved with a braced schedule before the rule stays verifiable: it can
 // be shared, accepted and ordered, its stored confirmation downloads, and its
-// Pace change terms load.
+// Pace change terms load. Once it is ordered, a new braced version gets the
+// read-only conflict, not the brace correction, and the old save still replays.
 func TestHostedOrderWithABracedScheduleSavedBeforeTheRuleKeepsVerifying(t *testing.T) {
 	b := proposalFixture(t)
 	sharingFlags(t, b, true, true, true, true, true)
@@ -96,6 +97,9 @@ func TestHostedOrderWithABracedScheduleSavedBeforeTheRuleKeepsVerifying(t *testi
 	setProcessingScheduleForm(form, bracedProcessingSchedule)
 	saveProposalBeforeTheBraceCheck(t, b, form)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	next := serviceProposalForm(t, b, proposalServiceSoftware)
+	setProcessingScheduleForm(next, bracedProcessingSchedule)
+	operator := b.client
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	triageSignIn(t, b, "consent-client", "private-client-key", "client")
 	requestPath := "/portal/requests/" + proposalRequestID
@@ -138,5 +142,16 @@ func TestHostedOrderWithABracedScheduleSavedBeforeTheRuleKeepsVerifying(t *testi
 		if !strings.Contains(receiptPaceReview(t, b, requestPath, lang), bracedProcessingSchedule.forLanguage(lang)) {
 			t.Errorf("the %s Pace change terms lost the order's schedule", lang)
 		}
+	}
+
+	b.client = operator
+	proposals := "/portal/operator/requests/" + proposalRequestID + "/proposals"
+	status, body, _ := b.request(http.MethodPost, proposals, next, b.site.URL)
+	readOnly, correction := strings.Contains(body, "The offer is read-only"), strings.Contains(body, "fill in or delete every field in braces")
+	if status != http.StatusConflict || !readOnly || correction {
+		t.Fatalf("a braced version after ordering got %d, read-only conflict %v, brace correction %v", status, readOnly, correction)
+	}
+	if status, _, _ := b.request(http.MethodPost, proposals, form, b.site.URL); status != http.StatusSeeOther || proposalVersions(t, b) != 1 {
+		t.Fatalf("the committed braced save did not replay after ordering: %d", status)
 	}
 }

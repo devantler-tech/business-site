@@ -17,8 +17,8 @@ import (
 var errProposalConflict = errors.New("proposal version or retry conflict")
 
 // errProcessingScheduleUnfilled refuses a new offer version whose schedule
-// still has a template field in braces. An identical retry of a save that
-// already committed is acknowledged before this check.
+// still has a template field or instruction. An identical retry of a save that
+// already committed is acknowledged, and a conflict reported, before this check.
 var errProcessingScheduleUnfilled = errors.New("processing schedule has an unfilled field")
 
 type projectProposal struct {
@@ -296,9 +296,6 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return errTriageStorage
 		}
-		if !d.Processing.filled() {
-			return errProcessingScheduleUnfilled
-		}
 		if err := rejectOrderedProposalChange(ctx, tx, id, client); err != nil {
 			return err
 		}
@@ -323,6 +320,9 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		startingOne, startingMonthly, err := s.reviewedCataloguePrices(ctx, tx, id, client, d)
 		if err != nil {
 			return err
+		}
+		if !d.Processing.filled() {
+			return errProcessingScheduleUnfilled
 		}
 		values := []any{id, client, version + 1, d.Expected, d.Key, p.issuer, p.subject, d.Scope, d.Deliverables, d.Currency, d.OneTimeMinor, d.MonthlyMinor, d.OneTimeTerms, d.MonthlyTerms}
 		values = append(values, proposalServiceValues(d)...)
