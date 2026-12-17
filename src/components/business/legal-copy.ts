@@ -170,9 +170,11 @@ const privacy = (portal: boolean) => ({
 const terms = (revisedOffer: boolean) => ({
   en: {
     title: 'Terms for projects and hosting',
-    description: 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
+    description: revisedOffer
+      ? 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal, cancelling a project, Pace and hosting.'
+      : 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
     intro: 'These terms apply when you agree a project or hosting with Devantler Tech. Your written proposal gives the details of your project. Where the proposal and these terms differ, the proposal applies, but no proposal reduces your rights as a private customer.',
-    updated: 'Last updated 22 November 2026.',
+    updated: revisedOffer ? 'Last updated 17 December 2026.' : 'Last updated 22 November 2026.',
     sections: [
       { title: 'Who you agree with', blocks: [
         traderLine('en', company),
@@ -237,7 +239,7 @@ const terms = (revisedOffer: boolean) => ({
           'A higher pace is served first, but a request within your pace’s share of work for the month that has waited seven days goes ahead regardless of pace. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
           `${pacePriceSummary('en')} You can request features for your existing project in the client portal.`,
           'Hosting and Pace are paid in advance for each calendar month, from the 1st of the month after you order. The days before then are free, and you never pay for part of a month. Your order confirmation shows the prices and when monthly billing starts.',
-          'You can move between Slow, Medium and Fast Pace in the client portal. The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended, and the portal shows the date before you confirm. No month is charged twice, and nothing is prorated.',
+          'You can move between Slow, Medium and Fast Pace in the client portal. The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended. If you buy as a business, the change waits for the same period, even though you have no right of withdrawal. The portal shows the date before you confirm. No month is charged twice, and nothing is prorated.',
           paceHostingCopy.en.priceApproval,
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
           'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.',
@@ -261,9 +263,11 @@ const terms = (revisedOffer: boolean) => ({
   },
   da: {
     title: 'Vilkår for projekter og hosting',
-    description: 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
+    description: revisedOffer
+      ? 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret, afbestilling af et projekt, Pace og hosting.'
+      : 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
     intro: 'Disse betingelser gælder, når du aftaler et projekt eller hosting med Devantler Tech. Dit skriftlige tilbud beskriver detaljerne i dit projekt. Er der uoverensstemmelse mellem tilbuddet og betingelserne, gælder tilbuddet, men intet tilbud forringer dine rettigheder som privatkunde.',
-    updated: 'Senest opdateret 22. november 2026.',
+    updated: revisedOffer ? 'Senest opdateret 17. december 2026.' : 'Senest opdateret 22. november 2026.',
     sections: [
       { title: 'Hvem du indgår aftale med', blocks: [
         traderLine('da', company),
@@ -328,7 +332,7 @@ const terms = (revisedOffer: boolean) => ({
           'Ønsker fra et højere tempo behandles først, men et ønske inden for dit tempos andel af arbejdet for måneden, der har ventet i syv dage, kommer foran uanset tempo. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
           `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
           'Hosting og Pace betales forud for hver kalendermåned fra den 1. i måneden efter din bestilling. Dagene inden da er gratis, og du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.',
-          'Du kan skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet, og portalen viser datoen, før du bekræfter. Ingen måned betales to gange, og intet beregnes forholdsmæssigt.',
+          'Du kan skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet. Køber du som virksomhed, venter skiftet i den samme periode, selvom du ikke har fortrydelsesret. Portalen viser datoen, før du bekræfter. Ingen måned betales to gange, og intet beregnes forholdsmæssigt.',
           paceHostingCopy.da.priceApproval,
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
           'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',

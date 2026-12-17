@@ -161,7 +161,8 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
       'from the 1st of the month after you order',
       // A new pace waits out its withdrawal period (quotePaceChange); an ending does not.
-      'The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended, and the portal shows the date before you confirm.',
+      'The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended.',
+      'If you buy as a business, the change waits for the same period, even though you have no right of withdrawal.',
       'Ending hosting ends Pace on the same date, and features not yet started are cancelled.',
       'Work not started: you pay nothing.',
       '25% of the project price in your proposal, or less if less of the work has been done.',
@@ -169,12 +170,13 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'I tell you in writing what you pay and what you get back, and it takes effect when you confirm.',
       'within 14 days of your confirmation',
       'The project’s hosting and Pace end after the billing month in which you confirm.',
-    ], /\b\d+\s*(agent\s+)?hours?\b/i],
+    ], /\b(\d+|one|two|three|four|five|six|eight|ten|twelve|sixteen|twenty|twenty-four|thirty|forty)[\s-]*(agent\s+)?hours?\b/i],
     ['da', [
       'Ønsker fra et højere tempo behandles først, men et ønske inden for dit tempos andel af arbejdet for måneden, der har ventet i syv dage, kommer foran uanset tempo.',
       'Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
       'fra den 1. i måneden efter din bestilling',
-      'Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet, og portalen viser datoen, før du bekræfter.',
+      'Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet.',
+      'Køber du som virksomhed, venter skiftet i den samme periode, selvom du ikke har fortrydelsesret.',
       'Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres.',
       'Arbejdet er ikke begyndt: Du betaler intet.',
       '25 % af projektprisen i dit tilbud, eller mindre, hvis en mindre del af arbejdet er udført.',
@@ -182,7 +184,7 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'oplyser jeg dig skriftligt, hvad du betaler, og hvad du får tilbage, og den får virkning, når du bekræfter.',
       'senest 14 dage efter din bekræftelse',
       'Projektets hosting og Pace ophører efter den faktureringsmåned, hvor du bekræfter.',
-    ], /\b\d+\s*timer?\b/i],
+    ], /\b(\d+|en|to|tre|fire|fem|seks|otte|ti|tolv|seksten|tyve|fireogtyve|tredive|fyrre)[\s-]*timer?\b/i],
   ]) {
     const active = termsText(locale, true);
     const inactive = termsText(locale, false);
@@ -190,8 +192,25 @@ test('the revised terms state the decided Pace, billing and project cancellation
       assert.ok(active.includes(clause), `${locale} revised terms omit: ${clause}`);
       assert.ok(!inactive.includes(clause), `${locale} published terms expose: ${clause}`);
     }
-    for (const text of [active, catalogue.paceHosting[locale]]) {
+    const homepageCopy = createBusinessCopy(true, true)[locale];
+    assert.ok(homepageCopy, `${locale} revised homepage copy is missing`);
+    const homepage = JSON.stringify(homepageCopy);
+    for (const text of [active, catalogue.paceHosting[locale], paceHostingCopy[locale].pace, homepage]) {
       assert.ok(!hours.test(text), `${locale} revised offer must not publish Pace hours`);
     }
+  }
+});
+
+test('the revised terms carry their own date and name the cancellation section', () => {
+  for (const [locale, date, cancelling] of [
+    ['en', '17 December 2026', 'cancelling a project'],
+    ['da', '17. december 2026', 'afbestilling af et projekt'],
+  ]) {
+    const revised = legalPage('terms', locale, true, true);
+    const current = legalPage('terms', locale, true, false);
+    assert.ok(revised.updated.includes(date), `${locale} revised terms keep the old date`);
+    assert.ok(!current.updated.includes(date), `${locale} published terms show the revised date`);
+    assert.ok(revised.description.includes(cancelling), `${locale} revised description omits cancellation`);
+    assert.ok(!current.description.includes(cancelling), `${locale} published description names cancellation`);
   }
 });
