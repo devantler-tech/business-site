@@ -235,8 +235,17 @@ export async function captureReadingReference() {
   const readings = readJournal().filter(post => paths.includes(new URL(post.href).pathname)).map(projectReading);
   // Keep canonical sharing/schema image URLs reachable too, not only body images.
   const metadataImages = new Set(["/author.png"]);
-  for (const reading of readings) for (const json of reading.structuredData) {
-    for (const item of JSON.parse(json)["@graph"] ?? []) if (item.image) metadataImages.add(new URL(item.image).pathname);
+  for (const reading of readings) {
+    for (const json of reading.structuredData) {
+      for (const item of JSON.parse(json)["@graph"] ?? []) if (item.image) metadataImages.add(new URL(item.image).pathname);
+    }
+    for (const item of reading.metadata) {
+      if (item.property !== "og:image" && item.name !== "twitter:image") continue;
+      assert.ok(item.content, "Reading sharing image address required");
+      const href = new URL(item.content);
+      assert.equal(href.origin,"https://devantler.tech","Reading sharing image must be on devantler.tech");
+      metadataImages.add(href.pathname);
+    }
   }
   for (const href of metadataImages) {
     assert.match(href,/^(?:\/author\.png|\/_astro\/[A-Za-z0-9._-]+\.(?:webp|png|jpg))$/,"Reading metadata image must be local");
