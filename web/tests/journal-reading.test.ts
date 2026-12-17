@@ -40,7 +40,9 @@ test("GitHub alerts render as titled Devantler Tech notes with their authored ki
   const spaced = await renderMarkdownBody("> [!TIP]\n>\n> A separate paragraph.\n");
   assert.match(spaced.html, /<p class="reading-note__title">Tip<\/p>\s*<p>A separate paragraph.<\/p>/);
   assert.equal((spaced.html.match(/<p/g) ?? []).length, 2, "the marker line leaves no empty paragraph");
-  for (const quote of ["> An ordinary quotation.\n", "> Quoted first.\n>\n> [!NOTE] is only an alert on the first line.\n", "> [!DANGER]\n> GitHub has no danger alert.\n"]) {
+  const broken = await renderMarkdownBody("> [!NOTE]\\\n> After a hard break.\n");
+  assert.match(broken.html, /^<aside class="reading-note reading-note--note"><p class="reading-note__title">Note<\/p>\s*<p>\s*After a hard break.<\/p>\s*<\/aside>$/);
+  for (const quote of ["> An ordinary quotation.\n", "> Quoted first.\n>\n> [!NOTE] is only an alert on the first line.\n", "> [!DANGER]\n> GitHub has no danger alert.\n", "> [!note]worthy prose stays a quotation.\n", "> [!NOTE] **Text** on the marker line.\n"]) {
     const {html} = await renderMarkdownBody(quote);
     assert.match(html, /^<blockquote>/);
     assert.ok(!html.includes('class="reading-note'), "an ordinary quotation stays a quotation");
@@ -58,6 +60,11 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   assert.match(titled.html, /data-code="echo kept"/, "code in a note keeps its copy control");
   const untitled = await renderMarkdownBody(":::tip[]\nEmpty titles use the kind.\n:::\n");
   assert.match(untitled.html, /<p class="reading-note__title">Tip<\/p><p>Empty titles use the kind.<\/p>/);
+  const literal = await renderMarkdownBody(":::note[# **Heading**]\nx\n:::\n\n:::tip[- **Item**]\ny\n:::\n");
+  assert.match(literal.html, /<p class="reading-note__title"># <strong>Heading<\/strong><\/p>/, "a title is inline Markdown");
+  assert.match(literal.html, /<p class="reading-note__title">- <strong>Item<\/strong><\/p>/);
+  const bom = await renderMarkdownBody("﻿:::note\nAfter a byte order mark.\n:::\n");
+  assert.equal(bom.html, '<aside class="reading-note reading-note--note"><p class="reading-note__title">Note</p><p>After a byte order mark.</p></aside>');
   const nested = await renderMarkdownBody("> :::warning\n> Quoted **note**.\n> :::\n\n- item\n\n  :::tip[Listed]\n  Inside.\n  :::\n");
   assert.match(nested.html, /^<blockquote>\s*<aside class="reading-note reading-note--warning"><p class="reading-note__title">Warning<\/p><p>Quoted <strong>note<\/strong>.<\/p><\/aside>\s*<\/blockquote>/);
   assert.match(nested.html, /<li>\s*<p>item<\/p>\s*<aside class="reading-note reading-note--tip"><p class="reading-note__title">Listed<\/p><p>Inside.<\/p><\/aside>\s*<\/li>/);
@@ -87,6 +94,7 @@ test("prose that looks like a directive renders as ordinary Markdown, and unknow
   assert.match(blocks.html, /<h2 id="heading">::heading<\/h2>/);
   await assert.rejects(renderMarkdownBody(":::details\nHidden.\n:::\n"), /Unsupported Markdown directive/);
   await assert.rejects(renderMarkdownBody(":::note\nNever closed.\n"), /Unclosed Markdown note/);
+  await assert.rejects(renderMarkdownBody(":::note[<div>Block</div>]\nx\n:::\n"), /Markdown note title must be inline Markdown/);
   for (const authored of ['<aside data-note="unknown">Authored.</aside>', '<aside data-note="note" data-note-titled="true"><div>Authored.</div></aside>']) {
     assert.equal((await renderMarkdownBody(authored)).html, authored, "authored HTML stays as written");
   }

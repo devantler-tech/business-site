@@ -15,7 +15,8 @@ export const escapeHtml = value => String(value).replaceAll("&", "&amp;").replac
 /** Note kinds and their default titles. GitHub alerts (`> [!NOTE]`) use the first five;
  * `:::name` blocks also accept `danger`. */
 const notes = /** @type {Record<string,string>} */ ({note:"Note",tip:"Tip",important:"Important",warning:"Warning",caution:"Caution",danger:"Danger"});
-const githubAlert = /^\[!(note|tip|important|warning|caution)\]\s*/i;
+/** A GitHub alert marker, alone on its line. */
+const githubAlert = /^\[!(note|tip|important|warning|caution)\][ \t]*(\r?\n|$)/i;
 const features = {gfm:true,frontmatter:false,rawHtml:true,smartPunctuation:true};
 
 /** Replace each `:::note` block's opening and closing lines with comment markers, so the rest of
@@ -109,8 +110,16 @@ function wrapNotes(parent, marker, marked, opened) {
   assert.equal(stack.length, 1, "Markdown note structure mismatch");
   parent.children = stack[0];
 }
-/** A note title's inline content. @param {string} label @param {string} definitions */
-const inline = (label, definitions) => /** @type {any} */ (markdownToHast(`${label}\n\n${definitions}`, {features})).children.find((/** @type {any} */ node) => node.tagName === "p")?.children ?? [{type:"text",value:label}];
+/** A note title's inline content, parsed with the document's link definitions. A label is inline
+ * Markdown, so a leading no-break space keeps `# x` or `- x` from starting a block; it is then removed.
+ * @param {string} label @param {string} definitions */
+function inline(label, definitions) {
+  const blocks = /** @type {any} */ (markdownToHast(` ${label}\n\n${definitions}`, {features})).children.filter((/** @type {any} */ node) => node.type !== "text" || node.value.trim());
+  const start = blocks[0]?.children?.[0];
+  assert.ok(blocks.length === 1 && blocks[0].tagName === "p" && start?.type === "text" && start.value.startsWith(" "), "Markdown note title must be inline Markdown");
+  start.value = start.value.slice(1);
+  return blocks[0].children;
+}
 
 /** A titled Devantler Tech note. A missing title falls back to the kind's name.
  * @param {string} kind @param {any[]|undefined} title @param {any[]} children */
@@ -124,9 +133,12 @@ function note(node) {
   if (node.tagName !== "blockquote" || first?.tagName !== "p") return;
   const start = first.children?.[0];
   const alert = start?.type === "text" && start.value.match(githubAlert);
-  if (!alert) return;
+  // A marker that ends its text node is alone on its line only if a line break or nothing follows it.
+  const next = first.children[1];
+  if (!alert || (!alert[2] && next && next.tagName !== "br")) return;
   const kind = alert[1].toLowerCase();
   start.value = start.value.slice(alert[0].length);
+  if (!alert[2] && next) first.children.splice(1, 1);
   // `> [!NOTE]` on its own line, followed by a blank `>` line, leaves an empty paragraph.
   if (first.children.every((/** @type {any} */ child) => child.type === "text" && !child.value.trim())) node.children.splice(node.children.indexOf(first), 1);
   Object.assign(node, noteElement(kind, undefined, node.children));
@@ -137,6 +149,8 @@ function note(node) {
  * @param {string} source @param {{image?:(src:string)=>Promise<Record<string,unknown>>}} options
  */
 export async function renderMarkdownBody(source, {image} = {}) {
+  // Satteri drops a leading byte order mark, so its offsets count from after it.
+  source = source.replace(/^﻿/, "");
   const marker = `devantler-note-${randomUUID()}`, marked = markNotes(source, marker), opened = new Set();
   const tree = markdownToHast(marked.source, {features,mdastPlugins:[keepNoteParagraphs(marker)]});
   wrapNotes(tree, marker, marked, opened);
