@@ -194,8 +194,10 @@ A project cancelled after the withdrawal period costs 0, 25, 75 or 100% by stage
 the customer in writing before it takes effect (#891); a portal flow for it (#899) waits for
 real demand.
 Obtain agreement to a higher hosting price before the change starts or the price applies.
-Keep the homepage, terms and generated quotes on the same offer. The portal uses the
-offer recorded in the complete bilingual terms from its admitted public artifact.
+Keep the homepage, terms and generated quotes on the same offer. A generated quote stores the
+hosting paragraph and VAT line as its monthly terms within 600 characters, so detail goes in the
+terms. The portal uses the offer recorded in the complete bilingual terms from its admitted
+public artifact.
 Human support hours and response expectations are agreed for each project.
 Review and verify the bilingual release before retiring the gate with #18.
 Preserve real portrait/screenshots/diagrams and generated-art provenance.

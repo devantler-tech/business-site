@@ -57,6 +57,20 @@ test('proposals for the revised offer agree with both published languages', () =
   }
 });
 
+// A generated quote stores the hosting paragraph and the VAT line as its monthly
+// terms (generatedProposal), so detail beyond the stored limit belongs in the terms.
+test('generated quotes keep their monthly terms within the stored limit', () => {
+  const sql = readFileSync(new URL('../server/internal/identity/quote-monthly-terms.sql', import.meta.url), 'utf8');
+  const limit = Number(sql.match(/char_length\(monthly_terms\) <= (\d+)/)?.[1]);
+  assert.ok(limit > 0, 'the monthly terms limit was not found');
+  for (const lang of ['en', 'da']) {
+    for (const hosting of [catalogue.hosting[lang], catalogue.paceHosting[lang]]) {
+      const length = [...`${hosting} ${catalogue.vat[lang]}`].length;
+      assert.ok(length <= limit, `${lang} monthly terms have ${length} characters, over ${limit}`);
+    }
+  }
+});
+
 test('the revised homepage and terms show the same monthly Pace prices as the portal catalogue', () => {
   const revised = createBusinessCopy(true, true);
   for (const [locale, tiers, period] of [

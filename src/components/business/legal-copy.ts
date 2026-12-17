@@ -234,6 +234,7 @@ const terms = (revisedOffer: boolean) => ({
         ...(revisedOffer ? [
           paceHostingCopy.en.hosting,
           paceHostingCopy.en.pace,
+          'A higher pace is served first, but a request that has waited seven days goes ahead regardless of pace. Once your pace’s share of work for the month is used, your requests wait behind those of customers still within theirs until it renews on the 1st.',
           `${pacePriceSummary('en')} You can request features for your existing project in the client portal.`,
           'Hosting and Pace are paid in advance for each calendar month, from the 1st of the month after you order. The days before then are free, and you never pay for part of a month. Your order confirmation shows the prices and when monthly billing starts.',
           'You can move between Slow, Medium and Fast Pace in the client portal. The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended, and the portal shows the date before you confirm. No month is charged twice, and nothing is prorated.',
@@ -324,6 +325,7 @@ const terms = (revisedOffer: boolean) => ({
         ...(revisedOffer ? [
           paceHostingCopy.da.hosting,
           paceHostingCopy.da.pace,
+          'Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage, kommer foran uanset tempo. Når dit tempos andel af arbejdet for måneden er brugt, venter dine ønsker bag ønsker fra kunder, der stadig er inden for deres, indtil andelen fornyes den 1.',
           `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
           'Hosting og Pace betales forud for hver kalendermåned fra den 1. i måneden efter din bestilling. Dagene inden da er gratis, og du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.',
           'Du kan skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet, og portalen viser datoen, før du bekræfter. Ingen måned betales to gange, og intet beregnes forholdsmæssigt.',
