@@ -37,9 +37,11 @@ for (const [name, html] of [
   test(`preserves ${name}`, () => assert.doesNotThrow(() => assertVisitorPrivacy(html, 'fixture.html')));
 }
 
-// Released statistics admit exactly the reviewed tracker and contact/sign-in click events.
-const trackerHtml = (extra = '', attributes = trackerAttributes) =>
+// Released statistics admit exactly the reviewed tracker, inert in its consent template until a
+// yes, and the contact/sign-in click events.
+const trackerElement = (extra = '', attributes = trackerAttributes) =>
   `<script defer ${Object.entries(attributes).map(([name, value]) => `${name}="${value}"`).join(' ')}${extra}></script>`;
+const trackerHtml = (extra = '', attributes = trackerAttributes) => `<template data-statistics-tracker>${trackerElement(extra, attributes)}</template>`;
 const statistics = { statistics: true };
 
 test('released statistics preserve the reviewed tracker and its click events', () => {
@@ -50,6 +52,10 @@ test('released statistics preserve the reviewed tracker and its click events', (
 });
 
 for (const [name, html] of [
+  ['a tracker that loads before a yes', trackerElement()],
+  ['a tracker in an unmarked template', `<template>${trackerElement()}</template>`],
+  ['a tracker nested deeper in its template', `<template data-statistics-tracker><div>${trackerElement()}</div></template>`],
+  ['another script in the consent template', '<template data-statistics-tracker><script src="https://example.invalid/stats.js"></script></template>'],
   ['a second tracker', trackerHtml() + trackerHtml()],
   ['another website id', trackerHtml('', { ...trackerAttributes, 'data-website-id': 'example' })],
   ['another statistics host', trackerHtml('', { ...trackerAttributes, src: 'https://example.invalid/script.js' })],
@@ -65,6 +71,12 @@ for (const [name, html] of [
 ]) {
   test(`released statistics still reject ${name}`, () => assert.throws(() => assertVisitorPrivacy(html, 'fixture.html', statistics)));
 }
+
+test('template content meets the same rules as the page', () => {
+  assert.throws(() => assertVisitorPrivacy('<template><script src="https://example.invalid/stats.js"></script></template>', 'fixture.html'), /automatic scripts/);
+  assert.throws(() => assertVisitorPrivacy(trackerHtml(), 'fixture.html'), /automatic scripts|statistics collection/, 'an unreleased build refuses even the inert tracker');
+  assert.doesNotThrow(() => assertVisitorPrivacy('<template><p>Local content</p></template>', 'fixture.html'));
+});
 
 test('statistics are released only with the privacy notice that describes them', () => {
   assert.equal(statisticsReleased({ FEATURE_VISITOR_STATISTICS: 'true', FEATURE_COMPANY_IDENTITY: 'true' }), true);

@@ -1,7 +1,9 @@
 <script lang="ts">
   import Shell from "./Shell.svelte";
+  import StatisticsConsent from "./StatisticsConsent.svelte";
   import type { LegalKind, LegalPage } from "../../../src/components/business/legal-copy";
-  let { locale, kind, copy }: { locale: "en" | "da"; kind: LegalKind; copy: LegalPage } = $props();
+  import { visitorStatisticsNotice } from "../../../src/components/business/visitor-statistics";
+  let { locale, kind, copy, statistics = false }: { locale: "en" | "da"; kind: LegalKind; copy: LegalPage; statistics?: boolean } = $props();
 </script>
 
 <Shell {locale} title={copy.title} description={copy.description} page={kind}>
@@ -9,13 +11,16 @@
     <h1>{copy.title}</h1>
     <p class="intro">{copy.intro}</p>
     {#each copy.sections as section}
-      <section>
+      <!-- The statistics section carries the settings that change or withdraw the answer. -->
+      {@const statisticsSection = statistics && section.title === visitorStatisticsNotice[locale].section.title}
+      <section id={statisticsSection ? "statistics" : undefined}>
         <h2>{section.title}</h2>
         {#each section.blocks as block}
           {#if typeof block === "string"}<p>{block}</p>
           {:else if "list" in block}<ul>{#each block.list as item}<li>{item}</li>{/each}</ul>
           {:else}<ul class="links" role="list">{#each block.links as link}<li><a href={link.href}>{link.label}</a></li>{/each}</ul>{/if}
         {/each}
+        {#if statisticsSection}<StatisticsConsent {locale} variant="settings" />{/if}
       </section>
     {/each}
     <p class="updated">{copy.updated}</p>

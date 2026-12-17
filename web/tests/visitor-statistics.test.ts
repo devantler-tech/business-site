@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { legalPage, type LegalPage } from "../../src/components/business/legal-copy.ts";
-import { statisticsEvent, statisticsEvents, statisticsRetentionMonths, trackerAttributes, visitorStatisticsNotice } from "../../src/components/business/visitor-statistics.ts";
+import { consentStorageKey, statisticsConsentCopy, statisticsEvent, statisticsEvents, statisticsRetentionMonths, trackerAttributes, visitorStatisticsNotice } from "../../src/components/business/visitor-statistics.ts";
 
 const paragraphs = (page: LegalPage) => page.sections.flatMap(section => section.blocks.filter(block => typeof block === "string"));
+const controller = readFileSync(new URL("../../src/components/business/statistics-consent.js", import.meta.url), "utf8");
 
 test("click events add no attributes while statistics are off", () => {
   assert.deepEqual(statisticsEvent(false, statisticsEvents.offer, { offer: "website" }), {});
@@ -17,24 +20,123 @@ test("the tracker counts only devantler.tech, honours Do Not Track and sends no 
   for (const setting of ["data-do-not-track", "data-exclude-search", "data-exclude-hash"] as const) assert.equal(trackerAttributes[setting], "true");
 });
 
-test("the privacy notice describes statistics exactly when they run", () => {
+test("the question offers two equal answers in both languages", () => {
+  assert.deepEqual([statisticsConsentCopy.en.yes, statisticsConsentCopy.en.no], ["Yes", "No"]);
+  assert.deepEqual([statisticsConsentCopy.da.yes, statisticsConsentCopy.da.no], ["Ja", "Nej"]);
+});
+
+test("the controller remembers only the answer, under the declared name and period", () => {
+  assert.match(controller, new RegExp(`const key = '${consentStorageKey}';`));
+  assert.match(controller, new RegExp(`const months = ${statisticsRetentionMonths};`));
+  assert.doesNotMatch(controller, /fetch\(|sendBeacon|XMLHttpRequest|document\.cookie|https?:\/\//, "the controller itself sends nothing and names no host");
+});
+
+test("the privacy notice describes consent-based statistics exactly when they run", () => {
   for (const locale of ["en", "da"] as const) {
     const notice = visitorStatisticsNotice[locale];
-    const expected: string[] = [notice.storage, ...notice.visiting];
+    const expected: string[] = [notice.storage, ...notice.section.blocks];
     for (const portal of [false, true]) {
-      const off = paragraphs(legalPage("privacy", locale, portal, false, false));
-      const on = paragraphs(legalPage("privacy", locale, portal, false, true));
+      const off = legalPage("privacy", locale, portal, false, false);
+      const on = legalPage("privacy", locale, portal, false, true);
       for (const paragraph of expected) {
-        assert.ok(!off.includes(paragraph), `${locale}: unreleased statistics text leaked`);
-        assert.ok(on.includes(paragraph), `${locale}: released statistics are described`);
+        assert.ok(!paragraphs(off).includes(paragraph), `${locale}: unreleased statistics text leaked`);
+        assert.ok(paragraphs(on).includes(paragraph), `${locale}: released statistics are described`);
       }
-      assert.deepEqual(on.filter(paragraph => !expected.includes(paragraph)), off, `${locale}: statistics only add to the notice`);
+      assert.deepEqual(paragraphs(on).filter(paragraph => !expected.includes(paragraph)), paragraphs(off), `${locale}: statistics only add to the notice`);
+      const titles = on.sections.map(section => section.title);
+      assert.equal(titles[titles.indexOf(locale === "da" ? "Når du besøger hjemmesiden" : "Visiting the website") + 1], notice.section.title, `${locale}: the statistics section follows the visiting section`);
     }
     const cookies = legalPage("privacy", locale, false, false, true).sections.find(section => section.blocks.includes(notice.storage));
     assert.equal(cookies?.title, locale === "da" ? "Cookies og lagring på din enhed" : "Cookies and storage on your device");
-    const visiting = legalPage("privacy", locale, false, false, true).sections.find(section => section.blocks.includes(notice.visiting[0]));
-    assert.equal(visiting?.title, locale === "da" ? "Når du besøger hjemmesiden" : "Visiting the website");
-    assert.match(notice.visiting.join(" "), new RegExp(`${statisticsRetentionMonths} (?:months|måneder)`));
-    assert.match(notice.storage, locale === "da" ? /ingen cookies/ : /no cookies/);
+    const text = notice.section.blocks.join(" ");
+    assert.match(text, locale === "da" ? /dit samtykke \(databeskyttelsesforordningens artikel 6, stk\. 1, litra a\)/ : /your consent \(GDPR Article 6\(1\)\(a\)\)/);
+    assert.match(text, new RegExp(`${statisticsRetentionMonths} (?:months|måneder)`));
+    assert.match(text, locale === "da" ? /trække dit samtykke tilbage/ : /withdraw your consent/);
+    assert.doesNotMatch(text, /legitimate interest|legitime interesse/, `${locale}: consent, not legitimate interest, is the basis`);
+    assert.ok(notice.storage.includes(consentStorageKey) && notice.storage.includes(`${statisticsRetentionMonths}`), `${locale}: the stored answer is named with its period`);
   }
+});
+
+// The controller against a minimal page: the banner, the two answers, the footer link and the
+// inert tracker template. The built page is checked in a browser by check-statistics-consent-browser.mjs.
+type FakeElement = { attributes: { name: string; value: string }[]; dataset: Record<string, string>; hidden: boolean;
+  listeners: Record<string, (event: { preventDefault(): void }) => void>; addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void;
+  setAttribute(name: string, value: string): void; focus(): void; querySelectorAll(selector: string): FakeElement[] };
+function page(stored?: string) {
+  const storage = new Map<string, string>(stored === undefined ? [] : [[consentStorageKey, stored]]);
+  const element = (dataset: Record<string, string> = {}, attributes: Record<string, string> = {}): FakeElement => ({
+    attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), dataset, hidden: true, listeners: {},
+    addEventListener(type, listener) { this.listeners[type] = listener; },
+    setAttribute(name, value) { this.attributes.push({ name, value }); }, focus() {}, querySelectorAll: () => [],
+  });
+  const source = element({}, { defer: "", ...trackerAttributes });
+  const yes = element({ statisticsChoice: "yes" }), no = element({ statisticsChoice: "no" });
+  const banner = element({ statisticsConsent: "banner" });
+  const settings = element();
+  const started: FakeElement[] = [];
+  let reloads = 0;
+  const selected: Record<string, FakeElement[]> = { "[data-statistics-choice]": [yes, no], "[data-statistics-settings]": [settings], "[data-statistics-consent]": [banner], '[data-statistics-consent="banner"]': [banner] };
+  const document = {
+    readyState: "complete", head: { append: (node: FakeElement) => started.push(node) }, createElement: () => element(), addEventListener() {},
+    querySelector: (selector: string) => selector === "template[data-statistics-tracker]" ? { content: { querySelector: () => source } } : selected[selector]?.[0] ?? null,
+    querySelectorAll: (selector: string) => selected[selector] ?? [],
+  };
+  const window = { localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
+    location: { reload: () => { reloads++; } } };
+  vm.runInNewContext(controller, { window, document });
+  const click = (target: FakeElement) => target.listeners.click({ preventDefault() {} });
+  const answer = () => { const value = storage.get(consentStorageKey); return value === undefined ? undefined : JSON.parse(value); };
+  return { started, banner, answer, reloads: () => reloads, yes: () => click(yes), no: () => click(no), reopen: () => click(settings) };
+}
+const today = () => new Date().toISOString().slice(0, 10);
+const monthsAgo = (months: number) => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() - months); return date.toISOString().slice(0, 10); };
+const tracker = (node: FakeElement) => Object.fromEntries(node.attributes.map(({ name, value }) => [name, value]));
+
+test("nothing loads before a yes, and a yes loads the reviewed tracker once", () => {
+  const visit = page();
+  assert.equal(visit.started.length, 0, "no tracker before an answer");
+  assert.equal(visit.banner.hidden, false, "the question is asked");
+  visit.yes();
+  visit.yes();
+  assert.equal(visit.started.length, 1, "a yes starts the tracker once");
+  assert.deepEqual(tracker(visit.started[0]), { defer: "", ...trackerAttributes });
+  assert.deepEqual(visit.answer(), { answer: "yes", answeredOn: today() }, "only the answer and its day are stored");
+  assert.equal(visit.banner.hidden, true);
+  const next = page(JSON.stringify(visit.answer()));
+  assert.equal(next.started.length, 1, "the next page counts without asking again");
+  assert.equal(next.banner.hidden, true);
+});
+
+test("a no loads nothing, now or on the next page", () => {
+  const visit = page();
+  visit.no();
+  assert.equal(visit.started.length, 0);
+  assert.equal(visit.reloads(), 0, "nothing was running, so nothing needs stopping");
+  assert.deepEqual(visit.answer(), { answer: "no", answeredOn: today() });
+  assert.equal(visit.banner.hidden, true);
+  const next = page(JSON.stringify(visit.answer()));
+  assert.equal(next.started.length, 0);
+  assert.equal(next.banner.hidden, true, "a no is not asked again on every page");
+});
+
+test("withdrawing from the footer link stops a running tracker at once", () => {
+  const visit = page(JSON.stringify({ answer: "yes", answeredOn: today() }));
+  assert.equal(visit.started.length, 1);
+  visit.reopen();
+  assert.equal(visit.banner.hidden, false, "the footer link reopens the question");
+  visit.no();
+  assert.equal(visit.reloads(), 1, "the page reloads without the tracker");
+  assert.equal(visit.answer().answer, "no");
+  assert.equal(page(JSON.stringify(visit.answer())).started.length, 0);
+});
+
+test("an answer older than the period, malformed or from the future is asked again", () => {
+  for (const stored of [JSON.stringify({ answer: "yes", answeredOn: monthsAgo(statisticsRetentionMonths) }), JSON.stringify({ answer: "yes", answeredOn: "2999-01-01" }),
+    JSON.stringify({ answer: "maybe", answeredOn: today() }), JSON.stringify({ answer: "yes" }), "yes", "{"]) {
+    const visit = page(stored);
+    assert.equal(visit.started.length, 0, `${stored}: no tracker`);
+    assert.equal(visit.banner.hidden, false, `${stored}: asked again`);
+  }
+  const recent = page(JSON.stringify({ answer: "yes", answeredOn: monthsAgo(statisticsRetentionMonths - 1) }));
+  assert.equal(recent.started.length, 1, "an answer within the period still counts");
 });

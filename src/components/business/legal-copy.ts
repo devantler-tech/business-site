@@ -48,8 +48,8 @@ const privacy = (portal: boolean, statistics = false) => ({
       { title: 'Visiting the website', blocks: [
         'Like every website, the server that delivers a page receives your IP address, browser details and the address of the page you ask for. This is used only to deliver the website and keep it secure, not to track you. The legal basis is my legitimate interest in running a secure website (GDPR Article 6(1)(f)).',
         'The website runs on my own platform on Hetzner servers in the EU and reaches you through Cloudflare’s network. These technical logs are kept only as long as they are needed for operation and security.',
-        ...(statistics ? visitorStatisticsNotice.en.visiting : []),
       ] },
+      ...(statistics ? [visitorStatisticsNotice.en.section] : []),
       { title: 'When you report a problem', blocks: [
         'I use the category, description and any page address you submit to investigate problems with the website or portal. Your email address is optional and lets me reply about your report. My legal basis is my legitimate interest in keeping the service working and resolving reported problems (GDPR Article 6(1)(f)).',
         'Reports are deleted from the portal database after 90 days. Backups have a separate retention period of 30 days.',
@@ -120,8 +120,8 @@ const privacy = (portal: boolean, statistics = false) => ({
       { title: 'Når du besøger hjemmesiden', blocks: [
         'Som ved alle hjemmesider modtager den server, der leverer siden, din IP-adresse, oplysninger om din browser og adressen på den side, du beder om. Det bruges kun til at levere hjemmesiden og holde den sikker, ikke til at spore dig. Behandlingsgrundlaget er min legitime interesse i at drive en sikker hjemmeside (databeskyttelsesforordningens artikel 6, stk. 1, litra f).',
         'Hjemmesiden kører på min egen platform på Hetzner-servere i EU og når frem til dig gennem Cloudflares netværk. Disse tekniske logs gemmes kun, så længe de er nødvendige for drift og sikkerhed.',
-        ...(statistics ? visitorStatisticsNotice.da.visiting : []),
       ] },
+      ...(statistics ? [visitorStatisticsNotice.da.section] : []),
       { title: 'Når du melder et problem', blocks: [
         'Jeg bruger den kategori, beskrivelse og eventuelle sideadresse, du sender, til at undersøge problemer med hjemmesiden eller portalen. Din e-mailadresse er frivillig og giver mig mulighed for at svare på din henvendelse. Behandlingsgrundlaget er min legitime interesse i at holde tjenesten i drift og løse de problemer, der bliver meldt (artikel 6, stk. 1, litra f).',
         'Henvendelser slettes fra portalens database efter 90 dage. Sikkerhedskopier har en særskilt opbevaringsperiode på 30 dage.',

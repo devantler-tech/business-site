@@ -8,5 +8,6 @@ import { legalPage, type LegalKind } from "../../../src/components/business/lega
 export function legalPageLoad(kind: LegalKind, locale: string | undefined) {
   if (!FEATURE_COMPANY_IDENTITY || (locale !== undefined && locale !== "da")) error(404);
   const selected: "en" | "da" = locale === "da" ? "da" : "en";
-  return { locale: selected, kind, copy: legalPage(kind, selected, FEATURE_PORTAL_PRIVACY, FEATURE_OFFER_COPY, FEATURE_VISITOR_STATISTICS) };
+  return { locale: selected, kind, copy: legalPage(kind, selected, FEATURE_PORTAL_PRIVACY, FEATURE_OFFER_COPY, FEATURE_VISITOR_STATISTICS),
+    statistics: kind === "privacy" && FEATURE_VISITOR_STATISTICS };
 }
