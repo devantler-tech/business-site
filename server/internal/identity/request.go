@@ -829,8 +829,9 @@ func (p requestPageData) MonthlyBillingNotice() string {
 	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
 }
 
-// MonthlyAmountTerm is shown beside each monthly amount in the checkout, with
-// the same sentence the confirmation records for it.
+// MonthlyAmountTerm is shown beside each monthly amount in the checkout. The
+// confirmation states the same start and end rule, but names where the
+// request is, because an email is read away from it.
 func (p requestPageData) MonthlyAmountTerm(addon bool) string {
 	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
 		return ""

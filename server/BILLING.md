@@ -385,8 +385,9 @@ The portal sends two emails itself, in the language the client used:
   begin, explains how the withdrawal period is calculated and how to withdraw, and links to the terms
   with the model withdrawal form. The complete terms and form, including the
   existing privately projected trader address, are copied into the email from
-  the runtime's immutable public serving snapshot. Each monthly amount carries the same
-  duration and end sentence as the checkout, and the sign-off names the published company phone
+  the runtime's immutable public serving snapshot. Each monthly amount states the same start and
+  end rule as the checkout, naming the request under "Your project requests" as the place to end
+  it, and the sign-off names the published company phone
   number that the copied terms already state (`LinkOrderTerms` refuses a phone they do not). The original acceptance ID,
   proposal version/content reference and terms reference are retained with it;
 - a **withdrawal receipt** when the client withdraws (section 20 a), with what happens to

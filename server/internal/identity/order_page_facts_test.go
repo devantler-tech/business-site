@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words forespørgslen opsiger ordrebekræftelse ordren afgivet kalenderdage gemmes portalen Aftalegrundlag Betalingsmåder Leveringsfrist Lovpligtige Telefon Yderligere hvor omfatter opdateringer
+// cspell:words forespørgslen opsiger ordrebekræftelse ordren afgivet kalenderdage gemmes portalen Aftalegrundlag Betalingsmåder Leveringsfrist Lovpligtige Telefon Yderligere hvor omfatter opdateringer Skift bestillingssiden rette
 
 import (
 	"net/http"
@@ -24,10 +24,15 @@ type orderFactsWording struct {
 	mailEndHere, mailEndAddon               string
 	delivery, includedUpdates, statutory    string
 	stepsTitle, correction, languages, kept string
-	methods, area                           string
-	confirmDelivery, phone, record          string
-	withdrawal                              []string
-	withdrawalLabel                         string
+	methods, cardMethod, area               string
+	// The correction routes the order page offers: the opening of the
+	// sentence for each combination, and the claims it may only make when
+	// that route exists (e-commerce act, section 10).
+	fixNone, fixAddons, fixBoth    string
+	claimAddons, claimMethod       string
+	confirmDelivery, phone, record string
+	withdrawal                     []string
+	withdrawalLabel                string
 }
 
 var orderFactsWordings = map[string]orderFactsWording{
@@ -40,7 +45,11 @@ var orderFactsWordings = map[string]orderFactsWording{
 		statutory:  "Statutory updates are covered. This quote includes no additional updates.",
 		stepsTitle: "How ordering works", correction: "ask for a revised offer to change the scope or price",
 		languages: "You can order in Danish or English.", kept: "Your agreement is kept in the portal",
-		methods: "Accepted payment methods: Invoice (bank transfer or EAN).", area: "customers in Denmark and the rest of the EU",
+		methods: "Accepted payment methods: Invoice (bank transfer or EAN)", cardMethod: "Card or MobilePay through Stripe", area: "customers in Denmark and the rest of the EU",
+		fixNone:     `you can correct mistakes: <a href="/portal/contact?lang=en">edit your contact details</a>, or ask`,
+		fixAddons:   "you can correct mistakes: change add-ons on the order page, ",
+		fixBoth:     "you can correct mistakes: change add-ons and the payment method on the order page, ",
+		claimAddons: "change add-ons", claimMethod: "the payment method on the order page",
 		confirmDelivery: "Delivery window: 21 calendar days after the order is placed", phone: "ned@devantler.tech · Phone " + fixtureCompanyPhone,
 		record:          "\nAgreement record\n",
 		withdrawal:      []string{`Open the request for this order under "Your project requests"`, `select "Withdraw from contract"`},
@@ -55,7 +64,11 @@ var orderFactsWordings = map[string]orderFactsWording{
 		statutory:  "Lovpligtige opdateringer er dækket. Tilbuddet omfatter ingen yderligere opdateringer.",
 		stepsTitle: "Sådan bestiller du", correction: "bed om et nyt tilbud, hvis omfang eller pris skal ændres",
 		languages: "Bestilling kan ske på dansk eller engelsk.", kept: "Aftalen gemmes i portalen",
-		methods: "Betalingsmåder: Faktura (bankoverførsel eller EAN).", area: "kunder i Danmark og resten af EU",
+		methods: "Betalingsmåder: Faktura (bankoverførsel eller EAN)", cardMethod: "Kort eller MobilePay via Stripe", area: "kunder i Danmark og resten af EU",
+		fixNone:     `kan du rette fejl: <a href="/portal/contact?lang=da">Ret dine kontaktoplysninger</a>, eller bed`,
+		fixAddons:   "kan du rette fejl: Skift tilvalg på bestillingssiden, ",
+		fixBoth:     "kan du rette fejl: Skift tilvalg og betalingsmåde på bestillingssiden, ",
+		claimAddons: "Skift tilvalg", claimMethod: "betalingsmåde på bestillingssiden",
 		confirmDelivery: "Leveringsfrist: 21 kalenderdage efter ordren er afgivet", phone: "ned@devantler.tech · Telefon " + fixtureCompanyPhone,
 		record:          "\nAftalegrundlag\n",
 		withdrawal:      []string{`Åbn forespørgslen under "Dine projektforespørgsler"`, `vælg "Fortryd aftale"`},
@@ -65,11 +78,13 @@ var orderFactsWordings = map[string]orderFactsWording{
 
 // orderFactsCase is one kind of order: without monthly amounts (with each kind
 // of update coverage), with hosting only, and with one-time and monthly add-ons.
+// A service request has no add-on to choose; card adds a second payment method.
 type orderFactsCase struct {
 	name, monthly, updates string
 	addons                 url.Values // the checkout's add-on query
 	monthlyAddons          []string
 	oneTimeAddons          []string
+	service, card          bool
 }
 
 var orderFactsCases = []orderFactsCase{
@@ -78,6 +93,43 @@ var orderFactsCases = []orderFactsCase{
 	{name: "monthly hosting", monthly: "99"},
 	{name: "monthly hosting with add-ons", monthly: "99", addons: url.Values{"addon": {"statistics", "seo"}, "pace": {"pace-slow"}},
 		monthlyAddons: []string{"statistics", "pace-slow"}, oneTimeAddons: []string{"seo"}},
+	{name: "one-time without add-on choices", monthly: "0", updates: updateTermsIncluded, service: true},
+	{name: "monthly hosting with add-ons and both payment methods", monthly: "99", addons: url.Values{"addon": {"statistics", "seo"}},
+		monthlyAddons: []string{"statistics"}, oneTimeAddons: []string{"seo"}, card: true},
+}
+
+// methods is the accepted payment methods line the case must show.
+func (c orderFactsCase) methods(w orderFactsWording) []string {
+	if c.card {
+		return []string{w.methods + "; ", w.cardMethod}
+	}
+	return []string{w.methods + "."}
+}
+
+// correction is how the case's order page must open its correction routes.
+func (c orderFactsCase) correction(w orderFactsWording) string {
+	switch {
+	case c.service:
+		return w.fixNone
+	case c.card:
+		return w.fixBoth
+	}
+	return w.fixAddons
+}
+
+// checkCorrections finds the correction routes the case offers, and no other.
+func checkCorrections(t *testing.T, page, where string, w orderFactsWording, trial orderFactsCase) {
+	t.Helper()
+	text := html.UnescapeString(page)
+	if !strings.Contains(text, trial.correction(w)) {
+		t.Errorf("the %s does not open its correction routes with %q", where, trial.correction(w))
+	}
+	if trial.service && strings.Contains(text, w.claimAddons) {
+		t.Errorf("the %s offers to change add-ons the request has none of", where)
+	}
+	if !trial.card && strings.Contains(text, w.claimMethod) {
+		t.Errorf("the %s offers to change the only payment method", where)
+	}
 }
 
 // TestOrderPageAndConfirmationStateEveryOrderFact walks one fictional software
@@ -97,7 +149,10 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 				// are visible, and the steps precede the review of the offer.
 				offer := mustPage(t, b, path+"?lang="+lang)
 				review := strings.Index(offer, path+`/proposal-review"`)
-				for _, fact := range []string{`id="accepted-payment-methods"`, w.methods, `id="checkout-service-area"`, w.area, w.stepsTitle, w.correction, w.languages, w.kept} {
+				if review < 0 {
+					t.Fatal("the shared offer has no review action")
+				}
+				for _, fact := range append(trial.methods(w), `id="accepted-payment-methods"`, `id="checkout-service-area"`, w.area, w.stepsTitle, w.correction, w.languages, w.kept) {
 					if at := strings.Index(offer, fact); at < 0 || review < at {
 						t.Errorf("the shared offer does not show %q before its review", fact)
 					}
@@ -107,7 +162,7 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 				if status != http.StatusOK || accept < 0 {
 					t.Fatalf("the offer review returned %d", status)
 				}
-				for _, fact := range []string{w.methods, w.area} {
+				for _, fact := range append(trial.methods(w), w.area) {
 					if at := strings.Index(reviewPage, fact); at < 0 || accept < at {
 						t.Errorf("the offer review does not show %q before acceptance", fact)
 					}
@@ -147,8 +202,11 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 					t.Error("only a quote with statutory updates may ask for its separate, unticked acknowledgement")
 				}
 				checkMonthlyAmountTerms(t, before, lang, trial)
+				checkCorrections(t, offer[:review], "shared offer", w, trial)
+				checkCorrections(t, before, "checkout", w, trial)
 
 				form := workNativeForm(t, checkout, "orders")
+				form.Set("collection", "invoice")
 				form.Del("update_acknowledged")
 				if trial.updates == updateTermsStatutory {
 					form.Set("update_acknowledged", "yes")
@@ -307,6 +365,17 @@ func orderFactsFixture(t *testing.T, trial orderFactsCase) *browserFixture {
 	t.Helper()
 	b := proposalFixture(t)
 	enableQuoteUpdateTermsFixture(t, b)
+	if trial.card {
+		setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-delivery-window", "portal-update-terms", "portal-card-billing"),
+			[]any{true, true, true, true, true, true, true, true, true, true})
+		cardBillingFixture(t, b)
+		linkFixtureBillingContact(t, b, "private-client-key")
+	}
+	if trial.service {
+		if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_requests SET product='service' WHERE id=$1`, proposalRequestID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	confirmationFixture(t, b)
 	terms := checkoutFixtureTerms(fixtureTermsEN+"\n\nPhone: "+fixtureCompanyPhone, fixtureTermsDA+"\n\nTelefon: "+fixtureCompanyPhone, false)
 	terms.Phone = fixtureCompanyPhone
@@ -387,5 +456,68 @@ func TestOrderTermsPhoneMustMatchTheTerms(t *testing.T) {
 				t.Errorf("linking the terms returned %v", err)
 			}
 		})
+	}
+}
+
+// The steps tell the customer to press the order button, so they appear only
+// where the order form does, and name only the correction routes the order
+// page offers (e-commerce act, section 10). Internal orders are the company's
+// own and get no consumer guidance.
+func TestOrderStepsFollowTheOrderForm(t *testing.T) {
+	choices, _, _ := selectedAddons(url.Values{}, "website", false)
+	if len(choices) == 0 {
+		t.Fatal("the fixture product offers no add-ons")
+	}
+	for _, lang := range []string{"en", "da"} {
+		w := orderFactsWordings[lang]
+		for _, trial := range []struct {
+			name                     string
+			change                   func(*requestPageData)
+			steps                    bool
+			correction               string
+			claimAddons, claimMethod bool
+		}{
+			{name: "invoice only without add-on choices", steps: true, correction: w.fixNone},
+			{name: "add-on choices", steps: true, correction: w.fixAddons, claimAddons: true,
+				change: func(p *requestPageData) { p.AddonChoices = choices }},
+			{name: "both payment methods", steps: true, claimMethod: true,
+				correction: map[string]string{"en": "you can correct mistakes: change the payment method on the order page, ",
+					"da": "kan du rette fejl: Skift betalingsmåde på bestillingssiden, "}[lang],
+				change: func(p *requestPageData) { p.CardOption = true }},
+			{name: "add-on choices and both payment methods", steps: true, correction: w.fixBoth, claimAddons: true, claimMethod: true,
+				change: func(p *requestPageData) { p.AddonChoices, p.CardOption = choices, true }},
+			{name: "invalid add-ons", change: func(p *requestPageData) { p.AddonChoices, p.AddonsInvalid = choices, true }},
+			{name: "payment unavailable", change: func(p *requestPageData) { p.InvoiceOption = false }},
+			{name: "internal order", change: func(p *requestPageData) { p.InvoiceOption, p.InternalOption = false, true }},
+		} {
+			t.Run(lang+"/"+trial.name, func(t *testing.T) {
+				page := serviceQuoteClientPage(lang)
+				page.BillingEnabled, page.InvoiceOption = true, true
+				page.OrderAcceptance, page.OrderProposal = "fictional-accepted-proposal", &projectProposal{OneTimeMinor: 600000}
+				page.OrderTerms = &orderTermsCopy{Primary: "Fictional agreement"}
+				if trial.change != nil {
+					trial.change(&page)
+				}
+				_, body := serviceQuoteRender(t, "requests.html", page)
+				button := strings.Index(body, ">"+w.button+"</button>")
+				steps := strings.Index(body, `<section class="order-steps"`)
+				if (steps >= 0) != trial.steps || (button >= 0) != trial.steps {
+					t.Fatalf("the steps (%t) and the order button (%t) do not appear together as expected (%t)", steps >= 0, button >= 0, trial.steps)
+				}
+				if !trial.steps {
+					return
+				}
+				if button < steps {
+					t.Error("the steps follow the order button")
+				}
+				text := html.UnescapeString(body[steps:button])
+				if !strings.Contains(text, trial.correction) {
+					t.Errorf("the steps do not open their correction routes with %q", trial.correction)
+				}
+				if strings.Contains(text, w.claimAddons) != trial.claimAddons || strings.Contains(text, w.claimMethod) != trial.claimMethod {
+					t.Error("the steps name a correction route the order page does not offer, or omit one it does")
+				}
+			})
+		}
 	}
 }

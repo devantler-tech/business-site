@@ -154,7 +154,7 @@
 {{if .AddonChoices}}{{template "checkout-addon-navigation" .}}{{end}}
 
     {{if $serviceArea}}{{template "checkout-service-area" .}}{{end}}
-    {{if and $ordering (not .InternalOption)}}<section class="order-steps" aria-labelledby="checkout-steps-title"><h4 id="checkout-steps-title">{{template "order-steps-title" .}}</h4>{{template "order-steps" .}}</section>{{end}}
+    {{if and $ordering (not .InternalOption) (not .AddonsInvalid) .OrderTerms $paymentOffered}}<section class="order-steps" aria-labelledby="checkout-steps-title"><h4 id="checkout-steps-title">{{template "order-steps-title" .}}</h4>{{template "order-steps" .}}</section>{{end}}
     <div class="project-resources">
 {{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p class="request-brief">{{.}}</p></details>{{end}}{{else if .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Du kan bestille hosting, når databehandleraftalen er klar.{{else}}Hosting checkout is unavailable until the data processing agreement is ready.{{end}}</p>{{else}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
 {{if .OrderTerms}}{{with .OrderTerms.ProcessingAgreement}}<details class="order-terms"><summary>{{$.OrderTerms.ProcessingTitle}}</summary><p class="request-brief">{{.}}</p></details>{{end}}{{end -}}
@@ -500,11 +500,12 @@
 {{define "order-steps"}}
 <ol class="order-steps-list">
   <li>{{if eq .Lang `da`}}Gennemgå og accepter tilbuddet. Accept gemmer dit svar og afgiver ikke en bestilling.{{else}}Review and accept the offer. Accepting saves your decision and does not place an order.{{end}}</li>
-  <li>{{if eq .Lang `da`}}Gennemgå bestillingen: hvad du bestiller, priser, tilvalg, betalingsmåde, levering og vilkår.{{else}}Review your order: what you order, the prices, add-ons, payment method, delivery and terms.{{end}}</li>
+  <li>{{if eq .Lang `da`}}Gennemgå bestillingen: hvad du bestiller, priser{{if .AddonChoices}}, tilvalg{{end}}, betalingsmåde, levering og vilkår.{{else}}Review your order: what you order, the prices{{if .AddonChoices}}, add-ons{{end}}, payment method, delivery and terms.{{end}}</li>
   <li>{{if .InternalOption}}{{if eq .Lang `da`}}Vælg “Afgiv intern bestilling”.{{else}}Select “Place internal order”.{{end}}{{else if eq .Lang `da`}}Vælg “Bestil med betalingspligt”. Så afgiver du bestillingen og forpligter dig til at betale.{{else}}Select “Order with obligation to pay”. This places the order and obliges you to pay.{{end}}</li>
   <li>{{if eq .Lang `da`}}Du får en ordrebekræftelse på e-mail med aftalen og vilkårene.{{else}}You receive an order confirmation by email with the agreement and its terms.{{end}}</li>
 </ol>
-<p>{{if eq .Lang `da`}}Indtil du bestiller, kan du rette fejl: Skift tilvalg og betalingsmåde på bestillingssiden, <a href="{{root}}/contact?lang={{.Lang}}">ret dine kontaktoplysninger</a>, eller bed om et nyt tilbud, hvis omfang eller pris skal ændres.{{else}}Until you place the order, you can correct mistakes: change add-ons and the payment method on the order page, <a href="{{root}}/contact?lang={{.Lang}}">edit your contact details</a>, or ask for a revised offer to change the scope or price.{{end}}</p>
+{{- $methods := and .InvoiceOption .CardOption}}{{$change := or .AddonChoices $methods}}
+<p>{{if eq .Lang `da`}}Indtil du bestiller, kan du rette fejl: {{if $change}}Skift {{if .AddonChoices}}tilvalg{{if $methods}} og {{end}}{{end}}{{if $methods}}betalingsmåde{{end}} på bestillingssiden, <a href="{{root}}/contact?lang={{.Lang}}">ret dine kontaktoplysninger</a>{{else}}<a href="{{root}}/contact?lang={{.Lang}}">Ret dine kontaktoplysninger</a>{{end}}, eller bed om et nyt tilbud, hvis omfang eller pris skal ændres.{{else}}Until you place the order, you can correct mistakes: {{if $change}}change {{if .AddonChoices}}add-ons{{if $methods}} and {{end}}{{end}}{{if $methods}}the payment method{{end}} on the order page, {{end}}<a href="{{root}}/contact?lang={{.Lang}}">edit your contact details</a>, or ask for a revised offer to change the scope or price.{{end}}</p>
 {{template "order-confirmation-guidance" .}}
 {{end -}}
 {{define "order-payment-input"}}
