@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
+import { processingAgreementPortalDigests, processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
+import { hostedProcessors } from "../../src/components/business/processors.ts";
 
 /** @typedef {{nodeName:string,tagName?:string,value?:string,attrs?:{name:string,value:string}[],childNodes?:MarkupNode[]}} MarkupNode */
 /** @param {MarkupNode} node @returns {MarkupNode[]} */
@@ -33,6 +36,30 @@ const files = dir => readdirSync(dir, {withFileTypes:true}).flatMap(entry => ent
 /** The portal's privacy section is released separately from the rest of the notice. */
 const portalPrivacy = process.env.FEATURE_PORTAL_PRIVACY === "true";
 const paceOffer = process.env.FEATURE_OFFER_COPY === "true";
+/** The portal's plain text for a published agreement, as server/internal/webapp/order_terms.go documentText reads it.
+ * Words split on /\s+/u like Go's strings.Fields. The two differ only for U+0085 (a space to Go) and U+FEFF
+ * (a space to JavaScript); both are control or format characters, which make the document invalid in either reader.
+ * @param {MarkupNode} root @returns {{text:string,valid:boolean}} */
+const portalText = root => {
+  let out = "", valid = true;
+  /** @param {MarkupNode} node @param {MarkupNode|undefined} parent */
+  const visit = (node, parent) => {
+    if (node.nodeName === "#text") {
+      if (/[^\P{Cc}\n\r\t]|\p{Cf}/u.test(node.value ?? "")) valid = false;
+      out += " " + (node.value ?? "").split(/\s+/u).filter(Boolean).join(" ") + " ";
+      return;
+    }
+    if (["script","style","iframe","object","embed","form","input","button"].includes(node.tagName ?? "")) { valid = false; return; }
+    // A span is a line of its own only directly inside <address>, as in the Go reader.
+    const block = ["h1","h2","h3","p","li","br","address"].includes(node.tagName ?? "") || (node.tagName === "span" && parent?.tagName === "address");
+    if (block) out += "\n";
+    for (const child of node.childNodes ?? []) visit(child, node);
+    if (node.tagName === "a" && attr(node,"href") !== undefined) out += " (" + attr(node,"href") + ") ";
+    if (block) out += "\n";
+  };
+  visit(root, undefined);
+  return { text: out.split("\n").map(line => line.trim()).filter(Boolean).join("\n\n"), valid };
+};
 /** The published phone number, or "" until the business adds one to company.json. */
 const companyPhone = JSON.parse(readFileSync(new URL("../../src/data/company.json", import.meta.url), "utf8")).phone?.trim() ?? "";
 
@@ -147,13 +174,19 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         : (locale === "da" ? ["Forbrugerens underskrift","Bestilt den (*)/modtaget den (*)"] : ["Signature of consumer(s)","Ordered on (*)/received on (*)"]);
       for (const phrase of listed) assert.ok(items.some(item => item.includes(phrase)),`${kind} list is missing: ${phrase}`);
       if (kind === "privacy") {
-        for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
-          assert.equal(text(main).includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
-        }
         const sections = walk(main).filter(node => node.tagName === "section");
         /** @param {string} title */
         const withHeading = (title) => sections.find(section =>
           section.childNodes?.some(node => node.tagName === "h2" && text(node) === title));
+        // The hosted-project processors go out with the revised offer and name their own providers, GitHub included.
+        const hosted = withHeading(locale === "da" ? "Projekter, jeg hoster" : "Projects I host");
+        assert.equal(!!hosted, paceOffer, `${locale} hosted-project processors follow FEATURE_OFFER_COPY`);
+        if (hosted) for (const { name } of hostedProcessors) assert.ok(text(hosted).includes(name), `${locale} hosted section names ${name}`);
+        const hostedNodes = new Set(hosted ? walk(hosted) : []);
+        const ownText = walk(main).filter(node => node.nodeName === "#text" && !hostedNodes.has(node)).map(node => node.value).join(" ").replace(/\s+/g, " ");
+        for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
+          assert.equal(ownText.includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
+        }
         const portal = withHeading(locale === "da" ? "Kundeportalen" : "The customer portal");
         assert.equal(!!portal, portalPrivacy, `${locale} portal retention follows FEATURE_PORTAL_PRIVACY`);
         const backupPeriod = locale === "da" ? "30 dage" : "30 days";
@@ -164,6 +197,39 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
           assert.ok(text(reports).includes(period), `${locale} public reports disclose ${period}`);
         }
       }
+    }
+    const agreementPath = join(candidate,`${prefix}processing-agreement/index.html`);
+    if (!identity || !paceOffer) {
+      assert.equal(existsSync(agreementPath),false,"the unreleased processing agreement must be absent, not merely empty");
+      if (identity) {
+        const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
+        assert.ok(privacy && !links(privacy).some(([,href]) => href?.includes("processing-agreement")),"privacy notice cannot link an absent agreement");
+      }
+    } else {
+      const page = load(agreementPath);
+      const marked = page.filter(node => attr(node,"data-processing-agreement") !== undefined);
+      assert.equal(marked.length,1,"exactly one element carries the processing agreement version");
+      const [main] = marked;
+      assert.equal(main.tagName,"main","the processing agreement version is on <main>");
+      assert.equal(attr(main,"data-processing-agreement"),processingAgreementVersion,`${locale} agreement carries the approved version`);
+      assert.equal(attr(main,"data-legal-page"),undefined,"the agreement is not read as terms");
+      assert.ok(page.some(node => node.tagName === "html" && attr(node,"lang") === locale));
+      assert.ok(page.some(node => attr(node,"rel") === "canonical" && attr(node,"href") === `https://devantler.tech/${prefix}processing-agreement/`));
+      for (const language of ["en","da","x-default"]) assert.ok(page.some(node => attr(node,"hreflang") === language && attr(node,"href") === `https://devantler.tech/${language === "da" ? "da/" : ""}processing-agreement/`));
+      const extracted = portalText(main);
+      assert.ok(extracted.valid,`${locale} agreement holds content the portal refuses`);
+      assert.ok(Buffer.byteLength(extracted.text,"utf8") <= 65536,`${locale} agreement exceeds the portal limit`);
+      assert.ok(Buffer.byteLength(extracted.text,"utf8") > 8000,`${locale} agreement rendered without its text`);
+      const stored = createHash("sha256").update(extracted.text).digest("hex");
+      assert.equal(stored,processingAgreementPortalDigests[processingAgreementVersion]?.[/** @type {"en"|"da"} */ (locale)],
+        `the ${locale} text the portal stores changed: give the agreement a new version and record its digest ${stored}`);
+      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","AI-tjenester får ikke adgang","Amazon Web Services"]
+        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","AI services are not given access","Amazon Web Services"]) {
+        assert.ok(extracted.text.includes(phrase),`${locale} agreement is missing: ${phrase}`);
+      }
+      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[|Anthropic|OpenAI|Claude|Codex|\bGPT|Slack/i,`${locale} agreement keeps a withdrawn deadline, a draft bracket, an AI provider or Slack`);
+      const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
+      assert.ok(privacy && links(privacy).some(([,href]) => href === `/${prefix}processing-agreement/`),"privacy notice links the agreement in the same language");
     }
     const path = join(candidate,`${prefix}company/index.html`);
     if (!identity) { assert.equal(existsSync(path),false,"disabled company route must be absent, not merely empty"); continue; }

@@ -1,6 +1,8 @@
 import { launchDiscount, type Locale } from './business-copy.ts';
 import { paceHostingCopy, pacePriceSummary } from './addons.ts';
 import company from '../../data/company.json' with { type: 'json' };
+import { processingAgreement } from './processing-agreement.ts';
+import { hostedProcessorLines } from './processors.ts';
 
 // Privacy notice and customer terms (#19). Plain statements of what the business
 // does and of the statutory rights, not a compliance claim. These pages link to
@@ -10,10 +12,11 @@ import company from '../../data/company.json' with { type: 'json' };
 /** A paragraph, a bullet list, or a list of links. */
 export type LegalBlock = string | { list: readonly string[] } | { links: readonly { href: string; label: string }[] };
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
-export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
+export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace'; version?: string };
 
 const updated = { en: 'Last updated 5 December 2026.', da: 'Senest opdateret 5. december 2026.' } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
+const agreementPath = { en: '/processing-agreement/', da: '/da/processing-agreement/' } as const;
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
 export function traderLine(locale: Locale, facts: { cvr: string; owner: string; email: string; phone?: string }): string {
@@ -24,12 +27,14 @@ export function traderLine(locale: Locale, facts: { cvr: string; owner: string; 
 }
 
 // Portal-only text is unreleased content: it renders only with FEATURE_PORTAL_PRIVACY (default off).
-const privacy = (portal: boolean) => ({
+// The hosted-project text goes out with the processing agreement and the revised
+// offer (#912, #891): it renders only with FEATURE_OFFER_COPY (default off).
+const privacy = (portal: boolean, hosting: boolean) => ({
   en: {
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
     intro: `This page explains which personal data Devantler Tech handles, why, for how long, and what your rights are. It covers this website, email enquiries${portal ? ', customer agreements and the customer portal' : ' and customer agreements'}.`,
-    updated: updated.en,
+    updated: hosting ? 'Last updated 17 December 2026.' : updated.en,
     sections: [
       { title: 'Who is responsible', blocks: [
         `Devantler Tech (CVR ${company.cvr}), the sole proprietorship of ${company.owner}, is responsible for your personal data. Write to ${company.email} about anything on this page.`,
@@ -60,8 +65,17 @@ const privacy = (portal: boolean) => ({
         'About customers I keep name and contact details, company details if you buy as a business, the agreement, invoices and payments. I use them to deliver the agreed work and hosting, to invoice and to keep accounts.',
         'The legal basis is our agreement (GDPR Article 6(1)(b)) and my legal duties to keep accounts and report VAT (Article 6(1)(c)).',
         'Accounting records, including invoices, are kept for five years from the end of the financial year they belong to, as the Danish Bookkeeping Act requires. Other customer correspondence is kept while the agreement runs and afterwards only as long as it is needed to handle any claims.',
-        'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
+        ...(hosting ? [
+          'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
+          { links: [{ href: agreementPath.en, label: 'Data processing agreement for hosting' }] },
+        ] : ['When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.']),
       ] },
+      ...(hosting ? [{ title: 'Projects I host', blocks: [
+        'If you visit or use a website, app or service that I host for a customer, the customer decides how your personal data is used there, and the customer’s own privacy notice applies. I process the data on the customer’s behalf.',
+        'These other processors may process the personal data in a project I host. Each project’s processing schedule names the ones it uses:',
+        { list: hostedProcessorLines('en') },
+        'Before I add or replace one of them, I tell the customers it concerns by email 30 days in advance.',
+      ] }] : []),
       ...(portal ? [{ title: 'The customer portal', blocks: [
         'Access to the customer portal at portal.devantler.tech is by invitation. In your workspace you can update your contact details, send project requests and respond to proposals.',
         'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
@@ -99,7 +113,7 @@ const privacy = (portal: boolean) => ({
     title: 'Privatliv og cookies',
     description: 'Sådan behandler Devantler Tech personoplysninger, hvad hjemmesiden gemmer på din enhed, og dine rettigheder.',
     intro: `Her kan du læse, hvilke personoplysninger Devantler Tech behandler, hvorfor, hvor længe, og hvilke rettigheder du har. Det gælder hjemmesiden, henvendelser på e-mail${portal ? ', kundeaftaler og kundeportalen' : ' og kundeaftaler'}.`,
-    updated: updated.da,
+    updated: hosting ? 'Senest opdateret 17. december 2026.' : updated.da,
     sections: [
       { title: 'Hvem er ansvarlig', blocks: [
         `Devantler Tech (CVR ${company.cvr}), ${company.owner}s enkeltmandsvirksomhed, er dataansvarlig for dine personoplysninger. Skriv til ${company.email}, hvis du har spørgsmål til denne side.`,
@@ -130,8 +144,17 @@ const privacy = (portal: boolean) => ({
         'Om kunder gemmer jeg navn og kontaktoplysninger, virksomhedsoplysninger, hvis du køber som virksomhed, aftalen, fakturaer og betalinger. Jeg bruger dem til at levere det aftalte arbejde og den aftalte hosting, til fakturering og til regnskab.',
         'Behandlingsgrundlaget er vores aftale (artikel 6, stk. 1, litra b) og mine retlige forpligtelser til at føre regnskab og indberette moms (artikel 6, stk. 1, litra c).',
         'Regnskabsmateriale, herunder fakturaer, opbevares i fem år fra udgangen af det regnskabsår, det vedrører, som bogføringsloven kræver. Anden korrespondance med kunder gemmes, mens aftalen løber, og derefter kun så længe, det er nødvendigt for at håndtere eventuelle krav.',
-        'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
+        ...(hosting ? [
+          'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
+          { links: [{ href: agreementPath.da, label: 'Databehandleraftale for hosting' }] },
+        ] : ['Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.']),
       ] },
+      ...(hosting ? [{ title: 'Projekter, jeg hoster', blocks: [
+        'Besøger eller bruger du en hjemmeside, app eller tjeneste, som jeg hoster for en kunde, er det kunden, der bestemmer, hvordan dine personoplysninger bruges dér, og kundens egen privatlivspolitik gælder. Jeg behandler oplysningerne på kundens vegne.',
+        'Disse underdatabehandlere kan behandle personoplysningerne i et projekt, jeg hoster. Projektets behandlingsbilag nævner dem, det bruger:',
+        { list: hostedProcessorLines('da') },
+        'Før jeg tilføjer eller udskifter en af dem, skriver jeg til de kunder, det angår, på e-mail 30 dage før.',
+      ] }] : []),
       ...(portal ? [{ title: 'Kundeportalen', blocks: [
         'Du får adgang til kundeportalen på portal.devantler.tech efter invitation. I dit arbejdsområde kan du opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud.',
         'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
@@ -357,11 +380,12 @@ const terms = (revisedOffer: boolean) => ({
   },
 } as const satisfies Record<Locale, LegalPage>);
 
-export type LegalKind = 'privacy' | 'terms';
+export type LegalKind = 'privacy' | 'terms' | 'processing-agreement';
 
-/** Use the same release setting for the public offer and its terms. */
+/** Use the same release setting for the public offer, its terms and the processing agreement for hosting. */
 export function legalPage(kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false): LegalPage {
-  if (kind === 'privacy') return privacy(portal)[locale];
+  if (kind === 'processing-agreement') return processingAgreement[locale];
+  if (kind === 'privacy') return privacy(portal, revisedOffer)[locale];
   const copy = terms(revisedOffer)[locale];
   return revisedOffer ? { ...copy, offerProfile: 'pace' } : copy;
 }

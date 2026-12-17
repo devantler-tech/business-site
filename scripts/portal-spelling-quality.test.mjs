@@ -76,7 +76,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Vurderingen'],
   }, {
     filename: 'server/internal/identity/web/triage.html',
-    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi'],
+    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi', 'bilagene', 'krøllede', 'parenteser'],
   }, {
     filename: 'server/internal/identity/{project_handoff_test.go,web/triage.html}',
     words: ['delvis'],
@@ -224,7 +224,51 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/stripe/pace{,_test}.go',
     words: ['livemode', 'sched'],
+  }, {
+    filename: 'server/processing-schedules/*.da.txt',
+    words: [
+      'adgangsnøgler', 'ansatte', 'administratorer', 'afsenderens', 'appen', 'appens', 'artikel',
+      'behandler', 'behandlingsbilag', 'besked', 'besøgende', 'bookingappen', 'bookinger', 'brugerne',
+      'brugerroller', 'bygning', 'certificeret', 'daglig', 'dataansvarlig', 'databasen', 'databehandler',
+      'databeskyttelsesforordningens', 'domæne', 'foran', 'foranstaltninger', 'forbinder', 'frisør',
+      'globalt', 'hashet', 'hemmeligheder', 'hoste', 'hvem', 'indtaster', 'kontaktformularen', 'kopi',
+      'ligge', 'loginoplysninger', 'løber', 'mellem', 'navne', 'netværk', 'numre', 'offentliggør', 'ophør',
+      'ophøret', 'ordrelinjer', 'personer', 'punkt', 'påmindelser', 'salonen', 'salonens', 'samt',
+      'servere', 'servicen', 'servicens', 'sidens', 'sikkerhed', 'skriftlig', 'skriver', 'slettet',
+      'standardkontraktbestemmelser', 'systemerne', 'tekniske', 'tjeneste', 'totrinslogin', 'tyskland',
+      'udleveret', 'underdatabehandlere', 'undtagen', 'vedligeholde', 'vegne', 'webappen', 'webservicen',
+    ],
+  }, {
+    filename: 'server/processing-schedules/sample-web-app.{en,da}.txt',
+    words: ['Eksempelvej', 'Klip', 'klipogkroller', 'Krøller'],
+  }, {
+    filename: 'server/processing-schedules/*.txt',
+    words: ['EMEA', 'SARL'],
   }]);
+});
+
+test('processing schedule wording is scoped to the schedules and typos remain visible', () => {
+  const danish = join(root, 'server/processing-schedules/website.da.txt');
+  const english = join(root, 'server/processing-schedules/website.en.txt');
+  const sample = join(root, 'server/processing-schedules/sample-web-app.en.txt');
+  const triage = join(root, 'server/internal/identity/web/triage.html');
+  for (const [text, file] of [
+    ['Underdatabehandlere og standardkontraktbestemmelser', danish],
+    ['Amazon Web Services EMEA SARL', english],
+    ['Salon Klip og Krøller ApS, Eksempelvej 100, klipogkroller', sample],
+    ['felter i krøllede parenteser; bilagene', triage],
+  ]) {
+    const valid = check(text, file);
+    assert.equal(valid.status, 0, valid.output);
+  }
+  for (const [word, file] of [
+    ['underdatabehandlere', scopedFile], ['underdatabehandllere', danish], ['Klip', english],
+    ['SARL', scopedFile], ['krøllede', scopedFile], ['parentesser', triage],
+  ]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
 });
 
 test('Danish monthly cancellation wording is scoped and spelling errors still fail', () => {
@@ -350,7 +394,7 @@ test('the pinned checker examines the complete tracked server source', () => {
   });
   assert.ifError(tracked.error);
   assert.equal(tracked.status, 0);
-  const files = tracked.stdout.split('\0').filter(file => /\.(go|html|m?js|css|md|sql|json)$/.test(file));
+  const files = tracked.stdout.split('\0').filter(file => /\.(go|html|m?js|css|md|sql|json|txt)$/.test(file));
   assert.ok(files.length > 0);
   assertCompleteScan(checkFiles(files), files.length);
 });

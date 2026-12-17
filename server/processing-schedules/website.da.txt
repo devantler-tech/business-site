@@ -1,0 +1,18 @@
+Projektets behandlingsbilag: hjemmeside
+Dataansvarlig: {kundens navn, CVR eller adresse}. Databehandler: Devantler Tech, CVR 46830385.
+Projekt: {projektets navn og webadresse}.
+Formål: at hoste, drive og vedligeholde hjemmesiden som bestilt. Varighed: så længe hostingen løber, og indtil oplysningerne er udleveret eller slettet.
+Personoplysninger og personer:
+- Besøgende: IP-adresse, oplysninger om browseren, den viste side og tidspunktet, i tekniske logs.
+- Personer, der vises på siden, fx dig og dine ansatte: {navne, billeder, kontaktoplysninger}.
+- {Personer, der skriver via kontaktformularen: navn, e-mailadresse og besked. Slet, hvis ingen formular.}
+- {Andre oplysninger og personer, eller "Ingen".}
+Ingen følsomme oplysninger (databeskyttelsesforordningens artikel 9), oplysninger om børn eller CPR-numre{, undtagen: hvad og hvorfor, efter særskilt skriftlig aftale}.
+Underdatabehandlere (USA: EU's standardkontraktbestemmelser og, hvis certificeret, EU-US Data Privacy Framework):
+- Hetzner Online GmbH: servere og lagerplads. Tyskland og Finland (EU).
+- Cloudflare, Inc.: backup, som kan ligge uden for EU{, og for et Devantler Tech-domæne DNS og det netværk, der leverer siden, globalt}. USA.
+- GitHub, Inc.: sidens kode og bygning, herunder det indhold, du offentliggør. USA.
+- {Amazon Web Services EMEA SARL: e-mails, siden sender. Frankfurt (EU). Luxembourg. Slet, hvis ingen.}
+Logs og backup: tekniske logs gemmes i 2 dage. Daglig backup gemmes i op til 30 dage.
+Sikkerhed: som i aftalens punkt 5. {Ekstra foranstaltninger for projektet, eller "Ingen".}
+Ophør: en kopi, hvis du beder om den senest 30 dage efter ophøret. Sletning fra platformen efter 30 dage. Backup udløber senest 30 dage senere.
