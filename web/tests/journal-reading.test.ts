@@ -71,6 +71,9 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   }
   const prose = await renderMarkdownBody(":::tip[export a report]\nThen import it.\n:::\n");
   assert.match(prose.html, /<p class="reading-note__title">export a report<\/p><p>Then import it.<\/p>/, "a title is prose, not an MDX statement");
+  const formatted = await renderMarkdownBody(":::tip[*export a report*]\nx\n:::\n\n:::note[[guide](/guide)export a report]\ny\n:::\n");
+  assert.match(formatted.html, /<p class="reading-note__title"><em>export a report<\/em><\/p>/, "the title exception holds inside inline formatting");
+  assert.match(formatted.html, /<p class="reading-note__title"><a href="\/guide">guide<\/a>export a report<\/p>/);
   await assert.rejects(renderMarkdownBody(":::note\nexport const unsafe = 1\n:::\n"), /Executable MDX is unsupported/);
   await assert.rejects(renderMarkdownBody('<p class="reading-note__title">export const unsafe = 1</p>\n'), /Executable MDX is unsupported/);
   const nested = await renderMarkdownBody("> :::warning\n> Quoted **note**.\n> :::\n\n- item\n\n  :::tip[Listed]\n  Inside.\n  :::\n");

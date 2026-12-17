@@ -164,11 +164,12 @@ export async function renderMarkdownBody(source, {image} = {}) {
   assert.equal(opened.size, marked.blocks.length, "Markdown note structure mismatch");
   const slugger = new GithubSlugger();
   const styles = new Set();
-  /** @param {any} parent */
-  async function visit(parent) {
+  /** @param {any} parent @param {boolean} [inTitle] */
+  async function visit(parent, inTitle = false) {
     for (const [index,node] of (parent.children ?? []).entries()) {
-      // An MDX statement starts a source line, which a generated title's first line never does.
-      if (node.type === "text") assert.ok(!/^(?:import|export)\s/m.test(titles.has(parent) && index === 0 ? node.value.replace(/^[^\n]*/, "") : node.value), "Executable MDX is unsupported");
+      // An MDX statement starts a source line. In a generated title, which follows `:::note[`, only
+      // text after a line break can start one, whatever inline element holds it.
+      if (node.type === "text") assert.ok(!(inTitle ? /\n(?:import|export)\s/ : /^(?:import|export)\s/m).test(node.value), "Executable MDX is unsupported");
       if (node.type === "raw") throw new Error("Unsupported raw Markdown content");
       if (node.type !== "element") continue;
       assert.ok(elements.has(node.tagName), "Unsupported executable Markdown element");
@@ -192,7 +193,7 @@ export async function renderMarkdownBody(source, {image} = {}) {
       }
       if (node.tagName === "img" && image && !/^https:\/\//.test(node.properties.src)) Object.assign(node.properties, await image(node.properties.src));
       note(node);
-      await visit(node);
+      await visit(node, inTitle || titles.has(node));
       if (/^h[2-6]$/.test(node.tagName)) {
         const label = `Section titled “${text(node)}”`;
         const icon = {type:"element",tagName:"svg",properties:{width:16,height:16,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2},children:[{type:"element",tagName:"path",properties:{d:"M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"},children:[]}]};
