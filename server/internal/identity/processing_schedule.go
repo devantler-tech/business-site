@@ -22,16 +22,20 @@ func normalizeProcessingSchedule(english, danish string) processingSchedule {
 	}
 }
 
-// complete accepts a schedule only when both languages fit the limits and no
-// template field is left unfilled: the templates in processing-schedules/ mark
-// every field to fill or delete in braces, so a brace means the operator has
-// not finished (#912).
+// complete is the contract every saved, shared, accepted and confirmed schedule
+// is verified against: both languages fit the limits. It never gains an
+// authoring rule, or evidence that verified when it was made would stop
+// verifying.
 func (s processingSchedule) complete() bool {
-	return completeScheduleText(s.English) && completeScheduleText(s.Danish)
+	return validRequestText(s.English, processingScheduleLimit, true) && validRequestText(s.Danish, processingScheduleLimit, true)
 }
 
-func completeScheduleText(text string) bool {
-	return validRequestText(text, processingScheduleLimit, true) && !strings.ContainsAny(text, "{}")
+// filled is the authoring check for a new offer version only. The templates in
+// processing-schedules/ mark every field to fill in or delete in braces, so a
+// brace means the operator has not finished (#912). Readers of stored evidence
+// never call it.
+func (s processingSchedule) filled() bool {
+	return !strings.ContainsAny(s.English, "{}") && !strings.ContainsAny(s.Danish, "{}")
 }
 
 func (s processingSchedule) forLanguage(lang string) string {

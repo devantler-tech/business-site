@@ -23,8 +23,8 @@ func readProcessingScheduleTemplate(t *testing.T, name string) processingSchedul
 }
 
 // The per-offer templates the operator pastes into the offer editor (#912) fit
-// the portal's limits in both languages, but the portal refuses them until every
-// field in braces is filled in or deleted. The filled sample passes.
+// the portal's limits in both languages, but a new offer version refuses them
+// until every field in braces is filled in or deleted. The filled sample passes.
 func TestProcessingScheduleTemplatesNeedFilling(t *testing.T) {
 	for _, name := range []string{"website", "web-app", "web-service"} {
 		t.Run(name, func(t *testing.T) {
@@ -40,13 +40,16 @@ func TestProcessingScheduleTemplatesNeedFilling(t *testing.T) {
 					t.Error("template keeps a draft bracket or the withdrawn breach deadline")
 				}
 			}
-			if schedule.complete() {
-				t.Fatal("an unfilled template was accepted")
+			if !schedule.complete() {
+				t.Fatal("a template outside the stored-evidence limits")
+			}
+			if schedule.filled() {
+				t.Fatal("an unfilled template passed the authoring check")
 			}
 		})
 	}
 	sample := readProcessingScheduleTemplate(t, "sample-web-app")
-	if !sample.complete() {
+	if !sample.complete() || !sample.filled() {
 		t.Fatalf("filled sample refused: %d and %d code points", utf8.RuneCountInString(sample.English), utf8.RuneCountInString(sample.Danish))
 	}
 	if sample.forLanguage("da") != sample.Danish || sample.forLanguage("en") != sample.English {
@@ -54,14 +57,23 @@ func TestProcessingScheduleTemplatesNeedFilling(t *testing.T) {
 	}
 }
 
-// One brace or one character over the limit in either language refuses the
-// whole schedule; exactly at the limit is accepted.
+// One brace in either language fails the authoring check for a new version,
+// but not the stored-evidence contract: a schedule saved before the check keeps
+// verifying. One character over the limit in either language fails the
+// contract; exactly at the limit is accepted.
 func TestProcessingScheduleRefusesBracesAndOverLongText(t *testing.T) {
 	sample := readProcessingScheduleTemplate(t, "sample-web-app")
 	for _, mark := range []string{"{", "}", "{customer name}"} {
-		if normalizeProcessingSchedule(sample.English+" "+mark, sample.Danish).complete() ||
-			normalizeProcessingSchedule(sample.English, mark+" "+sample.Danish).complete() {
-			t.Fatalf("a schedule with %q was accepted", mark)
+		for _, schedule := range []processingSchedule{
+			normalizeProcessingSchedule(sample.English+" "+mark, sample.Danish),
+			normalizeProcessingSchedule(sample.English, mark+" "+sample.Danish),
+		} {
+			if schedule.filled() {
+				t.Fatalf("a schedule with %q passed the authoring check", mark)
+			}
+			if !schedule.complete() {
+				t.Fatalf("a stored schedule with %q stopped verifying", mark)
+			}
 		}
 	}
 	text := sample.English
