@@ -110,12 +110,19 @@ function checkHomeStructuredData(html, locale, script) {
   const offers = business.hasOfferCatalog.itemListElement;
   for (const [id, setup, monthly] of [["website",6000,300],["app",15000,800],["service",9500,500]]) {
     assert.match(html, new RegExp(`data-offer="${id}"[^>]*data-setup="${setup}"[^>]*data-monthly="${monthly}"`), "structured prices are the page's prices");
-    for (const price of [setup, monthly]) {
-      const offer = offers.find(item => item.price === price);
-      assert.ok(offer && offer.priceCurrency === "DKK" && offer.priceSpecification.valueAddedTaxIncluded === true, `${id} lists DKK ${price} including VAT`);
+    // Each structured Offer is matched by its own id, never by price, so swapped prices fail.
+    const project = offers.find(item => item["@id"] === `${business.url}#offer-${id}`);
+    const hosting = offers.find(item => item["@id"] === `${business.url}#offer-${id}-hosting`);
+    assert.ok(project && hosting, `${id} has a project and a hosting Offer`);
+    for (const [offer, price] of [[project, setup], [hosting, monthly]]) {
+      assert.ok(offer.price === price && offer.priceSpecification.price === price && offer.priceCurrency === "DKK" && offer.priceSpecification.valueAddedTaxIncluded === true, `${offer["@id"]} lists DKK ${price} including VAT`);
     }
+    assert.ok(project.priceSpecification["@type"] === "PriceSpecification" && !("referenceQuantity" in project.priceSpecification) && !("unitCode" in project.priceSpecification), `${id}: the one-time price has no unit`);
+    assert.ok(hosting.priceSpecification["@type"] === "UnitPriceSpecification" && hosting.priceSpecification.referenceQuantity?.value === 1 && hosting.priceSpecification.referenceQuantity?.unitCode === "MON", `${id}: the hosting price is per month`);
   }
   assert.equal(offers.length, 6, "three projects and their optional hosting");
+  // The prices include Danish VAT, which EU businesses outside Denmark are not charged.
+  for (const offer of offers) if (offer.priceSpecification.valueAddedTaxIncluded) assert.equal(offer.eligibleRegion, "DK", `${offer["@id"]}: a VAT-inclusive price is for Denmark`);
   const faq = graph.find(item => item["@type"] === "FAQPage");
   /** @param {any} node @returns {any[]} */
   const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];

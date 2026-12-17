@@ -57,18 +57,23 @@ export function formatDkk(locale: Locale, value: number): string {
   return locale === 'da' ? `${amount} kr.` : `DKK ${amount}`;
 }
 
+/** Lower-cases only the first letter, so "A web API" reads "a web API" mid-sentence. */
+export const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
+
 /** Home search title and description in the words buyers search with. The website
- * price is the offer data's normal one-time price, never a second copy of it. */
+ * price is the offer data's normal one-time price, never a second copy of it. It includes
+ * Danish VAT, which EU businesses outside Denmark are not charged, so the description
+ * states it to buyers in Denmark only. */
 export function searchCopy(locale: Locale): { title: string; description: string } {
   const website = vatInclusiveOffers.find(offer => offer.id === 'website');
   if (!website) throw new Error('The website offer has no price');
   const price = `${formatDkk(locale, website.setup)} ${vatPriceMarker(locale)}`;
   return locale === 'da' ? {
     title: 'Få lavet hjemmeside til fast pris – Fyn | Devantler Tech',
-    description: `Hjemmeside til fast pris: ${price}. Også webapps og webservices til privatkunder og virksomheder i Danmark og EU. Den første samtale er gratis.`,
+    description: `Hjemmeside til fast pris for privatkunder og virksomheder i Danmark: ${price}. Også webapps og webservices. Den første samtale er gratis.`,
   } : {
     title: 'Fixed-price websites and web apps | Devantler Tech',
-    description: `Fixed-price website: ${price}. Web apps and web services too, for private customers and businesses in Denmark and the EU. Free first consultation.`,
+    description: `Fixed-price website for private customers and businesses in Denmark: ${price}. Web apps and web services too. Free first consultation.`,
   };
 }
 
@@ -150,8 +155,8 @@ const previewCopy = {
     contactAction: companyIdentityEnabled ? 'Email me' : 'Message me on LinkedIn',
     contactAlternative: 'Or find me on LinkedIn',
     contactNote: companyIdentityEnabled
-      ? 'The email link opens your email app. There is no automatic booking or instant-support service.'
-      : 'The link opens Nikolai’s public LinkedIn profile. There is no automatic booking or instant-support service.',
+      ? 'The email link opens your email app. There is no automatic meeting booking or instant-support service.'
+      : 'The link opens Nikolai’s public LinkedIn profile. There is no automatic meeting booking or instant-support service.',
     registrationType: companyCopy.en.type,
     footer: 'Websites, software and hosting for businesses.', englishNote: 'The journal and technical documentation are currently in English.',
   },
@@ -228,8 +233,8 @@ const previewCopy = {
     contactAction: companyIdentityEnabled ? 'Skriv en email til mig' : 'Skriv til mig på LinkedIn',
     contactAlternative: 'Eller find mig på LinkedIn',
     contactNote: companyIdentityEnabled
-      ? 'Emaillinket åbner dit emailprogram. Der er ingen automatisk booking eller øjeblikkelig support.'
-      : 'Linket åbner Nikolais offentlige LinkedIn-profil. Der er ingen automatisk booking eller øjeblikkelig support.',
+      ? 'Emaillinket åbner dit emailprogram. Der er ingen automatisk mødebooking eller øjeblikkelig support.'
+      : 'Linket åbner Nikolais offentlige LinkedIn-profil. Der er ingen automatisk mødebooking eller øjeblikkelig support.',
     registrationType: companyCopy.da.type,
     footer: 'Hjemmesider, software og hosting til virksomheder.', englishNote: 'Journal og teknisk dokumentation er foreløbig på engelsk.',
   },

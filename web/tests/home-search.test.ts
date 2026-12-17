@@ -19,6 +19,8 @@ test("home search copy names what buyers search for and the offer's own website 
   for (const locale of locales) {
     const { title, description } = searchCopy(locale);
     assert.ok(description.includes(formatDkk(locale, website.setup)), `${locale}: the description price is the offer price`);
+    // The price includes Danish VAT, which EU businesses outside Denmark are not charged.
+    assert.doesNotMatch(description, /\bEU\b/, `${locale}: the VAT-inclusive price is stated to buyers in Denmark only`);
     assert.ok(description.length <= 160, `${locale}: the description fits a search result`);
     assert.ok([...title].length <= 60, `${locale}: the title, brand included, fits a search result`);
     assert.ok(title.endsWith(" | Devantler Tech"), `${locale}: the title ends with the brand`);
@@ -34,6 +36,15 @@ test("home search copy names what buyers search for and the offer's own website 
 test("the hero says projects can be booked now", () => {
   assert.equal(createBusinessCopy(true, false).en.availability, "Booking projects now – work starts January 2027");
   assert.equal(createBusinessCopy(true, false).da.availability, "Tager imod bestillinger nu – arbejdet starter i januar 2027");
+});
+
+test("the contact note rules out meeting booking, not project booking", () => {
+  for (const offer of [false, true]) for (const identity of [false, true]) {
+    const copy = createBusinessCopy(identity, offer);
+    assert.match(copy.en.contactNote, /There is no automatic meeting booking or instant-support service\.$/);
+    assert.match(copy.da.contactNote, /Der er ingen automatisk mødebooking eller øjeblikkelig support\.$/);
+    for (const locale of locales) assert.doesNotMatch(copy[locale].contactNote, /automatic booking|automatisk booking/);
+  }
 });
 
 test("offer copy and prices pair by position in the same order", () => {
@@ -135,6 +146,19 @@ test("structured data repeats the page's offers without a postal address", () =>
   assert.deepEqual(business.founder, { "@type": "Person", name: company.owner, sameAs: ["https://example.invalid/"] });
   const prices = business.hasOfferCatalog.itemListElement.map((item: { price: number; priceSpecification: { valueAddedTaxIncluded: boolean } }) => [item.price, item.priceSpecification.valueAddedTaxIncluded]);
   assert.deepEqual(prices, vatInclusiveOffers.flatMap(offer => [[offer.setup, true], [offer.monthly, true]]));
+  type StructuredOfferNode = { "@id": string; price: number; eligibleRegion?: string; priceSpecification: { "@type": string; price: number; valueAddedTaxIncluded: boolean; referenceQuantity?: { value: number; unitCode: string } } };
+  const items: StructuredOfferNode[] = business.hasOfferCatalog.itemListElement;
+  // Danish VAT applies to buyers in Denmark; EU businesses outside Denmark are not charged it.
+  for (const item of items) if (item.priceSpecification.valueAddedTaxIncluded) assert.equal(item.eligibleRegion, "DK", `${item["@id"]}: a VAT-inclusive price is for Denmark`);
+  assert.deepEqual(business.areaServed.map((area: { name: string }) => area.name), ["Denmark", "European Union"], "the business still serves the EU");
+  for (const offer of vatInclusiveOffers) {
+    const setup = items.find(item => item["@id"] === `https://devantler.tech/#offer-${offer.id}`)!;
+    const hosting = items.find(item => item["@id"] === `https://devantler.tech/#offer-${offer.id}-hosting`)!;
+    assert.deepEqual([setup.price, setup.priceSpecification.price, setup.priceSpecification["@type"]], [offer.setup, offer.setup, "PriceSpecification"]);
+    assert.ok(!("referenceQuantity" in setup.priceSpecification), `${offer.id}: the one-time price has no unit`);
+    assert.deepEqual([hosting.price, hosting.priceSpecification.price, hosting.priceSpecification["@type"]], [offer.monthly, offer.monthly, "UnitPriceSpecification"]);
+    assert.deepEqual(hosting.priceSpecification.referenceQuantity, { "@type": "QuantitativeValue", value: 1, unitCode: "MON" });
+  }
   assert.equal(questions["@type"], "FAQPage");
   assert.deepEqual(questions.mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text]), faq.map(entry => [entry.question, entry.answer]));
   assert.ok(questions.mainEntity[0].acceptedAnswer.text.includes(launchAvailability("en")), "the structured launch price keeps its caveat");
@@ -147,6 +171,16 @@ test("structured data repeats the page's offers without a postal address", () =>
   assert.equal(danish.url, "https://devantler.tech/da/");
 });
 
+test("hosting offer names keep acronyms in the project title", () => {
+  const base = { description: "D", catalogue: "C", logo: "/favicon.png", image: "/favicon.png", founderSameAs: [] };
+  const offer = { id: "api", description: "D", setup: 1, monthly: 1 };
+  const hostingName = (locale: "en" | "da", title: string) =>
+    JSON.parse(homeStructuredData({ ...base, locale, offers: [{ ...offer, title }] }))["@graph"][0].hasOfferCatalog.itemListElement[1].name;
+  assert.equal(hostingName("en", "A web API"), "Hosting for a web API");
+  assert.equal(hostingName("da", "En web-API"), "Hosting af en web-API");
+  assert.equal(hostingName("en", "A website"), "Hosting for a website");
+});
+
 // The properties schema.org defines for each type used, own or inherited (checked on
 // schema.org on 17 December 2026). Organization is not a LocalBusiness, so it needs no address.
 const thing = ["name", "url", "description", "image", "sameAs"];
@@ -157,7 +191,7 @@ const schemaProperties: Record<string, string[]> = {
   Country: thing,
   Place: thing,
   OfferCatalog: [...thing, "itemListElement"],
-  Offer: [...thing, "itemOffered", "price", "priceCurrency", "priceSpecification", "areaServed"],
+  Offer: [...thing, "itemOffered", "price", "priceCurrency", "priceSpecification", "areaServed", "eligibleRegion"],
   Service: thing,
   PriceSpecification: [...thing, "price", "priceCurrency", "valueAddedTaxIncluded"],
   UnitPriceSpecification: [...thing, "price", "priceCurrency", "valueAddedTaxIncluded", "referenceQuantity", "unitCode"],

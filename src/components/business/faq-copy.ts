@@ -1,4 +1,4 @@
-import { formatDkk, launchAvailability, launchDiscount, launchSetupOf, vatInclusiveOffers, vatPriceMarker, type Locale } from './business-copy.ts';
+import { formatDkk, launchAvailability, launchDiscount, launchSetupOf, lowerFirst, vatInclusiveOffers, vatPriceMarker, type Locale } from './business-copy.ts';
 import { legalPage } from './legal-copy.ts';
 import { publishedOffer } from './published-offer.ts';
 
@@ -29,8 +29,6 @@ function termsParagraph(locale: Locale, section: keyof typeof termsTitles.en, in
   if (typeof paragraph !== 'string') throw new Error(`The published terms have no paragraph ${index} in ${title}`);
   return paragraph;
 }
-
-const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
 
 /** The published buyer questions and answers, or none while the revised offer is previewed. */
 export function publishedFaq(locale: Locale): { title: string; entries: FaqEntry[] } {
