@@ -38,24 +38,45 @@ function markNotes(source, marker) {
       assert.ok(!label || ctx.source[label.position.start.offset] === "[", "Markdown note source mismatch");
       blocks.push({start:node.position.start.offset,end:node.position.end.offset,kind:node.name,label:label && ctx.source.slice(label.position.start.offset + 1, label.position.end.offset - 1),html:node.children.at(-1)?.type === "html"});
     },
-    // Titles are parsed on their own, so they get the document's link definitions.
+    // Titles are parsed on their own, so they get the document's link definitions. The values
+    // are already decoded, so `&` is escaped to keep an entity from being decoded twice.
     definition(node) {
-      definitions.push(`[${node.label ?? node.identifier}]: <${escape(node.url, /[<>\\]/g)}>${node.title == null ? "" : ` "${escape(node.title, /["\\]/g)}"`}`);
+      definitions.push(`[${node.label ?? node.identifier}]: <${escape(node.url, /[<>\\&]/g)}>${node.title == null ? "" : ` "${escape(node.title, /["\\&]/g)}"`}`);
     },
   })]});
   /** @type {[number,number,string][]} */
   const edits = [];
   for (const [index,{start,end,html}] of blocks.entries()) {
     assert.ok(source.startsWith(":::", start), "Markdown note source mismatch");
-    const lineEnd = source.indexOf("\n", start), last = source.lastIndexOf("\n", end - 1) + 1;
-    const prefix = /^[ \t>]*(?=:{3,}[ \t]*$)/.exec(source.slice(last, end))?.[0];
-    assert.ok(lineEnd !== -1 && lineEnd < last && prefix !== undefined, "Unclosed Markdown note");
+    const lineStart = source.lastIndexOf("\n", start - 1) + 1, lineEnd = source.indexOf("\n", start), last = source.lastIndexOf("\n", end - 1) + 1;
+    // The closing marker goes in the opening fence's container: its quote markers, and spaces in
+    // place of a list marker. The closing fence's own indentation could put it inside a list.
+    const opening = source.slice(lineStart, start);
+    assert.ok(/^[ \t>*+\-.)0-9]*$/.test(opening), "Markdown note source mismatch");
+    const prefix = opening.replace(/[^ \t>]/g, " ");
+    assert.ok(lineEnd !== -1 && lineEnd < last && /^[ \t>]*:{3,}[ \t]*$/.test(source.slice(last, end)), "Unclosed Markdown note");
     // Raw HTML runs to the next blank line, so a note ending in HTML gets one before its closing marker.
     edits.push([start, lineEnd, `<!--${marker}:${index}-->`], [last, end, `${html ? `${prefix.trimEnd()}\n` : ""}${prefix}<!--${marker}-->`]);
   }
   for (const [from,to,value] of edits.sort((a, b) => b[0] - a[0])) source = source.slice(0, from) + value + source.slice(to);
   return {source,blocks,definitions:definitions.join("\n")};
 }
+
+/** A tight list item renders its paragraphs without `<p>`, but a note's paragraphs keep theirs. So a
+ * note paragraph directly inside a list item is wrapped here, and `wrapNotes` unwraps it.
+ * @param {string} marker */
+const keepNoteParagraphs = marker => defineMdastPlugin({
+  name: "devantler-note-paragraphs",
+  paragraph(node, ctx) {
+    const parent = ctx.parent(node), index = ctx.indexOf(node);
+    if (parent?.type !== "listItem" || index === undefined) return;
+    let depth = 0;
+    for (const sibling of parent.children.slice(0, index)) {
+      if (sibling.type === "html" && sibling.value.startsWith(`<!--${marker}`)) depth += sibling.value === `<!--${marker}-->` ? -1 : 1;
+    }
+    if (depth > 0) ctx.wrapNode(node, {type:"noteParagraph",data:{hName:"div",hProperties:{dataNoteParagraph:marker}},children:[]});
+  },
+});
 
 /** Wrap the content between each pair of note markers in an `aside` for `note` to title, in place.
  * @param {any} parent @param {string} marker @param {{blocks:{kind:string,label:string|undefined}[],definitions:string}} marked @param {Set<number>} opened */
@@ -64,6 +85,10 @@ function wrapNotes(parent, marker, marked, opened) {
   /** @type {any[][]} */
   const stack = [[]];
   for (const node of parent.children) {
+    if (node.type === "element" && node.properties?.dataNoteParagraph === marker) {
+      stack.at(-1)?.push(...node.children);
+      continue;
+    }
     const value = node.type === "comment" && node.value.startsWith(marker) ? node.value.slice(marker.length) : undefined;
     if (value === "") {
       assert.ok(stack.length > 1, "Markdown note structure mismatch");
@@ -120,7 +145,7 @@ function note(node) {
  */
 export async function renderMarkdownBody(source, {image} = {}) {
   const marker = `devantler-note-${randomUUID()}`, marked = markNotes(source, marker), opened = new Set();
-  const tree = markdownToHast(marked.source, {features});
+  const tree = markdownToHast(marked.source, {features,mdastPlugins:[keepNoteParagraphs(marker)]});
   wrapNotes(tree, marker, marked, opened);
   assert.equal(opened.size, marked.blocks.length, "Markdown note structure mismatch");
   const slugger = new GithubSlugger();

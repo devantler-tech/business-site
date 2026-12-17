@@ -66,6 +66,13 @@ test("Markdown note blocks render as the same notes, with optional formatted tit
   assert.match(html.html, /<div>Quoted.<\/div><\/aside>\s*<p>Still quoted.<\/p>\s*<\/blockquote>/);
   const referenced = await renderMarkdownBody(":::note[See [the guide][g]]\nBody.\n:::\n\n[G]: https://example.com/guide \"Guide\"\n");
   assert.match(referenced.html, /<p class="reading-note__title">See <a href="https:\/\/example.com\/guide" title="Guide">the guide<\/a><\/p>/, "a title resolves the document's link definitions");
+  const entities = await renderMarkdownBody(":::note[[k]]\nx\n:::\n\n[k]\n\n[k]: /x?v=&amp;amp;copy; \"a &amp;amp; b\"\n");
+  const links = entities.html.match(/<a [^>]*>/g) ?? [];
+  assert.equal(links.length, 2);
+  assert.equal(links[0], links[1], "a title links exactly where the same reference does");
+  const indented = await renderMarkdownBody(":::note\n- <div>Listed HTML.</div>\n  :::\n## After\n\n- :::tip\n  Item note.\n  :::\n- plain\n");
+  assert.match(indented.html, /<li>\s*<div>Listed HTML.<\/div>\s*<\/li>\s*<\/ul><\/aside>\s*<div class="sl-heading-wrapper level-h2"><h2 id="after">After<\/h2>/, "an indented closing fence closes its own note");
+  assert.match(indented.html, /<li>\s*<aside class="reading-note reading-note--tip"><p class="reading-note__title">Tip<\/p><p>Item note.<\/p><\/aside>\s*<\/li>\s*<li>plain<\/li>/, "a note in a tight list keeps its paragraphs, and the list stays tight");
 });
 
 test("prose that looks like a directive renders as ordinary Markdown, and unknown blocks fail closed", async () => {
