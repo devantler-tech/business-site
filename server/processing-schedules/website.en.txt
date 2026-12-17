@@ -1,0 +1,20 @@
+Project processing schedule: website
+Controller: {customer name, CVR or address}. Processor: Devantler Tech, CVR 46830385.
+Project: {project name and web address}.
+Purpose: to host, run and maintain the website as ordered. Duration: while hosting runs, and until the data is returned or deleted.
+Personal data and people:
+- Visitors: IP address, browser details, the page requested and the time, in technical logs.
+- People shown on the site, such as you and your staff: {names, photos, contact details}.
+- {People who use the contact form: name, email address and message. Delete if no form.}
+- {Other data and people, or "None".}
+No special categories of data (GDPR Article 9), children's data or national identity numbers{, except: what and why, under a separate written agreement}.
+Other processors (USA: the EU standard contractual clauses and, if certified, the EU–US Data Privacy Framework):
+- Hetzner Online GmbH: servers and storage. Germany and Finland (EU).
+- Cloudflare, Inc.: backups, which may be stored outside the EU{, and for a Devantler Tech domain, DNS and the network that delivers the site, worldwide}. USA.
+- GitHub, Inc.: the site's code and build, including the content you publish. USA.
+- {Amazon Web Services: email the site sends. Frankfurt (EU). Delete if none.}
+- Anthropic, PBC and OpenAI: AI models for my operating agents, which may read the site's data and logs. USA.
+- Slack Technologies, LLC: alerts, which can quote the site's logs. USA.
+Logs and backups: technical logs are kept for 2 days. Daily backups are kept for up to 30 days.
+Security: as in section 5 of the agreement. {Extra measures for this project, or "None".}
+End: a copy on request within 30 days after hosting ends. Deletion from the platform after 30 days. Backups expire at the latest 30 days later.

@@ -33,6 +33,29 @@ const files = dir => readdirSync(dir, {withFileTypes:true}).flatMap(entry => ent
 /** The portal's privacy section is released separately from the rest of the notice. */
 const portalPrivacy = process.env.FEATURE_PORTAL_PRIVACY === "true";
 const paceOffer = process.env.FEATURE_OFFER_COPY === "true";
+/** The standard processing agreement for hosting goes out with the revised offer (#912). */
+const processingAgreementVersion = "2026-12-17";
+/** The portal's plain text for a published agreement, as server/internal/webapp/order_terms.go documentText reads it.
+ * @param {MarkupNode} root @returns {{text:string,valid:boolean}} */
+const portalText = root => {
+  let out = "", valid = true;
+  /** @param {MarkupNode} node */
+  const visit = node => {
+    if (node.nodeName === "#text") {
+      if (/[^\P{Cc}\n\r\t]|\p{Cf}/u.test(node.value ?? "")) valid = false;
+      out += " " + (node.value ?? "").split(/[\t\n\f\r ]+/).filter(Boolean).join(" ") + " ";
+      return;
+    }
+    if (["script","style","iframe","object","embed","form","input","button"].includes(node.tagName ?? "")) { valid = false; return; }
+    const block = ["h1","h2","h3","p","li","br","address"].includes(node.tagName ?? "");
+    if (block) out += "\n";
+    for (const child of node.childNodes ?? []) visit(child);
+    if (node.tagName === "a" && attr(node,"href") !== undefined) out += " (" + attr(node,"href") + ") ";
+    if (block) out += "\n";
+  };
+  visit(root);
+  return { text: out.split("\n").map(line => line.trim()).filter(Boolean).join("\n\n"), valid };
+};
 /** The published phone number, or "" until the business adds one to company.json. */
 const companyPhone = JSON.parse(readFileSync(new URL("../../src/data/company.json", import.meta.url), "utf8")).phone?.trim() ?? "";
 
@@ -164,6 +187,36 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
           assert.ok(text(reports).includes(period), `${locale} public reports disclose ${period}`);
         }
       }
+    }
+    const agreementPath = join(candidate,`${prefix}processing-agreement/index.html`);
+    if (!identity || !paceOffer) {
+      assert.equal(existsSync(agreementPath),false,"the unreleased processing agreement must be absent, not merely empty");
+      if (identity) {
+        const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
+        assert.ok(privacy && !links(privacy).some(([,href]) => href?.includes("processing-agreement")),"privacy notice cannot link an absent agreement");
+      }
+    } else {
+      const page = load(agreementPath);
+      const marked = page.filter(node => attr(node,"data-processing-agreement") !== undefined);
+      assert.equal(marked.length,1,"exactly one element carries the processing agreement version");
+      const [main] = marked;
+      assert.equal(main.tagName,"main","the processing agreement version is on <main>");
+      assert.equal(attr(main,"data-processing-agreement"),processingAgreementVersion,`${locale} agreement carries the approved version`);
+      assert.equal(attr(main,"data-legal-page"),undefined,"the agreement is not read as terms");
+      assert.ok(page.some(node => node.tagName === "html" && attr(node,"lang") === locale));
+      assert.ok(page.some(node => attr(node,"rel") === "canonical" && attr(node,"href") === `https://devantler.tech/${prefix}processing-agreement/`));
+      for (const language of ["en","da","x-default"]) assert.ok(page.some(node => attr(node,"hreflang") === language && attr(node,"href") === `https://devantler.tech/${language === "da" ? "da/" : ""}processing-agreement/`));
+      const extracted = portalText(main);
+      assert.ok(extracted.valid,`${locale} agreement holds content the portal refuses`);
+      assert.ok(Buffer.byteLength(extracted.text,"utf8") <= 65536,`${locale} agreement exceeds the portal limit`);
+      assert.ok(Buffer.byteLength(extracted.text,"utf8") > 8000,`${locale} agreement rendered without its text`);
+      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","Anthropic, PBC","OpenAI","Slack Technologies, LLC"]
+        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","Anthropic, PBC","OpenAI","Slack Technologies, LLC"]) {
+        assert.ok(extracted.text.includes(phrase),`${locale} agreement is missing: ${phrase}`);
+      }
+      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[/,`${locale} agreement keeps a withdrawn deadline or a draft bracket`);
+      const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
+      assert.ok(privacy && links(privacy).some(([,href]) => href === `/${prefix}processing-agreement/`),"privacy notice links the agreement in the same language");
     }
     const path = join(candidate,`${prefix}company/index.html`);
     if (!identity) { assert.equal(existsSync(path),false,"disabled company route must be absent, not merely empty"); continue; }

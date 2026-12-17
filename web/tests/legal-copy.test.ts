@@ -107,7 +107,26 @@ test("the revised offer aligns the hosting and Pace terms in both languages", ()
     assert.match(revised, item.price);
     assert.doesNotMatch(revised, item.legacy);
     assert.doesNotMatch(revised, item.blanketQuote);
-    assert.deepEqual(legalPage("privacy", item.locale, true, true), legalPage("privacy", item.locale, true, false));
+  }
+});
+
+test("the revised offer adds only the hosted-project text to the privacy notice", () => {
+  const cases = [
+    { locale: "en", customers: "Customers", hosted: "Projects I host", agreement: "/processing-agreement/" },
+    { locale: "da", customers: "Kunder", hosted: "Projekter, jeg hoster", agreement: "/da/processing-agreement/" },
+  ] as const;
+  for (const { locale, customers, hosted, agreement } of cases) {
+    for (const portal of [false, true]) {
+      const current = legalPage("privacy", locale, portal, false), revised = legalPage("privacy", locale, portal, true);
+      const unchanged = (page: typeof current) => page.sections.filter(section => section.title !== customers && section.title !== hosted);
+      assert.deepEqual(unchanged(revised), unchanged(current), `${locale} privacy notice changes only for hosted projects`);
+      assert.equal(current.sections.some(section => section.title === hosted), false);
+      const section = revised.sections.find(item => item.title === hosted);
+      assert.ok(section, `${locale} hosted-project processors are listed with the revised offer`);
+      const links = (page: typeof current) => page.sections.flatMap(item => item.blocks.flatMap(block => typeof block === "object" && "links" in block ? block.links.map(link => link.href) : []));
+      assert.ok(links(revised).includes(agreement) && !links(current).includes(agreement), `${locale} privacy notice links the agreement only when it exists`);
+      assert.match(flat(revised), locale === "da" ? /kundens egen privatlivspolitik gælder/ : /the customer’s own privacy notice applies/);
+    }
   }
 });
 

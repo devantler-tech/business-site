@@ -1,0 +1,20 @@
+Project processing schedule: web app
+Controller: Salon Klip og Krøller ApS, CVR 12345678, Eksempelvej 100, 5000 Odense C. Processor: Devantler Tech, CVR 46830385.
+Project: The booking app, klipogkroller.devantler.tech.
+Purpose: to host, run and maintain the web app as ordered. Duration: while hosting runs, and until the data is returned or deleted.
+Personal data and people:
+- Users (the salon's staff and customers): name, email address, sign-in details (passwords only hashed) and what they do in the app.
+- Data users enter: bookings with time, treatment, hairdresser and a short note, about the salon's customers.
+- Everyone using the app: IP address, browser details and time, in technical logs.
+- Special categories (GDPR Article 9), children's data or national identity numbers: None.
+Other processors (USA: the EU standard contractual clauses and, if certified, the EU–US Data Privacy Framework):
+- Hetzner Online GmbH: servers, storage and the database. Germany and Finland (EU).
+- Cloudflare, Inc.: backups, which may be stored outside the EU, and for a Devantler Tech domain, DNS and the network that delivers the app, worldwide. USA.
+- GitHub, Inc.: the app's code and build, with no data from the app's database. USA.
+- Amazon Web Services: email the app sends. Frankfurt (EU).
+- Anthropic, PBC and OpenAI: AI models for my operating agents, which may read the app's data and logs. USA.
+- Slack Technologies, LLC: alerts, which can quote the app's logs. USA.
+Services the app uses on your behalf are yours, under your own agreements: an SMS service for reminders, under the salon's own agreement.
+Logs and backups: technical logs are kept for 2 days. Daily backups, including the database, are kept for up to 30 days.
+Security: as in section 5 of the agreement, plus user roles and two-step sign-in for all staff.
+End: a copy on request within 30 days after hosting ends. Deletion from the platform after 30 days. Backups expire at the latest 30 days later.

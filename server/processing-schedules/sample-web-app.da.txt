@@ -1,0 +1,20 @@
+Projektets behandlingsbilag: webapp
+Dataansvarlig: Salon Klip og Krøller ApS, CVR 12345678, Eksempelvej 100, 5000 Odense C. Databehandler: Devantler Tech, CVR 46830385.
+Projekt: Bookingappen, klipogkroller.devantler.tech.
+Formål: at hoste, drive og vedligeholde webappen som bestilt. Varighed: så længe hostingen løber, og indtil oplysningerne er udleveret eller slettet.
+Personoplysninger og personer:
+- Brugere (salonens ansatte og kunder): navn, e-mailadresse, loginoplysninger (adgangskoder kun hashet) og det, de gør i appen.
+- Det, brugerne indtaster: bookinger med tidspunkt, behandling, frisør og en kort note, om salonens kunder.
+- Alle, der bruger appen: IP-adresse, oplysninger om browseren og tidspunkt, i tekniske logs.
+- Følsomme oplysninger (artikel 9), oplysninger om børn eller CPR-numre: Ingen.
+Underdatabehandlere (USA: EU's standardkontraktbestemmelser og, hvis certificeret, EU-US Data Privacy Framework):
+- Hetzner Online GmbH: servere, lagerplads og databasen. Tyskland og Finland (EU).
+- Cloudflare, Inc.: backup, som kan ligge uden for EU, og for et Devantler Tech-domæne DNS og det netværk, der leverer appen, globalt. USA.
+- GitHub, Inc.: appens kode og bygning, uden oplysninger fra appens database. USA.
+- Amazon Web Services: e-mails, appen sender. Frankfurt (EU).
+- Anthropic, PBC og OpenAI: AI-modeller til mine driftsagenter, som kan læse appens oplysninger og logs. USA.
+- Slack Technologies, LLC: alarmer, som kan citere appens logs. USA.
+Tjenester, som appen bruger på dine vegne, er dine og hører under dine egne aftaler: en SMS-tjeneste til påmindelser, som salonen selv har aftale med.
+Logs og backup: tekniske logs gemmes i 2 dage. Daglig backup, også af databasen, gemmes i op til 30 dage.
+Sikkerhed: som i aftalens punkt 5 samt brugerroller og totrinslogin for alle ansatte.
+Ophør: en kopi, hvis du beder om den senest 30 dage efter ophøret. Sletning fra platformen efter 30 dage. Backup udløber senest 30 dage senere.

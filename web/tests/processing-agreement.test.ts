@@ -1,0 +1,172 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { legalPage, type LegalPage } from "../../src/components/business/legal-copy.ts";
+import { processingAgreement, processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
+import { hostedProcessors, hostedProcessorLines } from "../../src/components/business/processors.ts";
+
+// The standard data processing agreement for hosting (#912), its per-offer
+// schedules and the one processor list, against the limits the portal enforces
+// (server/internal/webapp/order_terms.go, server/internal/identity/processing_schedule.go)
+// and the maintainer's decisions of 17 December 2026.
+
+const locales = ["en", "da"] as const;
+const offers = ["website", "web-app", "web-service"] as const;
+const schedules = new URL("../../server/processing-schedules/", import.meta.url);
+
+/** The portal stores a schedule trimmed, with CRLF turned into LF, and counts Unicode code points. */
+const normalized = (text: string) => text.replace(/\r\n?/g, "\n").trim();
+const schedule = (name: string) => normalized(readFileSync(new URL(name, schedules), "utf8"));
+const templates = offers.flatMap(offer => locales.map(locale => ({ offer, locale, text: schedule(`${offer}.${locale}.txt`) })));
+const samples = locales.map(locale => ({ locale, text: schedule(`sample-web-app.${locale}.txt`) }));
+
+/** The page as plain text, the way the portal reads <main>: one paragraph per heading, paragraph and list item. */
+const plain = (page: LegalPage) => [page.title, page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
+  typeof block === "string" ? [block] : "list" in block ? [...block.list] : block.links.map(link => `${link.label} (${link.href})`))]), page.updated].join("\n\n");
+const agreement = Object.fromEntries(locales.map(locale => [locale, plain(legalPage("processing-agreement", locale, true, true))])) as Record<typeof locales[number], string>;
+const hostedPrivacy = Object.fromEntries(locales.map(locale => [locale, plain(legalPage("privacy", locale, true, true))])) as Record<typeof locales[number], string>;
+const everything = [...Object.values(agreement), ...Object.values(hostedPrivacy), ...templates.map(item => item.text), ...samples.map(item => item.text)];
+
+test("both languages carry one version the portal accepts", () => {
+  assert.match(processingAgreementVersion, /^[a-zA-Z0-9][a-zA-Z0-9.-]{0,39}$/);
+  assert.equal(processingAgreementVersion, "2026-12-17");
+  for (const locale of locales) assert.equal(legalPage("processing-agreement", locale, false).version, processingAgreementVersion);
+  for (const kind of ["privacy", "terms"] as const) for (const locale of locales) assert.equal(legalPage(kind, locale, true, true).version, undefined);
+});
+
+test("each language is complete, within the portal's 65,536 bytes and free of refused characters", () => {
+  assert.equal(processingAgreement.en.sections.length, 11);
+  assert.equal(processingAgreement.da.sections.length, processingAgreement.en.sections.length);
+  processingAgreement.en.sections.forEach((section, index) => {
+    const number = `${index + 1}. `;
+    assert.ok(section.title.startsWith(number) && processingAgreement.da.sections[index].title.startsWith(number), `section ${number}exists in both languages`);
+  });
+  for (const locale of locales) {
+    const text = agreement[locale];
+    assert.ok(Buffer.byteLength(text, "utf8") <= 65536, `${locale} agreement is too long for the portal`);
+    assert.ok(Buffer.byteLength(text, "utf8") > 8000, `${locale} agreement lost its text`);
+    assert.doesNotMatch(text, /[^\P{Cc}\n]|\p{Cf}/u, `${locale} agreement holds a character the portal refuses`);
+    assert.ok(text.includes("46830385"), `${locale} agreement names the processor by CVR`);
+    assert.doesNotMatch(text, /\[|\]|__BUSINESS_ADDRESS|postal address|postadresse/, `${locale} agreement keeps no draft brackets or address placeholder`);
+  }
+});
+
+test("every approved deadline appears in both languages", () => {
+  const deadlines: Record<typeof locales[number], RegExp[]> = {
+    en: [/by email 30 days in advance/, /within 3 working days/, /at the latest 48 hours after I became aware/, /If you ask within 30 days after the end/,
+      /from the platform 30 days after the end/, /at the latest 30 days later/, /written questions within 30 days/, /with 30 days’ notice/],
+    da: [/på e-mail 30 dage før/, /senest 3 arbejdsdage efter/, /senest 48 timer efter, at jeg er blevet opmærksom/, /senest 30 dage efter ophøret/,
+      /fra platformen 30 dage efter ophøret/, /senest 30 dage senere/, /skriftlige spørgsmål senest 30 dage efter/, /med 30 dages varsel/],
+  };
+  for (const locale of locales) for (const deadline of deadlines[locale]) assert.match(agreement[locale], deadline, `${locale} agreement`);
+  const retention: Record<typeof locales[number], RegExp[]> = {
+    en: [/technical logs are kept for 2 days/, /kept for up to 30 days/, /within 30 days after hosting ends/, /from the platform after 30 days/, /at the latest 30 days later/],
+    da: [/tekniske logs gemmes i 2 dage/, /gemmes i op til 30 dage/, /senest 30 dage efter ophøret/, /fra platformen efter 30 dage/, /senest 30 dage senere/],
+  };
+  for (const { offer, locale, text } of [...templates, ...samples.map(sample => ({ offer: "sample", ...sample }))]) {
+    for (const deadline of retention[locale]) assert.match(text, deadline, `${offer} ${locale} schedule`);
+  }
+  assert.match(hostedPrivacy.en, /by email 30 days in advance/);
+  assert.match(hostedPrivacy.da, /på e-mail 30 dage før/);
+});
+
+test("a breach is reported within 48 hours, never the withdrawn 24", () => {
+  for (const text of everything) assert.doesNotMatch(text, /24 hours|24 timer|24-hour|24 timers/);
+  assert.match(agreement.en, /Breaches:.*48 hours/);
+  assert.match(agreement.da, /Brud på persondatasikkerheden:.*48 timer/);
+});
+
+test("backups are never said to stay in the EU", () => {
+  const allowed = /outside the EU|uden for EU|EU–US Data Privacy Framework|EU-US Data Privacy Framework|EU standard contractual clauses|EU['’]s standardkontraktbestemmelser/g;
+  let backupSentences = 0;
+  for (const text of everything) {
+    for (const sentence of text.split(/(?<=[.:;])\s+|\n+/)) {
+      if (!/backup|sikkerhedskop/i.test(sentence)) continue;
+      backupSentences++;
+      assert.doesNotMatch(sentence.replace(allowed, ""), /\bEU\b|\bEØS\b|\bEEA\b|Europe/, `backup sentence claims a European location: ${sentence}`);
+    }
+  }
+  assert.ok(backupSentences > 20, "the check examined the backup sentences");
+  for (const locale of locales) {
+    assert.match(agreement[locale], locale === "da" ? /Sikkerhedskopierne kan blive opbevaret uden for EU/ : /The backups may be stored outside the EU/);
+    assert.match(agreement[locale], locale === "da" ? /Cloudflare, Inc\. \(USA\): sikkerhedskopierne .*EU-US Data Privacy Framework og EU’s standardkontraktbestemmelser/
+      : /Cloudflare, Inc\. \(USA\): the backups .*EU–US Data Privacy Framework and the EU standard contractual clauses/);
+  }
+  for (const { offer, locale, text } of templates) assert.match(text, locale === "da" ? /Cloudflare, Inc\.: backup, som kan ligge uden for EU/ : /Cloudflare, Inc\.: backups, which may be stored outside the EU/, `${offer} ${locale}`);
+});
+
+test("Cloudflare's network is only for sites on a Devantler Tech domain", () => {
+  assert.match(agreement.en, /For a site on a Devantler Tech domain, also DNS and the network that delivers the site.*A site on the customer’s own domain reaches the platform through the customer’s own DNS provider, without Cloudflare’s network/);
+  assert.match(agreement.da, /For en side på et Devantler Tech-domæne også DNS og det netværk.*En side på kundens eget domæne når platformen gennem kundens egen DNS-udbyder uden om Cloudflares netværk/);
+  for (const { offer, locale, text } of templates) {
+    const line = text.split("\n").find(item => item.startsWith("- Cloudflare"));
+    assert.ok(line, `${offer} ${locale} names Cloudflare`);
+    // The network is an optional field the operator deletes for a customer's own domain.
+    assert.match(line, locale === "da" ? /\{, og for et Devantler Tech-domæne DNS og det netværk[^}]*globalt\}/ : /\{, and for a Devantler Tech domain, DNS and the network[^}]*worldwide\}/);
+  }
+});
+
+test("the agreement, the privacy notice and every schedule use one list of processors", () => {
+  const names = hostedProcessors.map(processor => processor.name);
+  assert.deepEqual(names, ["Hetzner Online GmbH", "Cloudflare, Inc.", "GitHub, Inc.", "Amazon Web Services", "Anthropic, PBC", "OpenAI", "Slack Technologies, LLC"]);
+  for (const locale of locales) {
+    const lists = (page: LegalPage) => page.sections.flatMap(section => section.blocks.flatMap(block => typeof block === "object" && "list" in block ? [[...block.list]] : []));
+    assert.ok(lists(processingAgreement[locale]).some(list => JSON.stringify(list) === JSON.stringify(hostedProcessorLines(locale))), `${locale} agreement lists the processors`);
+    assert.ok(lists(legalPage("privacy", locale, true, true)).some(list => JSON.stringify(list) === JSON.stringify(hostedProcessorLines(locale))), `${locale} privacy notice lists the same processors`);
+    assert.ok(!lists(legalPage("privacy", locale, true, false)).some(list => JSON.stringify(list) === JSON.stringify(hostedProcessorLines(locale))), `${locale} privacy notice keeps the list unreleased`);
+  }
+  for (const { offer, locale, text } of [...templates, ...samples.map(sample => ({ offer: "sample", ...sample }))]) {
+    for (const name of names) assert.ok(text.includes(name), `${offer} ${locale} schedule omits ${name}`);
+    assert.doesNotMatch(text, /Umami|visitor statistics|besøgsstatistik/i, `${offer} ${locale} schedule offers no visitor statistics`);
+  }
+});
+
+test("each AI provider that runs the agents is a named processor with country and safeguard", () => {
+  for (const name of ["Anthropic, PBC", "OpenAI"]) {
+    const processor = hostedProcessors.find(item => item.name === name);
+    assert.ok(processor);
+    assert.equal(processor.based.en, "USA");
+    assert.equal(processor.safeguard, "scc");
+    assert.match(processor.role.en, /AI models that run the agents.*read a hosted project’s data and logs/);
+  }
+  assert.match(agreement.en, /Anthropic, PBC \(USA\): AI models.*EU standard contractual clauses/);
+  assert.match(agreement.en, /OpenAI \(USA\): AI models.*EU standard contractual clauses/);
+  assert.match(agreement.da, /Anthropic, PBC \(USA\): AI-modeller.*EU’s standardkontraktbestemmelser/);
+  assert.match(agreement.da, /OpenAI \(USA\): AI-modeller.*EU’s standardkontraktbestemmelser/);
+  assert.match(agreement.en, /Slack Technologies, LLC \(USA\): the platform’s operational alerts, which can include details from a hosted project/);
+});
+
+test("confidentiality names the AI agents instead of claiming sole access", () => {
+  const confidentiality = (locale: typeof locales[number]) => processingAgreement[locale].sections[3].blocks.join("\n");
+  assert.match(confidentiality("en"), /AI agents that operate the platform for me have access.*may read your project’s data and logs only to run, monitor, maintain and fix it/s);
+  assert.match(confidentiality("da"), /AI-agenter, der driver platformen for mig, der har adgang.*må kun læse dit projekts oplysninger og logs/s);
+  assert.doesNotMatch(agreement.en, /Only I have access/);
+  assert.doesNotMatch(agreement.da, /Det er kun mig, der har adgang/);
+});
+
+test("sensitive data needs a separate written agreement, and no unconfirmed sign-in claim is made", () => {
+  assert.match(agreement.en, /special categories of personal data \(GDPR Article 9\), national identity numbers \(CPR numbers\) or children’s data only after we have made a separate written agreement on the extra measures/);
+  assert.match(agreement.da, /følsomme oplysninger \(databeskyttelsesforordningens artikel 9\), CPR-numre eller oplysninger om børn hoster jeg kun, når vi har indgået en særskilt skriftlig aftale om de ekstra foranstaltninger/);
+  for (const { offer, locale, text } of templates) assert.match(text, locale === "da" ? /særskilt skriftlig aftale/ : /separate written agreement/, `${offer} ${locale} schedule asks`);
+  assert.doesNotMatch(agreement.en, /two-step|two-factor/i);
+  assert.doesNotMatch(agreement.da, /totrins/i);
+});
+
+test("each offer's schedule fits the portal in both languages", () => {
+  for (const { offer, locale, text } of templates) {
+    assert.ok([...text].length <= 2000, `${offer} ${locale} template has ${[...text].length} code points`);
+    assert.ok([...text].length > 1500, `${offer} ${locale} template lost its text`);
+    assert.doesNotMatch(text, /[^\P{Cc}\n\t]|\[|\]/u, `${offer} ${locale} template keeps a refused character or a draft bracket`);
+    assert.ok(text.startsWith(locale === "da" ? "Projektets behandlingsbilag: " : "Project processing schedule: "));
+    assert.ok(text.includes("Devantler Tech, CVR 46830385"));
+  }
+});
+
+test("a filled sample schedule stays within the limit with every optional line kept", () => {
+  for (const { locale, text } of samples) {
+    assert.ok([...text].length <= 2000, `${locale} sample has ${[...text].length} code points`);
+    assert.doesNotMatch(text, /[{}[\]]/, `${locale} sample still holds a field to fill`);
+    assert.match(text, /CVR 12345678, Eksempelvej 100/, `${locale} sample uses fictional customer data`);
+    assert.match(text, locale === "da" ? /Devantler Tech-domæne DNS.*\n.*\n- Amazon Web Services: e-mails/ : /Devantler Tech domain, DNS.*\n.*\n- Amazon Web Services: email/, `${locale} sample keeps the optional lines`);
+  }
+});
