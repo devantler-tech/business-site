@@ -211,10 +211,7 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 				if trial.updates == updateTermsStatutory {
 					form.Set("update_acknowledged", "yes")
 				}
-				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
-					t.Fatalf("placing the order returned %d", status)
-				}
-				confirmation := checkoutConfirmationBody(t, b)
+				confirmation := placeOrderForConfirmation(t, b, path, form)
 				summary, appendix, found := strings.Cut(confirmation, w.record)
 				if !found {
 					t.Fatal("the confirmation has no agreement record")
@@ -399,10 +396,7 @@ func orderFactsFixture(t *testing.T, trial orderFactsCase) *browserFixture {
 	saveFixtureProposal(t, b, quote)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	triageSignIn(t, b, "order-facts-buyer", "private-client-key", "client")
-	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
- VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
-		t.Fatal(err)
-	}
+	insertFixtureClientContact(t, b)
 	return b
 }
 

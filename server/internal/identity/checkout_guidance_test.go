@@ -157,10 +157,7 @@ func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.
 				if strings.Contains(page, wording.addon) != (tc.addon != "") {
 					t.Error("checkout add-on cancellation guidance does not match the selected add-on")
 				}
-				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
-					t.Fatalf("placing the order returned %d", status)
-				}
-				confirmation := checkoutConfirmationBody(t, b)
+				confirmation := placeOrderForConfirmation(t, b, path, form)
 				if strings.Contains(confirmation, wording.lead) != periodic || strings.Contains(confirmation, wording.last) != periodic ||
 					strings.Contains(confirmation, wording.invoice) != (periodic && tc.collection == "invoice") ||
 					strings.Contains(confirmation, wording.card) != (periodic && tc.collection == "card") {
@@ -267,6 +264,16 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 			})
 		}
 	}
+}
+
+// placeOrderForConfirmation submits the order form on the request at path and
+// returns the order confirmation it queued.
+func placeOrderForConfirmation(t *testing.T, b *browserFixture, path string, form url.Values) string {
+	t.Helper()
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("placing the order returned %d", status)
+	}
+	return checkoutConfirmationBody(t, b)
 }
 
 func checkoutConfirmationBody(t *testing.T, b *browserFixture) string {
