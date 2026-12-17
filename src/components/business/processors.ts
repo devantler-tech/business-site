@@ -11,11 +11,14 @@ import type { Locale } from './business-copy.ts';
 // Amazon Web Services EMEA SARL is the AWS contracting party for accounts in
 // Europe, the Middle East and Africa under the AWS Customer Agreement.
 //
-// The maintainer decided on 17 December 2026 that no AI service gets access to
-// hosted projects' personal data until a data processing agreement covers it
-// (enforced by the platform, devantler-tech/platform#7919), and that platform
-// alerts carry no hosted project's personal data (devantler-tech/platform#4683).
-// So the list names no AI provider and no alerting service.
+// The maintainer decided on 17 December 2026 that AI services keep reading the
+// platform's technical logs for operations, so Anthropic and OpenAI are listed,
+// each by the Irish entity that contracts with customers in the EEA. Neither US
+// parent is on the EU–US Data Privacy Framework list, and both name the EU
+// standard contractual clauses for transfers. The privacy notice names the same
+// two, because they can also read the technical logs of this website and the portal. Platform alerts carry no hosted
+// project's personal data (devantler-tech/platform#4683), so no alerting service
+// is listed.
 
 /** How personal data reaches a provider outside the EU, if it does. */
 export type TransferSafeguard = 'eu' | 'scc' | 'dpf-scc';
@@ -29,6 +32,9 @@ export type HostedProcessor = {
   role: Record<Locale, string>;
   safeguard: TransferSafeguard;
 };
+
+/** The AI services that help run the platform and can read its technical logs. */
+export const aiServiceNames = ['Anthropic Ireland, Limited', 'OpenAI Ireland Limited'] as const;
 
 export const hostedProcessors: readonly HostedProcessor[] = [
   {
@@ -67,6 +73,15 @@ export const hostedProcessors: readonly HostedProcessor[] = [
     },
     safeguard: 'scc',
   },
+  ...aiServiceNames.map((name): HostedProcessor => ({
+    name,
+    based: { en: 'Ireland', da: 'Irland' },
+    role: {
+      en: 'AI services that help operate and maintain the platform. They can read technical logs, which may contain IP addresses, and the data may be processed in the USA',
+      da: 'AI-tjenester, der hjælper med at drive og vedligeholde platformen. De kan læse tekniske logs, som kan indeholde IP-adresser, og oplysningerne kan blive behandlet i USA',
+    },
+    safeguard: 'scc',
+  })),
 ];
 
 const safeguards: Record<TransferSafeguard, Record<Locale, string>> = {

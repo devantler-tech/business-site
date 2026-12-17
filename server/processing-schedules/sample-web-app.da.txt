@@ -7,12 +7,13 @@ Personoplysninger og personer:
 - Det, brugerne indtaster: bookinger med tidspunkt, behandling, frisør og en kort note, om salonens kunder.
 - Alle, der bruger appen: IP-adresse, oplysninger om browseren og tidspunkt, i tekniske logs.
 - Følsomme oplysninger (artikel 9), oplysninger om børn eller CPR-numre: Ingen.
-Underdatabehandlere (USA: EU's standardkontraktbestemmelser og, hvis certificeret, EU-US Data Privacy Framework):
+Underdatabehandlere (overførsler til USA: se aftalens punkt 6):
 - Hetzner Online GmbH: servere, lagerplads og databasen. Tyskland og Finland (EU).
 - Cloudflare, Inc.: backup, som kan ligge uden for EU, og for et Devantler Tech-domæne DNS og det netværk, der leverer appen, globalt. USA.
 - GitHub, Inc.: appens kode og bygning, uden oplysninger fra appens database. USA.
 - Amazon Web Services EMEA SARL: e-mails, appen sender. Frankfurt (EU). Luxembourg.
-Tjenester, som appen bruger på dine vegne, er dine og hører under dine egne aftaler: en SMS-tjeneste til påmindelser, som salonen selv har aftale med.
-Logs og backup: tekniske logs gemmes i 2 dage. Daglig backup, også af databasen, gemmes i op til 30 dage.
+- Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester, der hjælper med at drive platformen og kan læse tekniske logs. USA. Irland.
+Tjenester, som appen bruger på dine vegne, er dine og hører under dine egne aftaler: en SMS-tjeneste til påmindelser.
+Logs og backup: tekniske logs gemmes i 2 dage i loglageret. Logfiler på serverne roteres, når de vokser, og slettes ved hver ny version. Daglig backup, også af databasen, gemmes i op til 30 dage.
 Sikkerhed: som i aftalens punkt 5 samt brugerroller og totrinslogin for alle ansatte.
 Ophør: en kopi, hvis du beder om den senest 30 dage efter ophøret. Sletning fra platformen efter 30 dage. Backup udløber senest 30 dage senere.

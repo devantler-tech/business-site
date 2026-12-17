@@ -156,7 +156,8 @@ test("the revised offer changes the privacy notice only where hosting needs it",
           ...current.sections.slice(index + 1),
         ],
       }, `${locale} privacy notice (portal ${portal}) changes only where hosting needs it`);
-      assert.notEqual(current.updated, updated);
+      // The AI services that read technical logs changed the current notice the same day (#912).
+      assert.equal(current.updated, updated, `${locale} current notice carries the date of its last change`);
     }
   }
 });

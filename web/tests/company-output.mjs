@@ -170,7 +170,7 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       // List items carry the withdrawal form and the recipients; headings alone must not satisfy them.
       const items = walk(main).filter(node => node.tagName === "li").map(text);
       const listed = kind === "privacy"
-        ? ["Numina","Stripe","Cloudflare"]
+        ? ["Numina","Stripe","Cloudflare","Anthropic Ireland, Limited","OpenAI Ireland Limited"]
         : (locale === "da" ? ["Forbrugerens underskrift","Bestilt den (*)/modtaget den (*)"] : ["Signature of consumer(s)","Ordered on (*)/received on (*)"]);
       for (const phrase of listed) assert.ok(items.some(item => item.includes(phrase)),`${kind} list is missing: ${phrase}`);
       if (kind === "privacy") {
@@ -184,6 +184,8 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         if (hosted) for (const { name } of hostedProcessors) assert.ok(text(hosted).includes(name), `${locale} hosted section names ${name}`);
         const hostedNodes = new Set(hosted ? walk(hosted) : []);
         const ownText = walk(main).filter(node => node.nodeName === "#text" && !hostedNodes.has(node)).map(node => node.value).join(" ").replace(/\s+/g, " ");
+        // The AI services read the technical logs of this website and the portal too, so the notice names them outside the hosted-project list.
+        for (const name of ["Anthropic Ireland, Limited", "OpenAI Ireland Limited"]) assert.ok(ownText.includes(name), `${locale} privacy notice names ${name} as a recipient`);
         for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
           assert.equal(ownText.includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
         }
@@ -223,11 +225,11 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       const stored = createHash("sha256").update(extracted.text).digest("hex");
       assert.equal(stored,processingAgreementPortalDigests[processingAgreementVersion]?.[/** @type {"en"|"da"} */ (locale)],
         `the ${locale} text the portal stores changed: give the agreement a new version and record its digest ${stored}`);
-      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","AI-tjenester får ikke adgang","Amazon Web Services"]
-        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","AI services are not given access","Amazon Web Services"]) {
+      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","De kan læse tekniske logs","Anthropic Ireland, Limited","OpenAI Ireland Limited","Amazon Web Services"]
+        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","They can read technical logs","Anthropic Ireland, Limited","OpenAI Ireland Limited","Amazon Web Services"]) {
         assert.ok(extracted.text.includes(phrase),`${locale} agreement is missing: ${phrase}`);
       }
-      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[|Anthropic|OpenAI|Claude|Codex|\bGPT|Slack/i,`${locale} agreement keeps a withdrawn deadline, a draft bracket, an AI provider or Slack`);
+      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[|Claude|Codex|\bGPT|Slack/i,`${locale} agreement keeps a withdrawn deadline, a draft bracket, an AI product name or Slack`);
       const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
       assert.ok(privacy && links(privacy).some(([,href]) => href === `/${prefix}processing-agreement/`),"privacy notice links the agreement in the same language");
     }

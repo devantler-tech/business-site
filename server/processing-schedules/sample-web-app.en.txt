@@ -7,12 +7,13 @@ Personal data and people:
 - Data users enter: bookings with time, treatment, hairdresser and a short note, about the salon's customers.
 - Everyone using the app: IP address, browser details and time, in technical logs.
 - Special categories (GDPR Article 9), children's data or national identity numbers: None.
-Other processors (USA: the EU standard contractual clauses and, if certified, the EU–US Data Privacy Framework):
+Other processors (transfers to the USA: see section 6 of the agreement):
 - Hetzner Online GmbH: servers, storage and the database. Germany and Finland (EU).
 - Cloudflare, Inc.: backups, which may be stored outside the EU, and for a Devantler Tech domain, DNS and the network that delivers the app, worldwide. USA.
 - GitHub, Inc.: the app's code and build, with no data from the app's database. USA.
 - Amazon Web Services EMEA SARL: email the app sends. Frankfurt (EU). Luxembourg.
-Services the app uses on your behalf are yours, under your own agreements: an SMS service for reminders, under the salon's own agreement.
-Logs and backups: technical logs are kept for 2 days. Daily backups, including the database, are kept for up to 30 days.
+- Anthropic Ireland, Limited and OpenAI Ireland Limited: AI services that help run the platform and can read technical logs. USA. Ireland.
+Services the app uses on your behalf are yours, under your own agreements: an SMS service for reminders.
+Logs and backups: technical logs are kept for 2 days in the log store. Log files on the servers rotate as they grow and are deleted with each new version. Daily backups, including the database, are kept for up to 30 days.
 Security: as in section 5 of the agreement, plus user roles and two-step sign-in for all staff.
 End: a copy on request within 30 days after hosting ends. Deletion from the platform after 30 days. Backups expire at the latest 30 days later.

@@ -8,11 +8,12 @@ Personoplysninger og personer:
 - {Personer, der skriver via kontaktformularen: navn, e-mailadresse og besked. Slet, hvis ingen formular.}
 - {Andre oplysninger og personer, eller "Ingen".}
 Ingen følsomme oplysninger (databeskyttelsesforordningens artikel 9), oplysninger om børn eller CPR-numre{, undtagen: hvad og hvorfor, efter særskilt skriftlig aftale}.
-Underdatabehandlere (USA: EU's standardkontraktbestemmelser og, hvis certificeret, EU-US Data Privacy Framework):
+Underdatabehandlere (overførsler til USA: se aftalens punkt 6):
 - Hetzner Online GmbH: servere og lagerplads. Tyskland og Finland (EU).
 - Cloudflare, Inc.: backup, som kan ligge uden for EU{, og for et Devantler Tech-domæne DNS og det netværk, der leverer siden, globalt}. USA.
 - GitHub, Inc.: sidens kode og bygning, herunder det indhold, du offentliggør. USA.
 - {Amazon Web Services EMEA SARL: e-mails, siden sender. Frankfurt (EU). Luxembourg. Slet, hvis ingen.}
-Logs og backup: tekniske logs gemmes i 2 dage. Daglig backup gemmes i op til 30 dage.
+- Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester, der hjælper med at drive platformen og kan læse tekniske logs. USA. Irland.
+Logs og backup: tekniske logs gemmes i 2 dage i loglageret. Logfiler på serverne roteres, når de vokser, og slettes ved hver ny version. Daglig backup gemmes i op til 30 dage.
 Sikkerhed: som i aftalens punkt 5. {Ekstra foranstaltninger for projektet, eller "Ingen".}
 Ophør: en kopi, hvis du beder om den senest 30 dage efter ophøret. Sletning fra platformen efter 30 dage. Backup udløber senest 30 dage senere.
