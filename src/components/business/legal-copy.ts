@@ -174,6 +174,7 @@ const terms = (revisedOffer: boolean) => ({
       ? 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal, cancelling a project, Pace and hosting.'
       : 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
     intro: 'These terms apply when you agree a project or hosting with Devantler Tech. Your written proposal gives the details of your project. Where the proposal and these terms differ, the proposal applies, but no proposal reduces your rights as a private customer.',
+    // Set the revised date to the publication day in the change that turns FEATURE_OFFER_COPY on.
     updated: revisedOffer ? 'Last updated 17 December 2026.' : 'Last updated 22 November 2026.',
     sections: [
       { title: 'Who you agree with', blocks: [
@@ -236,7 +237,7 @@ const terms = (revisedOffer: boolean) => ({
         ...(revisedOffer ? [
           paceHostingCopy.en.hosting,
           paceHostingCopy.en.pace,
-          'A higher pace is served first, but a request that has waited seven days goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
+          'Each pace includes a share of work each month in proportion to its price. A higher pace is served first, but a request that has waited seven days for its next turn goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
           `${pacePriceSummary('en')} You can request features for your existing project in the client portal.`,
           'Hosting and Pace are paid in advance for each calendar month, from the 1st of the month after you order. Hosting is free until then, and Pace work starts in the first paid month. You never pay for part of a month. Your order confirmation shows the prices and when monthly billing starts.',
           'You can move between Slow, Medium and Fast Pace in the client portal. The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended. If you buy as a business, the change waits for the same period, even though you have no right of withdrawal. The portal shows the date before you confirm. No month is charged twice, and nothing is prorated.',
@@ -329,7 +330,7 @@ const terms = (revisedOffer: boolean) => ({
         ...(revisedOffer ? [
           paceHostingCopy.da.hosting,
           paceHostingCopy.da.pace,
-          'Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
+          'Hvert tempo giver hver måned en andel af arbejdet i forhold til sin pris. Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage på sin næste tur, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
           `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
           'Hosting og Pace betales forud for hver kalendermåned fra den 1. i måneden efter din bestilling. Hosting er gratis indtil da, og arbejdet i Pace begynder i den første betalte måned. Du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.',
           'Du kan skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet. Køber du som virksomhed, venter skiftet i den samme periode, selvom du ikke har fortrydelsesret. Portalen viser datoen, før du bekræfter. Ingen måned betales to gange, og intet beregnes forholdsmæssigt.',
