@@ -835,7 +835,7 @@ func (p requestPageData) MonthlyAmountTerm(addon bool) string {
 	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
 		return ""
 	}
-	return monthlyAmountTerm(p.Lang, addon)
+	return monthlyAmountTerm(p.Lang, addon, false)
 }
 
 // OrderDeliveryWindow uses the confirmation's own wording. A new project order

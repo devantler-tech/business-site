@@ -97,11 +97,14 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 						t.Errorf("the order guidance omits %q", want)
 					}
 				}
-				if review := strings.Index(body, `/proposal-review"`); strings.Index(body, `id="accepted-payment-methods"`) > review {
+				review := strings.Index(body, `/proposal-review"`)
+				if review < 0 {
+					t.Fatal("the shared quote has no proposal review action")
+				}
+				if strings.Index(body, `id="accepted-payment-methods"`) > review {
 					t.Error("the accepted payment methods follow the proposal review action")
 				}
-				review := strings.Index(body, `/proposal-review"`)
-				if review < 0 || strings.Index(body, `id="before-order"`) > review {
+				if strings.Index(body, `id="before-order"`) > review {
 					t.Fatal("the customer sees the order steps after the proposal review action")
 				}
 			})

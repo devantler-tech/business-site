@@ -53,7 +53,8 @@ type monthlyWording struct {
 	// Each monthly amount: when it starts (firstOfNextMonth), that it runs until
 	// ended, and where and to when it ends (the client's order-end and addon-end
 	// routes, effective after the billing month of clientLastBilledMonth).
-	starts, endHere, endAddon, addonFollows string
+	// An email has no "this request", so the confirmation names where it is.
+	starts, endHere, endAddon, endInMail, endAddonInMail, addonFollows string
 }
 
 var monthlyWordings = map[string]monthlyWording{
@@ -68,6 +69,8 @@ var monthlyWordings = map[string]monthlyWording{
 		starts:          "Billed from the month after you order, until you end it.",
 		endHere:         "You can end it on this request.",
 		endAddon:        "You can end this add-on on its own on this request.",
+		endInMail:       `You can end it on the request for this order under "Your project requests".`,
+		endAddonInMail:  `You can end this add-on on its own on the request for this order under "Your project requests".`,
 		addonFollows:    "It also ends when you end monthly billing.",
 	},
 	"da": {
@@ -81,6 +84,8 @@ var monthlyWordings = map[string]monthlyWording{
 		starts:          "Betales fra måneden efter din bestilling, indtil du opsiger.",
 		endHere:         "Du kan opsige her på forespørgslen.",
 		endAddon:        "Du kan opsige tilvalget for sig her på forespørgslen.",
+		endInMail:       `Du kan opsige på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
+		endAddonInMail:  `Du kan opsige tilvalget for sig på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		addonFollows:    "Det ophører også, når du opsiger den månedlige betaling.",
 	},
 }
@@ -113,12 +118,16 @@ func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) 
 // monthlyAmountTerm is shown beside one monthly amount before the order and in
 // the confirmation (Consumer Contracts Act, sections 8(1) and 12(1)): how long it
 // runs, and how and to when it can be ended. An add-on can be ended on its own.
-func monthlyAmountTerm(lang string, addon bool) string {
+func monthlyAmountTerm(lang string, addon, inMail bool) string {
 	w := monthlyWordingFor(lang)
-	if addon {
-		return w.starts + " " + w.endAddon + " " + w.last + " " + w.addonFollows
+	end, endAddon := w.endHere, w.endAddon
+	if inMail {
+		end, endAddon = w.endInMail, w.endAddonInMail
 	}
-	return w.starts + " " + w.endHere + " " + w.last
+	if addon {
+		return w.starts + " " + endAddon + " " + w.last + " " + w.addonFollows
+	}
+	return w.starts + " " + end + " " + w.last
 }
 
 func billingMidnight(lang, collection string) string {

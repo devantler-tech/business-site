@@ -21,6 +21,7 @@ const fixtureCompanyPhone = "+45 00 00 00 00"
 type orderFactsWording struct {
 	button, monthlyLabel                    string
 	runs, endHere, endAddon, endsAfter      string
+	mailEndHere, mailEndAddon               string
 	delivery, includedUpdates, statutory    string
 	stepsTitle, correction, languages, kept string
 	methods, area                           string
@@ -33,8 +34,9 @@ var orderFactsWordings = map[string]orderFactsWording{
 	"en": {
 		button: "Order with obligation to pay", monthlyLabel: "Monthly price",
 		runs: "until you end it", endHere: "on this request", endAddon: "on its own on this request",
-		endsAfter: "after the month in which you end it",
-		delivery:  "21 calendar days after the order is placed", includedUpdates: "Additional updates for 28 calendar days after delivery: Security fixes for the fictional app",
+		endsAfter:   "after the month in which you end it",
+		mailEndHere: `on the request for this order under "Your project requests"`, mailEndAddon: `on its own on the request for this order under "Your project requests"`,
+		delivery: "21 calendar days after the order is placed", includedUpdates: "Additional updates for 28 calendar days after delivery: Security fixes for the fictional app",
 		statutory:  "Statutory updates are covered. This quote includes no additional updates.",
 		stepsTitle: "How ordering works", correction: "ask for a revised offer to change the scope or price",
 		languages: "You can order in Danish or English.", kept: "Your agreement is kept in the portal",
@@ -47,8 +49,9 @@ var orderFactsWordings = map[string]orderFactsWording{
 	"da": {
 		button: "Bestil med betalingspligt", monthlyLabel: "Månedspris",
 		runs: "indtil du opsiger", endHere: "her på forespørgslen", endAddon: "for sig her på forespørgslen",
-		endsAfter: "efter den måned, hvor du opsiger",
-		delivery:  "21 kalenderdage efter ordren er afgivet", includedUpdates: "Yderligere opdateringer i 28 kalenderdage efter levering: Security fixes for the fictional app",
+		endsAfter:   "efter den måned, hvor du opsiger",
+		mailEndHere: `på forespørgslen for denne ordre under "Dine projektforespørgsler"`, mailEndAddon: `for sig på forespørgslen for denne ordre under "Dine projektforespørgsler"`,
+		delivery: "21 kalenderdage efter ordren er afgivet", includedUpdates: "Yderligere opdateringer i 28 kalenderdage efter levering: Security fixes for the fictional app",
 		statutory:  "Lovpligtige opdateringer er dækket. Tilbuddet omfatter ingen yderligere opdateringer.",
 		stepsTitle: "Sådan bestiller du", correction: "bed om et nyt tilbud, hvis omfang eller pris skal ændres",
 		languages: "Bestilling kan ske på dansk eller engelsk.", kept: "Aftalen gemmes i portalen",
@@ -191,7 +194,11 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 func checkMonthlyAmountTerms(t *testing.T, before, lang string, trial orderFactsCase) {
 	t.Helper()
 	w := orderFactsWordings[lang]
-	doc, err := html.Parse(strings.NewReader(before[strings.Index(before, `<dl class="checkout-prices">`):]))
+	prices := strings.Index(before, `<dl class="checkout-prices">`)
+	if prices < 0 {
+		t.Fatal("the checkout has no price summary before the order button")
+	}
+	doc, err := html.Parse(strings.NewReader(before[prices:]))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +232,7 @@ func checkMonthlyAmountTerms(t *testing.T, before, lang string, trial orderFacts
 			t.Errorf("the monthly amount %q has no duration and end rule beside it", label)
 			continue
 		}
-		checkMonthlyTermText(t, terms[label][0], w, addon)
+		checkMonthlyTermText(t, terms[label][0], w, addon, false)
 	}
 	for _, id := range trial.oneTimeAddons {
 		if len(terms[orderAddon{ID: id}.Title(lang)]) != 0 {
@@ -251,7 +258,7 @@ func checkConfirmationMonthlyTerms(t *testing.T, summary, lang string, trial ord
 		if !ok || !strings.HasPrefix(line, "  ") {
 			t.Error("the confirmation has no duration and end rule beside the monthly price")
 		} else {
-			checkMonthlyTermText(t, line, w, false)
+			checkMonthlyTermText(t, line, w, false, true)
 		}
 	} else if ok {
 		t.Error("a one-time order lists a monthly price")
@@ -262,7 +269,7 @@ func checkConfirmationMonthlyTerms(t *testing.T, summary, lang string, trial ord
 			t.Errorf("the confirmation has no duration and end rule beside the monthly add-on %s", id)
 			continue
 		}
-		checkMonthlyTermText(t, line, w, true)
+		checkMonthlyTermText(t, line, w, true, true)
 	}
 	for _, id := range trial.oneTimeAddons {
 		if line, ok := next(addonPrefix + orderAddon{ID: id}.Title(lang) + ": "); !ok || strings.HasPrefix(line, "  ") {
@@ -271,16 +278,26 @@ func checkConfirmationMonthlyTerms(t *testing.T, summary, lang string, trial ord
 	}
 }
 
-func checkMonthlyTermText(t *testing.T, text string, w orderFactsWording, addon bool) {
+// The page points to "this request"; an email has none, so it names where the
+// request is (inMail).
+func checkMonthlyTermText(t *testing.T, text string, w orderFactsWording, addon, inMail bool) {
 	t.Helper()
 	where := w.endHere
-	if addon {
+	switch {
+	case inMail && addon:
+		where = w.mailEndAddon
+	case inMail:
+		where = w.mailEndHere
+	case addon:
 		where = w.endAddon
 	}
 	for _, fact := range []string{w.runs, where, w.endsAfter} {
 		if !strings.Contains(text, fact) {
 			t.Errorf("the monthly term %q does not say %q", text, fact)
 		}
+	}
+	if inMail && strings.Contains(text, w.endHere) {
+		t.Errorf("the confirmation's monthly term %q points to a request it does not show", text)
 	}
 }
 
@@ -340,10 +357,12 @@ func TestMonthlyAmountTermStatesTheAppliedRule(t *testing.T) {
 	for _, lang := range []string{"en", "da"} {
 		w := orderFactsWordings[lang]
 		for _, addon := range []bool{false, true} {
-			checkMonthlyTermText(t, monthlyAmountTerm(lang, addon), w, addon)
+			for _, inMail := range []bool{false, true} {
+				checkMonthlyTermText(t, monthlyAmountTerm(lang, addon, inMail), w, addon, inMail)
+			}
 		}
 		notice := monthlyBillingNotice(lang, true, true, nil)
-		if !strings.Contains(notice, monthlyWordingFor(lang).last) || !strings.Contains(monthlyAmountTerm(lang, false), monthlyWordingFor(lang).last) {
+		if !strings.Contains(notice, monthlyWordingFor(lang).last) || !strings.Contains(monthlyAmountTerm(lang, false, true), monthlyWordingFor(lang).last) {
 			t.Error("the monthly amount and the checkout notice state different end rules")
 		}
 	}

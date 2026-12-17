@@ -392,7 +392,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	var monthlyNotice, monthlyTerm, addonMonthlyTerm string
 	if monthly > 0 && !internal {
 		monthlyNotice = monthlyBillingNotice(mc.Lang, collection == "invoice", collection == "card", addons)
-		monthlyTerm, addonMonthlyTerm = monthlyAmountTerm(mc.Lang, false), monthlyAmountTerm(mc.Lang, true)
+		monthlyTerm, addonMonthlyTerm = monthlyAmountTerm(mc.Lang, false, true), monthlyAmountTerm(mc.Lang, true, true)
 	}
 	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
 		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms.body(), TermsHash: termsHash,
