@@ -155,8 +155,8 @@ const previewCopy = {
     contactAction: companyIdentityEnabled ? 'Email me' : 'Message me on LinkedIn',
     contactAlternative: 'Or find me on LinkedIn',
     contactNote: companyIdentityEnabled
-      ? 'The email link opens your email app. There is no automatic meeting booking or instant-support service.'
-      : 'The link opens Nikolai’s public LinkedIn profile. There is no automatic meeting booking or instant-support service.',
+      ? 'The email link opens your email app. There is no instant-support service.'
+      : 'The link opens Nikolai’s public LinkedIn profile. There is no instant-support service.',
     registrationType: companyCopy.en.type,
     footer: 'Websites, software and hosting for businesses.', englishNote: 'The journal and technical documentation are currently in English.',
   },
@@ -233,8 +233,8 @@ const previewCopy = {
     contactAction: companyIdentityEnabled ? 'Skriv en email til mig' : 'Skriv til mig på LinkedIn',
     contactAlternative: 'Eller find mig på LinkedIn',
     contactNote: companyIdentityEnabled
-      ? 'Emaillinket åbner dit emailprogram. Der er ingen automatisk mødebooking eller øjeblikkelig support.'
-      : 'Linket åbner Nikolais offentlige LinkedIn-profil. Der er ingen automatisk mødebooking eller øjeblikkelig support.',
+      ? 'Emaillinket åbner dit emailprogram. Der er ingen øjeblikkelig support.'
+      : 'Linket åbner Nikolais offentlige LinkedIn-profil. Der er ingen øjeblikkelig support.',
     registrationType: companyCopy.da.type,
     footer: 'Hjemmesider, software og hosting til virksomheder.', englishNote: 'Journal og teknisk dokumentation er foreløbig på engelsk.',
   },

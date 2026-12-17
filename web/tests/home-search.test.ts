@@ -41,9 +41,9 @@ test("the hero says projects can be booked now", () => {
 test("the contact note rules out meeting booking, not project booking", () => {
   for (const offer of [false, true]) for (const identity of [false, true]) {
     const copy = createBusinessCopy(identity, offer);
-    assert.match(copy.en.contactNote, /There is no automatic meeting booking or instant-support service\.$/);
-    assert.match(copy.da.contactNote, /Der er ingen automatisk mødebooking eller øjeblikkelig support\.$/);
-    for (const locale of locales) assert.doesNotMatch(copy[locale].contactNote, /automatic booking|automatisk booking/);
+    assert.match(copy.en.contactNote, /There is no instant-support service\.$/);
+    assert.match(copy.da.contactNote, /Der er ingen øjeblikkelig support\.$/);
+    for (const locale of locales) assert.doesNotMatch(copy[locale].contactNote, /booking/i);
   }
 });
 
