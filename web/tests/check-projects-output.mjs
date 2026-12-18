@@ -66,5 +66,6 @@ for (const section of ["active", "completed"]) {
   const anchor = section === "active" ? "open-title" : "research";
   assert.ok(html.includes(`href="/projects/#${anchor}"`));
   assert.ok(html.includes(`data-fallback="#${anchor}"`) && html.includes('data-destination="/projects/"'));
+  assert.ok(html.includes('name="description" content="The former Projects lists now open in the Devantler Tech project catalogue."'));
 }
 console.log(`Svelte Projects output: ${enabled ? "curated tools, bilingual visitor paths and legacy bookmarks" : "all new routes absent"} verified`);
