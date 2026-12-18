@@ -140,7 +140,7 @@
 {{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}
 {{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $ordered}}</details>{{end}}{{if and .BillingEnabled (not $ordered) (or .OrderAcceptance .CardCountryHold)}}<section class="portal-order" {{- if $ordering}} data-project-checkout{{end}} aria-labelledby="portal-order"><h2 id="portal-order">{{if $ordering}}{{if eq .Lang `da`}}Gennemgå din bestilling{{else}}Review your order{{end}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
 {{if $ordering}}
-<p>{{if eq .Lang "da"}}Tilbuddet er accepteret. <a href="{{root}}/contact?lang={{.Lang}}">Ret kontaktoplysninger</a>{{else}}Offer accepted. <a href="{{root}}/contact?lang={{.Lang}}">Edit contact details</a>{{end}}</p>
+<p>{{if eq .Lang "da"}}Tilbuddet er accepteret.{{else}}Offer accepted.{{end}}{{if not .EditingAddons}} <a href="{{if .ContactEditURL}}{{.ContactEditURL}}{{else}}{{root}}/contact?lang={{.Lang}}{{end}}">{{if eq .Lang "da"}}Ret kontaktoplysninger{{else}}Edit contact details{{end}}</a>{{end}}</p>
 {{end}}
 {{template "checkout-country-notice" .}}
 {{if .OrderAcceptance}}{{if and .LaunchEnded (not .Launch)}}<p role="status">{{if eq .Lang `da`}}Den sidste plads med lanceringsrabat blev taget, før du bestilte. Prisen herunder er nu uden rabat. Gennemgå den, før du bestiller.{{else}}The last launch discount place was taken before you ordered. The price below no longer includes the discount. Review it before you order.{{end}}</p>{{end}}<div id="order-summary">{{if .EditingAddons}}{{template "checkout-addon-editor" .}}{{else}}
