@@ -1,6 +1,11 @@
 import { FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY } from "$app/env/private";
 import { companyFacts } from "../../../src/components/business/company-copy";
-import { createBusinessCopy, guideOffers, linkedInUrl, vatPriceMarker } from "../../../src/components/business/business-copy";
+import {
+  createBusinessCopy,
+  guideOffers,
+  linkedInUrl,
+  vatPriceMarker,
+} from "../../../src/components/business/business-copy";
 import { createClientCopy } from "../../../src/components/business/client-copy";
 import { createSupportingCopy } from "../../../src/components/business/supporting-copy";
 
