@@ -718,7 +718,8 @@ function assertAdmissionCI(workflow) {
   assert.deepEqual(pin.env, { GH_TOKEN: "${{ github.token }}" });
   assert.ok(job.steps.indexOf(source) < job.steps.indexOf(pin));
   assert.ok(pin.run.includes('pin="$(git -C .tenant-policy-source rev-parse HEAD)"'));
-  assert.ok(pin.run.includes('status="$(gh api "repos/devantler-tech/platform/compare/${pin}...main" --jq .status)"'));
+  // The step's shell expands ${pin}; match it literally.
+  assert.match(pin.run, /status="\$\(gh api "repos\/devantler-tech\/platform\/compare\/\$\{pin\}\.\.\.main" --jq \.status\)"/);
   assert.match(pin.run, /^\s*ahead\|identical\) echo .*;;$/m);
   assert.match(pin.run, /^\s*\*\) echo .*; exit 1 ;;$/m);
   const publisher = workflow.jobs["publish-container"];
