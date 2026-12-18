@@ -478,13 +478,6 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
 				page.BillingEndChanged = r.URL.Query().Get("billing-end") == "changed"
-				var terms *orderTermsCopy
-				var termsHash string
-				if intakeOpen && b.foundation.usesPaceOffer() {
-					terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
-				}
-				cardPace := page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-				page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace)
 				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(*page.Order))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
@@ -499,6 +492,15 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
 			}
+		}
+		if page.Order != nil {
+			var terms *orderTermsCopy
+			var termsHash string
+			if intakeOpen && b.foundation.usesPaceOffer() {
+				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
+			}
+			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
+			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, p)
 		}
 	}
 	if hosting {

@@ -62,6 +62,7 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 	b, recorder, tierClock, renewal := openCardPaceFixture(t)
 	order := orderID(t, b)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	acknowledgeFixturePace(t, b, order)
 	var change string
 	if err := b.pool.QueryRow(t.Context(), `SELECT change_id FROM portal_card_pace_intents WHERE order_id=$1`, order).Scan(&change); err != nil {
 		t.Fatal("the card agreement did not record its Stripe intent", err)
@@ -82,7 +83,7 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 	if !strings.Contains(page, "Your Pace change is awaiting confirmation from Stripe.") {
 		t.Fatal("the customer could not see that Stripe confirmation was pending")
 	}
-	if status := cardPaceInvoice(t, b, order, renewal, *tierClock); status != 500 || len(chargeStates(t, b)) != 0 {
+	if status := cardPaceInvoice(t, b, order, renewal, *tierClock, 62500); status != 500 || len(chargeStates(t, b)) != 0 {
 		t.Fatalf("an unconfirmed Pace change granted funding: %d", status)
 	}
 	recorder.err = nil
@@ -99,7 +100,7 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 		len(got.After) != 2 || got.After[0].AmountMinor+got.After[1].AmountMinor != 62500 {
 		t.Fatalf("the adapter did not receive the accepted change: %+v", got)
 	}
-	if status := cardPaceInvoice(t, b, order, renewal, *tierClock); status != 200 ||
+	if status := cardPaceInvoice(t, b, order, renewal, *tierClock, 62500); status != 200 ||
 		chargeStates(t, b)[monthPeriod(renewal)] != "settled" {
 		t.Fatalf("the retried invoice did not fund the confirmed renewal: %d", status)
 	}
@@ -129,6 +130,7 @@ func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) 
 	b, recorder, clock, renewal := openCardPaceFixture(t)
 	*clock = renewal.Add(-48 * time.Hour)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	acknowledgeFixturePace(t, b, orderID(t, b))
 	*clock = clock.Add(time.Second)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-none"))
 	var ending string
@@ -150,10 +152,11 @@ func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) 
 	}
 }
 
-func cardPaceInvoice(t *testing.T, b *browserFixture, order string, month, at time.Time) int {
+func cardPaceInvoice(t *testing.T, b *browserFixture, order string, month, at time.Time, amount int64) int {
 	t.Helper()
-	return sendEventAt(t, b, "/portal/stripe/webhook", "evt_plan_renewal", "invoice.paid", map[string]any{
-		"id": "in_plan_renewal", "billing_reason": "subscription_cycle", "amount_paid": 62500,
+	period := month.Format("200601")
+	return sendEventAt(t, b, "/portal/stripe/webhook", "evt_plan_renewal_"+period, "invoice.paid", map[string]any{
+		"id": "in_plan_renewal_" + period, "billing_reason": "subscription_cycle", "amount_paid": amount,
 		"currency": "dkk", "created": month.Unix(), "parent": map[string]any{"subscription_details": map[string]any{
 			"subscription": "sub_pace_fixture", "metadata": map[string]string{"portal_order": order}}},
 	}, webhookSecret, at)
