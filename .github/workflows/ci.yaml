@@ -363,8 +363,8 @@ jobs:
     env:
       LC_ALL: C
       GOTOOLCHAIN: local
-      PORTAL_TEST_DATABASE_URL: postgres://portal_runtime:fixture-only@localhost:5432/portal_identity_test?sslmode=disable
-      PORTAL_TEST_MIGRATION_DATABASE_URL: postgres://portal_migrator:fixture-only@localhost:5432/portal_identity_test?sslmode=disable
+      PORTAL_TEST_DATABASE_URL: ${{ format('postgres://{0}:{1}@localhost:5432/portal_identity_test?sslmode=disable', 'portal_runtime', 'fixture-only') }}
+      PORTAL_TEST_MIGRATION_DATABASE_URL: ${{ format('postgres://{0}:{1}@localhost:5432/portal_identity_test?sslmode=disable', 'portal_migrator', 'fixture-only') }}
     services:
       postgres:
         image: postgres:17.11-bookworm@sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826
@@ -445,8 +445,8 @@ jobs:
     env:
       LC_ALL: C
       GOTOOLCHAIN: local
-      PORTAL_TEST_DATABASE_URL: postgres://portal_runtime:fixture-only@localhost:5432/portal_identity_test?sslmode=disable
-      PORTAL_TEST_MIGRATION_DATABASE_URL: postgres://portal_migrator:fixture-only@localhost:5432/portal_identity_test?sslmode=disable
+      PORTAL_TEST_DATABASE_URL: ${{ format('postgres://{0}:{1}@localhost:5432/portal_identity_test?sslmode=disable', 'portal_runtime', 'fixture-only') }}
+      PORTAL_TEST_MIGRATION_DATABASE_URL: ${{ format('postgres://{0}:{1}@localhost:5432/portal_identity_test?sslmode=disable', 'portal_migrator', 'fixture-only') }}
     services:
       postgres:
         image: postgres:17.11-bookworm@sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826
