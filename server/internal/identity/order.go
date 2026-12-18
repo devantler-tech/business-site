@@ -109,12 +109,23 @@ func (s *Foundation) invoiceBillingReady(ctx context.Context) bool {
 	return err == nil && enabled && s.ready(ctx)
 }
 
-// WithholdInvoiceBilling closes the invoice path for the life of this process.
-// The runtime calls it when the Numina key failed its startup credential
-// check, so no order is confirmed that would never be invoiced. Everything
-// else keeps serving.
+// WithholdInvoiceBilling closes the whole invoice path, whatever its gate says,
+// until ResumeInvoiceBilling: new invoice orders and the invoice option, Pace
+// changes and order or add-on ends on invoice orders, paid appointments on the
+// invoice path, and the Numina sync that invoices monthly charges and reads
+// payments. Charges for months that passed meanwhile are recorded and invoiced
+// once the path resumes. The runtime withholds it from startup until
+// Numina confirms the key, and for good when Numina refuses it, so no order is
+// confirmed that would never be invoiced and nothing reaches the wrong books.
+// Everything else keeps serving.
 func (s *Foundation) WithholdInvoiceBilling() {
 	s.invoiceBillingWithheld.Store(true)
+}
+
+// ResumeInvoiceBilling reopens the invoice path once Numina confirmed the key.
+// Its gate still decides whether anything is invoiced.
+func (s *Foundation) ResumeInvoiceBilling() {
+	s.invoiceBillingWithheld.Store(false)
 }
 
 // orderReady reports whether any paid order path is available.

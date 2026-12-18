@@ -363,7 +363,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
-	stopBilling, err := startInvoiceBilling(foundation, c.billing)
+	stopBilling, err := startInvoiceBilling(ctx, foundation, c.billing)
 	if err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig

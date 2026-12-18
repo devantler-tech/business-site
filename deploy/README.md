@@ -316,11 +316,16 @@ PORTAL_STRIPE_WEBHOOK_SECRET_FILE=/run/webapp-inputs/stripe-webhook-secret
 PORTAL_STRIPE_TAX_RATE=txr_…
 ```
 
-The two Numina lines come together. They start the invoice sync, which
-invoices nothing while its flag is off, but only after Numina confirms at
-startup that the key belongs to that company and holds the five invoice and
-contact scopes. Otherwise the portal starts with invoice ordering withheld
-(`server/BILLING.md`). The three Stripe lines come together or not at all;
+Set both Numina lines: without the company line the invoice path stays
+withheld. The portal starts with the whole invoice
+path withheld (invoice orders, Pace and order changes on invoice orders, and
+the sync that invoices charges and reads payments) and opens it, with the sync,
+once Numina confirms in the background that the key belongs to that company
+and holds the five invoice and contact scopes. The site serves throughout. A
+definite refusal keeps the path withheld until the next pod start; an
+inconclusive check is retried with backoff (`server/BILLING.md`). The sync
+invoices nothing while its flag is off.
+The three Stripe lines come together or not at all;
 `PORTAL_STRIPE_TAX_RATE` is the ID of the inclusive 25% VAT tax rate in the
 Stripe Dashboard (`server/BILLING.md`), not a secret. Omit the optional
 settings to keep their defaults:
