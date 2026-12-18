@@ -768,7 +768,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@b155208c9ede77fc0da9d390c30cdf8a18c9f5f6 # v26.12.20
+        uses: devantler-tech/.github/actions/aggregate-job-checks@ee4117a3442b9374d5ca257c5ff2fb065e98e847 # v26.13.1
         with:
           check-workflow-startup: "true"
           job-results: >-
