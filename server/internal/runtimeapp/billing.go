@@ -2,11 +2,16 @@ package runtimeapp
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/identity"
@@ -16,20 +21,31 @@ import (
 
 var numinaVATCode = regexp.MustCompile(`^[A-Z0-9]{1,10}$`)
 
+var numinaCompanyID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 var stripeTaxRate = regexp.MustCompile(`^txr_[A-Za-z0-9_]{1,250}$`)
 
+// numinaInvoiceScopes are the scopes the invoice path calls Numina with:
+// contacts and invoices, read and write, and booking and sending invoices.
+var numinaInvoiceScopes = []string{"invoices:read", "invoices:write", "invoices:book", "contacts:read", "contacts:write"}
+
+// numinaCredentialTimeout bounds the startup credential check, so a slow or
+// unreachable Numina delays startup by at most this long.
+var numinaCredentialTimeout = 10 * time.Second
+
 // readBillingConfig reads the optional Numina invoice path. Without
-// PORTAL_NUMINA_TOKEN_FILE every other billing setting must be absent.
+// PORTAL_NUMINA_TOKEN_FILE every other billing setting must be absent. With it,
+// PORTAL_NUMINA_COMPANY_ID names the company the key must belong to.
 func readBillingConfig(getenv func(string) string) (billingConfig, error) {
-	b := billingConfig{tokenFile: getenv("PORTAL_NUMINA_TOKEN_FILE"), baseURL: getenv("PORTAL_NUMINA_API_URL"), vatCode: getenv("PORTAL_NUMINA_VAT_CODE")}
+	b := billingConfig{tokenFile: getenv("PORTAL_NUMINA_TOKEN_FILE"), baseURL: getenv("PORTAL_NUMINA_API_URL"), vatCode: getenv("PORTAL_NUMINA_VAT_CODE"), companyID: getenv("PORTAL_NUMINA_COMPANY_ID")}
 	account := getenv("PORTAL_NUMINA_SALES_ACCOUNT")
 	if b.tokenFile == "" {
-		if b.baseURL != "" || b.vatCode != "" || account != "" {
+		if b.baseURL != "" || b.vatCode != "" || b.companyID != "" || account != "" {
 			return billingConfig{}, ErrConfig
 		}
 		return billingConfig{}, nil
 	}
-	if !filepath.IsAbs(b.tokenFile) {
+	if !filepath.IsAbs(b.tokenFile) || !numinaCompanyID.MatchString(b.companyID) {
 		return billingConfig{}, ErrConfig
 	}
 	if b.baseURL == "" {
@@ -55,10 +71,20 @@ func readBillingConfig(getenv func(string) string) (billingConfig, error) {
 	return b, nil
 }
 
-// startInvoiceBilling reads the Numina key from its projected file and starts
-// the sync loop. The returned function stops it. Nothing is invoiced while the
-// portal-invoice-billing gate is off.
-func startInvoiceBilling(f *identity.Foundation, b billingConfig) (func(), error) {
+// invoiceBillingTarget is the part of the portal foundation the invoice path
+// starts, links or withholds.
+type invoiceBillingTarget interface {
+	LinkBillingContactReader(identity.BillingContactReader)
+	RunInvoiceBilling(context.Context, identity.InvoiceBilling, time.Duration)
+	WithholdInvoiceBilling()
+}
+
+// startInvoiceBilling reads the Numina key from its projected file, checks that
+// it belongs to the configured company with every invoice scope, and starts the
+// sync loop. The returned function stops it. Nothing is invoiced while the
+// portal-invoice-billing gate is off. A key that fails the check withholds the
+// invoice path instead of stopping startup: the rest of the site still serves.
+func startInvoiceBilling(f invoiceBillingTarget, b billingConfig) (func(), error) {
 	if b == (billingConfig{}) {
 		return func() {}, nil
 	}
@@ -74,6 +100,11 @@ func startInvoiceBilling(f *identity.Foundation, b billingConfig) (func(), error
 	if err != nil {
 		return nil, ErrConfig
 	}
+	if reason := numinaCredentialRefusal(client, b.companyID); reason != "" {
+		f.WithholdInvoiceBilling()
+		slog.Warn("portal: invoice billing is off", "reason", reason)
+		return func() {}, nil
+	}
 	f.LinkBillingContactReader(client)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -82,6 +113,34 @@ func startInvoiceBilling(f *identity.Foundation, b billingConfig) (func(), error
 		f.RunInvoiceBilling(ctx, identity.InvoiceBilling{Numina: client, SalesAccount: b.salesAccount, VATCode: b.vatCode, Now: time.Now}, 15*time.Minute)
 	}()
 	return func() { cancel(); <-done }, nil
+}
+
+// numinaCredentialRefusal asks Numina which company and scopes the key has. It
+// returns why the key cannot invoice, or "" when it can. The reason names the
+// HTTP status or the missing scopes, never the key or a company.
+func numinaCredentialRefusal(client *numina.Client, company string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), numinaCredentialTimeout)
+	defer cancel()
+	me, err := client.Me(ctx)
+	var refused *numina.Error
+	switch {
+	case errors.As(err, &refused):
+		return fmt.Sprintf("the Numina credential check returned status %d", refused.Status)
+	case err != nil:
+		return "the Numina credential check failed or timed out"
+	case !strings.EqualFold(me.Company.ID, company):
+		return "the Numina key belongs to another company"
+	}
+	var missing []string
+	for _, scope := range numinaInvoiceScopes {
+		if !slices.Contains(me.Scopes, scope) {
+			missing = append(missing, scope)
+		}
+	}
+	if len(missing) > 0 {
+		return "the Numina key lacks the scopes " + strings.Join(missing, ", ")
+	}
+	return ""
 }
 
 // cardConfig is the optional Stripe card path (ADR 0030, #553).

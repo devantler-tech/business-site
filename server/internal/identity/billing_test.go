@@ -487,6 +487,30 @@ func TestInvoiceBillingStaysClosedWhenTheGateIsOff(t *testing.T) {
 	}
 }
 
+// A Numina key that failed its startup credential check withholds the invoice
+// path even with its gate on: no order form, no order and no sync. The rest of
+// the portal keeps serving.
+func TestInvoiceBillingStaysClosedWhileNuminaIsWithheld(t *testing.T) {
+	b := billingFixture(t)
+	f := orderForm(t, b, "en")
+	billingFlags(t, b, true)
+	if status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID, nil, ""); status != 200 || !strings.Contains(body, "portal-order") {
+		t.Fatalf("the open gate did not show the order form: %d", status)
+	}
+	b.svc.WithholdInvoiceBilling()
+	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID, nil, "")
+	if status != 200 || strings.Contains(body, "portal-order") {
+		t.Fatalf("withheld invoice billing showed the order form or stopped serving: %d", status)
+	}
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 404 {
+		t.Fatalf("withheld invoice billing admitted an order: %d", status)
+	}
+	fake, cfg := newFakeNumina(t)
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 0 || len(chargeStates(t, b)) != 0 {
+		t.Fatal("sync ran while invoice billing was withheld", err)
+	}
+}
+
 // TestInvoiceBillingMigrationKeepsHistoryAndPrivileges proves v16 replays after
 // unchanged v1–v15 and that the runtime cannot rewrite orders or contacts.
 func TestInvoiceBillingMigrationKeepsHistoryAndPrivileges(t *testing.T) {

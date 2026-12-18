@@ -62,10 +62,11 @@ func (c Config) WithUpstreamLogoutDefaults(endpoint, client string) (Config, err
 }
 
 // billingConfig is the optional Numina invoice path (ADR 0030). Its own
-// false-default gate still decides whether anything is invoiced.
+// false-default gate still decides whether anything is invoiced. companyID is
+// the Numina company the key must belong to.
 type billingConfig struct {
-	tokenFile, baseURL, vatCode string
-	salesAccount                int
+	tokenFile, baseURL, vatCode, companyID string
+	salesAccount                           int
 }
 
 // IdentityProvider keeps ordinary startup closed. An explicit profile requires

@@ -451,13 +451,25 @@ The sync starts only when the portal's own dependencies are configured and
 non-root, root/current-user-owned projection reader as the other portal secrets. In production
 these settings come from the portal settings projection (`--portal-settings-projection`), like
 the sign-in settings; the key itself is a separate projected file such as
-`/run/webapp-inputs/numina-api-key`. Optional settings, refused unless the key file is set:
+`/run/webapp-inputs/numina-api-key`. The key file requires `PORTAL_NUMINA_COMPANY_ID`, the
+lowercase UUID of the Numina company the key must belong to. Optional settings, refused unless
+the key file is set:
 
 | Setting                       | Default                  | Meaning                           |
 |-------------------------------|--------------------------|-----------------------------------|
 | `PORTAL_NUMINA_API_URL`       | `https://api.numina.app` | Numina API origin, HTTPS only     |
 | `PORTAL_NUMINA_SALES_ACCOUNT` | `1000`                   | Sales account for portal sales    |
 | `PORTAL_NUMINA_VAT_CODE`      | `U25`                    | Sales VAT code for 25% Danish VAT |
+
+At startup the portal checks the key with Numina's `GET /v1/me`, which needs no scope. The
+key must belong to `PORTAL_NUMINA_COMPANY_ID` and hold all five scopes below. Legacy scopes
+such as `read:ledger` do not count. If the company differs, a scope is missing, Numina
+refuses the key (for example 401 for a revoked key) or does not answer within ten seconds,
+the portal withholds the invoice path whatever its flag says: no order form, no order and no
+sync. Everything else still starts and serves. One warning names the reason (another company,
+the missing scope names or the HTTP status), never the key. A fixed key takes effect with the
+next pod start. An unreadable or empty key file still stops startup, as for every other
+projected secret.
 
 The key belongs in the OpenBao KV-v2 `secret` mount at `apps/business-site/numina`, property
 `api-key`, beside the existing `apps/business-site/public-disclosure` entry. It needs the

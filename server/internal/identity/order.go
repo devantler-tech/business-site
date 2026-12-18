@@ -102,11 +102,19 @@ func (c orderCharge) GrossDKK() int64 { return c.GrossMinor / 100 }
 // invoiceBillingReady is the false-default gate for the invoice collection path:
 // order placement, order display and the Numina sync. It has no environment mapping.
 func (s *Foundation) invoiceBillingReady(ctx context.Context) bool {
-	if !s.acceptanceReady(ctx) {
+	if s == nil || s.invoiceBillingWithheld.Load() || !s.acceptanceReady(ctx) {
 		return false
 	}
 	enabled, err := s.flags.BooleanValue(ctx, "portal-invoice-billing", false, openfeature.NewEvaluationContext("", nil))
 	return err == nil && enabled && s.ready(ctx)
+}
+
+// WithholdInvoiceBilling closes the invoice path for the life of this process.
+// The runtime calls it when the Numina key failed its startup credential
+// check, so no order is confirmed that would never be invoiced. Everything
+// else keeps serving.
+func (s *Foundation) WithholdInvoiceBilling() {
+	s.invoiceBillingWithheld.Store(true)
 }
 
 // orderReady reports whether any paid order path is available.
