@@ -104,3 +104,35 @@ func TestClientSendsKeyAndTokenAndHidesResponseText(t *testing.T) {
 		t.Fatal("empty token accepted")
 	}
 }
+
+// GET /v1/me reports the key's company and scopes. A refusal keeps its status
+// and drops Numina's text.
+func TestClientChecksCredentialsWithoutAScope(t *testing.T) {
+	var seen *http.Request
+	refuse := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Clone(r.Context())
+		if refuse {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"invalid_token","error_description":"private detail"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"user":null,"company":{"id":"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d","name":"Fictional","slug":"fictional"},"scopes":["contacts:read","invoices:read"],"auth_type":"api_key"}`))
+	}))
+	defer server.Close()
+	c, err := New(server.URL, "fictional-token", server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := c.Me(t.Context())
+	if err != nil || me.Company.ID != "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d" || len(me.Scopes) != 2 || me.Scopes[0] != "contacts:read" || me.Scopes[1] != "invoices:read" {
+		t.Fatalf("credentials not read: %+v %v", me, err)
+	}
+	if seen.Method != http.MethodGet || seen.URL.Path != "/v1/me" || seen.Header.Get("Authorization") != "Bearer fictional-token" {
+		t.Fatalf("credential check sent %s %s", seen.Method, seen.URL.Path)
+	}
+	refuse = true
+	if _, err := c.Me(t.Context()); !IsStatus(err, http.StatusUnauthorized) || strings.Contains(err.Error(), "private detail") {
+		t.Fatalf("refusal lost its status or leaked text: %v", err)
+	}
+}

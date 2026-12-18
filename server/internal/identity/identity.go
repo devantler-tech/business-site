@@ -122,6 +122,9 @@ type Foundation struct {
 	companyStripeRequired bool
 	// billingContacts reads the already linked Numina contact for card eligibility.
 	billingContacts atomic.Pointer[cardCountryReader]
+	// invoiceBillingWithheld closes the invoice path, whatever its gate says,
+	// after the Numina key failed its startup credential check.
+	invoiceBillingWithheld atomic.Bool
 	// vatRate is the Stripe tax rate last confirmed as inclusive 25% VAT.
 	vatRate atomic.Pointer[string]
 	// mail is the site's mail sender for the portal's own emails.
