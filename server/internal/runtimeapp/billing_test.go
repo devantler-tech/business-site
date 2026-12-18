@@ -120,7 +120,7 @@ func TestBillingTurnsOnOnlyForTheExpectedCompanyAndScopes(t *testing.T) {
 	previousTimeout := numinaCredentialTimeout
 	numinaCredentialTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { numinaCredentialTimeout = previousTimeout })
-	const key = "numi_fixture-credential-check"
+	const key = "fictional-key-for-the-credential-check"
 	keyFile := filepath.Join(t.TempDir(), "numina-api-key")
 	if err := os.WriteFile(keyFile, []byte(key+"\n"), 0o400); err != nil {
 		t.Fatal(err)
@@ -163,10 +163,15 @@ func TestBillingTurnsOnOnlyForTheExpectedCompanyAndScopes(t *testing.T) {
 		}, false, "failed or timed out"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var seen http.Header
-			var path string
+			// The handler hands over what it saw, so the test never reads
+			// memory a still-running handler writes.
+			type request struct{ path, authorization string }
+			requests := make(chan request, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				seen, path = r.Header.Clone(), r.URL.Path
+				select {
+				case requests <- request{r.URL.Path, r.Header.Get("Authorization")}:
+				default:
+				}
 				tc.answer(w, r)
 			}))
 			defer server.Close()
@@ -180,8 +185,13 @@ func TestBillingTurnsOnOnlyForTheExpectedCompanyAndScopes(t *testing.T) {
 				t.Fatalf("startup failed instead of continuing: %v", err)
 			}
 			defer stop()
-			if path != "/v1/me" || seen.Get("Authorization") != "Bearer "+key {
-				t.Fatalf("the key was not checked with GET /v1/me: %q", path)
+			select {
+			case got := <-requests:
+				if got.path != "/v1/me" || got.authorization != "Bearer "+key {
+					t.Fatalf("the key was not checked with GET /v1/me: %q", got.path)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("startup never asked Numina about the key")
 			}
 			if tc.on {
 				deadline := time.Now().Add(2 * time.Second)
@@ -207,7 +217,7 @@ func TestBillingTurnsOnOnlyForTheExpectedCompanyAndScopes(t *testing.T) {
 			if strings.Count(logged, "\n") != 1 || !strings.Contains(logged, "invoice billing is off") || !strings.Contains(logged, tc.reason) {
 				t.Fatalf("want one line with %q, got %q", tc.reason, logged)
 			}
-			if strings.Contains(logged, key) || strings.Contains(logged, "fixture-credential") {
+			if strings.Contains(logged, key) || strings.Contains(logged, "credential-check") {
 				t.Fatal("the log line carried the key")
 			}
 		})
