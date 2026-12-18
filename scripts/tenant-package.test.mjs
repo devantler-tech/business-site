@@ -108,13 +108,18 @@ test("the artifact root renders the production overlay", () => {
   assert.equal(render(), render(path.join(root, "deploy/prod")));
 });
 
-test("admission uses each rendered workload and an isolated refusal control", () => {
+function renderedAdmissionContext() {
   const source = render();
   const documents = yaml.loadAll(source);
   const result = admissionFixtures(source);
   assert.equal(result.status, 0, result.stderr);
-  const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line))
-    .filter((fixture) => /^(WebApp|Job|CronJob)-/.test(fixture.label));
+  const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  return { documents, fixtures };
+}
+
+test("admission uses each rendered workload and an isolated refusal control", () => {
+  const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
+  const fixtures = renderedFixtures.filter((fixture) => /^(WebApp|Job|CronJob)-/.test(fixture.label));
   assert.equal(fixtures.length, 20);
   assert.equal(new Set(fixtures.map((f) => f.label)).size, 20);
   const denyJob = (object) => { object.spec.template.spec.containers[0].securityContext.privileged = true; };
@@ -149,12 +154,8 @@ test("admission uses each rendered workload and an isolated refusal control", ()
 });
 
 test("direct tenant resources carry their rendered objects and actual namespace policy context", () => {
-  const source = render();
-  const documents = yaml.loadAll(source);
-  const result = admissionFixtures(source);
-  assert.equal(result.status, 0, result.stderr);
-  const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line))
-    .filter(({ label }) => !label.startsWith("generated-"));
+  const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
+  const fixtures = renderedFixtures.filter(({ label }) => !label.startsWith("generated-"));
   assert.equal(fixtures.length, 48);
   assert.equal(new Set(fixtures.map((fixture) => fixture.label)).size, fixtures.length);
   const namespace = { apiVersion: "v1", kind: "Namespace", metadata: {
