@@ -544,7 +544,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: cf4a9b46a90a3f05892bfa3615d35d0865fc4854 # Platform #7232
+          ref: b93c52741baf9140785bc7df26c5b682e06671a8 # Platform #7934
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -595,6 +595,21 @@ jobs:
               "$policies/restrict-tenant-webapps.yaml" "$policies/validate-pod-security.yaml" \
               "$policies/restrict-tenant-route-hostnames.yaml" "$policies/restrict-webapp-child-ownership.yaml" \
               "$policies/restrict-tenant-secret-stores.yaml" "$policies/restrict-tenant-network-policies.yaml"
+      # A pin to an unmerged Platform pull request proves admission against an
+      # API production may never run, so the check fails until the pin is
+      # moved to a commit on Platform main.
+      - name: Require the Platform pin to be on Platform main
+        id: platform-pin
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pin="$(git -C .tenant-policy-source rev-parse HEAD)"
+          status="$(gh api "repos/devantler-tech/platform/compare/${pin}...main" --jq .status)"
+          case "$status" in
+            ahead|identical) echo "Platform pin $pin is on Platform main." ;;
+            *) echo "::error::Platform pin $pin is not on Platform main ($status): repin it to a merged commit."; exit 1 ;;
+          esac
 
   # Build and test the image independently. Publication still needs every validator.
   test-combined-runtime:
