@@ -1,11 +1,12 @@
 <script lang="ts">
   import Shell from "./Shell.svelte";
   import type { LegalKind, LegalPage } from "../../../src/components/business/legal-copy";
+  // The portal reads the processing agreement from the one <main> that carries its version (#912).
   let { locale, kind, copy }: { locale: "en" | "da"; kind: LegalKind; copy: LegalPage } = $props();
 </script>
 
 <Shell {locale} title={copy.title} description={copy.description} page={kind}>
-  <main id="main" class="container legal-page" data-legal-page={kind} data-offer-profile={copy.offerProfile}>
+  <main id="main" class="container legal-page" data-legal-page={copy.version ? undefined : kind} data-processing-agreement={copy.version} data-offer-profile={copy.offerProfile}>
     <h1>{copy.title}</h1>
     <p class="intro">{copy.intro}</p>
     {#each copy.sections as section}

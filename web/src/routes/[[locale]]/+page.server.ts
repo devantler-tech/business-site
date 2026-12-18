@@ -1,9 +1,11 @@
 import { error } from "@sveltejs/kit";
-import { FEATURE_ADDONS, FEATURE_PROJECT_PRICE_CLARITY } from "$app/env/private";
+import { FEATURE_ADDONS, FEATURE_OFFER_COPY, FEATURE_PROJECT_PRICE_CLARITY } from "$app/env/private";
 import { business } from "#lib/business.server.ts";
 import { launchSetupOf } from "../../../../src/components/business/business-copy";
 import { coachingCase, coachingCaseId, professionalWork } from "../../../../src/components/business/professional-work";
 import { addonsCopy, standardAddons } from "../../../../src/components/business/addons";
+import { companyFacts } from "../../../../src/components/business/company-copy";
+import { publishedFaq } from "../../../../src/components/business/faq-copy";
 
 export const load = ({ params }: { params: { locale?: string } }) => {
   if ((params.locale !== undefined && params.locale !== "da")) error(404);
@@ -37,6 +39,11 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       processTitle: t.processTitle, steps: t.steps, contact: t.contact, contactTitle: t.contactTitle,
       contactText: t.contactText, contactAction: t.contactAction, contactNote: t.contactNote, contactAlternative: t.contactAlternative,
     },
+    // Answers quote the published offer and terms, which are public only with company
+    // identity (/terms/ is otherwise 404); the revised preview has none yet (#18).
+    faq: FEATURE_OFFER_COPY || !business.companyEnabled ? null : publishedFaq(locale),
+    // Structured data names the public email only where the footer shows it.
+    email: business.companyEnabled ? companyFacts().email : undefined,
     inquiryUrl: business.inquiryUrl,
     companyEnabled: business.companyEnabled,
   };

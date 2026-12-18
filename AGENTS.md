@@ -184,11 +184,21 @@ prices; anything else is a fixed quote. When a customer asks for something outsi
 or bump an `addon-candidate` issue that describes only the request, never the customer.
 The revised offer is preview-only under default-off `FEATURE_OFFER_COPY`. Hosting covers
 monitoring, backups, bug fixes, security updates and routine maintenance. Slow, Medium and Fast
-Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. The
-tier determines priority. Delivery timing depends on the work and available capacity.
+Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. A
+higher tier goes first, but a request within its share waiting seven days goes ahead regardless
+of tier. Delivery timing depends on the work and available capacity.
+Past a used-up monthly share, requests wait behind all other work until the 1st; never put Pace
+hours in customer-facing copy. Monthly services are paid in advance from the 1st after the order,
+with no part months. A new tier starts on the 1st of the first month after its 14-day withdrawal
+period; ending Pace does not wait.
+A project cancelled after the withdrawal period costs 0, 25, 75 or 100% by stage, with 25 and 75
+lowered when less of the work is done, confirmed to the customer in writing before it takes
+effect (#891); a portal flow for it (#899) waits for real demand.
 Obtain agreement to a higher hosting price before the change starts or the price applies.
-Keep the homepage, terms and generated quotes on the same offer. The portal uses the
-offer recorded in the complete bilingual terms from its admitted public artifact.
+Keep the homepage, terms and generated quotes on the same offer. A generated quote stores the
+hosting paragraph and VAT line as its monthly terms within 600 characters, so detail goes in the
+terms. The portal uses the offer recorded in the complete bilingual terms from its admitted
+public artifact.
 Human support hours and response expectations are agreed for each project.
 Review and verify the bilingual release before retiring the gate with #18.
 Preserve real portrait/screenshots/diagrams and generated-art provenance.
