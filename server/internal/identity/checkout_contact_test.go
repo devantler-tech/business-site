@@ -104,17 +104,10 @@ func TestCheckoutContactRefusesOtherWorkspaceAndInvalidDestinations(t *testing.T
 			strings.Contains(body, "/portal/requests/"+proposalRequestID) || strings.Contains(body, "https://example.invalid/") {
 			t.Fatal("foreign or invalid destination reached the contact form", status)
 		}
-	}
-	// A form naming another workspace's checkout was opened in that workspace,
-	// so it reloads this workspace's details instead of saving into them.
-	for _, query := range []url.Values{
-		{"checkout": {proposalRequestID}},
-		{"checkout": {"https://example.invalid/"}},
-		{"checkout": {proposalRequestID, proposalRequestID}},
-	} {
-		path := "/portal/contact?" + query.Encode()
+		// A form naming another workspace's checkout was opened in that
+		// workspace, so it reloads this workspace's details instead of saving.
 		form := contactForm(b.csrf(path), "0", "Other fictional contact", "other@example.invalid", "")
-		status, body, _ := b.request("POST", path, form, b.site.URL)
+		status, body, _ = b.request("POST", path, form, b.site.URL)
 		if status != http.StatusConflict || strings.Contains(body, "other@example.invalid") ||
 			checkoutContactLink(t, body, "Reload contact details") != "/portal/contact?lang=en" {
 			t.Fatal("foreign checkout context saved or kept the form", status)
