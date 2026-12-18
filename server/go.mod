@@ -13,7 +13,7 @@ require (
 	github.com/emersion/go-webdav v0.8.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/justinas/nosurf v1.2.0
-	github.com/open-feature/go-sdk v1.20.0
+	github.com/open-feature/go-sdk v1.20.1
 	github.com/open-feature/go-sdk-contrib/providers/from-env v0.1.7
 	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.38.0
