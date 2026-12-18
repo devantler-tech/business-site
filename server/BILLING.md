@@ -451,13 +451,43 @@ The sync starts only when the portal's own dependencies are configured and
 non-root, root/current-user-owned projection reader as the other portal secrets. In production
 these settings come from the portal settings projection (`--portal-settings-projection`), like
 the sign-in settings; the key itself is a separate projected file such as
-`/run/webapp-inputs/numina-api-key`. Optional settings, refused unless the key file is set:
+`/run/webapp-inputs/numina-api-key`. The key file also needs `PORTAL_NUMINA_COMPANY_ID`, the
+lowercase UUID of the Numina company the key must belong to; without it the invoice path stays
+withheld (below). Optional settings, refused unless the key file is set:
 
 | Setting                       | Default                  | Meaning                           |
 |-------------------------------|--------------------------|-----------------------------------|
 | `PORTAL_NUMINA_API_URL`       | `https://api.numina.app` | Numina API origin, HTTPS only     |
 | `PORTAL_NUMINA_SALES_ACCOUNT` | `1000`                   | Sales account for portal sales    |
 | `PORTAL_NUMINA_VAT_CODE`      | `U25`                    | Sales VAT code for 25% Danish VAT |
+
+At startup the portal opens with the invoice path withheld and checks the key in the
+background with Numina's `GET /v1/me`, which needs no scope. The site serves throughout. The
+key must belong to `PORTAL_NUMINA_COMPANY_ID` and hold all five scopes below. Legacy scopes
+such as `read:ledger` do not count. Once Numina confirms the key, the invoice path opens and
+its flag decides as before.
+
+- **Definite refusal:** the company setting is missing or malformed, the key belongs to another
+  company, a scope is missing, or Numina answers 401 (for example a revoked key) or 403 (an
+  archived company). The path stays withheld until the next pod start. A key of the right
+  company with `contacts:read` still serves the card path's country check.
+- **Inconclusive check:** no answer within ten seconds, a network error, a malformed answer or
+  any other status, such as 429 or 5xx. The path stays withheld and the portal asks again after
+  15 seconds, doubling the wait up to 15 minutes, until Numina confirms or refuses the key.
+
+Each failed check logs one warning with the reason (another company, the missing scope names
+or the HTTP status), never the key. While withheld, the whole invoice path is closed, whatever
+its flag says:
+
+- the order form offers no invoice payment, and no invoice order can be placed;
+- Pace changes and endings, and order and add-on endings, on existing invoice orders are refused;
+- paid appointments on the invoice path are refused;
+- the sync neither invoices monthly charges nor reads payments.
+
+Charges for months that pass while it is withheld are recorded and invoiced once the path opens.
+Everything else keeps working. Card checkout also needs its country check, which needs a key of
+the right company with `contacts:read`. An unreadable or empty key file still stops
+startup, as for every other projected secret.
 
 The key belongs in the OpenBao KV-v2 `secret` mount at `apps/business-site/numina`, property
 `api-key`, beside the existing `apps/business-site/public-disclosure` entry. It needs the

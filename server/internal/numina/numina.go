@@ -1,6 +1,7 @@
 // Package numina is the portal's small client for the Numina public API
 // (https://developers.numina.app). It covers only the invoice path of ADR 0030:
-// contacts, draft invoices, booking, sending and reading payment state.
+// the key's credential check, contacts, draft invoices, booking, sending and
+// reading payment state.
 // Errors carry the HTTP status and Numina's error code, never response text or
 // the API key.
 package numina
@@ -191,6 +192,22 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return errors.New("numina: response malformed")
 	}
 	return nil
+}
+
+// Credential is what Numina reports for the key a client calls with.
+type Credential struct {
+	Company struct {
+		ID string `json:"id"`
+	} `json:"company"`
+	Scopes []string `json:"scopes"`
+}
+
+// Me reads the company and scopes of the client's key (GET /v1/me). It needs
+// no scope, so it also answers for a key that can do nothing else.
+func (c *Client) Me(ctx context.Context) (Credential, error) {
+	var me Credential
+	err := c.do(ctx, http.MethodGet, "/v1/me", nil, "", nil, &me)
+	return me, err
 }
 
 // CreateContact creates a contact. Numina does not protect it against retries,
