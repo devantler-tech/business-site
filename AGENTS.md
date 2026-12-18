@@ -164,17 +164,17 @@ They link to the address rather than repeat it. Change them with any change to h
 Publish the maintainer's fixed VAT-inclusive prices (15 November 2026): DKK 6,000 plus optional
 hosting 300/month for a website, 15,000 plus 800/month for a focused first app version, and
 9,500 plus 500/month for a service. Each total includes 25% Danish VAT; never add VAT again.
-The first consultation is free. The currently published offer includes clearly bounded feature
-requests in hosting and quotes larger changes separately. Preserve the terms already agreed
-with each customer. The launch offer (`launchDiscount` in `business-copy.ts` and
+The first consultation is free. Customers who agreed to the previous offer, whose hosting
+included clearly bounded feature requests, keep it. Preserve the terms already agreed with
+each customer. The launch offer (`launchDiscount` in `business-copy.ts` and
 `server/internal/identity/offerings.json`) gives the first 50 customers who order with hosting
 25% off the one-time price only; remove it from the site when the 50 places are taken.
 VAT-inclusive prices and current company facts are permanent in the frontend and every package
 profile. The production-template packager enables company identity and
-the reviewed private/business customer invitation for Denmark and the EU; revised-offer copy stays
-disabled. Scope, price and applicable VAT are confirmed before agreement, and outside-EU projects
-require a separate assessment before any offer. Every package uses the same approved price state;
-no historical no-VAT setting remains.
+the reviewed private/business customer invitation for Denmark and the EU, and publishes the
+revised offer below. Scope, price and applicable VAT are confirmed before agreement, and
+outside-EU projects require a separate assessment before any offer. Every package uses the same
+approved price state; no historical no-VAT setting remains.
 This public invitation does not authorize portal orders or change server-side country eligibility.
 Monthly quotes are rounded totals based on hosting costs plus a fixed service fee to Nikolai;
 amounts and any changes are agreed before work begins. The portal's generated draft starts from
@@ -182,7 +182,8 @@ the guide prices (ADR 0030); the operator reviews it before sharing, and the cus
 The standard add-ons in `server/internal/identity/offerings.json` are the only extras with fixed
 prices; anything else is a fixed quote. When a customer asks for something outside the offer, file
 or bump an `addon-candidate` issue that describes only the request, never the customer.
-The revised offer is preview-only under default-off `FEATURE_OFFER_COPY`. Hosting covers
+The revised offer is published by the production-template packager through `FEATURE_OFFER_COPY`,
+which stays default-off in source until #18 removes it after live proof. Hosting covers
 monitoring, backups, bug fixes, security updates and routine maintenance. Slow, Medium and Fast
 Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. A
 higher tier goes first, but a request within its share waiting seven days goes ahead regardless

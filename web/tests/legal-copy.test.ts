@@ -146,9 +146,10 @@ test("the revised offer changes the privacy notice only where hosting needs it",
       const customerBlocks = current.sections[index].blocks;
       assert.equal(customerBlocks.at(-1), before, `${locale} current notice ends the customer section with the general agreement`);
       // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
+      // The hosting text goes live with the revised terms, so it carries their date.
       assert.deepEqual(revised, {
         ...current,
-        updated,
+        updated: legalPage("terms", locale, portal, true).updated,
         sections: [
           ...current.sections.slice(0, index),
           { title: customers, blocks: [...customerBlocks.slice(0, -1), after, { links: [link] }] },
