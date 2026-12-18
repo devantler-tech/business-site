@@ -233,7 +233,7 @@ func TestBillingStartupDoesNotWaitForNumina(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	began := time.Now()
-	s := startAgainstNumina(t, fixtureNuminaCompany, func(w http.ResponseWriter, r *http.Request) {
+	s := startAgainstNumina(t, fixtureNuminaCompany, func(_ http.ResponseWriter, r *http.Request) {
 		select {
 		case <-release:
 		case <-r.Context().Done():
