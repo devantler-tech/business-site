@@ -6,6 +6,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -104,11 +105,51 @@ func TestCheckoutContactRefusesOtherWorkspaceAndInvalidDestinations(t *testing.T
 			t.Fatal("foreign or invalid destination reached the contact form", status)
 		}
 	}
-	path := "/portal/contact?checkout=" + proposalRequestID
-	form := contactForm(b.csrf(path), "0", "Other fictional contact", "other@example.invalid", "")
+	// A form naming another workspace's checkout was opened in that workspace,
+	// so it reloads this workspace's details instead of saving into them.
+	for _, query := range []url.Values{
+		{"checkout": {proposalRequestID}},
+		{"checkout": {"https://example.invalid/"}},
+		{"checkout": {proposalRequestID, proposalRequestID}},
+	} {
+		path := "/portal/contact?" + query.Encode()
+		form := contactForm(b.csrf(path), "0", "Other fictional contact", "other@example.invalid", "")
+		status, body, _ := b.request("POST", path, form, b.site.URL)
+		if status != http.StatusConflict || strings.Contains(body, "other@example.invalid") ||
+			checkoutContactLink(t, body, "Reload contact details") != "/portal/contact?lang=en" {
+			t.Fatal("foreign checkout context saved or kept the form", status)
+		}
+	}
+	status, body, _ := b.request("GET", "/portal/contact?lang=en", nil, "")
+	if status != http.StatusOK || strings.Contains(body, "other@example.invalid") {
+		t.Fatal("foreign checkout context changed this workspace's contact", status)
+	}
+	form := contactForm(b.csrf("/portal/contact?lang=en"), "0", "Other fictional contact", "other@example.invalid", "")
+	status, _, headers := b.request("POST", "/portal/contact", form, b.site.URL)
+	if status != http.StatusSeeOther || headers.Get("Location") != "/portal/contact?lang=en" {
+		t.Fatalf("the ordinary form no longer saves the same details: %d %q", status, headers.Get("Location"))
+	}
+}
+
+func TestCheckoutContactStopsReturningOnceOrdered(t *testing.T) {
+	b := billingFixture(t)
+	query := url.Values{"lang": {"en"}, "addon": {"language"}, "units-language": {"2"}, "checkout": {proposalRequestID}}
+	path := "/portal/contact?" + query.Encode()
+	status, body, _ := b.request("GET", path, nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "Back to order review") {
+		t.Fatal("checkout contact unavailable before the order", status)
+	}
+	// Another participant places the order while this edit is open.
+	placeInvoiceOrder(t, b)
+	status, body, _ = b.request("GET", path, nil, "")
+	revision := regexp.MustCompile(`name="revision" value="([0-9]+)"`).FindStringSubmatch(body)
+	if status != http.StatusOK || strings.Contains(body, "Back to order review") || strings.Contains(body, "#order-summary") || len(revision) != 2 {
+		t.Fatal("contact edit still returns to a placed order's review", status)
+	}
+	form := contactForm(b.csrf(path), revision[1], "Fictional updated contact", "contact@example.invalid", "")
 	status, _, headers := b.request("POST", path, form, b.site.URL)
 	if status != http.StatusSeeOther || headers.Get("Location") != "/portal/contact?lang=en" {
-		t.Fatalf("foreign context changed the ordinary contact redirect: %d %q", status, headers.Get("Location"))
+		t.Fatalf("contact save after the order = %d, destination = %q", status, headers.Get("Location"))
 	}
 }
 

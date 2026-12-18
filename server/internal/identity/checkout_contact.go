@@ -43,11 +43,31 @@ func (b *browser) resolveCheckoutContact(r *http.Request, p Principal) (checkout
 		return checkoutContact{}, false
 	}
 	rows, err := b.foundation.readRequests(r.Context(), p, id)
-	if err != nil || len(rows) != 1 || rows[0].ProjectOrder != "" {
+	// An order placed meanwhile, for example by another participant, ends the
+	// review this form would return to.
+	if err != nil || len(rows) != 1 || rows[0].ProjectOrder != "" || rows[0].Ordered {
 		return checkoutContact{}, false
 	}
 	// Contact carries catalogue choices. The checkout read decides whether each
 	// choice still applies to the current accepted offer, including its hosting.
 	_, addons, valid := selectedAddons(query, rows[0].Product, true)
 	return checkoutContact{request: id, addons: addons}, valid
+}
+
+// checkoutContactForeign reports whether a contact form names a checkout that
+// the current workspace cannot read. Such a form was issued to another
+// workspace, for example one left open across a sign-out and sign-in in the
+// same browser, so saving it would write that workspace's details here. A
+// failed read also refuses the save; the reload drops the checkout context.
+func (b *browser) checkoutContactForeign(r *http.Request, p Principal) bool {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	ids := query["checkout"]
+	if len(ids) == 0 {
+		return false
+	}
+	if err != nil || len(r.URL.RawQuery) > 2048 || len(ids) != 1 || !opaqueRequestID.MatchString(ids[0]) {
+		return true
+	}
+	rows, err := b.foundation.readRequests(r.Context(), p, ids[0])
+	return err != nil || len(rows) != 1
 }

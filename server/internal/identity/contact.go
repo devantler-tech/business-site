@@ -261,6 +261,15 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel = context.WithDeadline(ctx, authority.deadline)
 		defer cancel()
 	}
+	if b.checkoutContactForeign(r.WithContext(ctx), authority.principal) {
+		current, scopedClient, readErr := b.foundation.readContactScoped(ctx, authority.principal)
+		if readErr != nil || scopedClient != client {
+			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+		b.renderContact(w, r, 409, current, "conflict", false, authority)
+		return
+	}
 	err = b.foundation.saveContact(ctx, authority.principal, d)
 	if errors.Is(err, errContactConflict) {
 		b.renderContact(w, r, 409, d, "conflict", false, authority)
