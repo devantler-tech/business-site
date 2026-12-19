@@ -264,7 +264,12 @@ the sale of paces (#891).
   that still bill. The operator's request page shows the current tier and confirmed funding.
   Settlement at an earlier tier cannot authorize work under a newly purchased tier.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
-  monthly price and the first bill at that price. A purchase starts at the first renewal after its
+  monthly price and the first bill at that price. Below the new total the review states that
+  the chosen Pace level runs from that first month until the customer ends or changes it, and
+  that Pace is ended on the request, which shows the month Pace ends from before the customer
+  confirms (`paceChangeTerm`, from the same wording table as `monthlyAmountTerm`). The
+  confirmation repeats it, and the review fingerprint covers it. The end is offered only while
+  the billing path is open, like every other end on the request. A purchase starts at the first renewal after its
   withdrawal window that has yet to be billed. The agreement keeps a copy of the terms the customer saw.
   Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
   next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
