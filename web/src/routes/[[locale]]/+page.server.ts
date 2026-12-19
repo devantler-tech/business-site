@@ -46,5 +46,6 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     email: business.companyEnabled ? companyFacts().email : undefined,
     inquiryUrl: business.inquiryUrl,
     companyEnabled: business.companyEnabled,
+    statistics: business.statisticsEnabled,
   };
 };
