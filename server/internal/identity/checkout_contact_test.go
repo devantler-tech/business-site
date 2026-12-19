@@ -112,6 +112,15 @@ func TestCheckoutContactRefusesOtherWorkspaceAndInvalidDestinations(t *testing.T
 			checkoutContactLink(t, body, "Reload contact details") != "/portal/contact?lang=en" {
 			t.Fatal("foreign checkout context saved or kept the form", status)
 		}
+		// An invalid field must not turn the refusal into draft recovery, which
+		// would keep the other workspace's details on an ordinary form here.
+		form = contactForm(b.csrf(path), "0", " ", "other@example.invalid", "Other Fictional ApS")
+		status, body, _ = b.request("POST", path, form, b.site.URL)
+		if status != http.StatusConflict || strings.Contains(body, "other@example.invalid") ||
+			strings.Contains(body, "Other Fictional ApS") ||
+			checkoutContactLink(t, body, "Reload contact details") != "/portal/contact?lang=en" {
+			t.Fatal("an invalid foreign checkout form recovered its draft", status)
+		}
 	}
 	status, body, _ := b.request("GET", "/portal/contact?lang=en", nil, "")
 	if status != http.StatusOK || strings.Contains(body, "other@example.invalid") {
@@ -124,25 +133,47 @@ func TestCheckoutContactRefusesOtherWorkspaceAndInvalidDestinations(t *testing.T
 	}
 }
 
-func TestCheckoutContactStopsReturningOnceOrdered(t *testing.T) {
-	b := billingFixture(t)
-	query := url.Values{"lang": {"en"}, "addon": {"language"}, "units-language": {"2"}, "checkout": {proposalRequestID}}
-	path := "/portal/contact?" + query.Encode()
-	status, body, _ := b.request("GET", path, nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "Back to order review") {
-		t.Fatal("checkout contact unavailable before the order", status)
+func TestCheckoutContactStopsReturningOnceTheOrderReviewEnds(t *testing.T) {
+	for _, trial := range []struct {
+		name string
+		end  func(*testing.T, *browserFixture)
+	}{
+		// Another participant places the order while this edit is open.
+		{"ordered", placeInvoiceOrder},
+		// The customer cancels the request, for example in another tab.
+		{"cancelled", cancelCheckoutFixtureRequest},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			b := billingFixture(t)
+			query := url.Values{"lang": {"en"}, "addon": {"language"}, "units-language": {"2"}, "checkout": {proposalRequestID}}
+			path := "/portal/contact?" + query.Encode()
+			status, body, _ := b.request("GET", path, nil, "")
+			if status != http.StatusOK || !strings.Contains(body, "Back to order review") {
+				t.Fatal("checkout contact unavailable before the order review ended", status)
+			}
+			trial.end(t, b)
+			status, body, _ = b.request("GET", path, nil, "")
+			revision := regexp.MustCompile(`name="revision" value="([0-9]+)"`).FindStringSubmatch(body)
+			if status != http.StatusOK || strings.Contains(body, "Back to order review") || strings.Contains(body, "#order-summary") || len(revision) != 2 {
+				t.Fatal("contact edit still returns to an order review that ended", status)
+			}
+			form := contactForm(b.csrf(path), revision[1], "Fictional updated contact", "contact@example.invalid", "")
+			status, _, headers := b.request("POST", path, form, b.site.URL)
+			if status != http.StatusSeeOther || headers.Get("Location") != "/portal/contact?lang=en" {
+				t.Fatalf("contact save after the order review ended = %d, destination = %q", status, headers.Get("Location"))
+			}
+		})
 	}
-	// Another participant places the order while this edit is open.
-	placeInvoiceOrder(t, b)
-	status, body, _ = b.request("GET", path, nil, "")
-	revision := regexp.MustCompile(`name="revision" value="([0-9]+)"`).FindStringSubmatch(body)
-	if status != http.StatusOK || strings.Contains(body, "Back to order review") || strings.Contains(body, "#order-summary") || len(revision) != 2 {
-		t.Fatal("contact edit still returns to a placed order's review", status)
-	}
-	form := contactForm(b.csrf(path), revision[1], "Fictional updated contact", "contact@example.invalid", "")
-	status, _, headers := b.request("POST", path, form, b.site.URL)
-	if status != http.StatusSeeOther || headers.Get("Location") != "/portal/contact?lang=en" {
-		t.Fatalf("contact save after the order = %d, destination = %q", status, headers.Get("Location"))
+}
+
+// cancelCheckoutFixtureRequest records the customer's cancellation of the
+// fixture's request, as the cancellation form does.
+func cancelCheckoutFixtureRequest(t *testing.T, b *browserFixture) {
+	t.Helper()
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_request_closures
+ (request_id,client_id,client_issuer,client_subject,agreed_notice) VALUES($1,'private-client-key',$2,'consent-client','Cancelled in fixture')`,
+		proposalRequestID, b.svc.broker.issuer); err != nil {
+		t.Fatal("seed fictional cancellation", err)
 	}
 }
 

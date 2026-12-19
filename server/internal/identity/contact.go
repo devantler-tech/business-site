@@ -240,6 +240,25 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authority := b.contactAuthority(r.Context(), client)
+	ctx := r.Context()
+	if authority.principal.isClientPreview() {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, authority.deadline)
+		defer cancel()
+	}
+	// The checkout a form names decides which workspace issued it. A form this
+	// workspace cannot read is refused before any submitted field is used, so
+	// neither a save nor the recovery of an invalid draft carries another
+	// workspace's details here.
+	if b.checkoutContactForeign(r.WithContext(ctx), authority.principal) {
+		current, scopedClient, readErr := b.foundation.readContactScoped(ctx, authority.principal)
+		if readErr != nil || scopedClient != client {
+			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+		b.renderContact(w, r, 409, current, "conflict", false, authority)
+		return
+	}
 	d, err := parseContact(r)
 	if err != nil {
 		current, scopedClient, readErr := b.foundation.readContactScoped(r.Context(), authority.principal)
@@ -253,21 +272,6 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		} else {
 			b.renderContact(w, r, 400, recovered, "invalid", false, authority)
 		}
-		return
-	}
-	ctx := r.Context()
-	if authority.principal.isClientPreview() {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithDeadline(ctx, authority.deadline)
-		defer cancel()
-	}
-	if b.checkoutContactForeign(r.WithContext(ctx), authority.principal) {
-		current, scopedClient, readErr := b.foundation.readContactScoped(ctx, authority.principal)
-		if readErr != nil || scopedClient != client {
-			b.render(w, r, 503, "unavailable", "", "")
-			return
-		}
-		b.renderContact(w, r, 409, current, "conflict", false, authority)
 		return
 	}
 	err = b.foundation.saveContact(ctx, authority.principal, d)

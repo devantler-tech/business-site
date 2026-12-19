@@ -43,15 +43,23 @@ func (b *browser) resolveCheckoutContact(r *http.Request, p Principal) (checkout
 		return checkoutContact{}, false
 	}
 	rows, err := b.foundation.readRequests(r.Context(), p, id)
-	// An order placed meanwhile, for example by another participant, ends the
-	// review this form would return to.
-	if err != nil || len(rows) != 1 || rows[0].ProjectOrder != "" || rows[0].Ordered {
+	if err != nil || len(rows) != 1 || !checkoutOrderable(rows[0]) {
 		return checkoutContact{}, false
 	}
 	// Contact carries catalogue choices. The checkout read decides whether each
 	// choice still applies to the current accepted offer, including its hosting.
 	_, addons, valid := selectedAddons(query, rows[0].Product, true)
 	return checkoutContact{request: id, addons: addons}, valid
+}
+
+// checkoutOrderable reports whether a request's receipt can still show the
+// order review this form returns to. The receipt drops that review for a
+// follow-up to an existing project, for a request the customer cancelled and
+// for one already ordered, so each of those ends the return path, including
+// when it happens while the form is open, for example an order placed by
+// another participant.
+func checkoutOrderable(d projectRequest) bool {
+	return d.ProjectOrder == "" && d.Cancelled() == nil && !d.Ordered
 }
 
 // checkoutContactForeign reports whether a contact form names a checkout that
