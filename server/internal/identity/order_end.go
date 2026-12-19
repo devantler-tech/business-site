@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words Betales hvilken løber også
+// cspell:words Betales hvilken løber niveau også
 
 import (
 	"context"
