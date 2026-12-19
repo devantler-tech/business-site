@@ -42,6 +42,7 @@ cleanup_inputs() {
 trap cleanup_inputs EXIT
 build_env=(env -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_COMPANY_IDENTITY -u COMPANY_POSTAL_ADDRESS -u PUBLIC_STARS_SNAPSHOT -u PUBLIC_CONTENT_PROFILE)
 build_env+=("PUBLIC_CONTENT_PROFILE=$profile" "FEATURE_COMPANY_IDENTITY=false" "COMPANY_POSTAL_ADDRESS=" "FEATURE_PREVIEW_BANNER=false" "FEATURE_OFFER_COPY=false" "FEATURE_PORTAL_PRIVACY=false" "FEATURE_ADDONS=false" "FEATURE_COACHING_CASE_STUDY=false")
+build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=false")
 build_env+=("FEATURE_PROJECT_PRICE_CLARITY=false")
 if [[ "$profile" == production-template ]]; then
   inputs="$(mktemp -d "$output/public-inputs.XXXXXX")"
