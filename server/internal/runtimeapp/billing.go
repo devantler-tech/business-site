@@ -67,7 +67,7 @@ func readBillingConfig(getenv func(string) string) (billingConfig, error) {
 	if !numinaVATCode.MatchString(b.vatCode) {
 		return billingConfig{}, ErrConfig
 	}
-	b.salesAccount = 1000
+	b.salesAccount = 1010
 	if account != "" {
 		n, err := strconv.Atoi(account)
 		if err != nil || n < 1 || n > 99999 || strconv.Itoa(n) != account {

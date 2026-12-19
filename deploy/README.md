@@ -339,7 +339,7 @@ settings to keep their defaults:
 | Key                           | Default                  |
 |-------------------------------|--------------------------|
 | `PORTAL_NUMINA_API_URL`       | `https://api.numina.app` |
-| `PORTAL_NUMINA_SALES_ACCOUNT` | `1000`                   |
+| `PORTAL_NUMINA_SALES_ACCOUNT` | `1010`                   |
 | `PORTAL_NUMINA_VAT_CODE`      | `U25`                    |
 | `PORTAL_STRIPE_API_URL`       | `https://api.stripe.com` |
 
