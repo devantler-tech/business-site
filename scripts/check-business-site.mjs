@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { parse } from 'parse5';
 import { imageDigest, readJournalCovers } from './check-editorial-assets.mjs';
 import { assertNoRetiredRepositoryLinks } from './check-retired-links.mjs';
-import { assertVisitorPrivacy } from './visitor-privacy.mjs';
+import { assertVisitorPrivacy, statisticsReleased } from './visitor-privacy.mjs';
 import { readerText } from './reader-text.mjs';
 import { publicEntries } from '../web/public-selection.ts';
 import { journalPaths } from '../src/data/journal.mjs';
@@ -40,7 +40,7 @@ const metadata = node => [
 for (const path of readdirSync(root, {recursive:true})) if (path.endsWith('.html') && statSync(resolve(root, path)).isFile()) {
   const html = readFileSync(resolve(root, path), 'utf8');
   assertNoRetiredRepositoryLinks(html);
-  assertVisitorPrivacy(html, path);
+  assertVisitorPrivacy(html, path, { statistics: statisticsReleased() });
   const nodes = all(parse(html));
   const footer = nodes.find(node => node.tagName === 'footer' && attr(node, 'data-business-footer') !== undefined);
   if (!footer) continue; // Static compatibility redirects and the error document have no business frame.

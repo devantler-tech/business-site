@@ -95,13 +95,19 @@ For each invoice-path order it:
    key. EAN delivery follows from the Numina contact's e-invoice settings when it is booked.
    A Numina sandbox cannot send email (`403`); booking and polling still proceed.
 5. **Polls** the invoice. The charge is settled only when Numina reports `payment_state`
-   `paid` and nothing outstanding. Any other state, including
+   `paid`, nothing outstanding, and a `settlement` paid with money: nothing credited,
+   written off or closed as a difference, and for a DKK invoice exactly its total. Any other state, including
    `covered_by_unmatched_payments`, waits until the payment is matched in Numina.
 
 A charge is **held** when the portal must not decide it alone: the client has no contact
 profile yet, two Numina contacts share the client's email, the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
-draft's total or currency differs from the charge. The operator page shows each held
+draft's total or currency differs from the charge. A charge is also held when
+Numina closed its invoice without that payment: credited, written off, reversed or closed with
+a difference. Numina shows such an invoice as paid with nothing outstanding, but it never
+funds the order, and the portal never books or sends it again. To resume, book a replacement
+invoice with the same reference in the memo: the portal adopts it and follows its payment. After a withdrawal the credit
+note is the expected end, so that charge is left as it is. The operator page shows each held
 charge's reference. Invoice it by hand in Numina with that reference in the memo: the portal
 adopts an invoice (never a credit note) whose memo carries it, a booked one before a draft. A
 charge that already has a rejected draft switches to a booked replacement. It follows the invoice's payment and leaves
@@ -258,7 +264,12 @@ the sale of paces (#891).
   that still bill. The operator's request page shows the current tier and confirmed funding.
   Settlement at an earlier tier cannot authorize work under a newly purchased tier.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
-  monthly price and the first bill at that price. A purchase starts at the first renewal after its
+  monthly price and the first bill at that price. Below the new total the review states that
+  the chosen Pace level runs from that first month until the customer ends or changes it, and
+  that Pace is ended on the request, which shows the month Pace ends from before the customer
+  confirms (`paceChangeTerm`, from the same wording table as `monthlyAmountTerm`). The
+  confirmation repeats it, and the review fingerprint covers it. The end is offered only while
+  the billing path is open, like every other end on the request. A purchase starts at the first renewal after its
   withdrawal window that has yet to be billed. The agreement keeps a copy of the terms the customer saw.
   Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
   next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
@@ -458,7 +469,7 @@ withheld (below). Optional settings, refused unless the key file is set:
 | Setting                       | Default                  | Meaning                           |
 |-------------------------------|--------------------------|-----------------------------------|
 | `PORTAL_NUMINA_API_URL`       | `https://api.numina.app` | Numina API origin, HTTPS only     |
-| `PORTAL_NUMINA_SALES_ACCOUNT` | `1000`                   | Sales account for portal sales    |
+| `PORTAL_NUMINA_SALES_ACCOUNT` | `1010`                   | Sales account for portal sales    |
 | `PORTAL_NUMINA_VAT_CODE`      | `U25`                    | Sales VAT code for 25% Danish VAT |
 
 At startup the portal opens with the invoice path withheld and checks the key in the

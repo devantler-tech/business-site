@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { parse } from "parse5";
 import { assertSameJournalCover } from "./journal-cover.mjs";
+import { withoutStatistics } from "./site-output-fixture.mjs";
 import { readJournal, journalArchives } from "../../src/data/journal.mjs";
 import { journalConfig, journalDescription } from "../../src/components/business/journal-config.js";
 import { browseJournal } from "../../src/components/business/journal-pages.js";
@@ -139,7 +140,7 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
     }
     if (mainArchive) count++;
   }
-  const scripts = all(page).filter(node => node.tagName === "script");
+  const scripts = withoutStatistics(all(page).filter(node => node.tagName === "script"));
   const controllers = [
     /^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/,
     /^\/_app\/immutable\/assets\/journal-navigation\.[A-Za-z0-9_-]+\.js$/,
