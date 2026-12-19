@@ -464,7 +464,7 @@ withheld (below). Optional settings, refused unless the key file is set:
 | Setting                       | Default                  | Meaning                           |
 |-------------------------------|--------------------------|-----------------------------------|
 | `PORTAL_NUMINA_API_URL`       | `https://api.numina.app` | Numina API origin, HTTPS only     |
-| `PORTAL_NUMINA_SALES_ACCOUNT` | `1000`                   | Sales account for portal sales    |
+| `PORTAL_NUMINA_SALES_ACCOUNT` | `1010`                   | Sales account for portal sales    |
 | `PORTAL_NUMINA_VAT_CODE`      | `U25`                    | Sales VAT code for 25% Danish VAT |
 
 At startup the portal opens with the invoice path withheld and checks the key in the
