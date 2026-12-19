@@ -36,9 +36,9 @@ test("home search copy names what buyers search for and the offer's own website 
   }
 });
 
-test("the hero says projects can be booked now", () => {
-  assert.equal(createBusinessCopy(true, false).en.availability, "Booking projects now – work starts January 2027");
-  assert.equal(createBusinessCopy(true, false).da.availability, "Tager imod bestillinger nu – arbejdet starter i januar 2027");
+test("the hero says new projects are welcome", () => {
+  assert.equal(createBusinessCopy(true, false).en.availability, "Open for new projects");
+  assert.equal(createBusinessCopy(true, false).da.availability, "Åben for nye projekter");
 });
 
 test("the contact note mentions only instant support, never booking", () => {

@@ -148,7 +148,8 @@ for (const locale of ['en', 'da']) {
 for (const path of [...journalPaths(), ...readingPaths()]) navigation(all(parse(pageAt(path))), 'en');
 const covers = await readJournalCovers(resolve(fileURLToPath(new URL('..', import.meta.url))));
 const paths = new Set(), pixels = new Set();
-for (const {slug,path:sourcePath} of covers) {
+// A draft's cover is checked as a source asset, but no page is built for it.
+for (const {slug,path:sourcePath} of covers.filter(cover => !cover.draft)) {
   const nodes = all(parse(pageAt(`/blog/${slug}/`)));
   const figure = nodes.find(node => node.tagName === 'figure' && hasClass(node, 'sl-blog-cover'));
   const image = figure && all(figure).find(node => node.tagName === 'img');
