@@ -95,13 +95,18 @@ For each invoice-path order it:
    key. EAN delivery follows from the Numina contact's e-invoice settings when it is booked.
    A Numina sandbox cannot send email (`403`); booking and polling still proceed.
 5. **Polls** the invoice. The charge is settled only when Numina reports `payment_state`
-   `paid` and nothing outstanding. Any other state, including
+   `paid`, nothing outstanding, and a `settlement` paid with money: nothing credited or
+   written off, and for a DKK invoice exactly its total. Any other state, including
    `covered_by_unmatched_payments`, waits until the payment is matched in Numina.
 
 A charge is **held** when the portal must not decide it alone: the client has no contact
 profile yet, two Numina contacts share the client's email, the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
-draft's total or currency differs from the charge. The operator page shows each held
+draft's total or currency differs from the charge. A charge is also held when
+Numina closed its invoice without that payment: credited, written off, reversed or closed with
+a difference. Numina shows such an invoice as paid with nothing outstanding, but it never
+funds the order, and the portal never books or sends it again. After a withdrawal the credit
+note is the expected end, so that charge is left as it is. The operator page shows each held
 charge's reference. Invoice it by hand in Numina with that reference in the memo: the portal
 adopts an invoice (never a credit note) whose memo carries it, a booked one before a draft. A
 charge that already has a rejected draft switches to a booked replacement. It follows the invoice's payment and leaves

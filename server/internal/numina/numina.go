@@ -113,23 +113,41 @@ type Settlement struct {
 }
 
 // Settled is ADR 0030's funding rule: booked, `paid`, nothing outstanding,
-// and the whole total paid, none of it credited or written off. Every other
-// state, including covered_by_unmatched_payments, waits.
+// and paid with money: none of it credited or written off. A DKK invoice
+// must be paid to its exact total. Another currency's total is not compared,
+// because Numina reports balances in DKK. Every other state, including
+// covered_by_unmatched_payments, waits.
 func (i Invoice) Settled() bool {
-	if !i.closed() || i.Settlement == nil {
+	paid, credited, written, ok := i.split()
+	if !i.closed() || !ok || credited != 0 || written != 0 || paid <= 0 {
 		return false
 	}
+	if i.Currency != "" && i.Currency != "DKK" {
+		return true
+	}
 	total, ok := Minor(i.Total)
+	return ok && paid == total
+}
+
+// Cancelled reports an invoice Numina closed without it being paid as
+// Settled requires: credited, written off, reversed or closed with a
+// difference. The operator decides what follows. A closed invoice whose
+// breakdown is missing or unreadable is neither settled nor cancelled: it
+// waits.
+func (i Invoice) Cancelled() bool {
+	_, _, _, ok := i.split()
+	return i.closed() && ok && !i.Settled()
+}
+
+// split reads the settlement breakdown in exact minor units.
+func (i Invoice) split() (paid, credited, written int64, ok bool) {
+	if i.Settlement == nil {
+		return 0, 0, 0, false
+	}
 	paid, okPaid := Minor(i.Settlement.Paid)
 	credited, okCredited := Minor(i.Settlement.Credited)
 	written, okWritten := Minor(i.Settlement.WrittenOff)
-	return ok && okPaid && okCredited && okWritten && total > 0 && paid == total && credited == 0 && written == 0
-}
-
-// Cancelled reports an invoice Numina closed without it being paid in full:
-// credited, written off or reversed. The operator decides what follows.
-func (i Invoice) Cancelled() bool {
-	return i.closed() && !i.Settled()
+	return paid, credited, written, okPaid && okCredited && okWritten
 }
 
 // closed is Numina's own view: booked, `paid`, and nothing outstanding.

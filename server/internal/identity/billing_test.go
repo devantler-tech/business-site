@@ -448,13 +448,17 @@ func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
 	fake, cfg := newFakeNumina(t)
 	placeInvoiceOrder(t, b)
 	fake.contacts["contact-x"] = numina.Contact{ID: "contact-x", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK"}
-	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 1 || chargeStates(t, b)["acceptance"] != "booked" {
+	// Booked, but the send failed, so the charge is still unsent.
+	fake.forbidSend = true
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 1 || fake.sends != 0 || chargeStates(t, b)["acceptance"] != "booked" {
 		t.Fatalf("order was not booked: %v", err)
 	}
 	fake.cancel()
-	for range 2 {
-		if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "held" {
-			t.Fatalf("an invoice closed without payment was not held: %v %v", err, chargeStates(t, b))
+	fake.forbidSend = false
+	// Held on every pass, and the cancelled invoice is never sent or replaced.
+	for range 3 {
+		if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "held" || fake.sends != 0 || fake.count() != 1 {
+			t.Fatalf("an invoice closed without payment was not held: %v %v sends=%d invoices=%d", err, chargeStates(t, b), fake.sends, fake.count())
 		}
 	}
 }

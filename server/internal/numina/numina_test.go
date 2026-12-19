@@ -39,9 +39,14 @@ func TestSettledFollowsTheFundingRule(t *testing.T) {
 		{"written off", closed("125", split("0", "0", "125")), false, true},
 		{"part paid, rest credited", closed("125", split("100", "25", "0")), false, true},
 		{"overpaid", closed("125", split("150", "0", "0")), false, true},
-		{"no breakdown", closed("125", nil), false, true},
-		{"unreadable breakdown", closed("125", split("", "0", "0")), false, true},
-		{"no total", closed("", split("0", "0", "0")), false, true},
+		{"closed with a difference", closed("125", split("124.99", "0", "0")), false, true},
+		// An unreadable breakdown is neither: the charge waits.
+		{"no breakdown", closed("125", nil), false, false},
+		{"unreadable breakdown", closed("125", split("", "0", "0")), false, false},
+		{"negative amount", closed("125", split("125", "-0.00", "0")), false, false},
+		// Another currency: Numina reports balances in DKK, so the total is not compared.
+		{"paid in euro", Invoice{Status: "closed", Currency: "EUR", Total: "400", PaymentState: state("paid"), OutstandingBalance: amount("0"), Settlement: split("2984.00", "0", "0")}, true, false},
+		{"credited in euro", Invoice{Status: "closed", Currency: "EUR", Total: "400", PaymentState: state("paid"), OutstandingBalance: amount("0"), Settlement: split("0", "2984.00", "0")}, false, true},
 	} {
 		if got := tc.in.Settled(); got != tc.want {
 			t.Errorf("%s: Settled()=%v", tc.name, got)
