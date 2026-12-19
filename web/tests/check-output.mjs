@@ -5,6 +5,14 @@ import { parse } from "parse5";
 import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 
 const enabled = outputEnabled(process.argv[2]);
+const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
+if (danishNotFound !== null) {
+  assert.match(danishNotFound, /<html lang="da">/);
+  assert.match(danishNotFound, /<meta name="robots" content="noindex">/);
+  assert.match(danishNotFound, /<h1>Siden blev ikke fundet<\/h1>/);
+  assert.deepEqual([...danishNotFound.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href), ["/da/", "/"]);
+  assert.doesNotMatch(danishNotFound, /<script\b|http-equiv="refresh"/i);
+}
 const pages = [
   ["index.html", "en", "I build websites"],
   ["da/index.html", "da", "Jeg bygger hjemmesider"],

@@ -526,11 +526,11 @@ everything else goes to the portal, so a public page must never take a portal pa
 
 Redirects carry `Cache-Control: no-store`. The `www` redirect is 301, as it was on GitHub Pages;
 the redirects between the public and portal hosts are 302. On a host that serves public pages, a
-folder requested without its trailing slash (`/about`) redirects with 301 to `/about/`, and a
-missing page returns 404 with the built `404.html`. Unsafe or encoded paths still return a plain
-404, never a redirect. Both arguments are required together, must be distinct lowercase DNS names,
-and are checked before a listener opens. Routing changes nothing else: the portal stays behind
-its own default-off gates.
+folder requested without its trailing slash (`/about`) redirects with 301 to `/about/`. A missing
+page under `/da/` returns the built Danish 404 document when available. Other public misses use
+`404.html`. Unsafe or encoded paths return a plain 404. Both host arguments are required together,
+must be distinct lowercase DNS names, and are checked before a listener opens. The portal stays
+behind its own default-off gates.
 
 The same runtime/container smoke scripts support both profiles. Their production
 controls use fictional private input outside the build context; image controls
