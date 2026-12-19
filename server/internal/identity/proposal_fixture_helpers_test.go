@@ -11,6 +11,16 @@ import (
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
+// insertFixtureClientContact gives the fixture client the contact address an
+// order confirmation is sent to.
+func insertFixtureClientContact(t *testing.T, b *browserFixture) {
+	t.Helper()
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
+ VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // setFixturePortalFlags preserves missing flags and the native SDK's typed values.
 func setFixturePortalFlags(t *testing.T, b *browserFixture, names []string, values []any) {
 	t.Helper()

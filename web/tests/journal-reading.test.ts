@@ -31,6 +31,97 @@ test("native Markdown preserves authored diagrams and rejects executable MDX and
   }
 });
 
+test("GitHub alerts render as titled Devantler Tech notes with their authored kind", async () => {
+  const { renderMarkdownBody } = await import("../../src/data/markdown.mjs");
+  for (const [marker, kind, title] of [["NOTE","note","Note"],["TIP","tip","Tip"],["IMPORTANT","important","Important"],["WARNING","warning","Warning"],["CAUTION","caution","Caution"],["note","note","Note"]]) {
+    const {html} = await renderMarkdownBody(`> [!${marker}]\n> Read **this** first.\n`);
+    assert.match(html, new RegExp(`^<aside class="reading-note reading-note--${kind}"><p class="reading-note__title">${title}</p>\\s*<p>Read <strong>this</strong> first.</p>\\s*</aside>$`));
+  }
+  const spaced = await renderMarkdownBody("> [!TIP]\n>\n> A separate paragraph.\n");
+  assert.match(spaced.html, /<p class="reading-note__title">Tip<\/p>\s*<p>A separate paragraph.<\/p>/);
+  assert.equal((spaced.html.match(/<p/g) ?? []).length, 2, "the marker line leaves no empty paragraph");
+  const broken = await renderMarkdownBody("> [!NOTE]\\\n> After a hard break.\n");
+  assert.match(broken.html, /^<aside class="reading-note reading-note--note"><p class="reading-note__title">Note<\/p>\s*<p>\s*After a hard break.<\/p>\s*<\/aside>$/);
+  for (const quote of ["> An ordinary quotation.\n", "> Quoted first.\n>\n> [!NOTE] is only an alert on the first line.\n", "> [!DANGER]\n> GitHub has no danger alert.\n", "> [!note]worthy prose stays a quotation.\n", "> [!NOTE] **Text** on the marker line.\n"]) {
+    const {html} = await renderMarkdownBody(quote);
+    assert.match(html, /^<blockquote>/);
+    assert.ok(!html.includes('class="reading-note'), "an ordinary quotation stays a quotation");
+  }
+});
+
+test("Markdown note blocks render as the same notes, with optional formatted titles", async () => {
+  const { renderMarkdownBody } = await import("../../src/data/markdown.mjs");
+  for (const kind of ["note","tip","important","warning","caution","danger"]) {
+    const {html} = await renderMarkdownBody(`:::${kind}\nKeep **going**.\n:::\n`);
+    assert.equal(html, `<aside class="reading-note reading-note--${kind}"><p class="reading-note__title">${kind[0].toUpperCase()+kind.slice(1)}</p><p>Keep <strong>going</strong>.</p></aside>`);
+  }
+  const titled = await renderMarkdownBody(":::caution[Mind *the* gap]\nFirst.\n\n- A list\n\n```bash\necho kept\n```\n:::\n");
+  assert.match(titled.html, /^<aside class="reading-note reading-note--caution"><p class="reading-note__title">Mind <em>the<\/em> gap<\/p><p>First.<\/p><ul>/);
+  assert.match(titled.html, /data-code="echo kept"/, "code in a note keeps its copy control");
+  const untitled = await renderMarkdownBody(":::tip[]\nEmpty titles use the kind.\n:::\n");
+  assert.match(untitled.html, /<p class="reading-note__title">Tip<\/p><p>Empty titles use the kind.<\/p>/);
+  // A title image goes through the build's image resolver, like any article image.
+  const pictured = await renderMarkdownBody(":::note[![Diagram](./diagram.png)]\nx\n:::\n", {image: async src => ({src: `/_astro/${src.slice(2, -4)}.abc123.png`, width: 10, height: 5})});
+  assert.match(pictured.html, /<p class="reading-note__title"><img src="\/_astro\/diagram\.abc123\.png" alt="Diagram" width="10" height="5"><\/p>/, "an image-only title keeps its resolved image");
+  const literal = await renderMarkdownBody(":::note[# **Heading**]\nx\n:::\n\n:::tip[- **Item**]\ny\n:::\n");
+  assert.match(literal.html, /<p class="reading-note__title"># <strong>Heading<\/strong><\/p>/, "a title is inline Markdown");
+  assert.match(literal.html, /<p class="reading-note__title">- <strong>Item<\/strong><\/p>/);
+  const bom = await renderMarkdownBody("﻿:::note\nAfter a byte order mark.\n:::\n");
+  assert.equal(bom.html, '<aside class="reading-note reading-note--note"><p class="reading-note__title">Note</p><p>After a byte order mark.</p></aside>');
+  for (const ending of ["\r", "\r\n"]) {
+    const lines = await renderMarkdownBody([":::note", "Other line endings.", ":::", "## After", ""].join(ending));
+    assert.match(lines.html, /^<aside class="reading-note reading-note--note"><p class="reading-note__title">Note<\/p><p>Other line endings.<\/p><\/aside>\s*<div class="sl-heading-wrapper level-h2"><h2 id="after">After<\/h2>/);
+  }
+  const prose = await renderMarkdownBody(":::tip[export a report]\nThen import it.\n:::\n");
+  assert.match(prose.html, /<p class="reading-note__title">export a report<\/p><p>Then import it.<\/p>/, "a title is prose, not an MDX statement");
+  const formatted = await renderMarkdownBody(":::tip[*export a report*]\nx\n:::\n\n:::note[[guide](/guide)export a report]\ny\n:::\n");
+  assert.match(formatted.html, /<p class="reading-note__title"><em>export a report<\/em><\/p>/, "the title exception holds inside inline formatting");
+  assert.match(formatted.html, /<p class="reading-note__title"><a href="\/guide">guide<\/a>export a report<\/p>/);
+  await assert.rejects(renderMarkdownBody(":::note\nexport const unsafe = 1\n:::\n"), /Executable MDX is unsupported/);
+  await assert.rejects(renderMarkdownBody('<p class="reading-note__title">export const unsafe = 1</p>\n'), /Executable MDX is unsupported/);
+  const nested = await renderMarkdownBody("> :::warning\n> Quoted **note**.\n> :::\n\n- item\n\n  :::tip[Listed]\n  Inside.\n  :::\n");
+  assert.match(nested.html, /^<blockquote>\s*<aside class="reading-note reading-note--warning"><p class="reading-note__title">Warning<\/p><p>Quoted <strong>note<\/strong>.<\/p><\/aside>\s*<\/blockquote>/);
+  assert.match(nested.html, /<li>\s*<p>item<\/p>\s*<aside class="reading-note reading-note--tip"><p class="reading-note__title">Listed<\/p><p>Inside.<\/p><\/aside>\s*<\/li>/);
+  const html = await renderMarkdownBody(":::note\n<div>Raw HTML last.</div>\n:::\n## After\n\n> :::tip\n> <div>Quoted.</div>\n> :::\n> Still quoted.\n");
+  assert.match(html.html, /<div>Raw HTML last.<\/div><\/aside>\s*<div class="sl-heading-wrapper level-h2"><h2 id="after">After<\/h2>/, "a note ending in HTML keeps the next heading");
+  assert.match(html.html, /<div>Quoted.<\/div><\/aside>\s*<p>Still quoted.<\/p>\s*<\/blockquote>/);
+  const referenced = await renderMarkdownBody(":::note[See [the guide][g]]\nBody.\n:::\n\n[G]: https://example.com/guide \"Guide\"\n");
+  assert.match(referenced.html, /<p class="reading-note__title">See <a href="https:\/\/example.com\/guide" title="Guide">the guide<\/a><\/p>/, "a title resolves the document's link definitions");
+  const entities = await renderMarkdownBody(":::note[[k]]\nx\n:::\n\n[k]\n\n[k]: /x?v=&amp;amp;copy; \"a &amp;amp; b\"\n");
+  const links = entities.html.match(/<a [^>]*>/g) ?? [];
+  assert.equal(links.length, 2);
+  assert.equal(links[0], links[1], "a title links exactly where the same reference does");
+  const references = String.raw`[one][a\]b] [two][A&amp;B] [three][c\\d]`;
+  const labelled = await renderMarkdownBody(`:::note[${references}]\nx\n:::\n\n${references}\n\n` + String.raw`[a\]b]: /one
+[A&amp;B]: /two
+[c\\d]: /three
+`);
+  const labelledLinks = labelled.html.match(/<a [^>]*>[^<]*<\/a>/g) ?? [];
+  assert.deepEqual(labelledLinks.slice(3), ['<a href="/one">one</a>', '<a href="/two">two</a>', '<a href="/three">three</a>']);
+  assert.deepEqual(labelledLinks.slice(0, 3), labelledLinks.slice(3), "a title matches labels with escapes and entities as the document does");
+  const indented = await renderMarkdownBody(":::note\n- <div>Listed HTML.</div>\n  :::\n## After\n\n- :::tip\n  Item note.\n  :::\n- plain\n");
+  assert.match(indented.html, /<li>\s*<div>Listed HTML.<\/div>\s*<\/li>\s*<\/ul><\/aside>\s*<div class="sl-heading-wrapper level-h2"><h2 id="after">After<\/h2>/, "an indented closing fence closes its own note");
+  assert.match(indented.html, /<li>\s*<aside class="reading-note reading-note--tip"><p class="reading-note__title">Tip<\/p><p>Item note.<\/p><\/aside>\s*<\/li>\s*<li>plain<\/li>/, "a note in a tight list keeps its paragraphs, and the list stays tight");
+});
+
+test("prose that looks like a directive renders as ordinary Markdown, and unknown blocks fail closed", async () => {
+  const { renderMarkdownBody } = await import("../../src/data/markdown.mjs");
+  const {html} = await renderMarkdownBody("Æ 🎉 open localhost:8080, pull :latest, :abbr[**x**]{title=y} and smile :D\n\n::leaf[kept]\n");
+  assert.equal(html, "<p>Æ 🎉 open localhost:8080, pull :latest, :abbr[<strong>x</strong>]{title=y} and smile :D</p>\n<p>::leaf[kept]</p>");
+  // A `::name` line stays part of its paragraph, list item, hard break or heading.
+  const lines = await renderMarkdownBody("First line\n::before\n::after\nLast line\n\n> Quoted\n> ::marker\n\n::lead\nThen text.\n\n- item\n  ::x\n  more\n- ::y\n");
+  assert.equal(lines.html, "<p>First line\n::before\n::after\nLast line</p>\n<blockquote>\n<p>Quoted\n::marker</p>\n</blockquote>\n<p>::lead\nThen text.</p>\n<ul>\n<li>item\n::x\nmore</li>\n<li>::y</li>\n</ul>");
+  const blocks = await renderMarkdownBody("Broken  \n::line\n\n::heading\n---\n");
+  assert.match(blocks.html, /^<p>Broken<br>\n::line<\/p>/);
+  assert.match(blocks.html, /<h2 id="heading">::heading<\/h2>/);
+  await assert.rejects(renderMarkdownBody(":::details\nHidden.\n:::\n"), /Unsupported Markdown directive/);
+  await assert.rejects(renderMarkdownBody(":::note\nNever closed.\n"), /Unclosed Markdown note/);
+  await assert.rejects(renderMarkdownBody(":::note[<div>Block</div>]\nx\n:::\n"), /Markdown note title must be inline Markdown/);
+  for (const authored of ['<aside data-note="unknown">Authored.</aside>', '<aside data-note="note" data-note-titled="true"><div>Authored.</div></aside>']) {
+    assert.equal((await renderMarkdownBody(authored)).html, authored, "authored HTML stays as written");
+  }
+});
+
 test("the reading bridge preserves actual prose, bookmarks, dates and title-labelled neighbours", async () => {
   const { extractReading } = await adapter();
   const reading = extractReading(fixture, post);

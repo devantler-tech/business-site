@@ -1,8 +1,11 @@
 package identity
 
+// cspell:words Betales hvilken løber niveau også
+
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"slices"
@@ -42,30 +45,102 @@ func billingLocation(collection string) *time.Location {
 	return copenhagen
 }
 
+// monthlyWording holds the sentences that describe how the portal bills and
+// ends a monthly amount. The checkout, each monthly amount and the confirmation
+// all read them here, so no second text can drift from the rule.
+type monthlyWording struct {
+	lead, cancel, cancelWithAddon, last, unchanged string
+	invoiceStart, cardStart                        string
+	// Each monthly amount: when it starts (firstOfNextMonth), that it runs until
+	// ended, and where and to when it ends (the client's order-end and addon-end
+	// routes, effective after the billing month of clientLastBilledMonth).
+	// An email has no "this request", so the confirmation names where it is.
+	starts, endHere, endAddon, endInMail, endAddonInMail, addonFollows string
+	// A Pace change: paceRuns takes the first month the quote charges it.
+	// A later end is quoted on the request, so the sentences name that review
+	// rather than a month this text could get wrong.
+	paceRuns, paceUntil, paceEnd, paceEndInMail string
+}
+
+var monthlyWordings = map[string]monthlyWording{
+	"en": {
+		lead:            "Monthly billing continues until you end it.",
+		cancel:          "Cancel from this request",
+		cancelWithAddon: "Cancel all monthly billing or an individual monthly add-on from this request",
+		last:            "Billing ends after the month in which you end it.",
+		unchanged:       "Existing invoices and payments stay as they are.",
+		invoiceStart:    "For invoices, the billing month starts on the 1st at ",
+		cardStart:       "For cards, the billing month starts on the 1st at ",
+		starts:          "Billed from the month after you order, until you end it.",
+		endHere:         "You can end it on this request.",
+		endAddon:        "You can end this add-on on its own on this request.",
+		endInMail:       `You can end it on the request for this order under "Your project requests".`,
+		endAddonInMail:  `You can end this add-on on its own on the request for this order under "Your project requests".`,
+		addonFollows:    "It also ends when you end monthly billing.",
+		paceRuns:        "This Pace level runs from %s until you end or change it.",
+		paceUntil:       "This Pace level runs until you end or change it.",
+		paceEnd:         "You can end Pace on this request. Before you confirm, the request shows the month Pace ends from.",
+		paceEndInMail:   `You can end Pace on the request for this order under "Your project requests". Before you confirm, the request shows the month Pace ends from.`,
+	},
+	"da": {
+		lead:            "Månedlig betaling fortsætter, indtil du opsiger den.",
+		cancel:          "Opsig fra denne forespørgsel",
+		cancelWithAddon: "Opsig hele den månedlige betaling eller et enkelt månedligt tilvalg fra denne forespørgsel",
+		last:            "Betalingen stopper efter den måned, hvor du opsiger.",
+		unchanged:       "Fakturaer og betalinger ændres ikke.",
+		invoiceStart:    "Ved faktura begynder måneden den 1. ved ",
+		cardStart:       "Ved kortbetaling begynder måneden den 1. ved ",
+		starts:          "Betales fra måneden efter din bestilling, indtil du opsiger.",
+		endHere:         "Du kan opsige her på forespørgslen.",
+		endAddon:        "Du kan opsige tilvalget for sig her på forespørgslen.",
+		endInMail:       `Du kan opsige på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
+		endAddonInMail:  `Du kan opsige tilvalget for sig på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
+		addonFollows:    "Det ophører også, når du opsiger den månedlige betaling.",
+		paceRuns:        "Dette Pace-niveau løber fra %s, indtil du opsiger eller ændrer det.",
+		paceUntil:       "Dette Pace-niveau løber, indtil du opsiger eller ændrer det.",
+		paceEnd:         "Du kan opsige Pace her på forespørgslen. Før du bekræfter, viser forespørgslen, fra hvilken måned Pace ophører.",
+		paceEndInMail:   `Du kan opsige Pace på forespørgslen for denne ordre under "Dine projektforespørgsler". Før du bekræfter, viser forespørgslen, fra hvilken måned Pace ophører.`,
+	},
+}
+
+func monthlyWordingFor(lang string) monthlyWording {
+	if lang == "da" {
+		return monthlyWordings["da"]
+	}
+	return monthlyWordings["en"]
+}
+
 // monthlyBillingNotice describes the same rule used by both cancellation forms.
 // Checkout lists the methods on offer and a confirmation lists the chosen one.
 func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
-	lead, cancel := "Monthly billing continues until you end it.", "Cancel from this request"
-	cancelWithAddon := "Cancel all monthly billing or an individual monthly add-on from this request"
-	last := "Billing ends after the month in which you end it. Existing invoices and payments stay as they are."
-	invoiceStart, cardStart := "For invoices, the billing month starts on the 1st at ", "For cards, the billing month starts on the 1st at "
-	if lang == "da" {
-		lead, cancel = "Månedlig betaling fortsætter, indtil du opsiger den.", "Opsig fra denne forespørgsel"
-		cancelWithAddon = "Opsig hele den månedlige betaling eller et enkelt månedligt tilvalg fra denne forespørgsel"
-		last = "Betalingen stopper efter den måned, hvor du opsiger. Fakturaer og betalinger ændres ikke."
-		invoiceStart, cardStart = "Ved faktura begynder måneden den 1. ved ", "Ved kortbetaling begynder måneden den 1. ved "
-	}
+	w := monthlyWordingFor(lang)
+	cancel := w.cancel
 	if slices.ContainsFunc(addons, orderAddon.Monthly) {
-		cancel = cancelWithAddon
+		cancel = w.cancelWithAddon
 	}
-	text := lead + " " + cancel + ". " + last
+	text := w.lead + " " + cancel + ". " + w.last + " " + w.unchanged
 	if invoice {
-		text += " " + invoiceStart + billingMidnight(lang, "invoice") + "."
+		text += " " + w.invoiceStart + billingMidnight(lang, "invoice") + "."
 	}
 	if card {
-		text += " " + cardStart + billingMidnight(lang, "card") + "."
+		text += " " + w.cardStart + billingMidnight(lang, "card") + "."
 	}
 	return text
+}
+
+// monthlyAmountTerm is shown beside one monthly amount before the order and in
+// the confirmation (Consumer Contracts Act, sections 8(1) and 12(1)): how long it
+// runs, and how and to when it can be ended. An add-on can be ended on its own.
+func monthlyAmountTerm(lang string, addon, inMail bool) string {
+	w := monthlyWordingFor(lang)
+	end, endAddon := w.endHere, w.endAddon
+	if inMail {
+		end, endAddon = w.endInMail, w.endAddonInMail
+	}
+	if addon {
+		return w.starts + " " + endAddon + " " + w.last + " " + w.addonFollows
+	}
+	return w.starts + " " + end + " " + w.last
 }
 
 func billingMidnight(lang, collection string) string {
@@ -351,4 +426,17 @@ func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	}
 	o.End = &e
 	return nil
+}
+
+// paceChangeTerm is shown beside the new monthly total before a Pace change is
+// ordered, and in its confirmation: how long the new Pace runs and how it ends.
+// The first month is the one quotePaceChange charges, so the sentence cannot
+// name another month than the portal bills. The confirmation's opening line
+// already gives that month, so there the sentence does not repeat it.
+func paceChangeTerm(lang string, quote paceChangeReview, inMail bool) string {
+	w := monthlyWordingFor(lang)
+	if inMail {
+		return w.paceUntil + " " + w.paceEndInMail
+	}
+	return fmt.Sprintf(w.paceRuns, quote.StartsLabel(lang)) + " " + w.paceEnd
 }

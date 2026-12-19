@@ -42,6 +42,8 @@ for (const field of document.querySelectorAll('[data-character-limit]')) {
   check();
 }
 
+document.querySelector('#request-corrections')?.focus();
+
 const requestOptions = document.querySelector('[data-request-options]');
 if (requestOptions) {
   const form = requestOptions.closest('form');
@@ -49,11 +51,13 @@ if (requestOptions) {
   const features = requestOptions.querySelector('.request-features');
   const choices = [...features.querySelectorAll('[data-request-products]')];
   const assessment = form.querySelector('#request-assessment');
+  const productError = document.getElementById('request-product-error');
   const refreshOptions = () => {
     const showAssessment = product.value === 'other';
     const forNewProject = !project?.value && !showAssessment;
     assessment.hidden = !showAssessment;
-    if (showAssessment) product.setAttribute('aria-describedby', assessment.id);
+    const description = [showAssessment ? assessment.id : '', productError?.id].filter(Boolean).join(' ');
+    if (description) product.setAttribute('aria-describedby', description);
     else product.removeAttribute('aria-describedby');
     requestOptions.hidden = !forNewProject;
     hosting.disabled = !forNewProject;
