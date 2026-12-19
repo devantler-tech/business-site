@@ -54,9 +54,13 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
      no retention window for keys, so before retrying a creation whose result is
      unknown, the portal lists the contact's invoices for that period and creates
      one only when none carries the identity. The order is funded when Numina
-     reports the invoice settled: `payment_state` is `paid` and nothing is
-     outstanding. Any other state, including `covered_by_unmatched_payments`,
-     waits until the payment is matched in Numina. Numina has no webhooks, so the
+     reports the invoice settled: `payment_state` is `paid`, nothing is
+     outstanding, and its `settlement` shows it paid with money: nothing
+     credited or written off, and for a DKK invoice exactly its total. Numina also reports a credited, written-off or
+     reversed invoice as `paid` with nothing outstanding, so the portal holds
+     that charge for the operator and never treats it as funding (#1514). Any
+     other state, including `covered_by_unmatched_payments`, waits until the
+     payment is matched in Numina. Numina has no webhooks, so the
      portal reads that state by polling. This is #549.
    - **Card or MobilePay.** Stripe Checkout takes one-off payments; a Stripe
      subscription takes monthly card payments. MobilePay is single-use only, so
