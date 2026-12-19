@@ -189,13 +189,29 @@ func (f *fakeNumina) confirmDenmark() {
 	}
 }
 
-// pay sets the invoice's Numina payment state and outstanding balance.
+// cancel closes every invoice the way a credit note, a write-off or a
+// reversal does: `paid` with nothing outstanding, but none of it paid.
+func (f *fakeNumina) cancel() {
+	f.pay("paid", "0")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, inv := range f.invoices {
+		inv.Settlement = &numina.Settlement{Paid: "0", Credited: inv.Total, WrittenOff: "0"}
+	}
+}
+
+// pay sets the invoice's Numina payment state and outstanding balance. A paid
+// invoice with nothing outstanding was paid in full.
 func (f *fakeNumina) pay(state, outstanding string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, inv := range f.invoices {
 		s, o := state, json.Number(outstanding)
 		inv.PaymentState, inv.OutstandingBalance = &s, &o
+		inv.Settlement = &numina.Settlement{Paid: "0", Credited: "0", WrittenOff: "0"}
+		if state == "paid" && outstanding == "0" {
+			inv.Settlement.Paid = inv.Total
+		}
 	}
 }
 
@@ -421,6 +437,46 @@ func TestInvoiceBillingRecoversALostCreateReply(t *testing.T) {
 	}
 	if fake.count() != 1 || chargeStates(t, b)["acceptance"] != "booked" || fake.sends != 1 {
 		t.Fatalf("retries duplicated the invoice or never sent it: %d invoices, %d sends", fake.count(), fake.sends)
+	}
+}
+
+// TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment covers an invoice the
+// operator credited, wrote off or reversed in Numina. Numina then reports it
+// `paid` with nothing outstanding, but no money arrived (#1514).
+func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
+	b := billingFixture(t)
+	fake, cfg := newFakeNumina(t)
+	placeInvoiceOrder(t, b)
+	fake.contacts["contact-x"] = numina.Contact{ID: "contact-x", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK"}
+	// Booked, but the send failed, so the charge is still unsent.
+	fake.forbidSend = true
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 1 || fake.sends != 0 || chargeStates(t, b)["acceptance"] != "booked" {
+		t.Fatalf("order was not booked: %v", err)
+	}
+	fake.cancel()
+	fake.forbidSend = false
+	// Held on every pass, and the cancelled invoice is never sent or replaced.
+	for range 3 {
+		if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "held" || fake.sends != 0 || fake.count() != 1 {
+			t.Fatalf("an invoice closed without payment was not held: %v %v sends=%d invoices=%d", err, chargeStates(t, b), fake.sends, fake.count())
+		}
+	}
+	// The operator books a replacement with the reference: the charge follows
+	// that invoice, and its payment settles the order.
+	var total json.Number
+	for _, inv := range fake.invoices {
+		total = inv.Total
+	}
+	number, open := 77, "open"
+	fake.invoices["replacement"] = &fakeInvoice{Booked: true, Invoice: numina.Invoice{ID: "replacement", Type: "invoice", Status: "sent", ContactID: "contact-x", Currency: "DKK", InvoiceNumber: &number, PaymentState: &open, OutstandingBalance: &total, Total: total, Memo: "Portal reference: " + identityOf(t, b, "acceptance")}}
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "booked" || fake.sends != 0 {
+		t.Fatalf("the replacement invoice was not adopted: %v %v", err, chargeStates(t, b))
+	}
+	paid, zero := "paid", json.Number("0")
+	fake.invoices["replacement"].PaymentState, fake.invoices["replacement"].OutstandingBalance = &paid, &zero
+	fake.invoices["replacement"].Settlement = &numina.Settlement{Paid: total, Credited: "0", WrittenOff: "0"}
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "settled" {
+		t.Fatalf("the paid replacement did not settle the order: %v %v", err, chargeStates(t, b))
 	}
 }
 
