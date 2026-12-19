@@ -829,6 +829,25 @@ func (p requestPageData) MonthlyBillingNotice() string {
 	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
 }
 
+// MonthlyAmountTerm is shown beside each monthly amount in the checkout. The
+// confirmation states the same start and end rule, but names where the
+// request is, because an email is read away from it.
+func (p requestPageData) MonthlyAmountTerm(addon bool) string {
+	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
+		return ""
+	}
+	return monthlyAmountTerm(p.Lang, addon, false)
+}
+
+// OrderDeliveryWindow uses the confirmation's own wording. A new project order
+// requires the request to start early, so its window runs from the order.
+func (p requestPageData) OrderDeliveryWindow() string {
+	if p.OrderProposal == nil {
+		return ""
+	}
+	return deliveryWindow(p.Lang, p.OrderProposal.Service.DeliveryDays, true)
+}
+
 func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, status int, draft projectRequest, problem string, inputErrors requestInputErrors) {
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()

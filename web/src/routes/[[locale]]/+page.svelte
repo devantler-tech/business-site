@@ -4,7 +4,9 @@
   import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
   import { linkedInUrl } from "../../../../src/components/business/business-copy";
   import { portalCopy } from "../../../../src/components/business/portal-copy";
+  import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
+  import sharingImage from "virtual:business-sharing";
   import type { load } from "./+page.server";
   let { data }: { data: ReturnType<typeof load> } = $props();
   let t = $derived(data.home);
@@ -15,7 +17,19 @@
   const format = (value: number) => new Intl.NumberFormat(data.locale === "da" ? "da-DK" : "en-GB").format(value);
   // "DKK 6,000" in English, "6.000 kr." in Danish.
   const money = (value: number) => data.locale === "en" ? `${t.currency} ${format(value)}` : `${format(value)} ${t.currency}`;
+  // The same offers and answers the page shows, as schema.org data for search engines.
+  // The logo is the stable /favicon.png route, not a content-hashed asset that changes per build.
+  const stableLogo = "/favicon.png";
+  let structuredData = $derived(homeStructuredData({
+    locale: data.locale, description: data.description, catalogue: t.servicesTitle,
+    offers: t.offers.map(({ id, title, description, setup, monthly }) => ({ id, title, description, setup, monthly })),
+    faq: data.faq?.entries, email: data.email, logo: stableLogo, image: sharingImage ?? stableLogo, founderSameAs: [linkedInUrl],
+  }));
 </script>
+
+<svelte:head>
+  {@html `<script type="application/ld+json">${structuredData}</script>`}
+</svelte:head>
 
 <Shell locale={data.locale} title={data.title} description={data.description} page="home">
   <main id="main">
@@ -102,6 +116,12 @@
       <div class="section-heading"><h2 id="process-title">{t.processTitle}</h2></div>
       <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
     </section>
+    {#if data.faq}
+      <section id="faq" class="section container faq" aria-labelledby="faq-title">
+        <div class="section-heading"><h2 id="faq-title">{data.faq.title}</h2></div>
+        <div class="faq-list">{#each data.faq.entries as entry (entry.id)}<article data-faq={entry.id}><h3>{entry.question}</h3><p>{entry.answer}</p></article>{/each}</div>
+      </section>
+    {/if}
     <section id="contact" class="contact-band" aria-labelledby="contact-title">
       <div class="container">
         <h2 id="contact-title">{t.contactTitle}</h2><p>{t.contactText}</p>
@@ -204,6 +224,10 @@
   .process li::before { content: counter(steps); display: block; color: var(--accent); font-size: .9rem; margin-bottom: 1rem; }
   .process h3 { font-size: 1.15rem; }
   .process p { font-size: .9rem; margin-top: .9rem; }
+  .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 3rem; }
+  .faq article { border-top: 1px solid var(--line); padding-top: 1.2rem; }
+  .faq h3 { font-size: 1.1rem; }
+  .faq p { font-size: .9rem; margin-top: .8rem; }
   .contact-band { background: var(--contact); border-top: 1px solid var(--line); padding-block: 4.5rem; }
   .contact-band h2 { max-width: 700px; }
   .contact-band p { max-width: 650px; margin-top: 1.3rem; }
@@ -221,7 +245,7 @@
     h1 { font-size: clamp(2.2rem, 8vw, 3.4rem); }
     .promise ul { flex-direction: column; gap: .5rem; }
     .section { padding-block: 3rem; }
-    .offers, .scope-notes, .quality-columns, .process ol, .addons ul { grid-template-columns: 1fr; gap: 1.5rem; }
+    .offers, .scope-notes, .quality-columns, .process ol, .addons ul, .faq-list { grid-template-columns: 1fr; gap: 1.5rem; }
     .portfolio-bridge { flex-direction: column; align-items: flex-start; gap: .5rem; }
     .quality { padding-block: 2.5rem; }
     .offer { padding: 1.5rem; }

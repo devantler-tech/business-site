@@ -147,7 +147,8 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	kinds := map[string]string{
 		"broker": shared, "flags": shared, "site": shared, "releaseVersion": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
 		"cards": standIn, "billingContacts": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
-		"pool": own, "vatRate": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
+		// The view reads the portal's own decision, so it withholds what the portal withholds.
+		"invoiceBillingWithheld": standIn, "pool": own, "vatRate": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
 		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown,
 		// Only the production worker may reconcile against the real calendar.
@@ -191,6 +192,13 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	svc := b.svc.clientPreview
 	if svc.sender() != nil || svc.cardBilling() != nil || svc.billingContactReader() != nil || svc.previewContactEmail() != "" {
 		t.Error("the customer view offers what the portal doesn't have")
+	}
+	if svc.invoiceBillingIsWithheld() {
+		t.Error("the customer view withholds invoice ordering the portal offers")
+	}
+	b.svc.WithholdInvoiceBilling()
+	if !svc.invoiceBillingIsWithheld() || svc.invoiceBillingWithheld.Load() {
+		t.Error("the customer view does not follow the portal's withheld invoice ordering")
 	}
 	b.svc.LinkBillingContactReader(fixtureBillingContact{country: "SE"})
 	reader := svc.billingContactReader()

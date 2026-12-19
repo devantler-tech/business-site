@@ -168,6 +168,9 @@ func TestOrderTermsBindsPublishedCompanyPhone(t *testing.T) {
 					t.Error("agreement does not match the published company phone")
 				}
 			}
+			if want := map[bool]string{true: "+45 00 00 00 00", false: ""}[tc.en != ""]; terms.Phone != want {
+				t.Error("the snapshot does not carry the published company phone for the confirmation")
+			}
 		})
 	}
 }
