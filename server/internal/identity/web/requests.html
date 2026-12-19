@@ -697,7 +697,7 @@
       <dd>{{.NewDKK}} DKK</dd>
     </div>
     <div>
-      <dt>{{if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
+      <dt>{{if .Ending}}{{if eq $.Lang "da"}}Pace ophører fra{{else}}Pace ends from{{end}}{{else if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
       <dd><time datetime="{{.Starts}}">{{.StartsLabel $.Lang}}</time></dd>
     </div>
   </dl>
