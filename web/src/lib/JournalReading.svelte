@@ -71,6 +71,16 @@
   article :global(.expressive-code .copy [aria-live]) { position:absolute; right:0; top:100%; padding:.4rem; background:var(--paper); color:var(--ink); font-size:.8rem; width:max-content; max-width:min(18rem,calc(100vw - 3rem)); }
   article :global(.expressive-code .copy [aria-live]:empty) { display:none; }
   article :global(hr) { margin-block:2rem; border:0; border-top:1px solid var(--line); }
+  article :global(blockquote) { margin:1.5rem 0; padding-left:1.25rem; border-left:3px solid var(--line); color:var(--muted); }
+  /* Notes: GitHub alerts (> [!NOTE]) and :::note blocks, both compiled by src/data/markdown.mjs. */
+  article :global(.reading-note) { --tone:var(--accent); margin-block:1.5rem; padding:1rem 1.25rem; border:1px solid var(--line); border-left:4px solid var(--tone); border-radius:.5rem; background:var(--paper); background:color-mix(in srgb, var(--tone) 8%, var(--paper)); }
+  article :global(.reading-note--tip) { --tone:var(--note-tip); }
+  article :global(.reading-note--important) { --tone:var(--note-important); }
+  article :global(.reading-note--warning) { --tone:var(--note-warning); }
+  article :global(.reading-note--caution),article :global(.reading-note--danger) { --tone:var(--note-caution); }
+  article :global(.reading-note__title) { margin:0 0 .25rem; color:var(--tone); font-size:.85rem; font-weight:600; line-height:1.5; }
+  article :global(.reading-note > :nth-child(2)) { margin-top:0; }
+  article :global(.reading-note > :last-child) { margin-bottom:0; }
   article :global(a) { overflow-wrap:anywhere; }
   .modified { margin-top:2rem; color:var(--muted); font-size:.85rem; }
   article :global(.sl-blog-tags-list) { display:flex; flex-wrap:wrap; list-style:none; padding:0; gap:.5rem 1rem; }

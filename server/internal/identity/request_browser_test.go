@@ -121,6 +121,55 @@ func TestProjectRequestFlagAndCurrentMembership(t *testing.T) {
 	}
 }
 
+func TestProjectRequestCorrectionsKeepEnteredDetails(t *testing.T) {
+	b, form := clientRequestForm(t)
+	title := strings.Repeat("x", 121)
+	form.Set("title", title)
+	form.Set("request_hosting", "include")
+	form.Set("request_pace", "unknown")
+	form.Set("request_addon", "contact-form")
+	status, body, _ := b.request("POST", "/portal/requests", form, b.site.URL)
+	for _, want := range []string{
+		`href="#request-title"`, "Shorten the title to 120 characters.",
+		`aria-describedby="title-limit request-title-error"`, title, form.Get("brief"),
+		`href="#request-hosting"`, "Choose an available combination of hosting, Pace and add-ons.",
+		`value="include" selected`, `value="contact-form" checked`,
+	} {
+		if status != 400 || !strings.Contains(body, want) {
+			t.Errorf("rejected request status %d, missing %q", status, want)
+		}
+	}
+
+	form.Set("title", "Fictional booking website")
+	form.Set("request_pace", "pace-slow")
+	status, _, headers := b.request("POST", "/portal/requests", form, b.site.URL)
+	if status != 303 {
+		t.Fatal("corrected request was refused", status)
+	}
+	receipt, _, _ := strings.Cut(headers.Get("Location"), "?")
+	path := receipt + "/edit"
+	revision := revisionForm(t, b, path)
+	revision.Set("lang", "da")
+	revision.Set("brief", " ")
+	status, body, _ = b.request("POST", path, revision, b.site.URL)
+	for _, want := range []string{
+		`href="#request-brief"`, "Beskriv, hvad projektet skal hjælpe med.",
+		`aria-describedby="brief-limit request-privacy request-brief-error"`, revision.Get("title"),
+	} {
+		if status != 400 || !strings.Contains(body, want) {
+			t.Errorf("rejected revision status %d, missing %q", status, want)
+		}
+	}
+	status, body, _ = b.request("GET", receipt, nil, "")
+	if status != 200 || !strings.Contains(body, form.Get("title")) || strings.Contains(body, revision.Get("title")) {
+		t.Fatal("invalid revision changed the saved request", status)
+	}
+	revision.Set("brief", "Kunden skal kunne ændre en aftale.")
+	if status, _, _ = b.request("POST", path, revision, b.site.URL); status != 303 {
+		t.Fatal("corrected revision was refused", status)
+	}
+}
+
 func TestProjectRequestClientIsolationAndEscaping(t *testing.T) {
 	b := newBrowserFixture(t)
 	requestFlag(t, b, true)

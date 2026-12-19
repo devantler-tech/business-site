@@ -5,7 +5,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "parse5";
 import { publicEntries } from "../web/public-selection.ts";
-import { assertVisitorPrivacy } from "./visitor-privacy.mjs";
+import { assertVisitorPrivacy, statisticsReleased } from "./visitor-privacy.mjs";
 
 /** Snapshot only regular files, never follow a substituted directory or symlink. @param {string} root */
 function files(root) {
@@ -76,7 +76,7 @@ export function validateSelection(candidate,reference,options) {
   for (const [name,bytes] of selected) {
     const dependencies = [];
     if (name.endsWith(".html")) {
-      assertVisitorPrivacy(bytes.toString(),name);
+      assertVisitorPrivacy(bytes.toString(),name,{ statistics: statisticsReleased() });
       for (const node of nodes(parse(bytes.toString()))) {
         if (node.tagName === "meta" && ["og:image","twitter:image"].includes(attr(node,"property") ?? attr(node,"name"))) dependencies.push(attr(node,"content"));
         if (node.tagName === "script" && attr(node,"type") === "application/ld+json") {

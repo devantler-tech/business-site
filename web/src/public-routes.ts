@@ -13,13 +13,25 @@ export function parseBooleanRelease(value: string | undefined): boolean {
 export const identityEntries = ["/company/", "/da/company/", "/privacy/", "/da/privacy/", "/terms/", "/da/terms/"] as const;
 const identityRoutes = ["/[[locale]]/company", "/[[locale]]/privacy", "/[[locale]]/terms"];
 
-/** Svelte owns every public route in every build. */
-export function frontendEntries(identity?: string): `/${string}`[] {
-  return ["/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/", ...(parseBooleanRelease(identity) ? identityEntries : []), "/projects/active/", "/projects/completed/", ...retiredGuidePaths, "/blog/rss.xml", "/pdfs/nikolai-emil-damm-cv.pdf", "/pdfs/thesis.pdf", "/favicon.png", "/robots.txt", ...journalPaths() as `/${string}`[], ...readingPaths() as `/${string}`[]];
+/** The data processing agreement for hosting names the business and goes out with the revised offer (#912). */
+export const processingAgreementEntries = ["/processing-agreement/", "/da/processing-agreement/"] as const;
+const processingAgreementRoute = "/[[locale]]/processing-agreement";
+
+/** Both release settings must be on before the processing agreement exists. Both are parsed first, so an invalid value fails the build whatever the other one says. */
+export function processingAgreementReleased(identity?: string, offer?: string): boolean {
+  const identityReleased = parseBooleanRelease(identity), offerReleased = parseBooleanRelease(offer);
+  return identityReleased && offerReleased;
 }
 
-/** Every public handler must have an emitted route; only identity-off business pages may be absent. */
-export function checkUnseenRoutes(routes: string[], identity?: string): void {
-  const remaining = routes.filter(route => !identityRoutes.includes(route) || parseBooleanRelease(identity));
+/** Svelte owns every public route in every build. */
+export function frontendEntries(identity?: string, offer?: string): `/${string}`[] {
+  return ["/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/", ...(parseBooleanRelease(identity) ? identityEntries : []), ...(processingAgreementReleased(identity, offer) ? processingAgreementEntries : []), "/projects/active/", "/projects/completed/", ...retiredGuidePaths, "/blog/rss.xml", "/pdfs/nikolai-emil-damm-cv.pdf", "/pdfs/thesis.pdf", "/favicon.png", "/robots.txt", ...journalPaths() as `/${string}`[], ...readingPaths() as `/${string}`[]];
+}
+
+/** Every public handler must have an emitted route; only unreleased business pages may be absent. */
+export function checkUnseenRoutes(routes: string[], identity?: string, offer?: string): void {
+  const remaining = routes.filter(route => route === processingAgreementRoute
+    ? processingAgreementReleased(identity, offer)
+    : !identityRoutes.includes(route) || parseBooleanRelease(identity));
   if (remaining.length) throw new Error(`Unexpected unrendered Svelte routes: ${routes.join(", ")}`);
 }
