@@ -85,7 +85,7 @@ try {
   });
 
   await check("the banner is reachable by keyboard, with equal answers, and a yes loads the tracker", async () => {
-    const { context, page, requests, open, runs, started, stored, banner } = await visitor();
+    const { context, page, requests, open, started, stored, banner } = await visitor();
     await open("/");
     const yes = banner.locator('[data-statistics-choice="yes"]'), no = banner.locator('[data-statistics-choice="no"]');
     assert.deepEqual([await yes.innerText(), await no.innerText()], [statisticsConsentCopy.en.yes, statisticsConsentCopy.en.no]);
@@ -118,7 +118,7 @@ try {
   });
 
   await check("a no loads nothing, on this page or the next", async () => {
-    const { context, page, requests, open, runs, started, stored, banner } = await visitor();
+    const { context, page, requests, open, runs, stored, banner } = await visitor();
     await open("/da/");
     await banner.getByRole("button", { name: statisticsConsentCopy.da.no }).click();
     await page.waitForLoadState("networkidle");
