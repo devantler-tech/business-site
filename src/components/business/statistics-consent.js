@@ -22,8 +22,10 @@
     }
     return stored.answer;
   };
+  // When storage is unavailable the answer lasts for this page only.
+  let inPage = null;
   const remember = (answer) => {
-    try { window.localStorage.setItem(key, JSON.stringify({ answer, answeredOn: new Date().toISOString().slice(0, 10) })); } catch { /* Keep the in-page answer. */ }
+    try { window.localStorage.setItem(key, JSON.stringify({ answer, answeredOn: new Date().toISOString().slice(0, 10) })); inPage = null; } catch { inPage = answer; }
   };
 
   let running = false;
@@ -39,7 +41,7 @@
 
   let opener = null;
   const show = () => {
-    const answer = read();
+    const answer = inPage ?? read();
     for (const panel of document.querySelectorAll('[data-statistics-consent]')) {
       // The banner asks until there is an answer, or when reopened; the privacy page always shows its settings.
       panel.hidden = panel.dataset.statisticsConsent === 'banner' && answer !== null && panel.dataset.open !== 'true';
