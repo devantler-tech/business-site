@@ -16,6 +16,8 @@ cover:
   image: ../../../assets/editorial/journal-open-for-customers.webp
 ---
 
+*Dette indlæg findes også på dansk: [Devantler Tech tager nu imod kunder](/blog/devantler-tech-tager-nu-imod-kunder/).*
+
 From today, Devantler Tech takes customers. I build websites, web apps and web services for businesses and private customers, at a price we agree before the work starts.
 
 This post says what you can order, how a project runs and where to find the prices.
