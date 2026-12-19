@@ -30,7 +30,7 @@ func TestBillingConfigIsOptionalAndStrict(t *testing.T) {
 		t.Fatal("absent billing configuration was not empty", err)
 	}
 	defaults, err := readBillingConfig(env(map[string]string{"PORTAL_NUMINA_TOKEN_FILE": "/run/numina/token", "PORTAL_NUMINA_COMPANY_ID": fixtureNuminaCompany}))
-	if err != nil || defaults.baseURL != "https://api.numina.app" || defaults.vatCode != "U25" || defaults.salesAccount != 1000 || defaults.companyID != fixtureNuminaCompany {
+	if err != nil || defaults.baseURL != "https://api.numina.app" || defaults.vatCode != "U25" || defaults.salesAccount != 1010 || defaults.companyID != fixtureNuminaCompany {
 		t.Fatalf("defaults differ: %+v %v", defaults, err)
 	}
 	set, err := readBillingConfig(env(map[string]string{"PORTAL_NUMINA_TOKEN_FILE": "/run/numina/token", "PORTAL_NUMINA_COMPANY_ID": fixtureNuminaCompany, "PORTAL_NUMINA_API_URL": "https://sandbox.numina.invalid", "PORTAL_NUMINA_VAT_CODE": "U25", "PORTAL_NUMINA_SALES_ACCOUNT": "1010"}))
@@ -85,7 +85,7 @@ func TestBillingStartsOnlyWithAReadableKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop()
-	missing := billingConfig{tokenFile: filepath.Join(t.TempDir(), "absent"), baseURL: "https://api.numina.app", vatCode: "U25", salesAccount: 1000, companyID: fixtureNuminaCompany}
+	missing := billingConfig{tokenFile: filepath.Join(t.TempDir(), "absent"), baseURL: "https://api.numina.app", vatCode: "U25", salesAccount: 1010, companyID: fixtureNuminaCompany}
 	if _, err := startInvoiceBilling(t.Context(), nil, missing); err == nil {
 		t.Fatal("missing key file started billing")
 	}
