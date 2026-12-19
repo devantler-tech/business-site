@@ -45,11 +45,11 @@ exit 42
     assert.deepEqual(JSON.parse(readFileSync(capture)), defaults, 'The explicit Svelte argument uses the default build settings');
     writeFileSync(path.join(root, 'scripts/refresh-public-stars.sh'), '#!/bin/sh\nprintf "{}" > "$1"\n');
     const production = spawnSync('bash', ['scripts/package-runtime.sh', '--development', '--production-template', '--svelte'], {
-      cwd: root, timeout: 10000, env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false' },
+      cwd: root, timeout: 10000, env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     const released = JSON.parse(readFileSync(capture));
     assert.deepEqual(released, { profile: 'production-template', company: 'true', address: '', preview: 'false',
-      offer: 'true', caseStudy: 'true', priceClarity: 'false', statistics: 'false' }, 'Production pins visitor statistics off until the maintainer switches them on');
+      offer: 'true', caseStudy: 'true', priceClarity: 'true', statistics: 'false' }, 'Production pins visitor statistics off until the maintainer switches them on');
   } finally { rmSync(root, { recursive: true }); }
 });
