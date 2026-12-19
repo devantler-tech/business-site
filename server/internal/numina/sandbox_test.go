@@ -134,10 +134,10 @@ func TestSandboxInvoicePath(t *testing.T) {
 	}
 	second, err := c.BookInvoice(ctx, first.ID)
 	if err != nil {
-		t.Fatalf("book second: %v", err)
+		t.Fatalf("book again: %v", err)
 	}
 	if second.InvoiceNumber == nil || *second.InvoiceNumber != *booked.InvoiceNumber {
-		t.Fatal("booking second changed the invoice number")
+		t.Fatal("booking again changed the invoice number")
 	}
 
 	// 5. Exact reconciliation: contact, currency and total in minor units.
