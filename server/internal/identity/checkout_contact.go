@@ -30,9 +30,15 @@ func (c checkoutContact) orderURL(lang string) string {
 	return "/portal/requests/" + c.request + "?" + c.selection(lang).Encode() + "#order-summary"
 }
 
-// resolveCheckoutContact accepts only a local request owned by the current
-// workspace. The destination reloads checkout and evaluates its current terms,
-// billing eligibility and available selections.
+// resolveCheckoutContact accepts only a local request the current workspace
+// can read. That request binds the form to the workspace that issued it, and it
+// is where the form returns. The request page alone decides whether its order
+// review is still available: it reloads checkout, evaluates the current terms,
+// billing eligibility and available selections, and shows the request's
+// current state once the review has ended, for example after a withdrawn offer,
+// a cancellation or an order placed by another participant. This form never
+// re-derives that decision, so the binding cannot end while the request is
+// readable.
 func (b *browser) resolveCheckoutContact(r *http.Request, p Principal) (checkoutContact, bool) {
 	if len(r.URL.RawQuery) > 2048 {
 		return checkoutContact{}, false
@@ -43,39 +49,31 @@ func (b *browser) resolveCheckoutContact(r *http.Request, p Principal) (checkout
 		return checkoutContact{}, false
 	}
 	rows, err := b.foundation.readRequests(r.Context(), p, id)
-	if err != nil || len(rows) != 1 || !checkoutOrderable(rows[0]) {
+	if err != nil || len(rows) != 1 {
 		return checkoutContact{}, false
 	}
-	// Contact carries catalogue choices. The checkout read decides whether each
+	// Contact carries catalogue choices. The request page decides whether each
 	// choice still applies to the current accepted offer, including its hosting.
+	// A selection that no longer parses is dropped, never the binding.
 	_, addons, valid := selectedAddons(query, rows[0].Product, true)
-	return checkoutContact{request: id, addons: addons}, valid
-}
-
-// checkoutOrderable reports whether a request's receipt can still show the
-// order review this form returns to. The receipt drops that review for a
-// follow-up to an existing project, for a request the customer cancelled and
-// for one already ordered, so each of those ends the return path, including
-// when it happens while the form is open, for example an order placed by
-// another participant.
-func checkoutOrderable(d projectRequest) bool {
-	return d.ProjectOrder == "" && d.Cancelled() == nil && !d.Ordered
+	if !valid {
+		addons = nil
+	}
+	return checkoutContact{request: id, addons: addons}, true
 }
 
 // checkoutContactForeign reports whether a contact form names a checkout that
-// the current workspace cannot read. Such a form was issued to another
+// does not bind it to the current workspace. Such a form was issued to another
 // workspace, for example one left open across a sign-out and sign-in in the
 // same browser, so saving it would write that workspace's details here. A
 // failed read also refuses the save; the reload drops the checkout context.
+// It is the complement of resolveCheckoutContact for a form that names a
+// checkout, so the refusal and the binding cannot disagree.
 func (b *browser) checkoutContactForeign(r *http.Request, p Principal) bool {
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	ids := query["checkout"]
-	if len(ids) == 0 {
+	query, _ := url.ParseQuery(r.URL.RawQuery)
+	if len(query["checkout"]) == 0 {
 		return false
 	}
-	if err != nil || len(r.URL.RawQuery) > 2048 || len(ids) != 1 || !opaqueRequestID.MatchString(ids[0]) {
-		return true
-	}
-	rows, err := b.foundation.readRequests(r.Context(), p, ids[0])
-	return err != nil || len(rows) != 1
+	_, bound := b.resolveCheckoutContact(r, p)
+	return !bound
 }

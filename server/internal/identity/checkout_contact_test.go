@@ -1,7 +1,5 @@
 package identity
 
-// cspell:words ordreoversigten
-
 import (
 	"html"
 	"net/http"
@@ -17,8 +15,8 @@ func TestCheckoutContactReturnsToTheSameOrderReview(t *testing.T) {
 	for _, trial := range []struct {
 		prefix, lang, edit, back, save string
 	}{
-		{"/portal", "en", "Edit contact details", "Back to order review", "Save and return to order review"},
-		{"", "da", "Ret kontaktoplysninger", "Tilbage til ordreoversigten", "Gem og gå tilbage til ordreoversigten"},
+		{"/portal", "en", "Edit contact details", "Back to request", "Save and return to request"},
+		{"", "da", "Ret kontaktoplysninger", "Tilbage til forespørgslen", "Gem og gå tilbage til forespørgslen"},
 	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			b := billingFixture(t)
@@ -100,7 +98,7 @@ func TestCheckoutContactRefusesOtherWorkspaceAndInvalidDestinations(t *testing.T
 	} {
 		path := "/portal/contact?" + query.Encode()
 		status, body, _ := b.request("GET", path, nil, "")
-		if status != http.StatusOK || strings.Contains(body, "Back to order review") ||
+		if status != http.StatusOK || strings.Contains(body, "Back to request") ||
 			strings.Contains(body, "/portal/requests/"+proposalRequestID) || strings.Contains(body, "https://example.invalid/") {
 			t.Fatal("foreign or invalid destination reached the contact form", status)
 		}
@@ -133,7 +131,7 @@ func TestCheckoutContactRefusesOtherWorkspaceAndInvalidDestinations(t *testing.T
 	}
 }
 
-func TestCheckoutContactStopsReturningOnceTheOrderReviewEnds(t *testing.T) {
+func TestCheckoutContactKeepsItsRequestOnceTheOrderReviewEnds(t *testing.T) {
 	for _, trial := range []struct {
 		name string
 		end  func(*testing.T, *browserFixture)
@@ -147,20 +145,37 @@ func TestCheckoutContactStopsReturningOnceTheOrderReviewEnds(t *testing.T) {
 			b := billingFixture(t)
 			query := url.Values{"lang": {"en"}, "addon": {"language"}, "units-language": {"2"}, "checkout": {proposalRequestID}}
 			path := "/portal/contact?" + query.Encode()
+			action := `action="` + html.EscapeString(path) + `"`
 			status, body, _ := b.request("GET", path, nil, "")
-			if status != http.StatusOK || !strings.Contains(body, "Back to order review") {
+			if status != http.StatusOK || !strings.Contains(body, action) {
 				t.Fatal("checkout contact unavailable before the order review ended", status)
 			}
+			back := checkoutContactLink(t, body, "Back to request")
 			trial.end(t, b)
+			// The request page decides what an ended review shows, so the form
+			// keeps its request, and with it the workspace that issued it.
 			status, body, _ = b.request("GET", path, nil, "")
 			revision := regexp.MustCompile(`name="revision" value="([0-9]+)"`).FindStringSubmatch(body)
-			if status != http.StatusOK || strings.Contains(body, "Back to order review") || strings.Contains(body, "#order-summary") || len(revision) != 2 {
-				t.Fatal("contact edit still returns to an order review that ended", status)
+			if status != http.StatusOK || !strings.Contains(body, action) || len(revision) != 2 ||
+				checkoutContactLink(t, body, "Back to request") != back {
+				t.Fatal("contact edit lost its request when the order review ended", status)
 			}
-			form := contactForm(b.csrf(path), revision[1], "Fictional updated contact", "contact@example.invalid", "")
+			// Recovering an invalid draft keeps that binding, so the recovered
+			// form is still refused if it is later saved in another workspace.
+			form := contactForm(b.csrf(path), revision[1], "Fictional updated contact", "invalid address", "")
+			status, body, _ = b.request("POST", path, form, b.site.URL)
+			if status != http.StatusBadRequest || !strings.Contains(body, action) ||
+				checkoutContactLink(t, body, "Back to request") != back {
+				t.Fatal("recovering an invalid draft dropped the checkout binding", status)
+			}
+			form.Set("email", "contact@example.invalid")
 			status, _, headers := b.request("POST", path, form, b.site.URL)
-			if status != http.StatusSeeOther || headers.Get("Location") != "/portal/contact?lang=en" {
+			if status != http.StatusSeeOther || headers.Get("Location") != back {
 				t.Fatalf("contact save after the order review ended = %d, destination = %q", status, headers.Get("Location"))
+			}
+			status, body, _ = b.request("GET", back, nil, "")
+			if status != http.StatusOK || strings.Contains(body, `id="order-summary"`) {
+				t.Fatal("the request no longer opens, or still shows the ended order review", status)
 			}
 		})
 	}
