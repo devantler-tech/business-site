@@ -154,6 +154,14 @@ func TestSandboxInvoicePath(t *testing.T) {
 	if read.Settled() {
 		t.Fatal("an unpaid invoice reads as settled: the portal would fund it")
 	}
+	// The funding rule reads the settlement breakdown, so a booked invoice
+	// must carry it, with nothing paid yet (#1514).
+	if read.Settlement == nil {
+		t.Fatal("the booked invoice has no settlement breakdown: the portal could never fund it")
+	}
+	if paid, ok := Minor(read.Settlement.Paid); !ok || paid != 0 || read.Cancelled() {
+		t.Fatal("an unpaid invoice's settlement breakdown is not zero and readable")
+	}
 
 	// 6. The invoice is listed for its contact on its issue date.
 	list, err := c.ListInvoices(ctx, contact.ID, today, today)
