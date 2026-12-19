@@ -17,7 +17,7 @@ const currentRuntimeCI = workflow => {
   return packages.length === 1 && [workflow.env, runtimeJob(workflow)?.env, packages[0].env]
     .every(env => presentation.every(flag => !Object.hasOwn(env ?? {}, flag)));
 };
-const current = state => state.FEATURE_COMPANY_IDENTITY === 'true' && state.FEATURE_OFFER_COPY === 'false' && state.FEATURE_PORTAL_PRIVACY === 'true' && state.FEATURE_ADDONS === 'false' &&
+const current = state => state.FEATURE_COMPANY_IDENTITY === 'true' && state.FEATURE_OFFER_COPY === 'true' && state.FEATURE_PORTAL_PRIVACY === 'true' && state.FEATURE_ADDONS === 'false' &&
   !Object.hasOwn(state, 'FEATURE_VAT_PRICES') && !Object.hasOwn(state, 'FEATURE_CUSTOMER_SCOPE');
 const packagerSource = readFileSync('scripts/package-runtime.sh', 'utf8');
 /** Run the actual (or a changed) packager; the build double records every FEATURE_ setting it receives. */
@@ -51,7 +51,7 @@ const currentCI = workflow => {
   return builds.length === 1 && builds[0]['working-directory'] === '.' && builds[0].if == null &&
     (builds[0]['continue-on-error'] == null || builds[0]['continue-on-error'] === false) && !Object.hasOwn(builds[0].env, 'FEATURE_VAT_PRICES') &&
     builds[0].env.FEATURE_COMPANY_IDENTITY === 'true' &&
-    builds[0].env.FEATURE_OFFER_COPY === 'false' && !Object.hasOwn(builds[0].env, 'FEATURE_CUSTOMER_SCOPE') &&
+    builds[0].env.FEATURE_OFFER_COPY === 'true' && !Object.hasOwn(builds[0].env, 'FEATURE_CUSTOMER_SCOPE') &&
     typeof builds[0].env.COMPANY_POSTAL_ADDRESS === 'string' && builds[0].env.COMPANY_POSTAL_ADDRESS.split('\n').length === 2;
 };
 
@@ -83,7 +83,7 @@ test('executing actual CI producer commands leaves the production tuple for uplo
       assert.ifError(result.error);
       assert.equal(result.status, 0, result.stderr);
     }
-    assert.equal(readFileSync(join(directory, 'dist', 'presentation'), 'utf8'), 'true\nfalse\n');
+    assert.equal(readFileSync(join(directory, 'dist', 'presentation'), 'utf8'), 'true\ntrue\n');
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -102,7 +102,7 @@ for (const mode of ['late-overwrite', 'wrong-artifact', 'skipped-upload', 'ignor
     assert.equal(productionPreview(changed), false);
   });
 }
-for (const mode of ['missing', 'duplicate', 'skipped', 'ignored', 'no-address', 'wrong-directory', 'legacy-vat', 'revised-offer', 'stale-audience']) {
+for (const mode of ['missing', 'duplicate', 'skipped', 'ignored', 'no-address', 'wrong-directory', 'legacy-vat', 'previous-offer', 'stale-audience']) {
   test(`current-production CI probe refuses ${mode}`, () => {
     const changed = structuredClone(ci), steps = changed.jobs['build-docs'].steps;
     const build = steps.find(step => step.id === 'current-production');
@@ -113,7 +113,7 @@ for (const mode of ['missing', 'duplicate', 'skipped', 'ignored', 'no-address', 
     if (mode === 'no-address') delete build.env.COMPANY_POSTAL_ADDRESS;
     if (mode === 'wrong-directory') build['working-directory'] = 'web';
     if (mode === 'legacy-vat') build.env.FEATURE_VAT_PRICES = 'false';
-    if (mode === 'revised-offer') build.env.FEATURE_OFFER_COPY = 'true';
+    if (mode === 'previous-offer') build.env.FEATURE_OFFER_COPY = 'false';
     if (mode === 'stale-audience') build.env.FEATURE_CUSTOMER_SCOPE = 'false';
     assert.equal(currentCI(changed), false);
   });
@@ -122,7 +122,7 @@ for (const mode of ['missing', 'duplicate', 'skipped', 'ignored', 'no-address', 
 test('the actual production runtime packager selects confirmed VAT, identity and customer invitation', () => {
   assert.ok(currentRuntimeCI(ci), 'CI builds the production package once and passes it no presentation setting');
   assert.ok(current(productionPresentation()));
-  assert.ok(current(productionPresentation(packagerSource, { FEATURE_COMPANY_IDENTITY: 'false', FEATURE_OFFER_COPY: 'true', FEATURE_PORTAL_PRIVACY: 'true' })),
+  assert.ok(current(productionPresentation(packagerSource, { FEATURE_COMPANY_IDENTITY: 'false', FEATURE_OFFER_COPY: 'false', FEATURE_PORTAL_PRIVACY: 'true' })),
     'inherited settings cannot change the production presentation');
 });
 for (const flag of presentation) {
@@ -147,9 +147,9 @@ const production = '"PUBLIC_CONTENT_PROFILE=production-template"';
 for (const [mode, from, to] of [
   ['identity removed', ' "FEATURE_COMPANY_IDENTITY=true"', ''],
   ['ambiguous identity', '"FEATURE_COMPANY_IDENTITY=true"', '"FEATURE_COMPANY_IDENTITY=ambiguous"'],
-  ['offer removed', ' "FEATURE_OFFER_COPY=false"', ''],
-  ['revised offer', '"FEATURE_OFFER_COPY=false"', '"FEATURE_OFFER_COPY=true"'],
-  ['ambiguous offer', '"FEATURE_OFFER_COPY=false"', '"FEATURE_OFFER_COPY=ambiguous"'],
+  ['offer removed', ' "FEATURE_OFFER_COPY=true"', ''],
+  ['previous offer', '"FEATURE_OFFER_COPY=true"', '"FEATURE_OFFER_COPY=false"'],
+  ['ambiguous offer', '"FEATURE_OFFER_COPY=true"', '"FEATURE_OFFER_COPY=ambiguous"'],
   ['portal privacy unpinned', ' "FEATURE_PORTAL_PRIVACY=true"', ''],
   ['portal privacy withdrawn', '"FEATURE_PORTAL_PRIVACY=true"', '"FEATURE_PORTAL_PRIVACY=false"'],
   ['ambiguous portal privacy', '"FEATURE_PORTAL_PRIVACY=true"', '"FEATURE_PORTAL_PRIVACY=ambiguous"'],

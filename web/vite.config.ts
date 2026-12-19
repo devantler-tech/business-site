@@ -72,10 +72,10 @@ export default defineConfig(({ mode }) => ({
         },
       },
       prerender: {
-        entries: frontendEntries(loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY),
+        entries: frontendEntries(loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_OFFER_COPY),
         crawl: false,
         handleUnseenRoutes: ({ routes }) =>
-          checkUnseenRoutes(routes, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY),
+          checkUnseenRoutes(routes, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_OFFER_COPY),
       },
     }),
   ],

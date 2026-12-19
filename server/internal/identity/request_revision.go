@@ -95,10 +95,10 @@ func appendRequestRevision(ctx context.Context, tx pgx.Tx, client, incarnation s
 }
 
 func (b *browser) editRequest(w http.ResponseWriter, r *http.Request) {
-	b.renderRequestEditor(w, r, http.StatusOK, nil)
+	b.renderRequestEditor(w, r, http.StatusOK, nil, requestInputErrors{})
 }
 
-func (b *browser) renderRequestEditor(w http.ResponseWriter, r *http.Request, status int, draft *projectRequest) {
+func (b *browser) renderRequestEditor(w http.ResponseWriter, r *http.Request, status int, draft *projectRequest, inputErrors requestInputErrors) {
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()
 	if !current {
@@ -131,6 +131,7 @@ func (b *browser) renderRequestEditor(w http.ResponseWriter, r *http.Request, st
 	}
 	saved.Key = secret()
 	page := b.requestPage(r, kind, saved, nil, problem)
+	page.InputErrors = inputErrors
 	page.Title, page.Intro = "Edit request", "Update the brief and save your changes."
 	if page.Lang == "da" {
 		page.Title, page.Intro = "Rediger forespørgsel", "Ret din forespørgsel, og gem ændringerne."
@@ -157,15 +158,15 @@ func (b *browser) submitRequestRevision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	r = r.WithContext(ctx)
-	d, valid := parseProjectRequestFields(r, true)
+	d, inputErrors := parseProjectRequestFields(r, true)
 	d.ID = r.PathValue("id")
-	if !valid {
-		b.renderRequestEditor(w, r, http.StatusBadRequest, &d)
+	if inputErrors != (requestInputErrors{}) {
+		b.renderRequestEditor(w, r, http.StatusBadRequest, &d, inputErrors)
 		return
 	}
 	err := b.foundation.persistRequestRevision(ctx, p, d, check)
 	if errors.Is(err, errRequestConflict) {
-		b.renderRequestEditor(w, r, http.StatusConflict, nil)
+		b.renderRequestEditor(w, r, http.StatusConflict, nil, requestInputErrors{})
 		return
 	}
 	if err != nil {
