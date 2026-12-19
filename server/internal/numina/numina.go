@@ -102,11 +102,38 @@ type Invoice struct {
 	Memo               string       `json:"memo"`
 	PaymentState       *string      `json:"payment_state"`
 	OutstandingBalance *json.Number `json:"outstanding_balance"`
+	Settlement         *Settlement  `json:"settlement"`
 }
 
-// Settled is ADR 0030's funding rule: booked, `paid`, and nothing outstanding.
-// Every other state, including covered_by_unmatched_payments, waits.
+// Settlement is how much of an invoice was paid, credited and written off.
+type Settlement struct {
+	Paid       json.Number `json:"paid"`
+	Credited   json.Number `json:"credited"`
+	WrittenOff json.Number `json:"written_off"`
+}
+
+// Settled is ADR 0030's funding rule: booked, `paid`, nothing outstanding,
+// and the whole total paid, none of it credited or written off. Every other
+// state, including covered_by_unmatched_payments, waits.
 func (i Invoice) Settled() bool {
+	if !i.closed() || i.Settlement == nil {
+		return false
+	}
+	total, ok := Minor(i.Total)
+	paid, okPaid := Minor(i.Settlement.Paid)
+	credited, okCredited := Minor(i.Settlement.Credited)
+	written, okWritten := Minor(i.Settlement.WrittenOff)
+	return ok && okPaid && okCredited && okWritten && total > 0 && paid == total && credited == 0 && written == 0
+}
+
+// Cancelled reports an invoice Numina closed without it being paid in full:
+// credited, written off or reversed. The operator decides what follows.
+func (i Invoice) Cancelled() bool {
+	return i.closed() && !i.Settled()
+}
+
+// closed is Numina's own view: booked, `paid`, and nothing outstanding.
+func (i Invoice) closed() bool {
 	if i.Status == "draft" || i.PaymentState == nil || *i.PaymentState != "paid" || i.OutstandingBalance == nil {
 		return false
 	}

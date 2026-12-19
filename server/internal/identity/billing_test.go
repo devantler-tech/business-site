@@ -189,13 +189,29 @@ func (f *fakeNumina) confirmDenmark() {
 	}
 }
 
-// pay sets the invoice's Numina payment state and outstanding balance.
+// cancel closes every invoice the way a credit note, a write-off or a
+// reversal does: `paid` with nothing outstanding, but none of it paid.
+func (f *fakeNumina) cancel() {
+	f.pay("paid", "0")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, inv := range f.invoices {
+		inv.Settlement = &numina.Settlement{Paid: "0", Credited: inv.Total, WrittenOff: "0"}
+	}
+}
+
+// pay sets the invoice's Numina payment state and outstanding balance. A paid
+// invoice with nothing outstanding was paid in full.
 func (f *fakeNumina) pay(state, outstanding string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, inv := range f.invoices {
 		s, o := state, json.Number(outstanding)
 		inv.PaymentState, inv.OutstandingBalance = &s, &o
+		inv.Settlement = &numina.Settlement{Paid: "0", Credited: "0", WrittenOff: "0"}
+		if state == "paid" && outstanding == "0" {
+			inv.Settlement.Paid = inv.Total
+		}
 	}
 }
 
@@ -421,6 +437,25 @@ func TestInvoiceBillingRecoversALostCreateReply(t *testing.T) {
 	}
 	if fake.count() != 1 || chargeStates(t, b)["acceptance"] != "booked" || fake.sends != 1 {
 		t.Fatalf("retries duplicated the invoice or never sent it: %d invoices, %d sends", fake.count(), fake.sends)
+	}
+}
+
+// TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment covers an invoice the
+// operator credited, wrote off or reversed in Numina. Numina then reports it
+// `paid` with nothing outstanding, but no money arrived (#1514).
+func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
+	b := billingFixture(t)
+	fake, cfg := newFakeNumina(t)
+	placeInvoiceOrder(t, b)
+	fake.contacts["contact-x"] = numina.Contact{ID: "contact-x", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK"}
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 1 || chargeStates(t, b)["acceptance"] != "booked" {
+		t.Fatalf("order was not booked: %v", err)
+	}
+	fake.cancel()
+	for range 2 {
+		if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "held" {
+			t.Fatalf("an invoice closed without payment was not held: %v %v", err, chargeStates(t, b))
+		}
 	}
 }
 

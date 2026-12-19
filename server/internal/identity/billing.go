@@ -389,6 +389,10 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 	if invoice.Settled() {
 		return s.setCharge(ctx, c, `state='settled',settled_at=clock_timestamp()`)
 	}
+	if invoice.Cancelled() {
+		// Closed without being paid in full: never funding.
+		return s.holdCharge(ctx, c)
+	}
 	return nil
 }
 
