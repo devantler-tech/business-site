@@ -461,6 +461,23 @@ func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
 			t.Fatalf("an invoice closed without payment was not held: %v %v sends=%d invoices=%d", err, chargeStates(t, b), fake.sends, fake.count())
 		}
 	}
+	// The operator books a replacement with the reference: the charge follows
+	// that invoice, and its payment settles the order.
+	var total json.Number
+	for _, inv := range fake.invoices {
+		total = inv.Total
+	}
+	number, open := 77, "open"
+	fake.invoices["replacement"] = &fakeInvoice{Booked: true, Invoice: numina.Invoice{ID: "replacement", Type: "invoice", Status: "sent", ContactID: "contact-x", Currency: "DKK", InvoiceNumber: &number, PaymentState: &open, OutstandingBalance: &total, Total: total, Memo: "Portal reference: " + identityOf(t, b, "acceptance")}}
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "booked" || fake.sends != 0 {
+		t.Fatalf("the replacement invoice was not adopted: %v %v", err, chargeStates(t, b))
+	}
+	paid, zero := "paid", json.Number("0")
+	fake.invoices["replacement"].PaymentState, fake.invoices["replacement"].OutstandingBalance = &paid, &zero
+	fake.invoices["replacement"].Settlement = &numina.Settlement{Paid: total, Credited: "0", WrittenOff: "0"}
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "settled" {
+		t.Fatalf("the paid replacement did not settle the order: %v %v", err, chargeStates(t, b))
+	}
 }
 
 // TestInvoiceBillingHoldsWhatItMustNotDecide covers a customer outside
