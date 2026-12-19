@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words Betales også
+// cspell:words Betales løber også
 
 import (
 	"context"
