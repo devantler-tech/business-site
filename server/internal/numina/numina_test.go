@@ -44,6 +44,7 @@ func TestSettledFollowsTheFundingRule(t *testing.T) {
 		{"no breakdown", closed("125", nil), false, false},
 		{"unreadable breakdown", closed("125", split("", "0", "0")), false, false},
 		{"negative amount", closed("125", split("125", "-0.00", "0")), false, false},
+		{"unreadable total", closed("", split("125", "0", "0")), false, false},
 		// Another currency: Numina reports balances in DKK, so the total is not compared.
 		{"paid in euro", Invoice{Status: "closed", Currency: "EUR", Total: "400", PaymentState: state("paid"), OutstandingBalance: amount("0"), Settlement: split("2984.00", "0", "0")}, true, false},
 		{"credited in euro", Invoice{Status: "closed", Currency: "EUR", Total: "400", PaymentState: state("paid"), OutstandingBalance: amount("0"), Settlement: split("0", "2984.00", "0")}, false, true},

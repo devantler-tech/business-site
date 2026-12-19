@@ -136,6 +136,9 @@ func (i Invoice) Settled() bool {
 // waits.
 func (i Invoice) Cancelled() bool {
 	_, _, _, ok := i.split()
+	if _, total := Minor(i.Total); !total && (i.Currency == "" || i.Currency == "DKK") {
+		ok = false
+	}
 	return i.closed() && ok && !i.Settled()
 }
 
