@@ -52,6 +52,11 @@ hand in SVG on 2026-12-16 (Claude Code, #1462), in the series palette, and rende
 `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the series style
 may replace it.
 
+`editorial/journal-open-for-customers.webp` is a second exception, made the same way on 2026-12-19
+(Claude Code, #1517): a flat vector illustration drawn by hand in SVG in the series palette and
+rendered to WebP with `sharp`. It contains no generated imagery, text or logos. An image-tool cover
+in the series style may replace it (#1518).
+
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),
