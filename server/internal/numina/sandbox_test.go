@@ -1,4 +1,4 @@
-//go:build numinasandbox
+//go:build numina_sandbox
 
 // This contract test runs the invoice path of ADR 0030 against a Numina
 // SANDBOX company, never the real books. It is the "invoice path" step of
@@ -17,7 +17,7 @@
 //	NUMINA_SANDBOX_VAT_PERCENT    the VAT code's rate, e.g. 25
 //	NUMINA_BASE_URL               optional; defaults to DefaultBaseURL
 //
-// go test -tags numinasandbox -run TestSandboxInvoicePath -count=1 ./internal/numina/
+// go test -tags numina_sandbox -run TestSandboxInvoicePath -count=1 ./internal/numina/
 package numina
 
 import (
@@ -132,12 +132,12 @@ func TestSandboxInvoicePath(t *testing.T) {
 	if booked.InvoiceNumber == nil {
 		t.Fatal("a booked invoice has no number")
 	}
-	rebooked, err := c.BookInvoice(ctx, first.ID)
+	second, err := c.BookInvoice(ctx, first.ID)
 	if err != nil {
-		t.Fatalf("book again: %v", err)
+		t.Fatalf("book second: %v", err)
 	}
-	if rebooked.InvoiceNumber == nil || *rebooked.InvoiceNumber != *booked.InvoiceNumber {
-		t.Fatal("booking again changed the invoice number")
+	if second.InvoiceNumber == nil || *second.InvoiceNumber != *booked.InvoiceNumber {
+		t.Fatal("booking second changed the invoice number")
 	}
 
 	// 5. Exact reconciliation: contact, currency and total in minor units.
