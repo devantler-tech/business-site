@@ -240,6 +240,25 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authority := b.contactAuthority(r.Context(), client)
+	ctx := r.Context()
+	if authority.principal.isClientPreview() {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, authority.deadline)
+		defer cancel()
+	}
+	// The checkout a form names decides which workspace issued it. A form this
+	// workspace cannot read is refused before any submitted field is used, so
+	// neither a save nor the recovery of an invalid draft carries another
+	// workspace's details here.
+	if b.checkoutContactForeign(r.WithContext(ctx), authority.principal) {
+		current, scopedClient, readErr := b.foundation.readContactScoped(ctx, authority.principal)
+		if readErr != nil || scopedClient != client {
+			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+		b.renderContact(w, r, 409, current, "conflict", false, authority)
+		return
+	}
 	d, err := parseContact(r)
 	if err != nil {
 		current, scopedClient, readErr := b.foundation.readContactScoped(r.Context(), authority.principal)
@@ -255,12 +274,6 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	ctx := r.Context()
-	if authority.principal.isClientPreview() {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithDeadline(ctx, authority.deadline)
-		defer cancel()
-	}
 	err = b.foundation.saveContact(ctx, authority.principal, d)
 	if errors.Is(err, errContactConflict) {
 		b.renderContact(w, r, 409, d, "conflict", false, authority)
@@ -268,6 +281,11 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		b.render(w, r, 503, "unavailable", "", "")
+		return
+	}
+	if checkout, ok := b.resolveCheckoutContact(r.WithContext(ctx), authority.principal); ok &&
+		b.contactResponseAllowed(ctx, authority, false) {
+		http.Redirect(w, r, checkout.orderURL(language(r)), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/portal/contact?lang="+language(r), http.StatusSeeOther)
@@ -279,6 +297,7 @@ type contactPageData struct {
 	NameLabel, EmailLabel, CompanyLabel, Save, Pending, FormError, Workspace string
 	VerificationEnabled                                                      bool
 	Verify, VerificationHelp                                                 string
+	CheckoutContactURL, CheckoutReturnURL                                    string
 }
 
 // contactPage constructs localized display data without introducing a wait.

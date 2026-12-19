@@ -498,6 +498,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
+				if page.OrderAcceptance != "" && !page.EditingAddons {
+					checkout := checkoutContact{request: id, addons: page.OrderAddons}
+					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
+				}
 			}
 		}
 	}
@@ -658,6 +662,7 @@ type requestPageData struct {
 	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	EditingAddons     bool          // show the add-on editor without the order action
+	ContactEditURL    string
 	BillingEndReviews []billingEndReview
 	BillingEndChanged bool
 	PaceChange        *paceChangeReview
