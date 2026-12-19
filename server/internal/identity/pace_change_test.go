@@ -134,3 +134,41 @@ func TestCardPaceQuoteAllowsTimeToApplyTheAgreedEnding(t *testing.T) {
 		}
 	}
 }
+
+// The sentence beside the new monthly total names the month the quote charges
+// first, and its "you can end Pace" holds: the portal offers that end.
+func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	o := projectOrder{
+		MonthlyMinor: 59900,
+		Addons:       []orderAddon{{ID: "pace-slow", Kind: "monthly", Quantity: 1, UnitMinor: 50000}},
+		Charges:      []orderCharge{{Period: "2026-12", GrossMinor: 59900}, {Period: "2027-01", GrossMinor: 59900}},
+	}
+	quote := quotePaceChange(o, "website", now, []string{"pace-medium"}, true, false)
+	if quote.Selected == nil || quote.Starts() != "2027-02" {
+		t.Fatalf("quote = %+v, want pace-medium from February", quote)
+	}
+	quote.Terms = &orderTermsCopy{}
+	for _, lang := range []string{"en", "da"} {
+		w := monthlyWordingFor(lang)
+		page, mail := quote.Term(lang), paceChangeTerm(lang, quote, true)
+		for _, term := range []string{page, mail} {
+			if !strings.Contains(term, quote.StartsLabel(lang)) {
+				t.Errorf("%s: %q does not name the first charged month %s", lang, term, quote.StartsLabel(lang))
+			}
+		}
+		if !strings.HasSuffix(page, w.paceEnd) || !strings.HasSuffix(mail, w.paceEndInMail) {
+			t.Errorf("%s: the page and the confirmation do not say where Pace is ended", lang)
+		}
+		if _, body := paceConfirmationMail(quote, now, lang, "https://portal.example", "r1"); !strings.Contains(body, mail) {
+			t.Errorf("%s: the confirmation omits how long the new Pace runs and how it ends", lang)
+		}
+	}
+	later := quotePaceChange(o, "website", now, []string{endPaceID}, false, true)
+	if !later.Ending() || later.StartsLabel("en") == "" {
+		t.Fatal("the term promises an end on the request, but the portal offers none")
+	}
+	if _, body := paceConfirmationMail(later, now, "en", "https://portal.example", "r1"); strings.Contains(body, monthlyWordingFor("en").paceEndInMail) {
+		t.Error("ending Pace should not describe a new running Pace")
+	}
+}

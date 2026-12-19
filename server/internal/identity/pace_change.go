@@ -41,6 +41,9 @@ func (r paceChangeReview) Starts() string    { return monthPeriod(r.EffectiveMon
 func (r paceChangeReview) Ending() bool      { return r.Selected != nil && r.Selected.ID == endPaceID }
 func (r paceChangeReview) OnlyEnd() bool     { return len(r.Options) == 1 && r.Options[0].ID == endPaceID }
 
+// Term states, beside the new monthly total, how long the chosen Pace runs and how it ends.
+func (r paceChangeReview) Term(lang string) string { return paceChangeTerm(lang, r, false) }
+
 func (r paceChangeReview) StartsLabel(lang string) string {
 	if lang == "da" {
 		months := [...]string{

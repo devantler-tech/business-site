@@ -5,6 +5,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"slices"
@@ -55,6 +56,10 @@ type monthlyWording struct {
 	// routes, effective after the billing month of clientLastBilledMonth).
 	// An email has no "this request", so the confirmation names where it is.
 	starts, endHere, endAddon, endInMail, endAddonInMail, addonFollows string
+	// A Pace change: paceRuns takes the first month the quote charges it.
+	// A later end is quoted on the request, so the sentences name that review
+	// rather than a month this text could get wrong.
+	paceRuns, paceEnd, paceEndInMail string
 }
 
 var monthlyWordings = map[string]monthlyWording{
@@ -72,6 +77,9 @@ var monthlyWordings = map[string]monthlyWording{
 		endInMail:       `You can end it on the request for this order under "Your project requests".`,
 		endAddonInMail:  `You can end this add-on on its own on the request for this order under "Your project requests".`,
 		addonFollows:    "It also ends when you end monthly billing.",
+		paceRuns:        "Pace at this price runs from %s until you end or change it.",
+		paceEnd:         "You can end Pace on this request. Before you confirm, the request shows the month it ends from.",
+		paceEndInMail:   `You can end Pace on the request for this order under "Your project requests". Before you confirm, the request shows the month it ends from.`,
 	},
 	"da": {
 		lead:            "Månedlig betaling fortsætter, indtil du opsiger den.",
@@ -87,6 +95,9 @@ var monthlyWordings = map[string]monthlyWording{
 		endInMail:       `Du kan opsige på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		endAddonInMail:  `Du kan opsige tilvalget for sig på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		addonFollows:    "Det ophører også, når du opsiger den månedlige betaling.",
+		paceRuns:        "Pace til denne pris løber fra %s, indtil du opsiger eller ændrer det.",
+		paceEnd:         "Du kan opsige Pace her på forespørgslen. Før du bekræfter, viser forespørgslen, fra hvilken måned det ophører.",
+		paceEndInMail:   `Du kan opsige Pace på forespørgslen for denne ordre under "Dine projektforespørgsler". Før du bekræfter, viser forespørgslen, fra hvilken måned det ophører.`,
 	},
 }
 
@@ -413,4 +424,17 @@ func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	}
 	o.End = &e
 	return nil
+}
+
+// paceChangeTerm is shown beside the new monthly total before a Pace change is
+// ordered, and in its confirmation: how long the new Pace runs and how it ends.
+// The first month is the one quotePaceChange charges, so the sentence cannot
+// name another month than the portal bills.
+func paceChangeTerm(lang string, quote paceChangeReview, inMail bool) string {
+	w := monthlyWordingFor(lang)
+	end := w.paceEnd
+	if inMail {
+		end = w.paceEndInMail
+	}
+	return fmt.Sprintf(w.paceRuns, quote.StartsLabel(lang)) + " " + end
 }

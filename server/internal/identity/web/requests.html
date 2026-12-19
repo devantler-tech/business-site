@@ -701,6 +701,7 @@
       <dd><time datetime="{{.Starts}}">{{.StartsLabel $.Lang}}</time></dd>
     </div>
   </dl>
+  {{if not .Ending}}<p class="pace-plan-term">{{.Term $.Lang}}</p>{{end}}
   {{if not .Ending}}<details class="order-terms">
     <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>
     <p class="request-brief">{{.Terms.Primary}}</p>
