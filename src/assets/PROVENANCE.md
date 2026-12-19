@@ -57,6 +57,11 @@ may replace it.
 rendered to WebP with `sharp`. It contains no generated imagery, text or logos. An image-tool cover
 in the series style may replace it (#1518).
 
+`editorial/journal-website-checklist.webp` is a third exception, made the same way on 2026-12-20
+(Claude Code): a flat vector illustration drawn by hand in SVG in the series palette and rendered
+to WebP with `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the
+series style may replace it.
+
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),

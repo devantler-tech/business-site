@@ -1,0 +1,77 @@
+---
+title: "What to Have Ready Before You Order a Website"
+date: 2027-01-05
+draft: true
+authors:
+  - devantler
+tags:
+  - devantler-tech
+  - websites
+  - small-business
+description: A short checklist for small businesses ordering a fixed-price website. What the price covers, what you supply, what costs extra, and five things to decide before the first conversation.
+excerpt: Ordering a website goes faster when five things are decided first. Here is the checklist, with what a fixed price covers and what it leaves out.
+cover:
+  alt: Illustration of a checklist sheet with five ticked lines and a pencil on a workshop bench
+  image: ../../../assets/editorial/journal-website-checklist.webp
+---
+
+Most of the time a website project takes is spent waiting. The developer waits for text, the customer waits for a draft, and both wait for a decision nobody knew was needed.
+
+You can remove most of that wait before the first conversation. This post is the checklist I would hand a small business that is about to order a website from me, with a plain account of what a fixed price covers.
+
+## Five things to decide first
+
+You do not need a technical specification. You need answers to five questions.
+
+1. **What should a visitor do?** Call you, write to you, book a time, or find your address. Pick one main action. A site built around one action is easier to use than a site built around five.
+2. **Which pages do you need?** For most small businesses the list is short: a front page, what you offer, prices, about you, and contact.
+3. **Who writes the text?** You know your business best, so the first version usually comes from you. A few honest paragraphs per page are enough to start.
+4. **Which images do you have?** Your logo, pictures of you, your place or your work. Your own pictures work better than stock photos, because visitors can tell the difference.
+5. **Where is your domain?** If you already own a domain name, find out where it is registered and who can log in. If you do not have one yet, write down two or three names you would like.
+
+Send those five answers with your first message and the proposal can be specific from the start.
+
+## What a fixed price covers
+
+A fixed price is only useful when you know what is inside it. For a website from Devantler Tech, the one-time price covers:
+
+- up to five straightforward pages,
+- a design that works on a phone,
+- your content, services and contact details,
+- the basic information search engines and link previews need.
+
+You supply the logo, the text and the images.
+
+The amounts are on the [services and prices section](/#services). That section is the single source for them, so this post does not repeat them.
+
+## What a fixed price leaves out
+
+Some things are not part of the standard website, and it is better to know that before you order than after.
+
+- **Writing the text for you.** If you want the copy written, that is agreed in the proposal.
+- **Extra languages.** A second language doubles the content, so it is scoped separately.
+- **Booking and online payment.** Both are possible. Both need their own decisions, so the proposal sets their scope.
+- **Your domain and external tools.** A domain name, an email service or a paid booking system is billed by its provider. These are extra unless your proposal includes them.
+
+None of this is hidden. Your proposal lists the scope, the schedule and one price, in writing, before any work starts.
+
+## Decide about hosting early
+
+A website has to run somewhere after it is built. You have two choices.
+
+You can take the finished site and run it wherever you like. Or I can host it for a fixed monthly price, which covers operation, monitoring, backups, bug fixes, security updates and routine maintenance. Hosting runs in the EU.
+
+Neither choice is wrong. It is worth deciding early, because it changes what the handover looks like.
+
+## What happens after you write
+
+1. **A free first conversation.** We talk through your five answers by email or phone.
+2. **A written proposal.** You get the scope, the schedule and the fixed price.
+3. **You review and accept it.** The proposal is in the client portal, and nothing starts before you accept it.
+4. **You follow the work.** You see the site take shape and can react early.
+
+## Next step
+
+Write down your five answers and send them. The first conversation is free and commits you to nothing.
+
+[Get in touch](/#contact)
