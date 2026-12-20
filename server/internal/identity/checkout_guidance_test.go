@@ -11,10 +11,10 @@ import (
 
 func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 	localized := []struct {
-		lang, invoice, card, mobile, monthly, languages, confirmation string
+		lang, invoice, card, mobile, monthly, languages, confirmation, ean string
 	}{
-		{"en", "Invoice (bank transfer or EAN)", "Card through Stripe", "Card or MobilePay through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation"},
-		{"da", "Faktura (bankoverførsel eller EAN)", "Kort via Stripe", "Kort eller MobilePay via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse"},
+		{"en", "Invoice (bank transfer)", "Card through Stripe", "Card or MobilePay through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation", "before ordering if you need an EAN e-invoice"},
+		{"da", "Faktura (bankoverførsel)", "Kort via Stripe", "Kort eller MobilePay via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse", "inden du bestiller, hvis du skal bruge en EAN-faktura"},
 	}
 	states := []struct {
 		name                         string
@@ -47,6 +47,9 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 					state.change(&page)
 				}
 				doc, body := serviceQuoteRender(t, "requests.html", page)
+				if strings.Contains(body, l.ean) != (state.invoice && state.show) {
+					t.Error("EAN contact guidance should appear only when invoice ordering is available")
+				}
 				var guidance *html.Node
 				for _, disclosure := range serviceQuoteElements(doc, "details") {
 					if serviceQuoteAttr(disclosure, "aria-labelledby") == "before-order" {
@@ -204,6 +207,7 @@ func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
 	for _, lang := range []string{"en", "da"} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
 		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) || strings.Contains(body, `class="order-payment-methods"`) ||
+			strings.Count(body, `id="ean-invoice-guidance"`) != 1 || !strings.Contains(body, `#contact"`) ||
 			!strings.Contains(body, `type="hidden" name="collection" value="invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
 			t.Fatalf("%s order did not show the same payment method and contact correction", lang)
 		}

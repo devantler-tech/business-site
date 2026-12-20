@@ -275,7 +275,7 @@
 {{if $showCardCheckouts}}{{range $.Checkouts}}
   {{if eq .Purpose "monthly"}}{{$monthlyInCheckout = true}}{{else}}{{$oneTimeInCheckout = true}}{{end}}
 {{end}}{{end}}
-{{if not .CompanyTestCheckout}}<p>{{if eq .Collection `internal`}}{{template "internal-order-price" $.Lang}}{{else if eq .Collection `card`}}{{cardPaymentMethods $.Lang .OneTimeMinor .MonthlyMinor}}. {{if eq $.Lang `da`}}Stripe sender din kvittering.{{else}}Stripe emails your receipt.{{end}}{{else}}{{if eq $.Lang `da`}}Du betaler via faktura med bankoverførsel eller EAN. Fakturaerne sendes fra Devantler Techs bogføringssystem, Numina, med betalingsoplysninger.{{else}}You pay by invoice, by bank transfer or EAN. Invoices are sent from Devantler Tech’s bookkeeping system, Numina, with payment details.{{end}}{{end}}</p>{{end}}
+{{if not .CompanyTestCheckout}}<p>{{if eq .Collection `internal`}}{{template "internal-order-price" $.Lang}}{{else if eq .Collection `card`}}{{cardPaymentMethods $.Lang .OneTimeMinor .MonthlyMinor}}. {{if eq $.Lang `da`}}Stripe sender din kvittering.{{else}}Stripe emails your receipt.{{end}}{{else}}{{if eq $.Lang `da`}}Du betaler fakturaen med bankoverførsel. Se betalingsoplysninger på fakturaen fra Numina.{{else}}Pay the invoice by bank transfer. Your Numina invoice includes the payment details.{{end}}{{end}}</p>{{end}}
 {{if and .CompanyTestCheckout (not .Withdrawn)}}{{template "company-test-checkouts" $}}
 {{end -}}
 {{if $showCardCheckouts}}{{$acceptance := .Acceptance}}{{$early := .EarlyStart}}{{$launch := .Launch}}{{$addons := .Addons}}{{$updateAck := .UpdatesAcknowledged}}{{if $.Checkouts}}{{template "recorded-card-checkouts" $}}{{end}}{{if $.CheckoutRestart}}<form method="post" action="{{root}}/requests/{{$.Request.ID}}/orders"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="acceptance" value="{{$acceptance}}"><input type="hidden" name="collection" value="card">{{if $early}}<input type="hidden" name="early_start" value="yes">{{end}}{{if $launch}}<input type="hidden" name="launch" value="yes">{{end}}{{if $updateAck}}<input type="hidden" name="update_acknowledged" value="yes">{{end}}{{range $addons}}<input type="hidden" name="addon" value="{{.Value}}">{{end}}<button type="submit">{{if eq $.Lang `da`}}Start kortbetaling{{else}}Start card payment{{end}}</button></form>{{end}}{{end}}
@@ -495,7 +495,8 @@
   {{template "order-steps" .}}
 </details>
 {{end -}}
-{{define "accepted-payment-methods"}}{{if or .InvoiceOption .CardOption}}<p id="accepted-payment-methods">{{if eq .Lang `da`}}Betalingsmåder:{{else}}Accepted payment methods:{{end}} {{if .InvoiceOption}}{{template "order-invoice-method" .}}{{if .CardOption}}; {{end}}{{end}}{{if .CardOption}}{{template "order-card-method" .}}{{end}}.</p>{{end}}{{end -}}
+{{define "accepted-payment-methods"}}{{if or .InvoiceOption .CardOption}}<p id="accepted-payment-methods">{{if eq .Lang `da`}}Betalingsmåder:{{else}}Accepted payment methods:{{end}} {{if .InvoiceOption}}{{template "order-invoice-method" .}}{{if .CardOption}}; {{end}}{{end}}{{if .CardOption}}{{template "order-card-method" .}}{{end}}.</p>
+{{if .InvoiceOption}}{{template "ean-invoice-guidance" .}}{{end}}{{end}}{{end -}}
 {{define "order-steps-title"}}{{if eq .Lang `da`}}Sådan bestiller du{{else}}How ordering works{{end}}{{end -}}
 {{define "order-steps"}}
 <ol class="order-steps-list">
@@ -532,9 +533,13 @@
     {{end}}
   </p>
 {{end}}
+{{if and .InvoiceOption (not .InternalOption)}}{{template "ean-invoice-guidance" .}}{{end}}
 {{end -}}
 {{define "order-invoice-method" -}}
-{{if eq .Lang `da`}}Faktura (bankoverførsel eller EAN){{else}}Invoice (bank transfer or EAN){{end}}
+{{if eq .Lang `da`}}Faktura (bankoverførsel){{else}}Invoice (bank transfer){{end}}
+{{- end -}}
+{{define "ean-invoice-guidance" -}}
+<p id="ean-invoice-guidance">{{if eq .Lang `da`}}<a href="{{public .Lang}}#contact">Kontakt Devantler Tech</a> inden du bestiller, hvis du skal bruge en EAN-faktura.{{else}}<a href="{{public .Lang}}#contact">Contact Devantler Tech</a> before ordering if you need an EAN e-invoice.{{end}}</p>
 {{- end -}}
 {{define "order-card-method" -}}
 {{- $proposal := or .OrderProposal .SharedProposal -}}
