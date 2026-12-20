@@ -200,6 +200,18 @@ details. The checker requests only free/busy around that interval and prints a
 generic success receipt only if the expected interval is present. Use the same
 collection and delegated account as the booking projection.
 
+For the iCloud booking acceptance check, pass only
+`--verify-icloud-calendar-acceptance-projection /path/to/icloud-calendar.json`.
+Keep the existing `personalAvailability`, `busyStart` and `busyEnd` fields,
+and add two known past markers under `movedOccurrence` and `allDay`. Each
+has `start` and `end` timestamps in RFC 3339 to the second. Use 1 to 30
+minutes for the ordinary event and the moved occurrence. The all-day interval covers one
+Copenhagen calendar day from midnight to the next midnight, including days
+affected by daylight saving. Leave a free minute at each marker boundary and
+keep the verification windows disjoint so a different busy period cannot
+stand in for a marker. The signed runtime returns a single receipt after
+checking all three intervals.
+
 On failure, both checks can identify the stage that stopped verification.
 These diagnostics omit file paths, credentials, calendar identifiers, provider
 responses and event details.
