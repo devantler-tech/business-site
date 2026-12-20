@@ -7,6 +7,7 @@ export const variables = defineEnvVars({
   FEATURE_PROJECT_PRICE_CLARITY: { static: true, schema: parseBooleanRelease },
   FEATURE_COACHING_CASE_STUDY: { static: true, schema: parseBooleanRelease },
   FEATURE_BOOKKEEPER_CASE_STUDY: { static: true, schema: parseBooleanRelease },
+  FEATURE_WORKSHOP_CASE_STUDY: { static: true, schema: parseBooleanRelease },
   FEATURE_INTEGRATION_OFFER_PAGE: { static: true, schema: parseBooleanRelease },
   FEATURE_PORTAL_PRIVACY: { static: true, schema: parseBooleanRelease },
   FEATURE_ADDONS: { static: true, schema: parseBooleanRelease },
