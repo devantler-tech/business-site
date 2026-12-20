@@ -218,7 +218,8 @@
       <span class="operator-status">{{if eq .Role "operator"}}{{$.Operator}}{{else if .Revoked}}{{if eq $.Lang "da"}}Ingen adgang{{else}}No access{{end}}{{else}}{{if eq $.Lang "da"}}Aktiv{{else}}Active{{end}}{{end}}</span>
       {{if eq .Role "client"}}
       <div class="operator-actions">
-        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}">{{template "customer-remove-label" $.Lang}}</a>
+        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}"
+          aria-label="{{template `customer-remove-label` $.Lang}} – {{.Person.Name}}{{with .Person.Email}}, {{.}}{{end}}">{{template "customer-remove-label" $.Lang}}</a>
       </div>
       {{end}}
     </li>

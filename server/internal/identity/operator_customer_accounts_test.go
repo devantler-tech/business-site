@@ -97,6 +97,8 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
  VALUES ($1,$2,'client-a','client'),($1,$3,'client-b','client'),($1,$4,'client-a','client')`, b.f.issuer, current, former, unresolved); err != nil {
 		t.Fatal(err)
 	}
+	fixtureExec(t, b.pool, `INSERT INTO portal_workspaces (id) VALUES ('client-a') ON CONFLICT DO NOTHING`)
+	fixtureExec(t, b.pool, `INSERT INTO portal_workspace_settings (workspace_id, display_name) VALUES ('client-a','North & Co')`)
 	const activeAccount = `{"userId":"north-customer","state":"USER_STATE_ACTIVE","details":{"resourceOwner":"customers"},"human":{"profile":{"displayName":"North Customer"},"email":{"email":"north@example.test","isVerified":true}}}`
 	const formerAccount = `{"userId":"retired-customer","state":"USER_STATE_INACTIVE","details":{"resourceOwner":"customers"},"human":{"profile":{"displayName":"Retired Customer"},"email":{"email":"retired@example.test"}}}`
 	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -138,7 +140,10 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	const directory = "/portal/operator/customer-accounts"
-	for _, trial := range []struct{ lang, unknown string }{{"en", "Name unavailable"}, {"da", "Navn mangler"}} {
+	for _, trial := range []struct{ lang, unknown, removeLabel string }{
+		{"en", "Name unavailable", "Remove from workspace"},
+		{"da", "Navn mangler", "Fjern fra arbejdsområdet"},
+	} {
 		accountURL := directory + "?" + url.Values{"lang": {trial.lang}, "account": {current}}.Encode()
 		unresolvedURL := directory + "?" + url.Values{"lang": {trial.lang}, "account": {unresolved}}.Encode()
 		status, workspacePage, _ := b.request("GET", "/portal/operator/customers?workspace=client-a&lang="+trial.lang, nil, "")
@@ -146,9 +151,15 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 			!strings.Contains(workspacePage, trial.unknown) || strings.Contains(workspacePage, html.EscapeString(unresolvedURL)) {
 			t.Errorf("%s workspace did not distinguish a linked customer from an unresolved member: %d", trial.lang, status)
 		}
+		if !strings.Contains(workspacePage, `aria-label="`+trial.removeLabel+` – North Customer, north@example.test"`) {
+			t.Errorf("%s workspace removal link did not name its member", trial.lang)
+		}
 		status, accountPage, _ := b.request("GET", accountURL, nil, "")
 		if status != http.StatusOK || !strings.Contains(accountPage, "<h1>North Customer</h1>") || !strings.Contains(accountPage, "client-a") {
 			t.Errorf("%s workspace link did not open the right account and workspace: %d", trial.lang, status)
+		}
+		if !strings.Contains(accountPage, `aria-label="`+trial.removeLabel+` – North &amp; Co"`) {
+			t.Errorf("%s customer removal link did not name its workspace", trial.lang)
 		}
 	}
 	form := url.Values{"subject": {former}, "workspace": {"client-b"}, "csrf_token": {b.csrf("/portal/operator/customers")}}
