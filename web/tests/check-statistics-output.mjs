@@ -6,8 +6,8 @@ import { statisticsConsentCopy, statisticsEvents, trackerAttributes, visitorStat
 import { consentController, outputRoot as root } from "./site-output-fixture.mjs";
 
 // The built visitor statistics. Released, every business page loads the local consent controller
-// once, holds the reviewed tracker inert in its template until a yes, asks with two equal answers
-// (the privacy page in its statistics section, every other page in a banner), links to the
+// once, holds the reviewed tracker inert in its template until a yes, offers two equal answers
+// (inline in the privacy notice and on request elsewhere), links to the
 // settings from the footer and tags each way to start a conversation or sign in. Unreleased, none
 // of it reaches any page. check-statistics-consent-browser.mjs checks the behaviour in a browser.
 const released = statisticsReleased();
@@ -24,7 +24,11 @@ const events = nodes => nodes.filter(node => attr(node, "data-umami-event") !== 
   .map(node => [attr(node, "data-umami-event"), attr(node, "data-umami-event-location"), attr(node, "data-umami-event-offer")].filter(Boolean).join(" "));
 /** The two answers in a consent panel, equal in element, type and class, neither pre-selected. @param {OutputNode} panel @param {"en"|"da"} locale @param {string} name */
 function assertEqualAnswers(panel, locale, name) {
-  const buttons = all(panel).filter(node => node.tagName === "button");
+  const buttons = all(panel).filter(node => node.tagName === "button" && attr(node, "data-statistics-choice") !== undefined);
+  const otherButtons = all(panel).filter(node => node.tagName === "button" && attr(node, "data-statistics-choice") === undefined);
+  assert.deepEqual(otherButtons.map(button => [attr(button, "type"), attr(button, "data-statistics-close"), text(button).trim()]),
+    attr(panel, "data-statistics-consent") === "banner" ? [["button", "", statisticsConsentCopy[locale].close]] : [],
+    `${name}: the footer panel can be dismissed without making a choice`);
   assert.deepEqual(buttons.map(button => attr(button, "data-statistics-choice")), ["yes", "no"], `${name}: Yes and No, in that order`);
   assert.deepEqual(buttons.map(button => text(button).trim()), [statisticsConsentCopy[locale].yes, statisticsConsentCopy[locale].no], `${name}: answers in the page language`);
   for (const button of buttons) {
@@ -32,7 +36,7 @@ function assertEqualAnswers(panel, locale, name) {
     assert.equal(attr(button, "class"), attr(buttons[0], "class"), `${name}: both answers have the same style`);
     for (const preset of ["autofocus", "aria-pressed", "aria-checked", "checked", "disabled"]) assert.equal(attr(button, preset), undefined, `${name}: no answer is pre-selected (${preset})`);
   }
-  assert.ok(attr(panel, "hidden") !== undefined, `${name}: hidden until the controller asks, so no dead buttons without it`);
+  assert.ok(attr(panel, "hidden") !== undefined, `${name}: hidden in the static page`);
 }
 
 /** @param {URL} directory @returns {Promise<string[]>} */
