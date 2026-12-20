@@ -61,9 +61,7 @@ func TestOperatorAuditRecordsCommittedOfferChanges(t *testing.T) {
 }
 
 func TestOperatorAuditKeepsTheTitleForEachOfferVersion(t *testing.T) {
-	b := sharingFixture(t)
-	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+	b := withdrawnProposalFixture(t)
 
 	const originalTitle = "Fictional proposal request"
 	const revisedTitle = "Revised appointment tools"
