@@ -789,6 +789,11 @@ form.pace-plan-choice label {
   min-height: 44px;
 }
 
+:is(.request-form, .issue-report-form, .operator-audit-search) select:not([multiple], [size]) {
+  /* WebKit ignores min-height on native selects. */
+  block-size: max(44px, 2.75rem);
+}
+
 .offer-editor {
   display: grid;
   gap: 1.25rem;
@@ -2817,11 +2822,6 @@ main:has(> .client-home) {
   background: var(--bg);
   color: var(--ink);
   font: inherit;
-}
-
-.operator-audit-search select {
-  /* WebKit ignores min-height on native selects. */
-  block-size: max(44px, 2.75rem);
 }
 
 .operator-audit-target {
