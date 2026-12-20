@@ -131,7 +131,7 @@
         <CustomerScope locale={data.locale} heading="h3" />
         <p>{portal.contactFirst}</p>
         <div class="actions"><a class="button" href={data.inquiryUrl} {...track(statisticsEvents.email, { location: "contact" })}>{t.contactAction}<span aria-hidden="true">↗</span></a>{#if data.companyEnabled}<a class="text-link" href={linkedInUrl} {...track(statisticsEvents.linkedIn)}>{t.contactAlternative}<span aria-hidden="true">↗</span></a>{/if}</div>
-        {#if data.email}<p class="contact-address">{data.email}</p>{/if}
+        {#if data.contactEmail}<p class="contact-address">{data.contactEmail}</p>{/if}
         <p class="contact-note">{t.contactNote}</p>
         <aside class="client-access" aria-labelledby="client-access-title">
           <div><h3 id="client-access-title">{portal.heading}</h3><p>{portal.instructions}</p></div>

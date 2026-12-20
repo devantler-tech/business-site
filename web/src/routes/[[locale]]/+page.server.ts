@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import { FEATURE_ADDONS, FEATURE_OFFER_COPY, FEATURE_PROJECT_PRICE_CLARITY } from "$app/env/private";
+import { FEATURE_ADDONS, FEATURE_OFFER_COPY, FEATURE_PROJECT_INQUIRY, FEATURE_PROJECT_PRICE_CLARITY } from "$app/env/private";
 import { business } from "#lib/business.server.ts";
 import { launchSetupOf } from "../../../../src/components/business/business-copy";
 import { coachingCase, coachingCaseId, professionalWork } from "../../../../src/components/business/professional-work";
@@ -13,6 +13,8 @@ export const load = ({ params }: { params: { locale?: string } }) => {
   const locale: "en" | "da" = params.locale === "da" ? "da" : "en";
   const t = business.copy[locale];
   const c = business.client[locale];
+  const projectInquiryEnabled = business.companyEnabled && FEATURE_PROJECT_INQUIRY;
+  const email = business.companyEnabled ? companyFacts().email : undefined;
   return {
     locale,
     title: t.title.replace(/ \| Devantler Tech$/, ""),
@@ -44,8 +46,9 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     // Answers quote the published offer and terms, which are public only with company
     // identity (/terms/ is otherwise 404); the revised preview has none yet (#18).
     faq: FEATURE_OFFER_COPY || !business.companyEnabled ? null : publishedFaq(locale),
-    email: business.companyEnabled ? companyFacts().email : undefined,
-    inquiryUrl: business.companyEnabled
+    email,
+    contactEmail: projectInquiryEnabled ? email : undefined,
+    inquiryUrl: projectInquiryEnabled
       ? `${business.inquiryUrl}?subject=${encodeURIComponent(t.inquirySubject)}&body=${encodeURIComponent(t.inquiryPrompts.join("\r\n\r\n"))}`
       : business.inquiryUrl,
     companyEnabled: business.companyEnabled,

@@ -19,6 +19,7 @@ const root = resolve(directory);
 const company = JSON.parse(readFileSync(new URL('../src/data/company.json', import.meta.url), 'utf8'));
 const companyContact = `mailto:${company.email}`;
 const companyEnabled = publicEntries().includes('/company/');
+const projectInquiryEnabled = companyEnabled && process.env.FEATURE_PROJECT_INQUIRY === 'true';
 const all = node => [node, ...(node.childNodes ?? []).flatMap(all)];
 const attr = (node, name) => node?.attrs?.find(item => item.name === name)?.value;
 const text = node => node.nodeName === '#text' ? node.value : (node.childNodes ?? []).map(text).join('');
@@ -133,8 +134,12 @@ for (const locale of ['en', 'da']) {
     const inquiryLink = contactNodes.find(node => node.tagName === 'a' && attr(node, 'href')?.startsWith('mailto:'));
     const visibleAddress = contactNodes.find(node => node.tagName === 'p' && text(node) === company.email);
     assert.equal(Boolean(inquiryLink), companyEnabled, `${path}: the homepage email action follows the company identity setting`);
-    assert.equal(Boolean(visibleAddress), companyEnabled, `${path}: the homepage email address follows the company identity setting`);
-    if (inquiryLink) assert.equal(attr(inquiryLink, 'href').split('?')[0], companyContact);
+    assert.equal(Boolean(visibleAddress), projectInquiryEnabled, `${path}: the visible address follows the project inquiry setting`);
+    if (inquiryLink) {
+      const href = attr(inquiryLink, 'href');
+      assert.equal(href.split('?')[0], companyContact);
+      assert.equal(href.includes('?'), projectInquiryEnabled, `${path}: the project draft follows the project inquiry setting`);
+    }
     assert.ok(all(contact).some(node => node.tagName === 'a' && attr(node, 'href') === 'https://www.linkedin.com/in/nikolai-emil-damm-14a786150/'));
     assert.ok(!nodes.some(node => node.tagName === 'form'), 'No undelivered contact form');
     const theme = nodes.find(node => node.tagName === 'script' && /\/theme\.[^/]+\.js$/.test(attr(node, 'src') ?? ''));
