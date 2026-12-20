@@ -421,9 +421,10 @@ verifier and independent paired-artifact readback remain mandatory under #276.
 
 ## Source-owned runtime release
 
-An active main build runs to completion. When several changes merge during that build,
-GitHub keeps only the newest waiting main build. This lets a build finish validation
-while limiting how many builds a burst of merges can queue.
+Each main push has its own CI concurrency group and can enter validation as soon as GitHub
+admits its jobs. Overlapping builds stage images under separate run and attempt tags.
+Superseded pull request and merge-group builds still cancel within their ref. The protected
+stable-release publisher serializes version publication separately.
 
 Release initiation requires a manual dispatch from `main` that confirms the full
 signed source commit. The publisher accepts stable releases created and published
