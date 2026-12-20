@@ -6,6 +6,7 @@ import { coachingCase, coachingCaseId, professionalWork } from "../../../../src/
 import { addonsCopy, standardAddons } from "../../../../src/components/business/addons";
 import { companyFacts } from "../../../../src/components/business/company-copy";
 import { publishedFaq } from "../../../../src/components/business/faq-copy";
+import { integrationCopy } from "../../../../src/components/business/integration-copy";
 
 export const load = ({ params }: { params: { locale?: string } }) => {
   if ((params.locale !== undefined && params.locale !== "da")) error(404);
@@ -22,6 +23,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       promise: t.promise, servicesTitle: t.servicesTitle, servicesIntro: t.servicesIntro,
       starting: t.starting, monthly: t.monthly, perMonth: t.perMonth, currency: t.currency,
       offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), ...t.offerCopy[i] })),
+      integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
       normalLabel: FEATURE_PROJECT_PRICE_CLARITY ? t.regularPriceLabel : t.normalLabel,
       launchLabel: t.launchLabel,
       launchNote: FEATURE_PROJECT_PRICE_CLARITY ? `${t.noHostingPriceNote} ${t.launchNote}` : t.launchNote,

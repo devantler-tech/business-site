@@ -44,10 +44,12 @@ build_env=(env -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_COMPAN
 build_env+=("PUBLIC_CONTENT_PROFILE=$profile" "FEATURE_COMPANY_IDENTITY=false" "COMPANY_POSTAL_ADDRESS=" "FEATURE_PREVIEW_BANNER=false" "FEATURE_OFFER_COPY=false" "FEATURE_PORTAL_PRIVACY=false" "FEATURE_ADDONS=false" "FEATURE_COACHING_CASE_STUDY=false")
 build_env+=("FEATURE_PROJECT_PRICE_CLARITY=false" "FEATURE_VISITOR_STATISTICS=false")
 build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=false")
+build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 if [[ "$profile" == production-template ]]; then
   inputs="$(mktemp -d "$output/public-inputs.XXXXXX")"
   bash scripts/refresh-public-stars.sh "$inputs/stars.json"
   build_env+=("PUBLIC_CONTENT_PROFILE=production-template" "FEATURE_COMPANY_IDENTITY=true" "FEATURE_OFFER_COPY=true" "FEATURE_PORTAL_PRIVACY=true" "FEATURE_COACHING_CASE_STUDY=true" "PUBLIC_STARS_SNAPSHOT=$PWD/$inputs/stars.json")
+  build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=true")
   build_env+=("FEATURE_PROJECT_PRICE_CLARITY=true")
   build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=true")
   build_env+=("FEATURE_VISITOR_STATISTICS=true")
