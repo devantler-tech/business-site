@@ -5,20 +5,43 @@ export LC_ALL=C
 # Both checkers share one allowlist. MegaLinter handles all other links, and
 # the required portal quality job checks these records with a read-only token.
 readonly github_record='^https://api\.github\.com/repos/(devantler-tech/(business-site|monorepo)/(issues|pulls)/[1-9][0-9]*|justinas/nosurf/security-advisories/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$'
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+readonly root
+case "${1:-}" in
+-h | --help | -V | --version) exec lychee "$@" ;;
+esac
+
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+unset PORTAL_LINK_TEST_BINARY
+# Lychee starts a separate preprocessor for each input. Compile the exact Go
+# checker once and keep it in this scan's private scratch directory.
+prepare_checker() {
+  local previous='' argument
+  for argument; do
+    if [[ "$previous" == --preprocess && "$argument" == "$root/scripts/portal-links-preprocess.sh" ]]; then
+      PORTAL_LINK_TEST_BINARY="$work/portal-links"
+      env -u GITHUB_TOKEN bash "$argument" --prepare "$PORTAL_LINK_TEST_BINARY"
+      export PORTAL_LINK_TEST_BINARY
+      return
+    fi
+    previous="$argument"
+  done
+}
 case "${1:-}" in
 --github-records) shift ;;
--h | --help | -V | --version) exec lychee "$@" ;;
-*) exec lychee "$@" --exclude "$github_record" ;;
+*)
+  prepare_checker "$@"
+  lychee "$@" --exclude "$github_record"
+  exit
+  ;;
 esac
 if [[ ! "${GITHUB_TOKEN:-}" =~ ^[a-zA-Z0-9_.-]+$ || "$GITHUB_TOKEN" == HIDDEN_BY_MEGALINTER ]]; then
   echo 'GitHub reference checker requires a read-only credential' >&2
   exit 1
 fi
 
-work="$(mktemp -d)"
-trap 'rm -rf -- "$work"' EXIT
 if [[ $# == 0 ]]; then
-  root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
   cd "$root"
   env -u GITHUB_TOKEN node --input-type=module - "$root" >"$work/arguments" <<'NODE'
 import { readFileSync } from 'node:fs';
@@ -29,16 +52,19 @@ for (const option of options) {
   process.stdout.write(option.replace('/github/workspace', process.argv[2]) + '\0');
 }
 NODE
-  cd "$root/server"
   git ls-files -z -- '*.md' '*.mdx' '*.markdown' '*.html' '*.htm' '*.rst' '*.txt' \
     '*.json' '*.jsonc' '*.json5' '*.yaml' '*.yml' >"$work/sources"
   [[ -s "$work/sources" ]] || {
     echo 'GitHub reference checker found no source inputs' >&2
     exit 1
   }
+  # Resolve root-relative site links during discovery. Only GitHub API records
+  # from that discovery are requested below.
+  set -- --root-dir "$root"
   while IFS= read -r -d '' input; do set -- "$@" "$input"; done <"$work/arguments"
   while IFS= read -r -d '' input; do set -- "$@" "$input"; done <"$work/sources"
 fi
+prepare_checker "$@"
 # Lychee can warn and skip a failed input while the dump still exits successfully.
 if ! env -u GITHUB_TOKEN lychee "$@" --no-progress --dump >"$work/discovered" 2>"$work/discovery-errors" ||
   [[ -s "$work/discovery-errors" ]]; then
