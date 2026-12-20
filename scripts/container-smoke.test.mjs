@@ -260,35 +260,38 @@ test("actual image receipt, restricted runtime, visitor bytes and private/traver
       assert.equal(response.status, 200, route);
       assert.equal(response.body, readFileSync(path.join(directory, "public", route, "index.html"), "utf8"), route);
       assert.equal(response.headers["x-content-type-options"], "nosniff");
+      assert.equal(response.headers["cache-control"], "public, max-age=0, must-revalidate, no-transform", route);
       const head = await get(port, route, "HEAD");
       assert.equal(head.status, 200);
+      assert.equal(head.headers["cache-control"], response.headers["cache-control"], route);
       assert.equal(head.body, "");
     }
     if (receipt.PublicProfile === "production-template") {
       await verifyCompanyPages(port, (body) => assert.match(body, /46830385/));
     }
-    for (const route of [
-      "/portal",
-      "/portal/sign-in",
-      "/portal/operator",
-      "/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ/proposals",
-      "/server/go.mod",
-      "/MIGRATIONS.md",
-      "/server/MIGRATIONS.md",
-      "/testdata/provision.sql",
-      "/.env",
-      "/.git/config",
-      "/%70ortal/sign-in",
-      "/portal%2Fsign-in",
-      "/assets/../portal/sign-in",
-      "/assets/%2e%2e/.env",
-      "/%252e%252e/.env",
-      "/portal\\sign-in",
+    for (const [route, cacheControl = "no-store"] of [
+      ["/portal"],
+      ["/portal/sign-in"],
+      ["/portal/operator"],
+      ["/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ/proposals"],
+      ["/server/go.mod"],
+      ["/MIGRATIONS.md", "no-store, no-transform"],
+      ["/server/MIGRATIONS.md"],
+      ["/testdata/provision.sql"],
+      ["/.env"],
+      ["/.git/config"],
+      ["/does-not-exist", "no-store, no-transform"],
+      ["/%70ortal/sign-in"],
+      ["/portal%2Fsign-in"],
+      ["/assets/../portal/sign-in"],
+      ["/assets/%2e%2e/.env"],
+      ["/%252e%252e/.env"],
+      ["/portal\\sign-in"],
     ]) {
       const response = await get(port, route);
       assert.equal(response.status, 404, route);
       assert.equal(response.headers.location, undefined);
-      assert.equal(response.headers["cache-control"], "no-store");
+      assert.equal(response.headers["cache-control"], cacheControl, route);
       assert.doesNotMatch(response.body, /postgres|secret|token|\/Users\//);
     }
     assert.equal((await get(port, "/", "POST")).status, 405);
