@@ -91,6 +91,13 @@ func TestOrderWithdrawalWithBillingPathsDisabled(t *testing.T) {
 	withdrawalForm(t, b, "da")
 	form := withdrawalForm(t, b, "en")
 	path := "/portal/requests/" + proposalRequestID
+	for _, lang := range []string{"en", "da"} {
+		body := receipt(t, b, lang)
+		action := strings.Index(body, `<details class="order-withdrawal">`)
+		if action == -1 || !strings.Contains(body[action:], `id="order-payment"`) {
+			t.Errorf("%s withdrawal was not shown before payment details", lang)
+		}
+	}
 	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusNotFound {
 		t.Errorf("disabled billing exposed a new order endpoint: %d", status)
 	}
@@ -99,9 +106,20 @@ func TestOrderWithdrawalWithBillingPathsDisabled(t *testing.T) {
 			t.Fatalf("withdrawal or its retry needed a payment provider: %d", status)
 		}
 	}
-	status, body, _ := b.request(http.MethodGet, path, nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "You withdrew from the agreement on") {
-		t.Errorf("withdrawal receipt was unavailable while billing was disabled: %d", status)
+	for _, trial := range []struct {
+		lang, outcome, history, paymentInstructions, renewal string
+	}{
+		{"en", "You withdrew from the agreement on", "Payment history", "You pay by invoice", "invoiced in advance"},
+		{"da", "Du fortrød aftalen den", "Betalingshistorik", "Du betaler via faktura", "faktureres forud"},
+	} {
+		status, body, _ := b.request(http.MethodGet, path+"?lang="+trial.lang, nil, "")
+		outcome := strings.Index(body, trial.outcome)
+		if status != http.StatusOK || outcome == -1 || !strings.Contains(body[outcome:], `id="order-payment">`+trial.history) {
+			t.Errorf("%s withdrawal receipt did not precede payment history: %d", trial.lang, status)
+		}
+		if strings.Contains(body, trial.paymentInstructions) || strings.Contains(body, trial.renewal) {
+			t.Errorf("%s withdrawal receipt still showed future payment instructions", trial.lang)
+		}
 	}
 	var receipts int
 	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_mail_outbox WHERE kind='withdrawal-receipt'`).Scan(&receipts); err != nil || receipts != 1 {
