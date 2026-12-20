@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -90,9 +91,24 @@ func TestMaterialProjectionContainer(t *testing.T) {
 				mode = "read-only"
 				mount += ",readonly"
 			}
-			t.Run(phase+"/"+mode, func(t *testing.T) {
-				args := []string{"run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=128", "--memory=256m", "--cpus=1", "--user", uid + ":" + uid, "--mount", mount, "--tmpfs", "/output:rw,noexec,nosuid,nodev,size=1m,uid=" + uid + ",gid=" + uid + ",mode=0700", image, "--identity-materialize", "--identity-phase", phase, "--identity-projection", "/projection/input", "--identity-output", "/output/phase"}
-				output, err := projectionDocker(nil, args...)
+			passed := t.Run(phase+"/"+mode, func(t *testing.T) {
+				args := []string{"create", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=128", "--memory=256m", "--cpus=1", "--user", uid + ":" + uid, "--mount", mount, "--tmpfs", "/output:rw,noexec,nosuid,nodev,size=1m,uid=" + uid + ",gid=" + uid + ",mode=0700", image, "--identity-materialize", "--identity-phase", phase, "--identity-projection", "/projection/input", "--identity-output", "/output/phase"}
+				containerBytes, err := projectionDocker(nil, args...)
+				projectionMust(t, err)
+				container := strings.TrimSpace(string(containerBytes))
+				if len(container) != 64 || strings.Trim(container, "0123456789abcdef") != "" {
+					t.Fatal("invalid owned identity container")
+				}
+				// If the attached client times out, remove this container before removing its volume.
+				t.Cleanup(func() {
+					if _, err := projectionDocker(nil, "rm", "--force", container); err != nil {
+						t.Errorf("owned identity container cleanup failed: %v", err)
+					}
+				})
+				output, err := projectionDocker(nil, "start", "--attach", container)
+				if errors.Is(err, context.DeadlineExceeded) {
+					t.Fatal(err)
+				}
 				if readOnly {
 					if err != nil || string(output) != "customer identity phase prepared\n" {
 						t.Fatal("actual restricted image refused the kernel read-only projection")
@@ -104,6 +120,9 @@ func TestMaterialProjectionContainer(t *testing.T) {
 					}
 				}
 			})
+			if !passed {
+				return
+			}
 		}
 	}
 }
@@ -171,6 +190,9 @@ func projectionInputArchive(t *testing.T, input string, group int) []byte {
 		if err != nil {
 			return err
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			header.Mode = 0777
+		}
 		header.Name, err = filepath.Rel(input, filename)
 		if err != nil {
 			return err
@@ -234,10 +256,16 @@ func projectionAssertCopied(t *testing.T, input string, data []byte, group int) 
 			t.Fatal("unexpected copied fixture member")
 		}
 		observed[name] = true
-		if header.Uid != 0 || header.Gid != group || header.FileInfo().Mode()&os.ModeType != info.Mode()&os.ModeType || os.FileMode(header.Mode).Perm() != info.Mode().Perm() {
+		link := info.Mode()&os.ModeSymlink != 0
+		mode := info.Mode().Perm()
+		if link {
+			// Linux always reports 0777 for ordinary symbolic links.
+			mode = 0777
+		}
+		if header.Uid != 0 || header.Gid != group || header.FileInfo().Mode()&os.ModeType != info.Mode()&os.ModeType || os.FileMode(header.Mode).Perm() != mode {
 			t.Fatal("actual copied fixture lost its ownership or mode")
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
+		if link {
 			target, e := os.Readlink(filepath.Join(input, name))
 			projectionMust(t, e)
 			if header.Linkname != target {
@@ -261,10 +289,18 @@ func projectionAssertCopied(t *testing.T, input string, data []byte, group int) 
 
 // projectionDocker bounds owned disposable operations; no shell or helper image is executed.
 func projectionDocker(input []byte, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	timeout := 20 * time.Second
+	if args[0] == "start" {
+		timeout = 40 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	command := exec.CommandContext(ctx, "docker", args...)
 	command.WaitDelay = time.Second
 	command.Stdin = bytes.NewReader(input)
-	return command.Output()
+	output, err := command.Output()
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, fmt.Errorf("Docker %s exceeded its %s deadline: %w", args[0], timeout, ctx.Err())
+	}
+	return output, err
 }
