@@ -243,19 +243,17 @@ and the runtime keeps it off with no production provider wiring. See its [runtim
 validation guide](../server/README.md); deploying and enabling the real portal
 requires the remaining provider, operational and legal release gates.
 
-Public pages do not load a visitor-statistics client or tag outbound links for analytics.
 Both the business layout and supporting Journal/documentation layout serve their scripts locally.
 Every production build checks all emitted HTML for automatic external scripts and statistics
-attributes, including explicit rollback builds. Links to other websites remain ordinary links;
+attributes against the rules for its selected profile. Links to other websites remain ordinary links;
 public repository metadata is refreshed by the runtime packager, not by visitors' browsers.
 
 Visitor statistics through the platform's self-hosted Umami are counted only after a visitor
-says yes. They are prepared behind the default-off `FEATURE_VISITOR_STATISTICS`, which
-`scripts/package-runtime.sh` pins `false` in every profile until the maintainer switches them on
-(`scripts/package-profile-contract.test.mjs`). They run only together with
+says yes. `scripts/package-runtime.sh` enables the default-off `FEATURE_VISITOR_STATISTICS`
+only in the production template (`scripts/package-profile-contract.test.mjs`). Statistics run only with
 `FEATURE_COMPANY_IDENTITY`, whose privacy notice describes them.
 
-Released, every business-layout page loads one local controller,
+With statistics enabled, every business-layout page loads one local controller,
 `src/components/business/statistics-consent.js`, which sends nothing itself. The reviewed tracker
 element (`src/components/business/visitor-statistics.ts`: devantler.tech only, Do Not Track honoured,
 no query strings or fragments) waits inert in a `<template data-statistics-tracker>`; the controller
@@ -275,8 +273,8 @@ tracker request before a yes, a yes loads it, a no and a withdrawal stop it, the
 by keyboard and its answers look the same. That check needs Playwright, which the site does not
 install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
 
-The privacy notice states 12-month retention; switching statistics on needs the matching deletion
-job on the Umami side.
+The Umami deletion job runs daily and removes statistics older than 12 months from the live
+database. The privacy notice also describes the database's 30-day recovery backup policy.
 
 The appearance selector uses the local `starlight-theme` preference only to remember System,
 Light or Dark. Removing the statistics client does not eliminate requests needed to serve the
