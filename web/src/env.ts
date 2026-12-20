@@ -6,8 +6,10 @@ export const variables = defineEnvVars({
   FEATURE_OFFER_COPY: { static: true, schema: parseBooleanRelease },
   FEATURE_PROJECT_PRICE_CLARITY: { static: true, schema: parseBooleanRelease },
   FEATURE_COACHING_CASE_STUDY: { static: true, schema: parseBooleanRelease },
+  FEATURE_BOOKKEEPER_CASE_STUDY: { static: true, schema: parseBooleanRelease },
   FEATURE_PORTAL_PRIVACY: { static: true, schema: parseBooleanRelease },
   FEATURE_ADDONS: { static: true, schema: parseBooleanRelease },
+  FEATURE_VISITOR_STATISTICS: { static: true, schema: parseBooleanRelease },
   COMPANY_POSTAL_ADDRESS: { static: true, schema: (value) => value },
   PUBLIC_CONTENT_PROFILE: { static: true, schema: (value) => {
     if (value === undefined || value === "default") return "default";

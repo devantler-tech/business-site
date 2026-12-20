@@ -449,7 +449,7 @@
 {{define "request-inbox-query"}}?lang={{.Lang}}{{if .OfferFilter}}&amp;offer={{.OfferFilter}}{{end}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}{{if .Cursor}}&amp;cursor={{.Cursor}}{{end}}{{end -}}
 {{define "offer-inbox-context"}}{{if .OfferFilter}}<input type="hidden" name="inbox_offer" value="{{.OfferFilter}}">{{end}}{{if .Search}}<input type="hidden" name="inbox_search" value="{{.Search}}">{{end}}{{if .Cursor}}<input type="hidden" name="inbox_cursor" value="{{.Cursor}}">{{end}}{{end -}}
 {{define "offer-editor"}}
-{{/* cspell:words katalogpriser grundpris behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag */ -}}
+{{/* cspell:words katalogpriser grundpris behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag fristen regnes */ -}}
 {{$draft := .DraftProposal}}
 {{$inputs := .OfferInputs -}}
 {{$invalid := .InvalidOfferFields -}}
@@ -541,7 +541,11 @@
     {{- end}}
     <div data-offer-delivery>
       <label for="proposal-delivery-days">{{if eq .Lang "da"}}Leveringsfrist for software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>
-      <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{$inputs.delivery_days}}" {{if $invalid.proposal_delivery_days}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >
+      {{- $delivery_required := .DeliveryRequired}}
+      <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{$inputs.delivery_days}}" {{with $delivery_required}} aria-describedby="proposal-delivery-help" {{- end}} {{if $invalid.proposal_delivery_days}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >
+      {{- if .DeliveryRequired}}
+      <p id="proposal-delivery-help" class="field-limit">{{if eq .Lang "da"}}Angiv fristen, før du deler et betalt tilbud på software. Fristen regnes fra den dag, kunden bestiller.{{else}}Set this before sharing a paid software offer. The window starts when the customer orders.{{end}}</p>
+      {{- end}}
     </div>
   </fieldset>
   <fieldset class="offer-section" data-offer-appointment>
@@ -604,7 +608,7 @@
   {{else if or (eq $field "one-time") (eq $field "monthly")}}
     {{if eq .Lang "da"}}Angiv prisen i hele kroner mellem 0 og 10.000.000.{{else}}Enter a whole DKK amount between 0 and 10,000,000.{{end}}
   {{else if eq $field "processing-schedule"}}
-    {{if eq .Lang "da"}}Udfyld begge bilag med op til 2.000 tegn hver, eller fjern dem, hvis tilbuddet er uden hosting.{{else}}Enter both schedules using up to 2,000 characters each, or clear them for an offer without hosting.{{end}}
+    {{if eq .Lang "da"}}Udfyld begge bilag med op til 2.000 tegn hver, og udfyld eller slet alle felter i krøllede parenteser { } og deres tekst om at slette dem. Fjern bilagene, hvis tilbuddet er uden hosting.{{else}}Enter both schedules using up to 2,000 characters each, and fill in or delete every field in braces { }, including its note on when to delete it. Clear them for an offer without hosting.{{end}}
   {{else if eq $field "proposal-delivery-days"}}
     {{if eq .Lang "da"}}Angiv leveringsfristen i hele kalenderdage mellem 1 og 32.767.{{else}}Enter the delivery window in whole calendar days, from 1 to 32,767.{{end}}
   {{else if eq $field "proposal-service-kind"}}

@@ -498,6 +498,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
+				if page.OrderAcceptance != "" && !page.EditingAddons {
+					checkout := checkoutContact{request: id, addons: page.OrderAddons}
+					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
+				}
 			}
 		}
 	}
@@ -658,6 +662,7 @@ type requestPageData struct {
 	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	EditingAddons     bool          // show the add-on editor without the order action
+	ContactEditURL    string
 	BillingEndReviews []billingEndReview
 	BillingEndChanged bool
 	PaceChange        *paceChangeReview
@@ -827,6 +832,25 @@ func (p requestPageData) MonthlyBillingNotice() string {
 		return ""
 	}
 	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
+}
+
+// MonthlyAmountTerm is shown beside each monthly amount in the checkout. The
+// confirmation states the same start and end rule, but names where the
+// request is, because an email is read away from it.
+func (p requestPageData) MonthlyAmountTerm(addon bool) string {
+	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
+		return ""
+	}
+	return monthlyAmountTerm(p.Lang, addon, false)
+}
+
+// OrderDeliveryWindow uses the confirmation's own wording. A new project order
+// requires the request to start early, so its window runs from the order.
+func (p requestPageData) OrderDeliveryWindow() string {
+	if p.OrderProposal == nil {
+		return ""
+	}
+	return deliveryWindow(p.Lang, p.OrderProposal.Service.DeliveryDays, true)
 }
 
 func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, status int, draft projectRequest, problem string, inputErrors requestInputErrors) {

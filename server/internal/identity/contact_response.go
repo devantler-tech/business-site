@@ -177,6 +177,21 @@ func (b *browser) unifiedPreviewResponseAllowed(ctx context.Context, snapshot du
 // A complete rendered document never substitutes for current durable authority.
 func (b *browser) renderContact(w http.ResponseWriter, r *http.Request, status int, d contactData, problem string, verification bool, authority contactAuthority) {
 	page := b.contactPage(r, d, problem, verification)
+	if checkout, ok := b.resolveCheckoutContact(r, authority.principal); ok {
+		lang, other := page.Lang, "da"
+		page.Kind = "checkout-contact"
+		page.Save, page.Workspace = "Save and return to request", "Back to request"
+		page.Intro = "These details apply to this workspace."
+		if lang == "da" {
+			other = "en"
+			page.Save, page.Workspace = "Gem og gå tilbage til forespørgslen", "Tilbage til forespørgslen"
+			page.Intro = "Oplysningerne gælder for dette arbejdsområde."
+		}
+		page.CheckoutContactURL = b.visible("/portal/contact?" + checkout.contactQuery(lang))
+		page.LanguageURL = b.visible("/portal/contact?" + checkout.contactQuery(other))
+		page.CheckoutReturnURL = b.visible(checkout.orderURL(lang))
+		page.VerificationEnabled = false
+	}
 	page.ClientTasks = b.clientTasks(r.Context(), "contact")
 	page.ReviewPreferencesAvailable = !inCompanyWorkspace(r.Context()) && b.foundation.reviewInvitationPreferencesReady(r.Context())
 	var buffer bytes.Buffer

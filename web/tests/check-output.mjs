@@ -1,8 +1,18 @@
+import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { parse } from "parse5";
 import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 
 const enabled = outputEnabled(process.argv[2]);
+const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
+if (danishNotFound !== null) {
+  assert.match(danishNotFound, /<html lang="da">/);
+  assert.match(danishNotFound, /<meta name="robots" content="noindex">/);
+  assert.match(danishNotFound, /<h1>Siden blev ikke fundet<\/h1>/);
+  assert.deepEqual([...danishNotFound.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href), ["/da/", "/"]);
+  assert.doesNotMatch(danishNotFound, /<script\b|http-equiv="refresh"/i);
+}
 const pages = [
   ["index.html", "en", "I build websites"],
   ["da/index.html", "da", "Jeg bygger hjemmesider"],
@@ -65,7 +75,11 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes('href="https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"'));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
   }
-  const scripts = outputScripts(html);
+  const emitted = outputScripts(html);
+  const structured = emitted.filter(script => script.attrs.some(attribute => attribute.name === "type" && attribute.value === "application/ld+json"));
+  assert.equal(structured.length, isHome ? 1 : 0, "Home alone carries the business structured data");
+  if (isHome) checkHomeStructuredData(html, locale, structured[0]);
+  const scripts = emitted.filter(script => !structured.includes(script));
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
   assert.equal(scripts.length, expected.length, "only the local controllers for this route");
   for (const [index, script] of scripts.entries()) {
@@ -78,6 +92,66 @@ for (const [path, locale, title] of pages) {
   }
   assert.doesNotMatch(html, /sveltekit\.start|data:text\/javascript/, "no application hydration or inline program URLs");
 }
+/**
+ * Check Home's schema.org data against the prices and questions the page itself shows.
+ * @param {string} html @param {string} locale @param {import("parse5").DefaultTreeAdapterTypes.Element} script
+ */
+function checkHomeStructuredData(html, locale, script) {
+  /** @type {any[]} */
+  const graph = JSON.parse(script.childNodes.map(child => "value" in child ? child.value : "").join(""))["@graph"];
+  const business = graph.find(item => item["@type"] === "Organization");
+  assert.ok(business, "Home describes the business as an Organization, which needs no postal address");
+  assert.equal(business.name, "Devantler Tech");
+  assert.equal(business.url, `https://devantler.tech/${locale === "da" ? "da/" : ""}`);
+  assert.equal(business["@id"], `${business.url}#business`, "each language page has its own node");
+  assert.equal(business.logo, "https://devantler.tech/favicon.png", "the logo is the stable favicon route, not a hashed asset");
+  assert.ok(existsSync(new URL("favicon.png", root)), "the build serves the logo at /favicon.png");
+  const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+  assert.ok([...title].length <= 60 && title.endsWith(" | Devantler Tech"), `Home title fits a search result with the brand: ${title}`);
+  assert.ok(!("address" in business) && !/streetAddress|postalCode|PostalAddress/.test(JSON.stringify(graph)), "no postal address outside the company page");
+  assert.equal("email" in business, process.env.FEATURE_COMPANY_IDENTITY === "true", "the email follows the company identity release");
+  assert.ok(!("sameAs" in business), "the founder's profile describes the founder, not the business");
+  assert.equal(business.founder?.["@type"], "Person");
+  assert.ok(Array.isArray(business.founder.sameAs) && business.founder.sameAs.every((/** @type {string} */ url) => url.startsWith("https://")), "the founder links only to https profiles");
+  assert.deepEqual(business.areaServed.map((/** @type {any} */ area) => area["@type"]), ["Country", "Place"]);
+  /** @type {any[]} */
+  const offers = business.hasOfferCatalog.itemListElement;
+  for (const [id, setup, monthly] of [["website",6000,300],["app",15000,800],["service",9500,500]]) {
+    assert.match(html, new RegExp(`data-offer="${id}"[^>]*data-setup="${setup}"[^>]*data-monthly="${monthly}"`), "structured prices are the page's prices");
+    // Each structured Offer is matched by its own id, never by price, so swapped prices fail.
+    const project = offers.find(item => item["@id"] === `${business.url}#offer-${id}`);
+    const hosting = offers.find(item => item["@id"] === `${business.url}#offer-${id}-hosting`);
+    assert.ok(project && hosting, `${id} has a project and a hosting Offer`);
+    for (const [offer, price] of [[project, setup], [hosting, monthly]]) {
+      assert.ok(offer.price === price && offer.priceSpecification.price === price && offer.priceCurrency === "DKK" && offer.priceSpecification.valueAddedTaxIncluded === true, `${offer["@id"]} lists DKK ${price} including VAT`);
+    }
+    assert.ok(project.priceSpecification["@type"] === "PriceSpecification" && !("referenceQuantity" in project.priceSpecification) && !("unitCode" in project.priceSpecification), `${id}: the one-time price has no unit`);
+    assert.ok(hosting.priceSpecification["@type"] === "UnitPriceSpecification" && hosting.priceSpecification.referenceQuantity?.value === 1 && hosting.priceSpecification.referenceQuantity?.unitCode === "MON", `${id}: the hosting price is per month`);
+  }
+  assert.equal(offers.length, 6, "three projects and their optional hosting");
+  // The VAT-inclusive prices hold for every private customer and every business in Denmark;
+  // the terms explain the EU business exception, so no Offer is limited to a region.
+  for (const offer of offers) assert.ok(!("eligibleRegion" in offer), `${offer["@id"]}: no region limit`);
+  const faq = graph.find(item => item["@type"] === "FAQPage");
+  /** @param {any} node @returns {any[]} */
+  const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
+  /** @param {any} node @returns {string} */
+  const text = node => node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(text).join("");
+  const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
+    .map(article => ["h3", "p"].map(tag => text(nodes(article).find(node => node.tagName === tag))));
+  // The answers quote the customer terms, which are public only with company identity.
+  if (process.env.FEATURE_OFFER_COPY === "true" || process.env.FEATURE_COMPANY_IDENTITY !== "true") {
+    assert.ok(!faq && !visible.length, "no published answers without the published terms, or in the revised offer preview");
+    return;
+  }
+  assert.ok(faq && visible.length === 4, "Home answers four buyer questions");
+  assert.ok(!visible.some(([question]) => /How long does a project take|Hvor lang tid tager et projekt/.test(question)), "no project-duration question until the January wording changes (#1495)");
+  assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");
+  assert.ok(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da"
+    ? "betaler 4.500 kr. inkl. moms som projektets engangspris. Hosting koster derudover den normale månedspris."
+    : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), "the launch price is the one-time project price, with hosting on top");
+}
+
 /** @param {URL} dir @returns {Promise<URL[]>} */
 async function walk(dir) {
   const files = [];

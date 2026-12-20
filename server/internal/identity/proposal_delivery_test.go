@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words leveringsfristen regnes
+// cspell:words fristen leveringsfristen regnes
 
 import (
 	"errors"
@@ -76,10 +76,7 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", accept, b.site.URL); status != http.StatusSeeOther {
 				t.Fatalf("quoting the delivery window prevented acceptance: %d", status)
 			}
-			if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
- VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
-				t.Fatal(err)
-			}
+			insertFixtureClientContact(t, b)
 			checkout := mustPage(t, b, path+"?lang="+trial.lang)
 			start := strings.Index(checkout, `id="order-delivery-window"`)
 			end := strings.Index(checkout, `name="early_start"`)
@@ -102,6 +99,36 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 }
 
 func TestMissingDeliveryWindowPreventsSharingAndOrdering(t *testing.T) {
+	t.Run("editor explains the sharing requirement", func(t *testing.T) {
+		b := proposalFixture(t)
+		path := "/portal/operator/requests/" + proposalRequestID
+		const hintID = "proposal-delivery-help"
+		if strings.Contains(mustPage(t, b, path+"?lang=en"), hintID) {
+			t.Fatal("the editor shows a sharing requirement while the policy is off")
+		}
+		enableRequiredDeliveryWindows(t, b)
+
+		for _, trial := range []struct{ lang, notice string }{
+			{"en", "The window starts when the customer orders."},
+			{"da", "Fristen regnes fra den dag, kunden bestiller."},
+		} {
+			page := mustPage(t, b, path+"?lang="+trial.lang)
+			doc, err := html.Parse(strings.NewReader(page))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields := serviceQuoteControls(doc)["delivery_days"]
+			if len(fields) != 1 || serviceQuoteHasAttr(fields[0], "required") ||
+				serviceQuoteAttr(fields[0], "aria-describedby") != hintID || !strings.Contains(page, trial.notice) {
+				t.Errorf("%s editor should explain the delivery window without blocking draft saves", trial.lang)
+			}
+		}
+
+		draft := proposalForm(t, b)
+		draft.Set("service_kind", "software")
+		saveFixtureProposal(t, b, draft)
+	})
+
 	t.Run("operator can reissue a paid quote", func(t *testing.T) {
 		b := sharingFixture(t)
 		enableRequiredDeliveryWindows(t, b)

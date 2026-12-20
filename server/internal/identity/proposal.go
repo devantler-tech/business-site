@@ -16,6 +16,11 @@ import (
 
 var errProposalConflict = errors.New("proposal version or retry conflict")
 
+// errProcessingScheduleUnfilled refuses a new offer version whose schedule
+// still has a template field or instruction. An identical retry of a save that
+// already committed is acknowledged, and a conflict reported, before this check.
+var errProcessingScheduleUnfilled = errors.New("processing schedule has an unfilled field")
+
 type projectProposal struct {
 	ContentSHA256                                                  string
 	ContentFormat                                                  int
@@ -172,6 +177,10 @@ func parseProposal(r *http.Request) (projectProposal, string) {
 
 const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COALESCE(p.duration_minutes,0),COALESCE(p.appointment_terms_en,''),COALESCE(p.appointment_terms_da,''),COALESCE(p.appointment_terms_sha256,''),COALESCE(p.content_sha256,''),COALESCE(p.delivery_days,0),COALESCE(p.update_kind,''),COALESCE(p.update_scope,''),COALESCE(p.update_days,0),COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,'')`
 
+// insertProposalVersion writes one immutable offer version.
+const insertProposalVersion = `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor,agent_draft_id,processing_schedule_en,processing_schedule_da)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid,NULLIF($31,''),NULLIF($32,''))`
+
 const proposalColumns = `p.version,p.expected_version,p.submission_key,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,p.prepared_at,p.request_revision,` + proposalServiceColumns
 
 func scanProposal(row pgx.Row) (projectProposal, error) {
@@ -312,12 +321,14 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		if err != nil {
 			return err
 		}
+		if !d.Processing.filled() {
+			return errProcessingScheduleUnfilled
+		}
 		values := []any{id, client, version + 1, d.Expected, d.Key, p.issuer, p.subject, d.Scope, d.Deliverables, d.Currency, d.OneTimeMinor, d.MonthlyMinor, d.OneTimeTerms, d.MonthlyTerms}
 		values = append(values, proposalServiceValues(d)...)
 		values = append(values, d.Updates.values()...)
 		values = append(values, revision, d.CataloguePriceKey, startingOne, startingMonthly, d.AgentDraftID, d.Processing.English, d.Processing.Danish)
-		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor,agent_draft_id,processing_schedule_en,processing_schedule_da)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid,NULLIF($31,''),NULLIF($32,''))`, values...); err != nil {
+		if _, err = tx.Exec(ctx, insertProposalVersion, values...); err != nil {
 			return errTriageStorage
 		}
 		if err := recordOperatorOffer(ctx, tx, p, auditOfferDraft, id, version+1); err != nil {
@@ -385,6 +396,11 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := b.foundation.persistProposal(r.Context(), p, id, d); err != nil {
+		if errors.Is(err, errProcessingScheduleUnfilled) {
+			correction := offerCorrection{Field: "processing-schedule", form: r.PostForm, draft: d, filters: filter}
+			b.showTriage(w, r, id, &correction)
+			return
+		}
 		b.proposalInboxError(w, r, err, "proposal-conflict", filter)
 		return
 	}
