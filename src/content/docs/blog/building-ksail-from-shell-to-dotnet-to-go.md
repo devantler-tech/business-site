@@ -128,7 +128,7 @@ func (p *KindProvisioner) Create(ctx context.Context, config *KindConfig) error 
 
 The project structure is clean and idiomatic:
 
-```
+```text
 pkg/
 ├── apis/          # Configuration types
 ├── cli/           # Command implementations
