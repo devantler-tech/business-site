@@ -1,20 +1,20 @@
 Project processing schedule: web service
 Controller: {name, CVR or address}. Processor: Devantler Tech, CVR 46830385.
 Project: {project name}, which connects {system A} and {system B}.
-Purpose: host, run and maintain the web service as ordered. Duration: during hosting and until return or deletion.
-Personal data and people:
-- Data passed between the systems: {kinds of data, such as names or order lines}, about {whom}.
-- Data the service stores itself: {what and for how long, or "Nothing beyond the logs"}.
-- Calls to the service: the caller's address, the time and the result, in technical logs.
+Purpose: host, run and maintain the project as ordered. Duration: through hosting and until data return or deletion.
+Data and people:
+- Data sent between systems: {e.g. names or order lines}, about {whom}.
+- Data stored by the service: {what and for how long, or "Logs only"}.
+- Calls: caller address, time and result in technical logs.
 - Special categories (GDPR Article 9), children's data or national identity numbers: {"None", or what and why, under a separate written agreement}.
-- {Visitor statistics record page views, referrers, visit IDs, approximate location and device details. The script loads through Cloudflare. Data older than 12 months is deleted. Delete if none.}
+- {Visitor statistics: page views, referrers, visit IDs, approximate location and device. Script via Cloudflare. Data older than 12 months is deleted. Delete if none.}
 Other processors (US transfers: section 6):
 - Hetzner Online GmbH: servers and storage. Germany and Finland (EU).
-- Cloudflare, Inc.: backups may be outside the EU{, plus DNS and worldwide network delivery for Devantler Tech domains}. USA.
+- Cloudflare, Inc.: backups, which may be stored outside the EU{, and for a Devantler Tech domain, DNS and the network that delivers the project worldwide}. USA.
 - GitHub, Inc.: service code and builds, without data it handles. USA.
 - {Amazon Web Services EMEA SARL: email the service sends. Frankfurt (EU). Luxembourg. Delete if none.}
-- Anthropic Ireland, Limited and OpenAI Ireland Limited: AI services can read technical logs to help run the platform. USA. Ireland.
+- Anthropic Ireland, Limited and OpenAI Ireland Limited: AI services that help run the platform and can read technical logs. USA. Ireland.
 Your connected systems follow your agreements. Their providers are not my processors.
-Logs and backups: technical logs stay in the log store for 2 days. Server logs rotate by size and are deleted on release. Daily backups expire within 30 days.
+Logs and backups: technical logs are kept for 2 days in the log store. Log files on the servers rotate as they grow and are deleted with each new version. Daily backups are kept for up to 30 days.
 Security: as in section 5 of the agreement. Your system keys stay in the platform's secret store. {Extra measures, or "None".}
-End: request a copy within 30 days after hosting ends. Platform data is deleted after 30 days. Backups expire within 30 more days.
+End: a copy on request within 30 days after hosting ends. Deletion from the platform after 30 days. Backups expire at the latest 30 days later.

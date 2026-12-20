@@ -110,7 +110,7 @@ test("backups are never said to stay in the EU", () => {
   for (const { offer, locale, text } of templates) assert.match(text, locale === "da" ? /Cloudflare, Inc\.: backup, som kan ligge uden for EU/ : /Cloudflare, Inc\.: backups, which may be stored outside the EU/, `${offer} ${locale}`);
 });
 
-test("Cloudflare's network is only for sites on a Devantler Tech domain", () => {
+test("the site's delivery network is optional and tied to a Devantler Tech domain", () => {
   assert.match(agreement.en, /For a site on a Devantler Tech domain, also DNS and the network that delivers the site.*A site on the customer’s own domain reaches the platform through the customer’s own DNS provider, without Cloudflare’s network/);
   assert.match(agreement.da, /For en side på et Devantler Tech-domæne også DNS og det netværk.*En side på kundens eget domæne når platformen gennem kundens egen DNS-udbyder uden om Cloudflares netværk/);
   for (const { offer, locale, text } of templates) {
@@ -132,7 +132,21 @@ test("the agreement, the privacy notice and every schedule use one list of proce
   }
   for (const { offer, locale, text } of [...templates, ...samples.map(sample => ({ offer: "sample", ...sample }))]) {
     for (const name of names) assert.ok(text.includes(name), `${offer} ${locale} schedule omits ${name}`);
-    assert.doesNotMatch(text, /Umami|visitor statistics|besøgsstatistik/i, `${offer} ${locale} schedule offers no visitor statistics`);
+  }
+});
+
+test("visitor statistics are a removable project field with their own delivery and retention details", () => {
+  const statistics = /visitor statistics|besøgsstatistik/i;
+  const content = {
+    en: "Visitor statistics: page views, referrers, visit IDs, approximate location and device. Script via Cloudflare. Data older than 12 months is deleted.",
+    da: "Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script via Cloudflare. Data ældre end 12 måneder slettes.",
+  };
+  for (const { offer, locale, text } of templates) {
+    const instruction = locale === "da" ? "Slet, hvis ingen." : "Delete if none.";
+    assert.deepEqual(text.split("\n").filter(line => statistics.test(line)), [`- {${content[locale]} ${instruction}}`], `${offer} ${locale} template`);
+  }
+  for (const { locale, text } of samples) {
+    assert.deepEqual(text.split("\n").filter(line => statistics.test(line)), [`- ${content[locale]}`], `${locale} filled sample`);
   }
 });
 
@@ -240,6 +254,6 @@ test("a filled sample schedule stays within the limit with every optional line k
     assert.ok([...text].length <= 2000, `${locale} sample has ${[...text].length} code points`);
     assert.doesNotMatch(text, /[{}[\]]/, `${locale} sample still holds a field to fill`);
     assert.match(text, /CVR 12345678, Eksempelvej 100/, `${locale} sample uses fictional customer data`);
-    assert.match(text, locale === "da" ? /Devantler Tech-domæne DNS.*\n.*\n- Amazon Web Services EMEA SARL: e-mails/ : /Devantler Tech domain, DNS.*\n.*\n- Amazon Web Services EMEA SARL: email/, `${locale} sample keeps the optional lines`);
+    assert.match(text, locale === "da" ? /Devantler Tech-domæne DNS.*\n.*\n- Amazon Web Services EMEA SARL: udgående e-mails/ : /Devantler Tech domain, DNS.*\n.*\n- Amazon Web Services EMEA SARL: email/, `${locale} sample keeps the optional lines`);
   }
 });

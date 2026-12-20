@@ -1,19 +1,20 @@
 Project processing schedule: web app
 Controller: Salon Klip og Krøller ApS, CVR 12345678, Eksempelvej 100, 5000 Odense C. Processor: Devantler Tech, CVR 46830385.
-Project: The booking app, klipogkroller.devantler.tech.
-Purpose: to host, run and maintain the web app as ordered. Duration: while hosting runs, and until the data is returned or deleted.
-Personal data and people:
-- Users (the salon's staff and customers): name, email address, sign-in details (passwords only hashed) and what they do in the app.
-- Data users enter: bookings with time, treatment, hairdresser and a short note, about the salon's customers.
-- Everyone using the app: IP address, browser details and time, in technical logs.
+Project: Booking app, klipogkroller.devantler.tech.
+Purpose: host, run and maintain the project as ordered. Duration: through hosting and until data return or deletion.
+Data and people:
+- Users (salon staff and customers): name, email, sign-in details (passwords hashed only) and app activity.
+- User input: bookings with time, treatment, hairdresser and a note, about customers.
+- Users' IP, browser details and time, in technical logs.
 - Special categories (GDPR Article 9), children's data or national identity numbers: None.
-Other processors (transfers to the USA: see section 6 of the agreement):
+- Visitor statistics: page views, referrers, visit IDs, approximate location and device. Script via Cloudflare. Data older than 12 months is deleted.
+Other processors (US transfers: section 6):
 - Hetzner Online GmbH: servers, storage and the database. Germany and Finland (EU).
-- Cloudflare, Inc.: backups, which may be stored outside the EU, and for a Devantler Tech domain, DNS and the network that delivers the app, worldwide. USA.
-- GitHub, Inc.: the app's code and build, with no data from the app's database. USA.
+- Cloudflare, Inc.: backups, which may be stored outside the EU, and for a Devantler Tech domain, DNS and the network that delivers the project worldwide. USA.
+- GitHub, Inc.: app code and builds, without app database data. USA.
 - Amazon Web Services EMEA SARL: email the app sends. Frankfurt (EU). Luxembourg.
 - Anthropic Ireland, Limited and OpenAI Ireland Limited: AI services that help run the platform and can read technical logs. USA. Ireland.
-Services the app uses on your behalf are yours, under your own agreements: an SMS service for reminders.
+Services used on your behalf follow your own agreements: SMS reminders.
 Logs and backups: technical logs are kept for 2 days in the log store. Log files on the servers rotate as they grow and are deleted with each new version. Daily backups, including the database, are kept for up to 30 days.
-Security: as in section 5 of the agreement, plus user roles and two-step sign-in for all staff.
+Security: as in section 5 of the agreement, plus user roles and two-step sign-in for staff.
 End: a copy on request within 30 days after hosting ends. Deletion from the platform after 30 days. Backups expire at the latest 30 days later.

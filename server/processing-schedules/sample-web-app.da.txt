@@ -1,19 +1,20 @@
 Projektets behandlingsbilag: webapp
 Dataansvarlig: Salon Klip og Krøller ApS, CVR 12345678, Eksempelvej 100, 5000 Odense C. Databehandler: Devantler Tech, CVR 46830385.
 Projekt: Bookingappen, klipogkroller.devantler.tech.
-Formål: at hoste, drive og vedligeholde webappen som bestilt. Varighed: så længe hostingen løber, og indtil oplysningerne er udleveret eller slettet.
-Personoplysninger og personer:
-- Brugere (salonens ansatte og kunder): navn, e-mailadresse, loginoplysninger (adgangskoder kun hashet) og det, de gør i appen.
-- Det, brugerne indtaster: bookinger med tidspunkt, behandling, frisør og en kort note, om salonens kunder.
-- Alle, der bruger appen: IP-adresse, oplysninger om browseren og tidspunkt, i tekniske logs.
+Formål: hoste, drive og vedligeholde projektet som bestilt. Varighed: under hosting og indtil udlevering eller sletning.
+Oplysninger og personer:
+- Brugere (salonens ansatte og kunder): navn, e-mail, loginoplysninger (adgangskoder kun hashet) og det, de gør i appen.
+- Det, brugerne indtaster: bookinger med tidspunkt, behandling, frisør og en note, om kunder.
+- Alle, der bruger appen: IP-adresse, browser og tidspunkt, i tekniske logs.
 - Følsomme oplysninger (artikel 9), oplysninger om børn eller CPR-numre: Ingen.
-Underdatabehandlere (overførsler til USA: se aftalens punkt 6):
+- Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script via Cloudflare. Data ældre end 12 måneder slettes.
+Underdatabehandlere (overførsel til USA: punkt 6):
 - Hetzner Online GmbH: servere, lagerplads og databasen. Tyskland og Finland (EU).
-- Cloudflare, Inc.: backup, som kan ligge uden for EU, og for et Devantler Tech-domæne DNS og det netværk, der leverer appen, globalt. USA.
-- GitHub, Inc.: appens kode og bygning, uden oplysninger fra appens database. USA.
-- Amazon Web Services EMEA SARL: e-mails, appen sender. Frankfurt (EU). Luxembourg.
+- Cloudflare, Inc.: backup, som kan ligge uden for EU, og for et Devantler Tech-domæne DNS og det netværk, der leverer projektet globalt. USA.
+- GitHub, Inc.: appens kode og bygning, uden data fra databasen. USA.
+- Amazon Web Services EMEA SARL: udgående e-mails. Frankfurt (EU). Luxembourg.
 - Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester, der hjælper med at drive platformen og kan læse tekniske logs. USA. Irland.
-Tjenester, som appen bruger på dine vegne, er dine og hører under dine egne aftaler: en SMS-tjeneste til påmindelser.
+Tjenester brugt på dine vegne hører under dine aftaler: SMS til påmindelser.
 Logs og backup: tekniske logs gemmes i 2 dage i loglageret. Logfiler på serverne roteres, når de vokser, og slettes ved hver ny version. Daglig backup, også af databasen, gemmes i op til 30 dage.
-Sikkerhed: som i aftalens punkt 5 samt brugerroller og totrinslogin for alle ansatte.
+Sikkerhed: som i aftalens punkt 5 samt brugerroller og totrinslogin for ansatte.
 Ophør: en kopi, hvis du beder om den senest 30 dage efter ophøret. Sletning fra platformen efter 30 dage. Backup udløber senest 30 dage senere.

@@ -1,20 +1,20 @@
 Projektets behandlingsbilag: webapp
 Dataansvarlig: {navn, CVR eller adresse}. Databehandler: Devantler Tech, CVR 46830385.
 Projekt: {projektets navn og webadresse}.
-Formål: hoste, drive og vedligeholde webappen som bestilt. Varighed: under hosting og indtil udlevering eller sletning.
-Personoplysninger og personer:
-- Brugere ({dine ansatte, dine kunder, andre}): navn, e-mailadresse, loginoplysninger (adgangskoder kun hashet) og det, de gør i appen.
-- Det, brugerne indtaster: {slags oplysninger, fx bookinger eller noter}, om {hvem}.
-- Alle, der bruger appen: IP-adresse, oplysninger om browseren og tidspunkt, i tekniske logs.
+Formål: hoste, drive og vedligeholde projektet som bestilt. Varighed: under hosting og indtil udlevering eller sletning.
+Oplysninger og personer:
+- Brugere ({ansatte, kunder, andre}): navn, e-mail, loginoplysninger (adgangskoder kun hashet) og det, de gør i appen.
+- Det, brugerne indtaster: {fx bookinger eller noter}, om {hvem}.
+- Alle, der bruger appen: IP-adresse, browser og tidspunkt, i tekniske logs.
 - Følsomme oplysninger (artikel 9), oplysninger om børn eller CPR-numre: {"Ingen", eller hvad og hvorfor, efter særskilt skriftlig aftale}.
-- {Besøgsstatistik registrerer sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Scriptet hentes via Cloudflare. Statistik ældre end 12 måneder slettes. Slet, hvis ingen.}
+- {Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script via Cloudflare. Data ældre end 12 måneder slettes. Slet, hvis ingen.}
 Underdatabehandlere (overførsel til USA: punkt 6):
 - Hetzner Online GmbH: servere, lagerplads og databasen. Tyskland og Finland (EU).
-- Cloudflare, Inc.: backup kan ligge uden for EU{, samt DNS og globalt netværk for Devantler Tech-domæner}. USA.
+- Cloudflare, Inc.: backup, som kan ligge uden for EU{, og for et Devantler Tech-domæne DNS og det netværk, der leverer projektet globalt}. USA.
 - GitHub, Inc.: appens kode og bygning, uden data fra databasen. USA.
 - {Amazon Web Services EMEA SARL: udgående e-mails. Frankfurt (EU). Luxembourg. Slet, hvis ingen.}
-- Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester kan læse tekniske logs for at hjælpe med driften. USA. Irland.
+- Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester, der hjælper med at drive platformen og kan læse tekniske logs. USA. Irland.
 Tjenester brugt på dine vegne hører under dine aftaler: {navne, eller "Ingen"}.
-Logs og backup: tekniske logs gemmes i 2 dage i loglageret. Logfiler roteres efter størrelse og slettes ved hver version. Daglig backup, også af databasen, udløber inden 30 dage.
+Logs og backup: tekniske logs gemmes i 2 dage i loglageret. Logfiler på serverne roteres, når de vokser, og slettes ved hver ny version. Daglig backup, også af databasen, gemmes i op til 30 dage.
 Sikkerhed: som i aftalens punkt 5 samt {brugerroller, totrinslogin for administratorer, andet}.
-Ophør: bed om en kopi inden 30 dage efter ophør. Data slettes fra platformen efter 30 dage. Backup udløber senest 30 dage senere.
+Ophør: en kopi, hvis du beder om den senest 30 dage efter ophøret. Sletning fra platformen efter 30 dage. Backup udløber senest 30 dage senere.
