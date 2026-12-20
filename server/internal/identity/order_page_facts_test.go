@@ -494,7 +494,7 @@ func TestOrderStepsFollowTheOrderForm(t *testing.T) {
 				}
 				_, body := serviceQuoteRender(t, "requests.html", page)
 				button := strings.Index(body, ">"+w.button+"</button>")
-				steps := strings.Index(body, `<section class="order-steps"`)
+				steps := strings.Index(body, `id="checkout-steps"`)
 				if (steps >= 0) != trial.steps || (button >= 0) != trial.steps {
 					t.Fatalf("the steps (%t) and the order button (%t) do not appear together as expected (%t)", steps >= 0, button >= 0, trial.steps)
 				}
@@ -502,7 +502,10 @@ func TestOrderStepsFollowTheOrderForm(t *testing.T) {
 					return
 				}
 				if button < steps {
-					t.Error("the steps follow the order button")
+					t.Fatal("the steps follow the order button")
+				}
+				if !strings.Contains(body[:button], `<details class="order-terms" id="checkout-steps">`) {
+					t.Error("the detailed ordering steps are not collapsed by default")
 				}
 				text := html.UnescapeString(body[steps:button])
 				if !strings.Contains(text, trial.correction) {
