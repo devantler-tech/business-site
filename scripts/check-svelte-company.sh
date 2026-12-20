@@ -30,8 +30,8 @@ for mode in false published preview hosted independent template unset statistics
   template) export FEATURE_BOOKKEEPER_CASE_STUDY=false ;;
   esac
   case "$mode" in
-  preview|hosted|independent) export FEATURE_INTEGRATION_OFFER_PAGE=true ;;
-  template) export FEATURE_INTEGRATION_OFFER_PAGE=false ;;
+  preview|hosted|independent|template) export FEATURE_INTEGRATION_OFFER_PAGE=true ;;
+  published) export FEATURE_INTEGRATION_OFFER_PAGE=false ;;
   esac
   export COMPANY_POSTAL_ADDRESS=$'Example & <b>company-address-fixture-187</b> 1\n1234 Exampletown'
   if [[ "$mode" == template ]]; then
