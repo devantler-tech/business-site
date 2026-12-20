@@ -8,7 +8,7 @@ unshared versions remain private to the operator.
 ## Generated drafts
 
 Following [ADR 0030](../docs/adr/0030-numina-first-billing.md), a request for a website,
-web app or web service starts the **Edit offer** form with a draft in the page language.
+web app or web service opens **Prepare offer** with a draft in the page language.
 The form fills in the scope, deliverables, terms and VAT-inclusive starting prices from
 the published catalogue. It shows reference prices for eligible requested add-ons
 and the one-time and monthly catalogue totals if the customer selects them all.
@@ -17,8 +17,9 @@ prices are saved as the offer's base prices.
 
 The operator can adjust the draft for the request, choose **Save private draft**, then
 share that exact version for review. The request header links back to a shareable
-private draft when an operator returns. The same form can start from an available agent
-draft or a saved version. For custom work outside the catalogue, the maintainer reviews
+private draft when an operator returns. Use **Edit offer** once a version has been saved.
+The form can start from an available agent draft or a saved version. For custom work
+outside the catalogue, the maintainer reviews
 and approves the agent's draft before it reaches the customer. See [Billing](BILLING.md#launch-discount)
 for how the checkout applies the launch discount.
 
@@ -46,7 +47,10 @@ each), whole-DKK one-time and monthly prices, and separate terms (600 code point
 each). Each price allows zero to 10,000,000 DKK and persists as integer minor
 units, never floating point. Final tax and contractual terms require separate review.
 Typed appointment drafts also record the duration in whole minutes and separate
-English and Danish appointment terms, each limited to 2,000 Unicode code points. A hosted offer can include an English and Danish processing schedule, limited to 2,000 code points each. Both texts belong to that saved offer version.
+English and Danish appointment terms, each limited to 2,000 Unicode code points. A hosted offer can include an English and Danish processing schedule, limited to 2,000 code points each. Both texts belong to that saved offer version. Start from the per-offer templates in
+`processing-schedules/` (website, web app, web service): fill the fields in braces, delete the
+optional lines that do not apply, and paste each language. A test keeps every template and the
+filled sample within the limit.
 
 If an input needs correcting, the editor keeps the unsaved entries and links to
 the field to check. The original request and draft versions still apply.

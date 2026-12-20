@@ -207,6 +207,15 @@ The worker is an untrusted author. Its branch is reviewed as text and runs only 
 independent of each other and of the existing gates. Each has its own production setting. A setting
 grants no approval, funding or membership.
 
+## Confirmed allowance
+
+- An agent hour must earn 100 DKK net, so Slow, Medium and Fast get 4, 12 and 24 hours a month. The
+  maintainer confirmed this on 16 December 2026 (#891), with no rollover and a review after three
+  months of real numbers. The terms publish no hours: they say that a higher pace is served first
+  unless a request within its share has waited seven days, and that past a used-up monthly share a
+  request waits behind all other work until the 1st. `paceHourDKK` stays 0 until the release that
+  publishes those terms sets it to 100.
+
 ## Working defaults
 
 These are not yet confirmed by the maintainer. Building continues on them, and changing one does not
@@ -217,8 +226,6 @@ change the rest of this decision.
   who has read it. The click is not a price or size approval.
 - A pace that was paid keeps working to the end of the 14th of the next month. A new pace waits for
   its first paid month, and an ended pace gets no extra days.
-- An agent hour must earn 100 DKK net. It is measured first and enforced only after the terms say
-  so. Slow, Medium and Fast would then get 4, 12 and 24 hours a month.
 - The weekly approval of each paid project and the operator's decision on each fix are kept.
 
 ## Alternatives

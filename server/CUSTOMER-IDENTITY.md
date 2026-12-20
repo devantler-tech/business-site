@@ -406,13 +406,60 @@ optional details and receipt time for a verified delivery. A closed workspace
 or a project without feedback returns an empty result. The grant cannot reply
 to the customer, publish an offer, or authorize work.
 
-Machine calls do not create memberships or browser sessions and cannot open human pages.
-A bearer combined with the portal session cookie is refused, and an invalid bearer never
+Machine calls do not create memberships or browser sessions and cannot open human pages,
+except through the read-only, redacted agent page views below. A request with any
+`Authorization` header and the portal session cookie is refused, and an invalid header never
 falls back to human authority. Verified machine calls use `actorKind: agent` in the audit
 log, including denied actions. Writes recheck their bound authority after external waits
 before committing; responses recheck it after audit recording. Policy changes require a
 restart, and already issued tokens remain bounded by their five-minute expiry. Source tests
 do not prove that the platform has provisioned or activated a machine identity.
+
+### Agent page views
+
+A machine dedicated to viewing pages has the `portal.view` grant and nothing else. It is the
+one exception to the rule that machine calls cannot open human pages: with its bearer and no
+session cookie, it loads the operator area and the Devantler Tech company workspace with
+`GET` or `HEAD`. Combining `portal.view` with another grant, or listing it twice, stops
+startup. A viewer cannot call the operator API, and no other grant opens a page. The
+`portal.view` grant in machine policy is this capability's false-default switch: no policy
+grants it by default, and every request checks it, as for the machine API. It has no
+separate OpenFeature flag.
+
+`agentViewPages` in `internal/identity/agent_view.go` lists the pages. Every other operator
+or company `GET` route is in `agentViewExclusions` with its reason: the practice inbox and
+the agreement download. A test fails when a route is in neither list. Customer workspaces'
+own pages, sign-in pages and every other path are refused, as are all other methods and the
+customer searches `q`, `search` and `actor`.
+
+The server selects what a view reads with; the request cannot. The operator area reads with
+the current membership of the first configured operator that has one. The company workspace
+reads with the company client membership an operator receives on opening it. Nothing is
+created: until an operator has opened the company workspace, or after either membership
+ends, that area answers `503`. Views create no browser session, membership or company client
+session, and set no cookie. Pages use the same handlers, templates and feature switches as
+operators, and every write path refuses a viewer. A view never starts a sign-in: where a
+person without a membership would be sent to sign in, a view answers `403`, or `503` when
+the membership lookup fails, without a login attempt or a redirect.
+
+Each page model is redacted on the server before it renders. Names of people and customers,
+email addresses, phone numbers, postal addresses and free text become fixed placeholders,
+such as `Redacted Name`, `redacted@example.invalid` and `Redacted text.`. Free text includes
+request titles and briefs, messages, notes, report details, customer-facing offer text and
+page titles taken from them. `agentViewTexts` classifies every text field of every model a
+view renders, and only server-written copy, record IDs, dates and amounts are marked safe. A
+missing field renders as a placeholder and an unlisted model is refused. The tests fail
+when a model gains an unclassified text field or unexported text.
+
+Every page request with any `Authorization` header is an agent view, whatever its scheme.
+A header that is not one verifiable bearer token answers `401` without an audit row, because
+no verified actor exists to record. A verified machine's view writes an operator audit row
+with `actorKind: agent`, action `portal.view` and the route pattern as target, whether it is
+allowed, refused or failed, even when its token expires while the page renders. A page that
+records its own operator action adds that row as `agent` too. The page is buffered and
+released only after its audit row, once the grant, the selected membership's incarnation
+and, for the company workspace, the operator's own membership are confirmed current again
+before the token expires.
 
 The production-profile executable accepts one exclusive
 `--verify-offer-agent-projection /absolute/path` command for a separately
@@ -684,6 +731,10 @@ the same ZITADEL sign-in once its operator identity is configured. The legacy
 subject and require current operator membership and the configured grant.
 `Invite`/`Revoke` are trusted
 control-plane provisioning methods, not permission to expose unauthenticated APIs.
+Agent page views stay the only machine path to a page. Keep `portal.view` a dedicated
+grant and the views read-only, cookie-free and search-free, and never let a view start a sign-in. Keep the read membership
+server-selected and every verified view audited. Classify each new page-model text field
+in `agentViewTexts`; mark it safe only when the server writes it.
 Browser routes use maintained code exchange/PKCE, durable opaque sessions,
 token-based CSRF, current membership and accessible EN/DA forms. Keep the
 production release gate off until monorepo#3936 and #3939's real-provider,

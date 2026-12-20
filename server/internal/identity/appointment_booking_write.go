@@ -47,7 +47,7 @@ func (b *browser) bookIntroduction(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, errProposalConflict) {
 		page := b.data(r, "appointment-booking-error", "", "")
 		date := slot.Start.In(copenhagen).Format(time.DateOnly)
-		if _, ok := introductionSearchWeek(time.Now(), date, s.introBooking.policy.HorizonDays); ok {
+		if _, ok := introductionSearchWeek(time.Now(), date, "", s.introBooking.policy.HorizonDays); ok {
 			page.AppointmentDate = date
 			page.LanguageURL += "&date=" + date
 		}
