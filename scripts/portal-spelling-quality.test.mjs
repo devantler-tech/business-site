@@ -233,7 +233,7 @@ test('the glossary retains default checking and only three exact adversarial URL
       'databeskyttelsesforordningens', 'domæne', 'foran', 'foranstaltninger', 'forbinder', 'frisør',
       'globalt', 'hashet', 'hemmeligheder', 'henvisninger', 'hjælper', 'hoste', 'hvem', 'indtaster', 'irland', 'kontaktformularen', 'kopi', 'leverandører',
       'ligge', 'logfiler', 'loginoplysninger', 'loglageret', 'løber', 'mellem', 'navne', 'netværk', 'numre', 'offentliggør', 'omtrentlig', 'ophør',
-      'ophøret', 'ordrelinjer', 'personer', 'punkt', 'påmindelser', 'roteres', 'salonen', 'salonens', 'samt', 'scriptet',
+      'ophøret', 'ordrelinjer', 'personer', 'punkt', 'påmindelser', 'roteres', 'salonen', 'salonens', 'samt',
       'servere', 'serverne', 'servicen', 'servicens', 'sidens', 'sikkerhed', 'skriftlig', 'skriver', 'slettet',
       'standardkontraktbestemmelser', 'statistik', 'systemerne', 'tekniske', 'tjeneste', 'totrinslogin', 'tyskland', 'udgående', 'udlevering',
       'udleveret', 'underdatabehandlere', 'undtagen', 'vedligeholde', 'vegne', 'vokser', 'webappen', 'webservicen',
