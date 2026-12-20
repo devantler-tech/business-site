@@ -5,6 +5,7 @@ import { parse } from "parse5";
 import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 
 const enabled = outputEnabled(process.argv[2]);
+const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
 if (danishNotFound !== null) {
   assert.match(danishNotFound, /<html lang="da">/);
@@ -57,6 +58,9 @@ for (const [path, locale, title] of pages) {
       "each price card uses the regular-price label for the selected build");
     assert.equal(services.includes(noHostingPriceNote), priceClarityPreview,
       "the price without hosting is explained only when the clarification is enabled");
+    const integrationPath = locale === "da" ? "/da/integrations/" : "/integrations/";
+    assert.equal(services.includes(`href="${integrationPath}"`), integrationOffer, "Home links to the localized integration offer only when enabled");
+    assert.equal(services.includes('id="offer-service"'), integrationOffer, "the integration offer links back to the exact price card");
     const location = services.match(/<p\b[^>]*data-hosting-location[^>]*>([\s\S]*?)<\/p>/)?.[1];
     assert.ok(location, "the verified hosting location sits with the hosting offer");
     assert.match(location, locale === "da" ? /i EU på servere hos Hetzner/ : /in the EU, on Hetzner servers/);
@@ -91,6 +95,35 @@ for (const [path, locale, title] of pages) {
   }
   assert.doesNotMatch(html, /sveltekit\.start|data:text\/javascript/, "no application hydration or inline program URLs");
 }
+
+for (const locale of ["en", "da"]) {
+  const home = locale === "da" ? "/da/" : "/";
+  const path = `${home}integrations/`;
+  const html = await readOutputPage(`${path.slice(1)}index.html`, integrationOffer, `missing localized offer: ${path}`);
+  if (html === null) continue;
+
+  const title = locale === "da" ? "Systemintegration til fast pris" : "Fixed-price systems integration";
+  assert.ok(html.includes(`<html lang="${locale}">`));
+  assert.equal(html.match(/<h1\b[^>]*>([^<]+)<\/h1>/)?.[1], title, "the integration offer has its own localized heading");
+  assert.ok(html.includes(`<title>${title} | Devantler Tech</title>`));
+  assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${path}"`));
+  assert.ok(html.includes('hreflang="en" href="https://devantler.tech/integrations/"'));
+  assert.ok(html.includes('hreflang="da" href="https://devantler.tech/da/integrations/"'));
+  assert.ok(html.includes(`href="${home}#offer-service"`), "the offer opens the local price card");
+  assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
+
+  const href = html.match(/href="(mailto:[^"]+\?subject=[^"]+)"/)?.[1];
+  assert.ok(href, "the offer has a native email inquiry");
+  const inquiry = new URL(href.replaceAll("&amp;", "&"));
+  assert.equal(inquiry.pathname, "ned@devantler.tech");
+  assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om systemintegration" : "Systems integration enquiry");
+  assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
+    "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
+  ] : [
+    "What happens today?", "Which systems should send and receive the information?", "When would you like it ready? (Optional)",
+  ]);
+}
+
 /**
  * Check Home's schema.org data against the prices and questions the page itself shows.
  * @param {string} html @param {string} locale @param {import("parse5").DefaultTreeAdapterTypes.Element} script
