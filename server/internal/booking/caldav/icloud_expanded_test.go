@@ -35,18 +35,19 @@ func TestICloudReadsMovedAndAllDayOccurrencesFromStableInventory(t *testing.T) {
 		if err != nil {
 			t.Error("read synthetic request")
 		}
-		switch fixture.requests.Load() {
+		switch request := fixture.requests.Load(); request {
 		case 1, 3:
 			var syncQuery iCloudSyncRequest
 			if xml.Unmarshal(payload, &syncQuery) != nil || syncQuery.Level != 1 || r.Header.Get("Depth") != "0" ||
 				strings.Contains(string(payload), "calendar-data") || strings.Contains(string(payload), "time-range") {
 				t.Error("inventory must request only collection metadata without a date filter")
 			}
-			if fixture.requests.Load() == 1 && syncQuery.Token == "" {
+			switch {
+			case request == 1 && syncQuery.Token == "":
 				writeICloudFixture(w, "fictional-token", iCloudFixtureRow("https://"+selectedCalendarHost+iCloudFixtureHref, iCloudFixtureTag, ""))
-			} else if fixture.requests.Load() == 3 && syncQuery.Token == "fictional-token" {
+			case request == 3 && syncQuery.Token == "fictional-token":
 				writeICloudFixture(w, "fictional-token", "")
-			} else {
+			default:
 				t.Error("inventory token did not bind the final check")
 			}
 		case 2:
