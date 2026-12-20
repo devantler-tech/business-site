@@ -62,6 +62,9 @@ production-template package enables it.
 links when company identity is enabled. The production-template package enables the case study.
 The default package keeps it hidden.
 
+`FEATURE_BOOKKEEPER_CASE_STUDY=true` shows the bilingual Bookkeeper case and its email inquiry
+links when company identity is enabled. The production-template package enables it.
+
 `FEATURE_PROJECT_PRICE_CLARITY=true` previews the bilingual pricing labels and explains which
 one-time price applies when a project is ordered without hosting. The production-template
 package enables the clarification. The default package keeps it off.
