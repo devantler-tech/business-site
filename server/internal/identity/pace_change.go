@@ -42,6 +42,9 @@ func (r paceChangeReview) Starts() string    { return monthPeriod(r.EffectiveMon
 func (r paceChangeReview) Ending() bool      { return r.Selected != nil && r.Selected.ID == endPaceID }
 func (r paceChangeReview) OnlyEnd() bool     { return len(r.Options) == 1 && r.Options[0].ID == endPaceID }
 
+// Term states, beside the new monthly total, how long the chosen Pace runs and how it ends.
+func (r paceChangeReview) Term(lang string) string { return paceChangeTerm(lang, false) }
+
 func (r paceChangeReview) StartsLabel(lang string) string {
 	return paceMonthLabel(r.EffectiveMonth, lang)
 }
@@ -58,8 +61,13 @@ func paceMonthLabel(month time.Time, lang string) string {
 }
 
 func (r paceChangeReview) Fingerprint(order, lang string) string {
-	facts := fmt.Sprintf("pace-v2\x00%s\x00%s\x00%s\x00%d\x00%d\x00%d\x00%s\x00%s\x00%s\x00%s",
-		order, lang, r.Selected.ID, r.Selected.Price, r.CurrentMinor, r.NewMinor, r.Starts(), r.TermsHash, r.Selected.Description(lang), r.Previous)
+	// The run-and-end sentence is part of what the customer reviewed.
+	term := ""
+	if !r.Ending() {
+		term = r.Term(lang)
+	}
+	facts := fmt.Sprintf("pace-v2\x00%s\x00%s\x00%s\x00%d\x00%d\x00%d\x00%s\x00%s\x00%s\x00%s\x00%s",
+		order, lang, r.Selected.ID, r.Selected.Price, r.CurrentMinor, r.NewMinor, r.Starts(), r.TermsHash, r.Selected.Description(lang), r.Previous, term)
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(facts)))
 }
 

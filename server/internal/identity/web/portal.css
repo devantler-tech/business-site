@@ -819,10 +819,13 @@ form.pace-plan-choice label {
   grid-column: 1 / -1;
 }
 
+.request-timing {
+  max-inline-size: 46rem;
+  margin-block: 1.25rem;
+}
+
 .request-detail-timing {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  padding-block-start: 1rem;
-  border-block-start: 1px solid var(--line);
 }
 
 .request-detail-timing > div {
@@ -951,11 +954,13 @@ form.pace-plan-choice label {
   color: var(--muted);
 }
 
-.offer-terms {
+.offer-terms,
+.request-timing {
   border-block-start: 1px solid var(--line);
 }
 
-.offer-terms summary {
+.offer-terms summary,
+.request-timing summary {
   min-block-size: 44px;
   padding-block: 0.65rem;
   font-weight: 650;
@@ -997,8 +1002,42 @@ main:has(.request-composer) {
   background: color-mix(in srgb, var(--ink) 3%, var(--bg));
 }
 
-.project-intake {
+.project-intake,
+.request-corrections {
   max-inline-size: 52rem;
+}
+
+.request-corrections {
+  box-sizing: border-box;
+  margin-block-end: 1.25rem;
+  padding: 0.9rem 1rem 0.65rem;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid light-dark(#a62621, #ffb4aa);
+  border-radius: 0.6rem;
+}
+
+.request-corrections h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.request-corrections p,
+.request-corrections ul {
+  margin-block: 0.35rem 0;
+}
+
+.request-corrections ul {
+  padding-inline-start: 1.25rem;
+}
+
+.request-corrections a {
+  display: inline-flex;
+  min-block-size: 2.75rem;
+  align-items: center;
+}
+
+.project-intake [aria-invalid="true"] {
+  border-color: light-dark(#a62621, #ffb4aa);
 }
 
 .request-composer-fields {

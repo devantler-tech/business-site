@@ -111,6 +111,7 @@ export function validateTenantPackage(input) {
       { key: "portal-stalwart-booking", path: "portal-stalwart-booking" },
       { key: "portal-company-stripe-key", path: "portal-company-stripe-key" },
       { key: "portal-company-stripe-webhook-secret", path: "portal-company-stripe-webhook-secret" },
+      { key: "numina-api-key", path: "numina-api-key" },
     ],
   }]);
   // Both migration Jobs run this release's image. Each has one database login

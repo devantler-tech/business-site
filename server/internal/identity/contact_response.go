@@ -22,6 +22,10 @@ type contactAuthority struct {
 }
 
 func (b *browser) contactAuthority(ctx context.Context, client string) contactAuthority {
+	if p := b.principal(ctx); p.viewer != nil {
+		// An agent view has no session token; its credential's expiry bounds it.
+		return contactAuthority{"", p, client, p.expires}
+	}
 	return contactAuthority{b.sessions.Token(ctx), b.principal(ctx), client, b.sessions.Deadline(ctx)}
 }
 
@@ -29,7 +33,7 @@ func (b *browser) contactAuthority(ctx context.Context, client string) contactAu
 // never SessionManager.Load's request cache. Final SQL binds the decoded bytes
 // to current durable authority; this read never commits or extends a session.
 func (b *browser) contactResponseAllowed(ctx context.Context, original contactAuthority, verification bool) bool {
-	if original.token == "" || original.client == "" || ctx.Err() != nil || !time.Now().Before(original.deadline) || !b.foundation.ready(ctx) {
+	if (original.token == "" && original.principal.viewer == nil) || original.client == "" || ctx.Err() != nil || !time.Now().Before(original.deadline) || !b.foundation.ready(ctx) {
 		return false
 	}
 	// The release checkpoint itself may wait. Recheck identity and any displayed
@@ -59,6 +63,14 @@ type durableResponseSnapshot struct {
 // bytes to the current durable row after all later SDK waits. Work operations
 // capture before acquiring a transaction, avoiding a second pool connection.
 func (b *browser) captureDurableResponse(ctx context.Context, original contactAuthority) (durableResponseSnapshot, bool) {
+	if original.principal.viewer != nil {
+		// There is no session to snapshot. The final check binds the selected
+		// membership and the machine's grant instead.
+		if !b.agentView || ctx.Err() != nil || !time.Now().Before(original.deadline) || !b.foundation.agentViewAllowed(ctx, original.principal) {
+			return durableResponseSnapshot{}, false
+		}
+		return durableResponseSnapshot{original: original}, true
+	}
 	if original.token == "" || ctx.Err() != nil || !time.Now().Before(original.deadline) {
 		return durableResponseSnapshot{}, false
 	}
@@ -118,6 +130,9 @@ func (b *browser) durableSnapshotAllowed(ctx context.Context, snapshot durableRe
 	// The SDK wait precedes fresh durable reads. This SQL is scoped to the
 	// original client, not whichever client a replacement membership might own.
 	p := original.principal
+	if p.viewer != nil {
+		return b.agentView && b.foundation.agentViewResponseAllowed(fresh, p, client, role, query)
+	}
 	if b.foundation.previewAuthority != nil {
 		return b.unifiedPreviewResponseAllowed(fresh, snapshot, client, role, query)
 	}
@@ -162,6 +177,21 @@ func (b *browser) unifiedPreviewResponseAllowed(ctx context.Context, snapshot du
 // A complete rendered document never substitutes for current durable authority.
 func (b *browser) renderContact(w http.ResponseWriter, r *http.Request, status int, d contactData, problem string, verification bool, authority contactAuthority) {
 	page := b.contactPage(r, d, problem, verification)
+	if checkout, ok := b.resolveCheckoutContact(r, authority.principal); ok {
+		lang, other := page.Lang, "da"
+		page.Kind = "checkout-contact"
+		page.Save, page.Workspace = "Save and return to request", "Back to request"
+		page.Intro = "These details apply to this workspace."
+		if lang == "da" {
+			other = "en"
+			page.Save, page.Workspace = "Gem og gå tilbage til forespørgslen", "Tilbage til forespørgslen"
+			page.Intro = "Oplysningerne gælder for dette arbejdsområde."
+		}
+		page.CheckoutContactURL = b.visible("/portal/contact?" + checkout.contactQuery(lang))
+		page.LanguageURL = b.visible("/portal/contact?" + checkout.contactQuery(other))
+		page.CheckoutReturnURL = b.visible(checkout.orderURL(lang))
+		page.VerificationEnabled = false
+	}
 	page.ClientTasks = b.clientTasks(r.Context(), "contact")
 	page.ReviewPreferencesAvailable = !inCompanyWorkspace(r.Context()) && b.foundation.reviewInvitationPreferencesReady(r.Context())
 	var buffer bytes.Buffer

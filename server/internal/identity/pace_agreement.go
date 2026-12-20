@@ -233,11 +233,11 @@ func paceConfirmationMail(quote paceChangeReview, lang, portal, request string) 
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(
 			"%s koster %d DKK om måneden inkl. moms. Med dine nuværende tilvalg er den samlede månedspris %d DKK inkl. moms.\n\n"+
-				"Bekræft modtagelsen i portalen. Den nye pris gælder fra den første mulige fornyelse efter fortrydelsesfristen, tidligst i %s. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen.\n%s\n\n%s",
-			quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), project, quote.Terms.body())
+				"Bekræft modtagelsen i portalen. Den nye pris gælder fra den første mulige fornyelse efter fortrydelsesfristen, tidligst i %s. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen.\n\n%s\n%s\n\n%s",
+			quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, quote.Terms.body())
 	}
 	return "Pace change confirmation", fmt.Sprintf(
 		"%s costs %d DKK a month including VAT. With your current add-ons, the monthly total is %d DKK including VAT.\n\n"+
-			"Confirm receipt in the portal. The new price begins at the first available renewal after the withdrawal period, no earlier than %s. Your current plan continues until then. You can withdraw in the portal.\n%s\n\n%s",
-		quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), project, quote.Terms.body())
+			"Confirm receipt in the portal. The new price begins at the first available renewal after the withdrawal period, no earlier than %s. Your current plan continues until then. You can withdraw in the portal.\n\n%s\n%s\n\n%s",
+		quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, quote.Terms.body())
 }

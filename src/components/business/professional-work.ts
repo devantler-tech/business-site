@@ -29,3 +29,35 @@ export const coachingCase = {
     subject: 'Hjemmeside på Fyn',
   },
 } as const;
+
+export const bookkeeperCase = {
+  url: 'https://github.com/devantler-tech/bookkeeper',
+  en: {
+    kind: 'Open-source integration',
+    title: 'From invoice email to accounting voucher',
+    detail: 'Devantler Tech built Bookkeeper to pick up supplier invoice attachments from a connected mailbox and send them to Numina as vouchers. It retries interrupted transfers so invoices can move into the usual review workflow.',
+    sourceLabel: 'Explore Bookkeeper on GitHub',
+    serviceLabel: 'See integration services and prices',
+    inquiryLabel: 'Email me about your integration',
+    subject: 'Integration enquiry from Bookkeeper',
+    inquiryQuestions: [
+      'What would you like to automate?',
+      'Which systems are involved?',
+      'When would you like it ready? (Optional)',
+    ],
+  },
+  da: {
+    kind: 'Integration med åben kildekode',
+    title: 'Fra faktura i indbakken til bilag i regnskabet',
+    detail: 'Devantler Tech har bygget Bookkeeper til at hente vedhæftede leverandørfakturaer fra en tilsluttet mailboks og sende dem til Numina som bilag. Værktøjet prøver igen ved afbrudte overførsler, så fakturaerne kan komme videre til den sædvanlige gennemgang.',
+    sourceLabel: 'Se Bookkeeper på GitHub',
+    serviceLabel: 'Se integrationsydelser og priser',
+    inquiryLabel: 'Skriv om din integration',
+    subject: 'Integrationsprojekt via Bookkeeper',
+    inquiryQuestions: [
+      'Hvad vil du gerne automatisere?',
+      'Hvilke systemer drejer det sig om?',
+      'Hvornår skal det være klar? (Valgfrit)',
+    ],
+  },
+} as const;

@@ -42,7 +42,7 @@ var projectedPortalSettings = []string{
 	// This separate projection keeps the service account and private calendar selection out of the environment.
 	"PORTAL_STALWART_BOOKING_PROJECTION_FILE",
 	// The optional Numina invoice path (BILLING.md); the key itself stays in its projected file.
-	"PORTAL_NUMINA_TOKEN_FILE", "PORTAL_NUMINA_API_URL", "PORTAL_NUMINA_SALES_ACCOUNT", "PORTAL_NUMINA_VAT_CODE",
+	"PORTAL_NUMINA_TOKEN_FILE", "PORTAL_NUMINA_COMPANY_ID", "PORTAL_NUMINA_API_URL", "PORTAL_NUMINA_SALES_ACCOUNT", "PORTAL_NUMINA_VAT_CODE",
 	// The optional Stripe card path; its key and webhook secret stay in projected files.
 	"PORTAL_STRIPE_KEY_FILE", "PORTAL_STRIPE_WEBHOOK_SECRET_FILE", "PORTAL_STRIPE_API_URL", "PORTAL_STRIPE_TAX_RATE",
 	// Company checkout reads its own sandbox keys and always uses Stripe's official API.
