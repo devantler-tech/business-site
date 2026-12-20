@@ -5,7 +5,7 @@ import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { journalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
-import { identityEntries, processingAgreementEntries, processingAgreementReleased } from "../src/public-routes.ts";
+import { identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased } from "../src/public-routes.ts";
 
 /** Read the complete actual artifact, not a success-shaped subset. @param {string} root @returns {Map<string,Buffer>} */
 export function artifact(root) {
@@ -64,7 +64,13 @@ export function assertSitemap(candidate, baseline) {
     if (!page) return false;
     const elements = nodes(page);
     return !meta(elements,"robots").some(value => /\bnoindex\b/i.test(value)) && attr(links(elements,"canonical")[0],"href") === href;
-  }) : ["/","/da/","/about/","/da/about/","/projects/","/da/projects/",...(process.env.FEATURE_COMPANY_IDENTITY === "true" ? identityEntries : []),...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY,process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),...journalPaths(),...readingPaths()].map(path=>origin+path);
+  }) : [
+    "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/",
+    ...(process.env.FEATURE_COMPANY_IDENTITY === "true" ? identityEntries : []),
+    ...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),
+    ...(integrationOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE) ? integrationOfferEntries : []),
+    ...journalPaths(), ...readingPaths(),
+  ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");
   assert.equal(new Set(actual).size,actual.length,"Public discovery duplicate sitemap entry");
   assert.deepEqual([...actual].sort(),[...expected].sort(),"Public discovery complete canonical route membership");
