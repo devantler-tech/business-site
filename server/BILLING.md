@@ -433,21 +433,18 @@ recipient or email body and grants no authorization or service execution power.
 Legacy or unknown formats remain unproven even with a sender receipt; storage
 failure returns a sanitized error rather than usable or missing evidence.
 
-Emails go through the site's send-only SES sender (platform#5400): SMTP submission on port 587
-with STARTTLS required before AUTH, From `no-reply@devantler.tech` only. The sender starts only
-when `PORTAL_SMTP_USERNAME_FILE` and `PORTAL_SMTP_PASSWORD_FILE` name the projected credential;
-`PORTAL_SMTP_ADDR` (default `email-smtp.eu-central-1.amazonaws.com:587`) and `PORTAL_MAIL_FROM`
-(default `no-reply@devantler.tech`) are optional. The credential lives in OpenBao at
-`apps/business-site/smtp` (`username`, `password`); the platform adds it to
-`business-site-runtime` (platform#6368). While SES is in its sandbox, it delivers only to
-verified addresses.
+The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
+select the SES API using workload identity or SMTP submission with STARTTLS. Both transports
+use a fixed From address, which defaults to `no-reply@devantler.tech`. The outbox
+retries definite failures and requires reconciliation when acceptance is uncertain.
+While SES is in its sandbox, it delivers only to verified addresses.
 
 The runtime obtains confirmation terms only from its already-admitted serving
 artifact after the company disclosure projection, never by fetching the website.
 Missing or ambiguous documents keep new ordering closed while sign-in can remain
 available. The outbox retains the complete original text under the existing portal
-retention policy. A submitted SMTP message is not proof that the customer received
-it; real receipt remains an acceptance gate. See [commerce acceptance](COMMERCE-ACCEPTANCE.md).
+retention policy. The [commerce acceptance check](COMMERCE-ACCEPTANCE.md) requires actual
+receipt by the customer after the sender accepts a message.
 
 ## Gate and configuration
 
