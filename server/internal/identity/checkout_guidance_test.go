@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words midlertidigt utilgængelig
+
 import (
 	"net/http"
 	"net/url"
