@@ -131,6 +131,7 @@
         <CustomerScope locale={data.locale} heading="h3" />
         <p>{portal.contactFirst}</p>
         <div class="actions"><a class="button" href={data.inquiryUrl} {...track(statisticsEvents.email, { location: "contact" })}>{t.contactAction}<span aria-hidden="true">↗</span></a>{#if data.companyEnabled}<a class="text-link" href={linkedInUrl} {...track(statisticsEvents.linkedIn)}>{t.contactAlternative}<span aria-hidden="true">↗</span></a>{/if}</div>
+        {#if data.contactEmail}<p class="contact-address">{data.contactEmail}</p>{/if}
         <p class="contact-note">{t.contactNote}</p>
         <aside class="client-access" aria-labelledby="client-access-title">
           <div><h3 id="client-access-title">{portal.heading}</h3><p>{portal.instructions}</p></div>
@@ -234,6 +235,7 @@
   .contact-band { background: var(--contact); border-top: 1px solid var(--line); padding-block: 4.5rem; }
   .contact-band h2 { max-width: 700px; }
   .contact-band p { max-width: 650px; margin-top: 1.3rem; }
+  .contact-band .contact-address { margin-top: .75rem; overflow-wrap: anywhere; }
   .contact-band .contact-note { font-size: .75rem; max-width: 700px; }
   .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
   .client-access h3 { font-size: 1.1rem; }

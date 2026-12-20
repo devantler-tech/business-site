@@ -68,11 +68,11 @@ function allowsPublication(condition, context) {
   });
 }
 
-test('main builds finish while superseded pull request builds can stop', async () => {
+test('main builds have independent concurrency while pull requests and merge groups are grouped by ref', async () => {
   const yaml = await import('js-yaml');
   const workflow = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8'));
   assert.deepEqual(workflow.concurrency, {
-    group: 'ci-${{ github.workflow }}-${{ github.ref }}',
+    group: "ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id || github.ref }}",
     'cancel-in-progress': "${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}",
   });
 });
