@@ -126,7 +126,7 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         const contactLinks = links(contact).map(([,href]) => href);
         const email = contactLinks.find(href => href?.startsWith("mailto:"));
         assert.equal(Boolean(email), identity, "the project email follows company identity");
-        assert.ok(contactLinks.includes("https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"), "the LinkedIn route remains available");
+        assert.ok(contactLinks.some(href => href === "https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"), "the LinkedIn route remains available");
         if (email) {
           const draft = new URL(email);
           assert.equal(draft.pathname, "ned@devantler.tech", "the draft targets the company inbox");
