@@ -40,12 +40,12 @@ export function statisticsEvent(enabled: boolean, name: StatisticsEvent, data: R
   return { 'data-umami-event': name, ...Object.fromEntries(Object.entries(data).map(([key, value]) => [`data-umami-event-${key}`, value])) };
 }
 
-/** How long statistics are kept, and how long an answer is remembered before the visitor is asked again. */
+/** How long extended statistics are kept and how long the site's answer remains valid. */
 export const statisticsRetentionMonths = 12;
 
 /**
- * The one browser-storage entry: the answer ("yes" or "no") and the day it was given, so the
- * question is asked again after statisticsRetentionMonths. statistics-consent.js repeats both
+ * The one browser-storage entry: the answer ("yes" or "no") and the day it was given. The
+ * answer expires after statisticsRetentionMonths. statistics-consent.js repeats both
  * values, and a test keeps them equal.
  */
 export const consentStorageKey = 'devantler-statistics-consent';
@@ -53,29 +53,31 @@ export const consentStorageKey = 'devantler-statistics-consent';
 /** The question, its two equal answers and the footer link that reopens it. */
 export const statisticsConsentCopy = {
   en: {
-    title: 'Visitor statistics',
-    text: 'May I use visitor statistics to improve the website? If you say yes, my own statistics service counts page views and clicks on contact and sign-in links. It uses your IP address and browser details and sets no cookies. You can change your answer at any time.',
+    title: 'Extended visitor statistics',
+    text: 'Allow Umami to use your IP address and browser details to measure page views and clicks on contact and sign-in links? You can change your choice at any time.',
     more: 'Read more in the privacy notice',
     yes: 'Yes',
     no: 'No',
+    close: 'Close',
     settings: 'Visitor statistics',
-    status: { yes: 'Your answer: yes, visits are counted.', no: 'Your answer: no, visits are not counted.', none: 'You have not answered, so visits are not counted.' },
+    status: { yes: 'Your answer: yes, visits are counted.', no: 'Your answer: no, visits are not counted.', none: 'You have not answered, so visits are not counted.', dnt: 'Do Not Track is on. Visits are not counted.' },
   },
   da: {
-    title: 'Besøgsstatistik',
-    text: 'Må jeg bruge besøgsstatistik til at forbedre hjemmesiden? Hvis du siger ja, tæller min egen statistiktjeneste sidevisninger og klik på kontakt- og loginlinks. Den bruger din IP-adresse og dine browseroplysninger og sætter ingen cookies. Du kan altid ændre dit svar.',
+    title: 'Udvidet besøgsstatistik',
+    text: 'Må Umami bruge din IP-adresse og dine browseroplysninger til at måle sidevisninger og klik på kontakt- og loginlinks? Du kan altid ændre dit valg.',
     more: 'Læs mere i privatlivspolitikken',
     yes: 'Ja',
     no: 'Nej',
+    close: 'Luk',
     settings: 'Besøgsstatistik',
-    status: { yes: 'Dit svar: ja, besøg bliver talt.', no: 'Dit svar: nej, besøg bliver ikke talt.', none: 'Du har ikke svaret, så besøg bliver ikke talt.' },
+    status: { yes: 'Dit svar: ja, besøg bliver talt.', no: 'Dit svar: nej, besøg bliver ikke talt.', none: 'Du har ikke svaret, så besøg bliver ikke talt.', dnt: 'Do Not Track er slået til. Besøg bliver ikke talt.' },
   },
-} as const satisfies Record<Locale, { title: string; text: string; more: string; yes: string; no: string; settings: string; status: Record<'yes' | 'no' | 'none', string> }>;
+} as const satisfies Record<Locale, { title: string; text: string; more: string; yes: string; no: string; close: string; settings: string; status: Record<'yes' | 'no' | 'none' | 'dnt', string> }>;
 
 /** The privacy notice's account of the statistics: a storage paragraph and a section of their own. */
 export const visitorStatisticsNotice = {
   en: {
-    storage: `If you answer the question about visitor statistics, your browser saves your answer (yes or no) and the date you gave it under the name ${consentStorageKey}, so you are not asked on every page. The answer is never sent to me, and you are asked again after ${statisticsRetentionMonths} months. The statistics themselves set no cookies. After a yes, the statistics script reads two settings in your browser before counting a page: Do Not Track, and an opt-out setting named umami.disabled. It never writes either.`,
+    storage: `If you make a choice about extended visitor statistics, your browser saves the choice and its date under the name ${consentStorageKey} for ${statisticsRetentionMonths} months. Your answer stays in your browser. The statistics set no cookies. If you say yes, the script reads Do Not Track and an opt-out setting named umami.disabled before counting a page.`,
     section: {
       title: statisticsConsentCopy.en.title,
       blocks: [
@@ -88,7 +90,7 @@ export const visitorStatisticsNotice = {
     },
   },
   da: {
-    storage: `Hvis du svarer på spørgsmålet om besøgsstatistik, gemmer din browser dit svar (ja eller nej) og datoen for det under navnet ${consentStorageKey}, så du ikke bliver spurgt på hver side. Svaret sendes aldrig til mig, og du bliver spurgt igen efter ${statisticsRetentionMonths} måneder. Selve statistikken sætter ingen cookies. Efter et ja læser statistikscriptet to indstillinger i din browser, før det tæller en side: Do Not Track og en fravalgsindstilling ved navn umami.disabled. Det skriver aldrig til nogen af dem.`,
+    storage: `Hvis du vælger til eller fra for udvidet besøgsstatistik, gemmer din browser dit valg og datoen under navnet ${consentStorageKey} i ${statisticsRetentionMonths} måneder. Dit svar bliver i browseren. Statistikken sætter ingen cookies. Hvis du siger ja, læser scriptet Do Not Track og en fravalgsindstilling med navnet umami.disabled, før det tæller en side.`,
     section: {
       title: statisticsConsentCopy.da.title,
       blocks: [

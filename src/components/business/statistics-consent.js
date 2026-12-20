@@ -46,11 +46,13 @@
     }
     return saved;
   };
-  window.devantlerStatisticsBeforeSend = (_, payload) => currentAnswer() === 'yes' ? payload : false;
+  const doNotTrack = () => [window.navigator?.doNotTrack, window.doNotTrack].some(value => value === '1' || value === 'yes');
+  const canSend = () => currentAnswer() === 'yes' && !doNotTrack();
+  window.devantlerStatisticsBeforeSend = (_, payload) => canSend() ? payload : false;
 
   let running = false;
   const start = () => {
-    if (running) return;
+    if (running || !canSend()) return;
     const element = document.querySelector('template[data-statistics-tracker]')?.content.querySelector('script');
     if (!element) return;
     const tracker = document.createElement('script');
@@ -62,19 +64,23 @@
   let opener = null;
   const show = () => {
     const answer = currentAnswer();
+    const statusKey = answer === 'yes' && doNotTrack() ? 'dnt' : answer ?? 'none';
     for (const panel of document.querySelectorAll('[data-statistics-consent]')) {
-      // The banner asks until there is an answer, or when reopened; the privacy page always shows its settings.
-      panel.hidden = panel.dataset.statisticsConsent === 'banner' && answer !== null && panel.dataset.open !== 'true';
-      for (const status of panel.querySelectorAll('[data-statistics-status]')) status.hidden = status.dataset.statisticsStatus !== (answer ?? 'none');
+      panel.hidden = panel.dataset.statisticsConsent === 'banner' && !opener;
+      for (const status of panel.querySelectorAll('[data-statistics-status]')) status.hidden = status.dataset.statisticsStatus !== statusKey;
     }
+  };
+  const close = () => {
+    const link = opener;
+    opener = null;
+    show();
+    link?.focus();
   };
   const choose = (answer) => {
     const saved = remember(answer);
     if (answer === 'yes') start();
     else if (running && saved) { window.location.reload(); return; }
-    for (const panel of document.querySelectorAll('[data-statistics-consent="banner"]')) delete panel.dataset.open;
-    show();
-    if (opener) { opener.focus(); opener = null; }
+    close();
   };
 
   // The tracker template is in the body, so start only once the page is parsed.
@@ -88,13 +94,16 @@
       button.addEventListener('click', () => choose(button.dataset.statisticsChoice === 'yes' ? 'yes' : 'no'));
     }
     const banner = document.querySelector('[data-statistics-consent="banner"]');
+    banner?.querySelector('[data-statistics-close]')?.addEventListener('click', close);
+    banner?.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') close();
+    });
     for (const link of document.querySelectorAll('[data-statistics-settings]')) {
       // Without this controller, or on the privacy page itself, the link opens the privacy settings.
       if (!banner) continue;
       link.addEventListener('click', (event) => {
         event.preventDefault();
         opener = link;
-        banner.dataset.open = 'true';
         show();
         banner.focus();
       });

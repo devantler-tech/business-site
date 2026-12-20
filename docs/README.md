@@ -257,11 +257,12 @@ With statistics enabled, every business-layout page loads one local controller,
 `src/components/business/statistics-consent.js`, which sends nothing itself. The reviewed tracker
 element (`src/components/business/visitor-statistics.ts`: devantler.tech only, Do Not Track honoured,
 no query strings or fragments) waits inert in a `<template data-statistics-tracker>`; the controller
-copies it into the page only after a yes. Until there is an answer, a banner asks with equal Yes and
-No buttons; the privacy page asks in its own statistics section instead, and a footer link reopens
-the question. The only stored value is `devantler-statistics-consent` in `localStorage`: the answer
-and the day it was given, asked again after 12 months. A no, or withdrawing later, reloads the page
-so a running tracker stops at once. Contact and sign-in links carry the click events named in
+copies it into the page only after a yes. The footer opens the settings panel with equal Yes and
+No buttons, and the privacy notice includes the same choices. The only value this controller stores
+is `devantler-statistics-consent` in `localStorage`: the answer and its date, expiring after 12 months.
+The tracker rechecks consent before each event. Saving a withdrawal reloads the page when the
+tracker was running. If the browser rejects the save, the controller stops sending on the current
+page and tries to clear the old answer. Contact and sign-in links carry the click events named in
 `visitor-statistics.ts`; they are plain links, and the tracker sends their events only after a yes.
 
 `scripts/visitor-privacy.mjs` admits exactly that tracker, only inside its template, and those events,
@@ -269,8 +270,8 @@ and only in a released build; it also inspects template content. `web/tests/chec
 and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
 `web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
 `web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium: no
-tracker request before a yes, a yes loads it, a no and a withdrawal stop it, the banner is reachable
-by keyboard and its answers look the same. That check needs Playwright, which the site does not
+automatic prompt or tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
+stop it. The settings panel opens and closes by keyboard and its answers look the same. That check needs Playwright, which the site does not
 install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
 
 The Umami deletion job runs daily and removes statistics older than 12 months from the live

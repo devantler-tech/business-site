@@ -62,13 +62,13 @@ test("the privacy notice describes consent-based statistics exactly when they ru
 // inert tracker template. The built page is checked in a browser by check-statistics-consent-browser.mjs.
 type FakeElement = { attributes: { name: string; value: string }[]; dataset: Record<string, string>; hidden: boolean;
   listeners: Record<string, (event: { preventDefault(): void }) => void>; addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void;
-  setAttribute(name: string, value: string): void; focus(): void; querySelectorAll(selector: string): FakeElement[] };
-function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRemoval?: boolean } = {}) {
+  setAttribute(name: string, value: string): void; focus(): void; querySelector(selector: string): FakeElement | null; querySelectorAll(selector: string): FakeElement[] };
+function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRemoval?: boolean; doNotTrack?: string } = {}) {
   const storage = new Map<string, string>(stored === undefined ? [] : [[consentStorageKey, stored]]);
   const element = (dataset: Record<string, string> = {}, attributes: Record<string, string> = {}): FakeElement => ({
     attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), dataset, hidden: true, listeners: {},
     addEventListener(type, listener) { this.listeners[type] = listener; },
-    setAttribute(name, value) { this.attributes.push({ name, value }); }, focus() {}, querySelectorAll: () => [],
+    setAttribute(name, value) { this.attributes.push({ name, value }); }, focus() {}, querySelector: () => null, querySelectorAll: () => [],
   });
   const source = element({}, { defer: "", ...trackerAttributes });
   const yes = element({ statisticsChoice: "yes" }), no = element({ statisticsChoice: "no" });
@@ -83,6 +83,7 @@ function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRem
     querySelectorAll: (selector: string) => selected[selector] ?? [],
   };
   const window = {
+    navigator: { doNotTrack: restrictions.doNotTrack },
     localStorage: {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem(key: string, value: string) {
@@ -111,7 +112,9 @@ const tracker = (node: FakeElement) => Object.fromEntries(node.attributes.map(({
 test("nothing loads before a yes, and a yes loads the reviewed tracker once", () => {
   const visit = page();
   assert.equal(visit.started.length, 0, "no tracker before an answer");
-  assert.equal(visit.banner.hidden, false, "the question is asked");
+  assert.equal(visit.banner.hidden, true, "there is no prompt on arrival");
+  visit.reopen();
+  assert.equal(visit.banner.hidden, false, "the question opens from the footer");
   visit.yes();
   visit.yes();
   assert.equal(visit.started.length, 1, "a yes starts the tracker once");
@@ -161,6 +164,15 @@ test("withdrawal stops a running tracker when saving a no fails", () => {
   assert.equal(page().started.length, 0);
 });
 
+test("Do Not Track prevents the tracker from loading even with explicit consent", () => {
+  const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
+  const visit = page(rememberedYes, { doNotTrack: "1" });
+  assert.equal(visit.started.length, 0);
+  visit.yes();
+  assert.equal(visit.started.length, 0);
+  assert.equal(visit.payload(), false);
+});
+
 test("when storage becomes read-only, withdrawal stops this page and the old yes is not restored", () => {
   const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
   const restrictions = { rejectWrites: false, rejectRemoval: false };
@@ -174,15 +186,15 @@ test("when storage becomes read-only, withdrawal stops this page and the old yes
   assert.equal(visit.payload(), false);
   const next = page(JSON.stringify(visit.answer()), restrictions);
   assert.equal(next.started.length, 0, "a later page cannot rely on the old yes");
-  assert.equal(next.banner.hidden, false);
+  assert.equal(next.banner.hidden, true);
 });
 
-test("an answer older than the period, malformed or from the future is asked again", () => {
+test("an expired, malformed or future answer starts no tracker and opens no prompt", () => {
   for (const stored of [JSON.stringify({ answer: "yes", answeredOn: monthsAgo(statisticsRetentionMonths) }), JSON.stringify({ answer: "yes", answeredOn: "2999-01-01" }),
     JSON.stringify({ answer: "maybe", answeredOn: today() }), JSON.stringify({ answer: "yes" }), "yes", "{"]) {
     const visit = page(stored);
     assert.equal(visit.started.length, 0, `${stored}: no tracker`);
-    assert.equal(visit.banner.hidden, false, `${stored}: asked again`);
+    assert.equal(visit.banner.hidden, true, `${stored}: no prompt`);
   }
   const recent = page(JSON.stringify({ answer: "yes", answeredOn: monthsAgo(statisticsRetentionMonths - 1) }));
   assert.equal(recent.started.length, 1, "an answer within the period still counts");
