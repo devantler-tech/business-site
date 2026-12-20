@@ -63,7 +63,7 @@ test("the privacy notice describes consent-based statistics exactly when they ru
 type FakeElement = { attributes: { name: string; value: string }[]; dataset: Record<string, string>; hidden: boolean;
   listeners: Record<string, (event: { preventDefault(): void }) => void>; addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void;
   setAttribute(name: string, value: string): void; focus(): void; querySelectorAll(selector: string): FakeElement[] };
-function page(stored?: string) {
+function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRemoval?: boolean } = {}) {
   const storage = new Map<string, string>(stored === undefined ? [] : [[consentStorageKey, stored]]);
   const element = (dataset: Record<string, string> = {}, attributes: Record<string, string> = {}): FakeElement => ({
     attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), dataset, hidden: true, listeners: {},
@@ -82,12 +82,27 @@ function page(stored?: string) {
     querySelector: (selector: string) => selector === "template[data-statistics-tracker]" ? { content: { querySelector: () => source } } : selected[selector]?.[0] ?? null,
     querySelectorAll: (selector: string) => selected[selector] ?? [],
   };
-  const window = { localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
-    location: { reload: () => { reloads++; } } };
+  const window = {
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem(key: string, value: string) {
+        if (restrictions.rejectWrites) throw new Error("Write refused");
+        storage.set(key, value);
+      },
+      removeItem(key: string) {
+        if (restrictions.rejectRemoval) throw new Error("Removal refused");
+        storage.delete(key);
+      },
+    },
+    location: { reload: () => { reloads++; } },
+    devantlerStatisticsBeforeSend: undefined as ((type: string, payload: object) => object | false) | undefined,
+  };
   vm.runInNewContext(controller, { window, document });
   const click = (target: FakeElement) => target.listeners.click({ preventDefault() {} });
   const answer = () => { const value = storage.get(consentStorageKey); return value === undefined ? undefined : JSON.parse(value); };
-  return { started, banner, answer, reloads: () => reloads, yes: () => click(yes), no: () => click(no), reopen: () => click(settings) };
+  const body = { url: "/" };
+  const payload = () => window.devantlerStatisticsBeforeSend?.("event", body);
+  return { started, banner, answer, body, payload, reloads: () => reloads, yes: () => click(yes), no: () => click(no), reopen: () => click(settings) };
 }
 const today = () => new Date().toISOString().slice(0, 10);
 const monthsAgo = (months: number) => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() - months); return date.toISOString().slice(0, 10); };
@@ -129,6 +144,37 @@ test("withdrawing from the footer link stops a running tracker at once", () => {
   assert.equal(visit.reloads(), 1, "the page reloads without the tracker");
   assert.equal(visit.answer().answer, "no");
   assert.equal(page(JSON.stringify(visit.answer())).started.length, 0);
+});
+
+test("withdrawal stops a running tracker when saving a no fails", () => {
+  const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
+  const restrictions = { rejectWrites: false };
+  const visit = page(rememberedYes, restrictions);
+  assert.equal(visit.started.length, 1);
+  assert.equal(visit.payload(), visit.body, "the running tracker can send while consent is valid");
+
+  restrictions.rejectWrites = true;
+  visit.no();
+  assert.equal(visit.reloads(), 0, "a rejected withdrawal write never reloads the tracker");
+  assert.equal(visit.payload(), false, "the running tracker can no longer send");
+  assert.equal(visit.answer(), undefined, "the previous yes is cleared if possible");
+  assert.equal(page().started.length, 0);
+});
+
+test("when storage becomes read-only, withdrawal stops this page and the old yes is not restored", () => {
+  const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
+  const restrictions = { rejectWrites: false, rejectRemoval: false };
+  const visit = page(rememberedYes, restrictions);
+  assert.equal(visit.started.length, 1);
+
+  restrictions.rejectWrites = true;
+  restrictions.rejectRemoval = true;
+  visit.no();
+  assert.equal(visit.reloads(), 0);
+  assert.equal(visit.payload(), false);
+  const next = page(JSON.stringify(visit.answer()), restrictions);
+  assert.equal(next.started.length, 0, "a later page cannot rely on the old yes");
+  assert.equal(next.banner.hidden, false);
 });
 
 test("an answer older than the period, malformed or from the future is asked again", () => {

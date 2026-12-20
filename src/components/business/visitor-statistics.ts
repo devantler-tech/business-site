@@ -19,6 +19,7 @@ export const trackerAttributes = {
   'data-do-not-track': 'true',
   'data-exclude-search': 'true',
   'data-exclude-hash': 'true',
+  'data-before-send': 'devantlerStatisticsBeforeSend',
 } as const;
 
 /** Click events, one per way a visitor can start a conversation or sign in. The tracker sends them only after a yes. */

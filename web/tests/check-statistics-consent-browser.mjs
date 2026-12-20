@@ -50,9 +50,12 @@ async function visitor() {
     if (url.origin === origin) return route.continue();
     if (url.host === statisticsHost) {
       requests.push(url.href);
-      return url.href === trackerAttributes.src
-        ? route.fulfill({ contentType: "text/javascript", body: "window.statisticsRuns = (window.statisticsRuns ?? 0) + 1;" })
-        : route.fulfill({ status: 204 });
+      if (url.href !== trackerAttributes.src) return route.fulfill({ status: 204 });
+      return route.fulfill({ contentType: "text/javascript", body: `
+        window.statisticsRuns = (window.statisticsRuns ?? 0) + 1;
+        const beforeSend = document.currentScript.dataset.beforeSend;
+        window.statisticsCanSend = () => !beforeSend || Boolean(window[beforeSend]("event", {}));
+      ` });
     }
     return route.abort();
   });
@@ -166,6 +169,35 @@ try {
     assert.equal(await runs(), 0);
     assert.equal((await stored()).answer, "no");
     assert.ok(await settings.locator('[data-statistics-status="no"]').isVisible());
+    await context.close();
+  });
+
+  await check("read-only storage cannot restore an earlier yes after withdrawal", async () => {
+    const { context, page, requests, open, started, stored, banner } = await visitor();
+    await context.addInitScript((/** @type {string} */ key) => {
+      const restriction = "fixture-reject-consent-writes";
+      const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (this === localStorage && name === key && sessionStorage.getItem(restriction)) throw new Error("Write refused");
+        set.call(this, name, value);
+      };
+      Storage.prototype.removeItem = function (name) {
+        if (this === localStorage && name === key && sessionStorage.getItem(restriction)) throw new Error("Removal refused");
+        remove.call(this, name);
+      };
+    }, consentStorageKey);
+    await open("/da/");
+    await banner.getByRole("button", { name: statisticsConsentCopy.da.yes }).click();
+    await started();
+    await page.evaluate(() => sessionStorage.setItem("fixture-reject-consent-writes", "yes"));
+    await page.locator("[data-statistics-settings]").click();
+    await banner.getByRole("button", { name: statisticsConsentCopy.da.no }).click();
+    assert.equal(await page.evaluate(() => /** @type {any} */ (window).statisticsCanSend()), false, "the running tracker is stopped immediately");
+    assert.equal((await stored()).answer, "yes", "the fixture still has the old opt-in");
+
+    await open("/da/about/");
+    assert.equal(requests.length, 1, "the tracker was never loaded again");
+    assert.ok(await banner.isVisible(), "the page asks again without counting");
     await context.close();
   });
 
