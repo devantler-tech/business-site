@@ -10,7 +10,7 @@
 </script>
 
 <Shell locale={data.locale} title={t.title} description={t.description} page="company">
-  <main id="main" class="container company-page">
+  <main id="main" tabindex="-1" class="container company-page">
     <h1>{t.title}</h1><p class="intro">{t.intro}</p>
     <dl data-company-disclosure>
       <div><dt>{t.name}</dt><dd>{data.company.name}</dd></div>

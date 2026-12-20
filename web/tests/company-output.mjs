@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
+import { processingAgreementPortalDigests, processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
+import { hostedProcessors } from "../../src/components/business/processors.ts";
 
 /** @typedef {{nodeName:string,tagName?:string,value?:string,attrs?:{name:string,value:string}[],childNodes?:MarkupNode[]}} MarkupNode */
 /** @param {MarkupNode} node @returns {MarkupNode[]} */
@@ -33,6 +36,30 @@ const files = dir => readdirSync(dir, {withFileTypes:true}).flatMap(entry => ent
 /** The portal's privacy section is released separately from the rest of the notice. */
 const portalPrivacy = process.env.FEATURE_PORTAL_PRIVACY === "true";
 const paceOffer = process.env.FEATURE_OFFER_COPY === "true";
+/** The portal's plain text for a published agreement, as server/internal/webapp/order_terms.go documentText reads it.
+ * Words split on /\s+/u like Go's strings.Fields. The two differ only for U+0085 (a space to Go) and U+FEFF
+ * (a space to JavaScript); both are control or format characters, which make the document invalid in either reader.
+ * @param {MarkupNode} root @returns {{text:string,valid:boolean}} */
+const portalText = root => {
+  let out = "", valid = true;
+  /** @param {MarkupNode} node @param {MarkupNode|undefined} parent */
+  const visit = (node, parent) => {
+    if (node.nodeName === "#text") {
+      if (/[^\P{Cc}\n\r\t]|\p{Cf}/u.test(node.value ?? "")) valid = false;
+      out += " " + (node.value ?? "").split(/\s+/u).filter(Boolean).join(" ") + " ";
+      return;
+    }
+    if (["script","style","iframe","object","embed","form","input","button"].includes(node.tagName ?? "")) { valid = false; return; }
+    // A span is a line of its own only directly inside <address>, as in the Go reader.
+    const block = ["h1","h2","h3","p","li","br","address"].includes(node.tagName ?? "") || (node.tagName === "span" && parent?.tagName === "address");
+    if (block) out += "\n";
+    for (const child of node.childNodes ?? []) visit(child, node);
+    if (node.tagName === "a" && attr(node,"href") !== undefined) out += " (" + attr(node,"href") + ") ";
+    if (block) out += "\n";
+  };
+  visit(root, undefined);
+  return { text: out.split("\n").map(line => line.trim()).filter(Boolean).join("\n\n"), valid };
+};
 /** The published phone number, or "" until the business adds one to company.json. */
 const companyPhone = JSON.parse(readFileSync(new URL("../../src/data/company.json", import.meta.url), "utf8")).phone?.trim() ?? "";
 
@@ -52,9 +79,9 @@ export function assertMonthlyVATSpacing(candidate, locale) {
 
 /** Validate real generated artifacts against literal public facts and private-input boundaries.
  * @param {string} candidate
- * @param {{identity:boolean,scope:boolean,template:boolean,address:string}} options
+ * @param {{identity:boolean,projectInquiry?:boolean,scope:boolean,template:boolean,address:string}} options
  */
-export function assertCompanyOutput(candidate, {identity, scope, template, address}) {
+export function assertCompanyOutput(candidate, {identity, projectInquiry = false, scope, template, address}) {
   for (const locale of ["en", "da"]) assertMonthlyVATSpacing(candidate, locale);
   const expectedAddress = template ? ["__BUSINESS_ADDRESS_LINE_1__", "__BUSINESS_ADDRESS_LINE_2__"] : address.split("\n");
   const companyPages = new Set([join(candidate,"company/index.html"),join(candidate,"da/company/index.html")]);
@@ -96,7 +123,23 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         const contact = actual.find(node => attr(node,"id") === "contact");
         assert.ok(contact);
         assert.ok(!walk(contact).some(trustpilotLink), "the contact section keeps its contact actions together");
-        assert.ok(links(contact).some(([,href])=>href===(identity?"mailto:ned@devantler.tech":"https://www.linkedin.com/in/nikolai-emil-damm-14a786150/")), "contact journey retains its approved destination");
+        const contactLinks = links(contact).map(([,href]) => href);
+        const email = contactLinks.find(href => href?.startsWith("mailto:"));
+        const draftEnabled = identity && projectInquiry;
+        assert.equal(Boolean(email), identity, "the project email follows company identity");
+        assert.ok(contactLinks.some(href => href === "https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"), "the LinkedIn route remains available");
+        const contactAddress = walk(contact).find(node => attr(node, "class")?.split(/\s+/).includes("contact-address"));
+        assert.equal(contactAddress && text(contactAddress), draftEnabled ? "ned@devantler.tech" : undefined, "the visible company address follows the project inquiry setting");
+        if (email && draftEnabled) {
+          const draft = new URL(email);
+          assert.equal(draft.pathname, "ned@devantler.tech", "the draft targets the company inbox");
+          assert.equal(draft.searchParams.get("subject"), locale === "da" ? "Projektforespørgsel – Devantler Tech" : "Project inquiry – Devantler Tech");
+          assert.deepEqual(draft.searchParams.get("body")?.split("\r\n\r\n"), locale === "da"
+            ? ["Hej Nikolai,", "Det vil jeg gerne bygge eller gøre lettere", "Min tidsplan og mit budget, hvis jeg kender dem"]
+            : ["Hi Nikolai,", "What I’d like to build or make easier", "My timing and budget, if known"]);
+        } else if (email) {
+          assert.equal(email, "mailto:ned@devantler.tech", "the published contact action is unchanged with the new draft off");
+        }
 
 
         /** @param {MarkupNode[]} nodes */
@@ -121,9 +164,18 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       assert.ok(links(main).some(([,href]) => href === `/${prefix}company/`),`${kind} page links to the postal address instead of copying it`);
       const required = kind === "privacy"
         ? (locale === "da" ? ["Datatilsynet","seks måneder","fem år","cookies"] : ["Datatilsynet","six months","five years","cookies"])
-        : (locale === "da" ? ["14 dage","Standardfortrydelsesformular","sætte kryds","helt udført","Nævnenes Hus","købeloven"] : ["14 days","Withdrawal form","ticking the box","completely finished","Nævnenes Hus","Sale of Goods Act"]);
+        : (locale === "da" ? ["14 dage","Standardfortrydelsesformular","Nævnenes Hus","købeloven"] : ["14 days","Withdrawal form","Nævnenes Hus","Sale of Goods Act"]);
       for (const phrase of required) assert.ok(text(main).includes(phrase),`${kind} page is missing: ${phrase}`);
       if (kind === "terms") {
+        const earlyStartTerms = locale === "da"
+          ? ["særskilt afkrydsningsfelt", "anmode udtrykkeligt", "arbejdet begynder inden fristens udløb",
+            "fortrydelsesretten ophører, hvis jeg har udført arbejdet helt inden da"]
+          : ["expressly request", "separate checkbox",
+            "your right to withdraw ends if I fully complete the work before the withdrawal period expires"];
+        assert.ok(
+          walk(main).some(node => node.tagName === "p" && earlyStartTerms.every(phrase => text(node).includes(phrase))),
+          `${locale} terms explain the separate express request and when withdrawal ends`,
+        );
         const [publishedNotice, paceNotice] = locale === "da"
           ? ["en måneds varsel", "Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger."]
           : ["one month’s notice", "Monthly billing ends after the billing month in which you cancel."];
@@ -134,17 +186,25 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
       // List items carry the withdrawal form and the recipients; headings alone must not satisfy them.
       const items = walk(main).filter(node => node.tagName === "li").map(text);
       const listed = kind === "privacy"
-        ? ["Numina","Stripe","Cloudflare"]
+        ? ["Numina","Stripe","Cloudflare","Anthropic Ireland, Limited","OpenAI Ireland Limited"]
         : (locale === "da" ? ["Forbrugerens underskrift","Bestilt den (*)/modtaget den (*)"] : ["Signature of consumer(s)","Ordered on (*)/received on (*)"]);
       for (const phrase of listed) assert.ok(items.some(item => item.includes(phrase)),`${kind} list is missing: ${phrase}`);
       if (kind === "privacy") {
-        for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
-          assert.equal(text(main).includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
-        }
         const sections = walk(main).filter(node => node.tagName === "section");
         /** @param {string} title */
         const withHeading = (title) => sections.find(section =>
           section.childNodes?.some(node => node.tagName === "h2" && text(node) === title));
+        // The hosted-project processors go out with the revised offer and name their own providers, GitHub included.
+        const hosted = withHeading(locale === "da" ? "Projekter, jeg hoster" : "Projects I host");
+        assert.equal(!!hosted, paceOffer, `${locale} hosted-project processors follow FEATURE_OFFER_COPY`);
+        if (hosted) for (const { name } of hostedProcessors) assert.ok(text(hosted).includes(name), `${locale} hosted section names ${name}`);
+        const hostedNodes = new Set(hosted ? walk(hosted) : []);
+        const ownText = walk(main).filter(node => node.nodeName === "#text" && !hostedNodes.has(node)).map(node => node.value).join(" ").replace(/\s+/g, " ");
+        // The AI services read the technical logs of this website and the portal too, so the notice names them outside the hosted-project list.
+        for (const name of ["Anthropic Ireland, Limited", "OpenAI Ireland Limited"]) assert.ok(ownText.includes(name), `${locale} privacy notice names ${name} as a recipient`);
+        for (const phrase of ["accounts.devantler.tech", "GitHub"]) {
+          assert.equal(ownText.includes(phrase), portalPrivacy, `portal privacy text follows FEATURE_PORTAL_PRIVACY: ${phrase}`);
+        }
         const portal = withHeading(locale === "da" ? "Kundeportalen" : "The customer portal");
         assert.equal(!!portal, portalPrivacy, `${locale} portal retention follows FEATURE_PORTAL_PRIVACY`);
         const backupPeriod = locale === "da" ? "30 dage" : "30 days";
@@ -155,6 +215,39 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
           assert.ok(text(reports).includes(period), `${locale} public reports disclose ${period}`);
         }
       }
+    }
+    const agreementPath = join(candidate,`${prefix}processing-agreement/index.html`);
+    if (!identity || !paceOffer) {
+      assert.equal(existsSync(agreementPath),false,"the unreleased processing agreement must be absent, not merely empty");
+      if (identity) {
+        const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
+        assert.ok(privacy && !links(privacy).some(([,href]) => href?.includes("processing-agreement")),"privacy notice cannot link an absent agreement");
+      }
+    } else {
+      const page = load(agreementPath);
+      const marked = page.filter(node => attr(node,"data-processing-agreement") !== undefined);
+      assert.equal(marked.length,1,"exactly one element carries the processing agreement version");
+      const [main] = marked;
+      assert.equal(main.tagName,"main","the processing agreement version is on <main>");
+      assert.equal(attr(main,"data-processing-agreement"),processingAgreementVersion,`${locale} agreement carries the approved version`);
+      assert.equal(attr(main,"data-legal-page"),undefined,"the agreement is not read as terms");
+      assert.ok(page.some(node => node.tagName === "html" && attr(node,"lang") === locale));
+      assert.ok(page.some(node => attr(node,"rel") === "canonical" && attr(node,"href") === `https://devantler.tech/${prefix}processing-agreement/`));
+      for (const language of ["en","da","x-default"]) assert.ok(page.some(node => attr(node,"hreflang") === language && attr(node,"href") === `https://devantler.tech/${language === "da" ? "da/" : ""}processing-agreement/`));
+      const extracted = portalText(main);
+      assert.ok(extracted.valid,`${locale} agreement holds content the portal refuses`);
+      assert.ok(Buffer.byteLength(extracted.text,"utf8") <= 65536,`${locale} agreement exceeds the portal limit`);
+      assert.ok(Buffer.byteLength(extracted.text,"utf8") > 8000,`${locale} agreement rendered without its text`);
+      const stored = createHash("sha256").update(extracted.text).digest("hex");
+      assert.equal(stored,processingAgreementPortalDigests[processingAgreementVersion]?.[/** @type {"en"|"da"} */ (locale)],
+        `the ${locale} text the portal stores changed: give the agreement a new version and record its digest ${stored}`);
+      for (const phrase of locale === "da" ? ["Databehandleraftale for hosting","46830385","senest 48 timer","30 dages varsel","uden for EU","De kan læse tekniske logs","Anthropic Ireland, Limited","OpenAI Ireland Limited","Amazon Web Services"]
+        : ["Data processing agreement for hosting","46830385","at the latest 48 hours","30 days’ notice","outside the EU","They can read technical logs","Anthropic Ireland, Limited","OpenAI Ireland Limited","Amazon Web Services"]) {
+        assert.ok(extracted.text.includes(phrase),`${locale} agreement is missing: ${phrase}`);
+      }
+      assert.doesNotMatch(extracted.text,/24 hours|24 timer|\[|Claude|Codex|\bGPT|Slack/i,`${locale} agreement keeps a withdrawn deadline, a draft bracket, an AI product name or Slack`);
+      const privacy = find(load(join(candidate,`${prefix}privacy/index.html`)),"data-legal-page");
+      assert.ok(privacy && links(privacy).some(([,href]) => href === `/${prefix}processing-agreement/`),"privacy notice links the agreement in the same language");
     }
     const path = join(candidate,`${prefix}company/index.html`);
     if (!identity) { assert.equal(existsSync(path),false,"disabled company route must be absent, not merely empty"); continue; }

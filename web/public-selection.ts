@@ -5,16 +5,16 @@ import { frontendEntries } from "./src/public-routes.ts";
 
 /** Bind promotion to the same dotenv/process settings as the framework build. */
 export function publicEntries(directory = fileURLToPath(new URL("./",import.meta.url))) {
-  return frontendEntries(loadEnv("production",directory,"FEATURE_").FEATURE_COMPANY_IDENTITY);
+  const settings = loadEnv("production",directory,"FEATURE_");
+  return frontendEntries(settings.FEATURE_COMPANY_IDENTITY, settings.FEATURE_OFFER_COPY, settings.FEATURE_INTEGRATION_OFFER_PAGE);
 }
 
-/** Resolve the exact same production-mode setting as the candidate renderer. */
-export function selectedFrontend(directory = fileURLToPath(new URL("./",import.meta.url))): "svelte" {
+/** Reject presentation settings the public build cannot publish. */
+export function validatePublicPresentation(directory = fileURLToPath(new URL("./",import.meta.url))): void {
   const previewBanner = loadEnv("production", directory, "FEATURE_").FEATURE_PREVIEW_BANNER;
   if (previewBanner !== undefined && previewBanner !== "false") {
     throw new Error("Svelte publication profile has unsupported presentation settings");
   }
-  return "svelte";
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(selectedFrontend());
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) validatePublicPresentation();

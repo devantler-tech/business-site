@@ -133,6 +133,10 @@
 <section class="operator-panel operator-workspace-directory" aria-labelledby="operator-workspaces">
   <div class="operator-panel-heading">
     <h2 id="operator-workspaces">{{if eq .Lang "da"}}Aktive arbejdsområder{{else}}Active workspaces{{end}}</h2>
+    <div class="operator-actions">
+      <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Lukkede arbejdsområder{{else}}Closed workspaces{{end}}</a>
+      <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=cleanup">{{if eq .Lang "da"}}Ryd op i invitationer{{else}}Clean up invitations{{end}}</a>
+    </div>
   </div>
   <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customers">
     <input type="hidden" name="lang" value="{{.Lang}}">
@@ -150,7 +154,7 @@
       <a class="operator-workspace-row" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.ID}}">
         <strong>{{.Name}}</strong>
         <span class="operator-workspace-counts">
-          <span>{{len .Members}} {{if eq $.Lang "da"}}medlemmer{{else}}{{if eq (len .Members) 1}}member{{else}}members{{end}}{{end}}</span>
+          <span>{{len .Members}} {{if eq (len .Members) 1}}{{if eq $.Lang "da"}}medlem{{else}}member{{end}}{{else}}{{if eq $.Lang "da"}}medlemmer{{else}}members{{end}}{{end}}</span>
           {{$count := index $.InvitationCounts .ID}}{{if $count}}<span class="operator-status">{{$count}} {{if eq $.Lang "da"}}afventer{{else}}pending{{end}}</span>{{end}}
         </span>
         <span class="operator-workspace-chevron" aria-hidden="true">›</span>
@@ -160,10 +164,6 @@
   </ul>
   {{else if .Query}}<p>{{if eq .Lang "da"}}Ingen arbejdsområder matcher din søgning.{{else}}No workspaces match your search.{{end}}</p>
   {{else}}<p>{{if eq .Lang "da"}}Opret dit første arbejdsområde for at invitere en kunde.{{else}}Create your first workspace to invite a customer.{{end}}</p>{{end}}
-  <div class="operator-directory-links">
-    <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Lukkede arbejdsområder{{else}}Closed workspaces{{end}}</a>
-    <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=cleanup">{{if eq .Lang "da"}}Ryd op i invitationer{{else}}Clean up invitations{{end}}</a>
-  </div>
 </section>
 <dialog id="create-workspace-dialog" class="operator-panel operator-workspace-dialog" aria-labelledby="create-workspace-heading">
   <h2 id="create-workspace-heading">{{template "operator-new-workspace-label" .}}</h2>

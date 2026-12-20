@@ -94,6 +94,47 @@ func TestOperatorPaceUsageShowsSettledPaceWithoutVAT(t *testing.T) {
 	}
 }
 
+func TestOperatorPaceUsageShowsSettledChanges(t *testing.T) {
+	b, _, order := paidPaceFixture(t)
+	seedPaceUsageHistory(t, "private-client-key", order)
+	owner := migrationDB(t)
+	for _, change := range []struct {
+		addon, effective, accepted, review string
+		price, monthly                     int64
+	}{
+		{"pace-medium", "2026-04-01", "2026-03-10T12:00:00Z", "a", 150_000, 159_900},
+		{"pace-none", "2026-06-01", "2026-05-10T12:00:00Z", "c", 0, 9_900},
+	} {
+		fixtureExec(t, owner, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,'https://fixture.invalid','fixture-customer','en',
+ repeat($8,64),repeat('b',64),'customer@example.invalid','Fixture','Fixture')`,
+			secret(), order, change.addon, change.price, change.monthly, change.effective, change.accepted, change.review)
+	}
+
+	paid := time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC)
+	// May's charge incorrectly uses the previous tier. June bills only hosting.
+	for month, gross := range []int64{59_900, 159_900, 59_900, 9_900} {
+		at := paid.AddDate(0, month, 0)
+		seedPaceSettlement(t, b, order, monthPeriod(at), at, gross)
+	}
+	b.signOut()
+	configureOperatorBrowser(t, b)
+
+	for _, report := range []struct{ month, want string }{
+		{"2026-03", "Slow Pace · 400 DKK"},
+		{"2026-04", "Medium Pace · 1200 DKK"},
+		{"2026-05", "No settled Pace payments for this month."},
+		{"2026-06", "No settled Pace payments for this month."},
+	} {
+		status, body, _ := b.request(http.MethodGet,
+			customerWorkspacePath+"?workspace=private-client-key&view=pace-usage&lang=en&month="+report.month, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, report.want) {
+			t.Errorf("%s report did not show %q: status %d", report.month, report.want, status)
+		}
+	}
+}
+
 func TestOperatorPaceUsageCountsFeatureActivityInCopenhagenMonth(t *testing.T) {
 	b, earlierFeature, order := paidPaceFixture(t)
 	const workspace = "private-client-key"

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words tabindex
+
 import (
 	"context"
 	"errors"
@@ -492,15 +494,18 @@ func TestCustomerSeesTheOfferReviewBeforeTheOriginalRequest(t *testing.T) {
 		{"da", "Tilbud klar til gennemgang", "Fortæl os, hvad du gerne vil bygge", "Gennemgå før accept"},
 	} {
 		document := mustPage(t, b, path+"?lang="+trial.lang)
-		_, body, found := strings.Cut(document, `<main id="main">`)
+		_, body, found := strings.Cut(document, `<main id="main" tabindex="-1">`)
 		body, _, _ = strings.Cut(body, "</main>")
 		action := `action="` + path + `/proposal-review"`
 		stage, review := strings.Index(body, trial.stage), strings.Index(body, action)
-		original := strings.Index(body, `<details class="offer-original-request">`)
+		const originalRequest = `<details class="offer-original-request">`
+		offer, original := strings.Index(body, `id="shared-proposal"`), strings.Index(body, originalRequest)
 		if !found || !strings.Contains(body, "<h1>Fictional proposal request</h1>") || strings.Contains(body, trial.intake) ||
-			stage < 0 || review <= stage || original <= review || strings.Count(body, action) != 1 {
-			t.Errorf("%s offer should show the project, status and one review action before the original request", trial.lang)
-			continue
+			stage < 0 || review <= stage || offer <= review || original <= offer || strings.Count(body, action) != 1 {
+			t.Errorf("%s offer should show the project, one review action and the offer before the original request", trial.lang)
+		}
+		if review < 0 {
+			t.Fatalf("%s offer has no review action", trial.lang)
 		}
 		form, _, _ := strings.Cut(body[review:], "</form>")
 		csrf := csrfInput.FindStringSubmatch(form)
@@ -511,6 +516,14 @@ func TestCustomerSeesTheOfferReviewBeforeTheOriginalRequest(t *testing.T) {
 		status, candidate, _ := b.request("POST", path+"/proposal-review", values, b.site.URL)
 		if status != 200 || !strings.Contains(candidate, "A fictional first iteration") || !strings.Contains(candidate, `name="context_key"`) {
 			t.Errorf("%s review did not open the shared version for confirmation: %d", trial.lang, status)
+		}
+		offer = strings.Index(candidate, `id="shared-proposal"`)
+		accept := strings.Index(candidate, `action="`+path+`/proposal-acceptance"`)
+		decline := strings.Index(candidate, `action="`+path+`/proposal-decline"`)
+		original = strings.Index(candidate, originalRequest)
+		if offer < 0 || accept <= offer || decline <= offer || original <= accept || original <= decline ||
+			strings.Count(candidate, originalRequest) != 1 {
+			t.Errorf("%s review should place the exact offer and both decisions before the original request", trial.lang)
 		}
 	}
 }
@@ -531,7 +544,7 @@ func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 		{"da", "Accept registreret", "Fortæl os, hvad du gerne vil bygge", "En aftale om omfang og pris er nødvendig"},
 	} {
 		status, body, h := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+trial.lang, nil, "")
-		_, contents, hasMain := strings.Cut(body, `<main id="main">`)
+		_, contents, hasMain := strings.Cut(body, `<main id="main" tabindex="-1">`)
 		contents, _, _ = strings.Cut(contents, "</main>")
 		receipt := strings.Index(contents, trial.heading+" — Version 1</h2>")
 		original := strings.Index(contents, `<details class="offer-original-request">`)

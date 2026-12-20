@@ -73,56 +73,86 @@ func (s *Foundation) requestClient(ctx context.Context, p Principal) (string, er
 }
 
 func validRequestText(text string, limit int, multiline bool) bool {
-	if strings.TrimSpace(text) == "" || !utf8.ValidString(text) || utf8.RuneCountInString(text) > limit {
-		return false
+	return requestTextIssue(text, limit, multiline) == ""
+}
+
+func requestTextIssue(text string, limit int, multiline bool) string {
+	if strings.TrimSpace(text) == "" {
+		return "required"
+	}
+	if !utf8.ValidString(text) {
+		return "characters"
 	}
 	for _, r := range text {
 		if !unicode.IsControl(r) || (multiline && strings.ContainsRune("\n\r\t", r)) {
 			continue
 		}
-		return false
+		return "characters"
 	}
-	return true
+	if utf8.RuneCountInString(text) > limit {
+		return "length"
+	}
+	return ""
 }
 
-func parseProjectRequest(r *http.Request) (projectRequest, bool) {
-	return parseProjectRequestFields(r, false)
+type requestInputErrors struct {
+	Form, Project, Product, Options bool
+	Title, Brief                    string
 }
 
-func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, bool) {
+func (e requestInputErrors) HasFields() bool {
+	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
+}
+
+func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, requestInputErrors) {
 	if err := r.ParseForm(); err != nil {
-		return projectRequest{}, false
+		return projectRequest{}, requestInputErrors{Form: true}
 	}
 	for name, values := range r.PostForm {
 		if name == "request_addon" {
 			continue
 		}
 		if len(values) != 1 {
-			return projectRequest{}, false
+			return projectRequest{}, requestInputErrors{Form: true}
 		}
 		switch name {
 		case "submission_key", "product", "title", "brief", "csrf_token", "lang", "project_order", "request_hosting", "request_pace":
 		case "request_revision":
 			if !edit {
-				return projectRequest{}, false
+				return projectRequest{}, requestInputErrors{Form: true}
 			}
 		default:
-			return projectRequest{}, false
+			return projectRequest{}, requestInputErrors{Form: true}
 		}
 	}
 	// Native textarea values expose LF, but native form submission encodes CRLF.
 	// Canonicalize line breaks before counting and retry comparison, not after.
 	brief := strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get("brief"), "\r\n", "\n"), "\r", "\n")
-	d := projectRequest{Key: r.PostForm.Get("submission_key"), Product: r.PostForm.Get("product"), Title: strings.TrimSpace(r.PostForm.Get("title")), Brief: strings.TrimSpace(brief), ProjectOrder: r.PostForm.Get("project_order")}
-	validOrder := d.ProjectOrder == "" || opaqueRequestID.MatchString(d.ProjectOrder)
+	title := r.PostForm.Get("title")
+	d := projectRequest{Key: r.PostForm.Get("submission_key"), Product: r.PostForm.Get("product"), Title: strings.TrimSpace(title), Brief: strings.TrimSpace(brief), ProjectOrder: r.PostForm.Get("project_order")}
+	inputErrors := requestInputErrors{
+		Form:    !opaqueRequestID.MatchString(d.Key),
+		Project: d.ProjectOrder != "" && !opaqueRequestID.MatchString(d.ProjectOrder),
+		Product: d.Product != "website" && d.Product != "app" && d.Product != "service" && d.Product != "other",
+		Title:   requestTextIssue(title, 120, false),
+		Brief:   requestTextIssue(brief, 1200, true),
+	}
 	preferences, validPreferences := parseRequestPreferences(r.PostForm, d.Product, d.ProjectOrder)
 	d.Preferences = preferences
-	validRevision := true
+	inputErrors.Options = !validPreferences
 	if edit {
+		var validRevision bool
 		d.Revision, validRevision = proposalNumber(r.PostForm.Get("request_revision"), 99999998)
-		validRevision = validRevision && d.ProjectOrder == ""
+		inputErrors.Form = inputErrors.Form || !validRevision || d.ProjectOrder != ""
 	}
-	return d, validRevision && validPreferences && validOrder && opaqueRequestID.MatchString(d.Key) && (d.Product == "website" || d.Product == "app" || d.Product == "service" || d.Product == "other") && validRequestText(r.PostForm.Get("title"), 120, false) && validRequestText(brief, 1200, true)
+	// Retain overlong text so the customer can shorten it. Clear fields containing invalid characters.
+	if inputErrors.Title == "characters" {
+		d.Title = ""
+	}
+	if inputErrors.Brief == "characters" {
+		d.Brief = ""
+	}
+	return d, inputErrors
 }
 
 // persistRequest locks current membership through commit; the unique per-client
@@ -252,7 +282,7 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 }
 
 func (b *browser) newRequest(w http.ResponseWriter, r *http.Request) {
-	b.renderNewRequest(w, r, 200, projectRequest{Key: secret()}, "")
+	b.renderNewRequest(w, r, 200, projectRequest{Key: secret()}, "", requestInputErrors{})
 }
 
 func (b *browser) requests(w http.ResponseWriter, r *http.Request) { b.showRequests(w, r, "") }
@@ -393,12 +423,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		if page.DeliveryMissing || page.UpdateTermsHold {
 			page.CanAccept = false
 		}
-		if billing {
-			if page.Order, err = b.foundation.readClientOrder(r.Context(), b.principal(r.Context()), id); err != nil {
+		if billing || receipt.Ordered {
+			if page.Order, err = b.foundation.readClientOrder(ctx, p, id); err != nil {
 				b.triageError(w, r, err)
 				return
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
+		}
+		if billing {
 			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
@@ -466,6 +498,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
+				if page.OrderAcceptance != "" && !page.EditingAddons {
+					checkout := checkoutContact{request: id, addons: page.OrderAddons}
+					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
+				}
 			}
 		}
 	}
@@ -488,6 +524,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
+	if page.Order != nil && page.Order.Withdrawable() {
+		// A missing contact name must not prevent a customer from withdrawing.
+		if contact, scopedClient, err := b.foundation.readContactScoped(ctx, p); err == nil && scopedClient == client {
+			page.WithdrawalName = contact.Name
+		}
+	}
 	if len(rows) > 0 && (id == "" || sharing && (page.SharedProposal == nil || acceptance && !page.CanDecline)) {
 		page.RecordedStages, err = b.foundation.readRequestStages(ctx, client, rows)
 		if err != nil {
@@ -502,6 +544,11 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.OriginalAgreement = agreement != ""
+		page.PaceAgreementID, _, err = b.foundation.readCustomerPaceAgreement(ctx, p, client, id, "")
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 		if page.View == "receipt" && b.foundation.projectProgressReady(ctx) {
 			page.Progress, err = readProjectProgressPage(ctx, b.foundation.pool, id, client, p)
 			if err != nil {
@@ -535,18 +582,12 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
-	d, valid := parseProjectRequest(r)
-	if !valid {
+	d, inputErrors := parseProjectRequestFields(r, false)
+	if inputErrors != (requestInputErrors{}) {
 		if !opaqueRequestID.MatchString(d.Key) {
 			d.Key = secret()
 		}
-		if !validRequestText(d.Title, 120, false) {
-			d.Title = ""
-		}
-		if !validRequestText(d.Brief, 1200, true) {
-			d.Brief = ""
-		}
-		b.renderNewRequest(w, r, 400, d, "invalid")
+		b.renderNewRequest(w, r, 400, d, "invalid", inputErrors)
 		return
 	}
 	saved, err := b.foundation.persistRequest(ctx, p, d, check)
@@ -555,16 +596,16 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, errRequestInProgress) {
-		b.renderNewRequest(w, r, 409, d, "in-progress")
+		b.renderNewRequest(w, r, 409, d, "in-progress", requestInputErrors{})
 		return
 	}
 	if errors.Is(err, errPaceRequestLimit) {
-		b.renderNewRequest(w, r, 409, d, "feature-limit")
+		b.renderNewRequest(w, r, 409, d, "feature-limit", requestInputErrors{})
 		return
 	}
 	if errors.Is(err, errPaceProjectUnavailable) {
 		d.ProjectOrder = ""
-		b.renderNewRequest(w, r, 409, d, "project-unavailable")
+		b.renderNewRequest(w, r, 409, d, "project-unavailable", requestInputErrors{})
 		return
 	}
 	if errors.Is(err, ErrDenied) {
@@ -582,6 +623,7 @@ type requestPageData struct {
 	pageData
 	Progress          projectProgressPage
 	View, FormError   string
+	InputErrors       requestInputErrors
 	Request           projectRequest
 	Requests          []projectRequest
 	HistoryNewer      string
@@ -604,7 +646,9 @@ type requestPageData struct {
 	CardOption        bool
 	CardCountryHold   bool
 	Order             *projectOrder
+	WithdrawalName    string
 	OriginalAgreement bool
+	PaceAgreementID   string
 	OrderAcceptance   string
 	OrderProposal     *projectProposal
 	OrderTerms        *orderTermsCopy
@@ -618,6 +662,7 @@ type requestPageData struct {
 	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	EditingAddons     bool          // show the add-on editor without the order action
+	ContactEditURL    string
 	BillingEndReviews []billingEndReview
 	BillingEndChanged bool
 	PaceChange        *paceChangeReview
@@ -781,15 +826,35 @@ func (p requestPageData) orderMonthlyMinor() int64 {
 	return monthly
 }
 
-// MonthlyBillingNotice is shown beside the monthly amounts in the checkout.
-func (p requestPageData) MonthlyBillingNotice() string {
+// MonthlyBillingCutoffs explains the billing months for the payment methods
+// on offer. Each recurring price carries its own duration and cancellation terms.
+func (p requestPageData) MonthlyBillingCutoffs() string {
 	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
 		return ""
 	}
-	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
+	return monthlyBillingCutoffs(p.Lang, p.InvoiceOption, p.CardOption)
 }
 
-func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, status int, draft projectRequest, problem string) {
+// MonthlyAmountTerm is shown beside each monthly amount in the checkout. The
+// confirmation states the same start and end rule, but names where the
+// request is, because an email is read away from it.
+func (p requestPageData) MonthlyAmountTerm(addon bool) string {
+	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
+		return ""
+	}
+	return monthlyAmountTerm(p.Lang, addon, false)
+}
+
+// OrderDeliveryWindow uses the confirmation's own wording. A new project order
+// requires the request to start early, so its window runs from the order.
+func (p requestPageData) OrderDeliveryWindow() string {
+	if p.OrderProposal == nil {
+		return ""
+	}
+	return deliveryWindow(p.Lang, p.OrderProposal.Service.DeliveryDays, true)
+}
+
+func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, status int, draft projectRequest, problem string, inputErrors requestInputErrors) {
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()
 	if !current {
@@ -807,6 +872,7 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	page := b.requestPage(r, "new", draft, nil, problem)
+	page.InputErrors = inputErrors
 	page.ClientTasks = tasks
 	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
 	if err != nil {

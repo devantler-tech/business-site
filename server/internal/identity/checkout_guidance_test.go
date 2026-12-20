@@ -11,10 +11,10 @@ import (
 
 func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 	localized := []struct {
-		lang, invoice, card, mobile, monthly, languages, confirmation string
+		lang, invoice, card, mobile, monthly, languages, confirmation, ean string
 	}{
-		{"en", "Invoice (bank transfer or EAN)", "Card through Stripe", "Card or MobilePay through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation"},
-		{"da", "Faktura (bankoverførsel eller EAN)", "Kort via Stripe", "Kort eller MobilePay via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse"},
+		{"en", "Invoice (bank transfer)", "Card through Stripe", "Card or MobilePay through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation", "before ordering if you need an EAN e-invoice"},
+		{"da", "Faktura (bankoverførsel)", "Kort via Stripe", "Kort eller MobilePay via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse", "inden du bestiller, hvis du skal bruge en EAN-faktura"},
 	}
 	states := []struct {
 		name                         string
@@ -47,10 +47,16 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 					state.change(&page)
 				}
 				doc, body := serviceQuoteRender(t, "requests.html", page)
+				if strings.Contains(body, l.ean) != (state.invoice && state.show) {
+					t.Error("EAN contact guidance should appear only when invoice ordering is available")
+				}
 				var guidance *html.Node
-				for _, section := range serviceQuoteElements(doc, "section") {
-					if serviceQuoteAttr(section, "aria-labelledby") == "before-order" {
-						guidance = section
+				for _, disclosure := range serviceQuoteElements(doc, "details") {
+					if serviceQuoteAttr(disclosure, "aria-labelledby") == "before-order" {
+						guidance = disclosure
+						if serviceQuoteHasAttr(disclosure, "open") {
+							t.Error("secondary order guidance should start collapsed")
+						}
 					}
 				}
 				if (guidance != nil) != state.show {
@@ -59,19 +65,49 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 				if !state.show {
 					return
 				}
+				if strings.Contains(body, `id="portal-order"`) {
+					t.Error("the offer review entry shows a payment section before there is an order to place")
+				}
 				oneTime := proposal.OneTimeMinor > 0
-				text := serviceQuoteText(guidance)
+				// The accepted payment methods are visible when ordering starts
+				// (Consumer Contracts Act, section 11(4)); the steps can stay collapsed.
+				var methods *html.Node
+				for _, paragraph := range serviceQuoteElements(doc, "p") {
+					if serviceQuoteAttr(paragraph, "id") == "accepted-payment-methods" {
+						methods = paragraph
+					}
+				}
+				if methods == nil {
+					t.Fatal("the accepted payment methods are not shown when ordering starts")
+				}
+				for parent := methods.Parent; parent != nil; parent = parent.Parent {
+					if parent.Type == html.ElementNode && parent.Data == "details" {
+						t.Error("the accepted payment methods are hidden in a collapsed section")
+					}
+				}
+				shown, text := serviceQuoteText(methods), serviceQuoteText(guidance)
 				for _, want := range []struct {
 					text string
 					show bool
 				}{{l.invoice, state.invoice}, {l.card, state.card && !oneTime}, {l.mobile, state.card && oneTime},
-					{l.monthly, state.card && oneTime && state.monthly}, {l.languages, true}, {l.confirmation, true}} {
-					if strings.Contains(text, want.text) != want.show {
+					{l.monthly, state.card && oneTime && state.monthly}} {
+					if strings.Contains(shown, want.text) != want.show {
 						t.Errorf("unexpected availability of %q", want.text)
 					}
 				}
+				for _, want := range []string{l.languages, l.confirmation} {
+					if !strings.Contains(text, want) {
+						t.Errorf("the order guidance omits %q", want)
+					}
+				}
 				review := strings.Index(body, `/proposal-review"`)
-				if review < 0 || strings.Index(body, `id="before-order"`) > review {
+				if review < 0 {
+					t.Fatal("the shared quote has no proposal review action")
+				}
+				if strings.Index(body, `id="accepted-payment-methods"`) > review {
+					t.Error("the accepted payment methods follow the proposal review action")
+				}
+				if strings.Index(body, `id="before-order"`) > review {
 					t.Fatal("the customer sees the order steps after the proposal review action")
 				}
 			})
@@ -80,9 +116,9 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 }
 
 func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.T) {
-	for _, wording := range []struct{ lang, lead, last, invoice, card, addon, order string }{
-		{"en", "Monthly billing continues until you end it.", "Billing ends after the month in which you end it.", "midnight Copenhagen time", "midnight UTC", "individual monthly add-on", "Order with obligation to pay"},
-		{"da", "Månedlig betaling fortsætter, indtil du opsiger den.", "Betalingen stopper efter den måned, hvor du opsiger.", "midnat dansk tid", "midnat UTC", "enkelt månedligt tilvalg", "Bestil med betalingspligt"},
+	for _, wording := range []struct{ lang, lead, last, invoice, card, addon, addonEnd, order string }{
+		{"en", "Monthly billing continues until you end it.", "Billing ends after the month in which you end it.", "midnight Copenhagen time", "midnight UTC", "individual monthly add-on", "You can end this add-on on its own on this request.", "Order with obligation to pay"},
+		{"da", "Månedlig betaling fortsætter, indtil du opsiger den.", "Betalingen stopper efter den måned, hvor du opsiger.", "midnat dansk tid", "midnat UTC", "enkelt månedligt tilvalg", "Du kan opsige tilvalget for sig her på forespørgslen.", "Bestil med betalingspligt"},
 	} {
 		for _, tc := range []struct {
 			name, collection, addon string
@@ -115,19 +151,28 @@ func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.
 				periodic := tc.monthly > 0
 				notice := strings.Index(page, `id="monthly-billing-terms"`)
 				button := strings.Index(page, ">"+wording.order+"</button>")
-				if (notice >= 0) != periodic || (periodic && (button < notice || !strings.Contains(page, wording.lead) || !strings.Contains(page, wording.last))) {
-					t.Error("the checkout did not show the recurring duration and cancellation rule before ordering")
+				if button < 0 || (notice >= 0) != periodic || (periodic && button < notice) {
+					t.Fatal("the checkout did not show the recurring billing cutoff before ordering")
+				}
+				priceTerms := 0
+				if periodic {
+					priceTerms++
+				}
+				if tc.addon != "" {
+					priceTerms++
+				}
+				beforeOrder := page[:button]
+				if strings.Contains(beforeOrder, wording.lead) || strings.Count(beforeOrder, wording.last) != priceTerms ||
+					strings.Count(beforeOrder, `data-monthly-term>`) != priceTerms {
+					t.Error("checkout must state duration and cancellation once beside each recurring price")
 				}
 				if strings.Contains(page, wording.invoice) != periodic || strings.Contains(page, wording.card) != (periodic && tc.collection == "card") {
 					t.Error("checkout cutoff guidance does not match the offered methods")
 				}
-				if strings.Contains(page, wording.addon) != (tc.addon != "") {
+				if strings.Contains(beforeOrder, wording.addonEnd) != (tc.addon != "") {
 					t.Error("checkout add-on cancellation guidance does not match the selected add-on")
 				}
-				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
-					t.Fatalf("placing the order returned %d", status)
-				}
-				confirmation := checkoutConfirmationBody(t, b)
+				confirmation := placeOrderForConfirmation(t, b, path, form)
 				if strings.Contains(confirmation, wording.lead) != periodic || strings.Contains(confirmation, wording.last) != periodic ||
 					strings.Contains(confirmation, wording.invoice) != (periodic && tc.collection == "invoice") ||
 					strings.Contains(confirmation, wording.card) != (periodic && tc.collection == "card") {
@@ -161,8 +206,9 @@ func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
 	}
 	for _, lang := range []string{"en", "da"} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
-		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) ||
-			!strings.Contains(body, `id="collection-invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
+		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) || strings.Contains(body, `class="order-payment-methods"`) ||
+			strings.Count(body, `id="ean-invoice-guidance"`) != 1 || !strings.Contains(body, `#contact"`) ||
+			!strings.Contains(body, `type="hidden" name="collection" value="invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
 			t.Fatalf("%s order did not show the same payment method and contact correction", lang)
 		}
 	}
@@ -218,7 +264,7 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 					t.Fatalf("placing the %s order returned %d", order.name, status)
 				}
 				status, receipt, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
-				if status != http.StatusOK || !strings.Contains(receipt, label+expected+".") {
+				if status != http.StatusOK || !strings.Contains(receipt, "<p>"+expected+". ") {
 					t.Errorf("the %s receipt does not show %q", order.name, expected)
 				}
 				if order.oneTime == 0 && strings.Contains(receipt, "MobilePay") {
@@ -234,6 +280,16 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 			})
 		}
 	}
+}
+
+// placeOrderForConfirmation submits the order form on the request at path and
+// returns the order confirmation it queued.
+func placeOrderForConfirmation(t *testing.T, b *browserFixture, path string, form url.Values) string {
+	t.Helper()
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("placing the order returned %d", status)
+	}
+	return checkoutConfirmationBody(t, b)
 }
 
 func checkoutConfirmationBody(t *testing.T, b *browserFixture) string {

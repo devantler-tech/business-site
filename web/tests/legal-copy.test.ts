@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { legalPage, type LegalPage } from "../../src/components/business/legal-copy.ts";
+import { hostedProcessorLines } from "../../src/components/business/processors.ts";
 
 const flat = (page: LegalPage) => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === "string" ? [block] : "list" in block ? [...block.list] : block.links.map(link => link.label))])].join("\n");
@@ -66,6 +67,24 @@ test("the terms do not depend on the portal flag", () => {
   for (const locale of ["en", "da"] as const) assert.deepEqual(legalPage("terms", locale, true), legalPage("terms", locale, false));
 });
 
+test("the project terms explain the standard start and the customer's withdrawal rights", () => {
+  const cases = [
+    { locale: "en", delivery: /the delivery window starts on the day you order/,
+      request: /expressly request.*in a separate checkbox/, completed: /fully complete the work before the withdrawal period expires/,
+      proportionate: /proportionate to the full price of the agreement/, deferral: /If you do not ask for an early start/ },
+    { locale: "da", delivery: /leveringsfristen fra den dag, du bestiller/,
+      request: /særskilt afkrydsningsfelt.*anmode udtrykkeligt/, completed: /udført arbejdet helt inden da/,
+      proportionate: /står i forhold til den samlede pris/, deferral: /Beder du ikke om tidlig start/ },
+  ] as const;
+  for (const item of cases) {
+    for (const revisedOffer of [false, true]) {
+      const text = flat(legalPage("terms", item.locale, true, revisedOffer));
+      for (const required of [item.delivery, item.request, item.completed, item.proportionate]) assert.match(text, required);
+      assert.doesNotMatch(text, item.deferral);
+    }
+  }
+});
+
 test("the revised offer aligns the hosting and Pace terms in both languages", () => {
   const cases = [
     { locale: "en", hosting: /bug fixes, security updates and routine maintenance/,
@@ -89,7 +108,58 @@ test("the revised offer aligns the hosting and Pace terms in both languages", ()
     assert.match(revised, item.price);
     assert.doesNotMatch(revised, item.legacy);
     assert.doesNotMatch(revised, item.blanketQuote);
-    assert.deepEqual(legalPage("privacy", item.locale, true, true), legalPage("privacy", item.locale, true, false));
+  }
+});
+
+test("the revised offer changes the privacy notice only where hosting needs it", () => {
+  const cases = [
+    {
+      locale: "en", customers: "Customers", updated: "Last updated 17 December 2026.",
+      before: "When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.",
+      after: "When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.",
+      link: { href: "/processing-agreement/", label: "Data processing agreement for hosting" },
+      hosted: { title: "Projects I host", blocks: [
+        "If you visit or use a website, app or service that I host for a customer, the customer decides how your personal data is used there, and the customer’s own privacy notice applies. I process the data on the customer’s behalf.",
+        "These other processors may process the personal data in a project I host. Each project’s processing schedule names the ones it uses:",
+        { list: hostedProcessorLines("en") },
+        "Before I add or replace one of them, I tell the customers it concerns by email 30 days in advance.",
+      ] },
+    },
+    {
+      locale: "da", customers: "Kunder", updated: "Senest opdateret 17. december 2026.",
+      before: "Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.",
+      after: "Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.",
+      link: { href: "/da/processing-agreement/", label: "Databehandleraftale for hosting" },
+      hosted: { title: "Projekter, jeg hoster", blocks: [
+        "Besøger eller bruger du en hjemmeside, app eller tjeneste, som jeg hoster for en kunde, er det kunden, der bestemmer, hvordan dine personoplysninger bruges dér, og kundens egen privatlivspolitik gælder. Jeg behandler oplysningerne på kundens vegne.",
+        "Disse underdatabehandlere kan behandle personoplysningerne i et projekt, jeg hoster. Projektets behandlingsbilag nævner dem, det bruger:",
+        { list: hostedProcessorLines("da") },
+        "Før jeg tilføjer eller udskifter en af dem, skriver jeg til de kunder, det angår, på e-mail 30 dage før.",
+      ] },
+    },
+  ] as const;
+  for (const { locale, customers, updated, before, after, link, hosted } of cases) {
+    for (const portal of [false, true]) {
+      const current = legalPage("privacy", locale, portal, false), revised = legalPage("privacy", locale, portal, true);
+      const index = current.sections.findIndex(section => section.title === customers);
+      assert.ok(index >= 0);
+      const customerBlocks = current.sections[index].blocks;
+      assert.equal(customerBlocks.at(-1), before, `${locale} current notice ends the customer section with the general agreement`);
+      // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
+      // The hosting text goes live with the revised terms, so it carries their date.
+      assert.deepEqual(revised, {
+        ...current,
+        updated: legalPage("terms", locale, portal, true).updated,
+        sections: [
+          ...current.sections.slice(0, index),
+          { title: customers, blocks: [...customerBlocks.slice(0, -1), after, { links: [link] }] },
+          hosted,
+          ...current.sections.slice(index + 1),
+        ],
+      }, `${locale} privacy notice (portal ${portal}) changes only where hosting needs it`);
+      // The AI services that read technical logs changed the current notice the same day (#912).
+      assert.equal(current.updated, updated, `${locale} current notice carries the date of its last change`);
+    }
   }
 });
 

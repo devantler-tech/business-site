@@ -108,3 +108,51 @@ func TestUnavailableReviewAddressKeepsTransactionalMail(t *testing.T) {
 		})
 	}
 }
+
+func TestMailConfigSelectsCompleteSESWorkloadIdentity(t *testing.T) {
+	values := map[string]string{
+		"PORTAL_SES_REGION":                  "eu-central-1",
+		"PORTAL_SES_ROLE_ARN":                "arn:aws:iam::123456789012:role/test-sender",
+		"PORTAL_SES_TOKEN_FILE":              filepath.Join(t.TempDir(), "projected-token"),
+		"PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE": "/projected-review",
+	}
+	getenv := func(name string) string { return values[name] }
+	c, err := readMailConfig(getenv)
+	if err != nil || c.sesRegion != values["PORTAL_SES_REGION"] || c.sesRoleARN != values["PORTAL_SES_ROLE_ARN"] ||
+		c.sesTokenFile != values["PORTAL_SES_TOKEN_FILE"] || c.from != "no-reply@devantler.tech" || c.addr != "" ||
+		c.reviewAddressFile != "/projected-review" {
+		t.Fatalf("SES configuration differs: %+v %v", c, err)
+	}
+	if _, err := c.newSender(); err == nil {
+		t.Fatal("SES started without its projected token")
+	}
+	if err := os.WriteFile(c.sesTokenFile, []byte("fixture-token"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.newSender(); err != nil {
+		t.Fatalf("SES did not start with the confined token projection: %v", err)
+	}
+	for key, badValue := range map[string]string{
+		"PORTAL_SES_REGION":         "https://example.invalid",
+		"PORTAL_SES_ROLE_ARN":       "arn:aws:iam::123456789012:user/test-sender",
+		"PORTAL_SES_TOKEN_FILE":     "relative-token",
+		"PORTAL_SMTP_USERNAME_FILE": "/smtp-username",
+		"PORTAL_SMTP_PASSWORD_FILE": "/smtp-password",
+		"PORTAL_SMTP_ADDR":          "example.invalid:587",
+	} {
+		old := values[key]
+		values[key] = badValue
+		if _, err := readMailConfig(getenv); err == nil {
+			t.Errorf("invalid or mixed setting %s was accepted", key)
+		}
+		values[key] = old
+	}
+	for _, key := range []string{"PORTAL_SES_REGION", "PORTAL_SES_ROLE_ARN", "PORTAL_SES_TOKEN_FILE"} {
+		old := values[key]
+		delete(values, key)
+		if _, err := readMailConfig(getenv); err == nil {
+			t.Errorf("SES accepted configuration missing %s", key)
+		}
+		values[key] = old
+	}
+}

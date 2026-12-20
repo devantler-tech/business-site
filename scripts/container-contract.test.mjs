@@ -30,7 +30,27 @@ const examples = [...readFileSync('server/README.md', 'utf8').matchAll(/```sh\n(
 const packageExample = examples.find(example => example.includes('./business-site --version'));
 const containerExample = examples.find(example => example.includes('docker build --file Dockerfile'));
 const mainPushCondition = "github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'devantler-tech/business-site'";
-const publicationCondition = "!cancelled() && needs.validation.result == 'success' && needs.test-combined-runtime.result == 'success' && " + mainPushCondition;
+const skippableValidators = [
+  'changes',
+  'build-docs',
+  'audit-docs',
+  'test-docs-audit-wrapper',
+  'test-docs-npm-toolchain',
+  'drift-check-active-projects',
+  'test-repository-contracts',
+  'test-portal-identity',
+  'test-portal-flows',
+  'test-portal-quality',
+  'test-tenant-admission',
+];
+const publicationValidators = [...skippableValidators, 'test-combined-runtime'];
+const acceptableValidation = job => `contains(fromJSON('["success","skipped"]'), needs.${job}.result)`;
+const publicationCondition = [
+  '!cancelled()',
+  ...skippableValidators.map(acceptableValidation),
+  "needs.test-combined-runtime.result == 'success'",
+  mainPushCondition,
+].join(' && ');
 
 /** Model the documented implicit status check for this bounded conjunction, not a live Actions runner. */
 function allowsPublication(condition, context) {
@@ -39,27 +59,43 @@ function allowsPublication(condition, context) {
     && (context.cancelled || context.ancestors.some(result => result !== 'success'))) return false;
   return expression.split(' && ').every(term => {
     if (term === '!cancelled()') return !context.cancelled;
-    const match = /^(github\.(event_name|ref|repository)|needs\.(validation|test-combined-runtime)\.result) == '([^']+)'$/.exec(term);
+    const result = /^contains\(fromJSON\('([^']+)'\), needs\.([a-z-]+)\.result\)$/.exec(term);
+    if (result) return JSON.parse(result[1]).includes(context.needs[result[2]]?.result);
+    const match = /^(github\.(event_name|ref|repository)|needs\.(test-combined-runtime)\.result) == '([^']+)'$/.exec(term);
     assert.ok(match, 'Unexpected publication expression; update the bounded evaluator deliberately.');
-    const actual = match[2] ? context.github[match[2]] : context.needs[match[3]].result;
+    const actual = match[2] ? context.github[match[2]] : context.needs[match[3]]?.result;
     return actual === match[4];
   });
 }
 
-test('a skipped optional ancestor cannot suppress a fully validated main publication', async () => {
+test('main builds have independent concurrency while pull requests and merge groups are grouped by ref', async () => {
+  const yaml = await import('js-yaml');
+  const workflow = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8'));
+  assert.deepEqual(workflow.concurrency, {
+    group: "ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id || github.ref }}",
+    'cancel-in-progress': "${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}",
+  });
+});
+
+test('main publication requires every validation result and a successful tested image', async () => {
   const yaml = await import('js-yaml');
   const w = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8'));
   const context = {
     cancelled: false, ancestors: ['success', 'skipped', 'success'],
     github: { event_name: 'push', ref: 'refs/heads/main', repository: 'devantler-tech/business-site' },
-    needs: { validation: { result: 'success' }, 'test-combined-runtime': { result: 'success' } },
+    needs: Object.fromEntries(publicationValidators.map(job => [job, { result: 'success' }])),
   };
   assert.equal(allowsPublication(w.jobs['publish-container'].if, context), true);
-  for (const prerequisite of ['validation', 'test-combined-runtime']) {
-    for (const result of ['failure', 'skipped', 'cancelled', '']) {
+  for (const prerequisite of publicationValidators) {
+    for (const result of ['failure', 'skipped', 'cancelled', 'abandoned', 'unknown', '', undefined]) {
       const changed = structuredClone(context);
-      changed.needs[prerequisite].result = result;
-      assert.equal(allowsPublication(w.jobs['publish-container'].if, changed), false);
+      if (result === undefined) delete changed.needs[prerequisite];
+      else changed.needs[prerequisite].result = result;
+      assert.equal(
+        allowsPublication(w.jobs['publish-container'].if, changed),
+        result === 'skipped' && skippableValidators.includes(prerequisite),
+        `${prerequisite} result ${result}`,
+      );
     }
   }
   for (const [field, value] of [['event_name', 'pull_request'], ['event_name', 'merge_group'], ['ref', 'refs/heads/feature'], ['repository', 'example/fork']]) {
@@ -200,7 +236,7 @@ function assertCI(w) {
   assert.equal(w.jobs['test-portal-identity'].if, undefined);
   assert.equal(w.jobs['test-portal-flows'].if, undefined);
   assert.equal(w.jobs['test-combined-runtime'].if, undefined);
-  assert.deepEqual(w.jobs['test-combined-runtime'].needs, ['test-portal-quality', 'test-portal-identity', 'test-portal-flows']);
+  assert.equal(w.jobs['test-combined-runtime'].needs, undefined);
   const steps = w.jobs['test-combined-runtime'].steps;
   const build = steps.findIndex(s => s.run?.includes('docker build --file Dockerfile'));
   const smoke = steps.findIndex(s => s.run === 'node scripts/container-smoke.test.mjs business-site:test runtime-dist');
@@ -215,16 +251,9 @@ function assertCI(w) {
   assert.equal(steps[upload].with['if-no-files-found'], 'error');
   const publish = w.jobs['publish-container'];
   assert.ok(publish, 'Publication must be inside the successful CI chain, not a privileged workflow_run.');
-  assert.deepEqual(publish.needs, ['validation', 'test-combined-runtime']);
-  assert.ok(w.jobs.status.needs.includes('publish-container'), 'Final required checks must include publication.');
-  assert.ok(w.jobs.status.needs.includes('validation'), 'Final required checks must include prepublication validation.');
-  assert.deepEqual(w.jobs.validation.needs, w.jobs.status.needs.filter(n => !['publish-container', 'validation'].includes(n)));
-  assert.equal(w.jobs.validation.if, 'always()');
-  assert.match(w.jobs.validation.steps[0].uses, /^devantler-tech\/\.github\/actions\/aggregate-job-checks@[0-9a-f]{40}$/);
-  assert.equal(w.jobs.validation.steps.length, 1);
-  assert.equal(w.jobs.validation.steps[0].if, undefined);
-  assert.ok(w.jobs.validation.steps[0]['continue-on-error'] == null || w.jobs.validation.steps[0]['continue-on-error'] === false);
-  assert.deepEqual(w.jobs.validation.steps[0].with['job-results'].trim().split(/\s+(?=\$\{\{)/), w.jobs.validation.needs.map(n => '${{ needs.' + n + '.result }}'));
+  assert.deepEqual(publish.needs, publicationValidators);
+  assert.deepEqual(w.jobs.status.needs, [...publicationValidators, 'publish-container']);
+  assert.deepEqual(Object.keys(w.jobs).sort(), [...publicationValidators, 'publish-container', 'status'].sort());
   assert.equal(publish.if.replace(/\s+/g, ' ').trim(), publicationCondition);
   assert.equal(publish.uses, undefined);
   assert.ok(Array.isArray(publish.steps), 'The main-only publisher must be a native CI job.');
@@ -242,17 +271,17 @@ test('CI must exercise and retain the actual container before distribution', asy
     w => { w.jobs['test-combined-runtime'].needs = ['test-portal-identity']; },
     w => { w.jobs['test-portal-identity'].if = 'false'; },
     w => { w.jobs['test-portal-flows'].if = 'false'; },
-    w => { w.jobs['test-combined-runtime'].needs = ['test-portal-quality', 'test-portal-identity']; },
+    w => { w.jobs['test-combined-runtime'].needs = ['test-portal-flows']; },
     w => { w.jobs['test-combined-runtime'].if = 'false'; },
     w => { w.jobs['test-combined-runtime'].steps.find(s => s.run?.includes('docker build --file Dockerfile')).if = 'false'; },
     w => { w.jobs['test-combined-runtime'].steps.find(s => s.run?.includes('node scripts/container-smoke.test.mjs'))['continue-on-error'] = true; },
     w => { w.jobs['test-combined-runtime'].steps.find(s => s.with?.name === 'business-site-container').with.path = '.'; },
     w => { w.jobs['publish-container'].needs = ['test-combined-runtime']; },
     w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'publish-container'); },
-    w => { w.jobs.validation.needs = w.jobs.validation.needs.filter(n => n !== 'test-combined-runtime'); },
-    w => { w.jobs.validation.steps[0]['continue-on-error'] = true; },
-    w => { w.jobs.validation.steps[0].if = 'false'; },
-    w => { w.jobs.validation.steps[0].with['job-results'] = 'success'; },
+    w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'audit-docs'); },
+    w => { w.jobs['publish-container'].needs = w.jobs['publish-container'].needs.filter(n => n !== 'audit-docs'); },
+    w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace(`${acceptableValidation('audit-docs')} && `, ''); },
+    w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace("needs.test-combined-runtime.result == 'success'", acceptableValidation('test-combined-runtime')); },
     w => { w.jobs['publish-container'].if = `true || (${w.jobs['publish-container'].if})`; },
     w => { w.jobs['publish-container'].secrets = 'inherit'; },
   ]) {

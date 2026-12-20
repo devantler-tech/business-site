@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"html/template"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -70,6 +71,12 @@ type browser struct {
 	atRoot   bool
 	page     *template.Template
 	practice bool
+	// agentView marks the copy that renders pages for agent views: its principal
+	// comes only from the verified view, and every page model is redacted.
+	agentView bool
+	// agent and agentRoutes serve page requests that carry a bearer credential.
+	agent       *browser
+	agentRoutes *routeTable
 }
 
 // Browser constructs the application HTTP surface, without starting a listener,
@@ -133,6 +140,14 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 	if err != nil {
 		return nil, err
 	}
+	// Agent views use the same handlers and templates through their own copy, so
+	// a page cannot tell them apart except by the principal and the redaction.
+	agent := *b
+	agent.agentView = true
+	if b.agentRoutes, err = agent.routes(); err != nil {
+		return nil, err
+	}
+	b.agent = &agent
 	routes := b.withCSRF(table)
 	if s.previewSessions {
 		routes, err = b.withCustomerView(table, routes)
@@ -149,13 +164,23 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			http.NotFound(w, r)
 			return
 		}
-		if !s.previewSessions && !s.browserRouteAvailable(r) {
+		// Every request with a bearer outside the operator API is an agent page view.
+		// It checks its own page switches so that a refusal is recorded too.
+		agentPage := len(r.Header.Values("Authorization")) > 0 && !strings.HasPrefix(r.URL.Path, operatorAPIRoot+"/")
+		if !s.previewSessions && !agentPage && !s.browserRouteAvailable(r) {
 			http.NotFound(w, r)
 			return
 		}
 		// Do not trust caller-controlled Host or forwarded-origin headers.
 		if r.Host != u.Host {
 			http.Error(w, "Portal unavailable", 421)
+			return
+		}
+		// An agent page view is answered before any form handling. It never falls
+		// back to the browser session, whatever the credential's result, and never
+		// reads a body.
+		if agentPage {
+			b.serveAgentPage(w, r)
 			return
 		}
 		// Stripe signs its webhook; it carries no session, CSRF token or Origin.
@@ -298,13 +323,23 @@ func (b *browser) internal(r *http.Request) *http.Request {
 	return mapped
 }
 
+// pageTemplates executes one named page with its model.
+type pageTemplates interface {
+	ExecuteTemplate(w io.Writer, name string, data any) error
+}
+
 // templates is this portal's template set; a browser assembled without Browser
-// (as some tests do) renders with the shared "/portal" set.
-func (b *browser) templates() *template.Template {
-	if b.page != nil {
-		return b.page
+// (as some tests do) renders with the shared "/portal" set. An agent view's copy
+// replaces customer data in every page model before it is executed.
+func (b *browser) templates() pageTemplates {
+	page := b.page
+	if page == nil {
+		page = browserPage
 	}
-	return browserPage
+	if b.agentView {
+		return agentPageTemplates{page}
+	}
+	return page
 }
 
 // base is the visible path prefix of every portal page: "" at the root of its own
@@ -452,6 +487,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change", b.confirmPaceChange)
+	routes.handle(customerAudience, "GET /portal/requests/{id}/pace-change/{change}/agreement", b.downloadPaceAgreement)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change/withdrawal", b.withdrawPaceChange)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/order-end", b.confirmBillingEnd(false))
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/withdrawal", b.withdrawClientOrder)
@@ -521,7 +557,18 @@ func (b *browser) operatorSignIn(w http.ResponseWriter, r *http.Request) {
 // subject instead. A current member goes home, so a link here cannot sign anyone
 // out. A browser that keeps being refused gets one static page, never a loop.
 func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector string) {
-	switch _, _, err := b.foundation.membership(r.Context(), b.principal(r.Context())); {
+	_, _, err := b.foundation.membership(r.Context(), b.principal(r.Context()))
+	if b.agentView {
+		// An agent view never signs in: it starts no login attempt and is never sent
+		// to the identity provider, whatever happened to its selected membership.
+		if err != nil && !errors.Is(err, ErrDenied) {
+			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+			return
+		}
+		b.render(w, r, http.StatusForbidden, "error", "", "")
+		return
+	}
+	switch {
 	case err == nil:
 		http.Redirect(w, r, "/portal/?lang="+language(r), http.StatusSeeOther)
 		return
@@ -758,6 +805,13 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 
 // principal reconstructs identity only from the server-owned durable session.
 func (b *browser) principal(ctx context.Context) Principal {
+	if b.agentView {
+		// An agent view has no session; only its verified, server-selected view counts.
+		if viewer := agentViewerFrom(ctx); viewer != nil {
+			return viewer.member
+		}
+		return Principal{}
+	}
 	if b.practice {
 		if grant, _ := ctx.Value(previewAuthorityKey{}).(*previewAuthority); grant != nil {
 			return grant.practice
@@ -901,7 +955,7 @@ type pageData struct {
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
-	Appointments                                                                                                                     []appointmentHistoryItem
+	UpcomingAppointments, PastAppointments                                                                                           []appointmentHistoryItem
 	NextAppointment                                                                                                                  *appointmentHistoryItem
 	AppointmentSlotDays                                                                                                              []appointmentSlotDay
 	AppointmentHasSlots, AppointmentShowWeek                                                                                         bool
@@ -939,6 +993,13 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 
 // render escapes all page data and exposes no broker tokens or raw store errors.
 func (b *browser) render(w http.ResponseWriter, r *http.Request, status int, kind, client, token string) {
+	// A browser may arrive without a session or after the store discarded an
+	// expired one. Both can recover through the shared sign-in.
+	if kind == "error" && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		(status == http.StatusUnauthorized || status == http.StatusForbidden) &&
+		!time.Now().Before(b.principal(r.Context()).expires) && !b.signedInCustomer(r.Context()) {
+		kind = "sign-in-required"
+	}
 	b.renderPortalPage(w, status, b.data(r, kind, client, token))
 }
 
@@ -1057,8 +1118,11 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		}
 	}
 	switch kind {
-	case "operator-sign-in-required":
-		d.Title, d.Intro = "Sign in to the operator portal", ""
+	case "sign-in-required", "operator-sign-in-required":
+		d.Title, d.Intro = "Sign in to continue", ""
+		if kind == "operator-sign-in-required" {
+			d.Title = "Sign in to the operator portal"
+		}
 		if d.Lang == "da" {
 			d.Title = "Log ind for at åbne siden"
 		}
@@ -1066,6 +1130,12 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Title, d.Intro = "Operator access required", ""
 		if d.Lang == "da" {
 			d.Title = "Adgang for operatører"
+		}
+	case "operator-account-deletion-error":
+		d.Title, d.Intro = "Account deletion unconfirmed", ""
+		d.LanguageURL = b.visible(customerAccountsPath) + "?lang=" + other + "&view=" + pendingDeletionsView
+		if d.Lang == "da" {
+			d.Title = "Sletningen blev ikke bekræftet"
 		}
 	}
 	if kind == "operator-invitation-error" {

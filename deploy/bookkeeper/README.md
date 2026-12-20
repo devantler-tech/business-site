@@ -18,18 +18,19 @@ The CronJob requires a namespace-local Secret named `bookkeeper`. The opt-in
 below. Bookkeeper reads each setting from a read-only mounted file. Each
 environment selects its overlay after its private inputs are confirmed.
 
-| Field | Required value |
-| --- | --- |
-| `mail-user` | The environment's JMAP mailbox login. |
-| `mail-password` | An app password scoped to the mailbox, with no administrator authority. |
-| `numina-api-key` | The destination company's key scoped to `documents:write`. |
-| `since` | The owner-approved first day of the books, in `YYYY-MM-DD` at midnight UTC. |
+| Field            | Required value                                                                                                         |
+|------------------|------------------------------------------------------------------------------------------------------------------------|
+| `mail-user`      | The environment's JMAP mailbox login.                                                                                  |
+| `mail-password`  | An app password scoped to the mailbox, with no administrator authority.                                                |
+| `numina-api-key` | The destination company's key scoped to `documents:write`.                                                             |
+| `since`          | The owner-approved first day of the production books or the development fixture date, in `YYYY-MM-DD` at midnight UTC. |
 
 Platform owns the OpenBao Kubernetes-auth roles and the tenant's DNS visibility
 for Cilium. The production overlay uses the `bookkeeper-prod` role for
-`apps/bookkeeper/prod`. Development must use `bookkeeper-dev` and
-`apps/bookkeeper/dev` in `business-site-dev`, with a synthetic-only mailbox
-and a separate Numina test company.
+`apps/bookkeeper/prod`. In `business-site-dev`, the `bookkeeper-dev` role
+reads the synthetic mailbox login, app password and fixture date from
+`apps/bookkeeper/dev-mailbox`. The development Numina key comes from
+`apps/bookkeeper/dev` and belongs to the separate Numina test company.
 
 ## Activation
 

@@ -53,18 +53,20 @@ for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-qua
   }
 }
 
-test('package grouping retains selected-file analysis and every HTML rule', () => {
+test('portal analysis retains selected files, HTML rules, and the Grype deadline', () => {
   assert.deepEqual(mega, {
-    GO_GOLANGCI_LINT_CLI_EXECUTABLE: ['go', 'run', 'github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0'],
+    GO_GOLANGCI_LINT_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'golangci-lint'],
+    GO_REVIVE_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'revive'],
     GO_REVIVE_ARGUMENTS: ['./...'],
     GO_REVIVE_CLI_LINT_MODE: 'list_of_files',
     REPOSITORY_OSV_SCANNER_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/scan-go-source.sh'],
+    REPOSITORY_GRYPE_TIMEOUT_SECONDS: 420,
     HTML_HTMLHINT_CONFIG_FILE: '.htmlhintrc',
     HTML_HTMLHINT_RULES_PATH: '/github/workspace',
     SPELL_CSPELL_CONFIG_FILE: '.cspell.json',
     SPELL_CSPELL_RULES_PATH: '/github/workspace',
     REPOSITORY_SECRETLINT_RULES_PATH: '/github/workspace',
-    SPELL_LYCHEE_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/check-portal-links.sh'],
+    SPELL_LYCHEE_CLI_EXECUTABLE: ['env', 'GOTOOLCHAIN=go1.27.5', 'bash', '/github/workspace/scripts/check-portal-links.sh'],
     SPELL_LYCHEE_ARGUMENTS: [
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',
@@ -163,6 +165,10 @@ test "\${@: -1}" = "${record}"
 case "$*" in
   *" --proto =https "*) ;;
   *) exit 70 ;;
+esac
+case "$*" in
+  *" --retry 3 "*" --retry-max-time 30 --output /"*"/response "*) ;;
+  *) exit 72 ;;
 esac
 case "$*" in
   *${credential}*|*" --location "*) exit 71 ;;
