@@ -9,8 +9,9 @@ name: CI
   merge_group:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Let a main build finish producing its signed release evidence.
+  # Main pushes produce independent signed release evidence under run-scoped staging tags.
+  # Unique groups let each run enter validation without waiting behind or evicting another.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 permissions: {}
