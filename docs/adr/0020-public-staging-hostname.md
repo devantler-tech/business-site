@@ -67,11 +67,11 @@ package-owned routes add the public names, each on its own gateway listener:
 The runtime routes by host, set by `--public-host devantler.tech` and
 `--portal-host portal.devantler.tech`:
 
-| Host | `/portal…` | Public pages |
-|---|---|---|
-| `portal.devantler.tech` | served (`/` opens `/portal/`) | redirect to devantler.tech |
-| `www.devantler.tech` | redirect to devantler.tech | redirect to devantler.tech |
-| any other host | redirect to portal.devantler.tech | served |
+| Host                    | `/portal…`                        | Public pages               |
+|-------------------------|-----------------------------------|----------------------------|
+| `portal.devantler.tech` | served (`/` opens `/portal/`)     | redirect to devantler.tech |
+| `www.devantler.tech`    | redirect to devantler.tech        | redirect to devantler.tech |
+| any other host          | redirect to portal.devantler.tech | served                     |
 
 "Any other host" includes `devantler.tech`, the staging name and a health
 probe's address. So nothing appears under two hosts.
@@ -93,11 +93,11 @@ The maintainer found `https://portal.devantler.tech/portal/` repetitive: the hos
 "portal". The portal now lives at the root of `portal.devantler.tech`. Its pages are `/`,
 `/sign-in`, `/requests` and so on, and its callback is `https://portal.devantler.tech/callback`.
 
-| Host | Portal | Public pages |
-|---|---|---|
-| `portal.devantler.tech` | served at `/`; an old `/portal…` address redirects 301 without the prefix | redirect to devantler.tech |
-| `www.devantler.tech` | redirect to devantler.tech | redirect to devantler.tech |
-| any other host | `/portal…` redirects to the same path at the root of portal.devantler.tech | served |
+| Host                    | Portal                                                                     | Public pages               |
+|-------------------------|----------------------------------------------------------------------------|----------------------------|
+| `portal.devantler.tech` | served at `/`; an old `/portal…` address redirects 301 without the prefix  | redirect to devantler.tech |
+| `www.devantler.tech`    | redirect to devantler.tech                                                 | redirect to devantler.tech |
+| any other host          | `/portal…` redirects to the same path at the root of portal.devantler.tech | served                     |
 
 The Stripe webhook is `https://portal.devantler.tech/stripe/webhook`; the maintainer moved the
 endpoint in Stripe on 2026-11-15 (editing its URL keeps the signing secret). Old `/portal…`
