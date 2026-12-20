@@ -1,5 +1,7 @@
 package caldav
 
+// cspell:words getetag multistatus propstat
+
 import (
 	"bytes"
 	"context"

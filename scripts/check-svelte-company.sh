@@ -26,8 +26,8 @@ for mode in false published preview hosted independent template unset statistics
   orphan-statistics) export FEATURE_COMPANY_IDENTITY=false FEATURE_OFFER_COPY=false FEATURE_VISITOR_STATISTICS=true ;;
   esac
   case "$mode" in
-  preview|independent) export FEATURE_BOOKKEEPER_CASE_STUDY=true ;;
-  template) export FEATURE_BOOKKEEPER_CASE_STUDY=false ;;
+  preview|independent|template) export FEATURE_BOOKKEEPER_CASE_STUDY=true ;;
+  false) export FEATURE_BOOKKEEPER_CASE_STUDY=false ;;
   esac
   export COMPANY_POSTAL_ADDRESS=$'Example & <b>company-address-fixture-187</b> 1\n1234 Exampletown'
   if [[ "$mode" == template ]]; then

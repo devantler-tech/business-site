@@ -1,5 +1,7 @@
 package caldav
 
+// cspell:words multiget getetag novalue VEVENT CALSCALE
+
 import (
 	"context"
 	"encoding/xml"

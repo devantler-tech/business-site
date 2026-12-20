@@ -1,5 +1,7 @@
 package caldav
 
+// cspell:words VEVENT allprop novalue multiget propstat getetag multistatus
+
 import (
 	"encoding/xml"
 	"errors"
