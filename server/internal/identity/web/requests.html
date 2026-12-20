@@ -149,7 +149,9 @@
 <div class="project-flow-grid">
   <section class="project-panel checkout-project" aria-labelledby="checkout-project-title">
     <h3 id="checkout-project-title">{{if eq .Lang "da"}}Om projektet{{else}}Project details{{end}}</h3>
+{{if or $ordering (not $lead)}}
 {{with .OrderProposal}}<dl class="request-receipt" aria-label="{{if eq $.Lang `da`}}Det du bestiller{{else}}What you are ordering{{end}}">{{if eq .Service.Kind "appointment"}}{{if eq $.Lang "da"}}{{template "proposal-service-details-da" .}}{{else}}{{template "proposal-service-details-en" .}}{{end}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd>{{with .Deliverables}}<dt>{{if eq $.Lang "da"}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}</dl>{{end}}
+{{end}}
 {{with .OrderDeliveryWindow}}<p id="order-delivery-window"><strong>{{if eq $.Lang `da`}}Leveringsfrist:{{else}}Delivery window:{{end}}</strong> {{.}}.</p>{{end -}}
 {{with .OrderProposal.Updates.Description .Lang}}<p id="order-update-coverage" class="request-brief">{{.}}</p>{{end -}}
 
