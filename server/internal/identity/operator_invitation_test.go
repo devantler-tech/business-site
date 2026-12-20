@@ -91,22 +91,55 @@ func invitationForm(b *browserFixture) url.Values {
 
 func TestOperatorInvitationErrorReturnsToTheForm(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
+	fixtureExec(t, b.pool, "INSERT INTO portal_workspaces(id) VALUES('client-b') ON CONFLICT DO NOTHING")
 	form := invitationForm(b)
 	form.Set("name", "Ada")
-	for _, trial := range []struct{ lang, title, hint string }{
-		{"en", "Invitation not sent", "already has access to that workspace"},
-		{"da", "Invitationen blev ikke sendt", "allerede har adgang til arbejdsområdet"},
+	const invite = "/portal/operator/invitations/new?lang="
+	for _, trial := range []struct{ lang, other, title, hint string }{
+		{"en", "da", "Invitation not sent", "already has access to this workspace"},
+		{"da", "en", "Invitationen blev ikke sendt", "allerede har adgang til dette arbejdsområde"},
 	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			path := operatorAPIRoot + "/invitations?focus=workspace&lang=" + trial.lang
-			status, body, _ := managementNativeResponse(b, path, form)
-			if status != http.StatusBadRequest {
-				t.Fatalf("invalid invitation returned %d", status)
+			status, body, headers := managementNativeResponse(b, path, form)
+			if status != http.StatusBadRequest || headers.Get("Cache-Control") != "no-store" {
+				t.Fatalf("invalid invitation returned %d or lost private caching", status)
 			}
-			for _, want := range []string{"<h1>" + trial.title + "</h1>", trial.hint, `href="/portal/operator/invitations/new?lang=` + trial.lang + `"`} {
+			for _, want := range []string{
+				"<h1>" + trial.title + "</h1>", trial.hint,
+				`href="` + invite + trial.lang + `&amp;workspace=client-b"`,
+				`href="` + invite + trial.other + `&amp;workspace=client-b" lang="` + trial.other + `"`,
+				`href="` + invite + trial.lang + `"`,
+			} {
 				if !strings.Contains(body, want) {
 					t.Errorf("invitation error did not show %q", want)
 				}
+			}
+			if strings.Contains(body, `class="back"`) {
+				t.Error("the invitation recovery page directed operators away from the portal")
+			}
+			if strings.Contains(body, form.Get("email")) || b.invitationCount() != 0 {
+				t.Fatal("a refused invitation reflected an email address or created an invitation")
+			}
+
+			selected := invite + trial.lang + "&workspace=client-b"
+			retry := mustPage(t, b, selected)
+			if !strings.Contains(retry, `name="workspace" value="client-b"`) ||
+				!strings.Contains(retry, `href="`+invite+trial.other+`&amp;workspace=client-b" lang="`+trial.other+`"`) {
+				t.Error("the retry form or its language link lost the selected workspace")
+			}
+			translated := mustPage(t, b, invite+trial.other+"&workspace=client-b")
+			if !strings.Contains(translated, `<html lang="`+trial.other+`"`) ||
+				!strings.Contains(translated, `name="workspace" value="client-b"`) {
+				t.Error("the translated form lost the selected workspace")
+			}
+
+			unscoped := cloneValues(form)
+			unscoped.Set("workspace", "client-b\ninvalid")
+			status, body, _ = managementNativeResponse(b, path, unscoped)
+			if status != http.StatusBadRequest || !strings.Contains(body, `href="`+invite+trial.lang+`"`) ||
+				strings.Contains(body, "workspace=client-b") {
+				t.Error("an invalid workspace did not return to the general invitation form")
 			}
 		})
 	}
