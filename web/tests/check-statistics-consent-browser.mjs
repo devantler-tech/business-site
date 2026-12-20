@@ -96,7 +96,7 @@ try {
     assert.ok(await banner.isVisible());
     await page.keyboard.press("Escape");
     assert.equal(await banner.isVisible(), false, "Escape dismisses the question");
-    assert.ok(await settings.evaluate(element => element === document.activeElement));
+    assert.ok(await page.evaluate(() => document.activeElement?.hasAttribute("data-statistics-settings")));
     await settings.click();
     await banner.getByRole("button", { name: statisticsConsentCopy.en.close }).click();
     assert.equal(await banner.isVisible(), false, "Close dismisses without making a choice");
