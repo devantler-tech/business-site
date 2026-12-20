@@ -49,6 +49,7 @@ var projectedPortalSettings = []string{
 	"PORTAL_COMPANY_STRIPE_KEY_FILE", "PORTAL_COMPANY_STRIPE_WEBHOOK_SECRET_FILE", "PORTAL_COMPANY_STRIPE_TAX_RATE",
 	// The optional sender of the portal's own emails; its credential stays in projected files.
 	"PORTAL_SMTP_USERNAME_FILE", "PORTAL_SMTP_PASSWORD_FILE", "PORTAL_SMTP_ADDR", "PORTAL_MAIL_FROM",
+	"PORTAL_SES_REGION", "PORTAL_SES_ROLE_ARN", "PORTAL_SES_TOKEN_FILE",
 	"PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE",
 	// The optional upstream logout, which ends the identity provider's session too.
 	"PORTAL_UPSTREAM_END_SESSION_URL", "PORTAL_UPSTREAM_CLIENT_ID",

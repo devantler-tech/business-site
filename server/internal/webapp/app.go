@@ -285,7 +285,7 @@ func (a *Artifact) notFound(w http.ResponseWriter, r *http.Request) {
 		miss(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", "no-store, no-transform")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Language", lang)
 	w.WriteHeader(http.StatusNotFound)
@@ -346,6 +346,10 @@ func (a *Artifact) Handler(portal http.Handler) http.Handler {
 			contentType = "application/octet-stream"
 		}
 		w.Header().Set("Content-Type", contentType)
+		if strings.HasSuffix(name, ".html") {
+			// Let proxies count requests without injecting browser analytics into the document.
+			w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate, no-transform")
+		}
 		http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(data))
 	})
 }

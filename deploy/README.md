@@ -351,7 +351,25 @@ is invoiced or charged.
 
 The portal emails returning-customer invitations, order confirmations and withdrawal receipts
 ([BILLING.md](../server/BILLING.md#emails)) through the site's send-only SES sender
-(devantler-tech/platform#5400). The platform adds that sender's OpenBao entry
+(devantler-tech/platform#5400). The portal sends only while sign-in is on. The
+order and withdrawal flags still govern those workflows.
+
+The SES API transport requires all three portal settings together:
+
+```text
+PORTAL_SES_REGION=eu-central-1
+PORTAL_SES_ROLE_ARN=<send-only IAM role ARN>
+PORTAL_SES_TOKEN_FILE=<absolute path to the projected service account token>
+```
+
+The deployment projects a rotating token with the `sts.amazonaws.com` audience,
+file access for the portal process's user or primary group, and egress to regional
+STS and SES over HTTPS. The IAM role trusts the workload's service account and
+allows sending from the site's verified sender. The runtime reads the projection
+again when its temporary AWS credentials need renewal. Replace the SMTP settings
+when activating SES API delivery.
+
+For SMTP deployments, the platform adds the sender's OpenBao entry
 `apps/business-site/smtp` (`username`, `password`) to `business-site-runtime` as
 `smtp-username` and `smtp-password` (devantler-tech/platform#6368), and its portal egress
 policy allows `email-smtp.eu-central-1.amazonaws.com` on port 587. The WebApp projects both
@@ -362,10 +380,10 @@ PORTAL_SMTP_USERNAME_FILE=/run/webapp-inputs/smtp-username
 PORTAL_SMTP_PASSWORD_FILE=/run/webapp-inputs/smtp-password
 ```
 
-The two lines come together or not at all, and the files use the disclosure projection's
-confinement. `PORTAL_SMTP_ADDR` (default `email-smtp.eu-central-1.amazonaws.com:587`) and
-`PORTAL_MAIL_FROM` (default `no-reply@devantler.tech`) are optional. The portal sends only while
-sign-in is on. The order and withdrawal flags still govern those workflows.
+SMTP requires both projected credential files. `PORTAL_SMTP_ADDR` defaults to
+`email-smtp.eu-central-1.amazonaws.com:587`. Both transports use the disclosure
+projection's file confinement and accept `PORTAL_MAIL_FROM`, which defaults to
+`no-reply@devantler.tech`.
 
 ## Offline publication receipt admission
 
