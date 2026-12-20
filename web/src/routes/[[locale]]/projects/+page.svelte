@@ -14,7 +14,7 @@
 
 <svelte:head><script src={revealScript} defer></script></svelte:head>
 <Shell locale={data.locale} title={data.title} description={data.description} page="projects">
-  <main id="main" class="container projects-page">
+  <main id="main" tabindex="-1" class="container projects-page">
     <div class="opening"><h1>{data.title}</h1><p>{data.text.pageIntro}</p></div>
     <div data-client-portfolio data-featured-portfolio>
       <nav class="project-index" aria-label={data.projectIndex}><a href="#open-title">{data.text.tools}</a><a href="#family-title">{data.text.work}</a></nav>
@@ -60,6 +60,18 @@
           <a class="work-preview" href={coachingOriginal} target="_blank" rel="noopener"><enhanced:img src="../../../../../src/assets/ascoaching-homepage.jpg?w=240;480" alt={data.workPreviewAlt} sizes="240px" loading="lazy" /><span>{data.workPreviewAction}<span aria-hidden="true">↗</span></span></a>
           <a class="visit" href="https://ascoachingogvaner.dk/">{data.workVisitAction}<span aria-hidden="true">↗</span></a>
         </article>
+        {#if data.bookkeeper}
+          <article class="work-example integration-example" id="bookkeeper-integration">
+            <p class="eyebrow">{data.bookkeeper.kind}</p>
+            <h3>{data.bookkeeper.title}</h3>
+            <p class="description">{data.bookkeeper.detail}</p>
+            <div class="integration-actions">
+              <a class="case-inquiry" href={data.bookkeeper.inquiryUrl}>{data.bookkeeper.inquiryLabel}<span aria-hidden="true">→</span></a>
+              <a href={`${home}#services`}>{data.bookkeeper.serviceLabel}<span aria-hidden="true">→</span></a>
+              <a href={data.bookkeeper.url}>{data.bookkeeper.sourceLabel}<span aria-hidden="true">↗</span></a>
+            </div>
+          </article>
+        {/if}
         <article data-hosting-project class="hosting"><span class="legacy-anchor" id="️-platform---" aria-hidden="true"></span><h3>{t.platformTitle}</h3><div><p>{t.platformText}</p><a href={`${home}#services`}>{data.text.hostingAction}<span aria-hidden="true">→</span></a></div></article>
       </section>
       <aside id="engineering-checks" class="quality-bridge"><p>{t.qualityBridge}</p><a href={`${home}#quality`}>{t.qualityAction}<span aria-hidden="true">↗</span></a></aside>
@@ -120,6 +132,8 @@
   .work-example[id] { scroll-margin-top: 1.5rem; }
   .description { font-size: .9rem; margin-top: 1rem; max-width: 640px; }
   .case-inquiry { margin-top: .5rem; font-weight: 600; }
+  .integration-example { display: block; }
+  .integration-actions { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.5rem; }
   .work-preview { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: .8rem; text-decoration: none; cursor: zoom-in; display: block; }
   .work-preview :global(img) { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
   .work-preview > span { display: flex; align-items: center; gap: .5rem; min-height: 44px; }

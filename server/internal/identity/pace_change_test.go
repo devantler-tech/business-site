@@ -25,15 +25,7 @@ func TestHostedPaceChangeReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, lang := range []string{"en", "da"} {
-		status, body, _ := b.request("GET", path+"?lang="+lang+"&pace=pace-medium", nil, "")
-		if status != 200 {
-			t.Fatalf("the %s receipt returned %d", lang, status)
-		}
-		reviewStart := strings.Index(body, `id="pace-review"`)
-		if reviewStart < 0 {
-			t.Fatalf("the %s receipt has no Pace review", lang)
-		}
-		review, _, _ := strings.Cut(body[reviewStart:], "</section>")
+		review := receiptPaceReview(t, b, path, lang)
 		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · 1500 DKK`, "674 DKK", "1674 DKK", `<time datetime="`, fixtureTermsDA} {
 			if !strings.Contains(review, want) {
 				t.Errorf("the %s Pace review is missing %q", lang, want)
@@ -44,6 +36,21 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	if status, body, _ := b.request("GET", path+"?lang=en&pace=pace-medium", nil, ""); status != 404 || strings.Contains(body, `id="pace-review"`) {
 		t.Fatalf("the Pace review disclosed another customer's order: %d", status)
 	}
+}
+
+// receiptPaceReview reads the medium Pace change review on the order receipt.
+func receiptPaceReview(t *testing.T, b *browserFixture, path, lang string) string {
+	t.Helper()
+	status, body, _ := b.request("GET", path+"?lang="+lang+"&pace=pace-medium", nil, "")
+	if status != 200 {
+		t.Fatalf("the %s receipt returned %d", lang, status)
+	}
+	reviewStart := strings.Index(body, `id="pace-review"`)
+	if reviewStart < 0 {
+		t.Fatalf("the %s receipt has no Pace review", lang)
+	}
+	review, _, _ := strings.Cut(body[reviewStart:], "</section>")
+	return review
 }
 
 func TestInvoicePaceAmendmentIsUnavailableOnCardCheckout(t *testing.T) {
@@ -125,5 +132,50 @@ func TestCardPaceQuoteAllowsTimeToApplyTheAgreedEnding(t *testing.T) {
 		if !quote.Ending() || quote.Starts() != tc.wantMonth || quote.NewMinor != 9900 {
 			t.Fatalf("ending %v before renewal had month %s and amount %d", tc.timeBeforeRenewal, quote.Starts(), quote.NewMinor)
 		}
+	}
+}
+
+// The sentence beside the new monthly total names the month the quote charges
+// first, and its "you can end Pace" holds once the change is recorded: the
+// portal then offers that end and quotes the month Pace ends from.
+func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	o := projectOrder{
+		MonthlyMinor: 59900,
+		Addons:       []orderAddon{{ID: "pace-slow", Kind: "monthly", Quantity: 1, UnitMinor: 50000}},
+		Charges:      []orderCharge{{Period: "2026-12", GrossMinor: 59900}, {Period: "2027-01", GrossMinor: 59900}},
+	}
+	quote := quotePaceChange(o, "website", now, []string{"pace-medium"}, true, false)
+	if quote.Selected == nil || quote.Starts() != "2027-02" {
+		t.Fatalf("quote = %+v, want pace-medium from February", quote)
+	}
+	quote.Terms = &orderTermsCopy{}
+	for _, lang := range []string{"en", "da"} {
+		w := monthlyWordingFor(lang)
+		page, mail := quote.Term(lang), paceChangeTerm(lang, quote, true)
+		if !strings.Contains(page, quote.StartsLabel(lang)) || !strings.HasSuffix(page, w.paceEnd) {
+			t.Errorf("%s: %q does not name the first charged month %s and where Pace is ended", lang, page, quote.StartsLabel(lang))
+		}
+		if mail != w.paceUntil+" "+w.paceEndInMail {
+			t.Errorf("%s: the confirmation term is %q", lang, mail)
+		}
+		_, body := paceConfirmationMail(quote, now, lang, "https://portal.example", "r1")
+		if !strings.Contains(body, mail) || strings.Count(body, quote.StartsLabel(lang)) != 1 {
+			t.Errorf("%s: the confirmation must state the start month once and how the new Pace runs and ends", lang)
+		}
+		other := quote
+		other.EffectiveMonth = quote.EffectiveMonth.AddDate(0, 1, 0)
+		if quote.Fingerprint("o1", lang) == other.Fingerprint("o1", lang) {
+			t.Errorf("%s: the review fingerprint ignores the month the sentence names", lang)
+		}
+	}
+	// The accepted change is now the plan in force for February.
+	o.PaceChanges = []orderPaceChange{{ID: "c1", Addon: "pace-medium", AddonMinor: 150000, MonthlyMinor: quote.NewMinor, EffectiveMonth: quote.EffectiveMonth, Accepted: now}}
+	later := quotePaceChange(o, "website", quote.EffectiveMonth.AddDate(0, 0, 10), []string{endPaceID}, false, true)
+	if later.Selected == nil || !later.Ending() || later.Starts() != "2027-03" || later.NewMinor != 9900 {
+		t.Fatalf("the term promises an end on the request, quote = %+v", later)
+	}
+	if _, body := paceConfirmationMail(later, now, "en", "https://portal.example", "r1"); strings.Contains(body, monthlyWordingFor("en").paceUntil) {
+		t.Error("ending Pace should not describe a new running Pace")
 	}
 }

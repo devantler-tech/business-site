@@ -221,6 +221,13 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject,operator_client,operator_incarnation,content_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, client, state.Event+1, d.ExpectedEvent, d.Proposal, d.ExpectedProposal, d.Action, d.Key, p.issuer, p.subject, operatorClient, operatorIncarnation, contentHash); err != nil {
 			return errTriageStorage
 		}
+		action := auditOfferWithdraw
+		if d.Action == "share" {
+			action = auditOfferShare
+		}
+		if err := recordOperatorOffer(ctx, tx, p, action, id, d.Proposal); err != nil {
+			return err
+		}
 	}
 	return s.finishProposalResponse(ctx, p, tx, ready, time.Time{}, viewer.Client, check)
 }

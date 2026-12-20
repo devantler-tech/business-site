@@ -55,14 +55,19 @@ refuses a CNAME or copied publication receipt. A failed build removes publishabl
 the footer, email and two company disclosures. Its validated address appears only in those two
 HTML documents; shared data, scripts and unrelated routes must never carry it. Local fixtures use
 fictional addresses. `PUBLIC_CONTENT_PROFILE=production-template` retains the existing Go runtime's
-escaped address placeholders. Invalid profiles fail. Revised-offer copy remains separately gated.
+escaped address placeholders. Invalid profiles fail. Revised-offer copy is separately gated; the
+production-template package enables it.
 
 `FEATURE_COACHING_CASE_STUDY=true` previews the bilingual coaching example and its email inquiry
 links when company identity is enabled. The production-template package enables the case study.
 The default package keeps it hidden.
 
+`FEATURE_BOOKKEEPER_CASE_STUDY=true` shows the bilingual Bookkeeper case and its email inquiry
+links when company identity is enabled. The production-template package enables it.
+
 `FEATURE_PROJECT_PRICE_CLARITY=true` previews the bilingual pricing labels and explains which
-one-time price applies when a project is ordered without hosting. Both packages default to false.
+one-time price applies when a project is ordered without hosting. The production-template
+package enables the clarification. The default package keeps it off.
 
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old

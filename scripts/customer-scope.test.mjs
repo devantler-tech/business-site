@@ -53,6 +53,9 @@ for (const locale of ['en', 'da']) for (const route of ['', 'about/', 'projects/
     ['stale invitation', value => value.replace('</main>', '<p>Websites for businesses.</p></main>')],
     ['stale sharing metadata', value => value.replace(/(<meta\b[^>]*property="og:description"[^>]*content=")[^"]*/, '$1Websites for businesses.')],
     ...(route === '' ? [
+      ['EU private customers left out of the description', value => value.replaceAll(locale === 'da' ? 'privatkunder i Danmark og EU' : 'private customers in Denmark and the EU', locale === 'da' ? 'privatkunder i Danmark' : 'private customers in Denmark')],
+      ['VAT-inclusive price offered to businesses in the EU', value => value.replaceAll(locale === 'da' ? 'samt virksomheder i Danmark.' : 'and businesses in Denmark.', locale === 'da' ? 'samt virksomheder i Danmark og EU.' : 'and businesses in Denmark and the EU.')],
+      ['VAT-inclusive price offered to EU businesses', value => value.replaceAll(locale === 'da' ? 'samt virksomheder i Danmark.' : 'and businesses in Denmark.', locale === 'da' ? 'samt EU-virksomheder.' : 'and EU businesses.')],
       ['duplicate normal description', value => value.replace('property="og:description"', 'name="description"')],
       ['duplicate sharing description', value => value.replace('name="description"', 'property="og:description"')],
     ] : []),

@@ -49,11 +49,7 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
-	searchDate := requestedDate
-	if weekDate != "" {
-		searchDate = weekDate
-	}
-	week, valid := introductionSearchWeek(now, searchDate, config.policy.HorizonDays)
+	week, valid := introductionSearchWeek(now, requestedDate, weekDate, config.policy.HorizonDays)
 	if !valid {
 		http.NotFound(w, r)
 		return
@@ -135,19 +131,23 @@ func (week appointmentWeek) displayDate(requestedDate string, days []appointment
 	return week.Selected.Format(time.DateOnly)
 }
 
-func introductionSearchWeek(now time.Time, date string, horizon int) (appointmentWeek, bool) {
+func introductionSearchWeek(now time.Time, date, weekDate string, horizon int) (appointmentWeek, bool) {
 	local := now.In(copenhagen)
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, copenhagen)
+	anchor := date
+	if weekDate != "" {
+		anchor = weekDate
+	}
 	selected := today
-	if date != "" {
+	if anchor != "" {
 		var err error
-		selected, err = time.ParseInLocation(time.DateOnly, date, copenhagen)
+		selected, err = time.ParseInLocation(time.DateOnly, anchor, copenhagen)
 		if err != nil {
 			return appointmentWeek{}, false
 		}
 	}
 	last := today.AddDate(0, 0, horizon)
-	if selected.Before(today) || !selected.Before(last) {
+	if weekDate == "" && (selected.Before(today) || !selected.Before(last)) {
 		return appointmentWeek{}, false
 	}
 	monday := selected.AddDate(0, 0, -((int(selected.Weekday()) + 6) % 7))
@@ -158,6 +158,16 @@ func introductionSearchWeek(now time.Time, date string, horizon int) (appointmen
 	}
 	if end.After(last) {
 		end = last
+	}
+	if !start.Before(end) {
+		return appointmentWeek{}, false
+	}
+	// A week link can outlive its anchor date. Keep the date picker within
+	// the portion of the requested week that is still bookable.
+	if selected.Before(start) {
+		selected = start
+	} else if !selected.Before(end) {
+		selected = end.AddDate(0, 0, -1)
 	}
 	return appointmentWeek{
 		Selected:  selected,

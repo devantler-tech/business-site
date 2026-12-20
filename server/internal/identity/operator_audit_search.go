@@ -198,7 +198,7 @@ func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.target AND a.action=ANY($9::text[])
  LEFT JOIN portal_workspaces company ON company.id=$18 AND company.id=a.target
    AND a.action IN ('company.enter','company.leave') AND a.outcome='allowed' AND a.actor_kind='operator'
- LEFT JOIN portal_requests q ON q.id=a.target AND a.action=ANY($11::text[])
+ LEFT JOIN portal_requests q ON q.id=split_part(a.target,'/',1) AND a.action=ANY($11::text[])
    AND a.outcome='allowed' AND a.actor_kind IN ('operator','agent')
  `+requestLatestRevision+`
  WHERE (CASE WHEN $12::boolean THEN
