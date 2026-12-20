@@ -403,6 +403,7 @@
       <option value="">{{if eq .Lang `da`}}Alle forespørgsler{{else}}All requests{{end}}</option>
       {{$needsOffer := "Needs an offer"}}{{if eq .Lang `da`}}{{$needsOffer = "Kræver et tilbud"}}{{end}}{{if eq .OfferFilter `needs-offer`}}<option value="needs-offer" selected>{{$needsOffer}}</option>{{else}}<option value="needs-offer">{{$needsOffer}}</option>{{end}}
       {{$waiting := "Waiting for customer"}}{{if eq .Lang `da`}}{{$waiting = "Afventer kunden"}}{{end}}{{if eq .OfferFilter `waiting`}}<option value="waiting" selected>{{$waiting}}</option>{{else}}<option value="waiting">{{$waiting}}</option>{{end}}
+      <option value="missing-delivery-window"{{if eq .OfferFilter `missing-delivery-window`}} selected{{end}}>{{if eq .Lang `da`}}Delte tilbud uden leveringsfrist{{else}}Shared offers missing a delivery window{{end}}</option>
       {{- if not .PracticeRequests}}
       {{$deliveryReview := "Delivery ready for review"}}{{if eq .Lang `da`}}{{$deliveryReview = "Levering klar til gennemgang"}}{{end}}{{if eq .OfferFilter `delivery-review`}}<option value="delivery-review" selected>{{$deliveryReview}}</option>{{else}}<option value="delivery-review">{{$deliveryReview}}</option>{{end}}
       {{- end}}
