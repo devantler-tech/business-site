@@ -19,7 +19,7 @@ for mode in false published preview hosted independent template unset statistics
   preview) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_PORTAL_PRIVACY=true FEATURE_COACHING_CASE_STUDY=true FEATURE_PROJECT_PRICE_CLARITY=true ;;
   # The revised offer and its hosting agreement without the portal's privacy text.
   hosted) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_COACHING_CASE_STUDY=true FEATURE_PROJECT_PRICE_CLARITY=true ;;
-  template) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_PORTAL_PRIVACY=true FEATURE_COACHING_CASE_STUDY=true FEATURE_PROJECT_PRICE_CLARITY=true ;;
+  template) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=true FEATURE_PORTAL_PRIVACY=true FEATURE_COACHING_CASE_STUDY=true FEATURE_PROJECT_PRICE_CLARITY=true FEATURE_VISITOR_STATISTICS=true ;;
   independent) export FEATURE_COMPANY_IDENTITY=false FEATURE_OFFER_COPY=true FEATURE_COACHING_CASE_STUDY=true ;;
   statistics) export FEATURE_COMPANY_IDENTITY=true FEATURE_OFFER_COPY=false FEATURE_PROJECT_PRICE_CLARITY=true FEATURE_VISITOR_STATISTICS=true ;;
   # Statistics never run without the privacy notice that describes them.
