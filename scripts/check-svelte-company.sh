@@ -38,8 +38,8 @@ for mode in false published preview hosted independent template unset statistics
   false) export FEATURE_PROJECT_INQUIRY=false ;;
   esac
   case "$mode" in
-  preview|independent) export FEATURE_COMPANY_SPONSORSHIP=true ;;
-  false|template) export FEATURE_COMPANY_SPONSORSHIP=false ;;
+  preview|independent|template) export FEATURE_COMPANY_SPONSORSHIP=true ;;
+  false) export FEATURE_COMPANY_SPONSORSHIP=false ;;
   esac
   case "$mode" in
   preview|hosted|independent|template) export FEATURE_INTEGRATION_OFFER_PAGE=true ;;

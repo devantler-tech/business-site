@@ -49,11 +49,11 @@ exit 42
       cwd: root, timeout: 10000,
       env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false', FEATURE_PROJECT_INQUIRY: 'false',
         FEATURE_VISITOR_STATISTICS: 'false', FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false',
-        FEATURE_WORKSHOP_CASE_STUDY: 'false' },
+        FEATURE_WORKSHOP_CASE_STUDY: 'false', FEATURE_COMPANY_SPONSORSHIP: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'production-template', company: 'true', address: '', preview: 'false',
       offer: 'true', caseStudy: 'true', priceClarity: 'true', projectInquiry: 'true', statistics: 'true', bookkeeperCase: 'true', integrationOffer: 'true',
-      workshopCase: 'true', sponsorship: 'false' }, 'Production pins the approved public presentation settings');
+      workshopCase: 'true', sponsorship: 'true' }, 'Production pins the approved public presentation settings');
   } finally { rmSync(root, { recursive: true }); }
 });
