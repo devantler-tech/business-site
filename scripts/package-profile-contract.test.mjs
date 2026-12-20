@@ -46,12 +46,11 @@ exit 42
     writeFileSync(path.join(root, 'scripts/refresh-public-stars.sh'), '#!/bin/sh\nprintf "{}" > "$1"\n');
     const production = spawnSync('bash', ['scripts/package-runtime.sh', '--development', '--production-template', '--svelte'], {
       cwd: root, timeout: 10000,
-      env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false' },
+      env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false',
+        FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
-    const { bookkeeperCase, ...released } = JSON.parse(readFileSync(capture));
-    assert.equal(bookkeeperCase, 'false', 'The public production template keeps the integration case hidden');
-    assert.deepEqual(released, { profile: 'production-template', company: 'true', address: '', preview: 'false',
-      offer: 'true', caseStudy: 'true', priceClarity: 'true', statistics: 'false', integrationOffer: 'true' }, 'Production pins the approved public presentation settings');
+    assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'production-template', company: 'true', address: '', preview: 'false',
+      offer: 'true', caseStudy: 'true', priceClarity: 'true', statistics: 'false', bookkeeperCase: 'true', integrationOffer: 'true' }, 'Production pins the approved public presentation settings');
   } finally { rmSync(root, { recursive: true }); }
 });
