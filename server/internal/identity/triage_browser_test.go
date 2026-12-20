@@ -665,8 +665,8 @@ func TestOperatorInboxFindsOffersMissingDeliveryWindows(t *testing.T) {
 			saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 
 			for _, locale := range []struct{ lang, label string }{
-				{"en", "Shared offers missing a delivery window"},
-				{"da", "Delte tilbud uden leveringsfrist"},
+				{"en", "Missing delivery window"},
+				{"da", "Mangler leveringsfrist"},
 			} {
 				body := mustPage(t, b, filter+"&lang="+locale.lang)
 				if !strings.Contains(body, locale.label) ||
