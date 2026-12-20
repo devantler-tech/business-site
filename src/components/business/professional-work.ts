@@ -27,6 +27,7 @@ export const coachingCase = {
     detail: 'En ny klient kan sammenligne coachingforløb og priser på én side og booke en gratis startsamtale direkte fra det forløb, de overvejer.',
     inquiryLabel: 'Skriv om din hjemmeside',
     subject: 'Hjemmeside på Fyn',
+    projectInquirySubject: 'Hjemmeside – AS Coaching og Vaner',
   },
 } as const;
 
