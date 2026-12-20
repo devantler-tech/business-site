@@ -162,6 +162,33 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 			t.Errorf("%s customer removal link did not name its workspace", trial.lang)
 		}
 	}
+	t.Run("workspaces with the same name", func(t *testing.T) {
+		fixtureExec(t, migrationDB(t), `UPDATE portal_workspaces SET created_at='2026-02-01T10:00:00Z' WHERE id='client-a';
+ INSERT INTO portal_workspaces (id, created_at) VALUES ('client-c','2026-02-02T10:00:00Z');
+ INSERT INTO portal_workspace_settings (workspace_id, display_name) VALUES ('client-c','North & Co')`)
+		fixtureExec(t, b.pool, `INSERT INTO portal_memberships (issuer,subject,client_id,role)
+ VALUES ($1,$2,'client-c','client')`, b.f.issuer, current)
+		accountURL := directory + "?" + url.Values{"lang": {"en"}, "account": {current}}.Encode()
+		page := mustPage(t, b, accountURL)
+		for _, created := range []string{"2026-02-01 11:00:00", "2026-02-02 11:00:00"} {
+			if !strings.Contains(page, `aria-label="Remove from workspace – North &amp; Co (created `+created+`)"`) {
+				t.Errorf("the removal action did not distinguish the workspace created at %s", created)
+			}
+		}
+		confirm := mustPage(t, b, accountURL+"&view=remove&workspace=client-c")
+		if !strings.Contains(confirm, "<strong>North &amp; Co (created 2026-02-02 11:00:00)</strong>") ||
+			strings.Contains(confirm, "2026-02-01 11:00:00") {
+			t.Error("confirmation did not identify only the selected workspace")
+		}
+		fixtureExec(t, migrationDB(t), `UPDATE portal_workspaces SET created_at='2026-02-01T10:00:00Z' WHERE id='client-c'`)
+		page = mustPage(t, b, strings.Replace(accountURL, "lang=en", "lang=da", 1))
+		for _, reference := range []string{"client-a", "client-c"} {
+			if !strings.Contains(page, `aria-label="Fjern fra arbejdsområdet – North &amp; Co (arbejdsområdets reference `+reference+`)"`) {
+				t.Error("matching creation times did not get distinct workspace references")
+			}
+		}
+		submitCustomerAccountAction(t, b, "remove", accountURL+"&view=remove&workspace=client-c", "client-c", current, accountURL)
+	})
 	form := url.Values{"subject": {former}, "workspace": {"client-b"}, "csrf_token": {b.csrf("/portal/operator/customers")}}
 	if status, _, _ := b.request("POST", operatorAPIRoot+"/members/remove", form, b.site.URL); status != http.StatusOK {
 		t.Fatalf("closing the fixture customer's access returned %d", status)
