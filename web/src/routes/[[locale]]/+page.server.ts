@@ -44,9 +44,10 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     // Answers quote the published offer and terms, which are public only with company
     // identity (/terms/ is otherwise 404); the revised preview has none yet (#18).
     faq: FEATURE_OFFER_COPY || !business.companyEnabled ? null : publishedFaq(locale),
-    // Structured data names the public email only where the footer shows it.
     email: business.companyEnabled ? companyFacts().email : undefined,
-    inquiryUrl: business.inquiryUrl,
+    inquiryUrl: business.companyEnabled
+      ? `${business.inquiryUrl}?subject=${encodeURIComponent(t.inquirySubject)}&body=${encodeURIComponent(t.inquiryPrompts.join("\r\n\r\n"))}`
+      : business.inquiryUrl,
     companyEnabled: business.companyEnabled,
     statistics: business.statisticsEnabled,
   };

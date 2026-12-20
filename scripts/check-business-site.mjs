@@ -129,7 +129,12 @@ for (const locale of ['en', 'da']) {
     assert.ok(readerText(html).includes(locale === 'da' ? 'Priserne er inkl. 25 % moms.' : 'Prices include 25% Danish VAT.'));
     const contact = nodes.find(node => attr(node, 'id') === 'contact');
     assert.ok(contact);
-    assert.equal(all(contact).some(node => node.tagName === 'a' && attr(node, 'href') === companyContact), companyEnabled);
+    const contactNodes = all(contact);
+    const inquiryLink = contactNodes.find(node => node.tagName === 'a' && attr(node, 'href')?.startsWith('mailto:'));
+    const visibleAddress = contactNodes.find(node => node.tagName === 'p' && text(node) === company.email);
+    assert.equal(Boolean(inquiryLink), companyEnabled, `${path}: the homepage email action follows the company identity setting`);
+    assert.equal(Boolean(visibleAddress), companyEnabled, `${path}: the homepage email address follows the company identity setting`);
+    if (inquiryLink) assert.equal(attr(inquiryLink, 'href').split('?')[0], companyContact);
     assert.ok(all(contact).some(node => node.tagName === 'a' && attr(node, 'href') === 'https://www.linkedin.com/in/nikolai-emil-damm-14a786150/'));
     assert.ok(!nodes.some(node => node.tagName === 'form'), 'No undelivered contact form');
     const theme = nodes.find(node => node.tagName === 'script' && /\/theme\.[^/]+\.js$/.test(attr(node, 'src') ?? ''));

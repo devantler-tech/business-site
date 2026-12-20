@@ -123,7 +123,18 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         const contact = actual.find(node => attr(node,"id") === "contact");
         assert.ok(contact);
         assert.ok(!walk(contact).some(trustpilotLink), "the contact section keeps its contact actions together");
-        assert.ok(links(contact).some(([,href])=>href===(identity?"mailto:ned@devantler.tech":"https://www.linkedin.com/in/nikolai-emil-damm-14a786150/")), "contact journey retains its approved destination");
+        const contactLinks = links(contact).map(([,href]) => href);
+        const email = contactLinks.find(href => href?.startsWith("mailto:"));
+        assert.equal(Boolean(email), identity, "the project email follows company identity");
+        assert.ok(contactLinks.includes("https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"), "the LinkedIn route remains available");
+        if (email) {
+          const draft = new URL(email);
+          assert.equal(draft.pathname, "ned@devantler.tech", "the draft targets the company inbox");
+          assert.equal(draft.searchParams.get("subject"), locale === "da" ? "Projektforespørgsel – Devantler Tech" : "Project inquiry – Devantler Tech");
+          assert.deepEqual(draft.searchParams.get("body")?.split("\r\n\r\n"), locale === "da"
+            ? ["Hej Nikolai,", "Det vil jeg gerne bygge eller gøre lettere", "Min tidsplan og mit budget, hvis jeg kender dem"]
+            : ["Hi Nikolai,", "What I’d like to build or make easier", "My timing and budget, if known"]);
+        }
 
 
         /** @param {MarkupNode[]} nodes */
