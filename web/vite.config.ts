@@ -68,14 +68,15 @@ export default defineConfig(({ mode }) => ({
           await adapter().adapt(builder);
           writeDiscovery("build");
           writeFileSync("build/404.html",readFileSync(new URL("./not-found.html",import.meta.url)));
+          writeFileSync("build/da/404.html",readFileSync(new URL("./not-found.da.html",import.meta.url)));
           capturePublicArtifact("build","../.generated/selected-public-artifact.json",process.env.SVELTE_PUBLIC_BUILD_NONCE);
         },
       },
       prerender: {
-        entries: frontendEntries(loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY),
+        entries: frontendEntries(loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_OFFER_COPY),
         crawl: false,
         handleUnseenRoutes: ({ routes }) =>
-          checkUnseenRoutes(routes, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY),
+          checkUnseenRoutes(routes, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_OFFER_COPY),
       },
     }),
   ],

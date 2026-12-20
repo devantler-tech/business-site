@@ -327,7 +327,7 @@ test("the rendered package projects the platform's runtime Secret with portal se
     items: [
       "disclosure", "portal-settings", "portal-client-secret", "portal-database-ca",
       "smtp-username", "smtp-password", "portal-zitadel-token", "portal-stalwart-booking",
-      "portal-company-stripe-key", "portal-company-stripe-webhook-secret",
+      "portal-company-stripe-key", "portal-company-stripe-webhook-secret", "numina-api-key",
     ].map((path) => ({ key: path === "disclosure" ? "company-disclosure" : path, path })),
   }]);
   // Each projected file the runtime reads is a path the projection actually supplies.
@@ -419,6 +419,14 @@ for (const [name, mutate] of [
   ["a company Stripe signing secret at a different path", (d) => {
     const items = d[0].spec.secretProjections[0].items;
     items.find((item) => item.key === "portal-company-stripe-webhook-secret").path = "stripe-webhook-secret";
+  }],
+  ["a missing Numina invoice key item", (d) => {
+    const projection = d[0].spec.secretProjections[0];
+    projection.items = projection.items.filter((item) => item.key !== "numina-api-key");
+  }],
+  ["a Numina invoice key at a different path", (d) => {
+    const items = d[0].spec.secretProjections[0].items;
+    items.find((item) => item.key === "numina-api-key").path = "numina-token";
   }],
   ["a migration credential item", (d) => { d[0].spec.secretProjections[0].items.push({ key: "migration-database", path: "migration-database" }); }],
   ["a renamed settings path", (d) => { d[0].spec.secretProjections[0].items[1].path = "settings"; }],
@@ -702,6 +710,18 @@ function assertAdmissionCI(workflow) {
   ]) {
     assert.ok(check.run.includes(`"$policies/${policy}.yaml"`));
   }
+  const pin = job.steps.find((step) => step.id === "platform-pin");
+  assert.ok(pin, "the Platform pin must be checked against Platform main");
+  assert.equal(pin.if, undefined);
+  assert.equal(pin["continue-on-error"], undefined);
+  assert.equal(pin.shell, "bash");
+  assert.deepEqual(pin.env, { GH_TOKEN: "${{ github.token }}" });
+  assert.ok(job.steps.indexOf(source) < job.steps.indexOf(pin));
+  assert.ok(pin.run.includes('pin="$(git -C .tenant-policy-source rev-parse HEAD)"'));
+  // The step's shell expands ${pin}; match it literally.
+  assert.match(pin.run, /status="\$\(gh api "repos\/devantler-tech\/platform\/compare\/\$\{pin\}\.\.\.main" --jq \.status\)"/);
+  assert.match(pin.run, /^\s*ahead\|identical\) echo .*;;$/m);
+  assert.match(pin.run, /^\s*\*\) echo .*; exit 1 ;;$/m);
   const publisher = workflow.jobs["publish-container"];
   assert.ok(publisher.needs.includes("test-tenant-admission"));
   assert.ok(publisher.if.includes(`contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result)`));
@@ -723,6 +743,13 @@ test("the policy check is required and uses an immutable read-only Platform sour
     (job) => { job.steps.find((step) => step.id === "generated-workloads")["continue-on-error"] = true; },
     (job) => { job.steps.find((step) => step.id === "tenant-admission").env.ADMISSION_DIRECTORY = "fixtures"; },
     (job) => { job.steps.find((step) => step.id === "tenant-admission")["continue-on-error"] = true; },
+    (job) => { job.steps = job.steps.filter((step) => step.id !== "platform-pin"); },
+    (job) => { job.steps.find((step) => step.id === "platform-pin")["continue-on-error"] = true; },
+    (job) => { job.steps.find((step) => step.id === "platform-pin").run = "true"; },
+    (job) => {
+      const pin = job.steps.find((step) => step.id === "platform-pin");
+      pin.run = pin.run.replace("ahead|identical)", "ahead|identical|behind|diverged)");
+    },
   ]) {
     const changed = structuredClone(workflow);
     mutate(changed.jobs["test-tenant-admission"]);

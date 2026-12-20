@@ -29,6 +29,7 @@ var ErrArtifact = errors.New("public artifact is invalid")
 
 const maxArtifactBytes = 128 << 20
 const trustpilotPath = "/trustpilot/"
+const danishNotFoundPath = "da/404.html"
 
 // publicPath reserves the private namespaces at any depth and rejects source,
 // credentials and hidden files. Only the public discovery directory is exempt.
@@ -260,7 +261,7 @@ func (a *Artifact) serves(p string) bool {
 	} else if strings.HasSuffix(name, "/") {
 		name += "index.html"
 	}
-	if !publicPath(name) {
+	if name == danishNotFoundPath || !publicPath(name) {
 		return false
 	}
 	if _, found := a.files[name]; found {
@@ -270,16 +271,23 @@ func (a *Artifact) serves(p string) bool {
 	return folder && !strings.HasSuffix(p, "/")
 }
 
-// notFound answers a public miss with the built 404 page, as GitHub Pages did.
-// Like miss, it never reflects the requested path and is not cacheable.
+// notFound answers a public miss with the built error document for that locale.
+// Older public artifacts fall back to the English document.
 func (a *Artifact) notFound(w http.ResponseWriter, r *http.Request) {
 	page, found := a.files["404.html"]
+	lang := "en"
+	if strings.HasPrefix(r.URL.Path, "/da/") {
+		if localized, ok := a.files[danishNotFoundPath]; ok {
+			page, found, lang = localized, true, "da"
+		}
+	}
 	if !found {
 		miss(w, r)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Language", lang)
 	w.WriteHeader(http.StatusNotFound)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(page)
@@ -326,7 +334,7 @@ func (a *Artifact) Handler(portal http.Handler) http.Handler {
 				return
 			}
 		}
-		if !found {
+		if !found || name == danishNotFoundPath {
 			a.notFound(w, r)
 			return
 		}
