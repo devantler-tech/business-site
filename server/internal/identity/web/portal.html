@@ -56,8 +56,8 @@
 <p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
 <a class="operator-secondary" href="{{.AppointmentRetryURL}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
 {{else if .AppointmentHasSlots}}
-{{template "appointment-week-navigation" .}}
 <form class="booking-picker" data-view="{{if .AppointmentShowWeek}}week{{else}}day{{end}}" method="post" action="{{root}}/appointments/new">
+  {{template "appointment-week-navigation" .}}
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="reservation" value="{{.RequestID}}">
