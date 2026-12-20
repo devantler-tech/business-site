@@ -48,10 +48,12 @@ exit 42
     const production = spawnSync('bash', ['scripts/package-runtime.sh', '--development', '--production-template', '--svelte'], {
       cwd: root, timeout: 10000,
       env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false',
-        FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false', FEATURE_WORKSHOP_CASE_STUDY: 'false' },
+        FEATURE_VISITOR_STATISTICS: 'false', FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false',
+        FEATURE_WORKSHOP_CASE_STUDY: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'production-template', company: 'true', address: '', preview: 'false',
-      offer: 'true', caseStudy: 'true', priceClarity: 'true', statistics: 'false', bookkeeperCase: 'true', integrationOffer: 'true', workshopCase: 'true' }, 'Production pins the approved public presentation settings');
+      offer: 'true', caseStudy: 'true', priceClarity: 'true', statistics: 'true', bookkeeperCase: 'true', integrationOffer: 'true',
+      workshopCase: 'true' }, 'Production pins the approved public presentation settings');
   } finally { rmSync(root, { recursive: true }); }
 });
