@@ -629,6 +629,7 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 	expect(true, false, false)
 }
 
+// cspell:words leveringsfrist
 func TestOperatorInboxFindsOffersMissingDeliveryWindows(t *testing.T) {
 	const inbox = "/portal/operator/requests"
 	const filter = inbox + "?offer=missing-delivery-window"
