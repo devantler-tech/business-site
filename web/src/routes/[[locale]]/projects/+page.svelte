@@ -14,7 +14,7 @@
 
 <svelte:head><script src={revealScript} defer></script></svelte:head>
 <Shell locale={data.locale} title={data.title} description={data.description} page="projects">
-  <main id="main" class="container projects-page">
+  <main id="main" tabindex="-1" class="container projects-page">
     <div class="opening"><h1>{data.title}</h1><p>{data.text.pageIntro}</p></div>
     <div data-client-portfolio data-featured-portfolio>
       <nav class="project-index" aria-label={data.projectIndex}><a href="#open-title">{data.text.tools}</a><a href="#family-title">{data.text.work}</a></nav>

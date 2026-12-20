@@ -32,7 +32,7 @@
 </svelte:head>
 
 <Shell locale={data.locale} title={data.title} description={data.description} page="home">
-  <main id="main">
+  <main id="main" tabindex="-1">
     <section class="hero-scene" aria-labelledby="hero-title">
       <div class="hero-art" aria-hidden="true">
         <enhanced:img src="../../../../src/assets/matrix.png?w=640;1280;1920" alt="" sizes="100vw" fetchpriority="high" />
