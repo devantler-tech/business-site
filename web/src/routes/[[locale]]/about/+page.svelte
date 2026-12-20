@@ -6,7 +6,7 @@
 </script>
 
 <Shell locale={data.locale} title={data.about.title} description={data.about.description}>
-  <main id="main" class="container supporting-page">
+  <main id="main" tabindex="-1" class="container supporting-page">
     <div class="opening">
       <h1>{data.about.title}</h1>
       <p>{data.about.intro}</p>
