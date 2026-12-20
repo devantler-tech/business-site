@@ -31,12 +31,9 @@ func VerifyICloudCalendar(ctx context.Context, file string) error {
 }
 
 func verifyICloudCalendar(ctx context.Context, file string, now time.Time, connect iCloudCalendarConnector) error {
-	var data iCloudVerificationProjection
-	if ctx.Err() != nil {
-		return ErrICloudCalendarVerification
-	}
-	if !readPrivateJSONProjection(file, &data) {
-		return fmt.Errorf("%w: credential projection unavailable", ErrICloudCalendarVerification)
+	data, err := readICloudVerificationProjection(ctx, file)
+	if err != nil {
+		return err
 	}
 	marker := booking.Interval{Start: data.BusyStart, End: data.BusyEnd}
 	if !validShortICloudMarker(marker, now) {
@@ -51,12 +48,9 @@ func VerifyICloudCalendarAcceptance(ctx context.Context, file string) error {
 }
 
 func verifyICloudCalendarAcceptance(ctx context.Context, file string, now time.Time, connect iCloudCalendarConnector) error {
-	var data iCloudVerificationProjection
-	if ctx.Err() != nil {
-		return ErrICloudCalendarVerification
-	}
-	if !readPrivateJSONProjection(file, &data) {
-		return fmt.Errorf("%w: credential projection unavailable", ErrICloudCalendarVerification)
+	data, err := readICloudVerificationProjection(ctx, file)
+	if err != nil {
+		return err
 	}
 	ordinary := booking.Interval{Start: data.BusyStart, End: data.BusyEnd}
 	zone, err := time.LoadLocation("Europe/Copenhagen")
@@ -80,6 +74,17 @@ func verifyICloudCalendarAcceptance(ctx context.Context, file string, now time.T
 		}
 	}
 	return verifyICloudMarkers(ctx, data.PersonalAvailability, markers, connect, true)
+}
+
+func readICloudVerificationProjection(ctx context.Context, file string) (iCloudVerificationProjection, error) {
+	var data iCloudVerificationProjection
+	if ctx.Err() != nil {
+		return data, ErrICloudCalendarVerification
+	}
+	if !readPrivateJSONProjection(file, &data) {
+		return data, fmt.Errorf("%w: credential projection unavailable", ErrICloudCalendarVerification)
+	}
+	return data, nil
 }
 
 func validPastICloudMarker(marker booking.Interval, now time.Time) bool {

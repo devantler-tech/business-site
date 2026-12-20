@@ -55,13 +55,7 @@ func TestICloudCalendarVerificationRequiresTheKnownBusyInterval(t *testing.T) {
 				}), nil
 			}
 			err := verifyICloudCalendar(t.Context(), file, now, connect)
-			if trial.wantCause == "" {
-				if err != nil {
-					t.Fatal(err)
-				}
-			} else if !errors.Is(err, ErrICloudCalendarVerification) || err.Error() != "could not verify iCloud Calendar free/busy: "+trial.wantCause {
-				t.Fatalf("unexpected calendar verification diagnostic: %v", err)
-			}
+			assertICloudVerificationResult(t, err, trial.wantCause)
 		})
 	}
 	for _, trial := range []struct {
@@ -190,14 +184,21 @@ func TestICloudCalendarAcceptanceRequiresAllThreeKnownMarkers(t *testing.T) {
 			if queries != trial.wantQueries {
 				t.Fatalf("queried %d marker windows, want %d", queries, trial.wantQueries)
 			}
-			if trial.wantCause == "" {
-				if err != nil {
-					t.Fatal(err)
-				}
-			} else if !errors.Is(err, ErrICloudCalendarVerification) || err.Error() != "could not verify iCloud Calendar free/busy: "+trial.wantCause {
-				t.Fatalf("unexpected calendar verification diagnostic: %v", err)
-			}
+			assertICloudVerificationResult(t, err, trial.wantCause)
 		})
+	}
+}
+
+func assertICloudVerificationResult(t *testing.T, err error, wantCause string) {
+	t.Helper()
+	if wantCause == "" {
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if !errors.Is(err, ErrICloudCalendarVerification) || err.Error() != "could not verify iCloud Calendar free/busy: "+wantCause {
+		t.Fatalf("unexpected calendar verification diagnostic: %v", err)
 	}
 }
 
