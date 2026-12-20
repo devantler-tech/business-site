@@ -248,8 +248,9 @@ Every production build checks all emitted HTML for automatic external scripts an
 attributes against the rules for its selected profile. Links to other websites remain ordinary links;
 public repository metadata is refreshed by the runtime packager, not by visitors' browsers.
 
-Use existing server-side traffic totals for basic counts. Label HTTP request totals as requests
-because they can include assets and automated traffic. Extended website statistics through the
+Use Cloudflare's edge traffic totals for basic counts. The public HTML responses prevent Cloudflare
+from injecting its Web Analytics browser script. Label HTTP request totals as requests because
+they can include assets and automated traffic. Extended website statistics through the
 platform's self-hosted Umami run only after a visitor says yes.
 `scripts/package-runtime.sh` enables the default-off `FEATURE_VISITOR_STATISTICS`
 only in the production template (`scripts/package-profile-contract.test.mjs`). Statistics run only with

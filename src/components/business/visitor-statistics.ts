@@ -60,7 +60,7 @@ export const statisticsConsentCopy = {
     no: 'No',
     close: 'Close',
     settings: 'Visitor statistics',
-    status: { yes: 'Your answer: yes, visits are counted.', no: 'Your answer: no, visits are not counted.', none: 'You have not answered, so visits are not counted.', dnt: 'Do Not Track is on. Visits are not counted.' },
+    status: { yes: 'Extended visitor statistics are on.', no: 'Extended visitor statistics are off.', none: 'Extended visitor statistics are off until you opt in.', dnt: 'Do Not Track is on. Extended visitor statistics are off.' },
   },
   da: {
     title: 'Udvidet besøgsstatistik',
@@ -70,7 +70,7 @@ export const statisticsConsentCopy = {
     no: 'Nej',
     close: 'Luk',
     settings: 'Besøgsstatistik',
-    status: { yes: 'Dit svar: ja, besøg bliver talt.', no: 'Dit svar: nej, besøg bliver ikke talt.', none: 'Du har ikke svaret, så besøg bliver ikke talt.', dnt: 'Do Not Track er slået til. Besøg bliver ikke talt.' },
+    status: { yes: 'Udvidet besøgsstatistik er slået til.', no: 'Udvidet besøgsstatistik er slået fra.', none: 'Udvidet besøgsstatistik er slået fra, indtil du vælger det til.', dnt: 'Do Not Track er slået til. Udvidet besøgsstatistik er slået fra.' },
   },
 } as const satisfies Record<Locale, { title: string; text: string; more: string; yes: string; no: string; close: string; settings: string; status: Record<'yes' | 'no' | 'none' | 'dnt', string> }>;
 
@@ -81,7 +81,7 @@ export const visitorStatisticsNotice = {
     section: {
       title: statisticsConsentCopy.en.title,
       blocks: [
-        'I count visits only if you say yes. Until then no statistics script is loaded and nothing is sent. After a yes, I count visits with Umami, a statistics tool I run myself on the same platform. When a page opens, and when you click a link to contact me or to sign in, your browser sends analytics.platform.devantler.tech the page address without any query, the page title, the page you came from, your screen size and your browser language. If your browser sends Do Not Track, nothing is sent.',
+        'I use Umami for extended visitor statistics only if you say yes. I run Umami on the same platform as the website. When a page opens, and when you click a link to contact me or to sign in, your browser sends analytics.platform.devantler.tech the page address without any query, the page title, the page you came from, your screen size and your browser language. If your browser sends Do Not Track, it sends nothing to Umami.',
         'From your IP address and browser details the statistics server works out your approximate location (country, region and city), your browser, operating system and type of device. It also calculates a visit identifier from your IP address and browser details with a secret value that changes every month, so visits cannot be linked across months. Your IP address itself is not stored in the statistics.',
         'I use the statistics only to see which pages and contact routes visitors use, so I can improve the website. The legal basis is your consent (GDPR Article 6(1)(a)). Statistics requests pass through Cloudflare’s network. I do not use the statistics for advertising or combine them with other data.',
         `I remove statistics older than ${statisticsRetentionMonths} months from the live database each day. Database recovery backups stored with Cloudflare follow a 30-day retention policy and may contain those records until the backups expire.`,
@@ -94,7 +94,7 @@ export const visitorStatisticsNotice = {
     section: {
       title: statisticsConsentCopy.da.title,
       blocks: [
-        'Jeg tæller kun besøg, hvis du siger ja. Indtil da indlæses intet statistikscript, og intet bliver sendt. Efter et ja tæller jeg besøg med Umami, et statistikværktøj, som jeg selv driver på den samme platform. Når en side åbner, og når du klikker på et link for at kontakte mig eller logge ind, sender din browser sidens adresse uden forespørgsel, sidens titel, den side, du kom fra, din skærmstørrelse og din browsers sprog til analytics.platform.devantler.tech. Hvis din browser sender Do Not Track, sendes intet.',
+        'Jeg bruger kun Umami til udvidet besøgsstatistik, hvis du siger ja. Jeg driver Umami på samme platform som hjemmesiden. Når en side åbner, og når du klikker på et link for at kontakte mig eller logge ind, sender din browser sidens adresse uden forespørgsel, sidens titel, den side, du kom fra, din skærmstørrelse og din browsers sprog til analytics.platform.devantler.tech. Hvis din browser sender Do Not Track, sender den intet til Umami.',
         'Ud fra din IP-adresse og dine browseroplysninger finder statistikserveren din omtrentlige placering (land, region og by), din browser, dit styresystem og din type enhed. Den beregner også et besøgs-id ud fra din IP-adresse og dine browseroplysninger med en hemmelig værdi, der skifter hver måned, så besøg ikke kan kobles sammen på tværs af måneder. Selve din IP-adresse gemmes ikke i statistikken.',
         'Jeg bruger kun statistikken til at se, hvilke sider og kontaktveje de besøgende bruger, så jeg kan forbedre hjemmesiden. Behandlingsgrundlaget er dit samtykke (databeskyttelsesforordningens artikel 6, stk. 1, litra a). Forespørgsler til statistiktjenesten går gennem Cloudflares netværk. Jeg bruger ikke statistikken til annoncering og kobler den ikke med andre oplysninger.',
         `Jeg sletter statistik, der er ældre end ${statisticsRetentionMonths} måneder, fra den aktive database hver dag. Databasens sikkerhedskopier til gendannelse opbevares hos Cloudflare efter en 30-dages opbevaringspolitik og kan indeholde oplysningerne, indtil kopierne udløber.`,
