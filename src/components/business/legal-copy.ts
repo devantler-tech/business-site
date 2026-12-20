@@ -76,6 +76,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false) => ({
       { title: 'Visiting the website', blocks: [
         'Like every website, the server that delivers a page receives your IP address, browser details and the address of the page you ask for. This is used only to deliver the website and keep it secure, not to track you. The legal basis is my legitimate interest in running a secure website (GDPR Article 6(1)(f)).',
         'The website runs on my own platform on Hetzner servers in the EU and reaches you through Cloudflare’s network. These technical logs are kept only as long as they are needed for operation and security.',
+        'I use Cloudflare’s aggregate request totals to understand how much traffic the website receives. The totals come from requests Cloudflare already handles and continue if you decline extended visitor statistics. They need no website analytics script or cookie.',
         `AI services from ${aiServices.en} help me run the platform and can read these logs, so your IP address may be processed in the USA. Those transfers rely on the EU standard contractual clauses.`,
       ] },
       ...(statistics ? [visitorStatisticsNotice.en.section] : []),
@@ -159,6 +160,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false) => ({
       { title: 'Når du besøger hjemmesiden', blocks: [
         'Som ved alle hjemmesider modtager den server, der leverer siden, din IP-adresse, oplysninger om din browser og adressen på den side, du beder om. Det bruges kun til at levere hjemmesiden og holde den sikker, ikke til at spore dig. Behandlingsgrundlaget er min legitime interesse i at drive en sikker hjemmeside (databeskyttelsesforordningens artikel 6, stk. 1, litra f).',
         'Hjemmesiden kører på min egen platform på Hetzner-servere i EU og når frem til dig gennem Cloudflares netværk. Disse tekniske logs gemmes kun, så længe de er nødvendige for drift og sikkerhed.',
+        'Jeg bruger Cloudflares samlede antal forespørgsler til at se, hvor meget trafik hjemmesiden får. Tallene bygger på de forespørgsler, Cloudflare allerede håndterer, og omfatter også trafik fra besøgende, der fravælger udvidet besøgsstatistik. Det kræver hverken statistikscript eller cookies på hjemmesiden.',
         `AI-tjenester fra ${aiServices.da} hjælper mig med at drive platformen og kan læse disse logs, så din IP-adresse kan blive behandlet i USA. Overførslerne bygger på EU’s standardkontraktbestemmelser.`,
       ] },
       ...(statistics ? [visitorStatisticsNotice.da.section] : []),

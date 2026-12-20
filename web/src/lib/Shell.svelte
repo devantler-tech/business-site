@@ -92,7 +92,8 @@
        a spread would add inline load handlers to the element. -->
   <template data-statistics-tracker><script defer src={trackerAttributes.src} data-website-id={trackerAttributes["data-website-id"]}
       data-domains={trackerAttributes["data-domains"]} data-do-not-track={trackerAttributes["data-do-not-track"]}
-      data-exclude-search={trackerAttributes["data-exclude-search"]} data-exclude-hash={trackerAttributes["data-exclude-hash"]}></script></template>
+      data-exclude-search={trackerAttributes["data-exclude-search"]} data-exclude-hash={trackerAttributes["data-exclude-hash"]}
+      data-before-send={trackerAttributes["data-before-send"]}></script></template>
 {/if}
 <header>
   <div class="business-header container">
