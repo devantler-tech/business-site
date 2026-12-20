@@ -22,12 +22,14 @@ test("the privacy notice describes the available customer portal features", () =
   const cases = [
     { locale: "en", title: "The customer portal", access: /by invitation/,
       features: /update your contact details, send project requests and respond to proposals/,
-      payments: /place orders|follow payments|orders and payment status|send.*to (Stripe|Numina)/ },
+      invoice: /order by invoice in the portal, I use Numina to issue the invoice and track payment/,
+      invoiceData: /Numina receives your name, company name if provided, email address and invoice details/ },
     { locale: "da", title: "Kundeportalen", access: /efter invitation/,
       features: /opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud/,
-      payments: /afgive ordrer|følge betalinger|ordrer og betalingsstatus|sender.*til (Stripe|Numina)/ },
+      invoice: /Bestiller du med faktura i portalen, bruger jeg Numina til at udstede fakturaen og følge betalingen/,
+      invoiceData: /Numina modtager dit navn, dit eventuelle firmanavn, din e-mailadresse og fakturaoplysningerne/ },
   ] as const;
-  for (const { locale, title, access, features, payments } of cases) {
+  for (const { locale, title, access, features, invoice, invoiceData } of cases) {
     const notice = legalPage("privacy", locale, true);
     const portal = notice.sections.find(section => section.title === title);
     assert.ok(portal);
@@ -35,7 +37,9 @@ test("the privacy notice describes the available customer portal features", () =
     assert.match(text, access);
     assert.match(text, features);
     assert.match(text, /Amazon SES/);
-    assert.doesNotMatch(text, payments);
+    assert.match(text, invoice);
+    assert.match(text, invoiceData);
+    assert.doesNotMatch(text, /Stripe|MobilePay/);
     assert.match(flat(notice), /Numina/);
     assert.match(flat(notice), /Stripe/);
   }
