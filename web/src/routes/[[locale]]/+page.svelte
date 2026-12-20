@@ -63,7 +63,7 @@
     </section>
     <section id="services" class="section container" aria-labelledby="services-title">
       <div class="section-heading"><h2 id="services-title">{t.servicesTitle}</h2><p>{t.servicesIntro}</p></div>
-      <div class="offers">{#each t.offers as offer}<article class="offer" data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
+      <div class="offers">{#each t.offers as offer}<article class="offer" id={offer.id === "service" && t.integrationOffer ? "offer-service" : undefined} data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
         <h3>{offer.title}</h3><p class="offer-description">{offer.description}</p>
         <div class="price"><span class="price-label">{t.starting}</span>
           <!-- Each label comes first, so a screen reader hears "normal price …, launch price …"; CSS shows the amount above it. -->
@@ -72,6 +72,9 @@
         <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
         <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contact}<span aria-hidden="true">↗</span></a>
+        {#if offer.id === "service" && t.integrationOffer}
+          <a class="text-link" href={data.locale === "da" ? "/da/integrations/" : "/integrations/"}>{t.integrationOffer}</a>
+        {/if}
       </article>{/each}
       <article class="offer" data-offer="other">
         <h3>{t.otherRequest.title}</h3><p class="offer-description">{t.otherRequest.description}</p>
