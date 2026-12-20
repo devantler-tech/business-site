@@ -112,6 +112,43 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 	}
 }
 
+func TestDeclinedOfferShowsAvailableLaunchPriceWithoutCheckout(t *testing.T) {
+	b := acceptanceFixture(t)
+	billingFlags(t, b, true)
+	confirmationFixture(t, b)
+	withLaunch(t, 1)
+
+	path := "/portal/requests/" + proposalRequestID
+	before := mustPage(t, b, path+"?lang=en")
+	if !strings.Contains(before, "<dd>2246 DKK</dd>") {
+		t.Fatal("the shared offer did not qualify for the fixture's launch price")
+	}
+	if status, _, _ := b.request("POST", path+"/proposal-decline", acceptanceForm(t, b), b.site.URL); status != 303 {
+		t.Fatalf("decline returned %d", status)
+	}
+	for _, trial := range []struct{ lang, summary, price, original string }{
+		{"en", "Declined offer", "One-time price with discount", "Original price"},
+		{"da", "Afvist tilbud", "Engangspris med rabat", "Normalpris"},
+	} {
+		body := mustPage(t, b, path+"?lang="+trial.lang)
+		_, reference, found := strings.Cut(body, "<summary>"+trial.summary+" · Version 1</summary>")
+		reference, _, closed := strings.Cut(reference, "</details>")
+		if !found || !closed || !strings.Contains(reference, "<dt>"+trial.price+"</dt>") ||
+			!strings.Contains(reference, "<dd>2246 DKK</dd>") || !strings.Contains(reference, trial.original+": 2995 DKK") ||
+			!strings.Contains(reference, "<dd>99 DKK</dd>") || !strings.Contains(reference, publishedLaunch.Text[trial.lang]) {
+			t.Errorf("%s declined offer lost its price breakdown or discount terms", trial.lang)
+		}
+		if strings.Contains(body, `id="portal-order"`) || strings.Contains(body, `action="`+path+`/proposal-review"`) {
+			t.Errorf("%s declined offer still offers checkout or acceptance", trial.lang)
+		}
+	}
+	fillLaunchPlaces(t, 1, 1)
+	after := mustPage(t, b, path+"?lang=en")
+	if !strings.Contains(after, "<dd>2995 DKK</dd>") || strings.Contains(after, "One-time price with discount") {
+		t.Fatal("an exhausted discount should leave only the original offer price")
+	}
+}
+
 func TestAcceptAndDeclineCannotBothWin(t *testing.T) {
 	b := acceptanceFixture(t)
 	form := acceptanceForm(t, b)
