@@ -20,7 +20,7 @@
 </svelte:head>
 
 <Shell locale="en" title={data.title} description={data.description} page="journal" journalPage={data.page} journalSlug={data.slug}>
-  <main id="main" class="container journal">
+  <main id="main" tabindex="-1" class="container journal">
     <nav class="wayfinding" aria-label="Journal navigation"><a href="/blog/">All articles</a><a href="/blog/rss.xml">Subscribe via RSS</a></nav>
     <header class="intro"><h1>{data.heading}</h1><p>{data.intro}</p></header>
     <details class="browse"><summary>Browse the Journal</summary><div>

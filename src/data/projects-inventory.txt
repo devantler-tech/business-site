@@ -55,7 +55,7 @@ submodule homebrew-tap omitted
 submodule infrastructure/anthropic infra
 submodule infrastructure/aws infra
 submodule infrastructure/cloudflare infra
-submodule infrastructure/fleet-gitops infra
+submodule infrastructure/fleetdm infra
 submodule infrastructure/healthchecks infra
 submodule infrastructure/unifi omitted
 submodule libraries/agent-plugins section
@@ -63,6 +63,7 @@ submodule libraries/kyverno-policies section
 submodule libraries/provider-anthropic omitted
 submodule libraries/provider-cloudflare omitted
 submodule libraries/provider-healthchecks omitted
+submodule libraries/provider-stalwart omitted
 submodule libraries/provider-umami omitted
 submodule libraries/provider-upjet-unifi section
 submodule platform section

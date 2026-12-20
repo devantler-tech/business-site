@@ -1,6 +1,9 @@
 import { launchDiscount, type Locale } from './business-copy.ts';
+import { visitorStatisticsNotice } from './visitor-statistics.ts';
 import { paceHostingCopy, pacePriceSummary } from './addons.ts';
 import company from '../../data/company.json' with { type: 'json' };
+import { processingAgreement } from './processing-agreement.ts';
+import { aiServiceNames, hostedProcessorLines } from './processors.ts';
 
 // Privacy notice and customer terms (#19). Plain statements of what the business
 // does and of the statutory rights, not a compliance claim. These pages link to
@@ -10,10 +13,33 @@ import company from '../../data/company.json' with { type: 'json' };
 /** A paragraph, a bullet list, or a list of links. */
 export type LegalBlock = string | { list: readonly string[] } | { links: readonly { href: string; label: string }[] };
 export type LegalSection = { title: string; blocks: readonly LegalBlock[] };
-export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace' };
+export type LegalPage = { title: string; description: string; intro: string; updated: string; sections: readonly LegalSection[]; offerProfile?: 'pace'; version?: string };
 
-const updated = { en: 'Last updated 16 December 2026.', da: 'Senest opdateret 16. december 2026.' } as const;
+const updated = { en: 'Last updated 17 December 2026.', da: 'Senest opdateret 17. december 2026.' } as const;
+
+/**
+ * The day the revised offer goes live (#891): the release whose production-template
+ * package turns FEATURE_OFFER_COPY on. MERGE STEP: set this to that release's publication
+ * day before merging. The revised terms and the privacy notice's hosting text show it.
+ */
+export const revisedOfferPublished = '2026-12-18';
+const months = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  da: ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'],
+} as const;
+const published = /^(\d{4})-(\d{2})-(\d{2})$/.exec(revisedOfferPublished);
+if (!published || new Date(Date.UTC(+published[1], +published[2] - 1, +published[3])).toISOString().slice(0, 10) !== revisedOfferPublished) {
+  throw new Error('revisedOfferPublished must be a calendar date written YYYY-MM-DD');
+}
+/** The "last updated" line of the pages the revised offer changes. */
+const revisedUpdated = {
+  en: `Last updated ${+published[3]} ${months.en[+published[2] - 1]} ${published[1]}.`,
+  da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`,
+} as const;
+/** The AI services in running text, named as in the processor list. */
+const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
+const agreementPath = { en: '/processing-agreement/', da: '/da/processing-agreement/' } as const;
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
 export function traderLine(locale: Locale, facts: { cvr: string; owner: string; email: string; phone?: string }): string {
@@ -24,12 +50,15 @@ export function traderLine(locale: Locale, facts: { cvr: string; owner: string; 
 }
 
 // Portal-only text is unreleased content: it renders only with FEATURE_PORTAL_PRIVACY (default off).
-const privacy = (portal: boolean) => ({
+// The hosted-project text goes out with the processing agreement and the revised
+// offer (#912, #891): it renders only with FEATURE_OFFER_COPY (default off).
+// Visitor statistics text likewise renders only with FEATURE_VISITOR_STATISTICS (default off).
+const privacy = (portal: boolean, hosting: boolean, statistics = false) => ({
   en: {
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
     intro: `This page explains which personal data Devantler Tech handles, why, for how long, and what your rights are. It covers this website, email enquiries${portal ? ', customer agreements and the customer portal' : ' and customer agreements'}.`,
-    updated: updated.en,
+    updated: hosting ? revisedUpdated.en : updated.en,
     sections: [
       { title: 'Who is responsible', blocks: [
         `Devantler Tech (CVR ${company.cvr}), the sole proprietorship of ${company.owner}, is responsible for your personal data. Write to ${company.email} about anything on this page.`,
@@ -40,12 +69,15 @@ const privacy = (portal: boolean) => ({
         'The review link opens Trustpilot’s website. Trustpilot’s privacy and cookie policies apply there.',
         { links: [{ href: 'https://legal.trustpilot.com/for-everyone/end-user-privacy-terms', label: 'Trustpilot’s privacy policy' }, { href: 'https://corporate.trustpilot.com/legal/for-everyone/cookie-policy/may-2025', label: 'Trustpilot’s cookie policy' }] },
         'If you choose an appearance (System, Light or Dark), your browser saves that choice on your device so the next page uses it. The choice is never sent to me. You can remove it by clearing this site’s data in your browser.',
+        ...(statistics ? [visitorStatisticsNotice.en.storage] : []),
         ...(portal ? ['The customer portal and its sign-in pages use their own cookies only to keep you signed in and to protect forms against forgery. The portal’s session cookie can remain after you close your browser, but expires within 30 minutes or sooner if your sign-in expires. Signing out ends the portal session immediately. Its form-protection cookie expires after 30 minutes. The sign-in service at accounts.devantler.tech sets a browser identifier that ties your sign-in sessions to this browser, kept for one year, and a form-protection cookie that expires after 12 hours. None of these cookies is used for anything else.'] : []),
       ] },
       { title: 'Visiting the website', blocks: [
         'Like every website, the server that delivers a page receives your IP address, browser details and the address of the page you ask for. This is used only to deliver the website and keep it secure, not to track you. The legal basis is my legitimate interest in running a secure website (GDPR Article 6(1)(f)).',
         'The website runs on my own platform on Hetzner servers in the EU and reaches you through Cloudflare’s network. These technical logs are kept only as long as they are needed for operation and security.',
+        `AI services from ${aiServices.en} help me run the platform and can read these logs, so your IP address may be processed in the USA. Those transfers rely on the EU standard contractual clauses.`,
       ] },
+      ...(statistics ? [visitorStatisticsNotice.en.section] : []),
       { title: 'When you report a problem', blocks: [
         'I use the category, description and any page address you submit to investigate problems with the website or portal. Your email address is optional and lets me reply about your report. My legal basis is my legitimate interest in keeping the service working and resolving reported problems (GDPR Article 6(1)(f)).',
         'Reports are deleted from the portal database after 90 days. Backups have a separate retention period of 30 days.',
@@ -60,8 +92,17 @@ const privacy = (portal: boolean) => ({
         'About customers I keep name and contact details, company details if you buy as a business, the agreement, invoices and payments. I use them to deliver the agreed work and hosting, to invoice and to keep accounts.',
         'The legal basis is our agreement (GDPR Article 6(1)(b)) and my legal duties to keep accounts and report VAT (Article 6(1)(c)).',
         'Accounting records, including invoices, are kept for five years from the end of the financial year they belong to, as the Danish Bookkeeping Act requires. Other customer correspondence is kept while the agreement runs and afterwards only as long as it is needed to handle any claims.',
-        'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
+        ...(hosting ? [
+          'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
+          { links: [{ href: agreementPath.en, label: 'Data processing agreement for hosting' }] },
+        ] : ['When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.']),
       ] },
+      ...(hosting ? [{ title: 'Projects I host', blocks: [
+        'If you visit or use a website, app or service that I host for a customer, the customer decides how your personal data is used there, and the customer’s own privacy notice applies. I process the data on the customer’s behalf.',
+        'These other processors may process the personal data in a project I host. Each project’s processing schedule names the ones it uses:',
+        { list: hostedProcessorLines('en') },
+        'Before I add or replace one of them, I tell the customers it concerns by email 30 days in advance.',
+      ] }] : []),
       ...(portal ? [{ title: 'The customer portal', blocks: [
         'Access to the customer portal at portal.devantler.tech is by invitation. In your workspace you can update your contact details, send project requests and respond to proposals.',
         'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
@@ -81,6 +122,7 @@ const privacy = (portal: boolean) => ({
         'I do not sell personal data or share it for marketing. These providers receive data:',
         { list: [
           'hosting and network providers: Hetzner and Cloudflare;',
+          `AI services from ${aiServices.en}, which help me run the platform and can read its technical logs. The data may be processed in the USA, and those transfers rely on the EU standard contractual clauses;`,
           portal ? 'my email provider, and Amazon Web Services for sign-in and portal emails;' : 'my email provider;',
           'Numina, for accounting and invoices;',
           'Stripe, if you pay by card or MobilePay. Your card details go to Stripe and never reach me. Stripe also uses payment data for its own fraud prevention and legal duties' + (portal ? ';' : '.'),
@@ -101,7 +143,7 @@ const privacy = (portal: boolean) => ({
     title: 'Privatliv og cookies',
     description: 'Sådan behandler Devantler Tech personoplysninger, hvad hjemmesiden gemmer på din enhed, og dine rettigheder.',
     intro: `Her kan du læse, hvilke personoplysninger Devantler Tech behandler, hvorfor, hvor længe, og hvilke rettigheder du har. Det gælder hjemmesiden, henvendelser på e-mail${portal ? ', kundeaftaler og kundeportalen' : ' og kundeaftaler'}.`,
-    updated: updated.da,
+    updated: hosting ? revisedUpdated.da : updated.da,
     sections: [
       { title: 'Hvem er ansvarlig', blocks: [
         `Devantler Tech (CVR ${company.cvr}), ${company.owner}s enkeltmandsvirksomhed, er dataansvarlig for dine personoplysninger. Skriv til ${company.email}, hvis du har spørgsmål til denne side.`,
@@ -112,12 +154,15 @@ const privacy = (portal: boolean) => ({
         'Anmeldelseslinket åbner Trustpilots hjemmeside. Der gælder Trustpilots privatlivs- og cookiepolitik.',
         { links: [{ href: 'https://legal.trustpilot.com/for-everyone/end-user-privacy-terms', label: 'Trustpilots privatlivspolitik' }, { href: 'https://dk.corporate.trustpilot.com/legal/for-everyone/cookie-policy/may-2025', label: 'Trustpilots cookiepolitik' }] },
         'Hvis du vælger et udseende (System, Lys eller Mørk), gemmer din browser valget på din enhed, så næste side bruger det. Valget sendes aldrig til mig. Du kan fjerne det ved at slette hjemmesidens data i din browser.',
+        ...(statistics ? [visitorStatisticsNotice.da.storage] : []),
         ...(portal ? ['Kundeportalen og dens login-sider bruger kun deres egne cookies til at holde dig logget ind og til at beskytte formularer mod forfalskning. Portalens sessionscookie kan blive gemt, efter at du har lukket browseren, men udløber senest efter 30 minutter eller tidligere, hvis dit login udløber. Når du logger ud, afsluttes portalsessionen straks. Cookien til formularbeskyttelse udløber efter 30 minutter. Login-tjenesten på accounts.devantler.tech sætter et browser-id, der knytter dine login-sessioner til denne browser og gemmes i et år, og en formularbeskyttelse, der udløber efter 12 timer. Ingen af disse cookies bruges til andet.'] : []),
       ] },
       { title: 'Når du besøger hjemmesiden', blocks: [
         'Som ved alle hjemmesider modtager den server, der leverer siden, din IP-adresse, oplysninger om din browser og adressen på den side, du beder om. Det bruges kun til at levere hjemmesiden og holde den sikker, ikke til at spore dig. Behandlingsgrundlaget er min legitime interesse i at drive en sikker hjemmeside (databeskyttelsesforordningens artikel 6, stk. 1, litra f).',
         'Hjemmesiden kører på min egen platform på Hetzner-servere i EU og når frem til dig gennem Cloudflares netværk. Disse tekniske logs gemmes kun, så længe de er nødvendige for drift og sikkerhed.',
+        `AI-tjenester fra ${aiServices.da} hjælper mig med at drive platformen og kan læse disse logs, så din IP-adresse kan blive behandlet i USA. Overførslerne bygger på EU’s standardkontraktbestemmelser.`,
       ] },
+      ...(statistics ? [visitorStatisticsNotice.da.section] : []),
       { title: 'Når du melder et problem', blocks: [
         'Jeg bruger den kategori, beskrivelse og eventuelle sideadresse, du sender, til at undersøge problemer med hjemmesiden eller portalen. Din e-mailadresse er frivillig og giver mig mulighed for at svare på din henvendelse. Behandlingsgrundlaget er min legitime interesse i at holde tjenesten i drift og løse de problemer, der bliver meldt (artikel 6, stk. 1, litra f).',
         'Henvendelser slettes fra portalens database efter 90 dage. Sikkerhedskopier har en særskilt opbevaringsperiode på 30 dage.',
@@ -132,8 +177,17 @@ const privacy = (portal: boolean) => ({
         'Om kunder gemmer jeg navn og kontaktoplysninger, virksomhedsoplysninger, hvis du køber som virksomhed, aftalen, fakturaer og betalinger. Jeg bruger dem til at levere det aftalte arbejde og den aftalte hosting, til fakturering og til regnskab.',
         'Behandlingsgrundlaget er vores aftale (artikel 6, stk. 1, litra b) og mine retlige forpligtelser til at føre regnskab og indberette moms (artikel 6, stk. 1, litra c).',
         'Regnskabsmateriale, herunder fakturaer, opbevares i fem år fra udgangen af det regnskabsår, det vedrører, som bogføringsloven kræver. Anden korrespondance med kunder gemmes, mens aftalen løber, og derefter kun så længe, det er nødvendigt for at håndtere eventuelle krav.',
-        'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
+        ...(hosting ? [
+          'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
+          { links: [{ href: agreementPath.da, label: 'Databehandleraftale for hosting' }] },
+        ] : ['Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.']),
       ] },
+      ...(hosting ? [{ title: 'Projekter, jeg hoster', blocks: [
+        'Besøger eller bruger du en hjemmeside, app eller tjeneste, som jeg hoster for en kunde, er det kunden, der bestemmer, hvordan dine personoplysninger bruges dér, og kundens egen privatlivspolitik gælder. Jeg behandler oplysningerne på kundens vegne.',
+        'Disse underdatabehandlere kan behandle personoplysningerne i et projekt, jeg hoster. Projektets behandlingsbilag nævner dem, det bruger:',
+        { list: hostedProcessorLines('da') },
+        'Før jeg tilføjer eller udskifter en af dem, skriver jeg til de kunder, det angår, på e-mail 30 dage før.',
+      ] }] : []),
       ...(portal ? [{ title: 'Kundeportalen', blocks: [
         'Du får adgang til kundeportalen på portal.devantler.tech efter invitation. I dit arbejdsområde kan du opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud.',
         'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
@@ -153,6 +207,7 @@ const privacy = (portal: boolean) => ({
         'Jeg sælger ikke personoplysninger og deler dem ikke til markedsføring. Disse leverandører modtager oplysninger:',
         { list: [
           'hosting- og netværksleverandører: Hetzner og Cloudflare,',
+          `AI-tjenester fra ${aiServices.da}, som hjælper mig med at drive platformen og kan læse dens tekniske logs. Oplysningerne kan blive behandlet i USA, og overførslerne bygger på EU’s standardkontraktbestemmelser,`,
           portal ? 'min e-mailudbyder og Amazon Web Services til e-mails om login og portalen,' : 'min e-mailudbyder,',
           'Numina til regnskab og fakturaer,',
           'Stripe, hvis du betaler med kort eller MobilePay. Dine kortoplysninger går til Stripe og kommer aldrig frem til mig. Stripe bruger også betalingsoplysninger til egen forebyggelse af svindel og egne lovkrav' + (portal ? ',' : '.'),
@@ -174,9 +229,11 @@ const privacy = (portal: boolean) => ({
 const terms = (revisedOffer: boolean) => ({
   en: {
     title: 'Terms for projects and hosting',
-    description: 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
+    description: revisedOffer
+      ? 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal, cancelling a project, Pace and hosting.'
+      : 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
     intro: 'These terms apply when you agree a project or hosting with Devantler Tech. Your written proposal gives the details of your project. Where the proposal and these terms differ, the proposal applies, but no proposal reduces your rights as a private customer.',
-    updated: 'Last updated 22 November 2026.',
+    updated: revisedOffer ? revisedUpdated.en : 'Last updated 18 December 2026.',
     sections: [
       { title: 'Who you agree with', blocks: [
         traderLine('en', company),
@@ -205,6 +262,7 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: 'Your right of withdrawal (private customers)', blocks: [
         'As a private customer, you can withdraw from your agreement within 14 days, without giving a reason. The 14 days run from the day the agreement is made. If you receive these terms in writing only later, they run from that day instead. If the last day is a Saturday, Sunday, public holiday, 5 June, 24 December or 31 December, you have until the next working day.',
+        'In the client portal, open the project request for your order, choose “Withdraw from contract”, enter your name and choose “Confirm withdrawal”. I’ll email you a receipt with your withdrawal and the date and time you submitted it.',
         `To withdraw, tell me clearly before the deadline, for example by email to ${company.email}. You can use the form below, but you do not have to. It is enough to send your message before the deadline.`,
         'Project checkout is set up for work to begin within the withdrawal period. Before you order, I ask you to expressly request that start in a separate checkbox and acknowledge that your right to withdraw ends if I fully complete the work before the withdrawal period expires.',
         'If you withdraw after work has started at your request, you pay only for the part of the service I have already delivered. The amount is proportionate to the full price of the agreement.',
@@ -223,13 +281,27 @@ const terms = (revisedOffer: boolean) => ({
         ] },
         '(*) Delete as appropriate.',
       ] },
-      { title: revisedOffer ? 'Hosting, Pace and cancellation' : 'Hosting and ending it', blocks: [
+      ...(revisedOffer ? [{ title: 'Cancelling a project', blocks: [
+        'After the withdrawal period, or at any time if you buy as a business, you can cancel a project. What you pay for the project depends on how far the work has come:',
+        { list: [
+          'Work not started: you pay nothing.',
+          'Work started, but no version shown to you yet: 25% of the project price in your proposal, or less if less of the work has been done.',
+          'First version delivered for your review: 75% of the project price, or less if less of the work has been done.',
+          'Project finished: the full price.',
+        ] },
+        `To cancel, write to me, for example by email to ${company.email}. Before the cancellation takes effect, I tell you in writing what you pay and what you get back, and it takes effect when you confirm. I refund the rest of what you have paid within 14 days of your confirmation, to the payment method you used. You keep the work you have paid for, and I hand over the code as your proposal describes. The project’s hosting and Pace end after the billing month in which you confirm.`,
+        'This cancellation is separate from your right of withdrawal as a private customer, described above.',
+      ] }] : []),
+      { title: revisedOffer ? 'Hosting, Pace and ending them' : 'Hosting and ending it', blocks: [
         ...(revisedOffer ? [
           paceHostingCopy.en.hosting,
           paceHostingCopy.en.pace,
-          `${pacePriceSummary('en')} You can request features for your existing project in the client portal. Your order confirmation shows the prices and when monthly billing starts.`,
+          'Each pace includes a share of work each month in proportion to its price. A higher pace is served first, but a request that has waited seven days for its next turn goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
+          `${pacePriceSummary('en')} You can request features for your existing project in the client portal.`,
+          'Hosting and Pace are paid in advance for each calendar month, from the 1st of the month after you order. Hosting is free until then, and Pace work starts in the first paid month. You never pay for part of a month. Your order confirmation shows the prices and when monthly billing starts.',
+          'You can move between Slow, Medium and Fast Pace in the client portal. The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended. If you buy as a business, the change waits for the same period, even though you have no right of withdrawal. The portal shows the date before you confirm. No month is charged twice, and nothing is prorated.',
           paceHostingCopy.en.priceApproval,
-          'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts.',
+          'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
           'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.',
         ] : [
           'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
@@ -251,9 +323,11 @@ const terms = (revisedOffer: boolean) => ({
   },
   da: {
     title: 'Vilkår for projekter og hosting',
-    description: 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
+    description: revisedOffer
+      ? 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret, afbestilling af et projekt, Pace og hosting.'
+      : 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
     intro: 'Disse betingelser gælder, når du aftaler et projekt eller hosting med Devantler Tech. Dit skriftlige tilbud beskriver detaljerne i dit projekt. Er der uoverensstemmelse mellem tilbuddet og betingelserne, gælder tilbuddet, men intet tilbud forringer dine rettigheder som privatkunde.',
-    updated: 'Senest opdateret 22. november 2026.',
+    updated: revisedOffer ? revisedUpdated.da : 'Senest opdateret 18. december 2026.',
     sections: [
       { title: 'Hvem du indgår aftale med', blocks: [
         traderLine('da', company),
@@ -282,6 +356,7 @@ const terms = (revisedOffer: boolean) => ({
       ] },
       { title: 'Din fortrydelsesret (privatkunder)', blocks: [
         'Som privatkunde kan du fortryde din aftale inden for 14 dage uden at give en begrundelse. De 14 dage regnes fra den dag, aftalen indgås. Får du først disse betingelser på skrift senere, regnes de i stedet fra den dag. Falder den sidste dag på en lørdag, søndag, helligdag, grundlovsdag, juleaftensdag eller nytårsaftensdag, har du frist til den følgende hverdag.',
+        'Åbn projektforespørgslen for din bestilling i kundeportalen, vælg »Fortryd aftale«, skriv dit navn, og vælg »Bekræft fortrydelse«. Jeg sender dig en kvittering på e-mail med din fortrydelse og dato og klokkeslæt for indsendelsen.',
         `Hvis du vil fortryde, skal du give mig en tydelig besked inden fristen, fx på e-mail til ${company.email}. Du kan bruge formularen nedenfor, men det er ikke et krav. Det er nok, at du sender beskeden inden fristens udløb.`,
         'Projektbestillinger er tilrettelagt, så arbejdet kan begynde inden for fortrydelsesfristen. Før du bestiller, beder jeg dig i et særskilt afkrydsningsfelt om at anmode udtrykkeligt om, at arbejdet begynder inden fristens udløb. Samtidig anerkender du, at fortrydelsesretten ophører, hvis jeg har udført arbejdet helt inden da.',
         'Fortryder du, efter at arbejdet er begyndt på din anmodning, betaler du kun for den del af ydelsen, jeg allerede har leveret. Beløbet står i forhold til den samlede pris for aftalen.',
@@ -300,13 +375,27 @@ const terms = (revisedOffer: boolean) => ({
         ] },
         '(*) Det ikke relevante udstreges.',
       ] },
+      ...(revisedOffer ? [{ title: 'Afbestilling af et projekt', blocks: [
+        'Efter fortrydelsesfristen, eller når som helst hvis du køber som virksomhed, kan du afbestille et projekt. Hvad du betaler for projektet, afhænger af, hvor langt arbejdet er nået:',
+        { list: [
+          'Arbejdet er ikke begyndt: Du betaler intet.',
+          'Arbejdet er begyndt, men du har endnu ikke set en version: 25 % af projektprisen i dit tilbud, eller mindre, hvis en mindre del af arbejdet er udført.',
+          'Den første version er leveret til din gennemgang: 75 % af projektprisen, eller mindre, hvis en mindre del af arbejdet er udført.',
+          'Projektet er færdigt: hele prisen.',
+        ] },
+        `Du afbestiller ved at skrive til mig, fx på e-mail til ${company.email}. Inden afbestillingen får virkning, oplyser jeg dig skriftligt, hvad du betaler, og hvad du får tilbage, og den får virkning, når du bekræfter. Resten af det, du har betalt, tilbagebetaler jeg senest 14 dage efter din bekræftelse med samme betalingsmiddel, som du brugte. Du beholder det arbejde, du har betalt for, og jeg overdrager koden som beskrevet i dit tilbud. Projektets hosting og Pace ophører efter den faktureringsmåned, hvor du bekræfter.`,
+        'Afbestillingen er adskilt fra din fortrydelsesret som privatkunde, som er beskrevet ovenfor.',
+      ] }] : []),
       { title: revisedOffer ? 'Hosting, Pace og opsigelse' : 'Hosting og opsigelse', blocks: [
         ...(revisedOffer ? [
           paceHostingCopy.da.hosting,
           paceHostingCopy.da.pace,
-          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.`,
+          'Hvert tempo giver hver måned en andel af arbejdet i forhold til sin pris. Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage på sin næste tur, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
+          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
+          'Hosting og Pace betales forud for hver kalendermåned fra den 1. i måneden efter din bestilling. Hosting er gratis indtil da, og arbejdet i Pace begynder i den første betalte måned. Du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår den månedlige betaling begynder.',
+          'Du kan skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet. Køber du som virksomhed, venter skiftet i den samme periode, selvom du ikke har fortrydelsesret. Portalen viser datoen, før du bekræfter. Ingen måned betales to gange, og intet beregnes forholdsmæssigt.',
           paceHostingCopy.da.priceApproval,
-          'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder.',
+          'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
           'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.',
         ] : [
           'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
@@ -328,11 +417,12 @@ const terms = (revisedOffer: boolean) => ({
   },
 } as const satisfies Record<Locale, LegalPage>);
 
-export type LegalKind = 'privacy' | 'terms';
+export type LegalKind = 'privacy' | 'terms' | 'processing-agreement';
 
-/** Use the same release setting for the public offer and its terms. */
-export function legalPage(kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false): LegalPage {
-  if (kind === 'privacy') return privacy(portal)[locale];
+/** Use the same release setting for the public offer, its terms and the processing agreement for hosting. */
+export function legalPage(kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false, statistics = false): LegalPage {
+  if (kind === 'processing-agreement') return processingAgreement[locale];
+  if (kind === 'privacy') return privacy(portal, revisedOffer, statistics)[locale];
   const copy = terms(revisedOffer)[locale];
   return revisedOffer ? { ...copy, offerProfile: 'pace' } : copy;
 }

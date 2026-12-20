@@ -57,15 +57,16 @@ use separately agreed iterations with their own scope, schedule and price. Month
 rounded totals based on hosting costs plus a fixed service fee to Nikolai, with amounts and
 changes agreed before work begins; the site does not invent a fee amount or rounding increment.
 
-`FEATURE_OFFER_COPY=true` previews the hosting and Pace model from #814. The initial project
-still goes through a quote. Fixed-price hosting includes bug fixes, security updates and routine
-maintenance. Optional Slow Pace, Medium Pace and Fast Pace subscriptions provide different
-amounts of capacity for ongoing feature development. Customers approve any increase to their
-hosting price before work or charging starts. The preview contains no Pace prices.
+`FEATURE_OFFER_COPY=true` selects the hosting and Pace model from #814 and #891, which the
+production-template package publishes. The initial project still goes through a quote.
+Fixed-price hosting includes bug fixes, security updates and routine maintenance. Optional
+Slow Pace, Medium Pace and Fast Pace subscriptions provide different amounts of capacity for
+ongoing feature development. Customers approve any increase to their hosting price before work
+or charging starts. Pace prices are VAT-inclusive; Pace hours are never published.
 
-Home, About and Projects use the published English and Danish copy when the flag is false or
-unset. CI checks all six routes with the flag enabled, disabled and unset. Review, activation,
-live verification and removal of the temporary flag are tracked in #18 and #814.
+Home, About and Projects use the previous English and Danish copy when the flag is false or
+unset, as in the default package. CI checks all six routes with the flag enabled, disabled and
+unset. Live verification and removal of the temporary flag are tracked in #18 and #891.
 
 The VAT-inclusive fixed prices the maintainer approved on 15 November 2026 are DKK 6,000 plus
 300/month for a website, 15,000 plus 800/month for a web app and 9,500 plus 500/month for a
@@ -77,8 +78,9 @@ prices and net floors. Current ordinary company facts
 are shared by the public frontend and every package profile. The temporary VAT gate and historical
 comparison inputs are removed in source. Reviewed publication and fresh bilingual live verification
 remain tracked in #346 until their completion is recorded.
-The production-template packager retains company identity enabled and the
-revised-offer release disabled. The customer invitation is permanent. Every package retains current prices. This does not activate orders, payments or additional customer eligibility.
+The production-template packager enables company identity and the revised offer. The customer
+invitation is permanent. Every package retains current prices. This does not activate orders,
+payments or additional customer eligibility.
 
 The site keeps the original green palette and locally served Matrix artwork. Its appearance
 selector offers System, Light and Dark in both languages. The small head script applies the saved
@@ -247,6 +249,35 @@ Every production build checks all emitted HTML for automatic external scripts an
 attributes, including explicit rollback builds. Links to other websites remain ordinary links;
 public repository metadata is refreshed by the runtime packager, not by visitors' browsers.
 
+Visitor statistics through the platform's self-hosted Umami are counted only after a visitor
+says yes. They are prepared behind the default-off `FEATURE_VISITOR_STATISTICS`, which
+`scripts/package-runtime.sh` pins `false` in every profile until the maintainer switches them on
+(`scripts/package-profile-contract.test.mjs`). They run only together with
+`FEATURE_COMPANY_IDENTITY`, whose privacy notice describes them.
+
+Released, every business-layout page loads one local controller,
+`src/components/business/statistics-consent.js`, which sends nothing itself. The reviewed tracker
+element (`src/components/business/visitor-statistics.ts`: devantler.tech only, Do Not Track honoured,
+no query strings or fragments) waits inert in a `<template data-statistics-tracker>`; the controller
+copies it into the page only after a yes. Until there is an answer, a banner asks with equal Yes and
+No buttons; the privacy page asks in its own statistics section instead, and a footer link reopens
+the question. The only stored value is `devantler-statistics-consent` in `localStorage`: the answer
+and the day it was given, asked again after 12 months. A no, or withdrawing later, reloads the page
+so a running tracker stops at once. Contact and sign-in links carry the click events named in
+`visitor-statistics.ts`; they are plain links, and the tracker sends their events only after a yes.
+
+`scripts/visitor-privacy.mjs` admits exactly that tracker, only inside its template, and those events,
+and only in a released build; it also inspects template content. `web/tests/check-statistics-output.mjs`
+and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
+`web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
+`web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium: no
+tracker request before a yes, a yes loads it, a no and a withdrawal stop it, the banner is reachable
+by keyboard and its answers look the same. That check needs Playwright, which the site does not
+install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
+
+The privacy notice states 12-month retention; switching statistics on needs the matching deletion
+job on the Umami side.
+
 The appearance selector uses the local `starlight-theme` preference only to remember System,
 Light or Dark. Removing the statistics client does not eliminate requests needed to serve the
 website or establish the absence of hosting logs. Processing purposes, recipients, retention,
@@ -360,15 +391,15 @@ web island — explicitly out of scope for the static site today.)
 `web/src/env.ts` declares strict build-time values through SvelteKit's environment module.
 `FEATURE_COMPANY_IDENTITY` and `FEATURE_OFFER_COPY` independently default to false; ambiguous
 values fail. Company identity requires its separately validated address, confined to the two
-company documents. Production publication explicitly enables identity and leaves revised offer
-copy disabled. Local tests use a fictional address; never copy private production input into fixtures.
+company documents. Production publication explicitly enables identity and the revised offer.
+Local tests use a fictional address; never copy private production input into fixtures.
 
 `PUBLIC_CONTENT_PROFILE=production-template` retains the Go runtime's address placeholders.
 Other builds use `default`. Invalid profiles fail. The old frontend selector is retired: every
 build is Svelte. Obsolete preview/client/featured combinations unsupported by the current public
 presentation fail rather than silently changing the requested result.
 
-To preview revised offer text locally, run `FEATURE_OFFER_COPY=true npm run build`.
+To build the revised offer locally, run `FEATURE_OFFER_COPY=true npm run build`.
 Restart a running preview after rebuilding. The company matrix in
 `scripts/check-svelte-company.sh` covers unset/false settings, published identity, independent
 revised offers and runtime templates, plus invalid inputs and private-diagnostic controls.
