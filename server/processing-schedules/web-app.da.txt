@@ -1,19 +1,20 @@
 Projektets behandlingsbilag: webapp
-Dataansvarlig: {kundens navn, CVR eller adresse}. Databehandler: Devantler Tech, CVR 46830385.
+Dataansvarlig: {navn, CVR eller adresse}. Databehandler: Devantler Tech, CVR 46830385.
 Projekt: {projektets navn og webadresse}.
-Formål: at hoste, drive og vedligeholde webappen som bestilt. Varighed: så længe hostingen løber, og indtil oplysningerne er udleveret eller slettet.
+Formål: hoste, drive og vedligeholde webappen som bestilt. Varighed: under hosting og indtil udlevering eller sletning.
 Personoplysninger og personer:
 - Brugere ({dine ansatte, dine kunder, andre}): navn, e-mailadresse, loginoplysninger (adgangskoder kun hashet) og det, de gør i appen.
 - Det, brugerne indtaster: {slags oplysninger, fx bookinger eller noter}, om {hvem}.
 - Alle, der bruger appen: IP-adresse, oplysninger om browseren og tidspunkt, i tekniske logs.
 - Følsomme oplysninger (artikel 9), oplysninger om børn eller CPR-numre: {"Ingen", eller hvad og hvorfor, efter særskilt skriftlig aftale}.
-Underdatabehandlere (overførsler til USA: se aftalens punkt 6):
+- {Besøgsstatistik registrerer sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Scriptet hentes via Cloudflare. Statistik ældre end 12 måneder slettes. Slet, hvis ingen.}
+Underdatabehandlere (overførsel til USA: punkt 6):
 - Hetzner Online GmbH: servere, lagerplads og databasen. Tyskland og Finland (EU).
-- Cloudflare, Inc.: backup, som kan ligge uden for EU{, og for et Devantler Tech-domæne DNS og det netværk, der leverer appen, globalt}. USA.
-- GitHub, Inc.: appens kode og bygning, uden oplysninger fra appens database. USA.
-- {Amazon Web Services EMEA SARL: e-mails, appen sender. Frankfurt (EU). Luxembourg. Slet, hvis ingen.}
-- Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester, der hjælper med at drive platformen og kan læse tekniske logs. USA. Irland.
-Tjenester, som appen bruger på dine vegne, er dine og hører under dine egne aftaler: {navne, eller "Ingen"}.
-Logs og backup: tekniske logs gemmes i 2 dage i loglageret. Logfiler på serverne roteres, når de vokser, og slettes ved hver ny version. Daglig backup, også af databasen, gemmes i op til 30 dage.
+- Cloudflare, Inc.: backup kan ligge uden for EU{, samt DNS og globalt netværk for Devantler Tech-domæner}. USA.
+- GitHub, Inc.: appens kode og bygning, uden data fra databasen. USA.
+- {Amazon Web Services EMEA SARL: udgående e-mails. Frankfurt (EU). Luxembourg. Slet, hvis ingen.}
+- Anthropic Ireland, Limited og OpenAI Ireland Limited: AI-tjenester kan læse tekniske logs for at hjælpe med driften. USA. Irland.
+Tjenester brugt på dine vegne hører under dine aftaler: {navne, eller "Ingen"}.
+Logs og backup: tekniske logs gemmes i 2 dage i loglageret. Logfiler roteres efter størrelse og slettes ved hver version. Daglig backup, også af databasen, udløber inden 30 dage.
 Sikkerhed: som i aftalens punkt 5 samt {brugerroller, totrinslogin for administratorer, andet}.
-Ophør: en kopi, hvis du beder om den senest 30 dage efter ophøret. Sletning fra platformen efter 30 dage. Backup udløber senest 30 dage senere.
+Ophør: bed om en kopi inden 30 dage efter ophør. Data slettes fra platformen efter 30 dage. Backup udløber senest 30 dage senere.

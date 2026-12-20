@@ -1,19 +1,20 @@
 Project processing schedule: web app
-Controller: {customer name, CVR or address}. Processor: Devantler Tech, CVR 46830385.
+Controller: {name, CVR or address}. Processor: Devantler Tech, CVR 46830385.
 Project: {project name and web address}.
-Purpose: to host, run and maintain the web app as ordered. Duration: while hosting runs, and until the data is returned or deleted.
+Purpose: host, run and maintain the web app as ordered. Duration: during hosting and until return or deletion.
 Personal data and people:
 - Users ({your staff, your customers, others}): name, email address, sign-in details (passwords only hashed) and what they do in the app.
 - Data users enter: {kinds of data, such as bookings or notes}, about {whom}.
 - Everyone using the app: IP address, browser details and time, in technical logs.
 - Special categories (GDPR Article 9), children's data or national identity numbers: {"None", or what and why, under a separate written agreement}.
-Other processors (transfers to the USA: see section 6 of the agreement):
+- {Visitor statistics record page views, referrers, visit IDs, approximate location and device details. The script loads through Cloudflare. Data older than 12 months is deleted. Delete if none.}
+Other processors (US transfers: section 6):
 - Hetzner Online GmbH: servers, storage and the database. Germany and Finland (EU).
-- Cloudflare, Inc.: backups, which may be stored outside the EU{, and for a Devantler Tech domain, DNS and the network that delivers the app, worldwide}. USA.
-- GitHub, Inc.: the app's code and build, with no data from the app's database. USA.
+- Cloudflare, Inc.: backups may be outside the EU{, plus DNS and worldwide network delivery for Devantler Tech domains}. USA.
+- GitHub, Inc.: app code and builds, without app database data. USA.
 - {Amazon Web Services EMEA SARL: email the app sends. Frankfurt (EU). Luxembourg. Delete if none.}
 - Anthropic Ireland, Limited and OpenAI Ireland Limited: AI services that help run the platform and can read technical logs. USA. Ireland.
-Services the app uses on your behalf are yours, under your own agreements: {names, or "None"}.
-Logs and backups: technical logs are kept for 2 days in the log store. Log files on the servers rotate as they grow and are deleted with each new version. Daily backups, including the database, are kept for up to 30 days.
+Services used on your behalf follow your own agreements: {names, or "None"}.
+Logs and backups: technical logs stay in the log store for 2 days. Server logs rotate by size and are deleted on release. Daily backups, including the database, expire within 30 days.
 Security: as in section 5 of the agreement, plus {user roles, two-step sign-in for administrators, other}.
-End: a copy on request within 30 days after hosting ends. Deletion from the platform after 30 days. Backups expire at the latest 30 days later.
+End: request a copy within 30 days after hosting ends. Platform data is deleted after 30 days. Backups expire within 30 more days.
