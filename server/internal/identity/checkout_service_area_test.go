@@ -24,10 +24,7 @@ func TestCheckoutServiceAreaAppearsBeforeAcceptingAndOrdering(t *testing.T) {
 	billingFlags(t, b, false)
 	checkCheckoutServiceArea(t, b, path, "")
 	billingFlags(t, b, true)
-	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
- VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
-		t.Fatal(err)
-	}
+	insertFixtureClientContact(t, b)
 	placeInvoiceOrder(t, b)
 	checkCheckoutServiceArea(t, b, path, "")
 }

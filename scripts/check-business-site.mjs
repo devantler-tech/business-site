@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { parse } from 'parse5';
 import { imageDigest, readJournalCovers } from './check-editorial-assets.mjs';
 import { assertNoRetiredRepositoryLinks } from './check-retired-links.mjs';
-import { assertVisitorPrivacy } from './visitor-privacy.mjs';
+import { assertVisitorPrivacy, statisticsReleased } from './visitor-privacy.mjs';
 import { readerText } from './reader-text.mjs';
 import { publicEntries } from '../web/public-selection.ts';
 import { journalPaths } from '../src/data/journal.mjs';
@@ -40,7 +40,7 @@ const metadata = node => [
 for (const path of readdirSync(root, {recursive:true})) if (path.endsWith('.html') && statSync(resolve(root, path)).isFile()) {
   const html = readFileSync(resolve(root, path), 'utf8');
   assertNoRetiredRepositoryLinks(html);
-  assertVisitorPrivacy(html, path);
+  assertVisitorPrivacy(html, path, { statistics: statisticsReleased() });
   const nodes = all(parse(html));
   const footer = nodes.find(node => node.tagName === 'footer' && attr(node, 'data-business-footer') !== undefined);
   if (!footer) continue; // Static compatibility redirects and the error document have no business frame.
@@ -114,7 +114,7 @@ for (const locale of ['en', 'da']) {
       assert.ok(offer && attr(offer, 'data-setup') === setup && attr(offer, 'data-monthly') === monthly);
     }
     const availability = nodes.find(node => hasClass(node, 'availability'));
-    assert.equal(text(availability).trim(), locale === 'da' ? 'Planlægger projekter fra januar 2027' : 'Planning projects from January 2027');
+    assert.equal(text(availability).trim(), locale === 'da' ? 'Tager imod bestillinger nu – arbejdet starter i januar 2027' : 'Booking projects now – work starts January 2027');
     const other = nodes.find(node => attr(node, 'data-offer') === 'other');
     assert.ok(other, 'Visitors can enquire about other requests');
     assert.equal(attr(other, 'data-setup'), undefined, 'Case-by-case work has no invented starting price');

@@ -1,6 +1,7 @@
 // Package numina is the portal's small client for the Numina public API
 // (https://developers.numina.app). It covers only the invoice path of ADR 0030:
-// contacts, draft invoices, booking, sending and reading payment state.
+// the key's credential check, contacts, draft invoices, booking, sending and
+// reading payment state.
 // Errors carry the HTTP status and Numina's error code, never response text or
 // the API key.
 package numina
@@ -101,11 +102,69 @@ type Invoice struct {
 	Memo               string       `json:"memo"`
 	PaymentState       *string      `json:"payment_state"`
 	OutstandingBalance *json.Number `json:"outstanding_balance"`
+	Settlement         *Settlement  `json:"settlement"`
 }
 
-// Settled is ADR 0030's funding rule: booked, `paid`, and nothing outstanding.
-// Every other state, including covered_by_unmatched_payments, waits.
+// Settlement is how much of an invoice was paid, credited and written off.
+type Settlement struct {
+	Paid        json.Number `json:"paid"`
+	Credited    json.Number `json:"credited"`
+	WrittenOff  json.Number `json:"written_off"`
+	Differences json.Number `json:"differences"`
+}
+
+// Settled is ADR 0030's funding rule: booked, `paid`, nothing outstanding,
+// and paid with money: none of it credited or written off. A DKK invoice
+// must be paid to its exact total. Another currency's total is not compared,
+// because Numina reports balances in DKK. Every other state, including
+// covered_by_unmatched_payments, waits.
 func (i Invoice) Settled() bool {
+	paid, credited, written, ok := i.split()
+	if !i.closed() || !ok || credited != 0 || written != 0 || paid <= 0 || !i.Settlement.exact() {
+		return false
+	}
+	if i.Currency != "" && i.Currency != "DKK" {
+		return true
+	}
+	total, ok := Minor(i.Total)
+	return ok && paid == total
+}
+
+// Cancelled reports an invoice Numina closed without it being paid as
+// Settled requires: credited, written off, reversed or closed with a
+// difference. The operator decides what follows. A closed invoice whose
+// breakdown is missing or unreadable is neither settled nor cancelled: it
+// waits.
+func (i Invoice) Cancelled() bool {
+	_, _, _, ok := i.split()
+	if _, total := Minor(i.Total); !total && (i.Currency == "" || i.Currency == "DKK") {
+		ok = false
+	}
+	return i.closed() && ok && !i.Settled()
+}
+
+// exact reports that nothing was closed as an exchange or rounding difference.
+func (s *Settlement) exact() bool {
+	if s.Differences == "" {
+		return true
+	}
+	f, err := strconv.ParseFloat(s.Differences.String(), 64)
+	return err == nil && f == 0
+}
+
+// split reads the settlement breakdown in exact minor units.
+func (i Invoice) split() (paid, credited, written int64, ok bool) {
+	if i.Settlement == nil {
+		return 0, 0, 0, false
+	}
+	paid, okPaid := Minor(i.Settlement.Paid)
+	credited, okCredited := Minor(i.Settlement.Credited)
+	written, okWritten := Minor(i.Settlement.WrittenOff)
+	return paid, credited, written, okPaid && okCredited && okWritten
+}
+
+// closed is Numina's own view: booked, `paid`, and nothing outstanding.
+func (i Invoice) closed() bool {
 	if i.Status == "draft" || i.PaymentState == nil || *i.PaymentState != "paid" || i.OutstandingBalance == nil {
 		return false
 	}
@@ -191,6 +250,22 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return errors.New("numina: response malformed")
 	}
 	return nil
+}
+
+// Credential is what Numina reports for the key a client calls with.
+type Credential struct {
+	Company struct {
+		ID string `json:"id"`
+	} `json:"company"`
+	Scopes []string `json:"scopes"`
+}
+
+// Me reads the company and scopes of the client's key (GET /v1/me). It needs
+// no scope, so it also answers for a key that can do nothing else.
+func (c *Client) Me(ctx context.Context) (Credential, error) {
+	var me Credential
+	err := c.do(ctx, http.MethodGet, "/v1/me", nil, "", nil, &me)
+	return me, err
 }
 
 // CreateContact creates a contact. Numina does not protect it against retries,
