@@ -66,6 +66,10 @@ The default package keeps it hidden.
 one-time price applies when a project is ordered without hosting. The production-template
 package enables the clarification. The default package keeps it off.
 
+`FEATURE_INTEGRATION_OFFER_PAGE=true` adds `/integrations/` and `/da/integrations/` to a local
+build with company identity enabled. The preview links to the website’s web service prices and
+the Bookkeeper example when its case is available. Both runtime packages keep the offer preview off.
+
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old
 preview/client/featured presentation combinations fail rather than silently changing the result.
