@@ -65,6 +65,10 @@ The default package keeps it hidden.
 `FEATURE_BOOKKEEPER_CASE_STUDY=true` shows the bilingual Bookkeeper case and its email inquiry
 links when company identity is enabled. The production-template package enables it.
 
+`FEATURE_WORKSHOP_CASE_STUDY=true` shows the bilingual web-app case and fictional workshop
+demo when company identity is enabled. The demo keeps the response in the page and creates
+the sample CSV in the browser. The production-template package enables the case.
+
 `FEATURE_PROJECT_PRICE_CLARITY=true` previews the bilingual pricing labels and explains which
 one-time price applies when a project is ordered without hosting. The production-template
 package enables the clarification. The default package keeps it off.

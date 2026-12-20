@@ -99,17 +99,24 @@ func TestPublicRoutesAndClosedPortal(t *testing.T) {
 			if tc.method == "HEAD" && w.Body.Len() != 0 {
 				t.Fatal("HEAD has body")
 			}
-			if strings.HasPrefix(tc.path, "/portal") && w.Header().Get("Cache-Control") != "no-store" {
+			private := tc.path == "/portal" || strings.HasPrefix(tc.path, "/portal/")
+			if private && w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("private miss is cacheable")
 			}
-			private := tc.path == "/portal" || strings.HasPrefix(tc.path, "/portal/")
 			if private && strings.Contains(w.Body.String(), "Page not found") {
 				t.Fatal("private miss shows the public 404 page")
 			}
 			if tc.status == 301 && w.Header().Get("Location") != tc.path+"/" {
 				t.Fatalf("folder redirect location=%q; want %q", w.Header().Get("Location"), tc.path+"/")
 			}
-			if tc.status == 404 && !private && (w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Header().Get("Cache-Control") != "no-store") {
+			if tc.status == 200 && strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") &&
+				w.Header().Get("Cache-Control") != "public, max-age=0, must-revalidate, no-transform" {
+				t.Fatalf("public document must reach visitors without edge modification: %v", w.Header())
+			}
+			if tc.path == "/assets/site.css" && w.Header().Get("Cache-Control") != "" {
+				t.Fatalf("static asset caching changed: %v", w.Header())
+			}
+			if tc.status == 404 && !private && (w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Header().Get("Cache-Control") != "no-store, no-transform") {
 				t.Fatalf("public miss headers=%v; want an uncached HTML page", w.Header())
 			}
 		})
@@ -149,7 +156,7 @@ func TestPublicNotFoundKeepsLocale(t *testing.T) {
 				t.Fatalf("status=%d language=%q body=%q; want 404 language=%q body=%q",
 					w.Code, w.Header().Get("Content-Language"), w.Body.String(), tc.lang, tc.body)
 			}
-			if tc.lang != "" && (w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "text/html; charset=utf-8") {
+			if tc.lang != "" && (w.Header().Get("Cache-Control") != "no-store, no-transform" || w.Header().Get("Content-Type") != "text/html; charset=utf-8") {
 				t.Fatalf("error document response headers = %v", w.Header())
 			}
 		})
