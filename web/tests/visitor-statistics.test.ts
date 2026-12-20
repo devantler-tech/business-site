@@ -63,7 +63,7 @@ test("the privacy notice describes consent-based statistics exactly when they ru
 type FakeElement = { attributes: { name: string; value: string }[]; dataset: Record<string, string>; hidden: boolean;
   listeners: Record<string, (event: { preventDefault(): void }) => void>; addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void;
   setAttribute(name: string, value: string): void; focus(): void; querySelector(selector: string): FakeElement | null; querySelectorAll(selector: string): FakeElement[] };
-function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRemoval?: boolean; doNotTrack?: string } = {}) {
+function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRemoval?: boolean; doNotTrack?: string } = {}, session = new Map<string, string>()) {
   const storage = new Map<string, string>(stored === undefined ? [] : [[consentStorageKey, stored]]);
   const element = (dataset: Record<string, string> = {}, attributes: Record<string, string> = {}): FakeElement => ({
     attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), dataset, hidden: true, listeners: {},
@@ -84,6 +84,11 @@ function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRem
   };
   const window = {
     navigator: { doNotTrack: restrictions.doNotTrack },
+    sessionStorage: {
+      getItem: (key: string) => session.get(key) ?? null,
+      setItem: (key: string, value: string) => session.set(key, value),
+      removeItem: (key: string) => session.delete(key),
+    },
     localStorage: {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem(key: string, value: string) {
@@ -187,6 +192,27 @@ test("when storage becomes read-only, withdrawal stops this page and the old yes
   const next = page(JSON.stringify(visit.answer()), restrictions);
   assert.equal(next.started.length, 0, "a later page cannot rely on the old yes");
   assert.equal(next.banner.hidden, true);
+});
+
+test("a refusal remains effective when storage becomes writable again in the same tab", () => {
+  const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
+  const restrictions = { rejectWrites: false, rejectRemoval: false };
+  const session = new Map<string, string>();
+  const visit = page(rememberedYes, restrictions, session);
+  assert.equal(visit.started.length, 1);
+
+  restrictions.rejectWrites = true;
+  restrictions.rejectRemoval = true;
+  visit.no();
+  assert.equal(visit.payload(), false);
+  assert.equal(visit.answer().answer, "yes", "the old answer could not be removed");
+
+  const next = page(rememberedYes, {}, session);
+  assert.equal(next.started.length, 0, "writable storage must not restore the old opt-in");
+  assert.equal(next.answer().answer, "no", "the old answer is repaired when storage recovers");
+  next.reopen();
+  next.yes();
+  assert.equal(next.started.length, 1, "a fresh explicit consent can enable the tracker");
 });
 
 test("an expired, malformed or future answer starts no tracker and opens no prompt", () => {

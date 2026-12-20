@@ -77,7 +77,7 @@ export const statisticsConsentCopy = {
 /** The privacy notice's account of the statistics: a storage paragraph and a section of their own. */
 export const visitorStatisticsNotice = {
   en: {
-    storage: `If you make a choice about extended visitor statistics, your browser saves the choice and its date under the name ${consentStorageKey} for ${statisticsRetentionMonths} months. Your answer stays in your browser. The statistics set no cookies. If you say yes, the script reads Do Not Track and an opt-out setting named umami.disabled before counting a page.`,
+    storage: `If you make a choice about extended visitor statistics, your browser saves the choice and its date under the name ${consentStorageKey} for ${statisticsRetentionMonths} months. If the browser cannot update the choice when you withdraw consent, the open tab tries to remember that refusal until it can save the new answer. Your answer stays in your browser. The statistics set no cookies. If you say yes, the script reads Do Not Track and an opt-out setting named umami.disabled before counting a page.`,
     section: {
       title: statisticsConsentCopy.en.title,
       blocks: [
@@ -90,7 +90,7 @@ export const visitorStatisticsNotice = {
     },
   },
   da: {
-    storage: `Hvis du vælger til eller fra for udvidet besøgsstatistik, gemmer din browser dit valg og datoen under navnet ${consentStorageKey} i ${statisticsRetentionMonths} måneder. Dit svar bliver i browseren. Statistikken sætter ingen cookies. Hvis du siger ja, læser scriptet Do Not Track og en fravalgsindstilling med navnet umami.disabled, før det tæller en side.`,
+    storage: `Hvis du vælger til eller fra for udvidet besøgsstatistik, gemmer din browser dit valg og datoen under navnet ${consentStorageKey} i ${statisticsRetentionMonths} måneder. Hvis browseren ikke kan gemme dit valg, når du trækker samtykket tilbage, forsøger den åbne fane at huske dit fravalg, indtil svaret kan gemmes. Dit svar bliver i browseren. Statistikken sætter ingen cookies. Hvis du siger ja, læser scriptet Do Not Track og en fravalgsindstilling med navnet umami.disabled, før det tæller en side.`,
     section: {
       title: statisticsConsentCopy.da.title,
       blocks: [

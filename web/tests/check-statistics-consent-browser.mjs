@@ -226,6 +226,10 @@ try {
     await open("/da/about/");
     assert.equal(requests.length, 1, "the tracker was never loaded again");
     assert.equal(await banner.isVisible(), false, "the page does not prompt again");
+    await page.evaluate(() => sessionStorage.removeItem("fixture-reject-consent-writes"));
+    await open("/da/");
+    assert.equal(requests.length, 1, "restoring browser storage does not restart the tracker");
+    assert.equal((await stored()).answer, "no");
     await context.close();
   });
 
