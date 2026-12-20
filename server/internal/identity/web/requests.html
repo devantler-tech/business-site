@@ -268,7 +268,7 @@
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>{{end -}}
 {{end -}}
 {{define "recorded-order" -}}
-<section class="portal-order project-panel recorded-order" aria-labelledby="order-payment"><h2 id="order-payment">{{if .Order.Withdrawn}}{{if eq .Lang `da`}}Betalingshistorik{{else}}Payment history{{end}}{{else if eq .Order.Collection `internal`}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
+<section class="portal-order project-panel recorded-order" aria-labelledby="order-payment"><h2 id="order-payment">{{if .Order.Withdrawn}}{{if eq .Lang `da`}}Tidligere betalinger{{else}}Payment history{{end}}{{else if eq .Order.Collection `internal`}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
 {{template "checkout-country-notice" .}}
 {{with .Order}}
 {{$showCardCheckouts := and (eq .Collection `card`) $.CardOption (not .Withdrawn)}}

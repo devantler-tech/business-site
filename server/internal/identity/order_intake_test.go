@@ -110,7 +110,7 @@ func TestOrderWithdrawalWithBillingPathsDisabled(t *testing.T) {
 		lang, outcome, history, paymentInstructions, renewal string
 	}{
 		{"en", "You withdrew from the agreement on", "Payment history", "You pay by invoice", "invoiced in advance"},
-		{"da", "Du fortrød aftalen den", "Betalingshistorik", "Du betaler via faktura", "faktureres forud"},
+		{"da", "Du fortrød aftalen den", "Tidligere betalinger", "Du betaler via faktura", "faktureres forud"},
 	} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+trial.lang, nil, "")
 		outcome := strings.Index(body, trial.outcome)
