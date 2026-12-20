@@ -49,9 +49,11 @@
         <p class="scope">{data.text.reuse}</p><a href="/blog/">{t.journal}<span aria-hidden="true">→</span></a>
         <div class="catalogue-actions">
           <a href="https://github.com/orgs/devantler-tech/repositories">{data.text.wider}<span aria-hidden="true">↗</span></a>
-          <a class="sponsor-link" href="https://github.com/sponsors/devantler-tech" rel="noreferrer">
-            {data.text.sponsor}<span aria-hidden="true">↗</span>
-          </a>
+          {#if data.sponsorship}
+            <a class="sponsor-link" href={data.sponsorship.url} rel="noreferrer">
+              {data.sponsorship.label}<span aria-hidden="true">↗</span>
+            </a>
+          {/if}
         </div>
       </section>
       <section aria-labelledby="family-title">
