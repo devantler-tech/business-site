@@ -23,15 +23,34 @@ export function processingAgreementReleased(identity?: string, offer?: string): 
   return identityReleased && offerReleased;
 }
 
+export const integrationOfferEntries = ["/integrations/", "/da/integrations/"] as const;
+const integrationOfferRoute = "/[[locale]]/integrations";
+
+export function integrationOfferReleased(identity?: string, integration?: string): boolean {
+  const identityReleased = parseBooleanRelease(identity);
+  const integrationReleased = parseBooleanRelease(integration);
+  return identityReleased && integrationReleased;
+}
+
 /** Svelte owns every public route in every build. */
-export function frontendEntries(identity?: string, offer?: string): `/${string}`[] {
-  return ["/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/", ...(parseBooleanRelease(identity) ? identityEntries : []), ...(processingAgreementReleased(identity, offer) ? processingAgreementEntries : []), "/projects/active/", "/projects/completed/", ...retiredGuidePaths, "/blog/rss.xml", "/pdfs/nikolai-emil-damm-cv.pdf", "/pdfs/thesis.pdf", "/favicon.png", "/robots.txt", ...journalPaths() as `/${string}`[], ...readingPaths() as `/${string}`[]];
+export function frontendEntries(identity?: string, offer?: string, integration?: string): `/${string}`[] {
+  return [
+    "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/",
+    ...(parseBooleanRelease(identity) ? identityEntries : []),
+    ...(processingAgreementReleased(identity, offer) ? processingAgreementEntries : []),
+    ...(integrationOfferReleased(identity, integration) ? integrationOfferEntries : []),
+    "/projects/active/", "/projects/completed/", ...retiredGuidePaths, "/blog/rss.xml",
+    "/pdfs/nikolai-emil-damm-cv.pdf", "/pdfs/thesis.pdf", "/favicon.png", "/robots.txt",
+    ...journalPaths() as `/${string}`[], ...readingPaths() as `/${string}`[],
+  ];
 }
 
 /** Every public handler must have an emitted route; only unreleased business pages may be absent. */
-export function checkUnseenRoutes(routes: string[], identity?: string, offer?: string): void {
-  const remaining = routes.filter(route => route === processingAgreementRoute
-    ? processingAgreementReleased(identity, offer)
-    : !identityRoutes.includes(route) || parseBooleanRelease(identity));
+export function checkUnseenRoutes(routes: string[], identity?: string, offer?: string, integration?: string): void {
+  const remaining = routes.filter(route => {
+    if (route === processingAgreementRoute) return processingAgreementReleased(identity, offer);
+    if (route === integrationOfferRoute) return integrationOfferReleased(identity, integration);
+    return !identityRoutes.includes(route) || parseBooleanRelease(identity);
+  });
   if (remaining.length) throw new Error(`Unexpected unrendered Svelte routes: ${routes.join(", ")}`);
 }
