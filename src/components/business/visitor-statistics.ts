@@ -1,8 +1,7 @@
 import type { Locale } from './business-copy.ts';
 
 // Visitor statistics through the platform's self-hosted Umami, counted only after a visitor
-// says yes. Unreleased: everything here renders only with FEATURE_VISITOR_STATISTICS (default
-// off, pinned off in production) until the maintainer switches it on.
+// says yes. The production template enables FEATURE_VISITOR_STATISTICS, which defaults to off.
 //
 // Before a yes the page loads no tracker and sends nothing: the tracker element sits inert in
 // a <template>, and statistics-consent.js copies it into the page only after a yes.
@@ -54,7 +53,7 @@ export const consentStorageKey = 'devantler-statistics-consent';
 export const statisticsConsentCopy = {
   en: {
     title: 'Visitor statistics',
-    text: 'May I count your visit? If you say yes, your browser sends page views and clicks on contact and sign-in links to my own statistics service, which sets no cookies. Nothing is counted unless you say yes, and you can change your answer at any time.',
+    text: 'May I use visitor statistics to improve the website? If you say yes, my own statistics service counts page views and clicks on contact and sign-in links. It uses your IP address and browser details and sets no cookies. You can change your answer at any time.',
     more: 'Read more in the privacy notice',
     yes: 'Yes',
     no: 'No',
@@ -63,7 +62,7 @@ export const statisticsConsentCopy = {
   },
   da: {
     title: 'Besøgsstatistik',
-    text: 'Må jeg tælle dit besøg? Hvis du siger ja, sender din browser sidevisninger og klik på kontakt- og login-links til min egen statistiktjeneste, som ikke sætter cookies. Intet bliver talt, medmindre du siger ja, og du kan altid ændre dit svar.',
+    text: 'Må jeg bruge besøgsstatistik til at forbedre hjemmesiden? Hvis du siger ja, tæller min egen statistiktjeneste sidevisninger og klik på kontakt- og loginlinks. Den bruger din IP-adresse og dine browseroplysninger og sætter ingen cookies. Du kan altid ændre dit svar.',
     more: 'Læs mere i privatlivspolitikken',
     yes: 'Ja',
     no: 'Nej',
@@ -81,7 +80,8 @@ export const visitorStatisticsNotice = {
       blocks: [
         'I count visits only if you say yes. Until then no statistics script is loaded and nothing is sent. After a yes, I count visits with Umami, a statistics tool I run myself on the same platform. When a page opens, and when you click a link to contact me or to sign in, your browser sends analytics.platform.devantler.tech the page address without any query, the page title, the page you came from, your screen size and your browser language. If your browser sends Do Not Track, nothing is sent.',
         'From your IP address and browser details the statistics server works out your approximate location (country, region and city), your browser, operating system and type of device. It also calculates a visit identifier from your IP address and browser details with a secret value that changes every month, so visits cannot be linked across months. Your IP address itself is not stored in the statistics.',
-        `I use the statistics only to see which pages and contact routes visitors use, so I can improve the website. They are not used for advertising, not combined with other data and not shared with anyone. The legal basis is your consent (GDPR Article 6(1)(a)). Statistics are deleted after ${statisticsRetentionMonths} months.`,
+        'I use the statistics only to see which pages and contact routes visitors use, so I can improve the website. The legal basis is your consent (GDPR Article 6(1)(a)). Statistics requests pass through Cloudflare’s network. I do not use the statistics for advertising or combine them with other data.',
+        `I remove statistics older than ${statisticsRetentionMonths} months from the live database each day. Database recovery backups stored with Cloudflare follow a 30-day retention policy and may contain those records until the backups expire.`,
         `You can withdraw your consent at any time, as easily as you gave it: choose ${statisticsConsentCopy.en.no} here, or under ${statisticsConsentCopy.en.settings} at the bottom of every page. Counting stops at once. Withdrawing does not affect visits counted before.`,
       ],
     },
@@ -93,7 +93,8 @@ export const visitorStatisticsNotice = {
       blocks: [
         'Jeg tæller kun besøg, hvis du siger ja. Indtil da indlæses intet statistikscript, og intet bliver sendt. Efter et ja tæller jeg besøg med Umami, et statistikværktøj, som jeg selv driver på den samme platform. Når en side åbner, og når du klikker på et link for at kontakte mig eller logge ind, sender din browser sidens adresse uden forespørgsel, sidens titel, den side, du kom fra, din skærmstørrelse og din browsers sprog til analytics.platform.devantler.tech. Hvis din browser sender Do Not Track, sendes intet.',
         'Ud fra din IP-adresse og dine browseroplysninger finder statistikserveren din omtrentlige placering (land, region og by), din browser, dit styresystem og din type enhed. Den beregner også et besøgs-id ud fra din IP-adresse og dine browseroplysninger med en hemmelig værdi, der skifter hver måned, så besøg ikke kan kobles sammen på tværs af måneder. Selve din IP-adresse gemmes ikke i statistikken.',
-        `Jeg bruger kun statistikken til at se, hvilke sider og kontaktveje de besøgende bruger, så jeg kan forbedre hjemmesiden. Den bruges ikke til annoncering, kobles ikke med andre oplysninger og deles ikke med nogen. Behandlingsgrundlaget er dit samtykke (databeskyttelsesforordningens artikel 6, stk. 1, litra a). Statistikken slettes efter ${statisticsRetentionMonths} måneder.`,
+        'Jeg bruger kun statistikken til at se, hvilke sider og kontaktveje de besøgende bruger, så jeg kan forbedre hjemmesiden. Behandlingsgrundlaget er dit samtykke (databeskyttelsesforordningens artikel 6, stk. 1, litra a). Forespørgsler til statistiktjenesten går gennem Cloudflares netværk. Jeg bruger ikke statistikken til annoncering og kobler den ikke med andre oplysninger.',
+        `Jeg sletter statistik, der er ældre end ${statisticsRetentionMonths} måneder, fra den aktive database hver dag. Databasens sikkerhedskopier til gendannelse opbevares hos Cloudflare efter en 30-dages opbevaringspolitik og kan indeholde oplysningerne, indtil kopierne udløber.`,
         `Du kan til enhver tid trække dit samtykke tilbage lige så let, som du gav det: vælg ${statisticsConsentCopy.da.no} her eller under ${statisticsConsentCopy.da.settings} nederst på hver side. Tællingen stopper med det samme. Tilbagetrækningen påvirker ikke besøg, der er talt før.`,
       ],
     },
