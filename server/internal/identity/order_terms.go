@@ -1,11 +1,12 @@
 package identity
 
-// cspell:words behandlingsbilag
+// cspell:words behandlingsbilag Telefon
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -21,6 +22,9 @@ type orderTermsCopy struct {
 	Danish              string
 	ProcessingTitle     string
 	ProcessingAgreement string
+	// Phone is the published company number. The terms text already contains
+	// it, so it is covered by their digest; the confirmation also names it.
+	Phone string
 }
 
 func (t orderTermsCopy) body() string {
@@ -54,6 +58,12 @@ func (s *Foundation) LinkOrderTerms(terms webapp.TermsSnapshot) error {
 	if terms.ProcessingAgreement != (webapp.ProcessingAgreement{}) && !terms.ProcessingAgreement.Valid() {
 		return errOrderConfirmation
 	}
+	// A named phone must be the one both terms already state, so the digest the
+	// customer reviewed also covers the number the confirmation repeats.
+	if terms.Phone != "" && (len(terms.Phone) > 48 || strings.ContainsFunc(terms.Phone, unicode.IsControl) ||
+		!strings.HasSuffix(terms.Text[0], "\n\nPhone: "+terms.Phone) || !strings.HasSuffix(terms.Text[1], "\n\nTelefon: "+terms.Phone)) {
+		return errOrderConfirmation
+	}
 	s.orderTerms.Store(&terms)
 	return nil
 }
@@ -75,7 +85,7 @@ func (s *Foundation) termsFor(lang string, hosted bool) (*orderTermsCopy, string
 	if terms == nil {
 		return nil, ""
 	}
-	document := &orderTermsCopy{Primary: terms.Text[1]}
+	document := &orderTermsCopy{Primary: terms.Text[1], Phone: terms.Phone}
 	if lang != "da" {
 		document.Primary, document.Danish = terms.Text[0], terms.Text[1]
 	}

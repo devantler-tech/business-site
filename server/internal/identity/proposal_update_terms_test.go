@@ -109,10 +109,7 @@ func TestStandaloneSoftwareUpdateTermsReachOriginalAgreement(t *testing.T) {
 			later.Set("service_kind", "software")
 			later.Set("delivery_days", "56")
 			triageSignIn(t, b, "update-coverage-buyer", "private-client-key", "client")
-			if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
-				VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
-				t.Fatal(err)
-			}
+			insertFixtureClientContact(t, b)
 			path := "/portal/requests/" + proposalRequestID
 			document := mustPage(t, b, path+"?lang="+trial.lang)
 			review := workNativeForm(t, document, "proposal-review")
