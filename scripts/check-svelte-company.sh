@@ -34,7 +34,7 @@ for mode in false published preview hosted independent template unset statistics
   false) export FEATURE_WORKSHOP_CASE_STUDY=false ;;
   esac
   case "$mode" in
-  preview|independent) export FEATURE_PROJECT_INQUIRY=true ;;
+  preview|independent|template) export FEATURE_PROJECT_INQUIRY=true ;;
   false) export FEATURE_PROJECT_INQUIRY=false ;;
   esac
   case "$mode" in
