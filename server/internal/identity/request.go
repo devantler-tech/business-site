@@ -766,6 +766,10 @@ func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
 }
 
+func (p requestPageData) LeadWithDecline() bool {
+	return p.View == "receipt" && p.receiptStage() == "proposal-declined"
+}
+
 func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:

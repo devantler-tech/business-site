@@ -72,9 +72,9 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 			t.Fatalf("decline or exact retry: %d", status)
 		}
 	}
-	for _, trial := range []struct{ lang, stage, cancelled string }{
-		{"en", "Offer declined", "You cancelled this request"},
-		{"da", "Tilbud afvist", "Du annullerede forespørgslen"},
+	for _, trial := range []struct{ lang, stage, cancelled, offer, original, acceptTip string }{
+		{"en", "Offer declined", "You cancelled this request", "Declined offer", "Your original request", "Accepting saves your decision"},
+		{"da", "Tilbud afvist", "Du annullerede forespørgslen", "Afvist tilbud", "Din oprindelige forespørgsel", "Accept gemmer dit svar"},
 	} {
 		status, body, _ := b.request("GET", request+"?lang="+trial.lang, nil, "")
 		if status != 200 || !strings.Contains(body, trial.stage) || strings.Contains(body, trial.cancelled) {
@@ -84,6 +84,18 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 		receipt := strings.Index(body, `<dl class="request-receipt">`)
 		if strings.Count(body, edit) != 1 || receipt < 0 || strings.Index(body, edit) > receipt {
 			t.Fatalf("the %s decline receipt must offer one edit action before the original request", trial.lang)
+		}
+		const disclosure = `<details class="offer-original-request"><summary>`
+		offer := disclosure + trial.offer + " · Version 1</summary>"
+		original := disclosure + trial.original + "</summary>"
+		offerAt, originalAt := strings.Index(body, offer), strings.Index(body, original)
+		if offerAt <= strings.Index(body, edit) || originalAt <= offerAt ||
+			!strings.Contains(body[offerAt:originalAt], "A fictional first iteration") ||
+			!strings.Contains(body[originalAt:], `<dl class="request-receipt">`) {
+			t.Fatalf("the %s receipt must keep the declined offer and original request in separate disclosures after Edit request", trial.lang)
+		}
+		if strings.Contains(body, trial.acceptTip) || strings.Contains(body, `id="portal-order"`) {
+			t.Fatalf("the %s declined offer still directs the customer to accept or pay", trial.lang)
 		}
 	}
 	status, _, _ := b.request("POST", request+"/proposal-acceptance", form, b.site.URL)
