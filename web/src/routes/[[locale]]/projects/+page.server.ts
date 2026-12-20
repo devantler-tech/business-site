@@ -1,4 +1,5 @@
 import { error } from "@sveltejs/kit";
+import { FEATURE_PROJECT_INQUIRY } from "$app/env/private";
 import { business } from "#lib/business.server.ts";
 import { clientProducts } from "../../../../../src/components/business/client-products";
 import { bookkeeperCase, coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
@@ -13,6 +14,9 @@ export const load = ({ params }: { params: { locale?: string } }) => {
   const t = business.client[locale];
   const s = business.supporting[locale];
   const example = coachingCase[locale];
+  const exampleSubject = FEATURE_PROJECT_INQUIRY && locale === "da"
+    ? coachingCase.da.projectInquirySubject
+    : example.subject;
   const { subject, inquiryQuestions, ...integration } = bookkeeperCase[locale];
   const { subject: workshopSubject, inquiryPrompt, ...workshop } = workshopCase[locale];
   for (const product of publicProducts) {
@@ -42,7 +46,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       anchor: coachingCaseId,
       detail: example.detail,
       inquiryLabel: example.inquiryLabel,
-      inquiryUrl: `${business.inquiryUrl}?subject=${encodeURIComponent(example.subject)}`,
+      inquiryUrl: `${business.inquiryUrl}?subject=${encodeURIComponent(exampleSubject)}`,
     } : null,
     bookkeeper: business.bookkeeperCaseEnabled ? {
       ...integration,

@@ -63,7 +63,8 @@ links when company identity is enabled. The production-template package enables 
 The default package keeps it hidden.
 
 `FEATURE_PROJECT_INQUIRY=true` previews a localized starter email and the visible company address
-on the homepage when company identity is enabled. Both packaged profiles keep it off.
+on the homepage when company identity is enabled. It also uses the case name in the Danish coaching
+inquiry subject. Both packaged profiles keep it off.
 
 `FEATURE_BOOKKEEPER_CASE_STUDY=true` shows the bilingual Bookkeeper case and its email inquiry
 links when company identity is enabled. The production-template package enables it.
