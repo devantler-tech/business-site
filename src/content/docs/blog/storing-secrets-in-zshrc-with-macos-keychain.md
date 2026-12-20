@@ -53,7 +53,7 @@ export GITHUB_TOKEN=$(security find-generic-password -a "$USER" -s "GITHUB_TOKEN
 ## Summary
 
 | Task         | Command                                                         |
-| ------------ | --------------------------------------------------------------- |
+|--------------|-----------------------------------------------------------------|
 | **Store**    | `security add-generic-password -a "$USER" -s 'name' -w 'value'` |
 | **Retrieve** | `security find-generic-password -a "$USER" -s 'name' -w`        |
 | **Update**   | Delete and re-add, or use `-U` flag to update in place          |

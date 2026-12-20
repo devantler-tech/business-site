@@ -18,7 +18,8 @@ cover:
 
 A manifest can pass every schema check and still never run. Your cluster's Kyverno policy rejects it at admission, after the pull request is merged and Flux tries to apply it. The pull request was green; the failure shows up later, in a reconciliation error someone has to go and find.
 
-[KSail](https://ksail.devantler.tech/) is my CLI for creating Kubernetes clusters and delivering workloads to them with GitOps. Since August, most of the work on it has gone into closing that gap: `ksail workload validate` now evaluates your repository's own Kyverno policies offline, against the manifests as Flux would build and apply them. This post shows what that catches, where its limits are, and how to make it a CI gate.
+[KSail](https://ksail.devantler.tech/) is my CLI for creating Kubernetes clusters and delivering workloads to them with GitOps.
+Since August, most of the work on it has gone into closing that gap: `ksail workload validate` now evaluates your repository's own Kyverno policies offline, against the manifests as Flux would build and apply them. This post shows what that catches, where its limits are, and how to make it a CI gate.
 
 > [!NOTE]
 > The commands and output in this post are from KSail v7.217.13 (checked on 16 December 2026).
@@ -37,7 +38,8 @@ Everything below runs without a cluster or Docker. The schema check downloads ea
 
 ## A policy rejection, caught on a laptop
 
-Here is a tiny repository: a Deployment, and a Kyverno policy that requires each image under `containers` to be pinned: a tag other than `latest`, or a digest. Init containers would need a pattern of their own. It is a simple pattern match, so an untagged image from a registry with a port, such as `registry.local:5000/web`, still passes it; a stricter check belongs in a CEL policy. The policy matches Pods; Kyverno's autogen applies it to Deployments too.
+Here is a tiny repository: a Deployment, and a Kyverno policy that requires each image under `containers` to be pinned: a tag other than `latest`, or a digest. Init containers would need a pattern of their own.
+It is a simple pattern match, so an untagged image from a registry with a port, such as `registry.local:5000/web`, still passes it; a stricter check belongs in a CEL policy. The policy matches Pods; Kyverno's autogen applies it to Deployments too.
 
 ```yaml title="k8s/disallow-latest-tag.yaml"
 apiVersion: kyverno.io/v1
@@ -104,7 +106,8 @@ If your `ksail.yaml` sets `spec.cluster.policyEngine` to Kyverno, you do not nee
 
 A real GitOps repository is rarely one folder. Flux Kustomizations point at paths, add a target namespace, patches, images and components, and apply the result as a service account. A policy that passes against the raw folder can fail against what Flux actually applies.
 
-When your repository contains Flux Kustomizations that read its own `flux-system` source, `workload validate` follows them. It builds each `spec.path` the way Flux builds it, sets `commonMetadata` on every object, and evaluates admission as the Kustomization's `serviceAccountName`, or as the kustomize-controller when none is set. A folder that no Kustomization applies is reported as unbound instead of being silently checked out of context.
+When your repository contains Flux Kustomizations that read its own `flux-system` source, `workload validate` follows them.
+It builds each `spec.path` the way Flux builds it, sets `commonMetadata` on every object, and evaluates admission as the Kustomization's `serviceAccountName`, or as the kustomize-controller when none is set. A folder that no Kustomization applies is reported as unbound instead of being silently checked out of context.
 
 It covers Kyverno's validate rules: `ClusterPolicy` and `Policy`, and the CEL-based `ValidatingPolicy` and `NamespacedValidatingPolicy`. What it cannot do offline, it says so:
 
@@ -120,7 +123,8 @@ Some rejections only happen against a real API server: a webhook from an operato
 ksail workload validate ./k8s --ephemeral
 ```
 
-It runs the offline checks first and stops there if they fail. Otherwise it creates a throwaway Kind cluster (this needs Docker), installs the Helm charts your repository declares, and submits your resources through server-side apply. The admission phase has a ten-minute deadline, and the cluster is always deleted afterwards. `--ephemeral-children` also checks a snapshot of what controllers create from your workloads. That snapshot is bounded: it does not prove an operator has finished converging.
+It runs the offline checks first and stops there if they fail. Otherwise it creates a throwaway Kind cluster (this needs Docker), installs the Helm charts your repository declares, and submits your resources through server-side apply.
+The admission phase has a ten-minute deadline, and the cluster is always deleted afterwards. `--ephemeral-children` also checks a snapshot of what controllers create from your workloads. That snapshot is bounded: it does not prove an operator has finished converging.
 
 ## A gate in CI
 
