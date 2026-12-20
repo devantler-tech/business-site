@@ -51,6 +51,7 @@ test("the privacy notice describes consent-based statistics exactly when they ru
     const text = notice.section.blocks.join(" ");
     assert.match(text, locale === "da" ? /dit samtykke \(databeskyttelsesforordningens artikel 6, stk\. 1, litra a\)/ : /your consent \(GDPR Article 6\(1\)\(a\)\)/);
     assert.match(text, new RegExp(`${statisticsRetentionMonths} (?:months|måneder)`));
+    assert.match(text, locale === "da" ? /aktive database hver dag.*30-dages opbevaringspolitik/ : /live database each day.*30-day retention policy/);
     assert.match(text, locale === "da" ? /trække dit samtykke tilbage/ : /withdraw your consent/);
     assert.doesNotMatch(text, /legitimate interest|legitime interesse/, `${locale}: consent, not legitimate interest, is the basis`);
     assert.ok(notice.storage.includes(consentStorageKey) && notice.storage.includes(`${statisticsRetentionMonths}`), `${locale}: the stored answer is named with its period`);
