@@ -331,6 +331,9 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		if _, err = tx.Exec(ctx, insertProposalVersion, values...); err != nil {
 			return errTriageStorage
 		}
+		if err := recordOperatorOffer(ctx, tx, p, auditOfferDraft, id, version+1); err != nil {
+			return err
+		}
 	}
 	return commitProposalWrite(ctx, p, tx, s.proposalsReady)
 }
