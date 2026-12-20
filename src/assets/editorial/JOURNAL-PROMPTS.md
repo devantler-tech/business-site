@@ -85,3 +85,9 @@ Subject: A modest dark-green workshop test fixture holding a completed modular w
 ## Targeted Kind-cover correction
 
 Use case: precise-object-edit. Remove ONLY both helm/wheel emblems from this workshop cluster illustration: leave the polygon-shaped badge on the box lid blank, and leave the corresponding badge shape on the paper drawing blank. Preserve all other geometry, cluster blocks, cables, paper textures, green/charcoal palette, lighting and composition exactly. No words, emblems, logos or watermark. Full opaque background.
+
+## journal-open-for-customers.webp
+
+Use case: stylized-concept. Asset type: unique editorial Journal cover, 16:9 landscape. Match the supplied reference image's handcrafted workshop visual language: charcoal-black and forest-green tabletop, off-white textured paper, sage pencil linework, tactile screen-print grain, restrained dimensional shading, sparse bright-green physical accents. Quiet, professional, intimate maker's notebook, generous breathing room. The reference is STYLE ONLY: create a distinctly different subject and composition, not another row of workflow cards. Full opaque background. No people, words, letters, numbers, logos, badges, fake screenshot/UI, watermark, gradients or neon glow.
+Subject: An open workshop door seen from inside, warm light falling on a tidy workbench with a single blank off-white order sheet, a pencil laid across it and a small green "open" tag hanging from the door handle. A calm invitation to bring a first project. No people, no logos, no readable text, no laptop.
+Rework input 1, the existing cover. Preserve its open-door and workbench motif while replacing the flat vector treatment. Input 2 supplies texture, atmosphere and palette only. Keep the door, tag and whole order sheet and pencil within the central 75 percent of both axes for the website’s 1200×630 center crop, with breathing room all around. The green tag is blank and the light is soft and natural.
