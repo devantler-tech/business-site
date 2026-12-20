@@ -10,7 +10,9 @@
   data-declined={copy.declined}
   data-requested={copy.requested}
   data-none={copy.none}
-  data-saved={copy.saved}
+  data-saved-attending={copy.savedAttending}
+  data-saved-with-room={copy.savedWithRoom}
+  data-saved-declined={copy.savedDeclined}
 >
   <summary>{copy.tryDemo}</summary>
   <div class="workflow">

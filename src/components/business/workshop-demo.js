@@ -20,15 +20,18 @@
       room.disabled = !attending;
       if (!attending) room.checked = false;
       save.disabled = !current;
+      status.textContent = '';
     });
 
     save.addEventListener('click', () => {
       const current = selected();
       if (!current) return;
       const attending = current === 'attend';
+      const requestedRoom = attending && room.checked;
+      const attendanceMessage = attending ? demo.dataset.savedAttending : demo.dataset.savedDeclined;
       responseCell.textContent = attending ? demo.dataset.attending : demo.dataset.declined;
-      roomCell.textContent = attending && room.checked ? demo.dataset.requested : demo.dataset.none;
-      status.textContent = demo.dataset.saved;
+      roomCell.textContent = requestedRoom ? demo.dataset.requested : demo.dataset.none;
+      status.textContent = requestedRoom ? demo.dataset.savedWithRoom : attendanceMessage;
     });
 
     download.addEventListener('click', () => {
