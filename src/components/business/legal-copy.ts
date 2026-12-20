@@ -36,6 +36,7 @@ const revisedUpdated = {
   en: `Last updated ${+published[3]} ${months.en[+published[2] - 1]} ${published[1]}.`,
   da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`,
 } as const;
+const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const;
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const;
 const companyPath = { en: '/company/', da: '/da/company/' } as const;
@@ -58,7 +59,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false) => ({
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
     intro: `This page explains which personal data Devantler Tech handles, why, for how long, and what your rights are. It covers this website, email enquiries${portal ? ', customer agreements and the customer portal' : ' and customer agreements'}.`,
-    updated: hosting ? revisedUpdated.en : updated.en,
+    updated: statistics ? statisticsUpdated.en : hosting ? revisedUpdated.en : updated.en,
     sections: [
       { title: 'Who is responsible', blocks: [
         `Devantler Tech (CVR ${company.cvr}), the sole proprietorship of ${company.owner}, is responsible for your personal data. Write to ${company.email} about anything on this page.`,
@@ -141,7 +142,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false) => ({
     title: 'Privatliv og cookies',
     description: 'Sådan behandler Devantler Tech personoplysninger, hvad hjemmesiden gemmer på din enhed, og dine rettigheder.',
     intro: `Her kan du læse, hvilke personoplysninger Devantler Tech behandler, hvorfor, hvor længe, og hvilke rettigheder du har. Det gælder hjemmesiden, henvendelser på e-mail${portal ? ', kundeaftaler og kundeportalen' : ' og kundeaftaler'}.`,
-    updated: hosting ? revisedUpdated.da : updated.da,
+    updated: statistics ? statisticsUpdated.da : hosting ? revisedUpdated.da : updated.da,
     sections: [
       { title: 'Hvem er ansvarlig', blocks: [
         `Devantler Tech (CVR ${company.cvr}), ${company.owner}s enkeltmandsvirksomhed, er dataansvarlig for dine personoplysninger. Skriv til ${company.email}, hvis du har spørgsmål til denne side.`,
