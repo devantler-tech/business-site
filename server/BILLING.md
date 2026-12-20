@@ -66,8 +66,9 @@ both a Numina invoice and a Stripe charge.
   iteration is a new request.
 - The order copies the accepted one-time and monthly amounts. Monthly billing starts on the 1st
   of the month after the order.
-- The paths are **invoice** (bank transfer or EAN), the default, and **card** (card or
-  MobilePay through Stripe). Each has its own gate; the client sees only the paths that are on.
+- The paths are **invoice** (bank transfer), the default, and **card** (card or
+  MobilePay through Stripe). Each has its own gate, and the client sees the available methods.
+  Customers who need EAN delivery contact Devantler Tech before placing an order.
 
 ## The invoice path (Numina)
 
@@ -92,8 +93,9 @@ For each invoice-path order it:
    price, with the configured sales account and the VAT code set on the line itself, so the
    account's own default cannot change the total.
 4. **Books** the invoice (safe to repeat), then **sends** it by email with its own idempotency
-   key. EAN delivery follows from the Numina contact's e-invoice settings when it is booked.
-   A Numina sandbox cannot send email (`403`); booking and polling still proceed.
+   key. For an agreed EAN e-invoice, the operator uses the existing invoice in Numina and
+   checks its delivery status there. A Numina sandbox permits booking and polling, and returns
+   `403` for delivery by either channel. [Numina invoice delivery contract](https://developers.numina.app/api/invoices/send-invoice)
 5. **Polls** the invoice. The charge is settled only when Numina reports `payment_state`
    `paid`, nothing outstanding, and a `settlement` paid with money: nothing credited,
    written off or closed as a difference, and for a DKK invoice exactly its total. Any other state, including
