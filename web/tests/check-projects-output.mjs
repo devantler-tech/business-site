@@ -48,6 +48,22 @@ for (const locale of ["en", "da"]) {
       "What would you like to automate?", "Which systems are involved?", "When would you like it ready? (Optional)",
     ], "the email asks for the workflow, systems and optional timing");
   }
+  const workshopEnabled = process.env.FEATURE_WORKSHOP_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+  const workshop = html.match(/<article\b[^>]*\bid="workshop-web-app"[^>]*>([\s\S]*?)<\/article>/)?.[1];
+  assert.equal(Boolean(workshop), workshopEnabled, "the demo follows its own release flag and company identity");
+  if (workshop) {
+    assert.match(workshop, /<summary\b/);
+    assert.match(workshop, /<table\b/);
+    assert.match(workshop, /<fieldset\b[^>]*\bhidden\b/);
+    assert.match(workshop, /data-demo-fallback\b/);
+    assert.doesNotMatch(workshop, /<form\b|<input\b[^>]*type="(?:text|email|tel)"/, "the sample cannot submit or collect visitor details");
+    const inquiryLink = workshop.match(/href="(mailto:[^"]+)"/)?.[1];
+    assert.ok(inquiryLink);
+    const inquiry = new URL(inquiryLink.replaceAll("&amp;", "&"));
+    assert.equal(inquiry.pathname, "ned@devantler.tech");
+    assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Webapp – arrangement" : "Web app project – event app");
+    assert.ok(inquiry.searchParams.get("body"));
+  }
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
   const checked = html.match(/<time datetime="([^"]+)">([^<]+)<\/time>/);
@@ -68,6 +84,7 @@ for (const locale of ["en", "da"]) {
     /^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/,
     /^\/_app\/immutable\/assets\/project-reveal\.[A-Za-z0-9_-]+\.js$/,
   ];
+  if (workshopEnabled) controllers.push(/^\/_app\/immutable\/assets\/workshop-demo\.[A-Za-z0-9_-]+\.js$/);
   assert.equal(scripts.length, controllers.length, "only the approved local controllers load");
   for (const controller of controllers) {
     const matches = scripts.filter(script => controller.test(script.attrs.find(attribute => attribute.name === "src")?.value ?? ""));

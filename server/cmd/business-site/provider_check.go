@@ -33,6 +33,13 @@ func registerProviderCheckOptions(flags *flag.FlagSet) []providerCheckOption {
 			refused:     runtimeapp.ErrICloudCalendarVerification,
 		},
 		{
+			name:        "verify-icloud-calendar-acceptance-projection",
+			description: "verify all booking availability markers on the selected iCloud calendar",
+			receipt:     "iCloud booking availability markers verified",
+			verify:      runtimeapp.VerifyICloudCalendarAcceptance,
+			refused:     runtimeapp.ErrICloudCalendarVerification,
+		},
+		{
 			name:        "verify-stalwart-calendar-projection",
 			description: "verify Stalwart availability and remove a test appointment using a confined projection",
 			receipt:     "Stalwart availability, test appointment and cleanup verified",
