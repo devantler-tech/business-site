@@ -55,7 +55,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		record:          "\nAgreement record\n",
 		withdrawal:      []string{`Open the request for this order under "Your project requests"`, `select "Withdraw from contract"`},
 		withdrawalLabel: "Withdraw from contract",
-		invoiceReceipt:  "Pay the invoice by bank transfer.",
+		invoiceReceipt:  "Pay the invoice by bank transfer. Your Numina invoice includes the payment details.",
 	},
 	"da": {
 		button: "Bestil med betalingspligt", monthlyLabel: "Månedspris",
@@ -75,7 +75,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		record:          "\nAftalegrundlag\n",
 		withdrawal:      []string{`Åbn forespørgslen under "Dine projektforespørgsler"`, `vælg "Fortryd aftale"`},
 		withdrawalLabel: "Fortryd aftale",
-		invoiceReceipt:  "Du betaler fakturaen med bankoverførsel.",
+		invoiceReceipt:  "Du betaler fakturaen med bankoverførsel. Se betalingsoplysninger på fakturaen fra Numina.",
 	},
 }
 
@@ -240,7 +240,7 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 				}
 				receipt := mustPage(t, b, path+"?lang="+lang)
 				if !strings.Contains(receipt, w.invoiceReceipt) || strings.Contains(receipt, `id="ean-invoice-guidance"`) {
-					t.Error("the placed order should show bank transfer rather than pre-order guidance")
+					t.Error("the placed order should show bank transfer and where to find the payment details")
 				}
 				if !strings.Contains(receipt, "<summary>"+w.withdrawalLabel+"</summary>") {
 					t.Error("the withdrawal function the confirmation points to is not on the request")
