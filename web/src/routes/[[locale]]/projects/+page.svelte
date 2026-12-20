@@ -47,7 +47,14 @@
           {/each}
         </div>
         <p class="scope">{data.text.reuse}</p><a href="/blog/">{t.journal}<span aria-hidden="true">→</span></a>
-        <p><a href="https://github.com/orgs/devantler-tech/repositories">{data.text.wider}<span aria-hidden="true">↗</span></a></p>
+        <div class="catalogue-actions">
+          <a href="https://github.com/orgs/devantler-tech/repositories">{data.text.wider}<span aria-hidden="true">↗</span></a>
+          {#if data.sponsorship}
+            <a class="sponsor-link" href={data.sponsorship.url} rel="noreferrer">
+              {data.sponsorship.label}<span aria-hidden="true">↗</span>
+            </a>
+          {/if}
+        </div>
       </section>
       <section aria-labelledby="family-title">
         <span class="legacy-anchor" id="-self-hosted-personal-apps" aria-hidden="true"></span>
@@ -132,6 +139,8 @@
   .ksail-story li p { margin: 0; font-size: .9rem; line-height: 1.65; }
   .product .interface-note { margin: .2rem 0 0; font-size: .75rem; }
   .scope { margin-top: 1rem; max-width: 900px; }
+  .catalogue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
+  .sponsor-link { padding-inline: .85rem; border: 1px solid var(--line); border-radius: 6px; font-weight: 600; }
   .quality-bridge { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem 2rem; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.5rem; margin-bottom: 4rem; scroll-margin-top: 2rem; }
   .quality-bridge p { color: var(--ink); font-weight: 600; }
   details { margin-top: 2rem; border-block: 1px solid var(--line); }

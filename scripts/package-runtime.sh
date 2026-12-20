@@ -45,6 +45,7 @@ build_env+=("PUBLIC_CONTENT_PROFILE=$profile" "FEATURE_COMPANY_IDENTITY=false" "
 build_env+=("FEATURE_PROJECT_PRICE_CLARITY=false" "FEATURE_PROJECT_INQUIRY=false" "FEATURE_VISITOR_STATISTICS=false")
 build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=false")
 build_env+=("FEATURE_WORKSHOP_CASE_STUDY=false")
+build_env+=("FEATURE_COMPANY_SPONSORSHIP=false")
 build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 if [[ "$profile" == production-template ]]; then
   inputs="$(mktemp -d "$output/public-inputs.XXXXXX")"
@@ -53,6 +54,7 @@ if [[ "$profile" == production-template ]]; then
   build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=true")
   build_env+=("FEATURE_PROJECT_PRICE_CLARITY=true")
   build_env+=("FEATURE_PROJECT_INQUIRY=true")
+  build_env+=("FEATURE_COMPANY_SPONSORSHIP=true")
   build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=true")
   build_env+=("FEATURE_WORKSHOP_CASE_STUDY=true")
   build_env+=("FEATURE_VISITOR_STATISTICS=true")
