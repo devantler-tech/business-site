@@ -81,7 +81,7 @@
 {{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end -}}
 {{with .SharedProposal}}{{if not (or $guided $declined)}}<h3>Version {{.Version}}</h3>{{end}}
-{{$offer := .}}{{$launch := and (not $declined) (not $.OrderAcceptance) $.Launch}}
+{{$offer := .}}{{$launch := and (not $.OrderAcceptance) $.Launch}}
 <dl class="offer-prices">
   <div>
     {{with $launch}}
