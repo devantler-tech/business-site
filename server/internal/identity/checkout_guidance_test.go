@@ -113,9 +113,9 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 }
 
 func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.T) {
-	for _, wording := range []struct{ lang, lead, last, invoice, card, addon, order string }{
-		{"en", "Monthly billing continues until you end it.", "Billing ends after the month in which you end it.", "midnight Copenhagen time", "midnight UTC", "individual monthly add-on", "Order with obligation to pay"},
-		{"da", "Månedlig betaling fortsætter, indtil du opsiger den.", "Betalingen stopper efter den måned, hvor du opsiger.", "midnat dansk tid", "midnat UTC", "enkelt månedligt tilvalg", "Bestil med betalingspligt"},
+	for _, wording := range []struct{ lang, lead, last, invoice, card, addon, addonEnd, order string }{
+		{"en", "Monthly billing continues until you end it.", "Billing ends after the month in which you end it.", "midnight Copenhagen time", "midnight UTC", "individual monthly add-on", "You can end this add-on on its own on this request.", "Order with obligation to pay"},
+		{"da", "Månedlig betaling fortsætter, indtil du opsiger den.", "Betalingen stopper efter den måned, hvor du opsiger.", "midnat dansk tid", "midnat UTC", "enkelt månedligt tilvalg", "Du kan opsige tilvalget for sig her på forespørgslen.", "Bestil med betalingspligt"},
 	} {
 		for _, tc := range []struct {
 			name, collection, addon string
@@ -148,13 +148,25 @@ func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.
 				periodic := tc.monthly > 0
 				notice := strings.Index(page, `id="monthly-billing-terms"`)
 				button := strings.Index(page, ">"+wording.order+"</button>")
-				if (notice >= 0) != periodic || (periodic && (button < notice || !strings.Contains(page, wording.lead) || !strings.Contains(page, wording.last))) {
-					t.Error("the checkout did not show the recurring duration and cancellation rule before ordering")
+				if button < 0 || (notice >= 0) != periodic || (periodic && button < notice) {
+					t.Fatal("the checkout did not show the recurring billing cutoff before ordering")
+				}
+				priceTerms := 0
+				if periodic {
+					priceTerms++
+				}
+				if tc.addon != "" {
+					priceTerms++
+				}
+				beforeOrder := page[:button]
+				if strings.Contains(beforeOrder, wording.lead) || strings.Count(beforeOrder, wording.last) != priceTerms ||
+					strings.Count(beforeOrder, `data-monthly-term>`) != priceTerms {
+					t.Error("checkout must state duration and cancellation once beside each recurring price")
 				}
 				if strings.Contains(page, wording.invoice) != periodic || strings.Contains(page, wording.card) != (periodic && tc.collection == "card") {
 					t.Error("checkout cutoff guidance does not match the offered methods")
 				}
-				if strings.Contains(page, wording.addon) != (tc.addon != "") {
+				if strings.Contains(beforeOrder, wording.addonEnd) != (tc.addon != "") {
 					t.Error("checkout add-on cancellation guidance does not match the selected add-on")
 				}
 				confirmation := placeOrderForConfirmation(t, b, path, form)
