@@ -2819,6 +2819,11 @@ main:has(> .client-home) {
   font: inherit;
 }
 
+.operator-audit-search select {
+  /* WebKit ignores min-height on native selects. */
+  block-size: max(44px, 2.75rem);
+}
+
 .operator-audit-target {
   display: inline-block;
   margin-inline-start: 0.75rem;
