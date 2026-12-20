@@ -24,10 +24,19 @@ Native older/newer pagination
 Business footer
 ```
 
-Design principles: clear hierarchy; restrained green accents; generous space around images and readable text; native controls and honest content. This deliberately removes the dense fixed sidebar and oversized green card headings observed in the existing Journal. The maintainer's follow-up in #13 adds a distinct conceptual cover for every post in the existing workshop style and separates unrelated site subjects. Article prose, real screenshots, authored diagrams and the founder portrait retain their roles. No invented claims, article rewrites, customer details or framework migration are introduced.
+Design principles: clear hierarchy; restrained green accents; generous space around images and readable text;
+native controls and honest content. This deliberately removes the dense fixed sidebar and oversized green card
+headings observed in the existing Journal. The maintainer's follow-up in #13 adds a distinct conceptual cover
+for every post in the existing workshop style and separates unrelated site subjects. Article prose, real
+screenshots, authored diagrams and the founder portrait retain their roles. No invented claims, article
+rewrites, customer details or framework migration are introduced.
 
 ## Consequences and validation
 
-Build enabled, explicitly false and entirely unset states. Check emitted routes and retained articles/feed destinations, then exercise native browsing disclosure, pagination, tags, titles, code copying, keyboard order, System/Light/Dark and 390px rendering in the browser. Compare disabled Journal/guide behaviour separately. A reviewed source merge does not prove publisher adoption or live delivery; those receipts remain required before #12 removes the flag.
+Build enabled, explicitly false and entirely unset states. Check emitted routes and retained articles/feed
+destinations, then exercise native browsing disclosure, pagination, tags, titles, code copying, keyboard
+order, System/Light/Dark and 390px rendering in the browser. Compare disabled Journal/guide behaviour
+separately. A reviewed source merge does not prove publisher adoption or live delivery; those receipts remain
+required before #12 removes the flag.
 
 References: [Starlight component overrides](https://starlight.astro.build/guides/overriding-components/), [Starlight Blog data](https://starlight-blog-docs.vercel.app/guides/blog-data/).

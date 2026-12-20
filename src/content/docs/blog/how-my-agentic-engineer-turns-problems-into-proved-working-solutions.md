@@ -130,7 +130,12 @@ GitHub Issues and the portfolio Project board are not the source of truth for wh
 
 ## Solution starts with selection, not code
 
-The agent first addresses live breakage, then finishes work already started, including open pull requests and due verification. Critical obligations come next, followed by value-prioritized Ready work and refinement. An ordinary bug or security label does not make a task urgent. New work is chosen for its outcome, risk and cost of waiting within available delivery capacity; age breaks comparable ties and helps identify neglected work. The agent never descends while a higher rung still has actionable work, and it checks whether another engineer already owns the same artifact.
+The agent first addresses live breakage, then finishes work already started, including open pull requests and
+due verification. Critical obligations come next, followed by value-prioritized Ready work and refinement. An
+ordinary bug or security label does not make a task urgent. New work is chosen for its outcome, risk and cost
+of waiting within available delivery capacity; age breaks comparable ties and helps identify neglected work.
+The agent never descends while a higher rung still has actionable work, and it checks whether another engineer
+already owns the same artifact.
 
 Implementation happens in an isolated Git worktree and branch. That is essential when multiple agents work concurrently: isolation is what turns parallelism from a race into separate, reviewable changes.
 

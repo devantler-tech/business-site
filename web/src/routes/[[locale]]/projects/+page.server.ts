@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import { FEATURE_PROJECT_INQUIRY } from "$app/env/private";
+import { FEATURE_COMPANY_IDENTITY, FEATURE_COMPANY_SPONSORSHIP, FEATURE_PROJECT_INQUIRY } from "$app/env/private";
 import { business } from "#lib/business.server.ts";
 import { clientProducts } from "../../../../../src/components/business/client-products";
 import { bookkeeperCase, coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
@@ -14,6 +14,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
   const t = business.client[locale];
   const s = business.supporting[locale];
   const example = coachingCase[locale];
+  const { sponsor, ...text } = portfolioText[locale];
   const exampleSubject = FEATURE_PROJECT_INQUIRY && locale === "da"
     ? coachingCase.da.projectInquirySubject
     : example.subject;
@@ -24,7 +25,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
   }
   const products = selectPublicTools(catalogue, publicStarSnapshot);
   return {
-    locale, title: s.projectsTitle, description: portfolioText[locale].pageIntro,
+    locale, title: s.projectsTitle, description: text.pageIntro,
     products: products.map(product => ({
       repository: product.repository, name: product.name, stars: product.stars,
       description: clientProducts[product.repository][locale], terms: product.terms?.[locale],
@@ -33,7 +34,10 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     hiddenAnchors: publicProducts.filter(product => !products.some(item => item.repository === product.repository))
       .flatMap(product => legacyAnchors[product.repository] ?? []),
     checkedAt: publicStarSnapshot.fetchedAt!,
-    text: portfolioText[locale], ksail: ksailStories[locale],
+    text, ksail: ksailStories[locale],
+    sponsorship: FEATURE_COMPANY_IDENTITY && FEATURE_COMPANY_SPONSORSHIP
+      ? { label: sponsor, url: "https://github.com/sponsors/devantler-tech" }
+      : null,
     projectIndex: s.projectIndex, researchTitle: s.researchTitle, thesis: s.thesis, contact: s.contact,
     labels: {
       productVisit: t.productVisit, journal: t.journal, platformTitle: t.platformTitle, platformText: t.platformText,
