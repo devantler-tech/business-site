@@ -88,9 +88,12 @@ func (c *Client) busy(ctx context.Context, coverage booking.Interval) (booking.B
 	}
 	defer cleanup()
 	var busy []booking.Interval
-	if c.stalwart != nil {
+	switch {
+	case c.stalwart != nil:
 		busy, err = c.stalwartBusy(ctx, client, coverage, observed)
-	} else {
+	case c.iCloud:
+		busy, err = c.iCloudBusy(ctx, client, coverage)
+	default:
 		busy, err = c.reportCalendars(ctx, client, coverage)
 	}
 	current := c.now().UTC()

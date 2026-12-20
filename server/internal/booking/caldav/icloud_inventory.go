@@ -1,0 +1,183 @@
+package caldav
+
+import (
+	"bytes"
+	"context"
+	"encoding/xml"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strings"
+	"unicode"
+
+	"github.com/devantler-tech/business-site/server/internal/booking"
+)
+
+const maxICloudResources = 2048
+
+type iCloudSyncRequest struct {
+	XMLName xml.Name `xml:"DAV: sync-collection"`
+	Token   string   `xml:"DAV: sync-token"`
+	Level   int      `xml:"DAV: sync-level"`
+	Props   struct {
+		ETag struct{} `xml:"DAV: getetag"`
+	} `xml:"DAV: prop"`
+}
+
+type iCloudMultiStatus struct {
+	XMLName   xml.Name            `xml:"DAV: multistatus"`
+	Tokens    []string            `xml:"DAV: sync-token"`
+	Responses []iCloudDAVResponse `xml:"DAV: response"`
+	Errors    []struct{}          `xml:"DAV: error"`
+}
+
+type iCloudDAVResponse struct {
+	Hrefs  []string        `xml:"DAV: href"`
+	Status []string        `xml:"DAV: status"`
+	Props  []iCloudDAVProp `xml:"DAV: propstat"`
+	Errors []struct{}      `xml:"DAV: error"`
+}
+
+type iCloudDAVProp struct {
+	Status []string                 `xml:"DAV: status"`
+	Props  []iCloudCalendarResource `xml:"DAV: prop"`
+	Errors []struct{}               `xml:"DAV: error"`
+}
+
+type iCloudCalendarResource struct {
+	ETags []string `xml:"DAV: getetag"`
+	Data  []string `xml:"urn:ietf:params:xml:ns:caldav calendar-data"`
+}
+
+func (c *Client) iCloudSync(ctx context.Context, client *http.Client, collection, token string) (iCloudMultiStatus, error) {
+	return c.iCloudReport(ctx, client, collection, "0", iCloudSyncRequest{Token: token, Level: 1})
+}
+
+// A calendar listing uses only DAV metadata and an unfiltered sync token. A
+// date-filtered query can omit an entire resource that has a moved occurrence.
+func (c *Client) iCloudInventory(ctx context.Context, client *http.Client, collection string) (map[string]string, string, error) {
+	listing, err := c.iCloudSync(ctx, client, collection, "")
+	if err != nil {
+		return nil, "", err
+	}
+	token, ok := listing.syncToken()
+	if !ok || len(listing.Responses) == 0 {
+		return nil, "", freeBusyResponseInvalid
+	}
+	inventory := make(map[string]string, len(listing.Responses))
+	for _, row := range listing.Responses {
+		href, resource, ok := c.iCloudResource(row, collection)
+		if !ok || len(resource.Data) != 0 || inventory[href] != "" {
+			return nil, "", freeBusyResponseInvalid
+		}
+		inventory[href] = resource.ETags[0]
+	}
+	return inventory, token, nil
+}
+
+func (c *Client) iCloudReport(ctx context.Context, client *http.Client, collection, depth string, value any) (iCloudMultiStatus, error) {
+	data, err := xml.Marshal(value)
+	if err != nil {
+		return iCloudMultiStatus{}, booking.ErrUnavailable
+	}
+	request, err := c.sourceRequest(ctx, "REPORT", collection, bytes.NewReader(data))
+	if err != nil {
+		return iCloudMultiStatus{}, err
+	}
+	request.Header.Set("Accept", "application/xml, text/xml")
+	request.Header.Set("Content-Type", "application/xml; charset=utf-8")
+	request.Header.Set("Depth", depth)
+
+	response, err := client.Do(request)
+	if err != nil {
+		return iCloudMultiStatus{}, freeBusyConnectionFailure
+	}
+	defer func() { _ = response.Body.Close() }()
+	switch response.StatusCode {
+	case http.StatusMultiStatus:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return iCloudMultiStatus{}, freeBusyAccessRefused
+	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		return iCloudMultiStatus{}, freeBusyReportUnsupported
+	default:
+		return iCloudMultiStatus{}, freeBusyReportRejected
+	}
+	media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil || (media != "application/xml" && media != "text/xml") || response.ContentLength > maxReportBytes {
+		return iCloudMultiStatus{}, freeBusyResponseUnreadable
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxReportBytes+1))
+	if err != nil || len(body) > maxReportBytes || ctx.Err() != nil {
+		return iCloudMultiStatus{}, freeBusyResponseUnreadable
+	}
+	decoder := xml.NewDecoder(bytes.NewReader(body))
+	var report iCloudMultiStatus
+	if err := decoder.Decode(&report); err != nil || len(report.Errors) != 0 || len(report.Responses) > maxICloudResources {
+		return iCloudMultiStatus{}, freeBusyResponseInvalid
+	}
+	for {
+		token, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			return report, nil
+		}
+		space, ok := token.(xml.CharData)
+		if err != nil || !ok || len(bytes.TrimSpace(space)) != 0 {
+			return iCloudMultiStatus{}, freeBusyResponseInvalid
+		}
+	}
+}
+
+func (s iCloudMultiStatus) syncToken() (string, bool) {
+	if len(s.Tokens) != 1 {
+		return "", false
+	}
+	token := s.Tokens[0]
+	if token == "" || len(token) > 2048 || strings.ContainsFunc(token, unicode.IsSpace) || strings.ContainsFunc(token, unicode.IsControl) {
+		return "", false
+	}
+	return token, true
+}
+
+func (c *Client) iCloudResource(row iCloudDAVResponse, collection string) (string, iCloudCalendarResource, bool) {
+	if len(row.Hrefs) != 1 || len(row.Status) != 0 || len(row.Errors) != 0 || len(row.Props) != 1 {
+		return "", iCloudCalendarResource{}, false
+	}
+	properties := row.Props[0]
+	if len(properties.Status) != 1 || !davOK(properties.Status[0]) || len(properties.Errors) != 0 || len(properties.Props) != 1 {
+		return "", iCloudCalendarResource{}, false
+	}
+	resource := properties.Props[0]
+	href, ok := c.iCloudHref(row.Hrefs[0], collection)
+	if !ok || len(resource.ETags) != 1 || !strongEventTag.MatchString(resource.ETags[0]) {
+		return "", iCloudCalendarResource{}, false
+	}
+	return href, resource, true
+}
+
+func davOK(status string) bool {
+	fields := strings.Fields(status)
+	return len(fields) >= 2 && (fields[0] == "HTTP/1.1" || fields[0] == "HTTP/2") && fields[1] == "200"
+}
+
+func (c *Client) iCloudHref(value, collection string) (string, bool) {
+	address, err := url.Parse(value)
+	if err != nil || len(value) > 4096 || address.User != nil || address.Opaque != "" || strings.ContainsAny(value, "?#\\") {
+		return "", false
+	}
+	if address.Host != "" || address.Scheme != "" {
+		// iCloud can label a resource with its public root name even when
+		// the request is pinned to a partition. Only its path goes back.
+		if address.Scheme != "https" || (address.Host != c.origin.Host && address.Host != "caldav.icloud.com") {
+			return "", false
+		}
+	}
+	canonicalPath := (&url.URL{Path: address.Path}).EscapedPath()
+	name, child := strings.CutPrefix(address.Path, collection)
+	if !child || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/%\\") ||
+		strings.ContainsFunc(name, unicode.IsControl) || !strings.EqualFold(address.EscapedPath(), canonicalPath) {
+		return "", false
+	}
+	return canonicalPath, true
+}
