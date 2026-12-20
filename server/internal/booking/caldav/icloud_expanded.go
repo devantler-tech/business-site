@@ -126,16 +126,9 @@ func readICloudExpanded(data string, coverage booking.Interval) ([]booking.Inter
 		if err != nil {
 			return nil, err
 		}
-		if !busy || !period.Start.Before(coverage.End) || !coverage.Start.Before(period.End) {
-			continue
+		if busy {
+			periods = appendBusyPeriod(periods, period, coverage)
 		}
-		if period.Start.Before(coverage.Start) {
-			period.Start = coverage.Start
-		}
-		if period.End.After(coverage.End) {
-			period.End = coverage.End
-		}
-		periods = append(periods, period)
 	}
 	return periods, nil
 }

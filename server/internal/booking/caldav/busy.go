@@ -203,19 +203,25 @@ func readFreeBusy(body []byte, coverage booking.Interval) ([]booking.Interval, e
 			if err != nil {
 				return nil, booking.ErrUnavailable
 			}
-			if kind == "FREE" || !period.Start.Before(coverage.End) || !coverage.Start.Before(period.End) {
-				continue
+			if kind != "FREE" {
+				busy = appendBusyPeriod(busy, period, coverage)
 			}
-			if period.Start.Before(coverage.Start) {
-				period.Start = coverage.Start
-			}
-			if period.End.After(coverage.End) {
-				period.End = coverage.End
-			}
-			busy = append(busy, period)
 		}
 	}
 	return busy, nil
+}
+
+func appendBusyPeriod(periods []booking.Interval, period, coverage booking.Interval) []booking.Interval {
+	if !period.Start.Before(coverage.End) || !coverage.Start.Before(period.End) {
+		return periods
+	}
+	if period.Start.Before(coverage.Start) {
+		period.Start = coverage.Start
+	}
+	if period.End.After(coverage.End) {
+		period.End = coverage.End
+	}
+	return append(periods, period)
 }
 
 func utcProperty(properties ical.Props, name string) (time.Time, error) {

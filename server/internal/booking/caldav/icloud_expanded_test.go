@@ -106,7 +106,7 @@ func TestICloudRejectsPartialOrUnscopedAvailability(t *testing.T) {
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			fixture := newTransportFixture(t, selectedCalendarHost)
-			fixture.handler = func(w http.ResponseWriter, r *http.Request) {
+			fixture.handler = func(w http.ResponseWriter, _ *http.Request) {
 				switch fixture.requests.Load() {
 				case 1:
 					writeICloudFixture(w, trial.token, trial.listing)
