@@ -50,6 +50,7 @@ test("the privacy notice distinguishes workspace retention from sign-in access",
     { locale: "en", title: "The customer portal",
       workspace: /I keep workspace records for 3 years after the last customer member’s access ends/,
       emptyWorkspace: /If a workspace never had members, the period starts when it closes/,
+      deletionWait: /once open invitations and active subscriptions have ended/,
       account: /You can still sign in without a workspace while your account is active/,
       close: /ask me to close your account or request erasure/,
       history: /account activity may remain in the login service’s security logs after your account closes/,
@@ -58,19 +59,21 @@ test("the privacy notice distinguishes workspace retention from sign-in access",
     { locale: "da", title: "Kundeportalen",
       workspace: /Jeg gemmer oplysningerne i et arbejdsområde i 3 år efter, at det sidste kundemedlems adgang er ophørt/,
       emptyWorkspace: /Hvis arbejdsområdet aldrig har haft medlemmer, starter fristen, når det lukkes/,
+      deletionWait: /når der ikke længere er åbne invitationer eller aktive abonnementer/,
       account: /Så længe din konto er aktiv, kan du logge ind, også når du ikke har adgang til et arbejdsområde/,
       close: /bede mig om at lukke din konto eller anmode om sletning/,
       history: /kontoaktivitet kan fortsat fremgå af logintjenestens sikkerhedslog, efter at din konto er lukket/,
       backup: /Sikkerhedskopier af portalens og logintjenesternes databaser .* i 30 dage/,
       conflated: /din konto og dine portaloplysninger/i },
   ] as const;
-  for (const { locale, title, workspace, emptyWorkspace, account, close, history, backup, conflated } of cases) {
+  for (const { locale, title, workspace, emptyWorkspace, deletionWait, account, close, history, backup, conflated } of cases) {
     const portal = legalPage("privacy", locale, true).sections.find(section => section.title === title);
     assert.ok(portal, `${locale} portal privacy section missing`);
     const blocks = portal.blocks.filter(block => typeof block === "string");
     const workspaceRetention = blocks.find(block => workspace.test(block) && emptyWorkspace.test(block));
     const accountClosure = blocks.find(block => account.test(block) && close.test(block) && history.test(block));
     assert.ok(workspaceRetention, `${locale} the three-year period must describe workspace records`);
+    assert.match(workspaceRetention, deletionWait, `${locale} describe what can delay workspace deletion`);
     assert.ok(accountClosure, `${locale} explain sign-in and how to ask for account closure`);
     assert.notEqual(workspaceRetention, accountClosure);
     assert.deepEqual(blocks.filter(block => /30 (?:days|dage)/.test(block)), blocks.filter(block => backup.test(block)));
