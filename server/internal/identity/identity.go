@@ -31,6 +31,7 @@ var ErrDenied = errors.New("portal access denied")
 
 // Broker verifies one configured federated issuer, not individual providers.
 type Broker struct {
+	provider         *oidc.Provider
 	verifier         *oidc.IDTokenVerifier
 	issuer, clientID string
 	endpoint         oauth2.Endpoint
@@ -79,7 +80,7 @@ func NewBroker(ctx context.Context, issuer, clientID string) (*Broker, error) {
 	// Authorization codes, PKCE verifiers and client credentials may only be sent
 	// to the configured token endpoint, never forwarded through a redirect.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Broker{verifier: p.Verifier(&oidc.Config{ClientID: clientID}), issuer: issuer, clientID: clientID, endpoint: endpoint, client: client}, nil
+	return &Broker{provider: p, verifier: p.Verifier(&oidc.Config{ClientID: clientID}), issuer: issuer, clientID: clientID, endpoint: endpoint, client: client}, nil
 }
 
 // Verify checks signature, issuer, audience and expiry with go-oidc, and binds the
