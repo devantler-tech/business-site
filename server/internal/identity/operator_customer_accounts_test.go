@@ -162,6 +162,28 @@ func TestCustomerAccountsShowsCustomersAfterWorkspaceAccessEnds(t *testing.T) {
 			t.Errorf("%s customer removal link did not name its workspace", trial.lang)
 		}
 	}
+	t.Run("members with the same missing name", func(t *testing.T) {
+		other := customeridentity.DexSubject("second-unresolved-customer", customeridentity.ZitadelConnectorID)
+		fixtureExec(t, b.pool, "INSERT INTO portal_memberships (issuer,subject,client_id,role) VALUES ($1,$2,'client-a','client')", b.f.issuer, other)
+		for _, trial := range []struct{ lang, unknown, removeLabel, reference string }{
+			{"en", "Name unavailable", "Remove from workspace", "account reference"},
+			{"da", "Navn mangler", "Fjern fra arbejdsområdet", "kontoens reference"},
+		} {
+			path := "/portal/operator/customers?workspace=client-a&lang=" + trial.lang
+			page := mustPage(t, b, path)
+			for _, reference := range []string{"unresolved-customer", "second-unresolved-customer"} {
+				label := trial.unknown + " (" + trial.reference + " " + reference + ")"
+				if !strings.Contains(page, "aria-label=\""+trial.removeLabel+" – "+label+"\"") {
+					t.Errorf("%s removal did not identify %s", trial.lang, reference)
+				}
+			}
+			confirm := mustPage(t, b, path+"&view=remove&member="+url.QueryEscape(other))
+			if !strings.Contains(confirm, "<strong>"+trial.unknown+" ("+trial.reference+" second-unresolved-customer)</strong>") ||
+				strings.Contains(confirm, " "+trial.reference+" unresolved-customer") {
+				t.Error("confirmation did not identify only the selected account")
+			}
+		}
+	})
 	t.Run("workspaces with the same name", func(t *testing.T) {
 		fixtureExec(t, migrationDB(t), `UPDATE portal_workspaces SET created_at='2026-02-01T10:00:00Z' WHERE id='client-a';
  INSERT INTO portal_workspaces (id, created_at) VALUES ('client-c','2026-02-02T10:00:00Z');

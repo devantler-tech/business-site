@@ -219,7 +219,7 @@
       {{if eq .Role "client"}}
       <div class="operator-actions">
         <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}"
-          aria-label="{{template `customer-remove-label` $.Lang}} – {{.Person.Name}}{{with .Person.Email}}, {{.}}{{end}}">{{template "customer-remove-label" $.Lang}}</a>
+          aria-label="{{template `customer-remove-label` $.Lang}} – {{.RemovalTarget}}">{{template "customer-remove-label" $.Lang}}</a>
       </div>
       {{end}}
     </li>
