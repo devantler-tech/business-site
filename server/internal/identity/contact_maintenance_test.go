@@ -477,6 +477,7 @@ func TestContactMaintenanceOfferHistoryControls(t *testing.T) {
 
 // Verify the new inbox introductions and complete rows, then compare every
 // other part of the rendered page with the original inventory.
+// cspell:words leveringsfrist
 func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	var rows int
 	switch state {
@@ -493,12 +494,14 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
 	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Apply filters"
 	all, needsOffer, waiting, review := "All requests", "Needs an offer", "Waiting for customer", "Delivery ready for review"
+	missingDelivery := "Missing delivery window"
 	if lang == "da" {
 		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
 		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
 		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Vis resultater"
 		all, needsOffer, waiting, review = "Alle forespørgsler", "Kræver et tilbud", "Afventer kunden", "Levering klar til gennemgang"
+		missingDelivery = "Mangler leveringsfrist"
 	}
 	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
   <input type="hidden" name="lang" value="` + lang + `">
@@ -512,6 +515,7 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
       <option value="">` + all + `</option>
       <option value="needs-offer">` + needsOffer + `</option>
       <option value="waiting">` + waiting + `</option>
+      <option value="missing-delivery-window">` + missingDelivery + `</option>
       <option value="delivery-review">` + review + `</option>
     </select>
   </div>
