@@ -102,6 +102,21 @@
         }
       }
     },
+    "/operator/api/invitations/retry-email": {
+      "post": {
+        "operationId": "invitations.retry-email",
+        "summary": "Queue one more email for a pending invitation after a confirmed delivery failure",
+        "security": [{ "portalSession": [] }],
+        "requestBody": { "$ref": "#/components/requestBodies/RetryInvitationEmail" },
+        "responses": {
+          "200": { "description": "The original invitation’s email is queued for one retry" },
+          "400": { "description": "The submitted invitation is invalid or cannot be retried" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/OperatorsOnly" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/operator/api/workspaces/rename": {
       "post": {
         "operationId": "workspaces.rename",
@@ -304,12 +319,13 @@
     "/operator/api/offer-drafts/{id}/feedback": {
       "get": {
         "operationId": "offers.draft.feedback",
-        "summary": "Read price feedback on the caller's own suggestions",
-        "description": "Requires the exact request assignment and an explicit feedback grant. Prices are in DKK minor units. Use includePublication to distinguish private, shared, withdrawn and superseded offer versions. Customer decisions are reported separately.",
+        "summary": "Read review feedback on the caller's own suggestions",
+        "description": "Requires the exact request assignment and an explicit feedback grant. Prices are in DKK minor units. Use includePublication for sharing history, and includeEditedFields to identify which text fields differ from the suggestion. Customer decisions are reported separately.",
         "security": [{ "agentBearer": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Z2-7]{26}$" } },
-          { "name": "includePublication", "in": "query", "schema": { "type": "boolean", "default": false } }
+          { "name": "includePublication", "in": "query", "schema": { "type": "boolean", "default": false } },
+          { "name": "includeEditedFields", "in": "query", "schema": { "type": "boolean", "default": false } }
         ],
         "responses": {
           "200": {
@@ -479,6 +495,25 @@
           }
         }
       },
+      "RetryInvitationEmail": {
+        "required": true,
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/RetryInvitationEmail" } },
+          "application/x-www-form-urlencoded": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["workspace", "subject", "expires", "csrf_token"],
+              "properties": {
+                "workspace": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "subject": { "type": "string", "minLength": 1, "maxLength": 512 },
+                "expires": { "type": "string", "format": "date-time" },
+                "csrf_token": { "type": "string", "maxLength": 256 }
+              }
+            }
+          }
+        }
+      },
       "ChangeMember": {
         "required": true,
         "content": {
@@ -583,6 +618,13 @@
             "type": "string",
             "enum": ["private", "shared", "withdrawn", "superseded"],
             "description": "Returned when includePublication is true. Describes the operator's sharing history for this version, independent of the customer decision."
+          },
+          "editedFields": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 4,
+            "items": { "type": "string", "enum": ["scope", "deliverables", "oneTimeTerms", "monthlyTerms"] },
+            "description": "Returned when includeEditedFields is true. Lists which text fields differ from the original suggestion. An empty list means the text matches. Field contents remain private."
           }
         }
       },
@@ -729,6 +771,16 @@
         "additionalProperties": false,
         "required": ["subject"],
         "properties": { "subject": { "type": "string", "minLength": 1, "maxLength": 512 } }
+      },
+      "RetryInvitationEmail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["workspace", "subject", "expires"],
+        "properties": {
+          "workspace": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "subject": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "expires": { "type": "string", "format": "date-time" }
+        }
       },
       "ChangeMember": {
         "type": "object",

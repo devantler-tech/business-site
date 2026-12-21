@@ -30,13 +30,29 @@ window, a signed event can still reconcile an uncertain attempt. The portal
 waits for Stripe to confirm expiry or failure before offering a replacement.
 Company test subscriptions and their cancellations use the UTC renewal month.
 
+The production runtime's standalone `--verify-company-stripe-test-projection`
+accepts a private JSON file with `apiKey` and `taxRate`. It reads the configured
+rate from Stripe and verifies that the rate is active, inclusive, 25% and in
+Test mode with a single read-only API request. A successful checkout and signed
+webhook are verified under Platform #7239.
+
 ## Orders: one collection path
 
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.
 When it shares a host with the public site (local runs and most tests), each is under `/portal`.
 
-After the client accepts the current proposal, the receipt page asks how they want to pay.
-Just before the button it repeats the scope, the one-time and monthly prices and their terms.
+When ordering starts, the offer shows the accepted payment methods and the service area outside
+any collapsed section (Consumer Contracts Act, section 11(4)). After the client accepts the
+current proposal, the receipt page shows the payment method or offers a choice when both
+methods are available.
+Just before the button it repeats the scope, the one-time and monthly prices and their terms,
+and the delivery window in the confirmation's own words (section 8(1)). Beside each monthly
+amount, each monthly add-on included, it states how long the amount runs and how and when it
+ends: billed from the month after the order until the client ends it on the request, stopping
+after the billing month in which it is ended (`monthlyAmountTerm`, the same wording table as the
+monthly billing notice). The **How ordering works** disclosure beside the agreement explains
+the ordering steps, how to correct a mistake, the available languages and where to reopen
+the stored agreement (e-commerce act, section 10).
 The button reads **Bestil med betalingspligt** / **Order with obligation to pay**, as the
 Consumer Contracts Act, section 12, requires of an order button.
 Placing the order binds that acceptance to exactly one collection path, so an order never has
@@ -50,8 +66,9 @@ both a Numina invoice and a Stripe charge.
   iteration is a new request.
 - The order copies the accepted one-time and monthly amounts. Monthly billing starts on the 1st
   of the month after the order.
-- The paths are **invoice** (bank transfer or EAN), the default, and **card** (card or
-  MobilePay through Stripe). Each has its own gate; the client sees only the paths that are on.
+- The paths are **invoice** (bank transfer), the default, and **card** (card or
+  MobilePay through Stripe). Each has its own gate, and the client sees the available methods.
+  Customers who need EAN delivery contact Devantler Tech before placing an order.
 
 ## The invoice path (Numina)
 
@@ -76,16 +93,23 @@ For each invoice-path order it:
    price, with the configured sales account and the VAT code set on the line itself, so the
    account's own default cannot change the total.
 4. **Books** the invoice (safe to repeat), then **sends** it by email with its own idempotency
-   key. EAN delivery follows from the Numina contact's e-invoice settings when it is booked.
-   A Numina sandbox cannot send email (`403`); booking and polling still proceed.
+   key. For an agreed EAN e-invoice, the operator uses the existing invoice in Numina and
+   checks its delivery status there. A Numina sandbox permits booking and polling, and returns
+   `403` for delivery by either channel. [Numina invoice delivery contract](https://developers.numina.app/api/invoices/send-invoice)
 5. **Polls** the invoice. The charge is settled only when Numina reports `payment_state`
-   `paid` and nothing outstanding. Any other state, including
+   `paid`, nothing outstanding, and a `settlement` paid with money: nothing credited,
+   written off or closed as a difference, and for a DKK invoice exactly its total. Any other state, including
    `covered_by_unmatched_payments`, waits until the payment is matched in Numina.
 
 A charge is **held** when the portal must not decide it alone: the client has no contact
 profile yet, two Numina contacts share the client's email, the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
-draft's total or currency differs from the charge. The operator page shows each held
+draft's total or currency differs from the charge. A charge is also held when
+Numina closed its invoice without that payment: credited, written off, reversed or closed with
+a difference. Numina shows such an invoice as paid with nothing outstanding, but it never
+funds the order, and the portal never books or sends it again. To resume, book a replacement
+invoice with the same reference in the memo: the portal adopts it and follows its payment. After a withdrawal the credit
+note is the expected end, so that charge is left as it is. The operator page shows each held
 charge's reference. Invoice it by hand in Numina with that reference in the memo: the portal
 adopts an invoice (never a credit note) whose memo carries it, a booked one before a draft. A
 charge that already has a rejected draft switches to a booked replacement. It follows the invoice's payment and leaves
@@ -239,16 +263,36 @@ time is promised. The public terms still describe the earlier offer; they change
 the sale of paces (#891).
 
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
-  that still bill: no withdrawal and no end before this month. It is derived, not stored, so it
-  follows orders, ends and withdrawals without a separate record. The operator's request page
-  shows it.
+  that still bill. The operator's request page shows the current tier and confirmed funding.
+  Settlement at an earlier tier cannot authorize work under a newly purchased tier.
+- **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
+  monthly price and the first bill at that price. Below the new total the review states that
+  the chosen Pace level runs from that first month until the customer ends or changes it, and
+  that Pace is ended on the request, which shows the month Pace ends from before the customer
+  confirms (`paceChangeTerm`, from the same wording table as `monthlyAmountTerm`). The
+  confirmation repeats it, and the review fingerprint covers it. The end is offered only while
+  the billing path is open, like every other end on the request. A purchase starts at the first renewal after its
+  withdrawal window that has yet to be billed. The agreement keeps a copy of the terms the customer saw.
+  Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
+  next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
+  other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
+- **Changing Pace on a card subscription.** Eligible card orders show the same price and terms
+  review. The portal records the exact recurring Stripe price and existing subscription when the
+  customer agrees. The card worker waits for the withdrawal window to close and changes only the
+  Pace item before the first agreed renewal, without changing the amount of an existing invoice.
+  After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
+  before it records the change. The signed renewal event only funds the changed plan after that
+  confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default, and active monthly Stripe prices
+  under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal checks each price against the agreed
+  tier and amount.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
-  refused (409, with the reason) while another of theirs is not marked finished. The check
+  refused (409, with the reason) while another of theirs is still in progress. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once
   cannot both pass. A retry of the same submission is not a second request.
-- **Finished.** The operator marks a request finished, or not going ahead, on its page
-  (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26). The client
-  can then send the next request. Without hosting there is no limit; such requests are quoted.
+- **Finished.** An operator-verified handoff or closeout lets the client send the next request.
+  The operator can also mark a request finished or confirm it will not go ahead
+  (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26).
+  Without hosting there is no limit on requests for quotes.
 - Both need the order gates. With them off there are no orders and no limit.
 
 ## Ending and reversing orders
@@ -280,9 +324,12 @@ the sale of paces (#891).
   is recorded and the order's own path is on. If Stripe does not confirm the card
   subscription's end, the client's end still stands and the operator's page offers to ask
   Stripe again.
-- **The client withdraws.** A consumer may withdraw from the agreement for 14 days after the
-  order, through a withdrawal function in the portal (Consumer Contracts Act, sections 18,
-  19 and 20 a). The portal cannot tell a business from a consumer, so every client gets it.
+- **The client withdraws.** The ordinary 14-day period starts when the customer receives the
+  required withdrawal information on a durable medium if that is later than ordering
+  (Consumer Contracts Act, sections 18, 19 and 20 a). While receipt is unproven, the portal
+  keeps the withdrawal action available through the statutory outer limit of 12 months after
+  the initial 14-day period. The portal offers the same action to all customer workspaces.
+  Internal test orders use the simulated 14-day window.
   - The receipt shows **Fortryd aftale** / **Withdraw from contract** with the last day. It
     opens a separate **Bekræft fortrydelse** / **Confirm withdrawal**
     (`POST /requests/{id}/withdrawal`), under the same request lock and client membership as
@@ -304,18 +351,17 @@ the sale of paces (#891).
     without undue delay and within 14 days by the same payment method: a Stripe refund, or a
     Numina credit note. They also confirm the withdrawal to the client by email. The client's
     receipt shows the time and asks them to keep it.
-- **Starting work within the withdrawal period.** No work starts within the 14 days unless
-  the client asks for it (Consumer Contracts Act, sections 18(2)(2), 21 and 25).
-  - The order step offers one optional box, never ticked in advance: **Begynd arbejdet inden for
-    fortrydelsesfristen på 14 dage. Jeg er klar over, at jeg betaler for det udførte arbejde,
-    hvis jeg fortryder, og at jeg mister fortrydelsesretten, når arbejdet er helt udført.** /
-    **Start the work within the 14-day withdrawal period. I understand that if I withdraw, I
-    pay for the work done until then, and that I lose the right of withdrawal once the work is
-    completely finished.** A ticked box is recorded on the order with its own timestamp
-    (`early_start_at`, migration v22). A retry cannot change it, and the receipt and the
-    operator's page show it.
-  - Without it, the receipt says when work may start, and no work approval is admitted
-    before the withdrawal period has ended (`WORK-APPROVALS.md`).
+- **Project start and withdrawal.** New project delivery windows run from the order date.
+  The paid project checkout requires the client's express request to start within the
+  withdrawal period and acknowledgement that withdrawal ends at full performance. The control
+  starts unchecked, and checkout explains proportional payment on withdrawal after work begins
+  (Consumer Contracts Act, sections 13(3), 18(2)(2), 21 and 25).
+  - The request is dated with the order (`early_start_at`, migration v22) and retained with
+    the agreement. Internal projects record the same start timing through the internal order
+    action. Work still requires the applicable approval and funding evidence.
+  - Existing orders retain their recorded timing on retry. Where there was no request to
+    start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
+    Customer receipts explain that rule without inferring the date from the order timestamp.
   - With it, the operator marks the work **completely finished** once it is
     (`portal_order_completions`). That ends the right of withdrawal: the receipt says so,
     and a withdrawal is refused.
@@ -347,11 +393,15 @@ the sale of paces (#891).
 The portal sends two emails itself, in the language the client used:
 
 - an **order confirmation** when an order is placed (Consumer Contracts Act, section 13). It
-  restates the order, its scope, prices and terms, the payment path, the early-start request
-  or the first day work may begin, the last day to withdraw and how, and links to the terms
+  starts with the order number, payment instructions and a link to the portal, then lists prices,
+  scope and deliverables. It records the early-start request or the rule for when work may
+  begin, explains how the withdrawal period is calculated and how to withdraw, and links to the terms
   with the model withdrawal form. The complete terms and form, including the
   existing privately projected trader address, are copied into the email from
-  the runtime's immutable public serving snapshot. The original acceptance ID,
+  the runtime's immutable public serving snapshot. Each monthly amount states the same start and
+  end rule as the checkout, naming the request under "Your project requests" as the place to end
+  it, and the sign-off names the published company phone
+  number that the copied terms already state (`LinkOrderTerms` refuses a phone they do not). The original acceptance ID,
   proposal version/content reference and terms reference are retained with it;
 - a **withdrawal receipt** when the client withdraws (section 20 a), with what happens to
   what they paid.
@@ -360,16 +410,18 @@ Each is queued in the same transaction as the order or withdrawal that causes it
 (`portal_mail_outbox`, migration v23), once per order and kind, to the client's contact address.
 New orders require a configured sender, complete terms and a contact address;
 otherwise the order and its side effects roll back. The client can read the full
-terms before ordering, and a changed terms reference requires a fresh review.
+terms before ordering, and a changed terms reference requires a fresh review. For a new customer order with hosting, checkout requires both the approved standard processing agreement and the project schedule from the accepted offer. The confirmation freezes both in the language used at checkout.
 An existing order's retry acknowledges the original order without replacing its
 frozen confirmation, even after the terms or contact change. Withdrawal itself
 does not depend on those new-order prerequisites. Its receipt uses the current
 contact address, or the original order-confirmation recipient if that contact
 has been removed. One replica at a time (an
 advisory lock) sends the queue every minute and records each delivery
-(`portal_mail_deliveries`). A failure stops the pass and is tried again on the next one; a
-message whose delivery record was lost may arrive twice. The operator's page shows each email
-as queued or sent.
+(`portal_mail_deliveries`). Failed submissions receive their own retry time while the
+worker continues with other mail. The delays increase from one minute to at most
+one hour and survive a restart. A retry preserves the original message ID. A message
+whose delivery record was lost may arrive twice. The operator sees whether an email
+is queued, scheduled for retry, or accepted by the relay.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
@@ -381,21 +433,18 @@ recipient or email body and grants no authorization or service execution power.
 Legacy or unknown formats remain unproven even with a sender receipt; storage
 failure returns a sanitized error rather than usable or missing evidence.
 
-Emails go through the site's send-only SES sender (platform#5400): SMTP submission on port 587
-with STARTTLS required before AUTH, From `no-reply@devantler.tech` only. The sender starts only
-when `PORTAL_SMTP_USERNAME_FILE` and `PORTAL_SMTP_PASSWORD_FILE` name the projected credential;
-`PORTAL_SMTP_ADDR` (default `email-smtp.eu-central-1.amazonaws.com:587`) and `PORTAL_MAIL_FROM`
-(default `no-reply@devantler.tech`) are optional. The credential lives in OpenBao at
-`apps/business-site/smtp` (`username`, `password`); the platform adds it to
-`business-site-runtime` (platform#6368). While SES is in its sandbox, it delivers only to
-verified addresses.
+The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
+select the SES API using workload identity or SMTP submission with STARTTLS. Both transports
+use a fixed From address, which defaults to `no-reply@devantler.tech`. The outbox
+retries definite failures and requires reconciliation when acceptance is uncertain.
+While SES is in its sandbox, it delivers only to verified addresses.
 
 The runtime obtains confirmation terms only from its already-admitted serving
 artifact after the company disclosure projection, never by fetching the website.
 Missing or ambiguous documents keep new ordering closed while sign-in can remain
 available. The outbox retains the complete original text under the existing portal
-retention policy. A submitted SMTP message is not proof that the customer received
-it; real receipt remains an acceptance gate. See [commerce acceptance](COMMERCE-ACCEPTANCE.md).
+retention policy. The [commerce acceptance check](COMMERCE-ACCEPTANCE.md) requires actual
+receipt by the customer after the sender accepts a message.
 
 ## Gate and configuration
 
@@ -412,13 +461,43 @@ The sync starts only when the portal's own dependencies are configured and
 non-root, root/current-user-owned projection reader as the other portal secrets. In production
 these settings come from the portal settings projection (`--portal-settings-projection`), like
 the sign-in settings; the key itself is a separate projected file such as
-`/run/webapp-inputs/numina-api-key`. Optional settings, refused unless the key file is set:
+`/run/webapp-inputs/numina-api-key`. The key file also needs `PORTAL_NUMINA_COMPANY_ID`, the
+lowercase UUID of the Numina company the key must belong to; without it the invoice path stays
+withheld (below). Optional settings, refused unless the key file is set:
 
 | Setting                       | Default                  | Meaning                           |
 |-------------------------------|--------------------------|-----------------------------------|
 | `PORTAL_NUMINA_API_URL`       | `https://api.numina.app` | Numina API origin, HTTPS only     |
-| `PORTAL_NUMINA_SALES_ACCOUNT` | `1000`                   | Sales account for portal sales    |
+| `PORTAL_NUMINA_SALES_ACCOUNT` | `1010`                   | Sales account for portal sales    |
 | `PORTAL_NUMINA_VAT_CODE`      | `U25`                    | Sales VAT code for 25% Danish VAT |
+
+At startup the portal opens with the invoice path withheld and checks the key in the
+background with Numina's `GET /v1/me`, which needs no scope. The site serves throughout. The
+key must belong to `PORTAL_NUMINA_COMPANY_ID` and hold all five scopes below. Legacy scopes
+such as `read:ledger` do not count. Once Numina confirms the key, the invoice path opens and
+its flag decides as before.
+
+- **Definite refusal:** the company setting is missing or malformed, the key belongs to another
+  company, a scope is missing, or Numina answers 401 (for example a revoked key) or 403 (an
+  archived company). The path stays withheld until the next pod start. A key of the right
+  company with `contacts:read` still serves the card path's country check.
+- **Inconclusive check:** no answer within ten seconds, a network error, a malformed answer or
+  any other status, such as 429 or 5xx. The path stays withheld and the portal asks again after
+  15 seconds, doubling the wait up to 15 minutes, until Numina confirms or refuses the key.
+
+Each failed check logs one warning with the reason (another company, the missing scope names
+or the HTTP status), never the key. While withheld, the whole invoice path is closed, whatever
+its flag says:
+
+- the order form offers no invoice payment, and no invoice order can be placed;
+- Pace changes and endings, and order and add-on endings, on existing invoice orders are refused;
+- paid appointments on the invoice path are refused;
+- the sync neither invoices monthly charges nor reads payments.
+
+Charges for months that pass while it is withheld are recorded and invoiced once the path opens.
+Everything else keeps working. Card checkout also needs its country check, which needs a key of
+the right company with `contacts:read`. An unreadable or empty key file still stops
+startup, as for every other projected secret.
 
 The key belongs in the OpenBao KV-v2 `secret` mount at `apps/business-site/numina`, property
 `api-key`, beside the existing `apps/business-site/public-disclosure` entry. It needs the
@@ -442,8 +521,8 @@ orders and answers the webhook with `404`, so Stripe retries until it is on agai
 Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site/stripe`:
 
 - property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions
-  and Subscriptions and read access to Invoices and Tax Rates, or `rk_test_…` from a Stripe
-  sandbox for development;
+  and Subscriptions and read access to Invoices and Tax Rates. Card Pace also needs Prices read
+  access. Use an `rk_test_…` key from a Stripe sandbox for development;
 - property `webhook-secret`: the `whsec_…` signing secret of a webhook endpoint at
   `https://portal.devantler.tech/stripe/webhook`, created with API version
   `2026-10-28.endive` and the events `checkout.session.completed`,
@@ -493,3 +572,41 @@ stops after its last month, refused and repeated end forms, a card subscription 
 renewal after a failed first request, a refund and a dispute that stop funding, another
 integration's refund ignored, and a subscription Stripe ended on its own. `internal/numina` and `internal/stripe` test the clients. Real Numina
 sandbox and Stripe test-mode proof against the real services are launch steps.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+v16 appends orders, per-period charges and the Numina contact map after unchanged
+v1–v15. Orders and the contact map are SELECT/INSERT; charges
+add UPDATE for their state. Every step requires the acceptance gates plus false-default
+`portal-invoice-billing`, explicitly configured in production by
+`PORTAL_INVOICE_BILLING_FLAG`. Record a charge's identity
+before any Numina call, find a lost creation by its memo before retrying, settle only on
+`paid` with nothing outstanding, and hold what the path must not decide (no contact
+profile, a customer outside Denmark). The Numina key never reaches logs or diagnostics.
+v17 appends the card path's Checkout Sessions and applied Stripe events. The false-default
+`portal-card-billing` gate has the independent production setting
+`PORTAL_CARD_BILLING_FLAG`. Fund a card order only from a
+signature-verified webhook for its exact Checkout Session or subscription invoice and amount,
+apply each event once, never from a browser return, and never also invoice it in Numina. The
+webhook alone bypasses sessions and CSRF; keep its body bound and signature check first.
+v18 appends order ends, Stripe-confirmed subscription ends and charge reversals, each
+SELECT/INSERT only. Never bill after an order's last month, count a refunded or disputed charge
+as funding, or trust a reversal or end that does not resolve to the portal's own stored session,
+invoice or subscription. v19 binds every new work approval to its order's settled funding charge,
+never refunded or disputed, through composite keys; earlier approvals keep their invoice binding. v20
+adds the client as an order end's source: the client ends monthly billing after the current
+month, recorded once with the client's identity under the request's client lock. v21 records
+a client's withdrawal and Stripe's confirmed end of its card subscription, both
+SELECT/INSERT only; a withdrawn order is never billed or charged again and funds no work
+approval, and its subscription end takes precedence over one scheduled earlier. v22 records
+the start timing, dated with the order. Historical orders without the client's request to
+start early require the withdrawal period to end before approval. After a withdrawal that
+followed an early start, the operator records the amount owed once. A completion record
+ends the right of withdrawal. v23 queues
+the order confirmation and withdrawal receipt with what causes them and sends them through the
+site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. The exclusive
+`--retention-purge` job deletes a former client's records 3 years after their last membership
+ended (`identity.RetentionYears`), as the migration role; never give the runtime DELETE for it.

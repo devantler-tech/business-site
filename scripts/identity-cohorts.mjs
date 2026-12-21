@@ -3,10 +3,16 @@ import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
-const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit)/;
+const privateFamily = /^Test(Private|Sharing)/;
+const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
+const retentionFamily = /^Test(Retention|RestoredCustomerRemoval)/;
 const previewFamily = /^Test(Service|OperatorCustomerView)/;
-const operatorFamily = /^Test(Operator|Contact|(Actual)?Migration)/;
-const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription)/;
+const operatorFamily = /^TestOperator/;
+const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
+const commerceFamily = /^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
+const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)/;
+const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
+const brokerFamily = /^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */
@@ -52,7 +58,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "work", "private", "operator", "preview"];
+const families = ["core", "commerce", "requests-appointments", "work", "private", "agreements", "retention", "operator", "contact-migration", "preview", "journeys", "broker"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -68,9 +74,15 @@ export function selectFamilies(requested) {
 function familyOf(test) {
   if (workFamily.test(test)) return "work";
   if (privateFamily.test(test)) return "private";
+  if (agreementsFamily.test(test)) return "agreements";
+  if (retentionFamily.test(test)) return "retention";
   if (previewFamily.test(test)) return "preview";
   if (operatorFamily.test(test)) return "operator";
-  return commerceFamily.test(test) ? "commerce" : "core";
+  if (contactMigrationFamily.test(test)) return "contact-migration";
+  if (commerceFamily.test(test)) return "commerce";
+  if (requestsAppointmentsFamily.test(test)) return "requests-appointments";
+  if (journeysFamily.test(test)) return "journeys";
+  return brokerFamily.test(test) ? "broker" : "core";
 }
 
 /** Verify the selected real executions against the complete current compiled module inventory. */
@@ -87,7 +99,7 @@ export function checkCohorts(outputs, coverage, selected = families) {
   }
   const inventory = parse(outputs[0], true);
   const results = outputs.slice(1).map((output) => parse(output));
-  const counts = { core: 0, commerce: 0, work: 0, private: 0, operator: 0, preview: 0 };
+  const counts = Object.fromEntries(families.map((family) => [family, 0]));
   for (const [index, result] of results.entries()) {
     const cohort = selected[index];
     assert.deepEqual([...result.keys()].sort(), [...inventory.keys()].sort(), "every module package must be examined");
@@ -114,7 +126,7 @@ export function checkCohorts(outputs, coverage, selected = families) {
   );
   return {
     packages: inventory.size,
-    tests: counts.core + counts.commerce + counts.work + counts.private + counts.operator + counts.preview,
+    tests: selected.reduce((total, family) => total + counts[family], 0),
     ...counts,
   };
 }

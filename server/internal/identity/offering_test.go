@@ -30,8 +30,8 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 				"one_time_dkk": {strconv.FormatInt(d.OneTimeDKK(), 10)}, "monthly_dkk": {strconv.FormatInt(d.MonthlyDKK(), 10)}}
 			r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			parsed, valid := parseProposal(r)
-			if !valid || parsed.Scope != d.Scope || parsed.OneTimeMinor != d.OneTimeMinor || parsed.MonthlyMinor != d.MonthlyMinor || parsed.MonthlyTerms != d.MonthlyTerms {
+			parsed, invalidField := parseProposal(r)
+			if invalidField != "" || parsed.Scope != d.Scope || parsed.OneTimeMinor != d.OneTimeMinor || parsed.MonthlyMinor != d.MonthlyMinor || parsed.MonthlyTerms != d.MonthlyTerms {
 				t.Fatalf("%s/%s generated version is not a valid proposal form", product, lang)
 			}
 		}
@@ -60,6 +60,12 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 
 func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 	b := proposalFixture(t)
+	// cspell:words Forslaget valg åbent
+	hostingAssumption := map[string]string{
+		"en": "The catalogue suggestion includes hosting while the customer’s choice is open.",
+		"da": "Forslaget omfatter hosting, mens kundens valg er åbent.",
+	}
+	monthlyDescription := regexp.MustCompile(`<input id="monthly"[^>]*aria-describedby="monthly-hosting-assumption"`)
 	approval := map[string]string{
 		"en": "I’ll wait for your approval before starting work on the change or charging the higher price.",
 		"da": "Jeg venter på din godkendelse, før jeg går i gang med ændringen",
@@ -78,6 +84,9 @@ func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 				!strings.Contains(body, `value="15000"`) || !strings.Contains(body, `value="800"`) {
 				t.Fatalf("%s generated proposal does not match the admitted offer (Pace=%t)", lang, pace)
 			}
+			if !monthlyDescription.MatchString(body) || !strings.Contains(body, hostingAssumption[lang]) {
+				t.Fatalf("%s monthly field lacks its explanation of the hosting suggestion", lang)
+			}
 		}
 	}
 }
@@ -95,6 +104,9 @@ func TestProposalEditorStartsWithEditableCatalogueOrSavedDraft(t *testing.T) {
 		if lang == "da" {
 			if !strings.Contains(body, "Adjusted deliverables for the first iteration") {
 				t.Fatal("the latest draft's edited deliverables were lost")
+			}
+			if strings.Contains(body, "monthly-hosting-assumption") {
+				t.Fatal("the saved draft presents its price as an initial hosting suggestion")
 			}
 			break
 		}
@@ -122,18 +134,30 @@ func TestProposalEditorStartsWithEditableCatalogueOrSavedDraft(t *testing.T) {
 	}
 }
 
-func TestProposalEditorOmitsHostingWhenCustomerRequestsStandalone(t *testing.T) {
+func TestProposalEditorFollowsExplicitHostingChoice(t *testing.T) {
 	b := proposalFixture(t)
-	const requestID = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
-	if _, err := b.pool.Exec(t.Context(), `
+	for _, choice := range []struct {
+		id, hosting, monthly string
+		includesHosting      bool
+	}{
+		{"BBBBBBBBBBBBBBBBBBBBBBBBBB", "standalone", "0", false},
+		{"CCCCCCCCCCCCCCCCCCCCCCCCCC", "include", "800", true},
+	} {
+		t.Run(choice.hosting, func(t *testing.T) {
+			if _, err := b.pool.Exec(t.Context(), `
  INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,request_hosting)
- VALUES($1,'private-client-key',$1,'app','Fictional standalone project','Synthetic brief','standalone')`, requestID); err != nil {
-		t.Fatal(err)
-	}
-	status, body, _ := b.request("GET", "/portal/operator/requests/"+requestID+"?lang=en", nil, "")
-	monthly := regexp.MustCompile(`<input[^>]*name="monthly_dkk"[^>]*value="0"[^>]*>`)
-	if status != http.StatusOK || !monthly.MatchString(body) || strings.Contains(body, html.EscapeString(offerings.Hosting["en"])) {
-		t.Fatalf("standalone offer included hosted pricing or terms: %d", status)
+	VALUES($1,'private-client-key',$1,'app','Fictional project','Synthetic brief',$2)`, choice.id, choice.hosting); err != nil {
+				t.Fatal(err)
+			}
+			status, body, _ := b.request("GET", "/portal/operator/requests/"+choice.id+"?lang=en", nil, "")
+			monthly := regexp.MustCompile(`<input[^>]*name="monthly_dkk"[^>]*value="` + choice.monthly + `"[^>]*>`)
+			if status != http.StatusOK || !monthly.MatchString(body) || strings.Contains(body, html.EscapeString(offerings.Hosting["en"])) != choice.includesHosting {
+				t.Fatalf("starting price or terms did not follow the hosting choice: %d", status)
+			}
+			if strings.Contains(body, "monthly-hosting-assumption") {
+				t.Fatal("the offer presents an explicit hosting choice as open")
+			}
+		})
 	}
 }
 
@@ -196,6 +220,8 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	starting := workNativeForm(t, body, "proposals")
 	if !strings.Contains(body, "<dt>Contact form</dt><dd>1500 DKK once</dd>") ||
 		!strings.Contains(body, "<dt>Slow Pace</dt><dd>500 DKK per month</dd>") ||
+		!strings.Contains(body, "<dt>One-time total with options</dt><dd>16500 DKK</dd>") ||
+		!strings.Contains(body, "<dt>Monthly total with options</dt><dd>1300 DKK</dd>") ||
 		strings.Contains(body, ">2500 DKK once</dd>") ||
 		!strings.Contains(body, `name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="15000"`) ||
 		!strings.Contains(body, `name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="800"`) {
@@ -203,7 +229,9 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	}
 	if status, danish, _ := b.request(http.MethodGet, request+"?lang=da", nil, ""); status != http.StatusOK ||
 		!strings.Contains(danish, "<dt>Kontaktformular</dt><dd>1500 DKK i alt</dd>") ||
-		!strings.Contains(danish, "500 DKK pr. måned") {
+		!strings.Contains(danish, "500 DKK pr. måned") ||
+		!strings.Contains(danish, "<dt>Engangspris med tilvalg</dt><dd>16500 DKK</dd>") ||
+		!strings.Contains(danish, "<dt>Månedspris med tilvalg</dt><dd>1300 DKK</dd>") {
 		t.Fatal("the option prices were not localized in the Danish editor")
 	}
 	suggestion := starting.Get("catalogue_price_key")
@@ -240,6 +268,7 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	assertClientProposal(t, b, "15200 DKK", suggestion)
 	assertClientProposal(t, b, "850 DKK", "15000 DKK")
+	assertClientProposal(t, b, "15200 DKK", "16500 DKK")
 }
 
 func TestProposalEditsKeepTheOriginalCataloguePrices(t *testing.T) {

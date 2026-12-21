@@ -43,13 +43,23 @@ async function image(file) {
   imageCache.set(file.href,result);
   return result;
 }
+// Link previews use JPEG at the 1.91:1 size LinkedIn, X and others crop to; LinkedIn does not
+// reliably show WebP.
+const sharingSize = {width:1200,height:630};
+async function sharingImage(file) {
+  const bytes = await sharp(input(file)).rotate().resize({...sharingSize,fit:"cover"}).jpeg({quality:82,mozjpeg:true}).toBuffer();
+  const src = `/_astro/${basename(file.pathname).replace(/\.[^.]+$/, "")}-share.${hash(bytes)}.jpg`;
+  write(src,bytes);
+  return {src:`https://devantler.tech${src}`,...sharingSize};
+}
 const attributes = values => Object.entries(values).map(([name,value]) => ` ${name}="${e(value)}"`).join("");
 const dateLabel = date => new Intl.DateTimeFormat("en", {year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(date));
-function social(post, structured) {
-  const values = {"og:title":post.title,"og:url":post.href,"og:locale":"en","og:description":post.description,"og:site_name":"Devantler Tech","og:image":"https://devantler.tech/author.png","og:type":"website"};
+function social(post, structured, preview) {
+  const values = {"og:title":post.title,"og:url":post.href,"og:locale":"en","og:description":post.description,"og:site_name":"Devantler Tech",
+    "og:image":preview.src,"og:image:width":String(preview.width),"og:image:height":String(preview.height),"og:image:alt":preview.alt,"og:type":"website"};
   return `<title>${e(post.title)} | Devantler Tech</title><meta name="description" content="${e(post.description)}"><link rel="canonical" href="${e(post.href)}">` +
     Object.entries(values).map(([property,content])=>`<meta property="${property}" content="${e(content)}">`).join("") +
-    '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://devantler.tech/author.png"><meta name="author" content="Nikolai Emil Damm">' +
+    `<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${e(preview.src)}"><meta name="author" content="Nikolai Emil Damm">` +
     (structured ? `<script type="application/ld+json">${JSON.stringify(structured).replaceAll("<","\\u003c")}</script>` : "");
 }
 function neighbours(path, posts) {
@@ -77,6 +87,7 @@ export async function buildContent() {
     bodies.set(path,body);
     const adjacent = neighbours(path,posts);
     const cover = await image(new URL(frontmatter.cover.image,file));
+    const preview = {...await sharingImage(new URL(frontmatter.cover.image,file)),alt:frontmatter.cover.alt};
     body = `<figure class="sl-blog-cover"><img${attributes({...cover,loading:"eager",alt:frontmatter.cover.alt})}></figure>` +
       `<div class="sl-blog-metadata"><time datetime="${post.date}">${post.dateLabel}</time><div class="sl-blog-metadata-authors">`+
       post.authors.map(author=>`<a class="sl-blog-author" href="${e(author.url)}"><img class="sl-blog-author-picture" src="${e(author.picture)}" alt="${e(author.name)}" width="40" height="40"><div><div>${e(author.name)}</div><div class="sl-blog-author-title">${e(author.title)}</div></div></a>`).join("")+"</div></div>"+body+
@@ -88,7 +99,7 @@ export async function buildContent() {
       body = `<link rel="stylesheet" href="${css}">`+body;
     }
     const updated = committedContentDate(sourcePath);
-    write(`${path}index.html`,`<!doctype html><html lang="en"><head>${social(post,structured)}</head><body><div class="sl-markdown-content">${body}</div><time datetime="${updated}">${dateLabel(updated)}</time></body></html>`);
+    write(`${path}index.html`,`<!doctype html><html lang="en"><head>${social(post,structured,preview)}</head><body><div class="sl-markdown-content">${body}</div><time datetime="${updated}">${dateLabel(updated)}</time></body></html>`);
   }
   const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:fh="http://purl.org/syndication/history/1.0"><channel><title>Devantler Tech | ${e(journalConfig.title)}</title><description>${e(journalDescription)}</description><link>https://devantler.tech/</link><language>en</language><fh:complete/><atom:link rel="self" href="https://devantler.tech/blog/rss.xml"/>`+
     posts.map(post=>`<item><title>${e(post.title)}</title><link>${post.href}</link><guid isPermaLink="true">${post.href}</guid><description>${e(post.description)}</description><pubDate>${new Date(post.date).toUTCString()}</pubDate><content:encoded>${e(bodies.get(new URL(post.href).pathname))}</content:encoded>${post.tags.map(tag=>`<category>${e(tag.label)}</category>`).join("")}</item>`).join("")+"</channel></rss>";

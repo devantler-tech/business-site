@@ -62,10 +62,11 @@ func (c Config) WithUpstreamLogoutDefaults(endpoint, client string) (Config, err
 }
 
 // billingConfig is the optional Numina invoice path (ADR 0030). Its own
-// false-default gate still decides whether anything is invoiced.
+// false-default gate still decides whether anything is invoiced. companyID is
+// the Numina company the key must belong to.
 type billingConfig struct {
-	tokenFile, baseURL, vatCode string
-	salesAccount                int
+	tokenFile, baseURL, vatCode, companyID string
+	salesAccount                           int
 }
 
 // IdentityProvider keeps ordinary startup closed. An explicit profile requires
@@ -286,15 +287,16 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	}
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	pool, broker, err := connectPortal(startup, c)
+	pool, broker, err := connectPortal(startup, c, portalStoreServing)
 	if err != nil {
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
 	foundation.RetirePracticeEntry()
-	if err := configureIntroductionCalendar(startup, foundation, c.calendarFile); err != nil {
-		pool.Close()
-		return nil, closed, err
+	calendarFile := c.calendarFile
+	if err := configureIntroductionCalendar(startup, foundation, calendarFile); err != nil {
+		slog.Warn("portal: introductory appointment configuration is unavailable")
+		calendarFile = ""
 	}
 	foundation.LinkReleaseVersion(c.releaseVersion)
 	if c.orderTerms != (webapp.TermsSnapshot{}) {
@@ -361,7 +363,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
-	stopBilling, err := startInvoiceBilling(foundation, c.billing)
+	stopBilling, err := startInvoiceBilling(ctx, foundation, c.billing)
 	if err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig
@@ -373,8 +375,16 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	serving = true
-	stopCalendar := startIntroductionCalendar(ctx, foundation, c.calendarFile)
-	return handler, func() { stopCalendar(); stopMail(); stopBilling(); stopPreview(); pool.Close() }, nil
+	stopCalendar := startIntroductionCalendar(ctx, foundation, calendarFile)
+	stopCardPace := startCardPace(ctx, foundation, c.cards)
+	return handler, func() {
+		stopCalendar()
+		stopCardPace()
+		stopMail()
+		stopBilling()
+		stopPreview()
+		pool.Close()
+	}, nil
 }
 
 // linkUnifiedPreview connects the operator's customer view. It has no settings of its
@@ -391,7 +401,7 @@ func linkUnifiedPreview(startup context.Context, foundation *identity.Foundation
 		slog.Warn("client preview storage is unavailable")
 		return closed
 	}
-	checkStore := func(check context.Context) error { return checkPortalStore(check, pool, true) }
+	checkStore := func(check context.Context) error { return checkPortalStore(check, pool, portalStorePreview) }
 	if err := foundation.LinkClientPreview(pool, checkStore); err != nil {
 		pool.Close()
 		slog.Warn("client preview could not be linked")
@@ -400,15 +410,23 @@ func linkUnifiedPreview(startup context.Context, foundation *identity.Foundation
 	return pool.Close
 }
 
+type portalStoreMode uint8
+
+const (
+	portalStoreCommand portalStoreMode = iota
+	portalStoreServing
+	portalStorePreview
+)
+
 // connectPortal opens the bounded runtime pool, then checks its restricted login
 // and grants before discovering the broker. Errors are generic; the caller owns
 // the returned pool.
-func connectPortal(startup context.Context, c Config) (*pgxpool.Pool, *identity.Broker, error) {
+func connectPortal(startup context.Context, c Config, mode portalStoreMode) (*pgxpool.Pool, *identity.Broker, error) {
 	cfg, err := pgxpool.ParseConfig(c.database)
 	if err != nil {
 		return nil, nil, ErrConfig
 	}
-	pool, err := connectPortalStore(startup, cfg)
+	pool, err := connectPortalStore(startup, cfg, mode)
 	if err != nil {
 		return nil, nil, ErrConfig
 	}
@@ -420,12 +438,12 @@ func connectPortal(startup context.Context, c Config) (*pgxpool.Pool, *identity.
 	return pool, broker, nil
 }
 
-func connectPortalStore(startup context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
+func connectPortalStore(startup context.Context, cfg *pgxpool.Config, mode portalStoreMode) (*pgxpool.Pool, error) {
 	pool, err := newPortalStore(startup, cfg)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPortalStore(startup, pool, false); err != nil {
+	if err := checkPortalStore(startup, pool, mode); err != nil {
 		pool.Close()
 		return nil, err
 	}
@@ -449,21 +467,24 @@ func newPortalStore(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, er
 	return pool, nil
 }
 
-func checkPortalStore(ctx context.Context, pool *pgxpool.Pool, preview bool) error {
+func checkPortalStore(ctx context.Context, pool *pgxpool.Pool, mode portalStoreMode) error {
 	// Assess the actual configured login, not a restricted role adopted by a
 	// broader credential. Both identities must agree before checking its grants.
 	var loginMatches bool
 	if err := pool.QueryRow(ctx, "SELECT current_user::text = $1 AND session_user::text = $1", pool.Config().ConnConfig.User).Scan(&loginMatches); err != nil || !loginMatches {
 		return ErrConfig
 	}
+	checkSchema := identity.CheckSchemaCurrent
+	if mode == portalStoreServing {
+		checkSchema = identity.WaitForSchemaCurrent
+	}
+	if err := checkSchema(ctx, pool); err != nil {
+		return ErrConfig
+	}
 	if err := identity.CheckRuntimeRole(ctx, pool); err != nil {
 		return ErrConfig
 	}
-	// Serve only once this release's migration job has migrated the store.
-	if err := identity.CheckSchemaCurrent(ctx, pool); err != nil {
-		return ErrConfig
-	}
-	if err := identity.CheckPreviewReceiptRole(ctx, pool, preview); err != nil {
+	if err := identity.CheckPreviewReceiptRole(ctx, pool, mode == portalStorePreview); err != nil {
 		return ErrConfig
 	}
 	return nil

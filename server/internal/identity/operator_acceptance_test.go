@@ -81,17 +81,17 @@ func TestOperatorAcceptanceHistory(t *testing.T) {
 	if err := b.svc.persistProposal(t.Context(), op, proposalRequestID, draft); err != nil {
 		t.Fatal(err)
 	}
-	historical, err := b.svc.readOperatorProposalAcceptances(t.Context(), op, proposalRequestID)
-	first[0].Current = false
-	if err != nil || !reflect.DeepEqual(first, historical) {
-		t.Fatal("unshared re-quote changed or reapplied the original acceptance", err)
+	stillCurrent, err := b.svc.readOperatorProposalAcceptances(t.Context(), op, proposalRequestID)
+	if err != nil || !reflect.DeepEqual(first, stillCurrent) {
+		t.Fatal("the private replacement changed the active acceptance", err)
 	}
-	if !strings.Contains(mustPage(t, b, path), "Share the current draft") {
-		t.Fatal("the historical acceptance hid the replacement draft's next step")
+	if body := mustPage(t, b, path); !strings.Contains(body, "Share version 2 for review") || strings.Contains(body, "offer-follow-up") {
+		t.Fatal("the operator cannot share the replacement while the original acceptance remains current")
 	}
 	if err := b.svc.persistVisibilityChecked(t.Context(), op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}, nil); err != nil {
 		t.Fatal(err)
 	}
+	first[0].Current = false
 	if !strings.Contains(mustPage(t, b, path), "Waiting for customer decision") {
 		t.Fatal("the historical acceptance hid the replacement offer's decision status")
 	}

@@ -23,9 +23,14 @@ func projectHandoffFixture(t *testing.T) *browserFixture {
 	placeInvoiceOrder(t, b)
 	b.signOut()
 	triageSignIn(t, b, "handoff-operator", "operator-workspace", "operator")
-	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
-		[]any{true, true, true, true, true, true, true, true})
+	setFixtureHandoffProgress(t, b, true)
 	return b
+}
+
+func setFixtureHandoffProgress(t *testing.T, b *browserFixture, enabled bool) {
+	t.Helper()
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
+		[]any{true, true, true, true, true, true, true, enabled})
 }
 
 func seedProjectHandoffReady(t *testing.T, owner *pgxpool.Pool) {
@@ -58,6 +63,71 @@ func recordProjectHandoffAndRetry(t *testing.T, b *browserFixture, path string, 
 	}
 }
 
+func confirmProjectHandoff(t *testing.T, b *browserFixture, path string) {
+	t.Helper()
+	form := projectHandoffForm(t, b, path, mustPage(t, b, path))
+	recordProjectHandoffAndRetry(t, b, path, form)
+}
+
+func TestOperatorVerifiedDeliveryReleasesTheNextProjectRequest(t *testing.T) {
+	for _, delivery := range []struct {
+		name, outcome string
+		fromReview    bool
+	}{
+		{"complete handoff", "complete", true},
+		{"partial handoff", "partial", true},
+		{"recorded closeout", "partial", false},
+	} {
+		t.Run(delivery.name, func(t *testing.T) {
+			b := billingFixture(t)
+			placeInvoiceOrder(t, b)
+			client := b.client
+			operator := triageSignIn(t, b, "handoff-operator", "operator-workspace", "operator")
+			setFixtureHandoffProgress(t, b, true)
+			if delivery.fromReview {
+				seedProjectHandoffReady(t, migrationDB(t))
+			}
+			b.client = client
+			next := newRequestForm(t, b, "Fictional next project")
+			if status, _, _ := b.request(http.MethodPost, "/portal/requests", next, b.site.URL); status != http.StatusConflict {
+				t.Fatalf("a new project request returned %d before delivery was verified", status)
+			}
+
+			b.client = operator
+			path := "/portal/operator/requests/" + proposalRequestID
+			page := mustPage(t, b, path+"?lang=en")
+			if delivery.fromReview {
+				handoff := projectHandoffForm(t, b, path, page)
+				handoff.Set("outcome", delivery.outcome)
+				recordProjectHandoffAndRetry(t, b, path, handoff)
+			} else {
+				closeout := workNativeForm(t, page, "closeout")
+				closeout.Set("outcome", delivery.outcome)
+				closeout.Set("delivery_evidence", "Delivered the fictional configuration guide.")
+				if status, _, _ := b.request(http.MethodPost, path+"/closeout", closeout, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("recording delivered work returned %d", status)
+				}
+			}
+
+			b.client = client
+			for range 2 {
+				if status, _, _ := b.request(http.MethodPost, "/portal/requests", next, b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("the next project request or its retry returned %d after verified delivery", status)
+				}
+			}
+			if status, _ := newRequest(t, b, "Fictional third project"); status != http.StatusConflict {
+				t.Fatalf("the next independent project request bypassed the limit: %d", status)
+			}
+
+			b.client = operator
+			page = mustPage(t, b, path+"?lang=en")
+			if !strings.Contains(page, "this request finished on") || strings.Contains(page, "Mark the request finished") {
+				t.Fatal("verified delivery did not replace the operator's manual finish action")
+			}
+		})
+	}
+}
+
 func TestOperatorInboxLinksOnlyToPendingDeliveryReview(t *testing.T) {
 	b := projectHandoffFixture(t)
 	const inbox = "/portal/operator/requests"
@@ -81,14 +151,12 @@ func TestOperatorInboxLinksOnlyToPendingDeliveryReview(t *testing.T) {
 	if page := mustPage(t, b, inbox+"?q=Unrelated"); strings.Contains(page, "#review-delivery") {
 		t.Fatal("review action appeared outside its matching search result")
 	}
-	flagNames := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress")
-	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, false})
+	setFixtureHandoffProgress(t, b, false)
 	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
 		t.Fatal("review action appeared while project progress was disabled")
 	}
-	setFixturePortalFlags(t, b, flagNames, []any{true, true, true, true, true, true, true, true})
-	form := projectHandoffForm(t, b, operatorPath, mustPage(t, b, operatorPath))
-	recordProjectHandoffAndRetry(t, b, operatorPath, form)
+	setFixtureHandoffProgress(t, b, true)
+	confirmProjectHandoff(t, b, operatorPath)
 	if page := mustPage(t, b, inbox); strings.Contains(page, "#review-delivery") {
 		t.Fatal("a confirmed delivery remained on the inbox as awaiting review")
 	}
@@ -116,6 +184,56 @@ func TestOperatorInboxRechecksGatesAfterEvaluatingDeliveryReviews(t *testing.T) 
 				t.Fatal("the inbox did not respond after the gate closed")
 			}
 		})
+	}
+}
+
+func TestOperatorInboxFiltersDeliveryReviewsBeforePaging(t *testing.T) {
+	b := projectHandoffFixture(t)
+	const inbox = "/portal/operator/requests"
+	const filtered = inbox + "?offer=delivery-review"
+	operatorPath := inbox + "/" + proposalRequestID
+	for i := range triagePageSize + 1 {
+		id := strings.Repeat("B", 25) + string(rune('A'+i))
+		seedTriageRequest(t, b, id, "Older unfinished request", time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
+	}
+	if page := mustPage(t, b, filtered); strings.Contains(page, `class="operator-inbox-title"`) {
+		t.Fatal("an order without a ready delivery appeared in the review filter")
+	}
+	seedProjectHandoffReady(t, migrationDB(t))
+	reviewLink := regexp.MustCompile(`href="([^"]*#review-delivery)">`)
+	for _, lang := range []string{"en", "da"} {
+		query := url.Values{"lang": {lang}, "offer": {"delivery-review"}, "q": {"Fictional proposal"}}
+		page := mustPage(t, b, inbox+"?"+query.Encode())
+		link := reviewLink.FindStringSubmatch(page)
+		if !strings.Contains(page, `<option value="delivery-review" selected>`) ||
+			strings.Count(page, `class="operator-inbox-title"`) != 1 ||
+			len(link) != 2 || html.UnescapeString(link[1]) != operatorPath+"?"+query.Encode()+"#review-delivery" ||
+			strings.Contains(page, handoffReference) || strings.Contains(page, handoffNote) {
+			t.Fatalf("%s filtered review: %d rows, review link %q", lang, strings.Count(page, `class="operator-inbox-title"`), link)
+		}
+	}
+	raw := mustPage(t, b, filtered)
+	if !strings.Contains(raw, operatorPath) || strings.Contains(raw, "Older unfinished request") ||
+		strings.Contains(raw, `rel="next"`) {
+		t.Fatal("an eligible review beyond the first unfiltered page was missed")
+	}
+	if page := mustPage(t, b, filtered+"&q=Older"); strings.Contains(page, `class="operator-inbox-title"`) {
+		t.Fatal("a request with no pending review matched the combined filters")
+	}
+	setFixtureHandoffProgress(t, b, false)
+	if page := mustPage(t, b, filtered); !strings.Contains(page, "Delivery review is currently unavailable.") ||
+		strings.Contains(page, operatorPath) {
+		t.Fatal("the disabled review gate disclosed a matching request")
+	}
+	setFixtureHandoffProgress(t, b, true)
+	confirmProjectHandoff(t, b, operatorPath)
+	if page := mustPage(t, b, filtered); strings.Contains(page, operatorPath) {
+		t.Fatal("confirmed delivery still matched the review filter")
+	}
+	triageSignIn(t, b, "delivery-filter-customer", "private-client-key", "client")
+	if status, body, _ := b.request(http.MethodGet, filtered, nil, ""); status != http.StatusForbidden ||
+		strings.Contains(body, operatorPath) {
+		t.Fatalf("customer could open the operator review filter: %d", status)
 	}
 }
 

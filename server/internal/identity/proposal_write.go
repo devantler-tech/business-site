@@ -4,12 +4,44 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var errProposalOrdered = errors.New("request already has an order")
+
+const (
+	auditOfferDraft    = "offers.revision.save"
+	auditOfferShare    = "offers.share"
+	auditOfferWithdraw = "offers.withdraw"
+)
+
+// Keep the event in the same transaction as the new immutable offer record.
+func recordOperatorOffer(ctx context.Context, tx pgx.Tx, p Principal, action, id string, version int) error {
+	if p.issuer == previewQuoteIssuer {
+		return nil
+	}
+	target := id + "/" + strconv.Itoa(version)
+	if _, err := tx.Exec(ctx, operatorAuditInsert, p.issuer, p.subject, "operator", action, target, "allowed"); err != nil {
+		return errTriageStorage
+	}
+	return nil
+}
+
+// classifyWriteError maps a unique-key race to a conflict and hides other storage errors.
+func classifyWriteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var conflict *pgconn.PgError
+	if errors.As(err, &conflict) && conflict.Code == "23505" {
+		return errProposalConflict
+	}
+	return errTriageStorage
+}
 
 // Check under the request lock so an order and a change to its offer cannot race.
 func rejectOrderedProposalChange(ctx context.Context, tx pgx.Tx, id, client string) error {
@@ -126,6 +158,22 @@ func commitProposalWrite(ctx context.Context, p Principal, tx pgx.Tx, ready func
 		return errTriageStorage
 	}
 	return nil
+}
+
+func (b *browser) proposalInboxError(w http.ResponseWriter, r *http.Request, err error, kind string, filter triageListQuery) {
+	if !errors.Is(err, errProposalConflict) {
+		b.proposalMutationResult(w, r, err, kind)
+		return
+	}
+	page := b.data(r, kind, "", "")
+	inbox := b.requestInbox()
+	page.InboxReturnURL = b.visible(filter.url(inbox, page.Lang))
+	other := "da"
+	if page.Lang == "da" {
+		other = "en"
+	}
+	page.LanguageURL = b.visible(filter.url(inbox, other))
+	b.renderPortalPage(w, http.StatusConflict, page)
 }
 
 // proposalMutationResult preserves the shared conflict, missing-record and

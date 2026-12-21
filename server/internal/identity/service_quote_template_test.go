@@ -38,6 +38,9 @@ func TestServiceQuoteTemplateOperatorUsesOneEditorWithExplicitAppointmentSelecti
 					if len(kinds) != 1 || kinds[0].Data != "select" || !serviceQuoteHasAttr(kinds[0], "required") {
 						t.Fatalf("form %d cannot require an explicit service choice", i)
 					}
+					if kinds[0].Parent == nil || kinds[0].Parent.Parent != form || !maintenanceRendered(kinds[0]) {
+						t.Fatalf("form %d hides the required service choice behind a disclosure", i)
+					}
 					options := serviceQuoteElements(kinds[0], "option")
 					if len(options) != 3 || serviceQuoteAttr(options[0], "value") != "" || serviceQuoteAttr(options[1], "value") != "software" || serviceQuoteAttr(options[2], "value") != "appointment" {
 						t.Fatalf("form %d has no blank choice followed by the two supported services", i)
@@ -95,8 +98,8 @@ func TestServiceQuoteTemplateOperatorUsesOneEditorWithExplicitAppointmentSelecti
 					values.Set("appointment_terms_da", "Aftalte danske vilkår for ydelsen")
 					request := httptest.NewRequest("POST", serviceQuoteAttr(form, "action"), strings.NewReader(values.Encode()))
 					request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-					proposal, ok := parseProposal(request)
-					if !ok || proposal.ContentFormat != 2 || proposal.Service.Kind != proposalServiceAppointment || proposal.Service.DurationMinutes != 45 || proposal.Service.AppointmentTermsEN != "Agreed English appointment terms" || proposal.Service.AppointmentTermsDA != "Aftalte danske vilkår for ydelsen" {
+					proposal, invalidField := parseProposal(request)
+					if invalidField != "" || proposal.ContentFormat != 2 || proposal.Service.Kind != proposalServiceAppointment || proposal.Service.DurationMinutes != 45 || proposal.Service.AppointmentTermsEN != "Agreed English appointment terms" || proposal.Service.AppointmentTermsDA != "Aftalte danske vilkår for ydelsen" {
 						t.Fatalf("form %d does not carry the explicit appointment to the native parser", i)
 					}
 				}
@@ -164,6 +167,58 @@ func TestServiceQuoteTemplateDescribesSavedCataloguePrices(t *testing.T) {
 				if control := controlsByName[name]; len(control) != 1 || serviceQuoteAttr(control[0], "aria-describedby") != "" {
 					t.Errorf("%s has a description on a manual draft", name)
 				}
+			}
+		})
+	}
+}
+
+// cspell:words katalogpris lavere højere
+func TestSavedOfferShowsCatalogueChangesOnlyToOperators(t *testing.T) {
+	for _, test := range []struct {
+		lang, oneTime, monthly string
+	}{
+		{"en", "Catalogue 6000 DKK · 500 DKK lower", "Catalogue 300 DKK · 50 DKK higher"},
+		{"da", "Katalogpris 6000 DKK · 500 DKK lavere", "Katalogpris 300 DKK · 50 DKK højere"},
+	} {
+		t.Run(test.lang, func(t *testing.T) {
+			draft := serviceQuotePresentation()
+			draft.CataloguePriceKey = "fictional-reference"
+			draft.CatalogueOneTimeMinor, draft.CatalogueMonthlyMinor = 600000, 30000
+			draft.OneTimeMinor, draft.MonthlyMinor = 550000, 35000
+			operator := serviceQuoteOperatorPage(test.lang)
+			operator.Proposals = []projectProposal{draft}
+			doc, _ := serviceQuoteRender(t, "triage.html", operator)
+			var comparisons []string
+			for _, note := range serviceQuoteElements(doc, "small") {
+				if serviceQuoteAttr(note, "class") != "field-limit offer-catalogue-change" {
+					continue
+				}
+				if note.Parent.Data != "dd" || !maintenanceRendered(note) {
+					t.Fatal("the catalogue comparison must be visible beside its amount")
+				}
+				comparisons = append(comparisons, strings.Join(strings.Fields(serviceQuoteText(note)), " "))
+			}
+			if len(comparisons) != 2 || comparisons[0] != test.oneTime || comparisons[1] != test.monthly {
+				t.Fatalf("saved offer price comparisons = %q", comparisons)
+			}
+
+			client := serviceQuoteClientPage(test.lang)
+			client.SharedProposal = &draft
+			_, body := serviceQuoteRender(t, "requests.html", client)
+			if strings.Contains(body, "offer-catalogue-change") || strings.Contains(body, test.oneTime) || strings.Contains(body, test.monthly) {
+				t.Fatal("client offer exposed the operator's catalogue comparison")
+			}
+
+			operator.Proposals[0].CataloguePriceKey = ""
+			_, body = serviceQuoteRender(t, "triage.html", operator)
+			if strings.Contains(body, "offer-catalogue-change") {
+				t.Fatal("manual draft showed a catalogue comparison")
+			}
+			operator.Proposals[0].CataloguePriceKey = draft.CataloguePriceKey
+			operator.Proposals[0].OneTimeMinor, operator.Proposals[0].MonthlyMinor = draft.CatalogueOneTimeMinor, draft.CatalogueMonthlyMinor
+			_, body = serviceQuoteRender(t, "triage.html", operator)
+			if strings.Contains(body, "offer-catalogue-change") {
+				t.Fatal("unchanged prices showed a catalogue comparison")
 			}
 		})
 	}
@@ -297,7 +352,7 @@ func serviceQuotePresentation() projectProposal {
 
 func serviceQuoteOperatorPage(lang string) triagePageData {
 	request := httptest.NewRequest("GET", "/portal/operator/requests/AAAAAAAAAAAAAAAAAAAAAAAAAA?lang="+lang, nil)
-	page := new(browser).triagePage(request, []projectRequest{{ID: "AAAAAAAAAAAAAAAAAAAAAAAAAA", Product: "website", Title: "Fictional project"}}, "AAAAAAAAAAAAAAAAAAAAAAAAAA", "", triageListQuery{})
+	page := new(browser).triagePage(request, []projectRequest{{ID: "AAAAAAAAAAAAAAAAAAAAAAAAAA", Product: "website", Title: "Fictional project"}}, "AAAAAAAAAAAAAAAAAAAAAAAAAA", triageListQuery{})
 	page.ProposalsEnabled, page.ProposalKey, page.CSRF = true, "BBBBBBBBBBBBBBBBBBBBBBBBBB", "fictional-csrf"
 	return page
 }

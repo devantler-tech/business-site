@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -38,7 +39,8 @@ func (c billingEndConfirmation) matches(order string, review billingEndReview) b
 func reviewBillingEnd(o projectOrder, addon *orderAddon, last time.Time, lang string) billingEndReview {
 	month := last.Format("2006-01")
 	next := last.AddDate(0, 1, 0).Format("2006-01")
-	current := periodMonthly(o.MonthlyMinor, o.Addons, next) / 100
+	gross, _ := o.monthlyPricing(next)
+	current := gross / 100
 	amount := current
 	r := billingEndReview{
 		Summary:        "Review ending hosting",
@@ -115,8 +117,10 @@ func (p *requestPageData) reviewBillingEnds(last time.Time) {
 		return
 	}
 	p.BillingEndReviews = append(p.BillingEndReviews, reviewBillingEnd(*o, nil, last, p.Lang))
+	managePace := o.latestPaceChange() != nil ||
+		p.PaceChange != nil && slices.ContainsFunc(p.PaceChange.Options, func(choice addonChoice) bool { return choice.ID == endPaceID })
 	for _, a := range o.Addons {
-		if a.Monthly() && a.LastMonth == nil {
+		if a.Monthly() && a.LastMonth == nil && (!managePace || !isPaceAddon(a)) {
 			p.BillingEndReviews = append(p.BillingEndReviews, reviewBillingEnd(*o, &a, last, p.Lang))
 		}
 	}

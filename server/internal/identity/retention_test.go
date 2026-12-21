@@ -272,7 +272,7 @@ func TestRetentionKeepsHistoryOtherProposalSharesCite(t *testing.T) {
 
 func TestRetentionPurgesServiceFulfillmentAndConsumer(t *testing.T) {
 	b := acceptedServiceQuoteFixture(t, proposalServiceSoftware)
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	migrator := migrationDB(t)
 	ctx := t.Context()
 	tag, err := migrator.Exec(ctx, `WITH fulfillment AS (

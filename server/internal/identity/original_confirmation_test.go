@@ -80,6 +80,10 @@ func TestOriginalConfirmationBindsCompleteAgreementAndSenderAcceptance(t *testin
 				t.Fatal("failed send certified sender acceptance")
 			}
 			m.fail = false
+			if err := b.svc.SendQueuedMail(t.Context()); err != nil || !reflect.DeepEqual(read(), prepared) {
+				t.Fatal("deferred retry certified sender acceptance before it was due", err)
+			}
+			makeOrderConfirmationRetryDue(t)
 			if err := b.svc.SendQueuedMail(t.Context()); err != nil {
 				t.Fatal(err)
 			}

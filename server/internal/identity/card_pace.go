@@ -1,0 +1,225 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"log"
+	"slices"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/stripe"
+	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
+)
+
+const cardPaceWorkerInterval = time.Minute
+
+// Leave the worker two poll intervals before any Stripe change becomes unsafe.
+const cardPaceConfirmationLeadTime = stripe.PaceRenewalLeadTime + 2*cardPaceWorkerInterval
+
+type cardPaceAPI interface {
+	ResolvePacePrice(ctx context.Context, tier string, amount int64) (string, error)
+	ApplyPaceChange(ctx context.Context, change stripe.PaceChange, clock func() time.Time) error
+}
+
+func (s *Foundation) cardPaceReady(ctx context.Context) bool {
+	if !s.cardBillingReady(ctx) {
+		return false
+	}
+	cfg := s.cardBilling()
+	if cfg == nil {
+		return false
+	}
+	if _, ok := cfg.Stripe.(cardPaceAPI); !ok {
+		return false
+	}
+	enabled, err := s.flags.BooleanValue(ctx, "portal-card-pace", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled && ctx.Err() == nil
+}
+
+func (s *Foundation) recordCardPaceIntent(ctx context.Context, tx pgx.Tx, order, change string, quote paceChangeReview, accepted time.Time) error {
+	var subscriptions []string
+	err := tx.QueryRow(ctx, `SELECT ARRAY(SELECT subscription_id FROM portal_card_checkouts
+ WHERE order_id=$1 AND purpose='monthly' AND state='paid' AND subscription_id IS NOT NULL FOR SHARE)`,
+		order).Scan(&subscriptions)
+	if err != nil {
+		return errTriageStorage
+	}
+	if len(subscriptions) != 1 || !s.cardPaceReady(ctx) {
+		return ErrDenied
+	}
+	price, readyAt := "", accepted
+	if !quote.Ending() {
+		api, ok := s.cardBilling().Stripe.(cardPaceAPI)
+		if !ok {
+			return ErrDenied
+		}
+		price, err = api.ResolvePacePrice(ctx, quote.Selected.ID, quote.Selected.Price*100)
+		if err != nil {
+			return errOrderConfirmation
+		}
+		readyAt = withdrawalDeadline(accepted)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_intents(change_id,order_id,subscription_id,price_id,ready_at)
+ VALUES($1,$2,$3,$4,$5)`, change, order, subscriptions[0], price, readyAt); err != nil {
+		return errTriageStorage
+	}
+	return nil
+}
+
+type cardPaceCandidate struct {
+	Order, Request, Workspace, Change string
+}
+
+// Select the last agreement that applies by the next renewal, then bound its
+// effective month. An older end must keep superseding a later scheduled purchase
+// after the end falls outside the retry window.
+const dueCardPace = `SELECT latest.order_id,o.request_id,o.client_id,latest.change_id FROM (
+ SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,i.ready_at,p.effective_month
+ FROM portal_card_pace_intents i JOIN portal_pace_changes p ON p.id=i.change_id
+ WHERE p.effective_month<=$2
+ AND ($3::text='' OR p.order_id=$3)
+ AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id)
+ ORDER BY p.order_id,p.accepted_at DESC,p.id COLLATE "C" DESC
+) latest JOIN portal_orders o ON o.id=latest.order_id
+WHERE o.collection='card' AND NOT o.company_test_checkout AND latest.effective_month>=$1 AND latest.ready_at<=$4
+AND NOT EXISTS (SELECT 1 FROM portal_card_pace_applications a WHERE a.change_id=latest.change_id)
+ORDER BY latest.ready_at,latest.change_id`
+
+func cardPaceMonthArgs(now time.Time, order string) []any {
+	month := billingMonth("card", now)
+	return []any{month, month.AddDate(0, 1, 0), order, now}
+}
+
+// SyncCardPace applies accepted changes in their renewal window. Each agreement
+// and any observed provider application survive worker restarts.
+func (s *Foundation) SyncCardPace(ctx context.Context) error {
+	if !s.cardPaceReady(ctx) {
+		return nil
+	}
+	cfg := s.cardBilling()
+	rows, err := s.pool.Query(ctx, dueCardPace, cardPaceMonthArgs(cfg.Now(), "")...)
+	if err != nil {
+		return errTriageStorage
+	}
+	due, err := pgx.CollectRows(rows, pgx.RowToStructByPos[cardPaceCandidate])
+	if err != nil {
+		return errTriageStorage
+	}
+	var result error
+	for _, entry := range due {
+		if !s.cardPaceReady(ctx) {
+			return result
+		}
+		call, cancel := context.WithTimeout(ctx, 40*time.Second)
+		result = errors.Join(result, s.applyCardPace(call, cfg, entry))
+		cancel()
+	}
+	return result
+}
+
+func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errTriageStorage
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	if err := lockProposalRequest(ctx, tx, candidate.Request); err != nil {
+		return err
+	}
+	now := cfg.Now()
+	var due cardPaceCandidate
+	err = tx.QueryRow(ctx, dueCardPace, cardPaceMonthArgs(now, candidate.Order)...).
+		Scan(&due.Order, &due.Request, &due.Workspace, &due.Change)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && due != candidate {
+		return nil
+	}
+	if err != nil {
+		return errTriageStorage
+	}
+	o, err := readOrderTx(ctx, tx, due.Request, due.Workspace)
+	if err != nil {
+		return err
+	}
+	if o.ID != due.Order || o.Withdrawn != nil || o.End != nil {
+		return nil
+	}
+	job, err := readCardPaceJob(ctx, tx, o, due.Change, cfg.TaxRate)
+	if err != nil {
+		return err
+	}
+	if !s.cardPaceReady(ctx) || s.cardBilling() != cfg {
+		return nil
+	}
+	api, ok := cfg.Stripe.(cardPaceAPI)
+	if !ok {
+		return ErrDenied
+	}
+	if err := api.ApplyPaceChange(ctx, job, cfg.Now); err != nil {
+		return errors.New("card billing: Pace renewal change is awaiting provider confirmation")
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_applications(change_id) VALUES($1)`, due.Change); err != nil {
+		return errTriageStorage
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errTriageStorage
+	}
+	return nil
+}
+
+func readCardPaceJob(ctx context.Context, tx pgx.Tx, o projectOrder, change, tax string) (stripe.PaceChange, error) {
+	job := stripe.PaceChange{Order: o.ID, Agreement: change, TaxRate: tax}
+	err := tx.QueryRow(ctx, `SELECT i.subscription_id,i.price_id,i.ready_at
+ FROM portal_card_pace_intents i
+ JOIN portal_card_checkouts c ON (c.subscription_id,c.order_id)=(i.subscription_id,i.order_id)
+ WHERE i.change_id=$1 AND i.order_id=$2 AND c.state='paid' AND c.purpose='monthly' FOR SHARE OF c`,
+		change, o.ID).Scan(&job.Subscription, &job.Price, &job.ReadyAt)
+	if err != nil {
+		return stripe.PaceChange{}, errTriageStorage
+	}
+	index := slices.IndexFunc(o.PaceChanges, func(entry orderPaceChange) bool { return entry.ID == change })
+	if index < 0 {
+		return stripe.PaceChange{}, errTriageStorage
+	}
+	agreement := o.PaceChanges[index]
+	job.RenewAt = agreement.EffectiveMonth.UTC()
+	if !agreement.Ending() && job.ReadyAt.Before(withdrawalDeadline(agreement.Accepted)) {
+		return stripe.PaceChange{}, errTriageStorage
+	}
+	rows, err := tx.Query(ctx, `SELECT a.change_id FROM portal_card_pace_applications a
+ JOIN portal_card_pace_intents i ON i.change_id=a.change_id WHERE i.order_id=$1`, o.ID)
+	if err != nil {
+		return stripe.PaceChange{}, errTriageStorage
+	}
+	applied, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return stripe.PaceChange{}, errTriageStorage
+	}
+	o.PaceChanges = slices.DeleteFunc(o.PaceChanges, func(entry orderPaceChange) bool { return !slices.Contains(applied, entry.ID) })
+	period := monthPeriod(job.RenewAt)
+	before, beforeAddons := o.monthlyPricing(period)
+	o.PaceChanges = append(o.PaceChanges, agreement)
+	after, afterAddons := o.monthlyPricing(period)
+	if after > agreement.MonthlyMinor {
+		return stripe.PaceChange{}, errPaceReviewChanged
+	}
+	job.Before = checkoutLines("", before, beforeAddons, "da", true)
+	job.After = checkoutLines("", after, afterAddons, "da", true)
+	return job, nil
+}
+
+// RunCardPace bounds each provider call and stops with the portal's background workers.
+func (s *Foundation) RunCardPace(ctx context.Context) {
+	timer := time.NewTicker(cardPaceWorkerInterval)
+	defer timer.Stop()
+	for {
+		if err := s.SyncCardPace(ctx); err != nil {
+			log.Print("portal: card Pace changes are awaiting confirmation")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+	}
+}

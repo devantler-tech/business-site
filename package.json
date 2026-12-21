@@ -15,10 +15,11 @@
   "scripts": {
     "dev": "bash scripts/build-journal-reference.sh && npm --prefix web run dev --",
     "build": "bash scripts/build-business-site.sh",
+    "lint:public-spelling": "cspell lint --config .cspell.public.json --no-config-search --no-progress --no-cache --no-glob-symlinks --no-follow-symlinks \"src/components/business/**/*\" src/data/public-products.json \"src/content/docs/blog/**/*.md\" src/data/cv.ts \"web/src/**/*\"",
     "preview": "npm --prefix web run preview --"
   },
   "dependencies": {
-    "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/inter": "^0.4.3",
     "@expo-google-fonts/roboto-mono": "^0.4.2",
     "dompurify": "3.5.1",
     "fast-xml-parser": "5.12.1",
@@ -31,11 +32,11 @@
     "hast-util-to-html": "9.0.7"
   },
   "devDependencies": {
-    "@mdx-js/mdx": "^3.1.1",
+    "@cspell/dict-da-dk": "4.1.3",
     "@types/pdfkit": "^0.17.7",
     "cspell": "10.7.0",
     "htmlhint": "1.9.2",
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.6.0",
     "parse5": "8.1.1",
     "secretlint": "14.1.0"
   },

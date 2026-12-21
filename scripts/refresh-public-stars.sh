@@ -3,7 +3,10 @@
 set -euo pipefail
 site_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 manifest="$site_dir/src/data/public-products.json"
-[[ "$#" -le 1 ]] || { printf '%s\n' 'Supply at most one build-local output file.' >&2; exit 1; }
+[[ "$#" -le 1 ]] || {
+  printf '%s\n' 'Supply at most one build-local output file.' >&2
+  exit 1
+}
 destination="${1:-$site_dir/src/data/github-stars.json}"
 scratch=$(mktemp -d "$(dirname -- "$destination")/.github-stars.XXXXXX")
 finished=false
@@ -15,7 +18,7 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
-gh api --paginate --slurp 'orgs/devantler-tech/repos?type=public&per_page=100' > "$scratch/repos.json"
+gh api --paginate --slurp 'orgs/devantler-tech/repos?type=public&per_page=100' >"$scratch/repos.json"
 jq -e --slurpfile catalogue "$manifest" --arg observedAt "$(date -u +%Y-%m-%d)" --arg fetchedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
   ($catalogue[0] | map(.repository)) as $names |
   # A renamed repository keeps its catalogue key; githubRepository names it as GitHub lists it now.
@@ -28,7 +31,7 @@ jq -e --slurpfile catalogue "$manifest" --arg observedAt "$(date -u +%Y-%m-%d)" 
     any($repos[]; .private != false or (.archived | type) != "boolean" or (.fork | type) != "boolean" or .owner.login != "devantler-tech" or (.stargazers_count | type) != "number" or .stargazers_count < 0 or (.stargazers_count | floor) != .stargazers_count)
   then error("Incomplete or invalid public GitHub read; existing star snapshot retained")
   else { observedAt: $observedAt, fetchedAt: $fetchedAt, repositories: ($repos | sort_by(.name) | map({key: .name, value: .stargazers_count}) | from_entries), metadata: ($repos | sort_by(.name) | map({key: .name, value: {private, archived, fork}}) | from_entries) } end
-' "$scratch/repos.json" > "$scratch/snapshot.json"
+' "$scratch/repos.json" >"$scratch/snapshot.json"
 mv -- "$scratch/snapshot.json" "$destination"
 printf 'Refreshed public product stars: %s\n' "$destination"
 finished=true

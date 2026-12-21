@@ -4,14 +4,17 @@
   font-weight: 400;
   font-display: swap;
 }
+
 @font-face {
   font-family: "Studio Inter";
   src: url("@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf") format("truetype");
   font-weight: 600;
   font-display: swap;
 }
+
 :root {
   color-scheme: dark;
+
   --ink: #eef6f0;
   --muted: #b1c1b6;
   --accent: #39ff14;
@@ -25,9 +28,15 @@
   --hero-shield: #080d0bf0;
   --art-opacity: .45;
   --contact: #101f15;
+  --note-tip: #2dd4bf;
+  --note-important: #c4b5fd;
+  --note-warning: #fbbf24;
+  --note-caution: #f87171;
 }
+
 :root[data-theme="light"] {
   color-scheme: light;
+
   --ink: #152b1c;
   --muted: #53655a;
   --accent: #146a34;
@@ -41,10 +50,16 @@
   --hero-shield: #f6faf7f2;
   --art-opacity: .2;
   --contact: #e3eee5;
+  --note-tip: #115e59;
+  --note-important: #6d28d9;
+  --note-warning: #92400e;
+  --note-caution: #b91c1c;
 }
+
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     color-scheme: light;
+
     --ink: #152b1c;
     --muted: #53655a;
     --accent: #146a34;
@@ -58,11 +73,17 @@
     --hero-shield: #f6faf7f2;
     --art-opacity: .2;
     --contact: #e3eee5;
+    --note-tip: #115e59;
+    --note-important: #6d28d9;
+    --note-warning: #92400e;
+    --note-caution: #b91c1c;
   }
 }
+
 * {
   box-sizing: border-box;
 }
+
 body {
   margin: 0;
   background: var(--canvas);
@@ -72,33 +93,41 @@ body {
   font-size: 1rem;
   line-height: 1.65;
 }
+
 :where(body[data-business-site]) :is(p, h1, h2, h3) {
   margin: 0;
 }
+
 :where(body[data-business-site]) :is(h1, h2, h3) {
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1.18;
   text-wrap: balance;
 }
+
 :where(body[data-business-site]) p {
   color: var(--muted);
 }
+
 :where(body[data-business-site]) a {
   color: inherit;
   text-underline-offset: 0.2em;
 }
+
 :where(body[data-business-site]) a:hover {
   color: var(--accent);
 }
+
 :is(a, select):focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 5px;
 }
+
 .container {
   width: min(1160px, calc(100% - 4rem));
   margin-inline: auto;
 }
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -108,11 +137,13 @@ body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@media (max-width: 760px) {
+
+@media (width <= 760px) {
   .container {
     width: calc(100% - 2.5rem);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

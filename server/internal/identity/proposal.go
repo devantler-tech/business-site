@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,11 +16,17 @@ import (
 
 var errProposalConflict = errors.New("proposal version or retry conflict")
 
+// errProcessingScheduleUnfilled refuses a new offer version whose schedule
+// still has a template field or instruction. An identical retry of a save that
+// already committed is acknowledged, and a conflict reported, before this check.
+var errProcessingScheduleUnfilled = errors.New("processing schedule has an unfilled field")
+
 type projectProposal struct {
 	ContentSHA256                                                  string
 	ContentFormat                                                  int
 	Service                                                        proposalServiceTerms
 	Updates                                                        proposalUpdateTerms
+	Processing                                                     processingSchedule
 	Version, Expected                                              int
 	RequestRevision                                                int
 	CataloguePriceKey, AgentDraftID                                string
@@ -34,6 +41,30 @@ func (d projectProposal) MonthlyDKK() int64 { return d.MonthlyMinor / 100 }
 
 func (d projectProposal) CatalogueOneTimeDKK() int64 { return d.CatalogueOneTimeMinor / 100 }
 func (d projectProposal) CatalogueMonthlyDKK() int64 { return d.CatalogueMonthlyMinor / 100 }
+
+func (d projectProposal) OneTimeCatalogueChange(lang string) string {
+	return d.cataloguePriceChange(lang, d.OneTimeDKK(), d.CatalogueOneTimeDKK())
+}
+
+func (d projectProposal) MonthlyCatalogueChange(lang string) string {
+	return d.cataloguePriceChange(lang, d.MonthlyDKK(), d.CatalogueMonthlyDKK())
+}
+
+// cspell:words katalogpris lavere højere
+func (d projectProposal) cataloguePriceChange(lang string, price, catalogue int64) string {
+	if d.CataloguePriceKey == "" || price == catalogue {
+		return ""
+	}
+	label, lower, higher := "Catalogue", "lower", "higher"
+	if lang == "da" {
+		label, lower, higher = "Katalogpris", "lavere", "højere"
+	}
+	difference, direction := price-catalogue, higher
+	if difference < 0 {
+		difference, direction = -difference, lower
+	}
+	return fmt.Sprintf("%s %d DKK · %d DKK %s", label, catalogue, difference, direction)
+}
 
 func (s *Foundation) proposalsReady(ctx context.Context) bool {
 	if !s.triageReady(ctx) {
@@ -63,68 +94,92 @@ func proposalNumber(raw string, ceiling int) (int, bool) {
 	return n, err == nil && n <= ceiling
 }
 
-func parseProposal(r *http.Request) (projectProposal, bool) {
+func parseProposal(r *http.Request) (projectProposal, string) {
 	if err := r.ParseForm(); err != nil {
-		return projectProposal{}, false
+		return projectProposal{}, "invalid-form"
 	}
 	for name, values := range r.PostForm {
 		if len(values) != 1 {
-			return projectProposal{}, false
+			return projectProposal{}, "invalid-form"
 		}
 		switch name {
-		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days":
-		case "inbox_offer", "inbox_search":
+		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days", "processing_schedule_en", "processing_schedule_da":
+		case "inbox_offer", "inbox_search", "inbox_cursor":
 		default:
-			return projectProposal{}, false
+			return projectProposal{}, "invalid-form"
 		}
 	}
 	version, vok := proposalNumber(r.PostForm.Get("expected_version"), 49)
-	one, ook := proposalNumber(r.PostForm.Get("one_time_dkk"), 10000000)
-	monthly, mok := proposalNumber(r.PostForm.Get("monthly_dkk"), 10000000)
-	d := projectProposal{Key: r.PostForm.Get("submission_key"), Expected: version, Currency: r.PostForm.Get("currency"), OneTimeMinor: int64(one) * 100, MonthlyMinor: int64(monthly) * 100}
+	d := projectProposal{Key: r.PostForm.Get("submission_key"), Expected: version, Currency: r.PostForm.Get("currency")}
+	if !vok || d.Currency != "DKK" || !opaqueRequestID.MatchString(d.Key) {
+		return projectProposal{}, "invalid-form"
+	}
 	d.CataloguePriceKey = r.PostForm.Get("catalogue_price_key")
 	d.AgentDraftID = r.PostForm.Get("agent_draft_id")
 	if key := d.CataloguePriceKey; key != "" && (len(key) != 64 || strings.Trim(key, "0123456789abcdef") != "") {
-		return projectProposal{}, false
+		return projectProposal{}, "invalid-form"
 	}
 	if d.AgentDraftID != "" && (d.CataloguePriceKey != "" || !validAgentDraftID(d.AgentDraftID)) {
-		return projectProposal{}, false
+		return projectProposal{}, "invalid-form"
 	}
 	if r.PostForm.Has("request_revision") {
 		var ok bool
 		d.RequestRevision, ok = proposalNumber(r.PostForm.Get("request_revision"), 99999999)
 		if !ok {
-			return projectProposal{}, false
+			return projectProposal{}, "invalid-form"
 		}
 	}
+	one, ok := proposalNumber(r.PostForm.Get("one_time_dkk"), 10000000)
+	if !ok {
+		return d, "one-time"
+	}
+	monthly, ok := proposalNumber(r.PostForm.Get("monthly_dkk"), 10000000)
+	if !ok {
+		return d, "monthly"
+	}
+	d.OneTimeMinor, d.MonthlyMinor = int64(one)*100, int64(monthly)*100
 	format, service, serviceOK := parseProposalService(r.PostForm)
 	if !serviceOK {
-		return projectProposal{}, false
+		if raw := r.PostForm.Get("delivery_days"); raw != "" {
+			if days, ok := proposalNumber(raw, maxProposalDeliveryDays); !ok || days == 0 {
+				return d, "proposal-delivery-days"
+			}
+		}
+		return d, "proposal-service-kind"
 	}
 	d.ContentFormat, d.Service = format, service
 	updates, updatesOK := parseProposalUpdateTerms(r.PostForm)
 	if !updatesOK || (updates.Kind != "" && (service.Kind != proposalServiceSoftware || !d.StandaloneSoftware())) {
-		return projectProposal{}, false
+		return d, "proposal-update-kind"
 	}
 	d.Updates = updates
+	d.Processing = normalizeProcessingSchedule(r.PostForm.Get("processing_schedule_en"), r.PostForm.Get("processing_schedule_da"))
+	if d.Processing != (processingSchedule{}) && (d.MonthlyMinor == 0 || d.Service.Kind == proposalServiceAppointment || !d.Processing.complete()) {
+		return d, "processing-schedule"
+	}
 	for _, field := range []struct {
-		name   string
-		limit  int
-		target *string
+		name, control string
+		limit         int
+		target        *string
 	}{
-		{"scope", 1200, &d.Scope}, {"deliverables", 1200, &d.Deliverables}, {"one_time_terms", 600, &d.OneTimeTerms}, {"monthly_terms", 600, &d.MonthlyTerms},
+		{"scope", "scope", 1200, &d.Scope}, {"deliverables", "deliverables", 1200, &d.Deliverables},
+		{"one_time_terms", "one-time-terms", 600, &d.OneTimeTerms}, {"monthly_terms", "monthly-terms", 600, &d.MonthlyTerms},
 	} {
 		text := strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get(field.name), "\r\n", "\n"), "\r", "\n")
 		omitMonthlyTerms := field.name == "monthly_terms" && d.MonthlyMinor == 0 && text == ""
 		if !omitMonthlyTerms && !validRequestText(text, field.limit, true) {
-			return projectProposal{}, false
+			return d, field.control
 		}
 		*field.target = strings.TrimSpace(text)
 	}
-	return d, vok && ook && mok && d.Currency == "DKK" && opaqueRequestID.MatchString(d.Key)
+	return d, ""
 }
 
-const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COALESCE(p.duration_minutes,0),COALESCE(p.appointment_terms_en,''),COALESCE(p.appointment_terms_da,''),COALESCE(p.appointment_terms_sha256,''),COALESCE(p.content_sha256,''),COALESCE(p.delivery_days,0),COALESCE(p.update_kind,''),COALESCE(p.update_scope,''),COALESCE(p.update_days,0)`
+const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COALESCE(p.duration_minutes,0),COALESCE(p.appointment_terms_en,''),COALESCE(p.appointment_terms_da,''),COALESCE(p.appointment_terms_sha256,''),COALESCE(p.content_sha256,''),COALESCE(p.delivery_days,0),COALESCE(p.update_kind,''),COALESCE(p.update_scope,''),COALESCE(p.update_days,0),COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,'')`
+
+// insertProposalVersion writes one immutable offer version.
+const insertProposalVersion = `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor,agent_draft_id,processing_schedule_en,processing_schedule_da)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid,NULLIF($31,''),NULLIF($32,''))`
 
 const proposalColumns = `p.version,p.expected_version,p.submission_key,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,p.prepared_at,p.request_revision,` + proposalServiceColumns
 
@@ -141,7 +196,7 @@ func proposalScanTargets(d *projectProposal) []any {
 
 func proposalServiceScanTargets(d *projectProposal) []any {
 	return []any{&d.ContentFormat, &d.Service.Kind, &d.Service.DurationMinutes, &d.Service.AppointmentTermsEN, &d.Service.AppointmentTermsDA,
-		&d.Service.AppointmentTermsSHA256, &d.ContentSHA256, &d.Service.DeliveryDays, &d.Updates.Kind, &d.Updates.Scope, &d.Updates.Days}
+		&d.Service.AppointmentTermsSHA256, &d.ContentSHA256, &d.Service.DeliveryDays, &d.Updates.Kind, &d.Updates.Scope, &d.Updates.Days, &d.Processing.English, &d.Processing.Danish}
 }
 
 // readProposals independently scopes history to the existing request/client and
@@ -234,7 +289,7 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 	}
 	saved, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM portal_proposals p WHERE p.request_id=$1 AND p.client_id=$2 AND p.submission_key=$3`, id, client, d.Key))
 	if err == nil {
-		if saved.RequestRevision != d.RequestRevision || saved.Expected != d.Expected || saved.Scope != d.Scope || saved.Deliverables != d.Deliverables || saved.Currency != d.Currency || saved.OneTimeMinor != d.OneTimeMinor || saved.MonthlyMinor != d.MonthlyMinor || saved.OneTimeTerms != d.OneTimeTerms || saved.MonthlyTerms != d.MonthlyTerms || saved.ContentFormat != d.ContentFormat || saved.Service != d.Service || saved.Updates != d.Updates || saved.ContentSHA256 != d.ContentSHA256 {
+		if saved.RequestRevision != d.RequestRevision || saved.Expected != d.Expected || saved.Scope != d.Scope || saved.Deliverables != d.Deliverables || saved.Currency != d.Currency || saved.OneTimeMinor != d.OneTimeMinor || saved.MonthlyMinor != d.MonthlyMinor || saved.OneTimeTerms != d.OneTimeTerms || saved.MonthlyTerms != d.MonthlyTerms || saved.ContentFormat != d.ContentFormat || saved.Service != d.Service || saved.Updates != d.Updates || saved.Processing != d.Processing || saved.ContentSHA256 != d.ContentSHA256 {
 			return errProposalConflict
 		}
 	} else {
@@ -266,13 +321,18 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 		if err != nil {
 			return err
 		}
+		if !d.Processing.filled() {
+			return errProcessingScheduleUnfilled
+		}
 		values := []any{id, client, version + 1, d.Expected, d.Key, p.issuer, p.subject, d.Scope, d.Deliverables, d.Currency, d.OneTimeMinor, d.MonthlyMinor, d.OneTimeTerms, d.MonthlyTerms}
 		values = append(values, proposalServiceValues(d)...)
 		values = append(values, d.Updates.values()...)
-		values = append(values, revision, d.CataloguePriceKey, startingOne, startingMonthly, d.AgentDraftID)
-		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor,agent_draft_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid)`, values...); err != nil {
+		values = append(values, revision, d.CataloguePriceKey, startingOne, startingMonthly, d.AgentDraftID, d.Processing.English, d.Processing.Danish)
+		if _, err = tx.Exec(ctx, insertProposalVersion, values...); err != nil {
 			return errTriageStorage
+		}
+		if err := recordOperatorOffer(ctx, tx, p, auditOfferDraft, id, version+1); err != nil {
+			return err
 		}
 	}
 	return commitProposalWrite(ctx, p, tx, s.proposalsReady)
@@ -313,24 +373,19 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, err)
 		return
 	}
-	d, valid := parseProposal(r)
-	if !valid {
-		if raw := r.PostForm.Get("delivery_days"); raw != "" {
-			if days, ok := proposalNumber(raw, maxProposalDeliveryDays); !ok || days == 0 {
-				b.renderDeliveryDraftError(w, r, http.StatusBadRequest, "delivery-window-invalid")
-				return
-			}
-		}
-		if r.PostForm.Get("update_kind") != "" || r.PostForm.Get("update_scope") != "" || r.PostForm.Get("update_days") != "" {
-			b.renderDeliveryDraftError(w, r, http.StatusBadRequest, "update-terms-invalid")
-			return
-		}
+	d, invalidField := parseProposal(r)
+	if invalidField == "invalid-form" {
 		b.render(w, r, 400, "proposal-invalid", "", "")
 		return
 	}
-	filter := submittedInboxFilters(r.PostForm)
-	if !filter.valid() {
-		b.render(w, r, http.StatusBadRequest, "triage-invalid", "", "")
+	filter, valid := b.submittedInboxQuery(w, r)
+	if !valid {
+		return
+	}
+	id := r.PathValue("id")
+	if invalidField != "" {
+		correction := offerCorrection{Field: invalidField, form: r.PostForm, draft: d, filters: filter}
+		b.showTriage(w, r, id, &correction)
 		return
 	}
 	if d.Updates.Kind != "" {
@@ -340,13 +395,17 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	id := r.PathValue("id")
 	if err := b.foundation.persistProposal(r.Context(), p, id, d); err != nil {
-		b.proposalMutationResult(w, r, err, "proposal-conflict")
+		if errors.Is(err, errProcessingScheduleUnfilled) {
+			correction := offerCorrection{Field: "processing-schedule", form: r.PostForm, draft: d, filters: filter}
+			b.showTriage(w, r, id, &correction)
+			return
+		}
+		b.proposalInboxError(w, r, err, "proposal-conflict", filter)
 		return
 	}
 	// A successful save, including an identical retry, identifies Expected+1.
-	location := filter.url(b.requestInbox()+"/"+id, "", language(r)) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
+	location := filter.url(b.requestInbox()+"/"+id, language(r)) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
 	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 

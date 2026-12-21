@@ -28,7 +28,8 @@ func serviceQuoteForm(kind string) url.Values {
 func parseServiceQuoteForm(form url.Values) (projectProposal, bool) {
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	return parseProposal(r)
+	draft, invalidField := parseProposal(r)
+	return draft, invalidField == ""
 }
 
 func parseServiceQuoteCase(kind string, change func(url.Values)) (projectProposal, bool) {

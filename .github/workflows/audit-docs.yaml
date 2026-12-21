@@ -1,3 +1,4 @@
+---
 name: Audit - Docs Dependencies
 
 # Observes the docs dependency tree on a cadence, independent of whether any pull
@@ -14,7 +15,7 @@ name: Audit - Docs Dependencies
 # This workflow gates nothing. It has no pull_request trigger, is absent from the
 # "CI - Required Checks" aggregation, and adds no latency to any pull request.
 
-on:
+"on":
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:

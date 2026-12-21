@@ -5,6 +5,7 @@ package booking
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,6 +18,19 @@ var ErrUnavailable = errors.New("booking availability is unavailable")
 
 // Interval is a half-open interval of instants, [Start, End).
 type Interval struct{ Start, End time.Time }
+
+// CoveredBy reports whether the periods leave no gap within the interval.
+func (i Interval) CoveredBy(periods []Interval) bool {
+	if !i.Start.Before(i.End) {
+		return false
+	}
+	for _, busy := range mergeIntervals(slices.Clone(periods)) {
+		if !busy.Start.After(i.Start) && !busy.End.Before(i.End) {
+			return true
+		}
+	}
+	return false
+}
 
 // Opening narrows the normal window on one Copenhagen date.
 // Start and End are wall-clock offsets from midnight, with End at most 24 hours.

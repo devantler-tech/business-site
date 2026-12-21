@@ -111,7 +111,7 @@ func (holds appointmentHoldPolicy) append(ctx context.Context, tx pgx.Tx, reserv
 	revision := expected + 1
 	if _, err := tx.Exec(ctx, `INSERT INTO portal_appointment_revisions(reservation_id,client_id,revision,starts_at,ends_at,held_until,recorded_at)
  VALUES($1,$2,$3,$4,$5,$6,$7)`, reservation, client, revision, slot.Start, slot.End, until, now); err != nil {
-		return appointmentHold{}, creditWriteError(err)
+		return appointmentHold{}, classifyWriteError(err)
 	}
 	return appointmentHold{Revision: revision, Slot: slot, HeldUntil: until, Quote: quote, recordedAt: now}, nil
 }

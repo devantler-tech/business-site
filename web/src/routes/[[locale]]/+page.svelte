@@ -1,21 +1,38 @@
 <script lang="ts">
   import CustomerScope from "#lib/CustomerScope.svelte";
   import Shell from "#lib/Shell.svelte";
+  import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
   import { linkedInUrl } from "../../../../src/components/business/business-copy";
   import { portalCopy } from "../../../../src/components/business/portal-copy";
+  import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
+  import sharingImage from "virtual:business-sharing";
   import type { load } from "./+page.server";
   let { data }: { data: ReturnType<typeof load> } = $props();
   let t = $derived(data.home);
   let portal = $derived(portalCopy[data.locale]);
+  // Click events for contact and sign-in links; no attributes while statistics are off.
+  const track = (name: StatisticsEvent, details: Record<string, string> = {}) => statisticsEvent(data.statistics, name, details);
   let home = $derived(data.locale === "da" ? "/da/" : "/");
   const format = (value: number) => new Intl.NumberFormat(data.locale === "da" ? "da-DK" : "en-GB").format(value);
   // "DKK 6,000" in English, "6.000 kr." in Danish.
   const money = (value: number) => data.locale === "en" ? `${t.currency} ${format(value)}` : `${format(value)} ${t.currency}`;
+  // The same offers and answers the page shows, as schema.org data for search engines.
+  // The logo is the stable /favicon.png route, not a content-hashed asset that changes per build.
+  const stableLogo = "/favicon.png";
+  let structuredData = $derived(homeStructuredData({
+    locale: data.locale, description: data.description, catalogue: t.servicesTitle,
+    offers: t.offers.map(({ id, title, description, setup, monthly }) => ({ id, title, description, setup, monthly })),
+    faq: data.faq?.entries, email: data.email, logo: stableLogo, image: sharingImage ?? stableLogo, founderSameAs: [linkedInUrl],
+  }));
 </script>
 
+<svelte:head>
+  {@html `<script type="application/ld+json">${structuredData}</script>`}
+</svelte:head>
+
 <Shell locale={data.locale} title={data.title} description={data.description} page="home">
-  <main id="main">
+  <main id="main" tabindex="-1">
     <section class="hero-scene" aria-labelledby="hero-title">
       <div class="hero-art" aria-hidden="true">
         <enhanced:img src="../../../../src/assets/matrix.png?w=640;1280;1920" alt="" sizes="100vw" fetchpriority="high" />
@@ -25,7 +42,7 @@
           <p class="eyebrow">{t.eyebrow}</p>
           <h1 id="hero-title">{#each t.headline.split("\n") as line}<span>{line}</span>{/each}</h1>
           <p class="hero-intro">{t.intro}</p>
-          <div class="actions"><a class="button" href="#contact">{t.primary}<span aria-hidden="true">↗</span></a><a class="text-link" href="#services">{t.secondary}<span aria-hidden="true">↓</span></a></div>
+          <div class="actions"><a class="button" href="#contact" {...track(statisticsEvents.contact, { location: "hero" })}>{t.primary}<span aria-hidden="true">↗</span></a><a class="text-link" href="#services">{t.secondary}<span aria-hidden="true">↓</span></a></div>
           <p class="availability"><span aria-hidden="true"></span>{t.availability}</p>
         </div>
         <aside class="developer" aria-labelledby="developer-name">
@@ -46,7 +63,7 @@
     </section>
     <section id="services" class="section container" aria-labelledby="services-title">
       <div class="section-heading"><h2 id="services-title">{t.servicesTitle}</h2><p>{t.servicesIntro}</p></div>
-      <div class="offers">{#each t.offers as offer}<article class="offer" data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
+      <div class="offers">{#each t.offers as offer}<article class="offer" id={offer.id === "service" && t.integrationOffer ? "offer-service" : undefined} data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
         <h3>{offer.title}</h3><p class="offer-description">{offer.description}</p>
         <div class="price"><span class="price-label">{t.starting}</span>
           <!-- Each label comes first, so a screen reader hears "normal price …, launch price …"; CSS shows the amount above it. -->
@@ -54,13 +71,16 @@
             <p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong></p></div></div>
         <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
-        <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact">{t.contact}<span aria-hidden="true">↗</span></a>
+        <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contact}<span aria-hidden="true">↗</span></a>
+        {#if offer.id === "service" && t.integrationOffer}
+          <a class="text-link" href={data.locale === "da" ? "/da/integrations/" : "/integrations/"}>{t.integrationOffer}</a>
+        {/if}
       </article>{/each}
       <article class="offer" data-offer="other">
         <h3>{t.otherRequest.title}</h3><p class="offer-description">{t.otherRequest.description}</p>
         <p class="assessment">{t.otherRequest.assessment}</p>
         <ul>{#each t.otherRequest.includes as item}<li>{item}</li>{/each}</ul>
-        <p class="boundary">{t.otherRequest.boundary}</p><a class="text-link" href="#contact">{t.otherRequest.action}<span aria-hidden="true">↗</span></a>
+        <p class="boundary">{t.otherRequest.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.otherRequest)}>{t.otherRequest.action}<span aria-hidden="true">↗</span></a>
       </article></div>
       <p class="launch-note" data-launch-offer>{t.launchNote}</p>
       <p class="price-note">{t.priceNote}</p>
@@ -80,7 +100,12 @@
       <div class="container section">
         <div class="section-heading"><h2 id="work-title">{t.work.heading}</h2><p>{t.work.intro}</p></div>
         <article class="work-example" data-work-example="coaching" data-compact-work>
-          <div><p class="eyebrow">{t.work.kind}</p><h3>AS Coaching og Vaner</h3><p class="description">{t.work.text}</p></div>
+          <div>
+            <p class="eyebrow">{t.work.kind}</p><h3>AS Coaching og Vaner</h3><p class="description">{t.work.text}</p>
+            {#if t.workCase}
+              <a class="text-link" href={`${home}projects/#${t.workCase.anchor}`}>{t.workCase.label}<span aria-hidden="true">→</span></a>
+            {/if}
+          </div>
           <a class="work-preview" href={coachingOriginal} target="_blank" rel="noopener">
             <enhanced:img src="../../../../src/assets/ascoaching-homepage.jpg?w=160;240;320;480" alt={t.workPreviewAlt} sizes="(max-width: 520px) 96px, 240px" loading="lazy" />
             <span>{t.workPreviewAction}<span aria-hidden="true">↗</span></span>
@@ -94,16 +119,23 @@
       <div class="section-heading"><h2 id="process-title">{t.processTitle}</h2></div>
       <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
     </section>
+    {#if data.faq}
+      <section id="faq" class="section container faq" aria-labelledby="faq-title">
+        <div class="section-heading"><h2 id="faq-title">{data.faq.title}</h2></div>
+        <div class="faq-list">{#each data.faq.entries as entry (entry.id)}<article data-faq={entry.id}><h3>{entry.question}</h3><p>{entry.answer}</p></article>{/each}</div>
+      </section>
+    {/if}
     <section id="contact" class="contact-band" aria-labelledby="contact-title">
       <div class="container">
         <h2 id="contact-title">{t.contactTitle}</h2><p>{t.contactText}</p>
         <CustomerScope locale={data.locale} heading="h3" />
         <p>{portal.contactFirst}</p>
-        <div class="actions"><a class="button" href={data.inquiryUrl}>{t.contactAction}<span aria-hidden="true">↗</span></a>{#if data.companyEnabled}<a class="text-link" href={linkedInUrl}>{t.contactAlternative}<span aria-hidden="true">↗</span></a>{/if}</div>
+        <div class="actions"><a class="button" href={data.inquiryUrl} {...track(statisticsEvents.email, { location: "contact" })}>{t.contactAction}<span aria-hidden="true">↗</span></a>{#if data.companyEnabled}<a class="text-link" href={linkedInUrl} {...track(statisticsEvents.linkedIn)}>{t.contactAlternative}<span aria-hidden="true">↗</span></a>{/if}</div>
+        {#if data.contactEmail}<p class="contact-address">{data.contactEmail}</p>{/if}
         <p class="contact-note">{t.contactNote}</p>
         <aside class="client-access" aria-labelledby="client-access-title">
           <div><h3 id="client-access-title">{portal.heading}</h3><p>{portal.instructions}</p></div>
-          <a class="text-link" href={portal.href}>{portal.login}</a>
+          <a class="text-link" href={portal.href} {...track(statisticsEvents.login, { location: "contact" })}>{portal.login}</a>
         </aside>
       </div>
     </section>
@@ -196,9 +228,14 @@
   .process li::before { content: counter(steps); display: block; color: var(--accent); font-size: .9rem; margin-bottom: 1rem; }
   .process h3 { font-size: 1.15rem; }
   .process p { font-size: .9rem; margin-top: .9rem; }
+  .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 3rem; }
+  .faq article { border-top: 1px solid var(--line); padding-top: 1.2rem; }
+  .faq h3 { font-size: 1.1rem; }
+  .faq p { font-size: .9rem; margin-top: .8rem; }
   .contact-band { background: var(--contact); border-top: 1px solid var(--line); padding-block: 4.5rem; }
   .contact-band h2 { max-width: 700px; }
   .contact-band p { max-width: 650px; margin-top: 1.3rem; }
+  .contact-band .contact-address { margin-top: .75rem; overflow-wrap: anywhere; }
   .contact-band .contact-note { font-size: .75rem; max-width: 700px; }
   .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
   .client-access h3 { font-size: 1.1rem; }
@@ -213,7 +250,7 @@
     h1 { font-size: clamp(2.2rem, 8vw, 3.4rem); }
     .promise ul { flex-direction: column; gap: .5rem; }
     .section { padding-block: 3rem; }
-    .offers, .scope-notes, .quality-columns, .process ol, .addons ul { grid-template-columns: 1fr; gap: 1.5rem; }
+    .offers, .scope-notes, .quality-columns, .process ol, .addons ul, .faq-list { grid-template-columns: 1fr; gap: 1.5rem; }
     .portfolio-bridge { flex-direction: column; align-items: flex-start; gap: .5rem; }
     .quality { padding-block: 2.5rem; }
     .offer { padding: 1.5rem; }

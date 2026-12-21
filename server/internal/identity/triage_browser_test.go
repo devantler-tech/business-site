@@ -325,7 +325,7 @@ func TestOperatorInboxShowsWorkspaceAndRecordedOfferStatus(t *testing.T) {
 	expectStatus("en", "Offer shared")
 }
 
-func TestOperatorInboxShowsAVersionTheOperatorStillNeedsToShare(t *testing.T) {
+func TestOperatorInboxKeepsPendingCustomerDecisionWhenAnOfferIsDrafted(t *testing.T) {
 	b := sharingFixture(t)
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
@@ -335,8 +335,17 @@ func TestOperatorInboxShowsAVersionTheOperatorStillNeedsToShare(t *testing.T) {
 
 	page := mustPage(t, b, "/portal/operator/requests?lang=en")
 	_, results, _ := strings.Cut(page, `<ul class="request-list"`)
-	if !strings.Contains(results, "Draft offer") || strings.Contains(results, "Waiting for customer") {
-		t.Fatal("the inbox told the operator to wait when a new version needed sharing")
+	if strings.Contains(results, "Draft offer") || !strings.Contains(results, "Waiting for customer") {
+		t.Fatal("the inbox hid the pending customer decision")
+	}
+	for _, filter := range []struct {
+		name string
+		want bool
+	}{{"waiting", true}, {"needs-offer", false}} {
+		inbox := mustPage(t, b, "/portal/operator/requests?offer="+filter.name)
+		if strings.Contains(inbox, "/portal/operator/requests/"+proposalRequestID) != filter.want {
+			t.Errorf("the pending offer did not match the %s filter", filter.name)
+		}
 	}
 }
 
@@ -355,7 +364,7 @@ func TestOperatorInboxStableBoundedPagination(t *testing.T) {
 	// Expected ordering follows PostgreSQL's text collation, not insertion order.
 	// Use the fixture IDs sorted independently below, retaining time precision.
 	sort.Strings(ids)
-	link := regexp.MustCompile(`href="/portal/operator/requests/([A-Z2-7]{26})\?lang=en"`)
+	link := regexp.MustCompile(`href="/portal/operator/requests/([A-Z2-7]{26})\?lang=en(?:&amp;cursor=[A-Za-z0-9_-]+)?"`)
 	next := regexp.MustCompile(`href="([^"]+)" rel="next"`)
 	path, seen, page := "/portal/operator/requests", []string{}, 0
 	for {
@@ -524,9 +533,11 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 	}
 	nextURL := html.UnescapeString(next[1])
 	parsed, err := url.Parse(nextURL)
-	if err != nil || parsed.Query().Get("q") != needle || parsed.Query().Get("offer") != "needs-offer" {
-		t.Fatal("next page lost the active search or offer filter")
+	if err != nil || parsed.Query().Get("q") != needle || parsed.Query().Get("offer") != "needs-offer" ||
+		parsed.Query().Get("cursor") == "" {
+		t.Fatal("next page lost its position, search or offer filter")
 	}
+	query.Set("cursor", parsed.Query().Get("cursor"))
 	second := mustPage(t, b, nextURL)
 	detailURL := regexp.MustCompile(`href="(` + inbox + `/` + latest + `\?[^"]+)"`).FindStringSubmatch(second)
 	if strings.Count(second, `class="operator-inbox-title"`) != 2 || len(detailURL) != 2 ||
@@ -536,7 +547,7 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 	detailPath := html.UnescapeString(detailURL[1])
 	parsed, err = url.Parse(detailPath)
 	if err != nil || parsed.Query().Encode() != query.Encode() {
-		t.Fatal("request link lost the active search or offer filter")
+		t.Fatal("request link lost the page or its filters")
 	}
 	alternate := regexp.MustCompile(`href="([^"]+)" lang="da">Dansk`).FindStringSubmatch(second)
 	if len(alternate) != 2 || !strings.Contains(mustPage(t, b, html.UnescapeString(alternate[1])), inbox+"/"+latest) {
@@ -549,7 +560,7 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 	}
 	parsed, err = url.Parse(html.UnescapeString(back[1]))
 	if err != nil || parsed.Path != inbox || parsed.Query().Encode() != query.Encode() {
-		t.Fatal("request detail did not return to the filtered results")
+		t.Fatal("request detail did not return to the same filtered page")
 	}
 	for _, invalid := range []string{"offer=expired", "offer=needs-offer&offer=waiting"} {
 		if status, _, _ := b.request(http.MethodGet, inbox+"?"+invalid, nil, ""); status != http.StatusBadRequest {
@@ -561,6 +572,9 @@ func TestOperatorInboxFiltersOffersBeforePaging(t *testing.T) {
 		strings.Contains(body, inbox+"/"+latest) {
 		t.Fatalf("customer could filter the operator inbox: %d", status)
 	}
+	if status, _, _ := b.request(http.MethodGet, detailPath, nil, ""); status != http.StatusForbidden {
+		t.Fatalf("customer opened a request with an operator inbox cursor: %d", status)
+	}
 }
 
 func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
@@ -568,12 +582,12 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	const inbox = "/portal/operator/requests"
 	operator := b.client
-	expect := func(needsOffer, waiting bool) {
+	expect := func(needsOffer, waiting, missingDeliveryWindow bool) {
 		t.Helper()
 		for _, filter := range []struct {
 			value string
 			found bool
-		}{{"needs-offer", needsOffer}, {"waiting", waiting}} {
+		}{{"needs-offer", needsOffer}, {"waiting", waiting}, {"missing-delivery-window", missingDeliveryWindow}} {
 			page := mustPage(t, b, inbox+"?offer="+filter.value)
 			if strings.Count(page, `<option value="`+filter.value+`"`) != 1 ||
 				!strings.Contains(page, `<option value="`+filter.value+`" selected>`) {
@@ -584,11 +598,11 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 			}
 		}
 	}
-	expect(true, false)
+	expect(true, false, false)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	expect(false, true)
+	expect(false, true, true)
 	acceptanceFlags(t, b, true, true, true, true, true, false)
-	expect(false, false)
+	expect(false, false, false)
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	customer := triageSignIn(t, b, "offer-filter-respondent", "private-client-key", "client")
 	for _, decision := range []string{"proposal-decline", "proposal-acceptance"} {
@@ -600,17 +614,93 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 		}
 		b.client = operator
 		if decision == "proposal-decline" {
-			expect(true, false)
+			expect(true, false, false)
 			draft := proposalForm(t, b)
 			draft.Set("scope", "Revised scope for the fictional customer")
 			saveFixtureProposal(t, b, draft)
-			expect(true, false)
+			expect(true, false, false)
 			saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
-			expect(false, true)
+			expect(false, true, true)
 		} else {
-			expect(false, false)
+			expect(false, false, true)
 		}
 	}
+	saveVisibility(t, b, visibilityForm(t, b, "2", "2", "2", "withdraw"))
+	expect(true, false, false)
+}
+
+// cspell:words leveringsfrist
+func TestOperatorInboxFindsOffersMissingDeliveryWindows(t *testing.T) {
+	const inbox = "/portal/operator/requests"
+	const filter = inbox + "?offer=missing-delivery-window"
+	for _, trial := range []struct {
+		name   string
+		kind   proposalServiceKind
+		setup  string
+		window string
+		want   bool
+	}{
+		{name: "free software", kind: proposalServiceSoftware, setup: "0"},
+		{name: "paid consultation", kind: proposalServiceAppointment, setup: "500"},
+		{name: "software with delivery window", kind: proposalServiceSoftware, setup: "6000", window: "21"},
+		{name: "paid software without delivery window", kind: proposalServiceSoftware, setup: "6000", want: true},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			b := proposalFixture(t)
+			acceptanceFlags(t, b, true, true, true, true, true, true)
+			if trial.kind == proposalServiceAppointment {
+				setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-paid-appointments"),
+					[]any{true, true, true, true, true, true, true, true})
+			}
+			if trial.window != "" {
+				enableRequiredDeliveryWindows(t, b)
+			}
+			draft := serviceProposalForm(t, b, trial.kind)
+			draft.Set("one_time_dkk", trial.setup)
+			draft.Set("monthly_dkk", "0")
+			if trial.window != "" {
+				draft.Set("delivery_days", trial.window)
+			}
+			saveFixtureProposal(t, b, draft)
+			saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+
+			for _, locale := range []struct{ lang, label string }{
+				{"en", "Missing delivery window"},
+				{"da", "Mangler leveringsfrist"},
+			} {
+				body := mustPage(t, b, filter+"&lang="+locale.lang)
+				if !strings.Contains(body, locale.label) ||
+					strings.Contains(body, inbox+"/"+proposalRequestID) != trial.want {
+					t.Fatalf("%s filter did not show the expected offers", locale.lang)
+				}
+			}
+			saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+			if body := mustPage(t, b, filter); strings.Contains(body, inbox+"/"+proposalRequestID) {
+				t.Fatal("withdrawn offer still needs a delivery window")
+			}
+			triageSignIn(t, b, "delivery-filter-customer", "private-client-key", "client")
+			if status, body, _ := b.request(http.MethodGet, filter, nil, ""); status != http.StatusForbidden ||
+				strings.Contains(body, inbox+"/"+proposalRequestID) {
+				t.Fatalf("customer could open the operator delivery filter: %d", status)
+			}
+		})
+	}
+	t.Run("accepted offer leaves the filter after ordering", func(t *testing.T) {
+		b := billingFixture(t)
+		customer := b.client
+		operator := triageSignIn(t, b, "delivery-filter-operator", "operator-workspace", "operator")
+		if body := mustPage(t, b, filter); !strings.Contains(body, inbox+"/"+proposalRequestID) {
+			t.Fatal("an accepted offer still needed a delivery window and an order")
+		}
+		b.client = customer
+		if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", orderForm(t, b, "en"), b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("fictional order returned %d", status)
+		}
+		b.client = operator
+		if body := mustPage(t, b, filter); strings.Contains(body, inbox+"/"+proposalRequestID) {
+			t.Fatal("an existing order appeared in the delivery window filter")
+		}
+	})
 }
 
 func TestOperatorInboxInvalidPageOffersNativeRecovery(t *testing.T) {
@@ -768,8 +858,7 @@ func triageSignIn(t *testing.T, b *browserFixture, subject, client, role string)
 	return b.client
 }
 
-// beginTriageSignIn completes invitation/PKCE preparation before a cohort
-// chooses the real signed JWT deadline and exchanges each prepared callback.
+// beginTriageSignIn prepares the invitation and browser proof before callback exchange.
 func beginTriageSignIn(t *testing.T, b *browserFixture, subject, client, role string) string {
 	t.Helper()
 	clientCopy := *b.site.Client()

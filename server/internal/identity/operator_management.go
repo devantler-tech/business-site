@@ -17,9 +17,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const deleteCustomerAccountAction = "customers.accounts.delete"
+
 var managementRoutes = []operatorRoute{
-	{"POST", "/customers/delete-account", "customers.accounts.delete", (*browser).deleteCustomerAccount},
+	{"POST", "/customers/delete-account", deleteCustomerAccountAction, (*browser).deleteCustomerAccount},
 	{"POST", "/invitations/revoke", "invitations.revoke", (*browser).revokeCustomerInvitation},
+	{"POST", "/invitations/retry-email", "invitations.retry-email", (*browser).retryCustomerInvitationEmail},
 	{"POST", "/workspaces", "workspaces.create", (*browser).createCustomerWorkspace},
 	{"POST", "/workspaces/rename", "workspaces.rename", (*browser).renameCustomerWorkspace},
 	{"POST", "/workspaces/delete", "workspaces.delete", (*browser).deleteCustomerWorkspace},
@@ -41,9 +44,16 @@ type managementPage struct {
 	SelectedMember   *workspaceMember
 	InvitationCounts map[string]int
 	Closed           []closedCustomerWorkspace
+	ClosedPrevious   string
+	ClosedNext       string
+	ClosedBackURL    string
+	ClosedPage       uint64
 	Purge            *closedCustomerWorkspace
 	Stale            []staleWorkspaceInvitations
 	PaceUsage        paceUsageSummary
+
+	DeliveryTiming    []monthlyDeliveryStage
+	HasDeliveryTiming bool
 
 	BillingContactsAvailable bool
 	BillingContactLinked     bool

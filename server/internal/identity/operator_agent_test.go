@@ -111,8 +111,8 @@ func TestMachineAPIWriteGrantsAreExactAndCannotMoveMoneyOrDelete(t *testing.T) {
 			subject := linkFixtureAgent(t, b, grants)
 			// Even an in-memory policy defect cannot turn these names into powers.
 			// The startup loader separately refuses them in real configuration.
-			b.svc.agents.subjects[subject]["payments.refund"] = true
-			b.svc.agents.subjects[subject]["customers.delete"] = true
+			b.svc.agents.subjects[subject].grants["payments.refund"] = true
+			b.svc.agents.subjects[subject].grants["customers.delete"] = true
 			original := operatorRoutes
 			operatorRoutes = slices.Clone(original)
 			t.Cleanup(func() { operatorRoutes = original })

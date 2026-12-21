@@ -30,7 +30,7 @@ func bindServiceFulfillment(ctx context.Context, tx pgx.Tx, f serviceFulfillment
 		}
 	}
 	if err != nil {
-		return creditWriteError(err)
+		return classifyWriteError(err)
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO portal_service_consumers(fulfillment_id,service_kind,aggregate_id)
  VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, root, f.kind, f.consumer)

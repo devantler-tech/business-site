@@ -8,13 +8,19 @@ unshared versions remain private to the operator.
 ## Generated drafts
 
 Following [ADR 0030](../docs/adr/0030-numina-first-billing.md), a request for a website,
-web app or web service starts the **Edit offer** form with a draft in the page language.
+web app or web service opens **Prepare offer** with a draft in the page language.
 The form fills in the scope, deliverables, terms and VAT-inclusive starting prices from
-the published catalogue. It also shows reference prices for requested add-ons.
+the published catalogue. It shows reference prices for eligible requested add-ons
+and the one-time and monthly catalogue totals if the customer selects them all.
+These reference totals include VAT and exclude discounts. Only the editable
+prices are saved as the offer's base prices.
 
-The operator can adjust the draft for the request, choose **Save private draft**, then
-share that exact version for review. The same form can start from an available agent
-draft or a saved version. For custom work outside the catalogue, the maintainer reviews
+When the hosting choice is open, the monthly price explains that the catalogue
+suggestion includes hosting. The operator can adjust the draft, choose **Save private
+draft**, then share that exact version for review. The request header links back to a shareable
+private draft when an operator returns. Use **Edit offer** once a version has been saved.
+The form can start from an available agent draft or a saved version. For custom work
+outside the catalogue, the maintainer reviews
 and approves the agent's draft before it reaches the customer. See [Billing](BILLING.md#launch-discount)
 for how the checkout applies the launch discount.
 
@@ -42,10 +48,15 @@ each), whole-DKK one-time and monthly prices, and separate terms (600 code point
 each). Each price allows zero to 10,000,000 DKK and persists as integer minor
 units, never floating point. Final tax and contractual terms require separate review.
 Typed appointment drafts also record the duration in whole minutes and separate
-English and Danish appointment terms, each limited to 2,000 Unicode code points.
+English and Danish appointment terms, each limited to 2,000 Unicode code points. A hosted offer can include an English and Danish processing schedule, limited to 2,000 code points each. Both texts belong to that saved offer version. Start from the per-offer templates in
+`processing-schedules/` (website, web app, web service): fill the fields in braces, delete the
+optional lines that do not apply, and paste each language. A test keeps every template and the
+filled sample within the limit.
 
+If an input needs correcting, the editor keeps the unsaved entries and links to
+the field to check. The original request and draft versions still apply.
 Saving returns to that request with every prior snapshot unchanged, latest first.
-Its original submission time and inbox position do not change. The complete
+The original request submission time and inbox position are preserved. The complete
 history holds at most 50 versions; preparation closes at that limit. Conflicts
 direct the operator to reopen the request and compare versions, never overwrite
 them. Storage failure returns unavailable, not an empty successful history.
@@ -157,10 +168,10 @@ authority. The context alone never grants access or proves a legal signature.
 POST `/portal/requests/{id}/proposal-acceptance` accepts only the context key,
 explicit confirmation, language and CSRF; unknown or duplicate fields fail. It
 shares the operator writers' per-request advisory lock but independently locks
-current client membership and scopes the actual request. Current draft must equal
-the latest explicit share, with exact event/version/content and unexpired context.
-A newer unshared draft rejects acceptance neutrally without leaking its version
-or content; withdrawal also denies. Gates, principal/context expiry and cancellation
+current client membership and scopes the actual request. The context must match
+the latest explicit share in event, version and content, and it must be unexpired.
+Private drafts leave that share in effect. Sharing another version or withdrawing
+the offer invalidates the earlier context. Gates, principal/context expiry and cancellation
 are checked after waits and before commit. Display SDK waits precede final current
 membership SQL, rather than releasing a previously read client's data afterward.
 These checkpoints are not atomic wire-time revocation or cancellation of an already
@@ -199,8 +210,52 @@ It rechecks SDK readiness, expiry and cancellation before returning data. Option
 acceptance evaluations, including false/error results, finish before any private
 detail read. These are bounded read checkpoints, not wire-time revocation.
 
-A newer draft, even unshared, or a withdrawal makes previous consent historical.
+A replacement share or a withdrawal makes previous consent historical.
 It never changes the original receipt or intake order. A later exact acceptance
 appears first; at most 50 version-bound receipts are read. Missing consent is an
 honest empty state, while failed storage returns unavailable. Reconnect retains
 receipt identity and time.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+Operator draft preparation and history additionally require false-default
+`portal-proposals`; its retirement review is business-site#65, due 12 November 2026.
+Proposals append immutable versions, require expected-version
+and content-bound retry keys, and retain original intake order. Grant their table
+SELECT/INSERT only, never UPDATE/DELETE/TRUNCATE or schema ownership. A draft is
+not a dispatched offer, agreement, payment or work authorization. Keep credited
+funds, worker claims and API/MCP execution separate from draft preparation.
+Generated drafts (#552) come from `internal/identity/offerings.json` and post the
+ordinary proposal form; keep that file equal to the public offer copy and prices
+(`scripts/proposal-offerings.test.mjs`). Requests outside the offerings are priced by hand.
+
+Explicit sharing/withdrawal additionally requires false-default
+`portal-proposal-sharing`; review retirement under business-site#78 by 13 November 2026. Its append-only v7 ledger follows unchanged v1–v6. Client reads expose only
+the latest explicitly shared version of their own request, never draft history
+or retry/actor metadata. Withdrawal hides future reads without restoring an older
+version. Keep the same per-request writer lock, current membership rechecks,
+content/actor-bound retries and SELECT/INSERT-only immutable history permissions.
+Ordering remains absent. Exact client consent additionally
+requires independent false-default `portal-proposal-acceptance`, with release-gate
+review business-site#106 due 14 November 2026. Explicit native POST review creates
+a short, actor/request/client/content/version/event-bound context, never a session
+write on GET. v9 follows unchanged v1–v8. Review contexts alone may be updated;
+their bounded row does not own consent history. Acceptance receipts copy immutable
+bindings with SELECT/INSERT-only runtime authority and no FK to mutable contexts.
+Shared key/event/hash domains retain column NOT NULL constraints; migration
+completeness checks their ownership and base types. Refuse direct or assumable
+runtime domain ownership, which could weaken those validation constraints.
+Share only the request lock, never the operator writer's authorization helper.
+Lock current client membership after that request lock and independently derive
+request ownership. Recheck gates/expiry/cancellation before commit. Final display
+SDK waits precede the final membership SQL checkpoint.
+Optional client and operator detail-display SDK evaluations, including false/error
+outcomes, precede all private reads; the readers retain their independent
+authorization checkpoints.
+Original actor-bound retries return historical receipts, not consent to later scope.
+New unshared drafts remain
+readable only through the old shared snapshot and are never acceptable or exposed.
+Production capability configuration grants neither credited funds nor worker eligibility.

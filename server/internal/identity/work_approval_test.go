@@ -44,7 +44,7 @@ func TestWorkApprovalRequiresSettledFundingNeverReversed(t *testing.T) {
 
 func TestWorkApprovalRefusesNewMembershipForTypedAcceptor(t *testing.T) {
 	b := acceptedServiceQuoteFixture(t, proposalServiceSoftware)
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	fake, cfg := newFakeNumina(t)
 	paidInvoiceOrder(t, b, fake, cfg)
 	if err := b.flags.SetProviderAndWait(t.Context(), memprovider.NewInMemoryProvider(workApprovalFlags())); err != nil {

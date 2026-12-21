@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -141,5 +142,92 @@ test('installed exact checkers need no registry resolution and retain observer f
     for (const socket of sockets) socket.destroy();
     await new Promise(resolve => server.close(resolve));
     await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test('the Lychee installer falls back on download failure and verifies bytes from either route', async t => {
+  const installation = workflow.jobs['test-portal-quality'].steps.find(step => step.name === 'Install the pinned Lychee checker');
+  assert.equal(installation.if, undefined);
+  assert.ok(installation['continue-on-error'] == null || installation['continue-on-error'] === false);
+  const pin = installation.run.match(/'[0-9a-f]{64}'/);
+  assert.ok(pin, 'the installer must pin the downloaded archive');
+  const scratch = await mkdtemp(join(tmpdir(), 'portal-lychee-install-'));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const packageDir = 'lychee-x86_64-unknown-linux-gnu';
+  await mkdir(join(scratch, packageDir));
+  await writeFile(join(scratch, packageDir, 'lychee'), 'executable fixture\n', { mode: 0o700 });
+  const archive = join(scratch, 'fixture.tar.gz');
+  const packed = spawnSync('tar', ['-czf', archive, '-C', scratch, packageDir], { encoding: 'utf8' });
+  assert.ifError(packed.error);
+  assert.equal(packed.status, 0, packed.stderr);
+  const digest = createHash('sha256').update(readFileSync(archive)).digest('hex');
+  const install = `set -euo pipefail\n${installation.run.replace(pin[0], `'${digest}'`)}`;
+  const curl = [
+    '#!/bin/bash',
+    'set -euo pipefail',
+    'test "$1" = --disable',
+    'url=${@: -1}',
+    'header=',
+    'while [[ $# -gt 0 ]]; do',
+    '  case "$1" in',
+    '    --output) output=$2; shift ;;',
+    '    --header) header=$2; shift ;;',
+    '  esac',
+    '  shift',
+    'done',
+    'case "$url" in',
+    '  https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz)',
+    '    test -z "$header"; route=direct ;;',
+    '  https://api.github.com/repos/lycheeverse/lychee/releases/assets/409959156)',
+    '    test "$header" = "Accept: application/octet-stream"; route=api ;;',
+    '  *) exit 70 ;;',
+    'esac',
+    'printf "%s\\n" "$route" >> "$DOWNLOAD_TRACE"',
+    'case "$route:$SCENARIO" in',
+    '  direct:fallback|direct:bad-fallback|*:unavailable) printf "partial bytes" > "$output"; exit 22 ;;',
+    '  direct:bad-direct|api:bad-fallback) printf "corrupt data" > "$output" ;;',
+    '  *) cp -- "$FIXTURE_ARCHIVE" "$output" ;;',
+    'esac',
+    '',
+  ].join('\n');
+  await writeFile(join(scratch, 'curl'), curl, { mode: 0o700 });
+  await writeFile(join(scratch, 'sha256sum'), [
+    '#!/usr/bin/env node',
+    'const assert = require("node:assert/strict");',
+    'const fs = require("node:fs");',
+    'const { createHash } = require("node:crypto");',
+    'assert.deepEqual(process.argv.slice(2), ["--check", "--status"]);',
+    'const record = /^([0-9a-f]{64})  (.+)\\n$/.exec(fs.readFileSync(0, "utf8"));',
+    'assert.ok(record);',
+    'const digest = createHash("sha256").update(fs.readFileSync(record[2])).digest("hex");',
+    'process.exitCode = Number(digest !== record[1]);',
+    '',
+  ].join('\n'), { mode: 0o700 });
+  for (const [scenario, routes, success] of [
+    ['direct', ['direct'], true],
+    ['fallback', ['direct', 'api'], true],
+    ['unavailable', ['direct', 'api'], false],
+    ['bad-direct', ['direct'], false],
+    ['bad-fallback', ['direct', 'api'], false],
+  ]) {
+    const runner = join(scratch, scenario);
+    await mkdir(runner);
+    const trace = join(runner, 'trace');
+    const githubPath = join(runner, 'path');
+    await writeFile(githubPath, '');
+    const result = spawnSync('bash', ['-c', install], {
+      encoding: 'utf8', timeout: 5000,
+      env: {
+        ...process.env, PATH: `${scratch}:${process.env.PATH}`,
+        RUNNER_TEMP: runner, GITHUB_PATH: githubPath,
+        FIXTURE_ARCHIVE: archive, DOWNLOAD_TRACE: trace, SCENARIO: scenario,
+      },
+    });
+    assert.ifError(result.error);
+    assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n'), routes, scenario);
+    assert.equal(result.status === 0, success, `${scenario}: ${result.stderr}`);
+    const installed = join(runner, 'portal-link-checker');
+    assert.equal(readFileSync(githubPath, 'utf8'), success ? `${installed}\n` : '', scenario);
+    if (success) assert.equal(readFileSync(join(installed, 'lychee'), 'utf8'), 'executable fixture\n');
   }
 });

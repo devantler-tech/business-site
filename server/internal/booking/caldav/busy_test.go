@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"strings"
@@ -95,6 +96,79 @@ func TestBusyRefusesIncompleteProviderReport(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "fictional-private-response") {
 				t.Fatal("provider content escaped its private adapter")
+			}
+		})
+	}
+}
+
+func TestVerifyBusyReportsFixedFailureForRejectedResponse(t *testing.T) {
+	for _, trial := range []struct {
+		status      int
+		contentType string
+		failure     string
+	}{
+		{http.StatusUnauthorized, "text/calendar", "availability access refused"},
+		{http.StatusForbidden, "text/calendar", "availability access refused"},
+		{http.StatusNotFound, "text/calendar", "availability access refused"},
+		{http.StatusMethodNotAllowed, "text/calendar", "availability report unsupported"},
+		{http.StatusNotImplemented, "text/calendar", "availability report unsupported"},
+		{http.StatusBadRequest, "text/calendar", "availability report rejected"},
+		{http.StatusOK, "application/xml", "availability response unreadable"},
+		{http.StatusOK, "text/calendar", "availability response invalid"},
+	} {
+		t.Run(http.StatusText(trial.status)+"/"+trial.contentType, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", trial.contentType)
+				w.WriteHeader(trial.status)
+				_, _ = io.WriteString(w, "fictional-private-response")
+			}))
+			t.Cleanup(server.Close)
+			coverage := transportCoverage()
+			source := readOnlyCalendar{client: freeBusyFixtureClient(t, server, coverage.Start)}
+			snapshot, err := source.VerifyBusy(t.Context(), coverage)
+			if !errors.Is(err, booking.ErrUnavailable) || FreeBusyFailure(err) != trial.failure ||
+				err.Error() != booking.ErrUnavailable.Error() || !reflect.DeepEqual(snapshot, booking.BusySnapshot{}) {
+				t.Fatal("verifier did not safely classify the failed provider response")
+			}
+			_, err = source.Busy(t.Context(), coverage)
+			if err != booking.ErrUnavailable || FreeBusyFailure(err) != "" {
+				t.Fatal("ordinary availability exposed verifier diagnostics")
+			}
+		})
+	}
+}
+
+func TestVerifyBusyReportsFixedFailureForTransportErrors(t *testing.T) {
+	for _, trial := range []struct {
+		name            string
+		certificateHost string
+		resolutionFails bool
+		failure         string
+		wantDials       int32
+	}{
+		{"resolution", selectedCalendarHost, true, "availability endpoint resolution failed", 0},
+		{"TLS handshake", "unselected.example.test", false, "availability connection failed", 2},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			fixture := newTransportFixture(t, trial.certificateHost)
+			if trial.resolutionFails {
+				fixture.answer = func(context.Context) ([]netip.Addr, error) {
+					return nil, errors.New("fictional private resolver error")
+				}
+			}
+			source := readOnlyCalendar{client: selectedTransportClient(t, fixture)}
+			coverage := transportCoverage()
+			snapshot, err := source.VerifyBusy(t.Context(), coverage)
+			if !errors.Is(err, booking.ErrUnavailable) || FreeBusyFailure(err) != trial.failure ||
+				err.Error() != booking.ErrUnavailable.Error() || !reflect.DeepEqual(snapshot, booking.BusySnapshot{}) {
+				t.Fatal("verifier did not safely classify the failed transport")
+			}
+			snapshot, err = source.Busy(t.Context(), coverage)
+			if err != booking.ErrUnavailable || FreeBusyFailure(err) != "" || !reflect.DeepEqual(snapshot, booking.BusySnapshot{}) {
+				t.Fatal("ordinary availability exposed verifier diagnostics or returned availability")
+			}
+			if fixture.dials.Load() != trial.wantDials || fixture.requests.Load() != 0 {
+				t.Fatal("transport did not stop at the expected boundary")
 			}
 		})
 	}

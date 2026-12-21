@@ -15,17 +15,10 @@ The whole directory is published as one artifact and split into Kustomize overla
   synchronization, both database migration Jobs and the retention CronJob.
 - [`bookkeeper/`](bookkeeper/README.md) holds the separate voucher collector, with an
   independently published image and a suspended schedule.
-- `dev/` (#542) packages one portal replica and a migration Job for
-  `business-site-dev`. Both use the release's pinned image. The platform supplies
-  `business-site-dev-runtime` for the portal, `business-site-dev-migration` for
-  schema changes, and the restricted database and sign-in client. The platform's
-  authenticated proxy and network policies control access to `dev.devantler.tech`
-  (devantler-tech/platform#6126).
-- `practice/` renders the standalone migration Job with the same inputs and
-  release image as `dev/`. The production overlay reuses its
-  `practice-job/` template for the operator's client preview.
+- `practice/` renders only the isolated practice database migration Job. It uses
+  the image pinned in `base/webapp.yaml` and the separate migration inputs. The
+  production overlay reuses the `practice-job/` template.
 
-`kubectl kustomize deploy/dev` must render the WebApp and migration Job.
 `kubectl kustomize deploy/practice` must render only that Job.
 `deploy` and `deploy/prod` must render identical output.
 
@@ -44,7 +37,7 @@ arguments and runtime restrictions. Neither mode verifies a registry signature;
 that remains mandatory in the signed publisher's independent receipt check.
 
 CI renders the production overlay and checks its WebApp, migration Jobs,
-CronJobs, routes, SecretStore, ExternalSecrets and network policies with
+CronJobs, routes, SecretStore and network policies with
 the pinned Platform policies and Kyverno engine. The Tenant graph supplies the
 namespace labels. Each protected resource has an explicit refusal control for
 creation and updates.
@@ -73,10 +66,11 @@ needs an image built from current source, as CI supplies.
 
 The WebApp projects the one Secret the platform composes in this namespace,
 `business-site-runtime`, read-only at `/run/webapp-inputs` with mode 0440 and the
-application's primary group. It admits exactly ten items: `company-disclosure` as
+application's primary group. It admits exactly eleven items: `company-disclosure` as
 `disclosure`, and `portal-settings`, `portal-client-secret`, `portal-database-ca`,
 `smtp-username`, `smtp-password`, `portal-zitadel-token`, `portal-stalwart-booking`,
-`portal-company-stripe-key` and `portal-company-stripe-webhook-secret` at their own names. While sign-in is off,
+`portal-company-stripe-key`, `portal-company-stripe-webhook-secret` and `numina-api-key`
+at their own names. While sign-in is off,
 `portal-settings` holds only a `#` comment line, so the portal reads none of the other
 portal items. Serving needs both the disclosure and the settings file: without that
 Secret or any projected item the Pods do not start, so the Secret must exist before
@@ -86,27 +80,21 @@ The portal reads it only when its booking projection setting names the file.
 The Platform supplies empty company Stripe files before this package applies.
 The production overlay mounts both files. The development overlay retains its
 own four inputs. Company checkout stays paused until the separate Test mode
-activation configures the projected key, signing secret and tax rate.
+activation configures the projected key, signing secret and tax rate. Platform also
+supplies `numina-api-key`, empty until the key is stored, and the production overlay
+mounts it (see [Portal billing inputs](#portal-billing-inputs)).
 
-The application-owned namespaced `openbao` SecretStore and its ExternalSecret stay
-declared but are no longer projected; removing them is a later cleanup. The
-SecretStore authenticates as only the `business-site` service account, using the
-dedicated `business-site` role. Its ExternalSecret reads only `company-disclosure`
-from the planned `apps/business-site/public-disclosure` KV-v2 entry and owns the
-same-namespace `business-site-disclosure` Secret. No shared ClusterSecretStore,
-bulk import, private-value writer or inline value is admitted.
+The application declares the namespaced `openbao` SecretStore. Platform's runtime
+ExternalSecret uses it to read the company disclosure and company Stripe inputs
+for `business-site-runtime`. The store authenticates as the `business-site`
+service account using the dedicated `business-site` OpenBao role. Platform owns
+that role and limits its reads to specific entries.
 
-The retained declarations neither provision the Platform authentication role nor create
-the private value. Before registration, Platform must separately bind that role
-to this exact service account and namespace, with read permission limited to
-exact entries, including the disclosure entry and the two billing entries below.
-The owner must materialize the confirmed disclosure privately through the
-supported non-printing store mechanism. A missing or unsafe required
-file must prevent serving; a fictional placeholder is not a production input.
-The runtime snapshots the file at startup, so disclosure rotation requires a
-reviewed restart. Controller synchronization and real projection/rotation behavior
-remain separate live acceptance. No disclosure value belongs in this repository,
-image or publication receipt. Tests use fictional values in disposable volumes.
+The owner supplies the confirmed disclosure privately through the supported
+store mechanism. Serving requires a valid disclosure file. The runtime snapshots
+the file at startup, so disclosure rotation requires a reviewed restart. Keep
+the value out of Git, images and publication receipts. Tests use fictional values
+in disposable volumes.
 
 The WebApp uses exactly `business-site.platform.devantler.tech`, where the public pages are
 checked before a DNS switch. Two routes add the public names on their own gateway listeners:
@@ -144,21 +132,21 @@ are ignored; a file with no keys keeps the portal as it is today: no portal data
 broker connection and sign-in off. The accepted keys keep their existing meaning
 (the billing keys are under [Portal billing inputs](#portal-billing-inputs)):
 
-| Key                                    | Value                                                   |
-|----------------------------------------|---------------------------------------------------------|
-| `PORTAL_DATABASE_URL`                  | verified-TLS `postgres://` URI for `portal_web` (below) |
-| `PORTAL_OIDC_ISSUER`                   | `https://login.devantler.tech`                          |
-| `PORTAL_OIDC_CLIENT_ID`                | `business-portal`                                       |
-| `PORTAL_CALLBACK_URL`                  | `https://portal.devantler.tech/callback`                |
-| `PORTAL_CLIENT_SECRET_PROJECTION_FILE` | `/run/webapp-inputs/portal-client-secret`               |
-| `PORTAL_IDENTITY_PROFILE`              | `production`, only when sign-in is switched on          |
-| `PORTAL_IDENTITY_FLAG`                 | provider JSON for `portal-identity`, with the profile   |
-| `PORTAL_UPSTREAM_END_SESSION_URL`      | optional: ZITADEL's `end_session` endpoint              |
-| `PORTAL_UPSTREAM_CLIENT_ID`            | optional: customer Dex's client ID in ZITADEL           |
-| `PORTAL_OPERATOR_SUBJECTS`             | optional: comma-separated operator subjects (below)     |
-| `PORTAL_AGENT_AUDIENCE`                | optional: dedicated machine JWT audience, paired below |
-| `PORTAL_AGENT_SUBJECTS`                | optional: JSON issuer/subject/grants list, paired below |
-| `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON |
+| Key                                       | Value                                                   |
+|-------------------------------------------|---------------------------------------------------------|
+| `PORTAL_DATABASE_URL`                     | verified-TLS `postgres://` URI for `portal_web` (below) |
+| `PORTAL_OIDC_ISSUER`                      | `https://login.devantler.tech`                          |
+| `PORTAL_OIDC_CLIENT_ID`                   | `business-portal`                                       |
+| `PORTAL_CALLBACK_URL`                     | `https://portal.devantler.tech/callback`                |
+| `PORTAL_CLIENT_SECRET_PROJECTION_FILE`    | `/run/webapp-inputs/portal-client-secret`               |
+| `PORTAL_IDENTITY_PROFILE`                 | `production`, only when sign-in is switched on          |
+| `PORTAL_IDENTITY_FLAG`                    | provider JSON for `portal-identity`, with the profile   |
+| `PORTAL_UPSTREAM_END_SESSION_URL`         | optional: ZITADEL's `end_session` endpoint              |
+| `PORTAL_UPSTREAM_CLIENT_ID`               | optional: customer Dex's client ID in ZITADEL           |
+| `PORTAL_OPERATOR_SUBJECTS`                | optional: comma-separated operator subjects (below)     |
+| `PORTAL_AGENT_AUDIENCE`                   | optional: dedicated machine JWT audience, paired below  |
+| `PORTAL_AGENT_SUBJECTS`                   | optional: JSON issuer/subject/grants list, paired below |
+| `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON   |
 
 Appointment history, introductory booking, cancellation and operator calendar conflicts each have
 an independent production flag. Project the booking JSON separately from the settings file and
@@ -300,50 +288,50 @@ as the privacy notice states:
 The portal invoices through Numina and takes cards through Stripe
 ([BILLING.md](../server/BILLING.md)). Both paths stay off behind the
 false-default `portal-invoice-billing` and `portal-card-billing` flags, which
-have no environment mapping. Two ExternalSecrets read their keys through the
-same namespaced `openbao` store:
+have no environment mapping. Enabling these paths requires Platform to supply
+their OpenBao-backed inputs through `business-site-runtime` before the WebApp
+projects them. This is separate from the company Stripe files it already
+projects for Test mode. The production overlay already mounts `numina-api-key`:
+Platform reserves it, empty while no key is stored, and names it in the portal
+settings only when a well-formed key is present.
 
-| ExternalSecret and Secret | OpenBao KV-v2 entry         | Keys                        |
-|---------------------------|-----------------------------|-----------------------------|
-| `business-site-numina`    | `apps/business-site/numina` | `api-key`                   |
-| `business-site-stripe`    | `apps/business-site/stripe` | `api-key`, `webhook-secret` |
+The WebApp mounts one required Secret projection. Before adding the following
+files to it, verify that Platform supplies each corresponding key. A missing
+key keeps every new Pod from starting, including the public pages.
 
-The maintainer stores both values; nothing here creates them. The platform's
-`business-site` role reads exactly these two entries, with no metadata, list or
-write access (devantler-tech/platform#6337). An ExternalSecret that cannot sync
-keeps the tenant's Flux reconciliation from becoming healthy. Adopt a release
-containing these files only after the role change is deployed and both entries
-exist.
+| Credential            | File under `/run/webapp-inputs/` |
+|-----------------------|----------------------------------|
+| Stripe API key        | `stripe-api-key`                 |
+| Stripe webhook secret | `stripe-webhook-secret`          |
 
-The WebApp does not project these Secrets yet. The platform's WebApp admits one
-Secret projection and mounts it with `optional: false`. It refuses a second
-projected Secret, and a missing projected key keeps every new Pod from
-starting, including the public pages. When the one projected Secret also
-carries these keys, add these items to it:
-
-| Secret key              | File under `/run/webapp-inputs/` |
-|-------------------------|----------------------------------|
-| Numina `api-key`        | `numina-api-key`                 |
-| Stripe `api-key`        | `stripe-api-key`                 |
-| Stripe `webhook-secret` | `stripe-webhook-secret`          |
-
-Each file uses the disclosure projection's confinement: a nonempty regular
-file, root- or process-owned, mode 0440 with the application's primary group,
-at most 16 KiB. One trailing LF or CRLF is removed. The runtime reads a file
-only when the portal settings name it, so until then nothing reads these keys.
+The runtime reads a key file only when the portal settings name it, so until
+then nothing reads these keys, and `numina-api-key` may be empty until
+`PORTAL_NUMINA_TOKEN_FILE` names it. A named file uses the disclosure
+projection's confinement: a nonempty regular file, root- or process-owned,
+mode 0440 with the application's primary group, at most 16 KiB. One trailing
+LF or CRLF is removed.
 
 To configure a path, add its lines to the portal settings file. The runtime
 refuses billing lines unless the five dependency keys above are present:
 
 ```text
 PORTAL_NUMINA_TOKEN_FILE=/run/webapp-inputs/numina-api-key
+PORTAL_NUMINA_COMPANY_ID=<Numina company UUID>
 PORTAL_STRIPE_KEY_FILE=/run/webapp-inputs/stripe-api-key
 PORTAL_STRIPE_WEBHOOK_SECRET_FILE=/run/webapp-inputs/stripe-webhook-secret
 PORTAL_STRIPE_TAX_RATE=txr_…
 ```
 
-The Numina line alone starts the invoice sync, which invoices nothing while its
-flag is off. The three Stripe lines come together or not at all;
+Set both Numina lines: without the company line the invoice path stays
+withheld. The portal starts with the whole invoice
+path withheld (invoice orders, Pace and order changes on invoice orders, and
+the sync that invoices charges and reads payments) and opens it, with the sync,
+once Numina confirms in the background that the key belongs to that company
+and holds the five invoice and contact scopes. The site serves throughout. A
+definite refusal keeps the path withheld until the next pod start; an
+inconclusive check is retried with backoff (`server/BILLING.md`). The sync
+invoices nothing while its flag is off.
+The three Stripe lines come together or not at all;
 `PORTAL_STRIPE_TAX_RATE` is the ID of the inclusive 25% VAT tax rate in the
 Stripe Dashboard (`server/BILLING.md`), not a secret. Omit the optional
 settings to keep their defaults:
@@ -351,7 +339,7 @@ settings to keep their defaults:
 | Key                           | Default                  |
 |-------------------------------|--------------------------|
 | `PORTAL_NUMINA_API_URL`       | `https://api.numina.app` |
-| `PORTAL_NUMINA_SALES_ACCOUNT` | `1000`                   |
+| `PORTAL_NUMINA_SALES_ACCOUNT` | `1010`                   |
 | `PORTAL_NUMINA_VAT_CODE`      | `U25`                    |
 | `PORTAL_STRIPE_API_URL`       | `https://api.stripe.com` |
 
@@ -363,7 +351,25 @@ is invoiced or charged.
 
 The portal emails returning-customer invitations, order confirmations and withdrawal receipts
 ([BILLING.md](../server/BILLING.md#emails)) through the site's send-only SES sender
-(devantler-tech/platform#5400). The platform adds that sender's OpenBao entry
+(devantler-tech/platform#5400). The portal sends only while sign-in is on. The
+order and withdrawal flags still govern those workflows.
+
+The SES API transport requires all three portal settings together:
+
+```text
+PORTAL_SES_REGION=eu-central-1
+PORTAL_SES_ROLE_ARN=<send-only IAM role ARN>
+PORTAL_SES_TOKEN_FILE=<absolute path to the projected service account token>
+```
+
+The deployment projects a rotating token with the `sts.amazonaws.com` audience,
+file access for the portal process's user or primary group, and egress to regional
+STS and SES over HTTPS. The IAM role trusts the workload's service account and
+allows sending from the site's verified sender. The runtime reads the projection
+again when its temporary AWS credentials need renewal. Replace the SMTP settings
+when activating SES API delivery.
+
+For SMTP deployments, the platform adds the sender's OpenBao entry
 `apps/business-site/smtp` (`username`, `password`) to `business-site-runtime` as
 `smtp-username` and `smtp-password` (devantler-tech/platform#6368), and its portal egress
 policy allows `email-smtp.eu-central-1.amazonaws.com` on port 587. The WebApp projects both
@@ -374,10 +380,10 @@ PORTAL_SMTP_USERNAME_FILE=/run/webapp-inputs/smtp-username
 PORTAL_SMTP_PASSWORD_FILE=/run/webapp-inputs/smtp-password
 ```
 
-The two lines come together or not at all, and the files use the disclosure projection's
-confinement. `PORTAL_SMTP_ADDR` (default `email-smtp.eu-central-1.amazonaws.com:587`) and
-`PORTAL_MAIL_FROM` (default `no-reply@devantler.tech`) are optional. The portal sends only while
-sign-in is on. The order and withdrawal flags still govern those workflows.
+SMTP requires both projected credential files. `PORTAL_SMTP_ADDR` defaults to
+`email-smtp.eu-central-1.amazonaws.com:587`. Both transports use the disclosure
+projection's file confinement and accept `PORTAL_MAIL_FROM`, which defaults to
+`no-reply@devantler.tech`.
 
 ## Offline publication receipt admission
 
@@ -414,6 +420,11 @@ release identity or image/manifest publication. The accepted immutable publisher
 verifier and independent paired-artifact readback remain mandatory under #276.
 
 ## Source-owned runtime release
+
+Each main push has its own CI concurrency group and can enter validation as soon as GitHub
+admits its jobs. Overlapping builds stage images under separate run and attempt tags.
+Superseded pull request and merge-group builds still cancel within their ref. The protected
+stable-release publisher serializes version publication separately.
 
 Release initiation requires a manual dispatch from `main` that confirms the full
 signed source commit. The publisher accepts stable releases created and published
@@ -487,3 +498,17 @@ old inert hostname; the staging-hostname change requires a subsequent verified p
 consumption. Its receipt is recorded on #102, not inferred from this source directory.
 Issue #102 retains platform registration, rollback, live acceptance and the separate private-portal
 requirements. No deployed portal or new credential scope is implied by this source configuration.
+
+## Agent rules
+
+Shared manifests live in `deploy/base/`, and production manifests live in `deploy/prod/`.
+The root `kustomization.yaml` includes only `prod/`.
+One runtime serves `devantler.tech` (public pages) and `portal.devantler.tech`
+(the portal), routing by host so nothing appears twice, and it grants no portal activation. Platform
+hostname approval and registration remain separate. The source-owned runtime release/publisher
+callers are default-off behind the explicit `RUNTIME_PUBLICATION_ENABLED` repository variable.
+Original main-CI archive admission, the accepted original-image verifier and independent paired
+publication readback are mandatory. Keep private dependencies and migration inputs absent; the
+platform's projected `business-site-runtime` Secret supplies private portal inputs. The production
+deployment package supplies the public upstream logout defaults. The schema migration Job reads only
+the platform's `business-site-portal-db-migration` Secret.

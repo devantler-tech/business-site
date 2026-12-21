@@ -35,6 +35,8 @@ func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID
 		return errBillingEndChanged
 	case addon.LastMonth != nil:
 		return s.commitAddonEnd(ctx, p, tx, o)
+	case isPaceAddon(*addon) && o.latestPaceChange() != nil:
+		return errBillingEndChanged
 	case o.Collection == "card" && !s.cardBillingReady(ctx):
 		// Never change a subscription the card path's own gate holds closed.
 		return ErrDenied

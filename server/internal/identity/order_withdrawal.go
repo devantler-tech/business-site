@@ -14,17 +14,36 @@ import (
 // offers the withdrawal to every client (section 2).
 const withdrawalDays = 14
 
-// withdrawalDeadline is when the right of withdrawal ends: the period starts
-// the day after the order, so it ends at midnight in Copenhagen after the
-// 14th day. A last day that is a public holiday, a Saturday, Constitution Day,
-// 24 or 31 December moves to the next working day (section 19(6)).
-func withdrawalDeadline(placed time.Time) time.Time {
-	local := placed.In(copenhagen)
+// withdrawalDeadline ends the ordinary 14-day period at midnight in Copenhagen.
+func withdrawalDeadline(start time.Time) time.Time {
+	local := start.In(copenhagen)
 	last := time.Date(local.Year(), local.Month(), local.Day()+withdrawalDays, 0, 0, 0, 0, time.UTC)
+	return withdrawalMidnight(last)
+}
+
+// withdrawalMidnight moves a deadline falling on a closed day to the next
+// working day and returns the first instant outside the period (section 19(6)).
+// last is a calendar date represented at midnight UTC for the holiday rules.
+func withdrawalMidnight(last time.Time) time.Time {
 	for closedDay(last) {
 		last = last.AddDate(0, 0, 1)
 	}
 	return time.Date(last.Year(), last.Month(), last.Day()+1, 0, 0, 0, 0, copenhagen)
+}
+
+// orderWithdrawalDeadline uses the statutory outer limit when receipt of the
+// durable withdrawal information is unproven (section 19(4)). The mail record
+// only attests to submission to the relay. Internal orders keep the simulated
+// 14-day period.
+func orderWithdrawalDeadline(placed time.Time, collection string) time.Time {
+	ordinary := withdrawalDeadline(placed)
+	if collection == "internal" {
+		return ordinary
+	}
+	end := ordinary.AddDate(0, 0, -1)
+	year, month, day := end.Date()
+	lastDayOfMonth := time.Date(year+1, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	return withdrawalMidnight(time.Date(year+1, month, min(day, lastDayOfMonth), 0, 0, 0, 0, time.UTC))
 }
 
 // closedDay reports a date on which a withdrawal period cannot end: a
@@ -71,15 +90,22 @@ func easterSunday(year int) time.Time {
 	return time.Date(year, time.Month((h+l-7*m+114)/31), (h+l-7*m+114)%31+1, 0, 0, 0, 0, time.UTC)
 }
 
-// WithdrawUntil is the last day the client may withdraw, as YYYY-MM-DD.
+// WithdrawUntil is the last day shown for internal orders. For customer orders,
+// the outer limit is not a statement of the customer's actual deadline.
 func (o projectOrder) WithdrawUntil() string {
-	return withdrawalDeadline(o.Placed).AddDate(0, 0, -1).Format("2006-01-02")
+	if o.Collection != "internal" {
+		return ""
+	}
+	return orderWithdrawalDeadline(o.Placed, o.Collection).AddDate(0, 0, -1).Format(time.DateOnly)
 }
 
-// WorkStartsFrom is the first day work may start without the client's
-// request to start early: the day after the withdrawal period, as YYYY-MM-DD.
+// WorkStartsFrom is the first start date shown for an internal order with no
+// early start. A customer confirmation cannot give an exact date before receipt.
 func (o projectOrder) WorkStartsFrom() string {
-	return withdrawalDeadline(o.Placed).Format("2006-01-02")
+	if o.Collection != "internal" {
+		return ""
+	}
+	return orderWithdrawalDeadline(o.Placed, o.Collection).Format(time.DateOnly)
 }
 
 // RightEnded reports that early-started work is completely finished, which
@@ -87,8 +113,10 @@ func (o projectOrder) WorkStartsFrom() string {
 func (o projectOrder) RightEnded() bool { return o.EarlyStart != nil && o.Completed != nil }
 
 // Withdrawable reports whether the client may still withdraw.
-func (o projectOrder) Withdrawable() bool {
-	return o.Withdrawn == nil && !o.RightEnded() && time.Now().Before(withdrawalDeadline(o.Placed))
+func (o projectOrder) Withdrawable() bool { return o.withdrawableAt(time.Now()) }
+
+func (o projectOrder) withdrawableAt(at time.Time) bool {
+	return o.Withdrawn == nil && !o.RightEnded() && at.Before(orderWithdrawalDeadline(o.Placed, o.Collection))
 }
 
 // OwedDKK is a withdrawal's recorded amount owed for the work done.
@@ -101,10 +129,9 @@ func (o projectOrder) Refunds() bool { return o.Owed != nil && o.Paid != nil && 
 func readWithdrawal(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	var at time.Time
 	err := tx.QueryRow(ctx, `SELECT w.withdrawn_at,(SELECT max(x.cancel_at) FROM portal_withdrawal_cancellations x WHERE x.order_id=w.order_id),
- EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=w.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL),
  (SELECT s.owed_minor FROM portal_withdrawal_settlements s WHERE s.order_id=w.order_id),
  (SELECT sum(c.gross_minor)::bigint FROM portal_order_charges c WHERE c.order_id=w.order_id AND c.state='settled')
- FROM portal_order_withdrawals w WHERE w.order_id=$1`, o.ID).Scan(&at, &o.WithdrawalEnd, &o.Subscribed, &o.Owed, &o.Paid)
+ FROM portal_order_withdrawals w WHERE w.order_id=$1`, o.ID).Scan(&at, &o.WithdrawalEnd, &o.Owed, &o.Paid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -121,33 +148,35 @@ func readWithdrawal(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 // renew, or at once if a month has been charged. What was paid is refunded by
 // the operator, by the same payment method, within 14 days (section 22), less
 // the work done if the client asked for an early start (section 21).
-func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID string, mc mailContext) error {
+func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID, name string, mc mailContext) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	tx, o, err := s.orderWrite(ctx, p, id, orderID, s.beginClientProposalWrite, false)
+	tx, o, err := s.orderWriteGuarded(ctx, p, id, orderID, s.beginClientProposalWrite, false, s.requestsReady)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if o.Withdrawn == nil && (o.RightEnded() || !time.Now().Before(withdrawalDeadline(o.Placed))) {
-		return errProposalConflict
-	}
-	var at time.Time
-	err = tx.QueryRow(ctx, `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) VALUES($1,$2,$3) ON CONFLICT(order_id) DO NOTHING RETURNING withdrawn_at`, o.ID, p.issuer, p.subject).Scan(&at)
-	switch {
-	case err == nil:
+	if o.Withdrawn == nil {
+		var at time.Time
+		if err = tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&at); err != nil {
+			return errTriageStorage
+		}
+		if !o.withdrawableAt(at) {
+			return errProposalConflict
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO portal_order_withdrawals(order_id,withdrawn_at,client_issuer,client_subject) VALUES($1,$2,$3,$4)`, o.ID, at, p.issuer, p.subject); err != nil {
+			return errTriageStorage
+		}
 		// The withdrawal's receipt on a durable medium (section 20 a).
 		var client string
 		if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_orders WHERE id=$1`, o.ID).Scan(&client); err != nil {
 			return errTriageStorage
 		}
-		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: at.UTC().Format("2006-01-02 15:04"), EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
+		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: at.UTC().Format("2006-01-02 15:04"), WithdrawalName: name, EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
 			return err
 		}
-	case !errors.Is(err, pgx.ErrNoRows):
-		return errTriageStorage
 	}
-	ready := s.orderReady
+	ready := s.requestsReady
 	if o.Collection == "internal" {
 		ready = s.internalOrderingReady
 	}

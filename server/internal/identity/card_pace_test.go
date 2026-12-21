@@ -1,0 +1,179 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/stripe"
+)
+
+type cardPaceRecorder struct {
+	StripeAPI
+	calls []stripe.PaceChange
+	err   error
+}
+
+func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, tier string, amount int64) (string, error) {
+	if tier != "pace-slow" || amount != 50_000 {
+		return "", errors.New("unexpected fixture price")
+	}
+	return "price_slow", nil
+}
+
+func (s *cardPaceRecorder) ApplyPaceChange(_ context.Context, change stripe.PaceChange, _ func() time.Time) error {
+	s.calls = append(s.calls, change)
+	return s.err
+}
+
+func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *time.Time, time.Time) {
+	t.Helper()
+	b, _ := cardOrderFixture(t, 0, 12500)
+	placeCardOrder(t, b)
+	order := orderID(t, b)
+	if status := sendEvent(t, b, "evt_plan_checkout", "checkout.session.completed",
+		map[string]any{"id": "cs_test_1", "mode": "subscription", "payment_status": "no_payment_required", "subscription": "sub_pace_fixture"},
+		webhookSecret); status != 200 {
+		t.Fatalf("the subscription completion returned %d", status)
+	}
+	now := time.Now().UTC()
+	month := billingMonth("card", now)
+	renewal := month.AddDate(0, 1, 0)
+	accepted := renewal.AddDate(0, 0, -19)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_from=$1 WHERE id=$2`, month, order)
+
+	tierClock := accepted
+	cfg := *b.svc.cardBilling()
+	recorder := &cardPaceRecorder{StripeAPI: cfg.Stripe}
+	cfg.Stripe, cfg.Now = recorder, func() time.Time { return tierClock }
+	if err := b.svc.EnableCardBilling(cfg); err != nil {
+		t.Fatal(err)
+	}
+	enableCardPaceFixture(t, b)
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
+		t.Fatal(err)
+	}
+	return b, recorder, &tierClock, renewal
+}
+
+func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
+	b, recorder, tierClock, renewal := openCardPaceFixture(t)
+	order := orderID(t, b)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	var change string
+	if err := b.pool.QueryRow(t.Context(), `SELECT change_id FROM portal_card_pace_intents WHERE order_id=$1`, order).Scan(&change); err != nil {
+		t.Fatal("the card agreement did not record its Stripe intent", err)
+	}
+	*tierClock = withdrawalDeadline(*tierClock).Add(-time.Second)
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 0 {
+		t.Fatalf("the card adapter was reached before withdrawal closed: %v", err)
+	}
+
+	*tierClock = renewal.Add(-time.Hour)
+	recorder.err = errors.New("the provider reply was lost")
+	if err := b.svc.SyncCardPace(t.Context()); err == nil || len(recorder.calls) != 1 {
+		t.Fatalf("an uncertain provider result was not left for retry: %v", err)
+	}
+	assertCardPaceApplication(t, b, change, false)
+	*tierClock = renewal.Add(time.Hour)
+	page := mustPage(t, b, invoicePacePath+"?lang=en")
+	if !strings.Contains(page, "Your Pace change is awaiting confirmation from Stripe.") {
+		t.Fatal("the customer could not see that Stripe confirmation was pending")
+	}
+	if status := cardPaceInvoice(t, b, order, renewal, *tierClock); status != 500 || len(chargeStates(t, b)) != 0 {
+		t.Fatalf("an unconfirmed Pace change granted funding: %d", status)
+	}
+	recorder.err = nil
+	if err := b.svc.SyncCardPace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	assertCardPaceApplication(t, b, change, true)
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 2 {
+		t.Fatalf("the verified agreement was sent to Stripe a second time: %v, %d calls", err, len(recorder.calls))
+	}
+	got := recorder.calls[1]
+	if got.Agreement != change || got.Order != order || got.Subscription != "sub_pace_fixture" || got.Price != "price_slow" ||
+		!got.RenewAt.Equal(renewal) || len(got.Before) != 1 || got.Before[0].AmountMinor != 12500 ||
+		len(got.After) != 2 || got.After[0].AmountMinor+got.After[1].AmountMinor != 62500 {
+		t.Fatalf("the adapter did not receive the accepted change: %+v", got)
+	}
+	if status := cardPaceInvoice(t, b, order, renewal, *tierClock); status != 200 ||
+		chargeStates(t, b)[monthPeriod(renewal)] != "settled" {
+		t.Fatalf("the retried invoice did not fund the confirmed renewal: %d", status)
+	}
+}
+
+func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
+	b, recorder, tierClock, _ := openCardPaceFixture(t)
+	*tierClock = time.Now()
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	page := mustPage(t, b, invoicePacePath+"?lang=en")
+	form := workNativeForm(t, page, "requests/"+proposalRequestID+"/pace-change/withdrawal")
+	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change/withdrawal", form, b.site.URL); status != 303 {
+		t.Fatalf("the card Pace withdrawal returned %d", status)
+	}
+	var start time.Time
+	if err := b.pool.QueryRow(t.Context(), `SELECT p.effective_month FROM portal_pace_changes p JOIN portal_pace_withdrawals w ON w.change_id=p.id
+ WHERE w.change_id=$1`, form.Get("change")).Scan(&start); err != nil {
+		t.Fatal("the card Pace withdrawal was not saved", err)
+	}
+	*tierClock = start.Add(-time.Hour)
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 0 {
+		t.Fatalf("a withdrawn agreement reached Stripe: %v, %d calls", err, len(recorder.calls))
+	}
+}
+
+func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) {
+	b, recorder, clock, renewal := openCardPaceFixture(t)
+	*clock = renewal.Add(-48 * time.Hour)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	*clock = clock.Add(time.Second)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-none"))
+	var ending string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_changes WHERE addon_id=$1 AND effective_month=$2`,
+		endPaceID, renewal).Scan(&ending); err != nil {
+		t.Fatal("the next renewal was not preserved when ending Pace", err)
+	}
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 1 {
+		t.Fatalf("the hosting-only bill was not verified: %v, %d calls", err, len(recorder.calls))
+	}
+	got := recorder.calls[0]
+	if got.Agreement != ending || got.Price != "" || len(got.Before) != 1 || len(got.After) != 1 || got.Before[0] != got.After[0] {
+		t.Fatalf("ending the future plan changed the hosting-only bill: %+v", got)
+	}
+	assertCardPaceApplication(t, b, ending, true)
+	*clock = renewal.AddDate(0, 1, 0).Add(time.Hour)
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 1 {
+		t.Fatalf("the superseded upgrade reached Stripe: %v, %d calls", err, len(recorder.calls))
+	}
+}
+
+func cardPaceInvoice(t *testing.T, b *browserFixture, order string, month, at time.Time) int {
+	t.Helper()
+	return sendEventAt(t, b, "/portal/stripe/webhook", "evt_plan_renewal", "invoice.paid", map[string]any{
+		"id": "in_plan_renewal", "billing_reason": "subscription_cycle", "amount_paid": 62500,
+		"currency": "dkk", "created": month.Unix(), "parent": map[string]any{"subscription_details": map[string]any{
+			"subscription": "sub_pace_fixture", "metadata": map[string]string{"portal_order": order}}},
+	}, webhookSecret, at)
+}
+
+func enableCardPaceFixture(t *testing.T, b *browserFixture) {
+	t.Helper()
+	names := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-card-pace")
+	values := make([]any, len(names))
+	for i := range values {
+		values[i] = true
+	}
+	setFixturePortalFlags(t, b, names, values)
+}
+
+func assertCardPaceApplication(t *testing.T, b *browserFixture, change string, expected bool) {
+	t.Helper()
+	var stored bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM portal_card_pace_applications WHERE change_id=$1)`,
+		change).Scan(&stored); err != nil || stored != expected {
+		t.Fatalf("provider application stored=%t, want %t: %v", stored, expected, err)
+	}
+}
