@@ -50,9 +50,9 @@ and the delivery window in the confirmation's own words (section 8(1)). Beside e
 amount, each monthly add-on included, it states how long the amount runs and how and when it
 ends: billed from the month after the order until the client ends it on the request, stopping
 after the billing month in which it is ended (`monthlyAmountTerm`, the same wording table as the
-monthly billing notice). A short list then gives the ordering steps, how to correct a mistake
-before ordering, the two ordering languages and that the agreement stays in the portal, where
-the client can open the original confirmation again (e-commerce act, section 10).
+monthly billing notice). The **How ordering works** disclosure beside the agreement explains
+the ordering steps, how to correct a mistake, the available languages and where to reopen
+the stored agreement (e-commerce act, section 10).
 The button reads **Bestil med betalingspligt** / **Order with obligation to pay**, as the
 Consumer Contracts Act, section 12, requires of an order button.
 Placing the order binds that acceptance to exactly one collection path, so an order never has
