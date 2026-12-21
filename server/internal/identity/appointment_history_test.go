@@ -118,10 +118,7 @@ func TestAppointmentHistoryRefusesARevokedSessionAfterReading(t *testing.T) {
 
 func TestIntroductionCalendarConfirmationEndsAtTheReservedStart(t *testing.T) {
 	b, start, _ := introductionBrowserFixture(t)
-	form := firstIntroductionForm(t, b, start)
-	if status, _, _ := b.request(http.MethodPost, introductionPickerPath, form, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("booking returned %d", status)
-	}
+	reservationID := bookFixtureIntroduction(t, b, start)
 
 	locales := []struct{ lang, pending, unconfirmed string }{
 		{"en", "Calendar confirmation pending", "Booking was never confirmed"},
@@ -147,7 +144,7 @@ func TestIntroductionCalendarConfirmationEndsAtTheReservedStart(t *testing.T) {
  UPDATE portal_appointment_revisions
  SET starts_at=starts_at+elapsed,ends_at=ends_at+elapsed,
      held_until=held_until+elapsed,recorded_at=recorded_at+elapsed
- FROM shifted WHERE reservation_id=$1`, form.Get("reservation"), trial.minutesAgo)
+ FROM shifted WHERE reservation_id=$1`, reservationID, trial.minutesAgo)
 				if err != nil || result.RowsAffected() != 1 {
 					t.Fatalf("could not age the fictional booking: %v", err)
 				}

@@ -334,6 +334,16 @@ func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url
 	return form
 }
 
+func bookFixtureIntroduction(t *testing.T, b *browserFixture, start time.Time) string {
+	t.Helper()
+	form := firstIntroductionForm(t, b, start)
+	status, _, _ := b.request(http.MethodPost, introductionPickerPath, form, b.site.URL)
+	if status != http.StatusSeeOther {
+		t.Fatalf("booking returned %d", status)
+	}
+	return form.Get("reservation")
+}
+
 func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {
 	b, start, _ := introductionBrowserFixture(t)
 	b.svc.introBooking.policy.Openings[0].Start = 9 * time.Hour
