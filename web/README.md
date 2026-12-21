@@ -62,12 +62,24 @@ production-template package enables it.
 links when company identity is enabled. The production-template package enables the case study.
 The default package keeps it hidden.
 
+`FEATURE_PROJECT_INQUIRY=true` previews a localized starter email and the visible company address
+on the homepage when company identity is enabled. It also uses the case name in the Danish coaching
+inquiry subject. Both packaged profiles keep it off.
+
 `FEATURE_BOOKKEEPER_CASE_STUDY=true` shows the bilingual Bookkeeper case and its email inquiry
 links when company identity is enabled. The production-template package enables it.
+
+`FEATURE_WORKSHOP_CASE_STUDY=true` shows the bilingual web-app case and fictional workshop
+demo when company identity is enabled. The demo keeps the response in the page and creates
+the sample CSV in the browser. The production-template package enables the case.
 
 `FEATURE_PROJECT_PRICE_CLARITY=true` previews the bilingual pricing labels and explains which
 one-time price applies when a project is ordered without hosting. The production-template
 package enables the clarification. The default package keeps it off.
+
+`FEATURE_INTEGRATION_OFFER_PAGE=true` adds `/integrations/` and `/da/integrations/` to a local
+build with company identity enabled. The pages link to the web service prices and the Bookkeeper
+example when its case is available. The production-template package enables the offer.
 
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old

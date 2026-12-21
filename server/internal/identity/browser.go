@@ -1084,8 +1084,14 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if kind == "operator-invitation-error" {
 		path = "/portal/operator/invitations/new"
+		if workspaces := r.PostForm["workspace"]; len(workspaces) == 1 && validCustomerWorkspace(workspaces[0]) {
+			d.InviteWorkspace = workspaces[0]
+		}
 	}
 	d.LanguageURL = b.visible(path) + "?lang=" + other
+	if d.InviteWorkspace != "" {
+		d.LanguageURL += "&workspace=" + url.QueryEscape(d.InviteWorkspace)
+	}
 	d.RequestsEnabled = kind == "home" && b.foundation.requestsReady(r.Context())
 	d.AppointmentsEnabled = kind == "home" && !d.CompanyClient && b.foundation.appointmentHistoryReady(r.Context())
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())

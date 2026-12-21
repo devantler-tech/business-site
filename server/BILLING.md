@@ -50,9 +50,9 @@ and the delivery window in the confirmation's own words (section 8(1)). Beside e
 amount, each monthly add-on included, it states how long the amount runs and how and when it
 ends: billed from the month after the order until the client ends it on the request, stopping
 after the billing month in which it is ended (`monthlyAmountTerm`, the same wording table as the
-monthly billing notice). A short list then gives the ordering steps, how to correct a mistake
-before ordering, the two ordering languages and that the agreement stays in the portal, where
-the client can open the original confirmation again (e-commerce act, section 10).
+monthly billing notice). The **How ordering works** disclosure beside the agreement explains
+the ordering steps, how to correct a mistake, the available languages and where to reopen
+the stored agreement (e-commerce act, section 10).
 The button reads **Bestil med betalingspligt** / **Order with obligation to pay**, as the
 Consumer Contracts Act, section 12, requires of an order button.
 Placing the order binds that acceptance to exactly one collection path, so an order never has
@@ -66,8 +66,9 @@ both a Numina invoice and a Stripe charge.
   iteration is a new request.
 - The order copies the accepted one-time and monthly amounts. Monthly billing starts on the 1st
   of the month after the order.
-- The paths are **invoice** (bank transfer or EAN), the default, and **card** (card or
-  MobilePay through Stripe). Each has its own gate; the client sees only the paths that are on.
+- The paths are **invoice** (bank transfer), the default, and **card** (card or
+  MobilePay through Stripe). Each has its own gate, and the client sees the available methods.
+  Customers who need EAN delivery contact Devantler Tech before placing an order.
 
 ## The invoice path (Numina)
 
@@ -92,8 +93,9 @@ For each invoice-path order it:
    price, with the configured sales account and the VAT code set on the line itself, so the
    account's own default cannot change the total.
 4. **Books** the invoice (safe to repeat), then **sends** it by email with its own idempotency
-   key. EAN delivery follows from the Numina contact's e-invoice settings when it is booked.
-   A Numina sandbox cannot send email (`403`); booking and polling still proceed.
+   key. For an agreed EAN e-invoice, the operator uses the existing invoice in Numina and
+   checks its delivery status there. A Numina sandbox permits booking and polling, and returns
+   `403` for delivery by either channel. [Numina invoice delivery contract](https://developers.numina.app/api/invoices/send-invoice)
 5. **Polls** the invoice. The charge is settled only when Numina reports `payment_state`
    `paid`, nothing outstanding, and a `settlement` paid with money: nothing credited,
    written off or closed as a difference, and for a DKK invoice exactly its total. Any other state, including
@@ -429,21 +431,18 @@ recipient or email body and grants no authorization or service execution power.
 Legacy or unknown formats remain unproven even with a sender receipt; storage
 failure returns a sanitized error rather than usable or missing evidence.
 
-Emails go through the site's send-only SES sender (platform#5400): SMTP submission on port 587
-with STARTTLS required before AUTH, From `no-reply@devantler.tech` only. The sender starts only
-when `PORTAL_SMTP_USERNAME_FILE` and `PORTAL_SMTP_PASSWORD_FILE` name the projected credential;
-`PORTAL_SMTP_ADDR` (default `email-smtp.eu-central-1.amazonaws.com:587`) and `PORTAL_MAIL_FROM`
-(default `no-reply@devantler.tech`) are optional. The credential lives in OpenBao at
-`apps/business-site/smtp` (`username`, `password`); the platform adds it to
-`business-site-runtime` (platform#6368). While SES is in its sandbox, it delivers only to
-verified addresses.
+The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
+select the SES API using workload identity or SMTP submission with STARTTLS. Both transports
+use a fixed From address, which defaults to `no-reply@devantler.tech`. The outbox
+retries definite failures and requires reconciliation when acceptance is uncertain.
+While SES is in its sandbox, it delivers only to verified addresses.
 
 The runtime obtains confirmation terms only from its already-admitted serving
 artifact after the company disclosure projection, never by fetching the website.
 Missing or ambiguous documents keep new ordering closed while sign-in can remain
 available. The outbox retains the complete original text under the existing portal
-retention policy. A submitted SMTP message is not proof that the customer received
-it; real receipt remains an acceptance gate. See [commerce acceptance](COMMERCE-ACCEPTANCE.md).
+retention policy. The [commerce acceptance check](COMMERCE-ACCEPTANCE.md) requires actual
+receipt by the customer after the sender accepts a message.
 
 ## Gate and configuration
 

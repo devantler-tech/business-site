@@ -105,15 +105,20 @@ func monthlyWordingFor(lang string) monthlyWording {
 	return monthlyWordings["en"]
 }
 
-// monthlyBillingNotice describes the same rule used by both cancellation forms.
-// Checkout lists the methods on offer and a confirmation lists the chosen one.
+// monthlyBillingNotice records the cancellation rule for the chosen payment
+// method in the order confirmation.
 func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
 	w := monthlyWordingFor(lang)
 	cancel := w.cancel
 	if slices.ContainsFunc(addons, orderAddon.Monthly) {
 		cancel = w.cancelWithAddon
 	}
-	text := w.lead + " " + cancel + ". " + w.last + " " + w.unchanged
+	return w.lead + " " + cancel + ". " + w.last + " " + monthlyBillingCutoffs(lang, invoice, card)
+}
+
+func monthlyBillingCutoffs(lang string, invoice, card bool) string {
+	w := monthlyWordingFor(lang)
+	text := w.unchanged
 	if invoice {
 		text += " " + w.invoiceStart + billingMidnight(lang, "invoice") + "."
 	}

@@ -6,6 +6,7 @@ The CalDAV libraries and their recurrence dependency were reviewed on 27 Novembe
 when the calendar observation worker first linked them into the executable.
 The R2 client's AWS SDK modules were reviewed on 2 December 2026 when the
 account removal journal was linked into the executable.
+The SES and STS clients and credential provider use the same reviewed AWS SDK revision.
 Packaging verifies this table against the executable before distributing it.
 This is an engineering inventory, not Danish legal clearance or a new
 license for Devantler Tech's application. The application remains governed by
@@ -17,6 +18,7 @@ its repository's own terms. No hosted service or paid enrollment is introduced.
 | github.com/alexedwards/scs/v2                                 | v2.9.1-0.20250927102904-c45a9d145a22 | [MIT](https://raw.githubusercontent.com/alexedwards/scs/c45a9d145a2266eab22fe9ca486b299c1d4220d3/LICENSE)                                       |
 | github.com/aws/aws-sdk-go-v2                                  | v1.48.2                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream         | v1.7.29                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
+| github.com/aws/aws-sdk-go-v2/credentials                      | v1.21.5                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/internal/configsources           | v1.5.14                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/internal/endpoints/v2            | v2.8.14                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/internal/v4a                     | v1.5.14                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
@@ -25,6 +27,8 @@ its repository's own terms. No hosted service or paid enrollment is introduced.
 | github.com/aws/aws-sdk-go-v2/service/internal/presigned-url   | v1.14.14                             | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/service/internal/s3shared        | v1.20.14                             | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/service/s3                       | v1.116.2                             | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
+| github.com/aws/aws-sdk-go-v2/service/sesv2                    | v1.80.2                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
+| github.com/aws/aws-sdk-go-v2/service/sts                      | v1.53.2                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/smithy-go                                      | v1.28.11                             | [Apache-2.0](https://raw.githubusercontent.com/aws/smithy-go/8fb36b66eb2c5049f1c2856bba05cb2dca809d59/LICENSE)                                  |
 | github.com/coreos/go-oidc/v3                                  | v3.22.0                              | [Apache-2.0](https://raw.githubusercontent.com/coreos/go-oidc/6b5e2102c9c183910b7647644a6a8c9780a42fc7/LICENSE)                                 |
 | github.com/emersion/go-ical                                   | v0.0.0-20261112170022-46c5b53a1723   | [MIT](https://raw.githubusercontent.com/emersion/go-ical/46c5b53a1723ee52b423e74f356667bf153f3056/LICENSE)                                      |
