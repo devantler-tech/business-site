@@ -1396,6 +1396,10 @@
       "words": ["Kundelisten", "midlertidigt", "utilgængelig"]
     },
     {
+      "filename": "server/internal/identity/{operator_customer_accounts_test.go,operator_directory.go}",
+      "words": ["kontoens"]
+    },
+    {
       "filename": "server/internal/identity/web/requests.html",
       "words": ["afklare", "engangsydelsen", "fortsætter", "listepris", "lovbestemte", "lovpligtige", "omfatter", "opdateringer", "opsigelsen", "opsiger", "rettigheder", "ydelserne"]
     },
