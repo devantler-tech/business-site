@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words midlertidigt utilgængelig
+
 import (
 	"net/http"
 	"net/url"
@@ -230,6 +232,39 @@ func TestOrderReviewLinksToContactCorrectionsAndNeedsAnAvailablePaymentMethod(t 
 			_, withoutMethod := serviceQuoteRender(t, "requests.html", page)
 			if strings.Contains(withoutMethod, `/orders"`) {
 				t.Fatal("the customer can submit an order without a payment method")
+			}
+		})
+	}
+}
+
+func TestAcceptedScopeIsShownOnceWhenPaymentIsUnavailable(t *testing.T) {
+	for _, localized := range []struct {
+		lang, scopeLabel, acceptanceHistory, paymentUnavailable string
+	}{
+		{"en", "What you are ordering", "Offer acceptance history", "Payment is temporarily unavailable"},
+		{"da", "Det du bestiller", "Tidligere accept af tilbud", "Betaling er midlertidigt utilgængelig"},
+	} {
+		t.Run(localized.lang, func(t *testing.T) {
+			proposal := projectProposal{Version: 2, OneTimeMinor: 600000, Scope: "A private customer checklist", Deliverables: "A deployment and handover"}
+			page := serviceQuoteClientPage(localized.lang)
+			page.View, page.OrderProposal = "receipt", &proposal
+			page.OrderAcceptance, page.OrderTerms = "Fictional acceptance", &orderTermsCopy{Primary: "Fictional agreement"}
+			page.BillingEnabled = true
+			page.Acceptances = []proposalAcceptance{{Proposal: proposal, Current: true}}
+
+			_, withoutMethod := serviceQuoteRender(t, "requests.html", page)
+			if strings.Count(withoutMethod, proposal.Scope) != 1 || strings.Count(withoutMethod, proposal.Deliverables) != 1 ||
+				strings.Contains(withoutMethod, localized.scopeLabel) || !strings.Contains(withoutMethod, localized.paymentUnavailable) {
+				t.Fatal("an unavailable checkout should rely on the acceptance receipt and explain the payment status")
+			}
+
+			page.InvoiceOption = true
+			_, withMethod := serviceQuoteRender(t, "requests.html", page)
+			scope := strings.Index(withMethod, `aria-label="`+localized.scopeLabel+`"`)
+			order := strings.Index(withMethod, `/orders"`)
+			history := strings.Index(withMethod, `<details class="order-terms"><summary>`+localized.acceptanceHistory+`</summary>`)
+			if scope < 0 || order <= scope || history <= order {
+				t.Fatal("order review should show the scope before payment and keep the acceptance receipt in its disclosure")
 			}
 		})
 	}

@@ -26,23 +26,23 @@ for mode in false published preview hosted independent template unset statistics
   orphan-statistics) export FEATURE_COMPANY_IDENTITY=false FEATURE_OFFER_COPY=false FEATURE_VISITOR_STATISTICS=true ;;
   esac
   case "$mode" in
-  preview|independent|template) export FEATURE_BOOKKEEPER_CASE_STUDY=true ;;
+  preview | independent | template) export FEATURE_BOOKKEEPER_CASE_STUDY=true ;;
   false) export FEATURE_BOOKKEEPER_CASE_STUDY=false ;;
   esac
   case "$mode" in
-  preview|independent|template) export FEATURE_WORKSHOP_CASE_STUDY=true ;;
+  preview | independent | template) export FEATURE_WORKSHOP_CASE_STUDY=true ;;
   false) export FEATURE_WORKSHOP_CASE_STUDY=false ;;
   esac
   case "$mode" in
-  preview|independent|template) export FEATURE_PROJECT_INQUIRY=true ;;
+  preview | independent | template) export FEATURE_PROJECT_INQUIRY=true ;;
   false) export FEATURE_PROJECT_INQUIRY=false ;;
   esac
   case "$mode" in
-  preview|independent|template) export FEATURE_COMPANY_SPONSORSHIP=true ;;
+  preview | independent | template) export FEATURE_COMPANY_SPONSORSHIP=true ;;
   false) export FEATURE_COMPANY_SPONSORSHIP=false ;;
   esac
   case "$mode" in
-  preview|hosted|independent|template) export FEATURE_INTEGRATION_OFFER_PAGE=true ;;
+  preview | hosted | independent | template) export FEATURE_INTEGRATION_OFFER_PAGE=true ;;
   published) export FEATURE_INTEGRATION_OFFER_PAGE=false ;;
   esac
   export COMPANY_POSTAL_ADDRESS=$'Example & <b>company-address-fixture-187</b> 1\n1234 Exampletown'
