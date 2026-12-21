@@ -554,6 +554,10 @@ func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 		projectHeading := strings.Contains(contents, "<h1>Fictional proposal request</h1>")
 		hasIntakeCopy := strings.Contains(contents, trial.intake)
 		hasWaitingCopy := strings.Contains(contents, trial.waitingForAgreement)
+		if strings.Count(contents, "A fictional first iteration") != 1 || strings.Contains(contents, `id="shared-proposal"`) ||
+			strings.Contains(contents, "<h2>"+requestStage("proposal-accepted").Label(trial.lang)+"</h2>") {
+			t.Errorf("%s receipt repeats the offer or its status", trial.lang)
+		}
 		if !projectHeading || original <= receipt || hasIntakeCopy || hasWaitingCopy {
 			t.Fatalf("%s receipt layout: project heading %t, receipt at %d, original request at %d, intake copy %t, waiting copy %t",
 				trial.lang, projectHeading, receipt, original, hasIntakeCopy, hasWaitingCopy)
