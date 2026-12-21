@@ -16,12 +16,12 @@ The CronJob requires a namespace-local Secret named `bookkeeper`. The opt-in
 `credentials/` overlay synchronizes only the four entries below. Bookkeeper
 reads each setting from a read-only mounted file.
 
-| Field            | Required value                                                                                                         |
-|------------------|------------------------------------------------------------------------------------------------------------------------|
-| `mail-user`      | The production JMAP mailbox login.                                                                                     |
-| `mail-password`  | An app password scoped to the mailbox, with no administrator authority.                                                |
-| `numina-api-key` | The destination company's key scoped to `documents:write`.                                                             |
-| `since`          | The owner-approved first day of the production books, in `YYYY-MM-DD` at midnight UTC.                                 |
+| Field            | Required value                                                                         |
+|------------------|----------------------------------------------------------------------------------------|
+| `mail-user`      | The production JMAP mailbox login.                                                     |
+| `mail-password`  | An app password scoped to the mailbox, with no administrator authority.                |
+| `numina-api-key` | The destination company's key scoped to `documents:write`.                             |
+| `since`          | The owner-approved first day of the production books, in `YYYY-MM-DD` at midnight UTC. |
 
 Platform owns the OpenBao Kubernetes-auth roles and the tenant's DNS visibility
 for Cilium. The production overlay uses the `bookkeeper-prod` role for
