@@ -113,7 +113,8 @@
         {{if .Invited}}<span class="operator-status">{{if eq $.Lang "da"}}Inviteret{{else}}Invited{{end}}</span>
         {{else if .Revoked}}<span class="operator-status">{{if eq $.Lang "da"}}Ingen adgang{{else}}No access{{end}}</span>
         {{else}}<span class="operator-status">{{if eq $.Lang "da"}}Medlem{{else}}Member{{end}}</span>{{end}}
-        {{if .RemoveURL}}<a href="{{.RemoveURL}}" class="operator-danger-link">{{template "customer-remove-label" $.Lang}}</a>{{end}}
+        {{if .RemoveURL}}<a href="{{.RemoveURL}}" class="operator-danger-link"
+          aria-label="{{template `customer-remove-label` $.Lang}} – {{.Name}}">{{template "customer-remove-label" $.Lang}}</a>{{end}}
       </li>
       {{end}}
     </ul>
