@@ -15,8 +15,12 @@ REPOSITORY_GRYPE_TIMEOUT_SECONDS: 420
 HTML_HTMLHINT_CONFIG_FILE: .htmlhintrc
 # The required workflow scans the server module from a nested workspace.
 HTML_HTMLHINT_RULES_PATH: /github/workspace
-SPELL_CSPELL_CONFIG_FILE: .cspell.json
+SPELL_CSPELL_CONFIG_FILE: .cspell.public.json
 SPELL_CSPELL_RULES_PATH: /github/workspace
+SPELL_CSPELL_PRE_COMMANDS:
+  - command: bash /github/workspace/scripts/prepare-megalinter-dictionary.sh
+    cwd: workspace
+    continue_if_failed: false
 REPOSITORY_SECRETLINT_RULES_PATH: /github/workspace
 # Private forms have mixed methods and authentication. The adapter retains every
 # target in explicit method-aware coverage; ordinary documents stay byte-identical.
