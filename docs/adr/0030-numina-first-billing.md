@@ -45,7 +45,7 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
    [Numina-Technologies/mcp#4](https://github.com/Numina-Technologies/mcp/issues/4)
    reports that the `numina-stripe` booking skill books a Stripe payout as new
    sales even when that revenue was already invoiced in Numina.
-   - **Invoice (default; bank transfer or EAN).** On acceptance the portal
+   - **Invoice (default; bank transfer).** On acceptance the portal
      creates or updates the customer's Numina contact. It then creates, books and
      sends the invoice through the API. Each invoice has a durable identity: the
      order and its billing period, with the acceptance invoice as the first
@@ -120,10 +120,11 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
   not instantly.
 - **Manual in Numina:** reminders (rykker) stay a Numina UI task.
 - **Test limits:**
-  - A Numina sandbox company cannot send email, so tests of `send` stop at
-    booking.
-  - That EAN delivery happens on booking is inferred from the documentation, and
-    must be checked with a real public customer before relying on it.
+  - A Numina sandbox company supports booking and simulated settlement. Delivery
+    by email or EAN requires a live company.
+  - The portal sends invoices by email. For a customer who arranges EAN delivery
+    before ordering, the operator sends the existing invoice through Numina and
+    checks delivery there. [Numina invoice delivery contract](https://developers.numina.app/api/invoices/send-invoice)
 - **Before opening the portal card path:** verify Bookkeeper's Stripe-to-Numina
   reconciliation and store the credentials above.
 

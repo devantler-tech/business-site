@@ -50,9 +50,9 @@ and the delivery window in the confirmation's own words (section 8(1)). Beside e
 amount, each monthly add-on included, it states how long the amount runs and how and when it
 ends: billed from the month after the order until the client ends it on the request, stopping
 after the billing month in which it is ended (`monthlyAmountTerm`, the same wording table as the
-monthly billing notice). A short list then gives the ordering steps, how to correct a mistake
-before ordering, the two ordering languages and that the agreement stays in the portal, where
-the client can open the original confirmation again (e-commerce act, section 10).
+monthly billing notice). The **How ordering works** disclosure beside the agreement explains
+the ordering steps, how to correct a mistake, the available languages and where to reopen
+the stored agreement (e-commerce act, section 10).
 The button reads **Bestil med betalingspligt** / **Order with obligation to pay**, as the
 Consumer Contracts Act, section 12, requires of an order button.
 Placing the order binds that acceptance to exactly one collection path, so an order never has
@@ -66,8 +66,9 @@ both a Numina invoice and a Stripe charge.
   iteration is a new request.
 - The order copies the accepted one-time and monthly amounts. Monthly billing starts on the 1st
   of the month after the order.
-- The paths are **invoice** (bank transfer or EAN), the default, and **card** (card or
-  MobilePay through Stripe). Each has its own gate; the client sees only the paths that are on.
+- The paths are **invoice** (bank transfer), the default, and **card** (card or
+  MobilePay through Stripe). Each has its own gate, and the client sees the available methods.
+  Customers who need EAN delivery contact Devantler Tech before placing an order.
 
 ## The invoice path (Numina)
 
@@ -92,8 +93,9 @@ For each invoice-path order it:
    price, with the configured sales account and the VAT code set on the line itself, so the
    account's own default cannot change the total.
 4. **Books** the invoice (safe to repeat), then **sends** it by email with its own idempotency
-   key. EAN delivery follows from the Numina contact's e-invoice settings when it is booked.
-   A Numina sandbox cannot send email (`403`); booking and polling still proceed.
+   key. For an agreed EAN e-invoice, the operator uses the existing invoice in Numina and
+   checks its delivery status there. A Numina sandbox permits booking and polling, and returns
+   `403` for delivery by either channel. [Numina invoice delivery contract](https://developers.numina.app/api/invoices/send-invoice)
 5. **Polls** the invoice. The charge is settled only when Numina reports `payment_state`
    `paid`, nothing outstanding, and a `settlement` paid with money: nothing credited,
    written off or closed as a difference, and for a DKK invoice exactly its total. Any other state, including

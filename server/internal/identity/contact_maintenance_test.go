@@ -340,9 +340,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 				return err
 			}
 		}
-		markup, err = checkRequestReceiptStageHeading(markup, lang, state)
-		if err != nil {
-			return err
+		// The ordinary current acceptance has its own complete receipt reference.
+		if task || state != "accepted-current" {
+			markup, err = checkRequestReceiptStageHeading(markup, lang, state)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	got, err := maintenanceMainDigest(maintenanceSkipReference(markup), maintenanceDraftKey(name, index))

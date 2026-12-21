@@ -117,6 +117,10 @@ if [[ "${ALTER_RETENTION:-false}" == true ]]; then yq -i '.spec.schedule="* * * 
 if [[ "${MISSING_BOOKKEEPER:-false}" == true ]]; then rm "$5/bookkeeper/base/cronjob.yaml"; fi
 if [[ "${ALTER_BOOKKEEPER:-false}" == true ]]; then yq -i '.spec.suspend=false' "$5/bookkeeper/base/cronjob.yaml"; fi
 if [[ "${EXTRA_BOOKKEEPER_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/bookkeeper/credentials/extra.yaml"; fi
+if [[ "${REINTRODUCE_BOOKKEEPER_DEV:-false}" == true ]]; then
+  mkdir "$5/bookkeeper/dev"
+  cp "$5/bookkeeper/base/kustomization.yaml" "$5/bookkeeper/dev/kustomization.yaml"
+fi
 FIXTURE
 chmod +x "$scratch/bin/gh" "$scratch/bin/cosign" "$scratch/bin/flux"
 # Restore independent signed-subject fixtures and clear receipts/read counters between controls.
@@ -169,6 +173,10 @@ reset_fixture
 if verify REINTRODUCE_DEV=true; then fail 'the retired preview overlay was accepted'; fi
 grep -q 'unexpected manifest member' "$scratch/stderr" || fail 'the retired preview overlay was not refused by inventory'
 [[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'the retired preview overlay left a receipt'
+reset_fixture
+if verify REINTRODUCE_BOOKKEEPER_DEV=true; then fail 'the retired Bookkeeper development overlay was accepted'; fi
+grep -q 'unexpected manifest member' "$scratch/stderr" || fail 'the retired Bookkeeper development overlay was not refused by inventory'
+[[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'the retired Bookkeeper development overlay left a receipt'
 reset_fixture
 verify GITHUB_RUN_ATTEMPT=3 PUBLISH_ATTEMPT=3 || fail 'a verification-only retry must accept the original successful publisher attempt'
 jq -e '.publicationRunAttempt=="3" and .publisherRunAttempt=="1"' \
