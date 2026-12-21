@@ -9,8 +9,9 @@ name: CI
   merge_group:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Let a main build finish producing its signed release evidence.
+  # Main pushes produce independent signed release evidence under run-scoped staging tags.
+  # Unique groups let each run enter validation without waiting behind or evicting another.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 permissions: {}
@@ -147,7 +148,7 @@ jobs:
         working-directory: .
         env:
           FEATURE_COMPANY_IDENTITY: "true"
-          FEATURE_OFFER_COPY: "false"
+          FEATURE_OFFER_COPY: "true"
           COMPANY_POSTAL_ADDRESS: "Example Road 1\n1234 Exampletown"
         run: npm run build
       - name: Verify the actual public artifact excludes portal identity
@@ -495,13 +496,21 @@ jobs:
         if: matrix.cohort == 'flows'
         shell: bash
         run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-      - name: Test private flows and privacy retention
+      - name: Test private flows
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl
-      - name: Verify every work and private test ran exactly once
+        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
+      - name: Test offers, consent and billing evidence
         if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work private
+        shell: bash
+        run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+      - name: Test privacy retention
+        if: matrix.cohort == 'flows'
+        shell: bash
+        run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
+      - name: Verify every test assigned to the flows runner ran exactly once
+        if: matrix.cohort == 'flows'
+        run: node ../scripts/identity-cohorts.mjs work private agreements retention
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
@@ -546,7 +555,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: cf4a9b46a90a3f05892bfa3615d35d0865fc4854 # Platform #7232
+          ref: b93c52741baf9140785bc7df26c5b682e06671a8 # Platform #7934
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -597,6 +606,21 @@ jobs:
               "$policies/restrict-tenant-webapps.yaml" "$policies/validate-pod-security.yaml" \
               "$policies/restrict-tenant-route-hostnames.yaml" "$policies/restrict-webapp-child-ownership.yaml" \
               "$policies/restrict-tenant-secret-stores.yaml" "$policies/restrict-tenant-network-policies.yaml"
+      # A pin to an unmerged Platform pull request proves admission against an
+      # API production may never run, so the check fails until the pin is
+      # moved to a commit on Platform main.
+      - name: Require the Platform pin to be on Platform main
+        id: platform-pin
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pin="$(git -C .tenant-policy-source rev-parse HEAD)"
+          status="$(gh api "repos/devantler-tech/platform/compare/${pin}...main" --jq .status)"
+          case "$status" in
+            ahead|identical) echo "Platform pin $pin is on Platform main." ;;
+            *) echo "::error::Platform pin $pin is not on Platform main ($status): repin it to a merged commit."; exit 1 ;;
+          esac
 
   # Build and test the image independently. Publication still needs every validator.
   test-combined-runtime:
@@ -755,7 +779,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@06a7520baab33018908490c9a9517f1b8c5386e7 # v26.12.18
+        uses: devantler-tech/.github/actions/aggregate-job-checks@ee4117a3442b9374d5ca257c5ff2fb065e98e847 # v26.13.1
         with:
           check-workflow-startup: "true"
           job-results: >-

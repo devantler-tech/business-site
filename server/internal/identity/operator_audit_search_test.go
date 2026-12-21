@@ -9,9 +9,56 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
+
+func TestOperatorAuditRecordsCommittedOfferChanges(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	sharingFlags(t, b, true, true, true, true, true)
+	const title = "Fictional offer request"
+	seedTriageRequest(t, b, proposalRequestID, title, time.Now())
+
+	draft := proposalForm(t, b)
+	addFixtureProcessingSchedule(draft)
+	saveFixtureProposal(t, b, draft)
+	saveFixtureProposal(t, b, draft)
+	share := visibilityForm(t, b, "0", "1", "1", "share")
+	restoreAudit := pauseOperatorAudit(t)
+	status, _, _ := b.request("POST", "/portal/operator/requests/"+proposalRequestID+"/proposal-visibility", share, b.site.URL)
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("share without an audit record returned %d", status)
+	}
+	assertFixtureVisibilityCount(b.f.ctx, t, b, 0)
+	restoreAudit()
+	saveVisibility(t, b, share)
+	saveVisibility(t, b, share)
+
+	revision := proposalForm(t, b)
+	addFixtureProcessingSchedule(revision)
+	saveFixtureProposal(t, b, revision)
+	withdraw := visibilityForm(t, b, "1", "2", "1", "withdraw")
+	saveVisibility(t, b, withdraw)
+	saveVisibility(t, b, withdraw)
+
+	for _, localized := range []struct {
+		lang, draft, share, withdraw string
+	}{
+		{"en", "Save private offer draft", "Share offer", "Withdraw offer"},
+		{"da", "Gem privat udkast", "Del tilbud", "Træk tilbud tilbage"},
+	} {
+		page := mustPage(t, b, "/portal/operator/audit?lang="+localized.lang+"&actor=me&q="+url.QueryEscape(title))
+		if strings.Count(page, "<strong>"+localized.draft+"</strong>") != 2 ||
+			strings.Count(page, "<strong>"+localized.share+"</strong>") != 1 ||
+			strings.Count(page, "<strong>"+localized.withdraw+"</strong>") != 1 ||
+			strings.Count(page, "<strong>"+title+" · Version 1</strong>") != 3 ||
+			strings.Count(page, "<strong>"+title+" · Version 2</strong>") != 1 ||
+			strings.Contains(page, proposalRequestID) {
+			t.Fatalf("%s audit did not show only committed offer changes and their versions", localized.lang)
+		}
+	}
+}
 
 type auditNameDirectory struct {
 	managementDirectory

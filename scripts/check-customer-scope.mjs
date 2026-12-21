@@ -66,7 +66,18 @@ export function assertCustomerScope(html, locale, home = false) {
   if (home) {
     assert.equal(descriptions.normal.length, 1, 'Home has exactly one normal description');
     assert.equal(descriptions.sharing.length, 1, 'Home has exactly one sharing description');
-    for (const description of metadata) assert.match(description, locale === 'da' ? /privatkunder og virksomheder i Danmark og EU/ : /private customers and businesses in Denmark and the EU/, 'Home metadata includes the confirmed audience');
+    for (const description of metadata) {
+      // Private customers in Denmark and the rest of the EU are part of the confirmed audience.
+      assert.match(description, locale === 'da' ? /privatkunder(?: og virksomheder)? i Danmark og (?:resten af )?EU/ : /private customers(?: and businesses)? in Denmark and (?:the rest of )?the EU/,
+        'Home metadata names the EU for private customers');
+      // Every private customer and every business in Denmark pays Danish VAT. EU businesses
+      // outside Denmark are charged without it (reverse charge), so a VAT-inclusive price
+      // names businesses only as businesses in Denmark.
+      if (/incl\. VAT|inkl\. moms/.test(description)) {
+        assert.doesNotMatch(description, locale === 'da' ? /virksomheder(?! i Danmark(?! og (?:resten af )?EU))/iu : /businesses(?! in Denmark(?! and (?:the rest of )?the EU))/iu,
+          'Home metadata does not offer a VAT-inclusive price to EU businesses');
+      }
+    }
   }
 }
 

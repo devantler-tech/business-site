@@ -1,7 +1,6 @@
 {
   "version": "0.2",
   "import": ["./.cspell.json", "@cspell/dict-da-dk"],
-  "language": "en,en-GB",
   "overrides": [
     {
       "filename": ["src/components/business/**", "src/data/public-products.json"],
@@ -22,7 +21,12 @@
       ]
     },
     {
+      "filename": "src/components/business/processors.ts",
+      "words": ["EMEA", "SARL"]
+    },
+    {
       "filename": "src/content/docs/blog/**/*.md",
+      "language": "en,en-GB",
       "words": [
         "agentics",
         "autofetch",
@@ -70,7 +74,12 @@
       "words": ["pheeew"]
     },
     {
+      "filename": "src/content/docs/blog/fail-in-ci-not-in-the-cluster-with-ksail.md",
+      "words": ["Kubescape", "Ollama", "kubeconform"]
+    },
+    {
       "filename": "src/data/cv.ts",
+      "language": "en,en-GB",
       "words": [
         "Blazor",
         "Damm",
@@ -90,6 +99,7 @@
     },
     {
       "filename": "web/src/**",
+      "language": "en,en-GB",
       "words": [
         "Funen",
         "Vaner",
