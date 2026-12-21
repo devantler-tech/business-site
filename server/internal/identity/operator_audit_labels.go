@@ -14,9 +14,11 @@ var auditWorkspaceActions = []string{
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
-var auditRequestActions = []string{
+var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWithdraw}
+
+var auditRequestActions = append([]string{
 	agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
-}
+}, auditOfferActions...)
 
 var auditPersonTargetActions = []string{
 	"members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "invitations.retry-email",
@@ -55,10 +57,17 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		}
 		return auditLabel(lang, "Workspace unavailable", "Arbejdsområde ikke tilgængeligt")
 	case slices.Contains(auditRequestActions, e.Action) && e.Outcome == "allowed" && (e.Kind == "operator" || e.Kind == "agent"):
-		if e.RequestTitle != "" {
-			return e.RequestTitle
+		title := e.RequestTitle
+		if title == "" {
+			title = auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
 		}
-		return auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
+		if slices.Contains(auditOfferActions, e.Action) {
+			_, version, _ := strings.Cut(e.Target, "/")
+			if number, valid := proposalNumber(version, 50); valid && number > 0 {
+				title += " · Version " + version
+			}
+		}
+		return title
 	case auditHasCustomerTarget(e.Action):
 		unavailable := auditLabel(lang, "Customer unavailable", "Kunde ikke tilgængelig")
 		if e.Issuer == broker && e.Outcome == "allowed" {
@@ -119,6 +128,9 @@ var auditActions = map[string][2]string{
 	agentOfferDraftSave:         {"Save private offer draft", "Gem privat udkast til tilbud"},
 	agentOfferFeedback:          {"Read offer feedback", "Læs feedback på tilbud"},
 	agentProjectFeedbackRead:    {"Read delivery feedback", "Læs feedback på leveringen"},
+	auditOfferDraft:             {"Save private offer draft", "Gem privat udkast"},
+	auditOfferShare:             {"Share offer", "Del tilbud"},
+	auditOfferWithdraw:          {"Withdraw offer", "Træk tilbud tilbage"},
 	agentPortalView:             {"View portal page as agent", "Se side i portalen som agent"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
 	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},

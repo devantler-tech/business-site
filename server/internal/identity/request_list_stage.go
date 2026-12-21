@@ -71,8 +71,13 @@ func requestStageJoins(billingEnabled, sharingEnabled string) string {
 	return ` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  LEFT JOIN portal_orders o ON ` + billingEnabled + ` AND (o.request_id,o.client_id)=(q.id,q.client_id)
  LEFT JOIN portal_order_withdrawals w ON w.order_id=o.id
- LEFT JOIN LATERAL (SELECT action,event,proposal_version FROM portal_proposal_visibility
-  WHERE ` + sharingEnabled + ` AND (request_id,client_id)=(q.id,q.client_id) ORDER BY event DESC LIMIT 1) v ON true`
+ LEFT JOIN LATERAL (
+  SELECT vis.action,vis.event,vis.proposal_version,p.request_revision
+  FROM portal_proposal_visibility vis
+  JOIN portal_proposals p ON (p.request_id,p.client_id,p.version)=(vis.request_id,vis.client_id,vis.proposal_version)
+  WHERE ` + sharingEnabled + ` AND (vis.request_id,vis.client_id)=(q.id,q.client_id)
+  ORDER BY vis.event DESC LIMIT 1
+ ) v ON v.request_revision=COALESCE(r.revision,0)`
 }
 
 // readRequestStages exposes only the customer-visible stage of the
@@ -86,7 +91,7 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 		ids = append(ids, d.ID)
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestStageCase("$5")+` FROM portal_requests q`+
-		requestStageJoins("$3", "$4")+` WHERE q.client_id=$1 AND q.id=ANY($2)`, client, ids, billing, sharing, acceptance)
+		requestLatestRevision+requestStageJoins("$3", "$4")+` WHERE q.client_id=$1 AND q.id=ANY($2)`, client, ids, billing, sharing, acceptance)
 	if err != nil {
 		return nil, fmt.Errorf("read request list stages: %w", err)
 	}

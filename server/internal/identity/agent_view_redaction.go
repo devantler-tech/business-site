@@ -104,6 +104,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[closedCustomerWorkspace](): {"ID": agentSafe, "Name": agentName, "PurgeState": agentSafe},
 	reflect.TypeFor[contactData]():             {"Company": agentName, "Email": agentEmail, "Name": agentName},
 	reflect.TypeFor[contactPageData](): {
+		"CheckoutContactURL": agentSafe, "CheckoutReturnURL": agentSafe,
 		"CompanyLabel": agentSafe, "EmailLabel": agentSafe, "FormError": agentSafe, "NameLabel": agentSafe,
 		"Pending": agentSafe, "Save": agentSafe, "VerificationHelp": agentSafe, "Verify": agentSafe, "Workspace": agentSafe,
 	},
@@ -211,7 +212,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[requestCancellation](): {"Key": agentSafe, "Notice": agentSafe},
 	reflect.TypeFor[requestInputErrors]():  {"Brief": agentSafe, "Title": agentSafe},
 	reflect.TypeFor[requestPageData](): {
-		"FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
+		"ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
 		"OrderTermsHash": agentSafe, "PaceAgreementID": agentSafe, "View": agentSafe, "WithdrawalName": agentName,
 	},
 	reflect.TypeFor[requestPreferences]():        {"Addons": agentSafe, "Hosting": agentSafe, "Pace": agentSafe},

@@ -20,7 +20,11 @@ There's a growing list of tools adopting the Model Context Protocol — the stan
 
 I added one to a Kubernetes CLI.
 
-[KSail](https://github.com/devantler-tech/ksail) is a tool I've been building for a while — it bundles kubectl, helm, flux, argocd, kind, k3d, talos, and vcluster into one binary and wraps them with a consistent CLI. The idea is that you shouldn't need seven tools configured and version-matched just to spin up a local cluster and deploy some workloads. `ksail cluster create` handles Kind, K3d, Talos, or VCluster with the same workflow.
+[KSail](https://github.com/devantler-tech/ksail) is a tool I've been building for a while — it bundles
+kubectl, helm, flux, argocd, kind, k3d, talos, and vcluster into one binary and wraps them with a consistent
+CLI. The idea is that you shouldn't need seven tools configured and version-matched just to spin up a local
+cluster and deploy some workloads. `ksail cluster create` handles Kind, K3d, Talos, or VCluster with the same
+workflow.
 
 Running `ksail open mcp` starts a local MCP server that exposes all of that to any MCP-compatible client.
 
@@ -67,7 +71,11 @@ KSail's CLI is built with [Cobra](https://github.com/spf13/cobra). Every command
 
 Rather than manually writing MCP tool definitions for each command, I built a code generator that walks the Cobra command tree and auto-generates the tool definitions. The generator reads each command's description, flags, and argument patterns, and produces the corresponding MCP tool schema.
 
-The consolidation step is where it gets interesting. Exposing 30 individual tools to an AI assistant is noisy — you end up with too many choices and the model spends time deciding which narrow tool applies rather than doing the work. Instead, parent commands annotated with `ai.toolgen.consolidate` aggregate their subcommands into a single tool that accepts a subcommand name as an argument. The `ai.toolgen.permission` annotation then splits that into read and write variants.
+The consolidation step is where it gets interesting. Exposing 30 individual tools to an AI assistant is noisy
+— you end up with too many choices and the model spends time deciding which narrow tool applies rather than
+doing the work. Instead, parent commands annotated with `ai.toolgen.consolidate` aggregate their subcommands
+into a single tool that accepts a subcommand name as an argument. The `ai.toolgen.permission` annotation then
+splits that into read and write variants.
 
 The result: adding a new CLI command under a consolidated parent automatically makes it available as an MCP tool. No manual registration.
 

@@ -53,7 +53,7 @@ for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-qua
   }
 }
 
-test('portal analysis retains selected files, HTML rules, and the Grype deadline', () => {
+test('portal analysis retains selected files, HTML rules, and scanner deadlines', () => {
   assert.deepEqual(mega, {
     GO_GOLANGCI_LINT_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'golangci-lint'],
     GO_REVIVE_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'revive'],
@@ -63,10 +63,16 @@ test('portal analysis retains selected files, HTML rules, and the Grype deadline
     REPOSITORY_GRYPE_TIMEOUT_SECONDS: 420,
     HTML_HTMLHINT_CONFIG_FILE: '.htmlhintrc',
     HTML_HTMLHINT_RULES_PATH: '/github/workspace',
-    SPELL_CSPELL_CONFIG_FILE: '.cspell.json',
+    SPELL_CSPELL_CONFIG_FILE: '.cspell.public.json',
     SPELL_CSPELL_RULES_PATH: '/github/workspace',
+    SPELL_CSPELL_PRE_COMMANDS: [{
+      command: 'bash /github/workspace/scripts/prepare-megalinter-dictionary.sh',
+      cwd: 'workspace',
+      continue_if_failed: false,
+    }],
     REPOSITORY_SECRETLINT_RULES_PATH: '/github/workspace',
     SPELL_LYCHEE_CLI_EXECUTABLE: ['env', 'GOTOOLCHAIN=go1.27.5', 'bash', '/github/workspace/scripts/check-portal-links.sh'],
+    SPELL_LYCHEE_TIMEOUT_SECONDS: 480,
     SPELL_LYCHEE_ARGUMENTS: [
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',

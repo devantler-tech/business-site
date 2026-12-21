@@ -498,6 +498,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
+				if page.OrderAcceptance != "" && !page.EditingAddons {
+					checkout := checkoutContact{request: id, addons: page.OrderAddons}
+					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
+				}
 			}
 		}
 	}
@@ -658,6 +662,7 @@ type requestPageData struct {
 	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
 	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
 	EditingAddons     bool          // show the add-on editor without the order action
+	ContactEditURL    string
 	BillingEndReviews []billingEndReview
 	BillingEndChanged bool
 	PaceChange        *paceChangeReview
@@ -761,6 +766,10 @@ func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
 }
 
+func (p requestPageData) LeadWithDecline() bool {
+	return p.View == "receipt" && p.receiptStage() == "proposal-declined"
+}
+
 func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:
@@ -821,12 +830,13 @@ func (p requestPageData) orderMonthlyMinor() int64 {
 	return monthly
 }
 
-// MonthlyBillingNotice is shown beside the monthly amounts in the checkout.
-func (p requestPageData) MonthlyBillingNotice() string {
+// MonthlyBillingCutoffs explains the billing months for the payment methods
+// on offer. Each recurring price carries its own duration and cancellation terms.
+func (p requestPageData) MonthlyBillingCutoffs() string {
 	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
 		return ""
 	}
-	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
+	return monthlyBillingCutoffs(p.Lang, p.InvoiceOption, p.CardOption)
 }
 
 // MonthlyAmountTerm is shown beside each monthly amount in the checkout. The

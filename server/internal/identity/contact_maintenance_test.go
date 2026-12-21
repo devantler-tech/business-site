@@ -293,6 +293,18 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 				return err
 			}
 		}
+		if state == "empty-drafts" {
+			prepare, edit := "Prepare offer", "Edit offer"
+			if lang == "da" {
+				prepare, edit = "Forbered tilbud", "Rediger tilbud"
+			}
+			for _, start := range []string{`<a class="button" href="#offer-editor-title">`, `<h2 id="offer-editor-title" tabindex="-1">`} {
+				if strings.Count(markup, start+prepare+"<") != 1 {
+					return errors.New("the first offer action and editor title must say prepare")
+				}
+				markup = strings.Replace(markup, start+prepare+"<", start+edit+"<", 1)
+			}
+		}
 		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
 		if err != nil {
 			return err
@@ -328,9 +340,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 				return err
 			}
 		}
-		markup, err = checkRequestReceiptStageHeading(markup, lang, state)
-		if err != nil {
-			return err
+		// The ordinary current acceptance has its own complete receipt reference.
+		if task || state != "accepted-current" {
+			markup, err = checkRequestReceiptStageHeading(markup, lang, state)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	got, err := maintenanceMainDigest(maintenanceSkipReference(markup), maintenanceDraftKey(name, index))

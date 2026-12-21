@@ -69,7 +69,7 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 		{name: "received", en: "Request received", da: "Forespørgsel modtaget"},
 		{name: "history-only", en: "Request received", da: "Forespørgsel modtaget", acceptances: []proposalAcceptance{historical}},
 		{name: "ready-for-review", en: "Proposal ready for review", da: "Tilbud klar til gennemgang", shared: &proposal, acceptances: []proposalAcceptance{historical}},
-		{name: "accepted", en: "Proposal accepted", da: "Tilbud accepteret", shared: &proposal, acceptances: []proposalAcceptance{historical, current}},
+		{name: "accepted", en: "Acceptance recorded — Version 2", da: "Accept registreret — Version 2", shared: &proposal, acceptances: []proposalAcceptance{historical, current}},
 		{name: "ordered", en: "Order recorded", da: "Bestilling registreret", shared: &proposal, acceptances: []proposalAcceptance{current}, order: &projectOrder{}},
 		{name: "withdrawn", en: "Order withdrawn", da: "Fortrydelse registreret", shared: &proposal, acceptances: []proposalAcceptance{current}, order: &projectOrder{Withdrawn: &withdrawn}},
 	} {
@@ -95,8 +95,9 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 				if strings.Count(body, "<h2>"+want+"</h2>") != 1 {
 					t.Errorf("request page does not have a single heading %q for the current stage", want)
 				}
-				if tc.shared != nil && !strings.Contains(body, `<h2 id="shared-proposal">`+proposalHeading+"</h2>") {
-					t.Error("the proposal section should identify the details independently of the stage")
+				proposalDetails := strings.Contains(body, `<h2 id="shared-proposal">`+proposalHeading+"</h2>")
+				if proposalDetails != (tc.shared != nil && tc.name != "accepted") {
+					t.Error("the proposal details should be separate only when the current receipt is not already shown")
 				}
 				if tc.order != nil {
 					title := strings.Index(body, "<h1>Fictional project</h1>")

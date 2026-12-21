@@ -6,14 +6,15 @@ configuration and independent feature settings are required. The booking keeps i
 client portal, separate from project requests and offers.
 
 The picker shows a Monday-to-Sunday calendar with the available start times
-for each day. Previous week and Next week select the first day with bookable
-times. Choosing a date keeps that date selected.
+for each day. A week link works while any part of that week is within the booking
+window. The calendar selects the first day with bookable times. Choosing a date
+within the window keeps that date selected.
 
 ## Operator policy
 
 The booking window is Monday–Friday, 16:30–21:00, and Saturday–Sunday, 09:00–21:00,
 in **Europe/Copenhagen**. The entire appointment must fit inside the window and
-be free in Stalwart. Dated openings can narrow the window. Dated closures take
+be free in Stalwart and each configured personal calendar. Dated openings can narrow the window. Dated closures take
 precedence over both the ordinary window and dated openings.
 
 The policy is disabled by default. Slot spacing, lead time, before/after buffers, weekly meeting-time
@@ -173,13 +174,23 @@ scope and the fixed Google OAuth and Calendar API hosts.
 [Google Calendar sharing](https://developers.google.com/workspace/calendar/api/concepts/sharing)
 [Google Calendar API scopes](https://developers.google.com/workspace/calendar/api/auth)
 
-The portal requests only free/busy periods from the selected calendars to prevent
-double-booking. It uses them in memory for the current calculation, discards
-them after the check and writes appointment events only to the dedicated
-Stalwart collection. Missing, stale, malformed or incomplete results from
-any source prevent booking. The same sources are checked again before the
-worker's first write to Stalwart. Customers get no calendar source labels or
-event data. [CalDAV free/busy report](https://www.rfc-editor.org/rfc/rfc4791#section-7.10)
+The portal requests free/busy periods from Google. For iCloud it reads resource
+paths and versions from the single selected collection without a date filter,
+then asks iCloud to expand those resources for the booking window and return
+only timing and busy-status fields. A moved occurrence can otherwise disappear
+from an iCloud date-filtered resource list. A second collection sync must show
+no changes during the read, and every timing response must match its original
+resource version. An empty inventory, a truncated listing or an unresolved
+event time makes availability unavailable. A selected iCloud calendar must
+contain a busy marker so a successful empty listing cannot imply access.
+[WebDAV collection synchronization](https://www.rfc-editor.org/rfc/rfc6578#section-3.2)
+[CalDAV recurrence expansion](https://www.rfc-editor.org/rfc/rfc4791#section-9.6.5)
+
+The portal keeps the source response in memory during the check and exposes
+only busy intervals to the booking calculation. Customers get no calendar
+source labels or event data. Missing, stale, malformed or incomplete results
+from any source prevent booking. The worker checks the same sources again
+before its first write to the dedicated Stalwart collection.
 [Google free/busy query](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query)
 
 For an initial Google access check, run the signed production runtime with
@@ -195,17 +206,29 @@ For an initial iCloud access check, pass only
 In the confined file, use `personalAvailability` with exactly one calendar and add
 `busyStart` and `busyEnd` for a known past busy interval lasting 1 to 30 minutes.
 Supply both timestamps in RFC 3339 to the second. Use a marker with no personal
-details. The checker requests only free/busy around that interval and prints a
+details. The checker expands only the timing fields around that interval and prints a
 generic success receipt only if the expected interval is present. Use the same
 collection and delegated account as the booking projection.
+
+For the iCloud booking acceptance check, pass only
+`--verify-icloud-calendar-acceptance-projection /path/to/icloud-calendar.json`.
+Keep the existing `personalAvailability`, `busyStart` and `busyEnd` fields,
+and add two known past markers under `movedOccurrence` and `allDay`. Each
+has `start` and `end` timestamps in RFC 3339 to the second. Use 1 to 30
+minutes for the ordinary event and the moved occurrence. The all-day interval covers one
+Copenhagen calendar day from midnight to the next midnight, including days
+affected by daylight saving. Leave a free minute at each marker boundary and
+keep the verification windows disjoint so a different busy period cannot
+stand in for a marker. The signed runtime returns a single receipt after
+checking all three intervals.
 
 On failure, both checks can identify the stage that stopped verification.
 These diagnostics omit file paths, credentials, calendar identifiers, provider
 responses and event details.
 
 Before opening production booking, verify delegated access and supported
-free/busy behavior for both selected personal calendars. Check a known
-recurring busy interval, an all-day busy interval
+availability for both selected personal calendars. Check a known
+recurring busy interval, an occurrence moved from another date, an all-day busy interval
 and refusal when either share is revoked. Confirm a slot stays closed after
 a new conflict appears and an unaffected check can write and cancel a
 test booking in Stalwart. Keep self-booking disabled until the checks pass.
