@@ -158,8 +158,11 @@
 {{if .AddonChoices}}{{template "checkout-addon-navigation" .}}{{end}}
 
     {{if $serviceArea}}{{template "checkout-service-area" .}}{{end}}
-    {{if and $ordering (not .InternalOption) (not .AddonsInvalid) .OrderTerms $paymentOffered}}<section class="order-steps" aria-labelledby="checkout-steps-title"><h4 id="checkout-steps-title">{{template "order-steps-title" .}}</h4>{{template "order-steps" .}}</section>{{end}}
     <div class="project-resources">
+{{if and $ordering (not .InternalOption) (not .AddonsInvalid) .OrderTerms $paymentOffered}}<details class="order-terms" id="checkout-steps">
+  <summary>{{template "order-steps-title" .}}</summary>
+  {{template "order-steps" .}}
+</details>{{end}}
 {{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p class="request-brief">{{.}}</p></details>{{end}}{{else if .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Du kan bestille hosting, når databehandleraftalen er klar.{{else}}Hosting checkout is unavailable until the data processing agreement is ready.{{end}}</p>{{else}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
 {{if .OrderTerms}}{{with .OrderTerms.ProcessingAgreement}}<details class="order-terms"><summary>{{$.OrderTerms.ProcessingTitle}}</summary><p class="request-brief">{{.}}</p></details>{{end}}{{end -}}
 
