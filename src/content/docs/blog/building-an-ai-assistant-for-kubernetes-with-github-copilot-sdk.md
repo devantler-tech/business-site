@@ -19,7 +19,7 @@ cover:
 What if managing Kubernetes clusters was as simple as having a conversation?
 
 [KSail](https://github.com/devantler-tech/ksail) has always been about reducing overhead. It started as shell
-scripts, became a [.NET tool with embedded binaries](/blog/building-ksail-from-shell-to-dotnet-to-go/), and is
+scripts, became a [.NET tool with embedded binaries](https://devantler.tech/blog/building-ksail-from-shell-to-dotnet-to-go/), and is
 now a pure Go SDK that bundles kubectl, helm, kind, k3d, flux, and argocd into a single binary. Each iteration
 removed friction: first installation overhead (one binary instead of six tools), then workflow overhead
 (consistent commands across distributions).
