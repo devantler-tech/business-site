@@ -19,7 +19,7 @@ cover:
 ---
 
 > [!NOTE]
-> This post describes my earlier, KSail-specific GitHub Agentic Workflows setup. The current portfolio-wide process is documented in [How My Agentic Engineer Turns Problems into Proved Working Solutions](/blog/how-my-agentic-engineer-turns-problems-into-proved-working-solutions/).
+> This post describes my earlier, KSail-specific GitHub Agentic Workflows setup. The current portfolio-wide process is documented in [How My Agentic Engineer Turns Problems into Proved Working Solutions](https://devantler.tech/blog/how-my-agentic-engineer-turns-problems-into-proved-working-solutions/).
 
 A Mac Mini runs 24/7 in my house on Funen. It doesn't serve media, it doesn't compile code, it doesn't host a website. Its only job is to fire scheduled prompts at GitHub agents so they can work on [KSail](https://github.com/devantler-tech/ksail) in the background.
 
@@ -137,9 +137,17 @@ A few observations from running this for a while. These are my experiences, not 
 
 **Autonomous AI leans hard on good tooling.** Without GHAS and StepSecurity I'd be more anxious about letting agents open PRs on their own. I'm not saying nobody should run autonomous workflows without them — I'm saying I wouldn't.
 
-**Working code beats sexy code, and I had to learn that the hard way.** My instinct is to factor, generalize, make things elegant. Newer models scratch that same itch when they get it right, which feels great. But when they duplicate code that didn't need to be duplicated, it feels *worse* than if I'd written the duplication myself. Where I've landed: let the agent ship working code first, and treat refactoring as a separate, deliberate task.
+**Working code beats sexy code, and I had to learn that the hard way.** My instinct is to factor, generalize,
+make things elegant. Newer models scratch that same itch when they get it right, which feels great. But when
+they duplicate code that didn't need to be duplicated, it feels *worse* than if I'd written the duplication
+myself. Where I've landed: let the agent ship working code first, and treat refactoring as a separate,
+deliberate task.
 
-**Adding signals to the feedback loop helps.** CI Doctor is a good example. A failing workflow can churn for days before an agent converges on a fix — often on things I could probably debug faster if I sat down with it myself. The trade-off is autonomy: it eventually gets there without me. New signals I've added to the loop (test coverage reports, benchmark regressions, lint summaries) have all made that convergence more reliable, even when they don't make it faster.
+**Adding signals to the feedback loop helps.** CI Doctor is a good example. A failing workflow can churn for
+days before an agent converges on a fix — often on things I could probably debug faster if I sat down with it
+myself. The trade-off is autonomy: it eventually gets there without me. New signals I've added to the loop
+(test coverage reports, benchmark regressions, lint summaries) have all made that convergence more reliable,
+even when they don't make it faster.
 
 **Scheduling from a physical machine isn't strictly necessary.** Most of these schedules could move to GitHub's built-in cron. I keep the Mac Mini because it's one place where I can see what's running, what's queued, and what I'm iterating on — more of a dashboard than a trigger. That framing is worth more to me than the technical utility.
 
@@ -147,4 +155,9 @@ A few observations from running this for a while. These are my experiences, not 
 
 The goal of this setup isn't to remove myself from the project. It's to move the tedious parts (triage, labelling, dependency updates, docs drift) onto agents, while keeping the parts that benefit from judgment (scope, design, what merges) with me.
 
-If you want to see the workflow files, they live in [`.github/workflows/`](https://github.com/devantler-tech/ksail/tree/main/.github/workflows) in the KSail repo — every `*.md` file in that folder is one of the agentic workflows described here. The compiled `*.lock.yml` files are the GitHub Actions that actually run. The setup is built on top of [githubnext/agentics](https://github.com/githubnext/agentics), which provides the `gh-aw` CLI and the workflow prompt framework.
+If you want to see the workflow files, they live in
+[`.github/workflows/`](https://github.com/devantler-tech/ksail/tree/main/.github/workflows) in the KSail repo
+— every `*.md` file in that folder is one of the agentic workflows described here. The compiled `*.lock.yml`
+files are the GitHub Actions that actually run. The setup is built on top of
+[githubnext/agentics](https://github.com/githubnext/agentics), which provides the `gh-aw` CLI and the workflow
+prompt framework.
