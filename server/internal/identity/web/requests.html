@@ -62,7 +62,7 @@
 </div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
-{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
+{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
 {{- end}}
 {{- if $editableReceipt}}
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
@@ -74,7 +74,8 @@
 {{if .BillingEnabled}}{{template "recorded-order" .}}{{end}}
 <details class="order-history order-terms"><summary>{{if eq .Lang `da`}}Forespørgsel og tidligere tilbud{{else}}Request and offer history{{end}}</summary>
 {{end -}}
-{{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if and $tracking (not $ordered)}}{{template "project-progress-section" .}}{{end}}{{if and .SharedProposal (not $ordering)}}{{if $declined}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Afvist tilbud{{else}}Declined offer{{end}} · Version {{.SharedProposal.Version}}</summary>{{end}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
+{{$offerExtras := or $serviceArea .Launch (and .AddonChoices (not .OrderAcceptance)) .DeliveryMissing .UpdateTermsHold .AcceptanceHeld -}}
+{{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if and $tracking (not $ordered)}}{{template "project-progress-section" .}}{{end}}{{if and .SharedProposal (not $ordering) (or (not $lead) $offerExtras)}}{{if $declined}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Afvist tilbud{{else}}Declined offer{{end}} · Version {{.SharedProposal.Version}}</summary>{{end}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
 <div class="project-offer-heading">{{end}}<h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>
 {{- if $guided}}<p>Version {{.SharedProposal.Version}}</p></div>{{end}}
 {{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
@@ -148,7 +149,9 @@
 <div class="project-flow-grid">
   <section class="project-panel checkout-project" aria-labelledby="checkout-project-title">
     <h3 id="checkout-project-title">{{if eq .Lang "da"}}Om projektet{{else}}Project details{{end}}</h3>
+{{if or $ordering (not $lead)}}
 {{with .OrderProposal}}<dl class="request-receipt" aria-label="{{if eq $.Lang `da`}}Det du bestiller{{else}}What you are ordering{{end}}">{{if eq .Service.Kind "appointment"}}{{if eq $.Lang "da"}}{{template "proposal-service-details-da" .}}{{else}}{{template "proposal-service-details-en" .}}{{end}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd>{{with .Deliverables}}<dt>{{if eq $.Lang "da"}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}</dl>{{end}}
+{{end}}
 {{with .OrderDeliveryWindow}}<p id="order-delivery-window"><strong>{{if eq $.Lang `da`}}Leveringsfrist:{{else}}Delivery window:{{end}}</strong> {{.}}.</p>{{end -}}
 {{with .OrderProposal.Updates.Description .Lang}}<p id="order-update-coverage" class="request-brief">{{.}}</p>{{end -}}
 
@@ -646,7 +649,10 @@
 {{end -}}
 {{- end -}}
 {{define "recorded-acceptances"}}{{$lead := .LeadWithAcceptance}}{{range .Acceptances}}<section {{if $lead -}} class="proposal-summary" {{end}}aria-label="{{if eq $.Lang `da`}}Registreret accept{{else}}Recorded acceptance{{end}}"><h2>{{if eq $.Lang `da`}}Accept registreret{{else}}Acceptance recorded{{end}} — Version {{.Proposal.Version}}</h2>
-<p>{{if .Current}}{{if eq $.Lang `da`}}Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.{{else}}This is the currently shared proposal. This receipt does not approve work or payment.{{end}}{{else}}{{if eq $.Lang `da`}}Historisk kvittering. Tilbuddet er ændret eller trukket tilbage; denne accept gælder ikke nyt omfang.{{else}}Historical receipt. The proposal changed or was withdrawn; this acceptance does not cover new scope.{{end}}{{end}}</p><p>{{if eq $.Lang `da`}}Registreret (UTC){{else}}Recorded (UTC){{end}}: <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Recorded.UTC.Format `2006-01-02 15:04`}}</time></p><p class="request-brief">{{.Proposal.Scope}}</p><p class="request-brief">{{.Proposal.Deliverables}}</p><dl class="request-receipt">{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.Proposal.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.Proposal.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl></section>{{end}}{{end -}}
+<p>{{if .Current}}{{if eq $.Lang `da`}}Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.{{else}}This is the currently shared proposal. This receipt does not approve work or payment.{{end}}{{else}}{{if eq $.Lang `da`}}Historisk kvittering. Tilbuddet er ændret eller trukket tilbage; denne accept gælder ikke nyt omfang.{{else}}Historical receipt. The proposal changed or was withdrawn; this acceptance does not cover new scope.{{end}}{{end}}</p><p>{{if eq $.Lang `da`}}Registreret (UTC){{else}}Recorded (UTC){{end}}: <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Recorded.UTC.Format `2006-01-02 15:04`}}</time></p>{{if not (and $lead .Current)}}<p class="request-brief">{{.Proposal.Scope}}</p><p class="request-brief">{{.Proposal.Deliverables}}</p>{{end}}<dl class="request-receipt">{{if and $lead .Current}}
+  <dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Proposal.Scope}}</dd>
+  <dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Proposal.Deliverables}}</dd>
+  {{end}}{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.Proposal.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.Proposal.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl></section>{{end}}{{end -}}
 
 {{define "pace-change-review" -}}
 {{with .PaceChange}}
