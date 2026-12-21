@@ -32,6 +32,11 @@ bash "$root/scripts/portal-links-preprocess.sh" "$root/server/README.md" >"$scra
 cmp "$root/server/README.md" "$scratch/README.md"
 bash "$root/scripts/portal-links-preprocess.sh" "$root/README.md" >"$scratch/root-README.md"
 cmp "$root/README.md" "$scratch/root-README.md"
+for page in not-found not-found.da; do
+  bash "$root/scripts/portal-links-preprocess.sh" "$root/web/$page.html" >"$scratch/$page.html"
+  grep -q 'href="https://devantler.tech/"' "$scratch/$page.html"
+  grep -q 'href="https://devantler.tech/da/"' "$scratch/$page.html"
+done
 # Observe selector inheritance without requiring an older compiler in source CI.
 # The shim checks the selector, then delegates to the actual admitted compiler.
 mkdir "$scratch/bin"
@@ -58,7 +63,8 @@ if [[ "$#" -eq 1 ]]; then
   # remain visible to the actual checker, including a deliberately broken one.
   controls="$(mktemp -d "$root/server/.portal-link-controls.XXXXXX")"
   trap 'rm -rf -- "$scratch" "$controls"' EXIT
-  lychee --no-progress --max-retries 0 --timeout 10 --preprocess "$root/scripts/portal-links-preprocess.sh" "${templates[@]}"
+  lychee --no-progress --max-retries 0 --timeout 10 --preprocess "$root/scripts/portal-links-preprocess.sh" \
+    "${templates[@]}" "$root/web/not-found.html" "$root/web/not-found.da.html"
   printf '<html><body><a href="https://devantler.tech/portal-link-contract-missing-01a132ba/">Broken link control</a></body></html>\n' >"$controls/broken.html"
   if lychee --no-progress --max-retries 0 --timeout 10 --preprocess "$root/scripts/portal-links-preprocess.sh" "$controls/broken.html" >"$scratch/broken-receipt" 2>&1; then
     echo 'portal-links: real Lychee accepted a broken ordinary link' >&2
