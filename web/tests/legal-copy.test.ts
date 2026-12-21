@@ -23,11 +23,11 @@ test("the privacy notice describes the available customer portal features", () =
     { locale: "en", title: "The customer portal", access: /by invitation/,
       features: /update your contact details, send project requests and respond to proposals/,
       invoice: /order by invoice in the portal, I use Numina to issue the invoice and track payment/,
-      invoiceData: /Numina receives your name, company name if provided, email address and invoice details/ },
+      invoiceData: /Numina receives your contact name and email address, any company name you provide, and invoice details such as the services, charges, due date and order reference/ },
     { locale: "da", title: "Kundeportalen", access: /efter invitation/,
       features: /opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud/,
       invoice: /Bestiller du med faktura i portalen, bruger jeg Numina til at udstede fakturaen og følge betalingen/,
-      invoiceData: /Numina modtager dit navn, dit eventuelle firmanavn, din e-mailadresse og fakturaoplysningerne/ },
+      invoiceData: /Numina modtager navn og e-mailadresse fra dine kontaktoplysninger, dit firmanavn, hvis du har angivet det, samt fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference/ },
   ] as const;
   for (const { locale, title, access, features, invoice, invoiceData } of cases) {
     const notice = legalPage("privacy", locale, true);
