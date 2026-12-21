@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -783,6 +784,8 @@ func rewindPaceNoticeReceiptsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	restoreFixtureFunction(t, owner, paceChangesSchema, "public.portal_pace_pricing")
 	fixtureExec(t, owner, `DROP TABLE public.portal_pace_notice_receipts;
+ DROP VIEW public.portal_pace_changes;
+ ALTER TABLE public.portal_pace_agreements RENAME TO portal_pace_changes;
  ALTER TABLE public.portal_pace_changes DROP COLUMN notice_required;
  DELETE FROM portal_schema_version WHERE version=106;`)
 }
@@ -858,7 +861,7 @@ func applyFixtureMigrationsWithRuntimeGrants(t *testing.T, owner, runtime *pgxpo
 	}
 }
 
-func TestPaceNoticeMigrationPreservesScheduledOrderEmail(t *testing.T) {
+func TestPaceNoticeMigrationPreservesExistingAgreementAndScheduledOrderEmail(t *testing.T) {
 	b := openOrderMailFixture(t)
 	ctx := t.Context()
 	owner := migrationDB(t)
@@ -871,6 +874,11 @@ func TestPaceNoticeMigrationPreservesScheduledOrderEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixtureExec(t, owner, `INSERT INTO portal_order_mail_retries(outbox_id,failed_attempts,retry_at) VALUES($1,2,$2)`, outboxID, retryAt)
+	legacy := secret()
+	fixtureExec(t, owner, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+ VALUES ($1,$2,'pace-slow',50000,59900,'2027-01-01','2026-12-10T12:00:00Z',
+ 'https://fixture.invalid','fixture-customer','en',repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture')`, legacy, orderID(t, b))
 
 	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 105)
 	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
@@ -881,6 +889,82 @@ func TestPaceNoticeMigrationPreservesScheduledOrderEmail(t *testing.T) {
  FROM portal_order_mail_retries r JOIN portal_mail_outbox q ON q.id=r.outbox_id WHERE q.id=$1`,
 		outboxID, body, retryAt).Scan(&same); err != nil || !same {
 		t.Fatalf("the Pace notice migration changed a queued order confirmation or its retry schedule: %v", err)
+	}
+	if err := b.pool.QueryRow(ctx, `SELECT NOT notice_required AND effective_month='2027-01-01'
+ FROM portal_pace_agreements WHERE id=$1`, legacy).Scan(&same); err != nil || !same {
+		t.Fatalf("the Pace notice migration changed an existing agreement: %v", err)
+	}
+}
+
+func TestCardPaceMigrationKeepsPreparedLegacyReadersOnLegacyAgreements(t *testing.T) {
+	b, _, clock, _ := openCardPaceFixture(t)
+	ctx := t.Context()
+	order := orderID(t, b)
+	owner := migrationDB(t)
+	rewindPaceNoticeReceiptsFixture(t, owner)
+
+	legacy := secret()
+	legacyMonth := billingMonth("card", *clock).AddDate(0, -1, 0)
+	fixtureExec(t, owner, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+ VALUES($1,$2,'pace-medium',150000,162500,$3,$4,
+ 'https://fixture.invalid','fixture-customer','en',repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture')`,
+		legacy, order, legacyMonth, legacyMonth.AddDate(0, -1, 0))
+	fixtureExec(t, owner, `INSERT INTO portal_card_pace_intents (change_id,order_id,subscription_id,price_id,ready_at)
+ VALUES($1,$2,'sub_pace_fixture','price_legacy',$3)`, legacy, order, legacyMonth.AddDate(0, 0, -1))
+	fixtureExec(t, owner, `INSERT INTO portal_card_pace_applications(change_id) VALUES($1)`, legacy)
+
+	conn, err := b.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Conn().Prepare(ctx, "legacy_card_pace_intents", `SELECT count(*), coalesce(bool_and(i.change_id=$2),false)
+ FROM portal_card_pace_intents i JOIN portal_pace_changes p ON p.id=i.change_id WHERE p.order_id=$1`); err != nil {
+		t.Fatal(err)
+	}
+	checkLegacy := func() {
+		t.Helper()
+		var count int
+		var onlyLegacy bool
+		err := conn.QueryRow(ctx, "legacy_card_pace_intents", order, legacy).Scan(&count, &onlyLegacy)
+		if err != nil || count != 1 || !onlyLegacy {
+			t.Fatalf("prepared legacy query saw %d intents, only legacy=%t: %v", count, onlyLegacy, err)
+		}
+	}
+	checkLegacy()
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 105)
+
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	checkLegacy()
+	var records, applications int
+	if err := b.pool.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM portal_card_pace_intents WHERE order_id=$1),
+ (SELECT count(*) FROM portal_card_pace_applications WHERE change_id=$2)`,
+		order, legacy).Scan(&records, &applications); err != nil || records != 2 || applications != 1 {
+		t.Fatalf("intents and existing provider confirmation after upgrade: records=%d applications=%d err=%v", records, applications, err)
+	}
+
+	ending := secret()
+	if err := pgx.BeginFunc(ctx, b.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+ VALUES($1,$2,'pace-none',0,12500,$3,$4,
+ 'https://fixture.invalid','fixture-customer','en',repeat('c',64),repeat('d',64),'customer@example.invalid','Fixture','Fixture')`,
+			ending, order, legacyMonth.AddDate(0, 2, 0), *clock); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_intents (change_id,order_id,subscription_id,price_id,ready_at)
+ VALUES($1,$2,'sub_pace_fixture','',$3)`, ending, order, *clock)
+		return err
+	}); err != nil {
+		t.Fatalf("a legacy runtime could not record an ordinary ending: %v", err)
+	}
+	var ended bool
+	if err := b.pool.QueryRow(ctx, `SELECT i.price_id='' FROM portal_card_pace_intents i
+ JOIN portal_pace_agreements p ON p.id=i.change_id WHERE p.id=$1`,
+		ending).Scan(&ended); err != nil || !ended {
+		t.Fatalf("receipt-aware runtime did not see the legacy ending: %v", err)
 	}
 }
 

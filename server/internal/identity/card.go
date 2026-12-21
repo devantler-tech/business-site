@@ -458,7 +458,7 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	// missing receipt leaves the existing agreement in effect for this month.
 	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
  SELECT i.change_id IS NOT NULL AND a.change_id IS NULL
- FROM portal_pace_changes p
+ FROM portal_pace_agreements p
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
  LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id

@@ -1,17 +1,20 @@
 package identity
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func paceReceiptFixture(t *testing.T, b *browserFixture, order string) (string, url.Values) {
 	t.Helper()
 	var change string
-	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_changes WHERE order_id=$1`, order).Scan(&change); err != nil {
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_agreements WHERE order_id=$1`, order).Scan(&change); err != nil {
 		t.Fatal(err)
 	}
 	path := invoicePacePath + "/pace-change/" + change + "/receipt"
@@ -72,8 +75,12 @@ func TestInvoicePaceReceiptRequiresTheBuyerAndSurvivesBillingPause(t *testing.T)
 func TestCardPaceLateReceiptMovesRenewal(t *testing.T) {
 	b, stripe, clock, initialRenewal := openCardPaceFixture(t)
 	order := orderID(t, b)
+	ordinaryDeadline := withdrawalDeadline(*clock)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
 	*clock = initialRenewal.Add(-time.Hour)
+	if clock.Before(ordinaryDeadline) {
+		t.Fatal("late receipt fixture has not passed the ordinary acceptance deadline")
+	}
 	deliverFixtureMail(t, b, mailFixture(t, b))
 	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(stripe.calls) != 0 {
 		t.Fatalf("the provider received a new price without a buyer receipt: %v", err)
@@ -117,12 +124,68 @@ func TestCardPaceLateReceiptMovesRenewal(t *testing.T) {
 	}
 }
 
+func TestCardPaceExpiredNoticeRequiresFreshReview(t *testing.T) {
+	b, recorder, clock, _ := openCardPaceFixture(t)
+	order := orderID(t, b)
+	expires := orderWithdrawalDeadline(*clock, "card")
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	deliverFixtureMail(t, b, mailFixture(t, b))
+	path, form := paceReceiptFixture(t, b, order)
+
+	*clock = expires.Add(time.Second)
+	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("receipt after the unacknowledged offer expired returned %d", status)
+	}
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 0 {
+		t.Fatalf("an expired offer reached the provider: %v", err)
+	}
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	var changes, receipts int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM portal_pace_agreements WHERE order_id=$1),
+ (SELECT count(*) FROM portal_pace_notice_receipts r JOIN portal_pace_agreements p ON p.id=r.change_id WHERE p.order_id=$1)`,
+		order).Scan(&changes, &receipts); err != nil || changes != 2 || receipts != 0 {
+		t.Fatalf("starting a fresh review after expiry: changes=%d receipts=%d err=%v", changes, receipts, err)
+	}
+}
+
 func TestCardPaceUnacknowledgedChangeKeepsRenewalFunding(t *testing.T) {
 	b, recorder, clock, renewal := openCardPaceFixture(t)
 	order := orderID(t, b)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
 	deliverFixtureMail(t, b, mailFixture(t, b))
 	*clock = renewal.Add(time.Hour)
+
+	// Older billing consumers read the original agreement relation. They must
+	// still fund the old-price renewal without seeing the new agreement.
+	var gross int64
+	var legacyAgreement, legacyIntent, receiptAwareIntent bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT gross_minor,
+ EXISTS (SELECT 1 FROM portal_pace_changes WHERE order_id=$1),
+ EXISTS (SELECT 1 FROM portal_card_pace_intents i
+   JOIN portal_pace_changes p ON p.id=i.change_id
+   WHERE p.order_id=$1 AND p.effective_month<=$4 AND i.ready_at<=$3),
+ EXISTS (SELECT 1 FROM portal_card_pace_intents WHERE order_id=$1)
+ FROM public.portal_pace_pricing($1,$2,$3)`, order, monthPeriod(renewal), *clock, renewal).
+		Scan(&gross, &legacyAgreement, &legacyIntent, &receiptAwareIntent); err != nil {
+		t.Fatal(err)
+	}
+	if gross != 12500 || legacyAgreement || legacyIntent || !receiptAwareIntent {
+		t.Fatalf("old-price renewal during rollout: gross=%d legacy agreement=%t legacy intent=%t receipt-aware intent=%t",
+			gross, legacyAgreement, legacyIntent, receiptAwareIntent)
+	}
+
+	_, err := b.pool.Exec(t.Context(), `INSERT INTO portal_pace_changes
+ (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,accepted_at,issuer,subject,
+  lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+ SELECT $2,order_id,addon_id,addon_minor,monthly_minor,effective_month,accepted_at,issuer,subject,
+  lang,repeat('f',64),terms_sha256,recipient,mail_subject,mail_body
+ FROM portal_pace_agreements WHERE order_id=$1`, order, secret())
+	var rejected *pgconn.PgError
+	if !errors.As(err, &rejected) || rejected.ConstraintName != "new_paid_pace_needs_notice" {
+		t.Fatalf("writing a new paid amendment without a receipt requirement returned %v", err)
+	}
+
 	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 0 {
 		t.Fatalf("the provider received a new price without a buyer receipt: %v", err)
 	}

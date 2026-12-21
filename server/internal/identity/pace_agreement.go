@@ -90,7 +90,7 @@ func readPaceChanges(ctx context.Context, db interface {
  i.change_id IS NOT NULL AND a.change_id IS NULL,
  p.notice_required,n.acknowledged_at,n.withdrawal_ends_at,n.effective_month,
  EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation'),p.issuer,p.subject
- FROM portal_pace_changes p LEFT JOIN portal_pace_withdrawals w ON w.change_id=p.id
+ FROM portal_pace_agreements p LEFT JOIN portal_pace_withdrawals w ON w.change_id=p.id
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
  LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
@@ -159,7 +159,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		return errOrderConfirmation
 	}
 	changeID := secret()
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_pace_agreements (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
  accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 		changeID, order, addon, quote.Selected.Price*100, quote.NewMinor, quote.EffectiveMonth,

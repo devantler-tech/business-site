@@ -579,7 +579,7 @@ func (v *customerViews) acknowledgePaceChange(website string) {
 	for i, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
 		var change string
 		if err := owner.QueryRow(v.t.Context(), `INSERT INTO portal_pace_mail_deliveries(change_id,kind)
- SELECT p.id,'confirmation' FROM portal_pace_changes p JOIN portal_orders o ON o.id=p.order_id
+ SELECT p.id,'confirmation' FROM portal_pace_agreements p JOIN portal_orders o ON o.id=p.order_id
  WHERE o.request_id=$1 RETURNING change_id`, website).Scan(&change); err != nil {
 			v.t.Fatalf("record the fictional Pace email: %v", err)
 		}

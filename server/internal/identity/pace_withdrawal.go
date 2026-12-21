@@ -39,7 +39,7 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	}
 	result, err := tx.Exec(ctx, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  SELECT $1,id,$3,$4,$5,coalesce((SELECT nullif(email,'') FROM portal_contacts WHERE client_id=$6 FOR SHARE),recipient),$7,$8
- FROM portal_pace_changes WHERE id=$2 AND order_id=$9`,
+ FROM portal_pace_agreements WHERE id=$2 AND order_id=$9`,
 		secret(), change, now, p.issuer, p.subject, client, subject, body, order)
 	if err != nil || result.RowsAffected() != 1 {
 		return errTriageStorage

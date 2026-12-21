@@ -458,10 +458,13 @@ func TestPrivateCardRenewalUsesTheAcceptedPaceMonthAndAmount(t *testing.T) {
 		t.Fatal(err)
 	}
 	changeMonth := firstMonth.AddDate(0, 1, 0)
-	fixtureExec(t, migrationDB(t), `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
- accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+	change := secret()
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_pace_agreements (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
  VALUES ($1,$2,'pace-slow',50000,62500,$3,$4,'https://fixture.invalid','fixture-customer','en',
- repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture')`, secret(), order, changeMonth, firstMonth.Add(time.Hour))
+ repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture',true)`, change, order, changeMonth, firstMonth.Add(time.Hour))
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_pace_notice_receipts(change_id,acknowledged_at,withdrawal_ends_at,effective_month)
+ VALUES($1,$2,$3,$4)`, change, firstMonth.Add(2*time.Hour), firstMonth.AddDate(0, 0, 15), changeMonth)
 	renew := func(id string, month time.Time, amount int64) {
 		t.Helper()
 		if status := sendEvent(t, b, "evt_"+id, "invoice.paid", map[string]any{

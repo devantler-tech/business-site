@@ -77,7 +77,7 @@ type cardPaceCandidate struct {
 const dueCardPace = `SELECT latest.order_id,o.request_id,o.client_id,latest.change_id FROM (
  SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,
         coalesce(n.withdrawal_ends_at,i.ready_at) AS ready_at,coalesce(n.effective_month,p.effective_month) AS effective_month
- FROM portal_card_pace_intents i JOIN portal_pace_changes p ON p.id=i.change_id
+ FROM portal_card_pace_intents i JOIN portal_pace_agreements p ON p.id=i.change_id
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  WHERE (NOT p.notice_required OR n.change_id IS NOT NULL)
  AND coalesce(n.effective_month,p.effective_month)<=$2

@@ -116,7 +116,7 @@ func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 		t.Fatalf("the card Pace withdrawal returned %d", status)
 	}
 	var start time.Time
-	if err := b.pool.QueryRow(t.Context(), `SELECT p.effective_month FROM portal_pace_changes p JOIN portal_pace_withdrawals w ON w.change_id=p.id
+	if err := b.pool.QueryRow(t.Context(), `SELECT p.effective_month FROM portal_pace_agreements p JOIN portal_pace_withdrawals w ON w.change_id=p.id
  WHERE w.change_id=$1`, form.Get("change")).Scan(&start); err != nil {
 		t.Fatal("the card Pace withdrawal was not saved", err)
 	}
@@ -134,7 +134,7 @@ func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) 
 	*clock = clock.Add(time.Second)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-none"))
 	var ending string
-	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_changes WHERE addon_id=$1 AND effective_month=$2`,
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_agreements WHERE addon_id=$1 AND effective_month=$2`,
 		endPaceID, renewal).Scan(&ending); err != nil {
 		t.Fatal("the next renewal was not preserved when ending Pace", err)
 	}

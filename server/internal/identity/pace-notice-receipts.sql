@@ -1,9 +1,21 @@
 ALTER TABLE public.portal_pace_changes
   ADD COLUMN notice_required boolean NOT NULL DEFAULT false,
-  ADD CONSTRAINT paid_pace_notice CHECK (NOT notice_required OR addon_id <> 'pace-none');
+  ADD CONSTRAINT paid_pace_notice CHECK (NOT notice_required OR addon_id <> 'pace-none'),
+  ADD CONSTRAINT new_paid_pace_needs_notice CHECK (notice_required OR addon_id = 'pace-none') NOT VALID;
+
+-- Older billing consumers read the original relation during rollout. Exclude
+-- notice-aware agreements from those readers while retaining existing foreign
+-- keys and legacy agreements, including endings written by an older pod.
+ALTER TABLE public.portal_pace_changes RENAME TO portal_pace_agreements;
+CREATE VIEW public.portal_pace_changes WITH (security_invoker = true) AS
+  SELECT id,order_id,addon_id,addon_minor,monthly_minor,effective_month,accepted_at,
+         issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body
+  FROM public.portal_pace_agreements
+  WHERE NOT notice_required
+  WITH LOCAL CHECK OPTION;
 
 CREATE TABLE public.portal_pace_notice_receipts (
-  change_id text PRIMARY KEY REFERENCES public.portal_pace_changes(id) ON DELETE CASCADE,
+  change_id text PRIMARY KEY REFERENCES public.portal_pace_agreements(id) ON DELETE CASCADE,
   acknowledged_at timestamptz NOT NULL,
   withdrawal_ends_at timestamptz NOT NULL CHECK (withdrawal_ends_at > acknowledged_at),
   effective_month date NOT NULL CHECK (extract(day FROM effective_month) = 1)
@@ -21,7 +33,7 @@ RETURNS TABLE (addon_id text, gross_minor bigint)
 LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
   WITH amendment AS (
     SELECT p.addon_id,p.addon_minor
-    FROM public.portal_pace_changes p
+    FROM public.portal_pace_agreements p
     LEFT JOIN public.portal_pace_notice_receipts n ON n.change_id=p.id
     LEFT JOIN public.portal_pace_withdrawals w ON w.change_id=p.id AND w.withdrawn_at<=observed_at
     WHERE p.order_id=paying_order AND p.accepted_at<=observed_at AND w.change_id IS NULL
