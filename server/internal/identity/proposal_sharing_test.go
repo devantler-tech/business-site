@@ -36,6 +36,14 @@ func sharingFixtureWithSchedule(t *testing.T, withSchedule bool) *browserFixture
 	return b
 }
 
+func withdrawnProposalFixture(t *testing.T) *browserFixture {
+	t.Helper()
+	b := sharingFixture(t)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+	return b
+}
+
 func TestSharingMissingWrongTypeAndFalseStayClosed(t *testing.T) {
 	b := sharingFixture(t)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))

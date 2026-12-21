@@ -12,25 +12,22 @@ const glossary = JSON.parse(readFileSync(config, 'utf8'));
 const scopedFile = join(root, 'server/internal/webapp/app_test.go');
 const calendarFile = join(root, 'server/internal/booking/caldav/busy_test.go');
 
-function check(text, file = scopedFile) {
+function runSpellingCheck(args, input) {
   const result = spawnSync('cspell', ['lint', '--config', config,
-    '--no-config-search', '--no-progress', '--no-color', '--no-cache', `stdin://${file}`], {
-    cwd: root, input: text, encoding: 'utf8', timeout: 30000,
+    '--no-config-search', '--no-progress', '--no-color', '--no-cache', ...args], {
+    cwd: root, input, encoding: 'utf8', timeout: 30000,
   });
   assert.ifError(result.error);
   assert.equal(result.signal, null);
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
+function check(text, file = scopedFile) {
+  return runSpellingCheck([`stdin://${file}`], text);
+}
+
 function checkFiles(files, options = []) {
-  const result = spawnSync('cspell', ['lint', '--config', config, '--no-config-search',
-    '--no-progress', '--no-color', '--no-cache', '--no-glob-symlinks', '--no-follow-symlinks',
-    ...options, ...files], {
-    cwd: root, encoding: 'utf8', timeout: 30000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  return { status: result.status, output: result.stdout + result.stderr };
+  return runSpellingCheck(['--no-glob-symlinks', '--no-follow-symlinks', ...options, ...files]);
 }
 
 function assertCompleteScan(result, count) {
@@ -112,7 +109,10 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['ciliumnetworkpolicies'],
   }, {
     filename: 'server/DEPENDENCIES.md',
-    words: ['configsources', 'eventstream', 'ical', 'rrule', 'teambition'],
+    words: ['configsources', 'eventstream', 'ical', 'rrule', 'sesv', 'teambition'],
+  }, {
+    filename: 'server/internal/mail/ses.go',
+    words: ['sesv', 'smithyhttp', 'stscreds'],
   }, {
     filename: 'server/internal/identity/{checkout_service_area_test.go,web/requests.html}',
     words: ['Projekter', 'tilbyder', 'vurdering'],

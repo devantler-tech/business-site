@@ -132,21 +132,21 @@ are ignored; a file with no keys keeps the portal as it is today: no portal data
 broker connection and sign-in off. The accepted keys keep their existing meaning
 (the billing keys are under [Portal billing inputs](#portal-billing-inputs)):
 
-| Key                                    | Value                                                   |
-|----------------------------------------|---------------------------------------------------------|
-| `PORTAL_DATABASE_URL`                  | verified-TLS `postgres://` URI for `portal_web` (below) |
-| `PORTAL_OIDC_ISSUER`                   | `https://login.devantler.tech`                          |
-| `PORTAL_OIDC_CLIENT_ID`                | `business-portal`                                       |
-| `PORTAL_CALLBACK_URL`                  | `https://portal.devantler.tech/callback`                |
-| `PORTAL_CLIENT_SECRET_PROJECTION_FILE` | `/run/webapp-inputs/portal-client-secret`               |
-| `PORTAL_IDENTITY_PROFILE`              | `production`, only when sign-in is switched on          |
-| `PORTAL_IDENTITY_FLAG`                 | provider JSON for `portal-identity`, with the profile   |
-| `PORTAL_UPSTREAM_END_SESSION_URL`      | optional: ZITADEL's `end_session` endpoint              |
-| `PORTAL_UPSTREAM_CLIENT_ID`            | optional: customer Dex's client ID in ZITADEL           |
-| `PORTAL_OPERATOR_SUBJECTS`             | optional: comma-separated operator subjects (below)     |
-| `PORTAL_AGENT_AUDIENCE`                | optional: dedicated machine JWT audience, paired below |
-| `PORTAL_AGENT_SUBJECTS`                | optional: JSON issuer/subject/grants list, paired below |
-| `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON |
+| Key                                       | Value                                                   |
+|-------------------------------------------|---------------------------------------------------------|
+| `PORTAL_DATABASE_URL`                     | verified-TLS `postgres://` URI for `portal_web` (below) |
+| `PORTAL_OIDC_ISSUER`                      | `https://login.devantler.tech`                          |
+| `PORTAL_OIDC_CLIENT_ID`                   | `business-portal`                                       |
+| `PORTAL_CALLBACK_URL`                     | `https://portal.devantler.tech/callback`                |
+| `PORTAL_CLIENT_SECRET_PROJECTION_FILE`    | `/run/webapp-inputs/portal-client-secret`               |
+| `PORTAL_IDENTITY_PROFILE`                 | `production`, only when sign-in is switched on          |
+| `PORTAL_IDENTITY_FLAG`                    | provider JSON for `portal-identity`, with the profile   |
+| `PORTAL_UPSTREAM_END_SESSION_URL`         | optional: ZITADEL's `end_session` endpoint              |
+| `PORTAL_UPSTREAM_CLIENT_ID`               | optional: customer Dex's client ID in ZITADEL           |
+| `PORTAL_OPERATOR_SUBJECTS`                | optional: comma-separated operator subjects (below)     |
+| `PORTAL_AGENT_AUDIENCE`                   | optional: dedicated machine JWT audience, paired below  |
+| `PORTAL_AGENT_SUBJECTS`                   | optional: JSON issuer/subject/grants list, paired below |
+| `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON   |
 
 Appointment history, introductory booking, cancellation and operator calendar conflicts each have
 an independent production flag. Project the booking JSON separately from the settings file and
@@ -351,7 +351,25 @@ is invoiced or charged.
 
 The portal emails returning-customer invitations, order confirmations and withdrawal receipts
 ([BILLING.md](../server/BILLING.md#emails)) through the site's send-only SES sender
-(devantler-tech/platform#5400). The platform adds that sender's OpenBao entry
+(devantler-tech/platform#5400). The portal sends only while sign-in is on. The
+order and withdrawal flags still govern those workflows.
+
+The SES API transport requires all three portal settings together:
+
+```text
+PORTAL_SES_REGION=eu-central-1
+PORTAL_SES_ROLE_ARN=<send-only IAM role ARN>
+PORTAL_SES_TOKEN_FILE=<absolute path to the projected service account token>
+```
+
+The deployment projects a rotating token with the `sts.amazonaws.com` audience,
+file access for the portal process's user or primary group, and egress to regional
+STS and SES over HTTPS. The IAM role trusts the workload's service account and
+allows sending from the site's verified sender. The runtime reads the projection
+again when its temporary AWS credentials need renewal. Replace the SMTP settings
+when activating SES API delivery.
+
+For SMTP deployments, the platform adds the sender's OpenBao entry
 `apps/business-site/smtp` (`username`, `password`) to `business-site-runtime` as
 `smtp-username` and `smtp-password` (devantler-tech/platform#6368), and its portal egress
 policy allows `email-smtp.eu-central-1.amazonaws.com` on port 587. The WebApp projects both
@@ -362,10 +380,10 @@ PORTAL_SMTP_USERNAME_FILE=/run/webapp-inputs/smtp-username
 PORTAL_SMTP_PASSWORD_FILE=/run/webapp-inputs/smtp-password
 ```
 
-The two lines come together or not at all, and the files use the disclosure projection's
-confinement. `PORTAL_SMTP_ADDR` (default `email-smtp.eu-central-1.amazonaws.com:587`) and
-`PORTAL_MAIL_FROM` (default `no-reply@devantler.tech`) are optional. The portal sends only while
-sign-in is on. The order and withdrawal flags still govern those workflows.
+SMTP requires both projected credential files. `PORTAL_SMTP_ADDR` defaults to
+`email-smtp.eu-central-1.amazonaws.com:587`. Both transports use the disclosure
+projection's file confinement and accept `PORTAL_MAIL_FROM`, which defaults to
+`no-reply@devantler.tech`.
 
 ## Offline publication receipt admission
 
@@ -403,9 +421,10 @@ verifier and independent paired-artifact readback remain mandatory under #276.
 
 ## Source-owned runtime release
 
-An active main build runs to completion. When several changes merge during that build,
-GitHub keeps only the newest waiting main build. This lets a build finish validation
-while limiting how many builds a burst of merges can queue.
+Each main push has its own CI concurrency group and can enter validation as soon as GitHub
+admits its jobs. Overlapping builds stage images under separate run and attempt tags.
+Superseded pull request and merge-group builds still cancel within their ref. The protected
+stable-release publisher serializes version publication separately.
 
 Release initiation requires a manual dispatch from `main` that confirms the full
 signed source commit. The publisher accepts stable releases created and published
