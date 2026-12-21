@@ -2849,14 +2849,30 @@ main:has(> .client-home) {
 
 /* Project flow overrides follow the shared component styles. */
 
+.order-withdrawal > summary {
+  inline-size: fit-content;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
 .order-history > summary,
 :where(main:has(> .intro[data-project-flow])) .order-terms > summary,
+.order-withdrawal > summary,
 .recorded-order details > summary {
   min-block-size: 44px;
   padding-block: 0.55rem;
   cursor: pointer;
   font-size: 0.95rem;
   font-weight: 650;
+}
+
+.order-withdrawal {
+  margin-block: 0.75rem 1rem;
+}
+
+.order-withdrawal > summary:hover {
+  border-color: var(--accent);
 }
 
 main:has(> .intro[data-project-flow]) {
