@@ -46,6 +46,7 @@ type cleanupPage struct {
 }
 
 const invitationCleanupLimit = 50
+const closedWorkspacePageSize = 25
 const staleInvitations = `issuer=$1 AND client_id=$2 AND role='client' AND (revoked OR expires_at<=now())`
 const customerWorkspacePath = "/portal/operator/customers"
 
@@ -66,10 +67,13 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 	case "closed":
 		page.View = view
 		page.Intro = ""
-		var err error
-		page.Closed, err = b.closedWorkspaces(ctx, "")
-		return err
+		return b.loadClosedWorkspaces(ctx, page, query)
 	case "purge-confirm":
+		search, number, err := readCustomerSearch(query)
+		if err != nil {
+			return err
+		}
+		page.ClosedBackURL = b.closedWorkspaceURL(page.Lang, search, number)
 		return b.readWorkspacePurge(ctx, page, workspace)
 	case "cleanup":
 		page.View = view
@@ -131,7 +135,43 @@ func workspaceMatchesSearch(workspace workspaceView, invitations []pendingInvita
 	return false
 }
 
-func (b *browser) closedWorkspaces(ctx context.Context, workspace string) ([]closedCustomerWorkspace, error) {
+func (b *browser) loadClosedWorkspaces(ctx context.Context, page *managementPage, query url.Values) error {
+	search, number, err := readCustomerSearch(query)
+	if err != nil {
+		return err
+	}
+	page.Closed, err = b.closedWorkspaces(ctx, "", search, closedWorkspacePageSize+1, (number-1)*closedWorkspacePageSize)
+	if err != nil {
+		return err
+	}
+	page.ClosedPage = number
+	if number > 1 {
+		page.ClosedPrevious = b.closedWorkspaceURL(page.Lang, search, number-1)
+	}
+	if len(page.Closed) > closedWorkspacePageSize {
+		page.ClosedNext = b.closedWorkspaceURL(page.Lang, search, number+1)
+		page.Closed = page.Closed[:closedWorkspacePageSize]
+	}
+	other := "da"
+	if page.Lang == "da" {
+		other = "en"
+	}
+	page.LanguageURL = b.closedWorkspaceURL(other, search, number)
+	return nil
+}
+
+func (b *browser) closedWorkspaceURL(lang, search string, page uint64) string {
+	target := url.Values{"lang": {lang}, "view": {"closed"}}
+	if search != "" {
+		target.Set("q", search)
+	}
+	if page > 1 {
+		target.Set("page", strconv.FormatUint(page, 10))
+	}
+	return b.visible(customerWorkspacePath) + "?" + target.Encode()
+}
+
+func (b *browser) closedWorkspaces(ctx context.Context, workspace, search string, limit int, offset uint64) ([]closedCustomerWorkspace, error) {
 	// Match the scheduled purge: the last membership event (including a
 	// successor event after a transfer) starts retention; use closure when
 	// this workspace never had a membership.
@@ -139,12 +179,13 @@ func (b *browser) closedWorkspaces(ctx context.Context, workspace string) ([]clo
  public.portal_workspace_purge_state(w.workspace_id),w.closed_at,COALESCE(h.last_event,w.closed_at)
  FROM (SELECT workspace_id,display_name,closed_at FROM portal_workspace_settings
        WHERE closed_at IS NOT NULL AND ($1::text='' OR workspace_id=$1)
-       ORDER BY closed_at DESC,workspace_id LIMIT 100) w
+       AND ($2::text='' OR strpos(lower(COALESCE(display_name,workspace_id)),lower($2)) > 0)
+       ORDER BY closed_at DESC,workspace_id LIMIT $3 OFFSET $4) w
  LEFT JOIN LATERAL (SELECT max(greatest(a.recorded_at,n.recorded_at)) AS last_event
   FROM portal_membership_transitions a
   LEFT JOIN portal_membership_transitions n ON n.previous_incarnation=a.incarnation
   WHERE a.client_id=w.workspace_id) h ON true
- ORDER BY w.closed_at DESC,w.workspace_id`, workspace)
+ ORDER BY w.closed_at DESC,w.workspace_id`, workspace, search, limit, offset)
 	if err != nil {
 		return nil, err
 	}

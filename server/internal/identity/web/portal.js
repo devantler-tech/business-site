@@ -14,6 +14,21 @@ if (theme) {
   });
 }
 
+const operatorMenu = document.querySelector('.operator-menu-toggle');
+if (operatorMenu) {
+  operatorMenu.addEventListener('click', () => {
+    const expanded = operatorMenu.getAttribute('aria-expanded') === 'true';
+    operatorMenu.setAttribute('aria-expanded', String(!expanded));
+  });
+  operatorMenu.closest('nav').addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || operatorMenu.getAttribute('aria-expanded') !== 'true' || !operatorMenu.getClientRects().length) return;
+    event.preventDefault();
+    operatorMenu.setAttribute('aria-expanded', 'false');
+    operatorMenu.focus();
+  });
+  operatorMenu.hidden = false;
+}
+
 // Count Unicode code points like Go and PostgreSQL, not UTF-16 storage units.
 // The server remains authoritative, including when JavaScript is unavailable.
 function requestCharacterError(value, limit, lang) {
@@ -27,6 +42,8 @@ for (const field of document.querySelectorAll('[data-character-limit]')) {
   check();
 }
 
+document.querySelector('#request-corrections')?.focus();
+
 const requestOptions = document.querySelector('[data-request-options]');
 if (requestOptions) {
   const form = requestOptions.closest('form');
@@ -34,11 +51,13 @@ if (requestOptions) {
   const features = requestOptions.querySelector('.request-features');
   const choices = [...features.querySelectorAll('[data-request-products]')];
   const assessment = form.querySelector('#request-assessment');
+  const productError = document.getElementById('request-product-error');
   const refreshOptions = () => {
     const showAssessment = product.value === 'other';
     const forNewProject = !project?.value && !showAssessment;
     assessment.hidden = !showAssessment;
-    if (showAssessment) product.setAttribute('aria-describedby', assessment.id);
+    const description = [showAssessment ? assessment.id : '', productError?.id].filter(Boolean).join(' ');
+    if (description) product.setAttribute('aria-describedby', description);
     else product.removeAttribute('aria-describedby');
     requestOptions.hidden = !forNewProject;
     hosting.disabled = !forNewProject;
@@ -60,6 +79,7 @@ if (offerEditor) {
   const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms } = offerEditor.elements;
   const appointment = offerEditor.querySelector('[data-offer-appointment]');
   const updates = offerEditor.querySelector('[data-offer-updates]');
+  const processing = offerEditor.querySelector('#processing-schedule');
   const refreshOffer = () => {
     const paidConsultation = service.value === 'appointment';
     delivery.closest('[data-offer-delivery]').hidden = paidConsultation;
@@ -70,6 +90,11 @@ if (offerEditor) {
       field.required = paidConsultation;
     }
     hostingTerms.required = monthly.valueAsNumber > 0;
+    if (processing) {
+      const hideProcessing = paidConsultation || !(monthly.valueAsNumber > 0);
+      processing.hidden = hideProcessing && !processing.querySelector('[aria-invalid="true"]');
+      processing.disabled = processing.hidden;
+    }
     if (updates) {
       updates.hidden = paidConsultation || !(setup.valueAsNumber > 0 && monthly.valueAsNumber === 0);
       for (const field of updates.querySelectorAll('input, select, textarea')) {
@@ -82,49 +107,49 @@ if (offerEditor) {
   monthly.addEventListener('input', refreshOffer);
   window.addEventListener('pageshow', refreshOffer);
   offerEditor.addEventListener('invalid', (event) => {
-    const terms = event.target.closest('details');
-    if (terms) terms.open = true;
+    const field = event.target;
+    const terms = field.closest('details:not([open])');
+    if (!terms) return;
+    terms.open = true;
+    const firstInvalid = [...offerEditor.elements].find((input) => input.willValidate && !input.validity.valid);
+    if (field !== firstInvalid) return;
+    // WebKit can skip focus during native validation when the field was hidden.
+    requestAnimationFrame(() => {
+      if (field.validity.valid || document.activeElement === field) return;
+      field.focus();
+      field.reportValidity();
+    });
   }, true);
   refreshOffer();
 }
 
-const bookingForm = document.querySelector('.booking-calendar')?.closest('form');
+const bookingForm = document.querySelector('.booking-action')?.closest('form');
 if (bookingForm) {
-  const compact = window.matchMedia('(width < 52rem)');
-  const days = [...bookingForm.querySelectorAll('.booking-day')].map((card) => ({
-    card, heading: card.querySelector('h2'), slots: [...card.querySelectorAll('input[name="start"]')],
-  }));
-  const selected = days.find((day) => day.card.dataset.selected === 'true');
-  const dayLinks = bookingForm.querySelectorAll('.booking-day-navigation > [aria-current]');
-  const reserve = bookingForm.querySelector('.booking-action');
   const selection = bookingForm.querySelector('#booking-selected-time');
-  const refreshCalendar = () => {
-    const active = compact.matches
-      ? days.find((day) => day.slots.some((slot) => slot.checked)) ?? selected
-      : selected;
-    for (const [index, day] of days.entries()) {
-      const current = day === active;
-      day.card.hidden = compact.matches && !current;
-      day.card.dataset.selected = String(current);
-      dayLinks[index].setAttribute('aria-current', current ? 'date' : 'false');
-      if (current) {
-        day.heading.id = 'booking-selected-day';
-        day.heading.tabIndex = -1;
-      } else {
-        day.heading.removeAttribute('id');
-        day.heading.removeAttribute('tabindex');
-      }
-      for (const slot of day.slots) slot.disabled = day.card.hidden;
-    }
-    reserve.hidden = compact.matches && active.slots.length === 0;
+  const refreshSelection = () => {
     const time = bookingForm.querySelector('input[name="start"]:checked');
     selection.textContent = time?.getAttribute('aria-label') ?? '';
     selection.hidden = selection.textContent === '';
   };
-  bookingForm.addEventListener('change', refreshCalendar);
-  compact.addEventListener('change', refreshCalendar);
-  window.addEventListener('pageshow', refreshCalendar);
-  refreshCalendar();
+  bookingForm.addEventListener('change', refreshSelection);
+  window.addEventListener('pageshow', refreshSelection);
+  refreshSelection();
+}
+
+const hostingRestriction = document.querySelector('[data-hosting-restriction]');
+if (hostingRestriction) {
+  const outcome = hostingRestriction.form.elements.namedItem('outcome');
+  const refreshRestriction = () => {
+    const restrict = outcome.value === 'restriction';
+    hostingRestriction.hidden = !restrict;
+    hostingRestriction.disabled = !restrict;
+    for (const field of hostingRestriction.querySelectorAll('textarea')) {
+      field.required = restrict;
+    }
+  };
+  outcome.addEventListener('change', refreshRestriction);
+  window.addEventListener('pageshow', refreshRestriction);
+  refreshRestriction();
 }
 
 const workspaceCreate = document.querySelector('[data-workspace-create]');

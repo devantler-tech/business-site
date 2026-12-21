@@ -35,6 +35,11 @@ func TestCustomerCanGiveStructuredFeedbackOnVerifiedDelivery(t *testing.T) {
 	if status != http.StatusOK || len(event) != 2 || !strings.Contains(body, "Giv feedback på leveringen") {
 		t.Fatal("the customer could not review the delivered project's feedback form", status)
 	}
+	guidance := strings.Index(body, `id="feedback-help" class="field-limit">Skriv en kort beskrivelse, hvis du har valgt et problem eller et spørgsmål.`)
+	details := strings.Index(body, `<textarea id="feedback-details"`)
+	if guidance < 0 || details < guidance {
+		t.Fatal("the customer must see when details are required before reaching the text field")
+	}
 	form := url.Values{
 		"csrf_token": {b.csrf(clientPath)}, "lang": {"da"}, "handoff_event": {event[1]},
 		"outcome": {"problem"}, "details": {"Fictional feedback about <navigation>"},

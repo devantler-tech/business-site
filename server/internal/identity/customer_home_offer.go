@@ -55,6 +55,7 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 
 // nextCustomerOffer reads only the reference and title for the newest offer
 // awaiting a response in the workspace already selected by the browser session.
+// The latest visibility decision determines which version the customer can review.
 func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client string) (*homeOfferAction, error) {
 	var offer homeOfferAction
 	err := s.pool.QueryRow(ctx, `SELECT q.id,coalesce(revision.title,q.title)
@@ -77,8 +78,6 @@ func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client 
  AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=q.client_id AND s.closed_at IS NOT NULL)
  AND NOT EXISTS(SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND NOT EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
- AND NOT EXISTS(SELECT 1 FROM portal_proposals newer
-  WHERE (newer.request_id,newer.client_id)=(q.id,q.client_id) AND newer.version>p.version)
  AND NOT EXISTS(SELECT 1 FROM portal_proposal_declines d
   WHERE (d.request_id,d.client_id,d.proposal_version)=(q.id,q.client_id,p.version))
  AND NOT EXISTS(SELECT 1 FROM portal_proposal_acceptances a

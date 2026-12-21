@@ -1,6 +1,7 @@
+---
 name: Publish - Public Runtime
 
-on:
+"on":
   release:
     types: [published]
 
@@ -93,7 +94,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Publish and sign the release as this repository
-        uses: devantler-tech/.github/actions/publish-app@f15ec7126b4ce84308c5ef8ffe0d08eb026f2fa4 # v26.8.0
+        uses: devantler-tech/.github/actions/publish-app@ee4117a3442b9374d5ca257c5ff2fb065e98e847 # v26.13.1
         with:
           mode: prebuilt-webapp
           app-name: business-site
@@ -123,7 +124,7 @@ jobs:
       - name: Setup Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Setup Flux artifact reader
-        uses: fluxcd/flux2/action@23dcfe98fe672acdf44ecd9c60cbac41b57f5de8 # v2.10.1
+        uses: fluxcd/flux2/action@efb8df68d7ecc2ad693d86f8472d27f6b65236ac # v2.10.2
         with:
           version: '2.10.1'
       - name: Authenticate only for registry reads

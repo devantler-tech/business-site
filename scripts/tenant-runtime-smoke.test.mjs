@@ -93,6 +93,8 @@ test("rendered package arguments fail closed without the portal settings item", 
 });
 
 test("the real image serves both hosts with exactly the package arguments and the portal closed", async () => {
+  const projected = spec.secretProjections[0].items.map((item) => item.path).sort();
+  assert.deepEqual(["disclosure", ...Object.keys(runtimeSecretFixture)].sort(), projected);
   const fixture = containerGroupDisclosureFixture(image, docker, 0, 65532, 0o440, runtimeSecretFixture);
   let id;
   try {

@@ -12,7 +12,7 @@ import (
 // The recorded triage body includes the complete editor. Verify that every
 // draft state also exposes exactly one active form with the native destination.
 // The frozen cases have no saved catalogue reference. Check both empty price
-// descriptions before projecting their inputs back to the recorded form.
+// descriptions and the processing schedule before comparing the recorded form.
 func checkTriageOfferEditor(markup string, expected bool) (string, error) {
 	doc, err := html.Parse(strings.NewReader(markup))
 	if err != nil {
@@ -52,6 +52,39 @@ func checkTriageOfferEditor(markup string, expected bool) (string, error) {
 		}
 		input.Attr = slices.Delete(input.Attr, description, description+1)
 	}
+	var schedule *html.Node
+	for _, section := range serviceQuoteElements(editor, "fieldset") {
+		if linkAttribute(section, "id") != "processing-schedule" {
+			continue
+		}
+		if schedule != nil || !maintenanceRendered(section) || serviceQuoteHasAttr(section, "disabled") {
+			return "", errors.New("triage offer editor needs one active processing schedule")
+		}
+		schedule = section
+	}
+	if schedule == nil || linkAttribute(schedule, "aria-describedby") != "processing-schedule-help" ||
+		len(serviceQuoteElements(schedule, "legend")) != 1 ||
+		!slices.ContainsFunc(serviceQuoteElements(schedule, "p"), func(node *html.Node) bool {
+			return linkAttribute(node, "id") == "processing-schedule-help" && strings.TrimSpace(serviceQuoteText(node)) != "" && maintenanceRendered(node)
+		}) {
+		return "", errors.New("triage processing schedule needs a legend and instructions")
+	}
+	for _, lang := range []string{"en", "da"} {
+		id := "processing-schedule-" + lang
+		fields := controls["processing_schedule_"+lang]
+		if len(fields) != 1 || fields[0].Data != "textarea" || linkAttribute(fields[0], "id") != id ||
+			fields[0].Parent != schedule || !maintenanceRendered(fields[0]) || serviceQuoteHasAttr(fields[0], "disabled") ||
+			linkAttribute(fields[0], "maxlength") != "4000" || linkAttribute(fields[0], "data-character-limit") != "2000" ||
+			!slices.ContainsFunc(serviceQuoteElements(schedule, "label"), func(node *html.Node) bool {
+				return linkAttribute(node, "for") == id && strings.TrimSpace(serviceQuoteText(node)) != "" && maintenanceRendered(node)
+			}) {
+			return "", errors.New("triage processing schedule needs both labelled and bounded text fields")
+		}
+	}
+	if before := schedule.PrevSibling; before != nil && before.Type == html.TextNode && strings.TrimSpace(before.Data) == "" {
+		schedule.Parent.RemoveChild(before)
+	}
+	schedule.Parent.RemoveChild(schedule)
 	var projected strings.Builder
 	if err := html.Render(&projected, doc); err != nil {
 		return "", err
@@ -78,6 +111,9 @@ func TestContactMaintenanceTriageServiceFieldsReference(t *testing.T) {
 			{`<p id="monthly-terms-help"`, `<p hidden id="monthly-terms-help"`},
 			{` aria-describedby="" required`, ` required`},
 			{`aria-describedby="" required`, `aria-describedby="unknown-catalogue-price" required`},
+			{`id="processing-schedule"`, `hidden id="processing-schedule"`},
+			{`for="processing-schedule-da"`, `for="unbound-danish-schedule"`},
+			{`name="processing_schedule_en"`, `name="unknown_processing_schedule"`},
 		} {
 			bad := strings.Replace(page.markup, change[0], change[1], 1)
 			if bad == page.markup || checkMaintenanceInventoryPage("triage.html", i, bad, *maintenanceTask) == nil {

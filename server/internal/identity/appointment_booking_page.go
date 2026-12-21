@@ -42,7 +42,14 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 	}
 	config := b.foundation.introBooking
 	now := time.Now().In(copenhagen)
-	week, valid := introductionSearchWeek(now, r.URL.Query().Get("date"), config.policy.HorizonDays)
+	query := r.URL.Query()
+	requestedDate := query.Get("date")
+	weekDate := query.Get("week")
+	if query.Has("week") && (query.Has("date") || weekDate == "") {
+		http.NotFound(w, r)
+		return
+	}
+	week, valid := introductionSearchWeek(now, requestedDate, weekDate, config.policy.HorizonDays)
 	if !valid {
 		http.NotFound(w, r)
 		return
@@ -69,8 +76,18 @@ func (b *browser) appointmentBookingPage(w http.ResponseWriter, r *http.Request)
 	page.AppointmentAvailabilityUnavailable = err != nil
 	page.AppointmentSlotDays = groupAppointmentSlots(week.Days, slots, page.Lang)
 	page.AppointmentHasSlots = err == nil && len(slots) > 0
-	page.AppointmentDate = week.Selected.Format(time.DateOnly)
-	page.LanguageURL += "&date=" + page.AppointmentDate
+	page.AppointmentShowWeek = requestedDate == ""
+	page.AppointmentDate = week.displayDate(requestedDate, page.AppointmentSlotDays)
+	var selection string
+	if weekDate != "" {
+		selection = "&week=" + weekDate
+	} else if requestedDate != "" {
+		selection = "&date=" + page.AppointmentDate
+	}
+	if page.AppointmentAvailabilityUnavailable {
+		page.AppointmentRetryURL = b.visible("/portal/appointments/new") + "?lang=" + page.Lang + selection
+	}
+	page.LanguageURL += selection
 	page.AppointmentFirstDate = now.Format(time.DateOnly)
 	page.AppointmentLastDate = now.AddDate(0, 0, config.policy.HorizonDays-1).Format(time.DateOnly)
 	page.RequestID = secret()
@@ -103,19 +120,34 @@ type appointmentWeek struct {
 	Days, Available booking.Interval
 }
 
-func introductionSearchWeek(now time.Time, date string, horizon int) (appointmentWeek, bool) {
+func (week appointmentWeek) displayDate(requestedDate string, days []appointmentSlotDay) string {
+	if requestedDate == "" {
+		for _, day := range days {
+			if len(day.Slots) > 0 {
+				return day.Date
+			}
+		}
+	}
+	return week.Selected.Format(time.DateOnly)
+}
+
+func introductionSearchWeek(now time.Time, date, weekDate string, horizon int) (appointmentWeek, bool) {
 	local := now.In(copenhagen)
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, copenhagen)
+	anchor := date
+	if weekDate != "" {
+		anchor = weekDate
+	}
 	selected := today
-	if date != "" {
+	if anchor != "" {
 		var err error
-		selected, err = time.ParseInLocation(time.DateOnly, date, copenhagen)
+		selected, err = time.ParseInLocation(time.DateOnly, anchor, copenhagen)
 		if err != nil {
 			return appointmentWeek{}, false
 		}
 	}
 	last := today.AddDate(0, 0, horizon)
-	if selected.Before(today) || !selected.Before(last) {
+	if weekDate == "" && (selected.Before(today) || !selected.Before(last)) {
 		return appointmentWeek{}, false
 	}
 	monday := selected.AddDate(0, 0, -((int(selected.Weekday()) + 6) % 7))
@@ -126,6 +158,16 @@ func introductionSearchWeek(now time.Time, date string, horizon int) (appointmen
 	}
 	if end.After(last) {
 		end = last
+	}
+	if !start.Before(end) {
+		return appointmentWeek{}, false
+	}
+	// A week link can outlive its anchor date. Keep the date picker within
+	// the portion of the requested week that is still bookable.
+	if selected.Before(start) {
+		selected = start
+	} else if !selected.Before(end) {
+		selected = end.AddDate(0, 0, -1)
 	}
 	return appointmentWeek{
 		Selected:  selected,

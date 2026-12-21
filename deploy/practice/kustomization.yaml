@@ -1,17 +1,34 @@
+---
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+namespace: business-site-dev
 resources:
-  - ../dev
+  - ../base
+  - ../practice-job
+
+replacements:
+  - source:
+      kind: WebApp
+      name: business-site
+      fieldPath: spec.image
+    targets:
+      - select:
+          kind: Job
+          name: business-site-dev-migration
+        fieldPaths:
+          - spec.template.spec.containers.[name=migrate].image
+        options:
+          create: true
 
 patches:
   - target:
       kind: WebApp
-      name: business-site-dev
+      name: business-site
     patch: |-
       apiVersion: kro.run/v1alpha1
       kind: WebApp
       metadata:
-        name: business-site-dev
+        name: business-site
         annotations:
           config.kubernetes.io/local-config: "true"

@@ -31,6 +31,7 @@ var ErrDenied = errors.New("portal access denied")
 
 // Broker verifies one configured federated issuer, not individual providers.
 type Broker struct {
+	provider         *oidc.Provider
 	verifier         *oidc.IDTokenVerifier
 	issuer, clientID string
 	endpoint         oauth2.Endpoint
@@ -46,6 +47,10 @@ type Principal struct {
 	// sign-in. Unbound broker/domain proofs have not become browser sessions.
 	membershipIncarnation string
 	preview               previewOperator
+	// viewer marks an agent's read-only page view. The principal then reads with
+	// the scope of the internal membership the server selected for it, has no
+	// browser session, and is recorded as the verified machine identity.
+	viewer *agentViewer
 }
 
 // NewBroker discovers the configured HTTPS issuer through maintained OIDC code.
@@ -75,7 +80,7 @@ func NewBroker(ctx context.Context, issuer, clientID string) (*Broker, error) {
 	// Authorization codes, PKCE verifiers and client credentials may only be sent
 	// to the configured token endpoint, never forwarded through a redirect.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Broker{verifier: p.Verifier(&oidc.Config{ClientID: clientID}), issuer: issuer, clientID: clientID, endpoint: endpoint, client: client}, nil
+	return &Broker{provider: p, verifier: p.Verifier(&oidc.Config{ClientID: clientID}), issuer: issuer, clientID: clientID, endpoint: endpoint, client: client}, nil
 }
 
 // Verify checks signature, issuer, audience and expiry with go-oidc, and binds the
@@ -110,12 +115,17 @@ func (b *Broker) verifiedToken(ctx context.Context, raw, nonce string) (*oidc.ID
 
 // Foundation has no in-memory identity/entitlement authority. New defaults off.
 type Foundation struct {
-	pool   *pgxpool.Pool
-	broker *Broker
-	flags  *openfeature.Client
-	cards  atomic.Pointer[CardBilling]
+	pool                  *pgxpool.Pool
+	broker                *Broker
+	flags                 *openfeature.Client
+	cards                 atomic.Pointer[CardBilling]
+	companyStripe         atomic.Pointer[CompanyStripeCheckout]
+	companyStripeRequired bool
 	// billingContacts reads the already linked Numina contact for card eligibility.
 	billingContacts atomic.Pointer[cardCountryReader]
+	// invoiceBillingWithheld closes the invoice path, whatever its gate says,
+	// after the Numina key failed its startup credential check.
+	invoiceBillingWithheld atomic.Bool
 	// vatRate is the Stripe tax rate last confirmed as inclusive 25% VAT.
 	vatRate atomic.Pointer[string]
 	// mail is the site's mail sender for the portal's own emails.
@@ -134,8 +144,6 @@ type Foundation struct {
 	// Company requests hold a guard transaction while ordinary customer handlers
 	// use the same pool. Admit one guarded operation per server to leave room for both.
 	companyTransactions sync.Mutex
-	// operatorOnly refuses external customer identities in the private preview.
-	operatorOnly bool
 	// The primary portal owns the browser session. A linked preview serves
 	// fictional records from its own store on the same HTTP surface.
 	clientPreview, previewAuthority *Foundation
@@ -209,19 +217,6 @@ func (s *Foundation) LinkOperators(subjects []string) error {
 	return nil
 }
 
-// LinkPreviewOperator admits one shared sign-in subject and disables customer
-// invitations. Like LinkOperators, it must run before serving any requests.
-func (s *Foundation) LinkPreviewOperator(subject string) error {
-	if customeridentity.DexConnector(subject) != customeridentity.ZitadelConnectorID {
-		return ErrDenied
-	}
-	if err := s.LinkOperators([]string{subject}); err != nil {
-		return err
-	}
-	s.operatorOnly = true
-	return nil
-}
-
 // OperatorsLinked reports whether any operator subject is configured.
 func (s *Foundation) OperatorsLinked() bool {
 	return s != nil && len(s.operators) > 0
@@ -248,7 +243,7 @@ func platformIdentity(subject string) bool {
 // out of customer invitations. The customer Dex cannot invite an operator.
 func (s *Foundation) canInvite(subject, role string) bool {
 	connector := customeridentity.DexConnector(subject)
-	return !s.operatorOnly && !s.operators[subject] && !isCompanyClient(subject) && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
+	return !s.isCustomerView() && !s.operators[subject] && !isCompanyClient(subject) && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
 }
 
 // enrollOperator gives a listed operator its operator membership on first sign-in.
@@ -470,7 +465,7 @@ func (s *Foundation) completeSignInProof(ctx context.Context, nonce, raw string,
 	}
 	// Listed operators enroll directly. Private preview and legacy platform
 	// sign-ins use this branch exclusively, with no invitation fallback.
-	if s.operatorOnly || s.operators[p.subject] || platformIdentity(p.subject) {
+	if s.isCustomerView() || s.operators[p.subject] || platformIdentity(p.subject) {
 		if err = s.enrollOperator(ctx, p); err != nil {
 			return Principal{}, err
 		}
@@ -632,10 +627,15 @@ func (s *Foundation) membershipState(ctx context.Context, p Principal) (string, 
 	if p.isClientPreview() {
 		return s.previewClient(ctx, p)
 	}
+	// An agent view reads with its selected membership only while the verified
+	// machine still holds its view grant.
+	if p.viewer != nil && !s.agentViewAllowed(ctx, p) {
+		return "", "", "", ErrDenied
+	}
 	// Legacy platform identities can only be operators.
 	connector := customeridentity.DexConnector(p.subject)
 	listed := s.operators[p.subject]
-	if (s.operatorOnly || connector == customeridentity.PlatformConnectorID) && !listed {
+	if (s.isCustomerView() || connector == customeridentity.PlatformConnectorID) && !listed {
 		return "", "", "", ErrDenied
 	}
 	var own, role, incarnation string

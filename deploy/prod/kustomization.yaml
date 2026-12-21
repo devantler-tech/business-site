@@ -1,3 +1,4 @@
+---
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -9,9 +10,6 @@ resources:
   - network-policy.yaml
   - disruption-budget.yaml
   - secret-store.yaml
-  - external-secret-disclosure.yaml
-  - external-secret-numina.yaml
-  - external-secret-stripe.yaml
   - job-portal-migration.yaml
   - cronjob-portal-retention.yaml
 patches:
@@ -54,6 +52,18 @@ patches:
       - op: add
         path: /spec/args/-
         value: "399712320588158469"
+      - op: test
+        path: /spec/secretProjections/0/secretName
+        value: business-site-runtime
+      - op: add
+        path: /spec/secretProjections/0/items/-
+        value: {key: portal-company-stripe-key, path: portal-company-stripe-key}
+      - op: add
+        path: /spec/secretProjections/0/items/-
+        value: {key: portal-company-stripe-webhook-secret, path: portal-company-stripe-webhook-secret}
+      - op: add
+        path: /spec/secretProjections/0/items/-
+        value: {key: numina-api-key, path: numina-api-key}
 # Both migrations and the retention CronJob run the image the publisher pins
 # for the WebApp.
 replacements:

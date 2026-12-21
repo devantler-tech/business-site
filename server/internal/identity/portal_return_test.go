@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
 	"net/http/cookiejar"
@@ -11,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexedwards/scs/v2"
 	"golang.org/x/net/html"
 )
 
@@ -37,19 +37,20 @@ func TestPortalReturnPreservesBoundedLogin(t *testing.T) {
 			if err != nil || authorization.Query().Get("prompt") != "" || authorization.Query().Get("max_age") != "" {
 				t.Fatal("ordinary sign-in prevents identity-provider session reuse")
 			}
+			beforeCallback := time.Now().Truncate(time.Second)
 			status, _, headers = b.request("GET", b.authorize(authorization.String()), nil, "")
 			if status != http.StatusSeeOther {
 				t.Fatalf("callback status=%d", status)
 			}
 			cookie := sessionCookie(t, headers)
-			if cookie.MaxAge <= 0 || !cookie.Expires.After(time.Now()) || cookie.Expires.After(tokenExpiry.Add(time.Second)) || !cookie.Secure || !cookie.HttpOnly || cookie.Domain != "" || cookie.Path != "/" || cookie.SameSite != http.SameSiteLaxMode {
-				t.Fatal("authenticated cookie is not secure, persistent and bounded")
+			originalDeadline := fixtureBrowserDeadline(t, b, cookie)
+			if originalDeadline.Before(beforeCallback.Add(30*time.Minute)) || originalDeadline.After(time.Now().Add(30*time.Minute)) ||
+				!originalDeadline.After(tokenExpiry) {
+				t.Fatal("the verified assertion did not start a separate 30-minute browser session")
 			}
-			hash := sha256.Sum256([]byte(cookie.Value))
-			storedKey := base64.RawURLEncoding.EncodeToString(hash[:])
-			var originalDeadline time.Time
-			if err := b.pool.QueryRow(b.f.ctx, "SELECT expiry FROM portal_sessions WHERE token=$1", storedKey).Scan(&originalDeadline); err != nil || originalDeadline.After(tokenExpiry) {
-				t.Fatal("durable session exceeds the verified token deadline", err)
+			// SCS rounds the persistent cookie expiry up by one second.
+			if cookie.MaxAge <= 0 || !cookie.Expires.Equal(originalDeadline.Add(time.Second)) || !cookie.Secure || !cookie.HttpOnly || cookie.Domain != "" || cookie.Path != "/" || cookie.SameSite != http.SameSiteLaxMode {
+				t.Fatal("authenticated cookie is not secure, persistent and bounded")
 			}
 			// Restore only the persistent session, as after a browser restart.
 			jar, err := cookiejar.New(nil)
@@ -78,9 +79,8 @@ func TestPortalReturnPreservesBoundedLogin(t *testing.T) {
 			if b.exchanges.Load() != 1 || b.cookie().Value != cookie.Value {
 				t.Fatal("return started another login or rotated the session")
 			}
-			var deadline time.Time
-			if err := b.pool.QueryRow(b.f.ctx, "SELECT expiry FROM portal_sessions WHERE token=$1", storedKey).Scan(&deadline); err != nil || !deadline.Equal(originalDeadline) {
-				t.Fatal("return extended the durable deadline", err)
+			if deadline := fixtureBrowserDeadline(t, b, cookie); !deadline.Equal(originalDeadline) {
+				t.Fatal("return changed the durable deadline")
 			}
 			token := b.csrf("/?lang=" + locale.lang)
 			if status, _, _ := b.request("POST", "/logout", url.Values{"csrf_token": {token}}, b.site.URL); status != http.StatusOK {
@@ -92,6 +92,26 @@ func TestPortalReturnPreservesBoundedLogin(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Read the actual server session and its stored principal. Both enforce the same deadline.
+func fixtureBrowserDeadline(t *testing.T, b *browserFixture, cookie *http.Cookie) time.Time {
+	t.Helper()
+	key := base64.RawURLEncoding.EncodeToString(digest(cookie.Value))
+	var data []byte
+	var storeExpiry time.Time
+	if err := b.pool.QueryRow(t.Context(), "SELECT data,expiry FROM portal_sessions WHERE token=$1", key).Scan(&data, &storeExpiry); err != nil {
+		t.Fatal(err)
+	}
+	deadline, values, err := (scs.GobCodec{}).Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expires, ok := values["expires"].(int64)
+	if !ok || !time.Unix(expires, 0).Equal(deadline) || !deadline.Equal(storeExpiry) {
+		t.Fatal("the stored principal and durable session use different deadlines")
+	}
+	return deadline
 }
 
 func sessionCookie(t testing.TB, headers http.Header) *http.Cookie {

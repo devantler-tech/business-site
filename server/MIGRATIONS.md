@@ -148,8 +148,9 @@ web startup independently checks this boundary and refuses incomplete grants.
 The web role may also read the ledger (SELECT only on `portal_schema_version`, which
 holds version numbers and checksums, never records). Web startup refuses to serve the
 portal until the ledger holds every migration that release embeds, with unchanged
-checksums. A new web revision and its migration job start together, so the revision
-serves only after its job has finished. A ledger with later versions is accepted,
+checksums. A new web revision waits briefly when the ledger contains only an intact
+prefix of the expected migrations. It checks runtime privileges before serving.
+A ledger with later versions is accepted,
 so an older release keeps serving while a newer one migrates. The job itself refuses
 a ledger newer than the versions it embeds, so roll back to such a release only if
 it is compatible.
@@ -675,6 +676,8 @@ an unknown outcome stays held by its stable provider reference. When the
 directory cannot verify an address, the worker defers that candidate without
 spending an SMTP attempt so it can process deliveries for other customers.
 SMTP acceptance is recorded separately from delivery to the customer.
+The trigger selects both the review-page language and the matching standard
+Trustpilot email template in Danish or English.
 
 Dispatch also needs an approved Trustpilot inbox in the projected
 `PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE` and the default-off
@@ -696,6 +699,12 @@ fingerprint. The web role can insert and read reports. It cannot change or
 delete them. Signed-out problem reporting uses the default-off
 `PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
 gate. Apply v88 in the live and practice stores before serving this release.
+
+## v89 tracks workspace invitation delivery
+
+The portal records mail attempts and holds invitations whose email submission
+could not be confirmed. Existing delivery records and native setup invitations
+remain intact. Apply v89 before starting a runtime that reads those attempts.
 
 ## v90 reads the time an order's work started
 
@@ -721,3 +730,95 @@ database refuses a new window or a readiness report if that authority has
 changed. A window ends before any scheduled end of its funding. This migration
 keeps the existing worker gates. Apply v92 to the live and practice stores
 before serving this release.
+
+## v93 records company test checkout
+
+The order records whether the company uses Stripe test checkout. Test Checkout
+attempts, sessions and subscription invoices reference that order and stay in
+separate tables. The web role can add immutable checkout attempts and test
+invoices. It can record a checkout session and update its provider state. Pace
+requires a paid test invoice for the current cycle. Committed payment changes
+advance the work queue revision. Earlier internal orders retain their recorded
+funding. Apply v93 in the live and practice stores before serving this release.
+
+## v94 lets operators pause Pace requests for review
+
+The operator can pause an open feature for legal or technology review. A pause
+records the decision and ends that request's active lease. Resuming keeps the
+existing funding and queue checks. Apply v94 to the live and practice stores
+before serving this release.
+
+## v95 reads the verified ready time for a handoff
+
+The operator can read the original ready time through a function bound to the
+verified handoff, order and current operator membership.
+
+## v96 records changes to eligible invoice-paid Pace plans
+
+The portal appends a Pace agreement or cancellation, an optional withdrawal of
+a purchase, and a delivery receipt for each email. The web role can read and
+insert these records. It cannot change or delete them. The Pace pricing reader
+runs with the caller's permissions. Work funding requires settlement at the
+price and tier in effect for the billed month. Apply v96 to the live and
+practice stores before serving this release.
+
+## v97 binds card Pace changes to a Stripe subscription
+
+The portal records the authorized card subscription and recurring Stripe price
+with the agreement. An immutable receipt records when the portal confirmed
+that Stripe applied the change. The runtime can read and insert these records.
+Apply v97 before starting a runtime that processes card Pace changes.
+
+## v100 tracks email outcomes for hosted-content reports
+
+A human operator previews and approves a reporter email for a saved decision.
+The delivery record references the exact decision revision. It uses the
+address and language already on the report and keeps no copy of either or of
+the message. Deleting the case also deletes its delivery records. The web
+role can record an approval and update delivery state. It cannot change which
+decision was approved or delete the record.
+
+The reporter receives the outcome, case reference and operator-reviewed
+instructions for challenging the decision. The message omits the reported
+URL, original report and private case reasoning. The case displays a pending
+or sent status and asks for follow-up if an SMTP submission is unconfirmed or
+the three attempts have been used. A migration or a decision saved before it
+does not queue an email. The hosted-content release gate controls both the
+operator action and dispatch.
+
+## v101 binds the processing schedule to hosted proposals
+
+The migration adds optional English and Danish schedule text to the immutable proposal row. Existing proposal digests remain valid. New hosted proposal digests cover the schedule when it is present. Apply v101 to the live and practice stores before serving this release.
+
+## v102 stores the affected customer's statement separately
+
+An approved statement holds the exact decision revision, workspace, verified
+contact revision, address digest, language and rendered message. The delivery
+record keeps the pinned address digest so a contact edit cannot silently
+change the destination. The runtime can change delivery state and attempt
+counts. A case purge removes the statement with its decision.
+
+The migration creates an empty queue in both stores. Earlier reporter messages
+and decisions remain readable through their original tables. Apply v102 to
+both stores before deploying the runtime that reads customer statements.
+
+## v103 limits review invitations to recent deliveries
+
+The worker lists and reserves mail attempts within 24 hours of the verified
+delivery. An expired invitation stays in the queue as the record that enforces
+one invitation per customer. Previously submitted and unconfirmed attempts
+remain available for reconciliation. Apply v103 to both stores.
+
+## v104 adds one operator retry for workspace invitation email
+
+The migration preserves existing invitation delivery records and adds a marker
+for an operator-requested fourth attempt after three confirmed failures. An
+unconfirmed attempt stays held for reconciliation. Apply v104 to both stores
+before deploying the runtime that offers the retry.
+
+## v105 separates retry timing for order email
+
+The migration adds a retry schedule for failed order and Pace email submissions.
+The original messages and successful submissions keep their existing records.
+Removing a message also removes its retry schedule. Apply v105 to both stores
+before deploying the runtime.

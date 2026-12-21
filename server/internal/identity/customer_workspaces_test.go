@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"golang.org/x/net/html"
 )
 
 func TestCustomerCanChooseBetweenWorkspaceMemberships(t *testing.T) {
@@ -78,6 +79,72 @@ func TestCustomerCanChooseBetweenWorkspaceMemberships(t *testing.T) {
 
 func TestWorkspaceInvitationStaysPendingWhenCustomerSignsOutDuringRedemption(t *testing.T) {
 	checkInterruptedWorkspaceInvitation(t, func(b *browserFixture) { b.signOut() })
+}
+
+func TestWorkspacePickerReturnsToCurrentWorkspaceWithoutSwitching(t *testing.T) {
+	b := newBrowserFixture(t)
+	fixtureNamedWorkspaces(t, b, "workspace-picker-customer")
+	cookie := b.cookie().Value
+	for _, lang := range []string{"en", "da"} {
+		doc, err := html.Parse(strings.NewReader(mustPage(t, b, "/portal/workspaces?lang="+lang)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		marked, returnPath := 0, ""
+		for row := range doc.Descendants() {
+			if row.Data != "li" || linkAttribute(row, "aria-current") != "true" {
+				continue
+			}
+			marked++
+			if !strings.Contains(maintenanceText(row), "First Studio") || strings.Contains(maintenanceText(row), "Second Studio") {
+				t.Fatal("the current marker did not identify the selected membership")
+			}
+			for child := range row.Descendants() {
+				if child.Data == "form" {
+					t.Fatal("returning to the current workspace still submits a switch")
+				}
+				if child.Data == "a" {
+					returnPath = linkAttribute(child, "href")
+				}
+			}
+		}
+		if marked != 1 || returnPath != "/portal/?lang="+lang {
+			t.Fatalf("workspace picker in %s marked %d current choices and linked to %q", lang, marked, returnPath)
+		}
+		if page := mustPage(t, b, returnPath); !strings.Contains(page, "First Studio") || b.cookie().Value != cookie {
+			t.Fatal("returning to the selected workspace changed the workspace or session")
+		}
+	}
+}
+
+func TestNewRequestShowsTheSelectedWorkspaceName(t *testing.T) {
+	b := newBrowserFixture(t)
+	requestFlag(t, b, true)
+	fixtureNamedWorkspaces(t, b, "request-workspace-customer")
+	const formPath = "/portal/requests/new"
+	first := mustPage(t, b, formPath+"?lang=en")
+	if !strings.Contains(first, `<p class="client-workspace">Workspace <strong>First Studio</strong></p>`) || strings.Contains(first, "Second Studio") {
+		t.Fatal("the request form did not identify only the first workspace by its display name")
+	}
+	switchWorkspace := url.Values{"workspace": {"second-workspace"}, "csrf_token": {b.csrf("/portal/workspaces?lang=da")}}
+	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=da", switchWorkspace, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("could not open the second workspace: %d", status)
+	}
+	second := mustPage(t, b, formPath+"?lang=da")
+	if !strings.Contains(second, `<p class="client-workspace">Arbejdsområde <strong>Second Studio</strong></p>`) || strings.Contains(second, "First Studio") {
+		t.Fatal("the request form did not identify only the second workspace by its display name")
+	}
+}
+
+func fixtureNamedWorkspaces(t *testing.T, b *browserFixture, username string) {
+	t.Helper()
+	subject := customeridentity.DexSubject(username, customeridentity.ZitadelConnectorID)
+	b.as(subject)
+	b.finish(b.startInvited(subject, "first-workspace", "client"))
+	b.invite(subject, "second-workspace", "client")
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspaces(id) VALUES ('first-workspace'),('second-workspace') ON CONFLICT DO NOTHING`)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspace_settings(workspace_id,display_name)
+ VALUES ('first-workspace','First Studio'),('second-workspace','Second Studio')`)
 }
 
 func TestWorkspaceInvitationStaysPendingWhenPortalIsDisabledDuringRedemption(t *testing.T) {
@@ -248,5 +315,35 @@ waiting:
 		}
 	case <-ctx.Done():
 		t.Fatal("workspace switch did not finish after sign-out")
+	}
+}
+
+func TestRequestHistoryAndReceiptNameTheSelectedWorkspace(t *testing.T) {
+	b := newBrowserFixture(t)
+	requestFlag(t, b, true)
+	fixtureNamedWorkspaces(t, b, "request-history-workspace-customer")
+	firstID, secondID := secret(), secret()
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_requests (id,client_id,submission_key,product,title,brief)
+ VALUES ($1,'first-workspace',$2,'website','First project','Fictional request'),
+ ($3,'second-workspace',$4,'website','Second project','Fictional request')`, firstID, secret(), secondID, secret())
+
+	checkWorkspace := func(lang, id, label, name, otherName string) {
+		t.Helper()
+		for _, path := range []string{"/portal/requests", "/portal/requests/" + id} {
+			page := mustPage(t, b, path+"?lang="+lang)
+			if !strings.Contains(page, `<p class="client-workspace">`+label+` <strong>`+name+`</strong></p>`) || strings.Contains(page, otherName) {
+				t.Errorf("the %s request page %s did not show only the selected workspace", lang, path)
+			}
+		}
+	}
+	checkWorkspace("en", firstID, "Workspace", "First Studio", "Second Studio")
+
+	selection := url.Values{"workspace": {"second-workspace"}, "csrf_token": {b.csrf("/portal/workspaces?lang=da")}}
+	if status, _, _ := b.request(http.MethodPost, "/portal/workspaces/open?lang=da", selection, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("could not open the second workspace: %d", status)
+	}
+	checkWorkspace("da", secondID, "Arbejdsområde", "Second Studio", "First Studio")
+	if status, page, _ := b.request(http.MethodGet, "/portal/requests/"+firstID+"?lang=da", nil, ""); status != http.StatusNotFound || strings.Contains(page, "First Studio") {
+		t.Fatalf("a receipt from the previous workspace returned %d or disclosed its workspace name", status)
 	}
 }

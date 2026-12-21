@@ -59,8 +59,11 @@ type billingOrder struct {
 	ID, Client, Scope          string
 	OneTimeMinor, MonthlyMinor int64
 	MonthlyFrom, Placed        time.Time
-	LastMonth                  *time.Time   // the last billed month, once ended (#591)
 	Launch                     *launchPlace // the launch discount the one-time price includes
+}
+
+type invoiceOrderRef struct {
+	Order, Request string
 }
 
 type billingCharge struct {
@@ -165,32 +168,73 @@ func (s *Foundation) recordDueCharges(ctx context.Context, now time.Time) error 
 	if err != nil {
 		return err
 	}
-	local := now.In(copenhagen)
-	current := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, time.UTC)
-	for _, o := range orders {
-		addons, err := readOrderAddons(ctx, s.pool, o.ID)
+	current := currentMonth(now)
+	for _, order := range orders {
+		if err := s.recordInvoicePeriods(ctx, order, current); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Read billable terms and record periods under the same request lock as order
+// changes. An order found by the initial scan may have ended while it waited.
+// Numina calls happen after the transaction releases the lock.
+func (s *Foundation) recordInvoicePeriods(ctx context.Context, order invoiceOrderRef, current time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errTriageStorage
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	if err = lockProposalRequest(ctx, tx, order.Request); err != nil {
+		return err
+	}
+	var oneTime, monthly int64
+	var monthlyFrom time.Time
+	var lastMonth *time.Time
+	err = tx.QueryRow(ctx, `SELECT o.one_time_minor,o.monthly_minor,o.monthly_from,e.last_month
+ FROM portal_orders o LEFT JOIN portal_order_ends e ON e.order_id=o.id
+ WHERE o.id=$1 AND o.request_id=$2 AND o.collection='invoice'
+   AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)`,
+		order.Order, order.Request).Scan(&oneTime, &monthly, &monthlyFrom, &lastMonth)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return errTriageStorage
+	}
+
+	periods := map[string]int64{}
+	if oneTime > 0 {
+		periods["acceptance"] = oneTime
+	}
+	if monthly > 0 {
+		addons, err := readOrderAddons(ctx, tx, order.Order)
 		if err != nil {
 			return err
 		}
-		periods := map[string]int64{}
-		if o.OneTimeMinor > 0 {
-			periods["acceptance"] = o.OneTimeMinor
+		changes, err := readPaceChanges(ctx, tx, order.Order)
+		if err != nil {
+			return err
 		}
-		if o.MonthlyMinor > 0 {
-			for m := o.MonthlyFrom; !m.After(current) && (o.LastMonth == nil || !m.After(*o.LastMonth)); m = m.AddDate(0, 1, 0) {
-				periods[monthPeriod(m)] = periodMonthly(o.MonthlyMinor, addons, monthPeriod(m))
-			}
+		pricing := projectOrder{MonthlyMinor: monthly, Addons: addons, PaceChanges: changes}
+		for m := monthlyFrom; !m.After(current) && (lastMonth == nil || !m.After(*lastMonth)); m = m.AddDate(0, 1, 0) {
+			period := monthPeriod(m)
+			periods[period], _ = pricing.monthlyPricing(period)
 		}
-		for period, gross := range periods {
-			net, vat, ok := splitVAT(gross)
-			if !ok {
-				return errors.New("invoice billing: amount has no exact net")
-			}
-			if _, err := s.pool.Exec(ctx, `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
-				o.ID, period, "portal-"+o.ID+"-"+period, gross, net, vat); err != nil {
-				return errTriageStorage
-			}
+	}
+	for period, gross := range periods {
+		net, vat, ok := splitVAT(gross)
+		if !ok {
+			return errors.New("invoice billing: amount has no exact net")
 		}
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+			order.Order, period, "portal-"+order.Order+"-"+period, gross, net, vat); err != nil {
+			return errTriageStorage
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errTriageStorage
 	}
 	return nil
 }
@@ -204,16 +248,18 @@ func splitVAT(gross int64) (int64, int64, bool) {
 	return net, gross - net, true
 }
 
-func (s *Foundation) invoiceOrders(ctx context.Context) ([]billingOrder, error) {
-	rows, err := s.pool.Query(ctx, `SELECT o.id,o.client_id,p.scope,o.one_time_minor,o.monthly_minor,o.monthly_from,o.placed_at,(SELECT e.last_month FROM portal_order_ends e WHERE e.order_id=o.id) FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id JOIN portal_proposals p ON p.request_id=a.request_id AND p.version=a.proposal_version WHERE o.collection='invoice' AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) ORDER BY o.placed_at,o.id`)
+func (s *Foundation) invoiceOrders(ctx context.Context) ([]invoiceOrderRef, error) {
+	rows, err := s.pool.Query(ctx, `SELECT o.id,o.request_id FROM portal_orders o
+ WHERE o.collection='invoice' AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+ ORDER BY o.placed_at,o.id`)
 	if err != nil {
 		return nil, errTriageStorage
 	}
 	defer rows.Close()
-	var result []billingOrder
+	var result []invoiceOrderRef
 	for rows.Next() {
-		var o billingOrder
-		if err = rows.Scan(&o.ID, &o.Client, &o.Scope, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.LastMonth); err != nil {
+		var o invoiceOrderRef
+		if err = rows.Scan(&o.Order, &o.Request); err != nil {
 			return nil, errTriageStorage
 		}
 		result = append(result, o)
@@ -286,6 +332,15 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 		return err
 	}
 	if invoice.Type != "invoice" {
+		return s.holdCharge(ctx, c)
+	}
+	if invoice.Cancelled() {
+		// Closed without being paid: never funding, and never booked or sent
+		// again. After a withdrawal the operator's credit note is the expected
+		// end, so nothing is left to finish by hand.
+		if c.Withdrawn {
+			return nil
+		}
 		return s.holdCharge(ctx, c)
 	}
 	if c.State != "booked" {
@@ -419,11 +474,12 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 
 // memoInvoice returns the newest invoice other than skip whose memo carries
 // the charge identity, a booked one before a draft. Credit notes inherit the
-// memo of the invoice they credit, so only invoices count.
+// memo of the invoice they credit, so only invoices count. An invoice closed
+// without payment is never adopted: the operator's replacement is.
 func memoInvoice(list []numina.Invoice, identity, skip string) (numina.Invoice, bool) {
 	var draft numina.Invoice
 	for _, invoice := range list {
-		if invoice.Type != "invoice" || invoice.ID == "" || invoice.ID == skip || !strings.Contains(invoice.Memo, identity) {
+		if invoice.Type != "invoice" || invoice.ID == "" || invoice.ID == skip || !strings.Contains(invoice.Memo, identity) || invoice.Cancelled() {
 			continue
 		}
 		if invoice.Status != "draft" {
@@ -548,15 +604,28 @@ func (s *Foundation) invoiceItems(ctx context.Context, cfg InvoiceBilling, c bil
 		return nil, err
 	}
 	description := invoiceLine(c.Order.Scope)
+	items := periodAddons(addons, c.Period)
 	if c.Period != "acceptance" {
 		description += " — " + c.Period
+		changes, err := readPaceChanges(ctx, s.pool, c.Order.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(changes) > 0 {
+			pricing := projectOrder{MonthlyMinor: c.Order.MonthlyMinor, Addons: addons, PaceChanges: changes}
+			var agreedGross int64
+			agreedGross, items = pricing.monthlyPricing(c.Period)
+			if agreedGross != c.GrossMinor {
+				return nil, errChargeHeld
+			}
+		}
 	} else {
 		// The unit price already includes the discount; the line names it.
 		description = launchLine(description, "da", c.Order.Launch)
 	}
 	base := c.GrossMinor
 	var lines []numina.Line
-	for _, a := range periodAddons(addons, c.Period) {
+	for _, a := range items {
 		net, _, ok := splitVAT(a.UnitMinor)
 		if !ok {
 			return nil, errors.New("portal: an add-on price has no exact VAT split")

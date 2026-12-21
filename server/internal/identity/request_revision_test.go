@@ -108,6 +108,54 @@ func TestProposalDecisionControlsCustomerRequestRevision(t *testing.T) {
 	}
 }
 
+func TestProposalDecisionRemainsAvailableWhileReplacementIsPrivate(t *testing.T) {
+	for _, trial := range []struct {
+		decision string
+		edit     int
+	}{
+		{"proposal-decline", http.StatusOK},
+		{"proposal-acceptance", http.StatusConflict},
+	} {
+		t.Run(trial.decision, func(t *testing.T) {
+			b := sharingFixture(t)
+			operator := b.client
+			saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+			acceptanceFlags(t, b, true, true, true, true, true, true)
+			customer := triageSignIn(t, b, "private-replacement-client", "private-client-key", "client")
+			decision := acceptanceForm(t, b)
+
+			b.client = operator
+			draft := proposalForm(t, b)
+			const privateScope = "Fictional replacement still in preparation"
+			draft.Set("scope", privateScope)
+			draft.Set("one_time_dkk", "4200")
+			saveFixtureProposal(t, b, draft)
+			b.client = customer
+
+			path := "/portal/requests/" + proposalRequestID
+			for _, localized := range []struct{ lang, ready string }{
+				{"en", "Proposal ready for review"}, {"da", "Tilbud klar til gennemgang"},
+			} {
+				for _, view := range []string{"/portal/requests", path} {
+					body := mustPage(t, b, view+"?lang="+localized.lang)
+					if !strings.Contains(body, localized.ready) || strings.Contains(body, privateScope) {
+						t.Errorf("the shared offer is no longer ready for %s on %s", localized.lang, view)
+					}
+				}
+			}
+			if status, _, _ := b.request("GET", path+"/edit", nil, ""); status != http.StatusConflict {
+				t.Errorf("pending shared offer allowed request editing: %d", status)
+			}
+			if status, _, _ := b.request("POST", path+"/"+trial.decision, decision, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("existing decision for the shared version returned %d", status)
+			}
+			if status, _, _ := b.request("GET", path+"/edit", nil, ""); status != trial.edit {
+				t.Fatalf("request revision after the decision returned %d, want %d", status, trial.edit)
+			}
+		})
+	}
+}
+
 func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 	b := sharingFixture(t)
 	operatorPath := "/portal/operator/requests/" + proposalRequestID
@@ -134,6 +182,7 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 	newOffer := proposalForm(t, b)
 	newOffer.Set("request_revision", "1")
 	newOffer.Set("deliverables", "A public website with booking tools")
+	addFixtureProcessingSchedule(newOffer)
 	if status, _, _ = b.request("POST", operatorPath+"/proposals", newOffer, b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("operator could not prepare an offer for the revised brief", status)
 	}
@@ -198,9 +247,7 @@ func TestProposalSharingSerializesWithCustomerRevision(t *testing.T) {
 }
 
 func TestProposalWithdrawalReopensTheCustomerRequestEditor(t *testing.T) {
-	b := sharingFixture(t)
-	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+	b := withdrawnProposalFixture(t)
 	triageSignIn(t, b, "revision-withdrawn-customer", "private-client-key", "client")
 	path := "/portal/requests/" + proposalRequestID + "/edit"
 	if status, _, _ := b.request("POST", path, revisionForm(t, b, path), b.site.URL); status != http.StatusSeeOther {

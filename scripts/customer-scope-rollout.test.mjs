@@ -5,7 +5,7 @@ import { load } from 'js-yaml';
 
 const workflow = load(readFileSync(new URL('../.github/workflows/ci.yaml', import.meta.url), 'utf8'));
 const retired = 'FEATURE_CUSTOMER_SCOPE';
-const unsetCommand = 'env -u FEATURE_CLIENT_PORTFOLIO -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_FEATURED_PORTFOLIO -u FEATURE_COMPANY_IDENTITY npm run build';
+const unsetCommand = 'env -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_COMPANY_IDENTITY npm run build';
 /** Keep ordinary and entirely unset builds fail-closed after the invitation ships. */
 const valid = ci => {
   const job = ci.jobs?.['build-docs'];

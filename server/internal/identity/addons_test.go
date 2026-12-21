@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	xhtml "golang.org/x/net/html"
 )
 
 func TestAddonChoicesAreValidated(t *testing.T) {
@@ -36,6 +38,15 @@ func TestAddonChoicesAreValidated(t *testing.T) {
 	if _, ok := parseAddons([]string{"news:1:2500", "migration:1:1500"}, "website", false); !ok {
 		t.Fatal("one-time website add-ons need no hosting")
 	}
+	for _, query := range []url.Values{
+		{"pace": {"pace-slow", "pace-fast"}},
+		{"pace": {"seo"}},
+		{"pace": {"pace-slow"}, "addon": {"pace-fast"}},
+	} {
+		if _, selected, valid := selectedAddons(query, "website", true); valid || len(selected) != 0 {
+			t.Errorf("an invalid Pace selection produced a payable order: %v", query)
+		}
+	}
 	for bad, replacement := range map[string]string{`"kind": "monthly"`: `"kind": "weekly"`, `"tier": "slow"`: `"tier": "gold"`} {
 		raw := strings.Replace(string(offeringsJSON), bad, replacement, 1)
 		if raw == string(offeringsJSON) {
@@ -62,9 +73,25 @@ func TestAddonsOrderAndInvoice(t *testing.T) {
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, "")
 	_, summary, _ := strings.Cut(body, `id="order-boundary"`)
 	button := strings.Index(summary, ">Order with obligation to pay</button>")
-	if status != 200 || button < 0 || !strings.Contains(summary[:button], "<dt>Extra language × 2</dt><dd>3000 DKK</dd>") ||
-		!strings.Contains(summary[:button], "<dt>Total</dt><dd>7495 DKK once and 174 DKK a month</dd>") {
-		t.Fatal("the order summary does not show the chosen add-ons and the total before the button")
+	if status != 200 || button < 0 {
+		t.Fatalf("the order summary has no payment button: HTTP %d", status)
+	}
+	doc, err := xhtml.Parse(strings.NewReader(summary[:button]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prices := make(map[string]string)
+	for _, label := range serviceQuoteElements(doc, "dt") {
+		value := label.NextSibling
+		for value != nil && value.Type != xhtml.ElementNode {
+			value = value.NextSibling
+		}
+		if value != nil && value.Data == "dd" {
+			prices[serviceQuoteText(label)] = serviceQuoteText(value)
+		}
+	}
+	if prices["Extra language × 2"] != "3000 DKK" || prices["Total"] != "7495 DKK once and 174 DKK a month" {
+		t.Fatal("the chosen add-on and exact total must appear before the payment button")
 	}
 	f, _ := orderFormFields(t, b, "en")
 	f.Set("collection", "invoice")
@@ -175,18 +202,35 @@ func TestAddonsCardPaymentAndLaunchDiscount(t *testing.T) {
 	}
 }
 
-// TestAddonInvalidChoiceIsKept keeps an impossible add-on choice ticked with
-// its reason and offers no order until the client corrects it.
+// TestAddonInvalidChoiceIsKept preserves valid independent choices while the
+// customer resolves an ambiguous Pace selection before ordering.
 func TestAddonInvalidChoiceIsKept(t *testing.T) {
 	b := billingFixture(t)
 	query := url.Values{"lang": {"en"}, "addon": {"pace-slow", "pace-fast", "seo"}}
-	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, "")
-	if status != 200 || !strings.Contains(body, "That combination of add-ons is not possible.") || strings.Contains(body, ">Order with obligation to pay</button>") {
-		t.Fatal("an impossible add-on choice was not explained, or still offered an order")
+	path := "/portal/requests/" + proposalRequestID
+	status, body, _ := b.request("GET", path+"?"+query.Encode(), nil, "")
+	doc, err := xhtml.Parse(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, id := range []string{"pace-slow", "pace-fast", "seo"} {
-		if !strings.Contains(body, `value="`+id+`" checked`) {
-			t.Errorf("the choice of %s was cleared", id)
+	alerts := serviceQuoteElements(doc, "p")
+	if status != 200 || !slices.ContainsFunc(alerts, func(p *xhtml.Node) bool {
+		return serviceQuoteAttr(p, "role") == "alert" &&
+			strings.TrimSpace(serviceQuoteText(p)) == "That combination of add-ons is unavailable. Change your choices and select Review total."
+	}) {
+		t.Fatalf("an impossible add-on choice needs a recovery message: HTTP %d", status)
+	}
+	if slices.ContainsFunc(serviceQuoteElements(doc, "form"), func(form *xhtml.Node) bool {
+		return serviceQuoteAttr(form, "action") == path+"/orders"
+	}) || strings.Contains(body, ">Order with obligation to pay</button>") {
+		t.Fatal("checkout offered an order despite an impossible add-on choice")
+	}
+	if !strings.Contains(body, `value="seo" checked`) {
+		t.Error("the independent search-engine setup choice was cleared")
+	}
+	for _, pace := range []string{"pace-slow", "pace-fast"} {
+		if !strings.Contains(body, `<option value="`+pace+`">`) {
+			t.Errorf("the customer could not choose %s again", pace)
 		}
 	}
 }
@@ -219,6 +263,20 @@ func TestCheckoutReviewsAddonChangesBeforeOrdering(t *testing.T) {
 			if body := page(edit); !strings.Contains(body, editor) || strings.Contains(body, pay) ||
 				!strings.Contains(body, tt.review) || !strings.Contains(body, tt.back) {
 				t.Error("the add-on editor offers no way back or lets the customer order without reviewing the price")
+			}
+			pace := url.Values{"pace": {"pace-medium"}, "addon": {"seo"}}
+			if body := page(pace); !strings.Contains(body, `name="addon" value="pace-medium:1:1500"`) ||
+				!strings.Contains(body, `name="addon" value="seo:1:1000"`) || !strings.Contains(body, pay) {
+				t.Error("the Pace selector and independent add-on must reach the reviewed order together")
+			}
+			pace.Set("edit-addons", "1")
+			if body := page(pace); !strings.Contains(body, `id="checkout-pace" name="pace"`) ||
+				!strings.Contains(body, `<option value="pace-medium" selected>`) || strings.Contains(body, pay) {
+				t.Error("reopening the editor must preserve the selected Pace without offering to order")
+			}
+			if body := page(url.Values{"pace": {""}, "addon": {"seo"}}); !strings.Contains(body, pay) ||
+				!strings.Contains(body, `name="addon" value="seo:1:1000"`) || strings.Contains(body, `name="addon" value="pace-medium:1:1500"`) {
+				t.Error("choosing no Pace must leave independent add-ons available")
 			}
 
 			selected := url.Values{"addon": {"language"}, "units-language": {"2"}}

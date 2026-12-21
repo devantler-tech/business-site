@@ -28,6 +28,14 @@ export function launchSetupOf(setup: number): number {
   return price;
 }
 
+/** When the launch offer ends and who confirms a place: the launch note's closing
+ * sentences, which the buyer answers repeat wherever they name the launch price. */
+export function launchAvailability(locale: Locale): string {
+  return locale === 'da'
+    ? `Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt, og derefter gælder de normale engangspriser. Dit skriftlige tilbud bekræfter, om der stadig er en plads til introduktionsprisen.`
+    : `The offer ends when the ${launchDiscount.limit}th customer has ordered, and the normal one-time prices apply after that. Your proposal confirms whether a launch place is still available.`;
+}
+
 /** The whole-krone net amount inside a VAT-inclusive total; throws when it is not exact. */
 export function netOf(total: number): number {
   const net = (total * 100) / (100 + vatRatePercent);
@@ -41,6 +49,33 @@ export function guideOffers() { return vatInclusiveOffers; }
 /** Every setup and monthly price carries its localized VAT marker. */
 export function vatPriceMarker(locale: Locale): string {
   return locale === 'da' ? 'inkl. moms' : 'incl. VAT';
+}
+
+/** A whole-krone price as the price cards show it: "DKK 6,000" in English, "6.000 kr." in Danish. */
+export function formatDkk(locale: Locale, value: number): string {
+  const amount = new Intl.NumberFormat(locale === 'da' ? 'da-DK' : 'en-GB').format(value);
+  return locale === 'da' ? `${amount} kr.` : `DKK ${amount}`;
+}
+
+/** Lower-cases only the first letter, so "A web API" reads "a web API" mid-sentence. */
+export const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
+
+/** Home search title and description in the words buyers search with. The website
+ * price is the offer data's normal one-time price, never a second copy of it. It includes
+ * Danish VAT, which every private customer pays, in Denmark and elsewhere in the EU, and so
+ * do businesses in Denmark. EU businesses outside Denmark are charged without Danish VAT
+ * (reverse charge), so the description never offers them this price. */
+export function searchCopy(locale: Locale): { title: string; description: string } {
+  const website = vatInclusiveOffers.find(offer => offer.id === 'website');
+  if (!website) throw new Error('The website offer has no price');
+  const price = `${formatDkk(locale, website.setup)} ${vatPriceMarker(locale)}`;
+  return locale === 'da' ? {
+    title: 'Få lavet hjemmeside til fast pris – Fyn | Devantler Tech',
+    description: `Hjemmeside til fast pris: ${price} for privatkunder i Danmark og EU samt virksomheder i Danmark. Også webapps og webservices. Gratis første samtale.`,
+  } : {
+    title: 'Fixed-price websites and web apps | Devantler Tech',
+    description: `Fixed-price website: ${price} for private customers in Denmark and the EU and businesses in Denmark. Web apps too. Free first consultation.`,
+  };
 }
 
 export const linkedInUrl = 'https://www.linkedin.com/in/nikolai-emil-damm-14a786150/';
@@ -59,21 +94,21 @@ const previewCopy = {
     headline: 'I build websites\nand useful software.',
     intro: 'Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services for businesses—and I’m the person you’ll talk to about your project.',
     primary: 'Tell me what you need', secondary: 'Explore services',
-    availability: 'Planning projects from January 2027',
+    availability: 'Booking projects now – work starts January 2027',
     promise: ['Clear scope, room to grow', 'Build + optional hosting', 'Direct contact with the developer'],
     developerRole: 'Developer behind Devantler Tech · Funen, Denmark',
     developerNote: 'You’ll work directly with me, from our first conversation to the handover.',
     publicCode: 'My code on GitHub',
     servicesTitle: 'What I can help you with',
-    servicesIntro: 'Fixed prices for a focused first version. Larger projects grow through agreed iterations, each with its own scope, schedule and fixed price. The first consultation is free.',
-    // The price pair on each offer card: the normal one-time price (struck through, as it
-    // applies only after the launch offer) beside the launch price, then hosting on its own
-    // line, which the one-time price never includes.
+    servicesIntro: 'Your first project has a fixed-price proposal with an agreed scope and schedule. The first consultation is free.',
+    // Each offer card compares the normal and launch one-time prices, with hosting on its own line.
     starting: 'One-time project price', monthly: 'Optional hosting:', perMonth: '/ month', currency: 'DKK',
     normalLabel: `Normal price after the first ${launchDiscount.limit} customers`,
+    regularPriceLabel: 'Normal price without the launch discount',
+    noHostingPriceNote: 'The normal one-time price applies to projects ordered without hosting.',
     launchLabel: `Launch price: first ${launchDiscount.limit} customers who choose hosting`,
     hostingExcluded: ', not included in the one-time price',
-    launchNote: `Launch offer: the first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off its one-time price. Hosting is charged at the normal monthly price. The offer ends when the ${launchDiscount.limit}th customer has ordered, and the normal one-time prices apply after that. Your proposal confirms whether a launch place is still available.`,
+    launchNote: `Launch offer: the first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off its one-time price. Hosting is charged at the normal monthly price. ${launchAvailability('en')}`,
     offerCopy: [
       { title: 'A website', description: 'Make your business easy to find, understand and contact.', includes: ['Up to 5 straightforward pages', 'Mobile-friendly design', 'Your content, services and contact details', 'Basic search and sharing metadata'], boundary: 'You supply your logo, text and images. Your initial proposal sets the scope for copywriting, extra languages, booking and online payments.' },
       { title: 'A web app', description: 'Build a tool around the way you work, from a focused first version to a larger application.', includes: ['A clearly defined first workflow', 'A focused browser-based interface', 'Agreed data inputs and outputs', 'Testing and a practical handover'], boundary: 'The fixed price covers an agreed first version. Your initial proposal sets the scope for workflows, permissions, payments, sensitive data and integrations.' },
@@ -90,7 +125,7 @@ const previewCopy = {
     priceNote: 'Prices are indicative and in DKK. Domains, external tools and usage-based charges are additional unless included in your quote. Hosted projects include routine maintenance in the agreed monthly price; capacity, backups and human support terms are specified in your quote. Prices include 25% Danish VAT.',
     hostingTitle: 'Hosting that fits the project—not the other way around.',
     hostingLocation: 'Optional hosting runs in the EU, on Hetzner servers. This covers where your project runs; domains, email, backups and other connected services can use other providers and locations.',
-    hostingText: `${paceHostingCopy.en} ${pacePriceSummary('en')} If a change raises your hosting costs, you approve the new monthly price before work starts or the higher price takes effect.`,
+    hostingText: [paceHostingCopy.en.hosting, `${paceHostingCopy.en.pace} ${pacePriceSummary('en')}`, paceHostingCopy.en.priceApproval],
     fitTitle: 'A good fit for planned, manageable work.',
     fitText: 'Self-healing software and tailored agents help handle supported incidents. Problems needing human judgment are escalated; automatic recovery is not guaranteed for every incident. I am not personally available 24/7. Human support hours and response expectations are agreed for each project.',
     workTitle: 'A couple of things I’ve worked on',
@@ -115,20 +150,16 @@ const previewCopy = {
     ],
     qualityScope: 'Checks fit the project. Capacity, backups and human support terms are specified in your quote.',
     qualityLink: 'See the checks in practice',
-    processTitle: 'A clear agreement before a line of code.',
-    steps: [
-      { title: 'Describe the need', text: 'Share what your business does, the problem you want solved, your budget and your preferred timing.' },
-      { title: 'Agree the first iteration', text: 'Review the initial project quote in the portal. It covers deliverables, price, hosting needs, ownership, support and the expected schedule.' },
-      { title: 'Review, launch, grow', text: 'Try the result before launch. With a Pace subscription, you can use the portal to prioritize new features after launch.' },
-    ],
     profile: 'About Devantler Tech', blog: 'Read the journal', technical: 'Technical projects',
     contactTitle: 'What would make your working day easier?',
     contactText: 'Send me a few lines about your business and what you’d like to make easier. A rough budget and timing help, but you don’t need to arrive with a technical specification.',
     contactAction: companyIdentityEnabled ? 'Email me' : 'Message me on LinkedIn',
     contactAlternative: 'Or find me on LinkedIn',
+    inquirySubject: 'Project inquiry – Devantler Tech',
+    inquiryPrompts: ['Hi Nikolai,', 'What I’d like to build or make easier', 'My timing and budget, if known'],
     contactNote: companyIdentityEnabled
-      ? 'The email link opens your email app. There is no automatic booking or instant-support service.'
-      : 'The link opens Nikolai’s public LinkedIn profile. There is no automatic booking or instant-support service.',
+      ? 'The email link opens your email app. There is no instant-support service.'
+      : 'The link opens Nikolai’s public LinkedIn profile. There is no instant-support service.',
     registrationType: companyCopy.en.type,
     footer: 'Websites, software and hosting for businesses.', englishNote: 'The journal and technical documentation are currently in English.',
   },
@@ -144,18 +175,20 @@ const previewCopy = {
     headline: 'Jeg bygger hjemmesider\nog nyttig software.',
     intro: 'Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services til virksomheder—og det er mig, du taler med om dit projekt.',
     primary: 'Fortæl om dit behov', secondary: 'Se ydelserne',
-    availability: 'Planlægger projekter fra januar 2027',
+    availability: 'Tager imod bestillinger nu – arbejdet starter i januar 2027',
     promise: ['Klart omfang, plads til at vokse', 'Udvikling og valgfri hosting', 'Direkte kontakt med udvikleren'],
     developerRole: 'Udvikleren bag Devantler Tech · Fyn, Danmark',
     developerNote: 'Du samarbejder direkte med mig, fra vores første samtale til overdragelsen.',
     publicCode: 'Min kode på GitHub',
     servicesTitle: 'Det kan jeg hjælpe dig med',
-    servicesIntro: 'Faste priser for en afgrænset første version. Større projekter vokser gennem aftalte etaper, hver med sit eget omfang, sin tidsplan og sin faste pris. Den første samtale er gratis.',
+    servicesIntro: 'Dit første projekt får et fastpristilbud med aftalt omfang og tidsplan. Den første samtale er gratis.',
     starting: 'Engangspris for projektet', monthly: 'Valgfri hosting:', perMonth: '/ måned', currency: 'kr.',
     normalLabel: `Normalpris efter de første ${launchDiscount.limit} kunder`,
+    regularPriceLabel: 'Normalpris uden introduktionsrabat',
+    noHostingPriceNote: 'Bestiller du uden hosting, gælder den normale engangspris.',
     launchLabel: `Introduktionspris: de første ${launchDiscount.limit} kunder, der vælger hosting`,
     hostingExcluded: ', ikke inkluderet i engangsprisen',
-    launchNote: `Introduktionstilbud: De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris. Hosting koster den normale månedspris. Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt, og derefter gælder de normale engangspriser. Dit skriftlige tilbud bekræfter, om der stadig er en plads til introduktionsprisen.`,
+    launchNote: `Introduktionstilbud: De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris. Hosting koster den normale månedspris. ${launchAvailability('da')}`,
     offerCopy: [
       { title: 'En hjemmeside', description: 'Gør det nemt at finde, forstå og kontakte din virksomhed.', includes: ['Op til 5 enkle sider', 'Mobilvenligt design', 'Dit indhold, dine ydelser og kontaktoplysninger', 'Grundlæggende metadata til søgning og deling'], boundary: 'Du leverer logo, tekst og billeder. Dit første tilbud beskriver omfanget af tekstforfatning, ekstra sprog, booking og onlinebetaling.' },
       { title: 'En webapp', description: 'Byg et værktøj til din måde at arbejde på, fra en afgrænset første version til en større applikation.', includes: ['En klart afgrænset første arbejdsgang', 'En fokuseret brugerflade i browseren', 'Aftalte data ind og ud', 'Test og en praktisk overdragelse'], boundary: 'Den faste pris dækker en aftalt første version. Dit første tilbud beskriver omfanget af arbejdsgange, adgangsrettigheder, betaling, følsomme data og integrationer.' },
@@ -172,7 +205,7 @@ const previewCopy = {
     priceNote: 'Priserne er vejledende og i danske kroner. Domæner, eksterne værktøjer og forbrugsafhængige gebyrer kommer oveni, medmindre de er med i tilbuddet. Hostede projekter har løbende vedligeholdelse med i den aftalte månedspris; kapacitet, backup og menneskelig support beskrives i tilbuddet. Priserne er inkl. 25 % moms.',
     hostingTitle: 'Hosting, der passer til projektet—ikke omvendt.',
     hostingLocation: 'Den valgfrie hosting kører i EU på servere hos Hetzner. Det gælder, hvor dit projekt kører; domæner, e-mail, backup og andre tilknyttede tjenester kan bruge andre leverandører og placeringer.',
-    hostingText: `${paceHostingCopy.da} ${pacePriceSummary('da')} Hvis en ændring gør hosting dyrere, godkender du den nye månedspris, før arbejdet begynder og før den højere pris træder i kraft.`,
+    hostingText: [paceHostingCopy.da.hosting, `${paceHostingCopy.da.pace} ${pacePriceSummary('da')}`, paceHostingCopy.da.priceApproval],
     fitTitle: 'Til planlagt og overskueligt arbejde.',
     fitText: 'Selvhelende software og specialtilpassede agenter hjælper ved understøttede driftshændelser. Problemer, der kræver menneskelig vurdering, eskaleres; automatisk genopretning er ikke garanteret ved alle hændelser. Jeg er ikke personligt til rådighed døgnet rundt. Menneskelig support og forventninger til svartid aftales for hvert projekt.',
     workTitle: 'Et par ting, jeg har arbejdet på',
@@ -197,42 +230,38 @@ const previewCopy = {
     ],
     qualityScope: 'Kontrollen tilpasses projektet. Kapacitet, backup og personlig support beskrives i tilbuddet.',
     qualityLink: 'Se kontrollen i praksis',
-    processTitle: 'En klar aftale før den første linje kode.',
-    steps: [
-      { title: 'Beskriv dit behov', text: 'Fortæl, hvad din virksomhed laver, hvilket problem du vil løse, dit budget og din ønskede tidsplan.' },
-      { title: 'Aftal den første etape', text: 'Gennemgå projektets første tilbud i kundeportalen. Her står leverancer, pris, hostingbehov, ejerskab, support og den forventede tidsplan.' },
-      { title: 'Afprøv, lancér, udbyg', text: 'Afprøv resultatet før lancering. Med et Pace-abonnement kan du bruge kundeportalen til at prioritere nye funktioner efter lancering.' },
-    ],
     profile: 'Om Devantler Tech', blog: 'Læs journalen (engelsk)', technical: 'Tekniske projekter (engelsk)',
     contactTitle: 'Hvad ville gøre din arbejdsdag lettere?',
     contactText: 'Send mig et par linjer om din virksomhed og det, du gerne vil gøre lettere. Et omtrentligt budget og en tidsplan hjælper, men du behøver ikke en teknisk specifikation.',
     contactAction: companyIdentityEnabled ? 'Skriv en email til mig' : 'Skriv til mig på LinkedIn',
     contactAlternative: 'Eller find mig på LinkedIn',
+    inquirySubject: 'Projektforespørgsel – Devantler Tech',
+    inquiryPrompts: ['Hej Nikolai,', 'Det vil jeg gerne bygge eller gøre lettere', 'Min tidsplan og mit budget, hvis jeg kender dem'],
     contactNote: companyIdentityEnabled
-      ? 'Emaillinket åbner dit emailprogram. Der er ingen automatisk booking eller øjeblikkelig support.'
-      : 'Linket åbner Nikolais offentlige LinkedIn-profil. Der er ingen automatisk booking eller øjeblikkelig support.',
+      ? 'Emaillinket åbner dit emailprogram. Der er ingen øjeblikkelig support.'
+      : 'Linket åbner Nikolais offentlige LinkedIn-profil. Der er ingen øjeblikkelig support.',
     registrationType: companyCopy.da.type,
     footer: 'Hjemmesider, software og hosting til virksomheder.', englishNote: 'Journal og teknisk dokumentation er foreløbig på engelsk.',
   },
 } as const;
 
 const selected = revisedOffer ? previewCopy : {
-  en: { ...previewCopy.en, ...publishedOffer.copy.en },
-  da: { ...previewCopy.da, ...publishedOffer.copy.da },
+  en: { ...previewCopy.en, ...publishedOffer.copy.en, hostingText: [publishedOffer.copy.en.hostingText] },
+  da: { ...previewCopy.da, ...publishedOffer.copy.da, hostingText: [publishedOffer.copy.da.hostingText] },
 } as const;
 
 return {
   en: {
     ...selected.en,
     ...customerScopeCopy.en,
+    ...searchCopy('en'),
     offerCopy: selected.en.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.en.websiteDescription } : offer),
-    steps: selected.en.steps.map((step, index) => index === 0 ? { ...step, text: customerScopeCopy.en.firstStep } : step),
   },
   da: {
     ...selected.da,
     ...customerScopeCopy.da,
+    ...searchCopy('da'),
     offerCopy: selected.da.offerCopy.map((offer, index) => index === 0 ? { ...offer, description: customerScopeCopy.da.websiteDescription } : offer),
-    steps: selected.da.steps.map((step, index) => index === 0 ? { ...step, text: customerScopeCopy.da.firstStep } : step),
   },
 };
 }

@@ -531,11 +531,18 @@ func verificationStart(t *testing.T, b *browserFixture, revision string) string 
 // Removing the purpose-bound callback write must leave the contact unconfirmed.
 func TestContactVerificationExplicitBrokerProofPersists(t *testing.T) {
 	b := savedVerificationContact(t)
-	b.configure(map[string]any{"email": "a@example.invalid", "email_verified": true}, false)
+	originalDeadline := fixtureBrowserDeadline(t, b, b.cookie())
+	b.configure(map[string]any{
+		"email": "a@example.invalid", "email_verified": true, "exp": time.Now().Add(5 * time.Minute).Unix(),
+	}, false)
 	callback := verificationStart(t, b, "1")
 	status, _, headers := b.request("GET", callback, nil, "")
 	if status != http.StatusSeeOther || headers.Get("Location") != "/portal/contact?lang=en" {
 		t.Fatalf("confirmation callback=%d", status)
+	}
+	cookie := sessionCookie(t, headers)
+	if deadline := fixtureBrowserDeadline(t, b, cookie); !deadline.Equal(originalDeadline) || !cookie.Expires.Equal(originalDeadline.Add(time.Second)) {
+		t.Fatal("contact verification changed the browser session deadline")
 	}
 	b.reconnect(context.Background())
 	status, body, _ := b.request("GET", "/portal/contact", nil, "")

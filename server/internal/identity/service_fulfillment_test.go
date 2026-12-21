@@ -9,7 +9,7 @@ import (
 
 func TestServiceFulfillmentRejectsCompetingAppointment(t *testing.T) {
 	b := acceptedServiceQuoteFixture(t, proposalServiceSoftware)
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	ctx, cancel := approvalWaitContext(t)
 	defer cancel()
 

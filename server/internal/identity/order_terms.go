@@ -1,9 +1,12 @@
 package identity
 
+// cspell:words behandlingsbilag Telefon
+
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -19,6 +22,9 @@ type orderTermsCopy struct {
 	Danish              string
 	ProcessingTitle     string
 	ProcessingAgreement string
+	// Phone is the published company number. The terms text already contains
+	// it, so it is covered by their digest; the confirmation also names it.
+	Phone string
 }
 
 func (t orderTermsCopy) body() string {
@@ -52,24 +58,34 @@ func (s *Foundation) LinkOrderTerms(terms webapp.TermsSnapshot) error {
 	if terms.ProcessingAgreement != (webapp.ProcessingAgreement{}) && !terms.ProcessingAgreement.Valid() {
 		return errOrderConfirmation
 	}
+	// A named phone must be the one both terms already state, so the digest the
+	// customer reviewed also covers the number the confirmation repeats.
+	if terms.Phone != "" && (len(terms.Phone) > 48 || strings.ContainsFunc(terms.Phone, unicode.IsControl) ||
+		!strings.HasSuffix(terms.Text[0], "\n\nPhone: "+terms.Phone) || !strings.HasSuffix(terms.Text[1], "\n\nTelefon: "+terms.Phone)) {
+		return errOrderConfirmation
+	}
 	s.orderTerms.Store(&terms)
 	return nil
 }
 
 func (s *Foundation) usesPaceOffer() bool {
-	terms := s.orderTerms.Load()
+	terms := s.publishedOrderTerms()
 	return terms != nil && terms.PaceOffer
 }
 
-func (s *Foundation) termsFor(lang string, hosted bool) (*orderTermsCopy, string) {
+func (s *Foundation) publishedOrderTerms() *webapp.TermsSnapshot {
 	if s.isCustomerView() {
-		return s.previewAuthority.termsFor(lang, hosted)
+		return s.previewAuthority.orderTerms.Load()
 	}
-	terms := s.orderTerms.Load()
+	return s.orderTerms.Load()
+}
+
+func (s *Foundation) termsFor(lang string, hosted bool) (*orderTermsCopy, string) {
+	terms := s.publishedOrderTerms()
 	if terms == nil {
 		return nil, ""
 	}
-	document := &orderTermsCopy{Primary: terms.Text[1]}
+	document := &orderTermsCopy{Primary: terms.Text[1], Phone: terms.Phone}
 	if lang != "da" {
 		document.Primary, document.Danish = terms.Text[0], terms.Text[1]
 	}
@@ -85,6 +101,45 @@ func (s *Foundation) termsFor(lang string, hosted bool) (*orderTermsCopy, string
 			document.ProcessingAgreement = processing.Text[1]
 		}
 	}
-	sum := sha256.Sum256([]byte(document.body()))
-	return document, hex.EncodeToString(sum[:])
+	return document, document.digest()
+}
+
+func (t orderTermsCopy) digest() string {
+	sum := sha256.Sum256([]byte(t.body()))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Foundation) termsForOrder(lang string, hosted bool, proposal *projectProposal) (*orderTermsCopy, string) {
+	if !hosted {
+		return s.termsFor(lang, false)
+	}
+	if proposal == nil {
+		return nil, ""
+	}
+	return s.termsWithProcessingSchedule(lang, proposal.Processing)
+}
+
+func (s *Foundation) termsForPace(lang string, order projectOrder) (*orderTermsCopy, string) {
+	// Existing orders keep their established Pace path. A newly placed hosted
+	// order carries the schedule from its original immutable proposal.
+	if order.processing == (processingSchedule{}) {
+		return s.termsFor(lang, true)
+	}
+	return s.termsWithProcessingSchedule(lang, order.processing)
+}
+
+func (s *Foundation) termsWithProcessingSchedule(lang string, schedule processingSchedule) (*orderTermsCopy, string) {
+	if !schedule.complete() {
+		return nil, ""
+	}
+	document, _ := s.termsFor(lang, true)
+	if document == nil {
+		return nil, ""
+	}
+	heading := "Project processing schedule"
+	if lang == "da" {
+		heading = "Projektets behandlingsbilag"
+	}
+	document.ProcessingAgreement += "\n\n" + heading + "\n\n" + schedule.forLanguage(lang)
+	return document, document.digest()
 }

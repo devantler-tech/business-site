@@ -189,13 +189,29 @@ func (f *fakeNumina) confirmDenmark() {
 	}
 }
 
-// pay sets the invoice's Numina payment state and outstanding balance.
+// cancel closes every invoice the way a credit note, a write-off or a
+// reversal does: `paid` with nothing outstanding, but none of it paid.
+func (f *fakeNumina) cancel() {
+	f.pay("paid", "0")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, inv := range f.invoices {
+		inv.Settlement = &numina.Settlement{Paid: "0", Credited: inv.Total, WrittenOff: "0"}
+	}
+}
+
+// pay sets the invoice's Numina payment state and outstanding balance. A paid
+// invoice with nothing outstanding was paid in full.
 func (f *fakeNumina) pay(state, outstanding string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, inv := range f.invoices {
 		s, o := state, json.Number(outstanding)
 		inv.PaymentState, inv.OutstandingBalance = &s, &o
+		inv.Settlement = &numina.Settlement{Paid: "0", Credited: "0", WrittenOff: "0"}
+		if state == "paid" && outstanding == "0" {
+			inv.Settlement.Paid = inv.Total
+		}
 	}
 }
 
@@ -214,7 +230,11 @@ func billingFlags(t *testing.T, b *browserFixture, billing any) {
 // as the signed-in client, with invoice billing switched on.
 func billingFixture(t *testing.T) *browserFixture {
 	t.Helper()
-	b := acceptanceFixture(t)
+	return acceptFixtureForBilling(t, acceptanceFixture(t))
+}
+
+func acceptFixtureForBilling(t *testing.T, b *browserFixture) *browserFixture {
+	t.Helper()
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != 303 {
 		t.Fatalf("acceptance=%d", status)
 	}
@@ -244,14 +264,18 @@ func checkoutFormFields(t *testing.T, status int, body, lang string) url.Values 
 	if len(terms) != 2 {
 		t.Fatal("order form has no agreement revision")
 	}
-	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {lang}, "acceptance": {acceptance[1]}, "terms_hash": {terms[1]}}
+	fields := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {lang}, "acceptance": {acceptance[1]}, "terms_hash": {terms[1]}}
+	if strings.Contains(body, `name="early_start" value="yes" required`) {
+		fields.Set("early_start", "yes")
+	}
+	return fields
 }
 
 // orderForm reads the receipt's own order form.
 func orderForm(t *testing.T, b *browserFixture, lang string) url.Values {
 	t.Helper()
 	f, body := orderFormFields(t, b, lang)
-	if !strings.Contains(body, `value="invoice" checked`) {
+	if !strings.Contains(body, `name="collection" value="invoice"`) {
 		t.Fatal("receipt has no invoice path")
 	}
 	// The Consumer Contracts Act, section 12: the price comes just before a
@@ -270,6 +294,34 @@ func placeInvoiceOrder(t *testing.T, b *browserFixture) {
 	t.Helper()
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", orderForm(t, b, "en"), b.site.URL); status != 303 {
 		t.Fatal("order refused")
+	}
+}
+
+func TestOrderRetainsExplicitlyAcceptedVersionWithAPrivateReplacement(t *testing.T) {
+	b := billingFixture(t)
+	customer := b.client
+	first := orderForm(t, b, "en")
+	triageSignIn(t, b, "replacement-draft-operator", "operator-workspace", "operator")
+	draft := proposalForm(t, b)
+	draft.Set("one_time_dkk", "4200")
+	saveFixtureProposal(t, b, draft)
+	b.client = customer
+
+	reopened := orderForm(t, b, "en")
+	if reopened.Get("acceptance") != first.Get("acceptance") {
+		t.Fatal("the private draft changed the accepted agreement on the order form")
+	}
+	path := "/portal/requests/" + proposalRequestID + "/orders"
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, path, first, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("the accepted order or its retry returned %d", status)
+		}
+	}
+	var count int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_orders o
+ JOIN portal_proposal_acceptances a ON (a.id,a.request_id,a.client_id)=(o.acceptance_id,o.request_id,o.client_id)
+ WHERE o.request_id=$1 AND o.acceptance_id=$2 AND a.proposal_version=1 AND o.one_time_minor=299500`, proposalRequestID, first.Get("acceptance")).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("the order did not retain the accepted version and price: count=%d, %v", count, err)
 	}
 }
 
@@ -388,6 +440,46 @@ func TestInvoiceBillingRecoversALostCreateReply(t *testing.T) {
 	}
 }
 
+// TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment covers an invoice the
+// operator credited, wrote off or reversed in Numina. Numina then reports it
+// `paid` with nothing outstanding, but no money arrived (#1514).
+func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
+	b := billingFixture(t)
+	fake, cfg := newFakeNumina(t)
+	placeInvoiceOrder(t, b)
+	fake.contacts["contact-x"] = numina.Contact{ID: "contact-x", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK"}
+	// Booked, but the send failed, so the charge is still unsent.
+	fake.forbidSend = true
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 1 || fake.sends != 0 || chargeStates(t, b)["acceptance"] != "booked" {
+		t.Fatalf("order was not booked: %v", err)
+	}
+	fake.cancel()
+	fake.forbidSend = false
+	// Held on every pass, and the cancelled invoice is never sent or replaced.
+	for range 3 {
+		if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "held" || fake.sends != 0 || fake.count() != 1 {
+			t.Fatalf("an invoice closed without payment was not held: %v %v sends=%d invoices=%d", err, chargeStates(t, b), fake.sends, fake.count())
+		}
+	}
+	// The operator books a replacement with the reference: the charge follows
+	// that invoice, and its payment settles the order.
+	var total json.Number
+	for _, inv := range fake.invoices {
+		total = inv.Total
+	}
+	number, open := 77, "open"
+	fake.invoices["replacement"] = &fakeInvoice{Booked: true, Invoice: numina.Invoice{ID: "replacement", Type: "invoice", Status: "sent", ContactID: "contact-x", Currency: "DKK", InvoiceNumber: &number, PaymentState: &open, OutstandingBalance: &total, Total: total, Memo: "Portal reference: " + identityOf(t, b, "acceptance")}}
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "booked" || fake.sends != 0 {
+		t.Fatalf("the replacement invoice was not adopted: %v %v", err, chargeStates(t, b))
+	}
+	paid, zero := "paid", json.Number("0")
+	fake.invoices["replacement"].PaymentState, fake.invoices["replacement"].OutstandingBalance = &paid, &zero
+	fake.invoices["replacement"].Settlement = &numina.Settlement{Paid: total, Credited: "0", WrittenOff: "0"}
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "settled" {
+		t.Fatalf("the paid replacement did not settle the order: %v %v", err, chargeStates(t, b))
+	}
+}
+
 // TestInvoiceBillingHoldsWhatItMustNotDecide covers a customer outside
 // Denmark, a sandbox company that cannot email, and a missing contact.
 func TestInvoiceBillingHoldsWhatItMustNotDecide(t *testing.T) {
@@ -448,6 +540,30 @@ func TestInvoiceBillingStaysClosedWhenTheGateIsOff(t *testing.T) {
 		if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", bad, b.site.URL); status != 400 {
 			t.Fatalf("forged %s admitted: %d", field, status)
 		}
+	}
+}
+
+// A Numina key that failed its startup credential check withholds the invoice
+// path even with its gate on: no order form, no order and no sync. The rest of
+// the portal keeps serving.
+func TestInvoiceBillingStaysClosedWhileNuminaIsWithheld(t *testing.T) {
+	b := billingFixture(t)
+	f := orderForm(t, b, "en")
+	billingFlags(t, b, true)
+	if status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID, nil, ""); status != 200 || !strings.Contains(body, "portal-order") {
+		t.Fatalf("the open gate did not show the order form: %d", status)
+	}
+	b.svc.WithholdInvoiceBilling()
+	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID, nil, "")
+	if status != 200 || strings.Contains(body, "portal-order") {
+		t.Fatalf("withheld invoice billing showed the order form or stopped serving: %d", status)
+	}
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 404 {
+		t.Fatalf("withheld invoice billing admitted an order: %d", status)
+	}
+	fake, cfg := newFakeNumina(t)
+	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 0 || len(chargeStates(t, b)) != 0 {
+		t.Fatal("sync ran while invoice billing was withheld", err)
 	}
 }
 

@@ -22,5 +22,5 @@ func (holds appointmentHoldPolicy) queueCalendarCreation(ctx context.Context, tx
 	_, err := tx.Exec(ctx, `INSERT INTO portal_appointment_calendar_intents
  (reservation_id,revision,calendar_binding,event_key) VALUES($1,$2,$3,$4)`,
 		reservation, revision, holds.calendarBinding, hex.EncodeToString(key[:]))
-	return creditWriteError(err)
+	return classifyWriteError(err)
 }

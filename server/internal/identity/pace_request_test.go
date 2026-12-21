@@ -134,22 +134,37 @@ func TestPaceRequestLimitSerializesAcrossProjectsAndKeepsReceipts(t *testing.T) 
 func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 	b := billingFixture(t)
 	placeInvoiceOrder(t, b)
-	for _, lang := range []string{"en", "da"} {
-		status, body, _ := b.request(http.MethodGet, "/portal/requests/new?lang="+lang, nil, "")
-		if status != http.StatusOK || strings.Contains(body, `name="project_order"`) {
-			t.Fatalf("the %s form exposed the project selector while Pace work was off", lang)
+	cases := []struct{ lang, quoteHeading, requestHeading, guidance, titleLabel, briefLabel string }{
+		{"en", "Request an offer", "New request", "Choose a new project to request an offer. With an active, paid Pace plan, we can work on features for an existing project.", "Request title", "What would you like to build or change?"},
+		{"da", "Bed om et tilbud", "Ny forespørgsel", "Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.", "Titel på forespørgslen", "Hvad vil du bygge eller ændre?"},
+	}
+	for _, c := range cases {
+		status, body, _ := b.request(http.MethodGet, "/portal/requests/new?lang="+c.lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(body, "<h1>"+c.quoteHeading+"</h1>") ||
+			strings.Contains(body, `name="project_order"`) || strings.Contains(body, `id="request-paths"`) {
+			t.Fatalf("the %s form did not preserve the offer path while Pace work was off", c.lang)
 		}
 	}
 	enablePaceRequestFixture(t, b)
-	for _, lang := range []string{"en", "da"} {
-		status, body, _ := b.request(http.MethodGet, "/portal/requests/new?lang="+lang, nil, "")
+	for _, c := range cases {
+		status, body, _ := b.request(http.MethodGet, "/portal/requests/new?lang="+c.lang, nil, "")
 		if status != http.StatusOK || !strings.Contains(body, `name="project_order"`) || !strings.Contains(body, "Fictional proposal request</option>") {
-			t.Fatalf("the %s form did not offer the customer's named project", lang)
+			t.Fatalf("the %s form did not offer the customer's named project", c.lang)
+		}
+		if !strings.Contains(body, "<h1>"+c.requestHeading+"</h1>") || strings.Contains(body, "<h1>"+c.quoteHeading+"</h1>") ||
+			!strings.Contains(body, `<p id="request-paths">`+c.guidance+`</p>`) ||
+			!strings.Contains(body, `name="project_order" aria-describedby="request-paths"`) {
+			t.Fatalf("the %s form did not distinguish a new project from a Pace request", c.lang)
+		}
+		if !strings.Contains(body, `<label for="request-title">`+c.titleLabel+`</label>`) ||
+			!strings.Contains(body, `<label for="request-brief">`+c.briefLabel+`</label>`) {
+			t.Fatalf("the %s form asked for a project name instead of a request title and brief", c.lang)
 		}
 	}
 	triageSignIn(t, b, "other-pace-client", "other-pace-workspace", "client")
 	status, body, _ := b.request(http.MethodGet, "/portal/requests/new?lang=en", nil, "")
-	if status != http.StatusOK || strings.Contains(body, "Fictional proposal request") || strings.Contains(body, `name="project_order"`) {
+	if status != http.StatusOK || !strings.Contains(body, "<h1>Request an offer</h1>") || strings.Contains(body, "Fictional proposal request") ||
+		strings.Contains(body, `name="project_order"`) || strings.Contains(body, `id="request-paths"`) {
 		t.Fatal("the second workspace could see the first workspace's project")
 	}
 }

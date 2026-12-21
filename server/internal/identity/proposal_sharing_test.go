@@ -21,9 +21,26 @@ func sharingFlags(t *testing.T, b *browserFixture, values ...any) {
 
 func sharingFixture(t *testing.T) *browserFixture {
 	t.Helper()
+	return sharingFixtureWithSchedule(t, true)
+}
+
+func sharingFixtureWithSchedule(t *testing.T, withSchedule bool) *browserFixture {
+	t.Helper()
 	b := proposalFixture(t)
 	sharingFlags(t, b, true, true, true, true, true)
-	saveFixtureProposal(t, b, proposalForm(t, b))
+	form := proposalForm(t, b)
+	if withSchedule {
+		addFixtureProcessingSchedule(form)
+	}
+	saveFixtureProposal(t, b, form)
+	return b
+}
+
+func withdrawnProposalFixture(t *testing.T) *browserFixture {
+	t.Helper()
+	b := sharingFixture(t)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
 	return b
 }
 

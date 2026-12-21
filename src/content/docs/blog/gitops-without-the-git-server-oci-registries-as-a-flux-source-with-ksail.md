@@ -21,7 +21,12 @@ The standard advice for running Flux locally is to point it at a Git repository.
 > [!NOTE]
 > The commands in this guide match KSail v7.203 (checked on 17 October 2026).
 
-Flux has supported OCI repositories as sources since v2.0.0, and this is a much cleaner approach for local development. Instead of a Git repo, Flux watches an OCI artifact in a container registry. You push your manifests as a versioned artifact, Flux pulls and applies it. KSail takes care of the registry for you — when you create a local cluster with a GitOps engine, KSail automatically provisions a local Docker-based OCI registry alongside the cluster. No external accounts, no tokens, no network dependency. The workflow after editing manifests comes down to two commands.
+Flux has supported OCI repositories as sources since v2.0.0, and this is a much cleaner approach for local
+development. Instead of a Git repo, Flux watches an OCI artifact in a container registry. You push your
+manifests as a versioned artifact, Flux pulls and applies it. KSail takes care of the registry for you — when
+you create a local cluster with a GitOps engine, KSail automatically provisions a local Docker-based OCI
+registry alongside the cluster. No external accounts, no tokens, no network dependency. The workflow after
+editing manifests comes down to two commands.
 
 Here's a complete walkthrough.
 

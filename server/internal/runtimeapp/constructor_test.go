@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/isolated"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
 // Only the fixed synthetic, loopback runtime fixture may feed either test.
@@ -57,7 +58,7 @@ func TestConfiguredPortalConstructorWithVerifiedTLS(t *testing.T) {
 func configuredPortalConstructor(t *testing.T, projected bool) {
 	t.Helper()
 	database := runtimeFixtureDatabase(t)
-	prepareConstructorDatabase(t, database)
+	migrator := prepareConstructorDatabase(t, database)
 	broker, discoveries, _ := syntheticBroker(t)
 	issuer := broker.URL
 	gateway := fixtureTLSDatabase(t, database.Host, broker.TLS.Certificates[0])
@@ -95,6 +96,12 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 		t.Fatal(err)
 	}
 	ctx := oidc.ClientContext(context.Background(), broker.Client())
+	if !projected {
+		assertPortalWaitsForMigration(ctx, t, cfg, api.NewClient(), migrator)
+		if discoveries.Load() != 0 {
+			t.Fatal("startup contacted the broker before its migration was available")
+		}
+	}
 	handler, shutdown, err := Portal(ctx, cfg, api.NewClient())
 	if err != nil || handler == nil {
 		t.Fatal("configured constructor did not assemble the actual closed handler")
@@ -166,12 +173,78 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 			}
 		})
 	}
+	if projected {
+		t.Run("unavailable booking projection", func(t *testing.T) {
+			configuredPortalWithUnavailableCalendar(ctx, t, cfg, api)
+		})
+	}
+}
+
+func configuredPortalWithUnavailableCalendar(ctx context.Context, t *testing.T, cfg Config, api *openfeature.EvaluationAPI) {
+	t.Helper()
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, name := range []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"} {
+		flags[name] = memprovider.InMemoryFlag{
+			Key: name, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true},
+		}
+	}
+	if err := api.SetProviderAndWait(t.Context(), memprovider.NewInMemoryProvider(flags)); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	malformed := filepath.Join(dir, "malformed.json")
+	if err := os.WriteFile(malformed, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"malformed.json", "missing.json"} {
+		t.Run(name, func(t *testing.T) {
+			cfg.calendarFile = filepath.Join(dir, name)
+			handler, shutdown, err := Portal(ctx, cfg, api.NewClient())
+			defer shutdown()
+			if err != nil || handler == nil {
+				t.Fatal("calendar configuration prevented portal startup", err)
+			}
+			signIn := httptest.NewRecorder()
+			handler.ServeHTTP(signIn, httptest.NewRequest(http.MethodGet, "https://app.example.invalid/portal/sign-in", nil))
+			destination, err := url.Parse(signIn.Header().Get("Location"))
+			if err != nil || signIn.Code != http.StatusSeeOther || destination.Scheme+"://"+destination.Host != cfg.issuer {
+				t.Fatalf("shared sign-in did not open the configured broker: %d", signIn.Code)
+			}
+			booking := httptest.NewRecorder()
+			handler.ServeHTTP(booking, httptest.NewRequest(http.MethodGet, "https://app.example.invalid/portal/appointments/new", nil))
+			if booking.Code != http.StatusNotFound {
+				t.Fatalf("the unconfigured booking page became available: %d", booking.Code)
+			}
+		})
+	}
+}
+
+func assertPortalWaitsForMigration(ctx context.Context, t *testing.T, cfg Config, flags *openfeature.Client, migrator *pgxpool.Pool) {
+	t.Helper()
+	var version int
+	var checksum string
+	const removeLatest = `DELETE FROM portal_schema_version WHERE version=(SELECT max(version) FROM portal_schema_version) RETURNING version, checksum`
+	if err := migrator.QueryRow(t.Context(), removeLatest).Scan(&version, &checksum); err != nil {
+		t.Fatal("could not stage the prior schema ledger", err)
+	}
+	defer func() {
+		if _, err := migrator.Exec(t.Context(), "INSERT INTO portal_schema_version VALUES ($1,$2)", version, checksum); err != nil {
+			t.Error("could not restore the current schema ledger", err)
+		}
+	}()
+	deadline, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	handler, shutdown, err := Portal(deadline, cfg, flags)
+	defer shutdown()
+	if handler != nil || !errors.Is(err, ErrConfig) || !errors.Is(deadline.Err(), context.DeadlineExceeded) {
+		t.Fatal("the web constructor must wait within its deadline and remain closed while a migration is pending", err)
+	}
 }
 
 // Separate database avoids concurrent table migration/grant mutations from the
 // identity package. Only the exact fixture administrator may create it, and
 // cleanup drops only the uniquely named database created by this test.
-func prepareConstructorDatabase(t *testing.T, database *url.URL) {
+func prepareConstructorDatabase(t *testing.T, database *url.URL) *pgxpool.Pool {
 	t.Helper()
 	ctx := context.Background()
 	migrator := createFixtureDatabase(t, database)
@@ -182,6 +255,7 @@ func prepareConstructorDatabase(t *testing.T, database *url.URL) {
 	if err := identity.MigrateWithRuntimeRole(ctx, migrator, "portal_runtime"); err != nil {
 		t.Fatal(err)
 	}
+	return migrator
 }
 
 // createFixtureDatabase creates one uniquely named database owned by the fixture

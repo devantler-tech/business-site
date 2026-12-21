@@ -5,18 +5,16 @@ import { frontendEntries } from "./src/public-routes.ts";
 
 /** Bind promotion to the same dotenv/process settings as the framework build. */
 export function publicEntries(directory = fileURLToPath(new URL("./",import.meta.url))) {
-  return frontendEntries(loadEnv("production",directory,"FEATURE_").FEATURE_COMPANY_IDENTITY);
+  const settings = loadEnv("production",directory,"FEATURE_");
+  return frontendEntries(settings.FEATURE_COMPANY_IDENTITY, settings.FEATURE_OFFER_COPY, settings.FEATURE_INTEGRATION_OFFER_PAGE);
 }
 
-/** Resolve the exact same production-mode setting as the candidate renderer. */
-export function selectedFrontend(directory = fileURLToPath(new URL("./",import.meta.url))): "svelte" {
-  const flags = loadEnv("production",directory,"FEATURE_");
-  // These older presentation variants are not implemented by the candidate.
-  // Fail closed instead of quietly publishing a different flag combination.
-  if (flags.FEATURE_PREVIEW_BANNER !== undefined && flags.FEATURE_PREVIEW_BANNER !== "false" ||
-      flags.FEATURE_CLIENT_PORTFOLIO !== undefined && flags.FEATURE_CLIENT_PORTFOLIO !== "true" ||
-      flags.FEATURE_FEATURED_PORTFOLIO !== undefined && flags.FEATURE_FEATURED_PORTFOLIO !== "true") throw new Error("Svelte publication profile has unsupported presentation settings");
-  return "svelte";
+/** Reject presentation settings the public build cannot publish. */
+export function validatePublicPresentation(directory = fileURLToPath(new URL("./",import.meta.url))): void {
+  const previewBanner = loadEnv("production", directory, "FEATURE_").FEATURE_PREVIEW_BANNER;
+  if (previewBanner !== undefined && previewBanner !== "false") {
+    throw new Error("Svelte publication profile has unsupported presentation settings");
+  }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(selectedFrontend());
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) validatePublicPresentation();

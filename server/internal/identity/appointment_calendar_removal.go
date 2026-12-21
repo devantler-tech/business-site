@@ -48,7 +48,7 @@ func reconcileIntroductionCalendarRemoval(ctx context.Context, connection *pgxpo
 		return nil
 	}
 	if err != nil {
-		return creditWriteError(err)
+		return classifyWriteError(err)
 	}
 
 	outcome := "removed"
@@ -66,7 +66,7 @@ func reconcileIntroductionCalendarRemoval(ctx context.Context, connection *pgxpo
  SELECT intent.reservation_id,$2::text`+pendingIntroductionCalendarRemoval+`
  AND (intent.event_key,intent.calendar_binding,intent.revision,observation.provider_tag)=($3,$4,$5,$6)
  ON CONFLICT (reservation_id) DO NOTHING`, reservation, outcome, event.Key, event.CalendarBinding, event.Revision, tag)
-	return creditWriteError(err)
+	return classifyWriteError(err)
 }
 
 func observeCancelledCalendarCreation(ctx context.Context, connection *pgxpool.Conn, reservation string, provider calendarRemovalProvider) error {
@@ -78,7 +78,7 @@ func observeCancelledCalendarCreation(ctx context.Context, connection *pgxpool.C
 		return nil
 	}
 	if err != nil {
-		return creditWriteError(err)
+		return classifyWriteError(err)
 	}
 
 	observation, err := provider.ReadOwnedEvent(ctx, event)
@@ -102,5 +102,5 @@ func observeCancelledCalendarCreation(ctx context.Context, connection *pgxpool.C
  SELECT intent.reservation_id,$2::text,$3::text`+unconfirmedCancelledCalendarCreation+`
  AND (intent.event_key,intent.calendar_binding,intent.revision)=($4,$5,$6)
  ON CONFLICT (reservation_id) DO NOTHING`, reservation, outcome, tag, event.Key, event.CalendarBinding, event.Revision)
-	return creditWriteError(err)
+	return classifyWriteError(err)
 }

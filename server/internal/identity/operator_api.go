@@ -75,10 +75,11 @@ type (
 		Notice    string                   `json:"-"`
 	}
 	workspaceMember struct {
-		Subject string                   `json:"subject"`
-		Role    string                   `json:"role"`
-		Revoked bool                     `json:"revoked"`
-		Person  customeridentity.Profile `json:"-"`
+		Subject    string                   `json:"subject"`
+		Role       string                   `json:"role"`
+		Revoked    bool                     `json:"revoked"`
+		Person     customeridentity.Profile `json:"-"`
+		AccountURL string                   `json:"-"`
 	}
 	workspaceView struct {
 		ID         string            `json:"id"`
@@ -108,7 +109,11 @@ const activeWorkspaceInventory = `SELECT id FROM portal_workspaces
 const operatorAuditInsert = `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome) VALUES($1,$2,$3,$4,$5,$6)`
 
 // audit records one operator action. A call that cannot be recorded is not answered.
+// An agent view reads with an operator's scope but is always recorded as its machine.
 func (s *Foundation) audit(ctx context.Context, p Principal, kind, action, target, outcome string) error {
+	if p.viewer != nil {
+		p, kind = p.viewer.machine, "agent"
+	}
 	if _, err := s.pool.Exec(ctx, operatorAuditInsert, p.issuer, p.subject, kind, action, target, outcome); err != nil {
 		return fmt.Errorf("record operator action: %w", err)
 	}
@@ -122,6 +127,9 @@ func (s *Foundation) audit(ctx context.Context, p Principal, kind, action, targe
 // The action buffers its complete response before the final authority checks.
 func (b *browser) operatorCall(r *http.Request, action string, run func(context.Context, string) ([]byte, error)) (int, []byte) {
 	ctx := r.Context()
+	if b.agentView {
+		return b.agentViewOperatorCall(r, action, run)
+	}
 	if len(r.Header.Values("Authorization")) > 0 {
 		bound, status := b.agentAuthorization(r, action)
 		if bound == nil {
@@ -154,6 +162,24 @@ func (b *browser) operatorCall(r *http.Request, action string, run func(context.
 	return b.authorizedOperatorCall(ctx, bound, status, run)
 }
 
+// agentViewOperatorCall runs an operator page's read for an agent view with the
+// selected operator membership's scope. The audit row names the verified machine.
+func (b *browser) agentViewOperatorCall(r *http.Request, action string, run func(context.Context, string) ([]byte, error)) (int, []byte) {
+	p := b.principal(r.Context())
+	if p.viewer == nil {
+		return http.StatusUnauthorized, nil
+	}
+	bound := &operatorAuthority{principal: p, kind: "operator", action: action, client: operatorWorkspace, mutating: r.Method != "GET" && r.Method != "HEAD"}
+	status := http.StatusForbidden
+	if p.viewer.area == agentViewOperator && !bound.mutating {
+		status = http.StatusOK
+		bound.current = func(ctx context.Context, query privateResponseQuery) bool {
+			return b.foundation.agentViewResponseAllowed(ctx, p, operatorWorkspace, "operator", query)
+		}
+	}
+	return b.authorizedOperatorCall(r.Context(), bound, status, run)
+}
+
 // authorizedOperatorCall is shared by human and machine calls. Every wait is
 // followed by the original authority check, including before a callback can write.
 func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAuthority, status int, run func(context.Context, string) ([]byte, error)) (int, []byte) {
@@ -163,7 +189,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.proposalsReady
 	case agentProjectFeedbackRead:
 		enabled = b.foundation.projectProgressReady
-	case hostingNoticeViewAction:
+	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction:
 		enabled = b.foundation.hostingNoticesReady
 	case issueReportViewAction:
 		enabled = b.foundation.issueReportsReady
@@ -220,7 +246,8 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 // provider or database effect. A separate normal action row records completion;
 // an attempt without completion remains visible when later recording fails.
 func (b *browser) beginOperatorWrite(ctx context.Context, bound *operatorAuthority) bool {
-	return b.foundation.audit(ctx, bound.principal, bound.kind, bound.action+auditAttemptSuffix, "", "allowed") == nil && b.operatorMutationAllowed(ctx, b.foundation.pool)
+	// An agent view is read-only, whatever reaches this point.
+	return bound.principal.viewer == nil && b.foundation.audit(ctx, bound.principal, bound.kind, bound.action+auditAttemptSuffix, "", "allowed") == nil && b.operatorMutationAllowed(ctx, b.foundation.pool)
 }
 
 // operatorAPI answers one route as JSON.
@@ -236,6 +263,11 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		// A native form uses the same action and audit record as JSON callers.
 		// The fixed return path cannot be supplied by the caller.
 		if r.Method == "POST" && route.action != agentOfferDraftSave && strings.Contains(r.Header.Get("Accept"), "text/html") {
+			if route.action == deleteCustomerAccountAction && b.foundation.customerDeletion != nil &&
+				(status == http.StatusBadRequest || status == http.StatusServiceUnavailable) {
+				b.render(w, r, status, "operator-account-deletion-error", "", "")
+				return
+			}
 			switch status {
 			case http.StatusOK:
 				http.Redirect(w, r, b.operatorFormReturn(r, route.action, result), http.StatusSeeOther)
@@ -283,7 +315,7 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 func (b *browser) operatorFormReturn(r *http.Request, action string, result []byte) string {
 	query := url.Values{"lang": {language(r)}}
 	switch {
-	case action == "customers.accounts.delete":
+	case action == deleteCustomerAccountAction:
 		if r.PostForm.Get("confirm") == "RETRY" {
 			query.Set("view", pendingDeletionsView)
 		}
@@ -305,6 +337,9 @@ func (b *browser) operatorFormReturn(r *http.Request, action string, result []by
 	case r.URL.Query().Get("focus") == "workspace":
 		if workspace := r.PostForm.Get("workspace"); validCustomerWorkspace(workspace) {
 			query.Set("workspace", workspace)
+			if action == "invitations.retry-email" {
+				return b.visible(customerWorkspacePath) + "?" + query.Encode() + "#operator-pending"
+			}
 		}
 	}
 	return b.visible(customerWorkspacePath) + "?" + query.Encode()
@@ -334,6 +369,10 @@ func (b *browser) operatorAuditPage(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, status, "unavailable", "", "")
 	case http.StatusBadRequest:
 		b.render(w, r, status, "operator-action-error", "", "")
+	case http.StatusUnauthorized:
+		b.render(w, r, http.StatusForbidden, "operator-sign-in-required", "", "")
+	case http.StatusForbidden:
+		b.render(w, r, status, "operator-access-denied", "", "")
 	default:
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 	}
@@ -348,7 +387,8 @@ const pendingInvitationsSQL = `SELECT i.subject,i.client_id,i.role,i.expires_at,
  CASE WHEN n.invitation_digest IS NULL OR n.native_setup THEN ''
       WHEN d.delivered_at IS NOT NULL THEN 'sent'
       WHEN n.submission_unconfirmed THEN 'unconfirmed'
-      WHEN n.attempt_count>=3 THEN 'failed'
+      WHEN n.attempt_count=3 AND NOT n.operator_retry THEN 'retry-available'
+      WHEN n.attempt_count>=4 THEN 'failed'
       WHEN n.last_attempt_at IS NOT NULL THEN 'retrying' ELSE 'queued' END
  FROM portal_invitations i
  LEFT JOIN portal_workspace_invitation_notices n ON n.invitation_digest=i.token_digest
