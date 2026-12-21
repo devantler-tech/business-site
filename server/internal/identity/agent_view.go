@@ -235,7 +235,7 @@ func (b *browser) serveAgentPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "agent identity required", http.StatusUnauthorized)
 		return
 	}
-	machine, err := agents.broker.VerifyMachine(r.Context(), raw)
+	machine, err := agents.verifyMachine(r.Context(), raw)
 	if err != nil {
 		http.Error(w, "agent identity required", http.StatusUnauthorized)
 		return
