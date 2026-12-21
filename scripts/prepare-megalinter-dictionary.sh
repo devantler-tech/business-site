@@ -11,7 +11,7 @@ scratch="$(mktemp -d "$parent/.dictionary.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 
 # Install only the data package that the site already pins in its npm lockfile.
-GO111MODULE=off GOTOOLCHAIN=local go run "$root/scripts/megalinter-dictionary-lock.go" "$root" "$scratch"
+GO111MODULE=off GOTOOLCHAIN=local go run "$root/server/tools/megalinter-dictionary-lock/main.go" "$root" "$scratch"
 (
   cd "$scratch"
   npm ci --include=dev --ignore-scripts --no-audit --no-fund
