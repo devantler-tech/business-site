@@ -14,8 +14,13 @@ trap 'rm -rf "$scratch"' EXIT
 GO111MODULE=off GOTOOLCHAIN=local go run "$root/scripts/megalinter-dictionary-lock.go" "$root" "$scratch"
 (
   cd "$scratch"
-  npm ci --ignore-scripts --no-audit --no-fund
+  npm ci --include=dev --ignore-scripts --no-audit --no-fund
 )
+
+if [[ ! -s "$scratch/$entry/cspell-ext.json" || ! -s "$scratch/$entry/da_DK.trie" ]]; then
+  printf 'The locked spelling dictionary did not install its required data files.\n' >&2
+  exit 1
+fi
 
 if [[ -e "$destination" || -L "$destination" ]]; then
   for file in cspell-ext.json da_DK.trie; do
