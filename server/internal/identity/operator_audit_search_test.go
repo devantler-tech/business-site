@@ -60,6 +60,49 @@ func TestOperatorAuditRecordsCommittedOfferChanges(t *testing.T) {
 	}
 }
 
+func TestOperatorAuditKeepsTheTitleForEachOfferVersion(t *testing.T) {
+	b := withdrawnProposalFixture(t)
+
+	const originalTitle = "Fictional proposal request"
+	const revisedTitle = "Revised appointment tools"
+	triageSignIn(t, b, "audit-title-customer", "private-client-key", "client")
+	editPath := "/portal/requests/" + proposalRequestID + "/edit"
+	revision := revisionForm(t, b, editPath)
+	revision.Set("title", revisedTitle)
+	if status, _, _ := b.request("POST", editPath, revision, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("editing after withdrawal returned %d", status)
+	}
+
+	b.signOut()
+	b.as("proposal-operator")
+	b.finish(b.start())
+	draft := proposalForm(t, b)
+	draft.Set("request_revision", "1")
+	addFixtureProcessingSchedule(draft)
+	saveFixtureProposal(t, b, draft)
+	saveVisibility(t, b, visibilityForm(t, b, "2", "2", "2", "share"))
+	// Retained audit events can outlive their underlying offer data.
+	fixtureExec(t, b.pool, `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ VALUES ($1,'proposal-operator','operator',$2,$3,'allowed')`, b.f.issuer, auditOfferShare, proposalRequestID+"/50")
+
+	for _, locale := range []struct{ lang, unavailable string }{
+		{"en", "Request unavailable"}, {"da", "Anmodning ikke tilgængelig"},
+	} {
+		base := "/portal/operator/audit?actor=me&lang=" + locale.lang
+		original := mustPage(t, b, base+"&q="+url.QueryEscape(originalTitle))
+		revised := mustPage(t, b, base+"&q="+url.QueryEscape(revisedTitle))
+		all := mustPage(t, b, base)
+		if strings.Count(original, "<strong>"+originalTitle+" · Version 1</strong>") != 3 ||
+			strings.Contains(original, revisedTitle) ||
+			strings.Count(revised, "<strong>"+revisedTitle+" · Version 2</strong>") != 2 ||
+			strings.Contains(revised, originalTitle) || strings.Contains(all, proposalRequestID) ||
+			!strings.Contains(all, "<strong>"+locale.unavailable+" · Version 50</strong>") ||
+			strings.Contains(revised, "Version 50") {
+			t.Errorf("%s audit search mixed the titles of separate offer versions or mislabelled missing history", locale.lang)
+		}
+	}
+}
+
 type auditNameDirectory struct {
 	managementDirectory
 	search func(context.Context, string, uint64) ([]customeridentity.Account, bool, error)
