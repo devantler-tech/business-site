@@ -112,7 +112,10 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['ciliumnetworkpolicies'],
   }, {
     filename: 'server/DEPENDENCIES.md',
-    words: ['configsources', 'eventstream', 'ical', 'rrule', 'teambition'],
+    words: ['configsources', 'eventstream', 'ical', 'rrule', 'sesv', 'teambition'],
+  }, {
+    filename: 'server/internal/mail/ses.go',
+    words: ['sesv', 'smithyhttp', 'stscreds'],
   }, {
     filename: 'server/internal/identity/{checkout_service_area_test.go,web/requests.html}',
     words: ['Projekter', 'tilbyder', 'vurdering'],

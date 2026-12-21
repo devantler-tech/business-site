@@ -27,7 +27,13 @@
 
 <style>
   .integration-offer { padding-block: clamp(2.5rem, 7vw, 5rem); }
-  h1 { font-size: clamp(2.3rem, 5vw, 4rem); }
+  h1 {
+    font-size: clamp(2.3rem, 5vw, 4rem);
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 24rem) {
+    h1 { font-size: clamp(1.75rem, 10vw, 2.3rem); }
+  }
   h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
   p { max-width: 65ch; margin-top: 1rem; }
   section { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 2rem; }

@@ -72,9 +72,9 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 			t.Fatalf("decline or exact retry: %d", status)
 		}
 	}
-	for _, trial := range []struct{ lang, stage, cancelled string }{
-		{"en", "Offer declined", "You cancelled this request"},
-		{"da", "Tilbud afvist", "Du annullerede forespørgslen"},
+	for _, trial := range []struct{ lang, stage, cancelled, offer, original, acceptTip string }{
+		{"en", "Offer declined", "You cancelled this request", "Declined offer", "Your original request", "Accepting saves your decision"},
+		{"da", "Tilbud afvist", "Du annullerede forespørgslen", "Afvist tilbud", "Din oprindelige forespørgsel", "Accept gemmer dit svar"},
 	} {
 		status, body, _ := b.request("GET", request+"?lang="+trial.lang, nil, "")
 		if status != 200 || !strings.Contains(body, trial.stage) || strings.Contains(body, trial.cancelled) {
@@ -84,6 +84,18 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 		receipt := strings.Index(body, `<dl class="request-receipt">`)
 		if strings.Count(body, edit) != 1 || receipt < 0 || strings.Index(body, edit) > receipt {
 			t.Fatalf("the %s decline receipt must offer one edit action before the original request", trial.lang)
+		}
+		const disclosure = `<details class="offer-original-request"><summary>`
+		offer := disclosure + trial.offer + " · Version 1</summary>"
+		original := disclosure + trial.original + "</summary>"
+		offerAt, originalAt := strings.Index(body, offer), strings.Index(body, original)
+		if offerAt <= strings.Index(body, edit) || originalAt <= offerAt ||
+			!strings.Contains(body[offerAt:originalAt], "A fictional first iteration") ||
+			!strings.Contains(body[originalAt:], `<dl class="request-receipt">`) {
+			t.Fatalf("the %s receipt must keep the declined offer and original request in separate disclosures after Edit request", trial.lang)
+		}
+		if strings.Contains(body, trial.acceptTip) || strings.Contains(body, `id="portal-order"`) {
+			t.Fatalf("the %s declined offer still directs the customer to accept or pay", trial.lang)
 		}
 	}
 	status, _, _ := b.request("POST", request+"/proposal-acceptance", form, b.site.URL)
@@ -97,6 +109,43 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 	if status != 200 || !strings.Contains(body, "Offers declined by the customer") ||
 		!strings.Contains(body, "Review the declined offer") || strings.Contains(body, "Waiting for customer decision") {
 		t.Fatalf("decline was missing from the operator's request: %d", status)
+	}
+}
+
+func TestDeclinedOfferShowsAvailableLaunchPriceWithoutCheckout(t *testing.T) {
+	b := acceptanceFixture(t)
+	billingFlags(t, b, true)
+	confirmationFixture(t, b)
+	withLaunch(t, 1)
+
+	path := "/portal/requests/" + proposalRequestID
+	before := mustPage(t, b, path+"?lang=en")
+	if !strings.Contains(before, "<dd>2246 DKK</dd>") {
+		t.Fatal("the shared offer did not qualify for the fixture's launch price")
+	}
+	if status, _, _ := b.request("POST", path+"/proposal-decline", acceptanceForm(t, b), b.site.URL); status != 303 {
+		t.Fatalf("decline returned %d", status)
+	}
+	for _, trial := range []struct{ lang, summary, price, original string }{
+		{"en", "Declined offer", "One-time price with discount", "Original price"},
+		{"da", "Afvist tilbud", "Engangspris med rabat", "Normalpris"},
+	} {
+		body := mustPage(t, b, path+"?lang="+trial.lang)
+		_, reference, found := strings.Cut(body, "<summary>"+trial.summary+" · Version 1</summary>")
+		reference, _, closed := strings.Cut(reference, "</details>")
+		if !found || !closed || !strings.Contains(reference, "<dt>"+trial.price+"</dt>") ||
+			!strings.Contains(reference, "<dd>2246 DKK</dd>") || !strings.Contains(reference, trial.original+": 2995 DKK") ||
+			!strings.Contains(reference, "<dd>99 DKK</dd>") || !strings.Contains(reference, publishedLaunch.Text[trial.lang]) {
+			t.Errorf("%s declined offer lost its price breakdown or discount terms", trial.lang)
+		}
+		if strings.Contains(body, `id="portal-order"`) || strings.Contains(body, `action="`+path+`/proposal-review"`) {
+			t.Errorf("%s declined offer still offers checkout or acceptance", trial.lang)
+		}
+	}
+	fillLaunchPlaces(t, 1, 1)
+	after := mustPage(t, b, path+"?lang=en")
+	if !strings.Contains(after, "<dd>2995 DKK</dd>") || strings.Contains(after, "One-time price with discount") {
+		t.Fatal("an exhausted discount should leave only the original offer price")
 	}
 }
 

@@ -9,12 +9,12 @@ The root [`AGENTS.md`](../AGENTS.md) governs the application, build and publicat
 Run these before opening a site PR, from the repository root, as
 CI runs them (Node 24 with npm 11).
 
-| Check | Command |
-|---|---|
-| Production build — gates every site PR | `npm ci && npm --prefix web ci && npm run build` |
-| Project checker fixtures (actual cross-product drift runs in the monorepo) | `bash scripts/check-active-projects-drift.test.sh` |
-| Publisher boundaries (one runtime publisher, no GitHub Pages) | `bash scripts/publishing-contract.test.sh` |
-| Dependency audit (when `package*.json` changes) | `./scripts/audit-dependencies.test.sh && ./scripts/audit-dependencies.sh` |
+| Check                                                                      | Command                                                                   |
+|----------------------------------------------------------------------------|---------------------------------------------------------------------------|
+| Production build — gates every site PR                                     | `npm ci && npm --prefix web ci && npm run build`                          |
+| Project checker fixtures (actual cross-product drift runs in the monorepo) | `bash scripts/check-active-projects-drift.test.sh`                        |
+| Publisher boundaries (one runtime publisher, no GitHub Pages)              | `bash scripts/publishing-contract.test.sh`                                |
+| Dependency audit (when `package*.json` changes)                            | `./scripts/audit-dependencies.test.sh && ./scripts/audit-dependencies.sh` |
 
 A browser check (`npm run preview`) must be started in the background with its PID
 captured, and killed afterwards even on failure, so the preview port is freed.

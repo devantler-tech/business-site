@@ -93,9 +93,13 @@ func TestOrderWithdrawalWithBillingPathsDisabled(t *testing.T) {
 	path := "/portal/requests/" + proposalRequestID
 	for _, lang := range []string{"en", "da"} {
 		body := receipt(t, b, lang)
+		agreement := strings.Index(body, `href="`+path+`/agreement"`)
 		action := strings.Index(body, `<details class="order-withdrawal">`)
-		if action == -1 || !strings.Contains(body[action:], `id="order-payment"`) {
-			t.Errorf("%s withdrawal was not shown before payment details", lang)
+		if agreement == -1 || action <= agreement || strings.Index(body, `id="order-payment"`) <= action {
+			t.Errorf("%s withdrawal was not shown between the order confirmation and payment details", lang)
+		}
+		if !strings.Contains(body, orderFactsWordings[lang].invoiceReceipt) {
+			t.Errorf("%s active order lost the bank-transfer instructions", lang)
 		}
 	}
 	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusNotFound {
@@ -107,17 +111,18 @@ func TestOrderWithdrawalWithBillingPathsDisabled(t *testing.T) {
 		}
 	}
 	for _, trial := range []struct {
-		lang, outcome, history, paymentInstructions, renewal string
+		lang, outcome, history, renewal string
 	}{
-		{"en", "You withdrew from the agreement on", "Payment history", "You pay by invoice", "invoiced in advance"},
-		{"da", "Du fortrød aftalen den", "Tidligere betalinger", "Du betaler via faktura", "faktureres forud"},
+		{"en", "You withdrew from the agreement on", "Payment history", "invoiced in advance"},
+		{"da", "Du fortrød aftalen den", "Tidligere betalinger", "faktureres forud"},
 	} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+trial.lang, nil, "")
+		agreement := strings.Index(body, `href="`+path+`/agreement"`)
 		outcome := strings.Index(body, trial.outcome)
-		if status != http.StatusOK || outcome == -1 || !strings.Contains(body[outcome:], `id="order-payment">`+trial.history) {
-			t.Errorf("%s withdrawal receipt did not precede payment history: %d", trial.lang, status)
+		if status != http.StatusOK || agreement == -1 || outcome <= agreement || strings.Index(body, `id="order-payment">`+trial.history) <= outcome {
+			t.Errorf("%s withdrawal receipt did not follow the original confirmation and precede payment history: %d", trial.lang, status)
 		}
-		if strings.Contains(body, trial.paymentInstructions) || strings.Contains(body, trial.renewal) {
+		if strings.Contains(body, orderFactsWordings[trial.lang].invoiceReceipt) || strings.Contains(body, trial.renewal) {
 			t.Errorf("%s withdrawal receipt still showed future payment instructions", trial.lang)
 		}
 	}

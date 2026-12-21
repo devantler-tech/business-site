@@ -125,6 +125,12 @@ All accounts/briefs are fictional.
 The `portalvisual` fixture additionally turns on all three gates for synthetic browser
 checks; it is never real broker, customer, payment or production ingress proof.
 
+## After declining an offer
+
+The decline receipt leads with **Edit request** when revision is available. The
+declined version and original request each have an expandable record. The
+declined version keeps its scope, terms and prices for reference.
+
 ## Cancelling a request
 
 With `portal-request-cancellation` on, the customer can cancel their own request until
