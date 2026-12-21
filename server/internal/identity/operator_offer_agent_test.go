@@ -229,6 +229,9 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 		{"en", body, "Current catalogue base price"},
 		{"da", mustPage(t, b, detail+"?lang=da&draft=agent"), "Katalogets aktuelle grundpris"},
 	} {
+		if strings.Contains(offer.page, "monthly-hosting-assumption") {
+			t.Errorf("%s agent draft presents its price as an initial hosting suggestion", offer.language)
+		}
 		for _, price := range []struct{ field, draft, catalogue string }{
 			{"one-time", "15200", "15000"},
 			{"monthly", "850", "800"},
