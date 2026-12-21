@@ -5,14 +5,15 @@
 {{$editableReceipt := and (eq .View `receipt`) .Request.Editable -}}
 {{$ordering := and .OrderAcceptance .OrderTerms .BillingEnabled (or .InvoiceOption .CardOption .InternalOption) -}}
 {{$composing := or (eq .View "new") (eq .View "edit") -}}
-{{$tracking := or .Progress.Handoff .Progress.Status}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$chooseProject := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
+{{$declined := .LeadWithDecline -}}
+{{$tracking := or .Progress.Handoff .Progress.Status}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$chooseProject := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
 {{$ordered := .Order -}}
 <main id="main" tabindex="-1"><div class="intro" {{- if $guided}} data-project-flow{{end}}>{{if $guided}}
 <nav class="project-breadcrumb" aria-label="{{if eq .Lang `da`}}Placering{{else}}Location{{end}}"><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Dine forespørgsler{{else}}Your requests{{end}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1>{{if $chooseProject}}{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}{{else if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request an offer{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
 <a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
 {{if $offerReady}}<div class="offer-review-entry"><p class="project-stage">{{.ReceiptStage}}</p>{{if $serviceArea}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end}}{{if $orderGuidance}}{{template "before-order" .}}{{end}}{{template "review-current-offer" .}}</div>
 {{else if $chooseProject}}<p id="request-paths">{{if eq .Lang `da`}}Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.{{else}}Choose a new project to request an offer. With an active, paid Pace plan, we can work on features for an existing project.{{end}}</p>
-{{else if and (not (or .LeadWithAcceptance $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive an offer.{{end}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
+{{else if and (not (or .LeadWithAcceptance $declined $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive an offer.{{end}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .FormError `invalid`}}{{if .InputErrors.HasFields}}{{template "request-corrections" .}}{{else}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
 {{if $composing}}
@@ -61,7 +62,7 @@
 </div>
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
-{{$lead := .LeadWithAcceptance}}{{if or $ordered (not (or (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
+{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
 {{- end}}
 {{- if $editableReceipt}}
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
@@ -73,12 +74,12 @@
 {{if .BillingEnabled}}{{template "recorded-order" .}}{{end}}
 <details class="order-history order-terms"><summary>{{if eq .Lang `da`}}Forespørgsel og tidligere tilbud{{else}}Request and offer history{{end}}</summary>
 {{end -}}
-{{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if and $tracking (not $ordered)}}{{template "project-progress-section" .}}{{end}}{{if and .SharedProposal (not $ordering)}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
+{{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if and $tracking (not $ordered)}}{{template "project-progress-section" .}}{{end}}{{if and .SharedProposal (not $ordering)}}{{if $declined}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Afvist tilbud{{else}}Declined offer{{end}} · Version {{.SharedProposal.Version}}</summary>{{end}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
 <div class="project-offer-heading">{{end}}<h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>
 {{- if $guided}}<p>Version {{.SharedProposal.Version}}</p></div>{{end}}
-{{if not (or $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
+{{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end -}}
-{{with .SharedProposal}}{{if not $guided}}<h3>Version {{.Version}}</h3>{{end}}
+{{with .SharedProposal}}{{if not (or $guided $declined)}}<h3>Version {{.Version}}</h3>{{end}}
 {{$offer := .}}{{$launch := and (not $.OrderAcceptance) $.Launch}}
 <dl class="offer-prices">
   <div>
@@ -104,7 +105,7 @@
   <dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd>
   {{with .OneTimeTerms}}<dt>{{if eq $.Lang `da`}}Vilkår for engangspris{{else}}One-time price terms{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
   {{with .MonthlyTerms}}<dt>{{if eq $.Lang `da`}}Vilkår for månedspris{{else}}Monthly price terms{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
-</dl>{{end}}{{if and .AddonChoices (not .OrderAcceptance)}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Tilvalg ved bestilling{{else}}Add-ons when you order{{end}}</summary>
+</dl>{{end}}{{if not $declined}}{{if and .AddonChoices (not .OrderAcceptance)}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Tilvalg ved bestilling{{else}}Add-ons when you order{{end}}</summary>
 <ul>{{range .AddonChoices}}<li>{{.Title $.Lang}}: {{.Price}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}{{if gt .Max 1}}{{if eq $.Lang `da`}} pr. stk.{{else}} each{{end}}{{end}}</li>{{end}}</ul></details>{{end}}
 {{if and (not $offerReady) .CanAccept $orderGuidance}}{{template "before-order" .}}{{end -}}
 {{if and (or .Review .CanAccept) .SharedProposal .SharedProposal.Service.DeliveryDays}}<p>{{if eq .Lang `da`}}Leveringsfristen regnes fra den dag, du bestiller.{{else}}The delivery window starts on the day you order.{{end}}</p>{{end -}}
@@ -123,22 +124,22 @@
 <p id="offer-decline-note">{{if eq .Lang `da`}}Du kan redigere din forespørgsel igen, hvis du afviser dit første tilbud.{{else}}Declining reopens editing if you haven’t accepted an offer.{{end}}</p>
 </form>{{end -}}
 {{if .Review}}</div>
-{{end}}</section>{{end}}{{if or (and .Review .CanDecline) $lead $offerReady}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
+{{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if not $ordered}}{{template "order-confirmation-download" .}}{{end -}}
 {{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
 {{end}}{{with .Request.Cancelled}}<p role="status">{{if eq $.Lang `da`}}Du annullerede forespørgslen den{{else}}You cancelled this request on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $.Lang `da`}}Du skylder ikke noget for den.{{else}}You owe nothing for it.{{end}}</p>
 {{else -}}
-{{if and (not .Request.ProjectOrder) (not (or $lead $tracking $offerReady)) -}}
+{{if and (not .Request.ProjectOrder) (not (or $lead $declined $tracking $offerReady)) -}}
 <p>{{if eq .Lang `da`}}Gem dette link, eller find forespørgslen i dit arbejdsområde. En aftale om omfang og pris er nødvendig, før betalt arbejde kan begynde.{{else}}Keep this link, or find the request in your workspace. Scope and price must be agreed before paid work can begin.{{end}}</p>
 {{end -}}
 {{end -}}
 <dl class="request-receipt">{{if not (or $tracking $featureReceipt $editableReceipt)}}<dt>{{if eq .Lang `da`}}Projekt{{else}}Project{{end}}</dt><dd>{{.Request.Title}}</dd>{{end}}<dt>{{if eq .Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Request.Product `website`}}{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Request.Product `app`}}{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Request.Product `other`}}{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if eq .Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Request.Brief}}</dd><dt>{{if eq .Lang `da`}}Modtaget{{else}}Received{{end}}</dt><dd>{{template "request-submitted-time" .Request.Submitted}}</dd>
 {{- with .Request.FinishedFeature}}<dt>{{if eq $.Lang `da`}}Afsluttet (UTC){{else}}Finished (UTC){{end}}</dt><dd><time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time></dd>{{end}}</dl>
 {{with .Request.Preferences.Labels .Lang}}<p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end -}}
-{{if or (and .Review .CanDecline) $lead $offerReady}}</details>{{end -}}
-{{if .OrderIntakePaused}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
-{{if eq .Request.Product `other`}}{{template "request-other-assessment" .}}{{end}}
-{{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $ordered}}</details>{{end}}{{if and .BillingEnabled (not $ordered) (or .OrderAcceptance .CardCountryHold)}}<section class="portal-order" {{- if $ordering}} data-project-checkout{{end}} aria-labelledby="portal-order"><h2 id="portal-order">{{if $ordering}}{{if eq .Lang `da`}}Gennemgå din bestilling{{else}}Review your order{{end}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
+{{if $discloseRequest}}</details>{{end -}}
+{{if and .OrderIntakePaused (not $declined)}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
+{{if and (not $declined) (eq .Request.Product `other`)}}{{template "request-other-assessment" .}}{{end}}
+{{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $ordered}}</details>{{end}}{{if and .BillingEnabled (not $declined) (not $ordered) (or .OrderAcceptance .CardCountryHold)}}<section class="portal-order" {{- if $ordering}} data-project-checkout{{end}} aria-labelledby="portal-order"><h2 id="portal-order">{{if $ordering}}{{if eq .Lang `da`}}Gennemgå din bestilling{{else}}Review your order{{end}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
 {{if $ordering}}
 <p>{{if eq .Lang "da"}}Tilbuddet er accepteret.{{else}}Offer accepted.{{end}}{{if not .EditingAddons}} <a href="{{if .ContactEditURL}}{{.ContactEditURL}}{{else}}{{root}}/contact?lang={{.Lang}}{{end}}">{{if eq .Lang "da"}}Ret kontaktoplysninger{{else}}Edit contact details{{end}}</a>{{end}}</p>
 {{end}}
@@ -165,7 +166,7 @@
     <h3 id="checkout-decision-title">{{if eq .Lang "da"}}Ordreoversigt{{else}}Order summary{{end}}</h3>
 {{if .OrderTerms}}<p id="order-boundary">{{if and .InternalOption .CompanyTestMode}}{{if eq .Lang `da`}}Afgiv ordren, og brug derefter et testkort i Stripe.{{else}}Place the order, then complete checkout with a Stripe test card.{{end}}{{else if .InternalOption}}{{template "internal-order-price" .Lang}}{{else if eq .Lang `da`}}Når du bestiller, forpligter du dig til at betale beløbene herunder.{{else}}Placing the order obliges you to pay the amounts below.{{end}}</p>{{end}}
 {{with .OrderProposal}}<dl class="checkout-prices">{{if .OneTimeMinor}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd>{{with .OneTimeTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.Launch}}<dt>{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}</dt><dd>−{{.DiscountDKK}} DKK ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd><dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt><dd>{{.PriceDKK}} DKK</dd><dd class="checkout-price-note">{{.LaunchText $.Lang}}</dd>{{end}}{{end}}{{if .MonthlyMinor}}<dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd>{{with .MonthlyTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.MonthlyAmountTerm false}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{range $.OrderAddons}}<dt>{{.Title $.Lang}}</dt><dd>{{.TotalDKK}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</dd>{{with .Description $.Lang}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{if .Monthly}}{{with $.MonthlyAmountTerm true}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{end}}{{if $.OrderAddons}}<dt class="checkout-total">{{if eq $.Lang `da`}}I alt{{else}}Total{{end}}</dt><dd class="checkout-total">{{$.OrderOneTimeDKK}} DKK{{if eq $.Lang `da`}} engang og {{else}} once and {{end}}{{$.OrderMonthlyDKK}} DKK{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}</dd>{{end}}</dl>{{end}}
-{{with .MonthlyBillingNotice}}<p id="monthly-billing-terms">{{.}}</p>{{end -}}
+{{with .MonthlyBillingCutoffs}}<p id="monthly-billing-terms">{{.}}</p>{{end -}}
 {{if and (not .AddonsInvalid) .OrderTerms $paymentOffered}}
 <form class="project-order-form" method="post" action="{{root}}/requests/{{.Request.ID}}/orders">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -275,7 +276,7 @@
 {{if $showCardCheckouts}}{{range $.Checkouts}}
   {{if eq .Purpose "monthly"}}{{$monthlyInCheckout = true}}{{else}}{{$oneTimeInCheckout = true}}{{end}}
 {{end}}{{end}}
-{{if not .CompanyTestCheckout}}<p>{{if eq .Collection `internal`}}{{template "internal-order-price" $.Lang}}{{else if eq .Collection `card`}}{{cardPaymentMethods $.Lang .OneTimeMinor .MonthlyMinor}}. {{if eq $.Lang `da`}}Stripe sender din kvittering.{{else}}Stripe emails your receipt.{{end}}{{else}}{{if eq $.Lang `da`}}Du betaler via faktura med bankoverførsel eller EAN. Fakturaerne sendes fra Devantler Techs bogføringssystem, Numina, med betalingsoplysninger.{{else}}You pay by invoice, by bank transfer or EAN. Invoices are sent from Devantler Tech’s bookkeeping system, Numina, with payment details.{{end}}{{end}}</p>{{end}}
+{{if not .CompanyTestCheckout}}<p>{{if eq .Collection `internal`}}{{template "internal-order-price" $.Lang}}{{else if eq .Collection `card`}}{{cardPaymentMethods $.Lang .OneTimeMinor .MonthlyMinor}}. {{if eq $.Lang `da`}}Stripe sender din kvittering.{{else}}Stripe emails your receipt.{{end}}{{else}}{{if eq $.Lang `da`}}Du betaler fakturaen med bankoverførsel. Se betalingsoplysninger på fakturaen fra Numina.{{else}}Pay the invoice by bank transfer. Your Numina invoice includes the payment details.{{end}}{{end}}</p>{{end}}
 {{if and .CompanyTestCheckout (not .Withdrawn)}}{{template "company-test-checkouts" $}}
 {{end -}}
 {{if $showCardCheckouts}}{{$acceptance := .Acceptance}}{{$early := .EarlyStart}}{{$launch := .Launch}}{{$addons := .Addons}}{{$updateAck := .UpdatesAcknowledged}}{{if $.Checkouts}}{{template "recorded-card-checkouts" $}}{{end}}{{if $.CheckoutRestart}}<form method="post" action="{{root}}/requests/{{$.Request.ID}}/orders"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="acceptance" value="{{$acceptance}}"><input type="hidden" name="collection" value="card">{{if $early}}<input type="hidden" name="early_start" value="yes">{{end}}{{if $launch}}<input type="hidden" name="launch" value="yes">{{end}}{{if $updateAck}}<input type="hidden" name="update_acknowledged" value="yes">{{end}}{{range $addons}}<input type="hidden" name="addon" value="{{.Value}}">{{end}}<button type="submit">{{if eq $.Lang `da`}}Start kortbetaling{{else}}Start card payment{{end}}</button></form>{{end}}{{end}}
@@ -495,7 +496,8 @@
   {{template "order-steps" .}}
 </details>
 {{end -}}
-{{define "accepted-payment-methods"}}{{if or .InvoiceOption .CardOption}}<p id="accepted-payment-methods">{{if eq .Lang `da`}}Betalingsmåder:{{else}}Accepted payment methods:{{end}} {{if .InvoiceOption}}{{template "order-invoice-method" .}}{{if .CardOption}}; {{end}}{{end}}{{if .CardOption}}{{template "order-card-method" .}}{{end}}.</p>{{end}}{{end -}}
+{{define "accepted-payment-methods"}}{{if or .InvoiceOption .CardOption}}<p id="accepted-payment-methods">{{if eq .Lang `da`}}Betalingsmåder:{{else}}Accepted payment methods:{{end}} {{if .InvoiceOption}}{{template "order-invoice-method" .}}{{if .CardOption}}; {{end}}{{end}}{{if .CardOption}}{{template "order-card-method" .}}{{end}}.</p>
+{{if .InvoiceOption}}{{template "ean-invoice-guidance" .}}{{end}}{{end}}{{end -}}
 {{define "order-steps-title"}}{{if eq .Lang `da`}}Sådan bestiller du{{else}}How ordering works{{end}}{{end -}}
 {{define "order-steps"}}
 <ol class="order-steps-list">
@@ -532,9 +534,13 @@
     {{end}}
   </p>
 {{end}}
+{{if and .InvoiceOption (not .InternalOption)}}{{template "ean-invoice-guidance" .}}{{end}}
 {{end -}}
 {{define "order-invoice-method" -}}
-{{if eq .Lang `da`}}Faktura (bankoverførsel eller EAN){{else}}Invoice (bank transfer or EAN){{end}}
+{{if eq .Lang `da`}}Faktura (bankoverførsel){{else}}Invoice (bank transfer){{end}}
+{{- end -}}
+{{define "ean-invoice-guidance" -}}
+<p id="ean-invoice-guidance">{{if eq .Lang `da`}}<a href="{{public .Lang}}#contact">Kontakt Devantler Tech</a> inden du bestiller, hvis du skal bruge en EAN-faktura.{{else}}<a href="{{public .Lang}}#contact">Contact Devantler Tech</a> before ordering if you need an EAN e-invoice.{{end}}</p>
 {{- end -}}
 {{define "order-card-method" -}}
 {{- $proposal := or .OrderProposal .SharedProposal -}}
