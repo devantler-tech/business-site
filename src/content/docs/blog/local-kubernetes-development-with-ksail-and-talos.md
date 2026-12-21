@@ -148,9 +148,9 @@ Explore the [KSail documentation](https://ksail.devantler.tech) for advanced top
 - Secret management with SOPS
 - Mirror registries to avoid Docker Hub rate limits
 
-Once you're comfortable with Talos locally, you can deploy to cloud infrastructure. See [Creating Development Clusters on Hetzner with KSail and Talos](/blog/creating-development-kubernetes-clusters-on-hetzner-with-ksail-and-talos/) for a guide on running Talos in the cloud.
+Once you're comfortable with Talos locally, you can deploy to cloud infrastructure. See [Creating Development Clusters on Hetzner with KSail and Talos](https://devantler.tech/blog/creating-development-kubernetes-clusters-on-hetzner-with-ksail-and-talos/) for a guide on running Talos in the cloud.
 
-For simpler local setups, check out [Kind with KSail](/blog/local-kubernetes-development-with-ksail-and-kind/) for vanilla Kubernetes or [K3s with KSail](/blog/local-kubernetes-development-with-ksail-and-k3d/) for a batteries-included experience.
+For simpler local setups, check out [Kind with KSail](https://devantler.tech/blog/local-kubernetes-development-with-ksail-and-kind/) for vanilla Kubernetes or [K3s with KSail](https://devantler.tech/blog/local-kubernetes-development-with-ksail-and-k3d/) for a batteries-included experience.
 
 ### Feedback Welcome
 

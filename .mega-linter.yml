@@ -23,6 +23,8 @@ REPOSITORY_SECRETLINT_RULES_PATH: /github/workspace
 # Whole-repository scans must use the same exact compiler as the server gate.
 # Pace repeated requests to the same host. All failed responses still fail the scan.
 SPELL_LYCHEE_CLI_EXECUTABLE: ["env", "GOTOOLCHAIN=go1.27.5", "bash", "/github/workspace/scripts/check-portal-links.sh"]
+# Cold runners count Go dependency loading and paced requests in the same deadline.
+SPELL_LYCHEE_TIMEOUT_SECONDS: 480
 SPELL_LYCHEE_ARGUMENTS:
   - "--preprocess"
   - "/github/workspace/scripts/portal-links-preprocess.sh"
