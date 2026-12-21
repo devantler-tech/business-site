@@ -12,6 +12,11 @@ import { readJournalFeedReference } from "../src/data/journal-feed-reference.mjs
 import { readPublicDiscoveryReference } from "../src/data/public-discovery-reference.mjs";
 import { writeDiscovery } from "./discovery.mjs";
 
+function releaseSettings(mode: string) {
+  const features = loadEnv(mode, process.cwd(), "FEATURE_");
+  return [features.FEATURE_COMPANY_IDENTITY, features.FEATURE_OFFER_COPY, features.FEATURE_INTEGRATION_OFFER_PAGE] as const;
+}
+
 export default defineConfig(({ mode }) => ({
   build: { assetsInlineLimit: 0 },
   plugins: [
@@ -68,14 +73,15 @@ export default defineConfig(({ mode }) => ({
           await adapter().adapt(builder);
           writeDiscovery("build");
           writeFileSync("build/404.html",readFileSync(new URL("./not-found.html",import.meta.url)));
+          writeFileSync("build/da/404.html",readFileSync(new URL("./not-found.da.html",import.meta.url)));
           capturePublicArtifact("build","../.generated/selected-public-artifact.json",process.env.SVELTE_PUBLIC_BUILD_NONCE);
         },
       },
       prerender: {
-        entries: frontendEntries(loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY),
+        entries: frontendEntries(...releaseSettings(mode)),
         crawl: false,
         handleUnseenRoutes: ({ routes }) =>
-          checkUnseenRoutes(routes, loadEnv(mode, process.cwd(), "FEATURE_").FEATURE_COMPANY_IDENTITY),
+          checkUnseenRoutes(routes, ...releaseSettings(mode)),
       },
     }),
   ],

@@ -17,15 +17,15 @@ const requiredText = (value, name) => {
 export function readJournal(directory = defaultDirectory) {
   /** @type {JournalPost[]} */
   const posts = [];
-  const ids = new Set();
   /** @param {URL} folder */
   function visit(folder, prefix = "") {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const file = new URL(entry.name + (entry.isDirectory() ? "/" : ""), folder);
       if (entry.isSymbolicLink()) throw new Error("Journal source must not contain symlinks");
       if (entry.isDirectory()) { visit(file, `${prefix}${entry.name}/`); continue; }
-      if (!/\.mdx?$/.test(entry.name)) continue;
-      const id = prefix + entry.name.replace(/\.mdx?$/, "");
+      if (entry.name.endsWith(".mdx")) throw new Error("Journal posts must use .md files");
+      if (!entry.name.endsWith(".md")) continue;
+      const id = prefix + entry.name.slice(0, -3);
       if (!/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(id) || /^(?:\d+|tags|authors)(?:\/|$)/.test(id)) throw new Error(`Journal unsupported route: ${id}`);
       const source = readFileSync(file, "utf8");
       let data;
@@ -41,8 +41,6 @@ export function readJournal(directory = defaultDirectory) {
       if (data.draft) continue;
       if (data.slug !== undefined) throw new Error(`Journal ${id}: custom slug needs explicit route-parity support`);
       if (data.featured !== undefined && data.featured !== false) throw new Error(`Journal ${id}: featured ordering needs explicit parity support`);
-      if (ids.has(id)) throw new Error(`Journal duplicate route: ${id}`);
-      ids.add(id);
       const title = requiredText(data.title, `${id} title`);
       const description = requiredText(data.description, `${id} description`);
       const excerpt = requiredText(data.excerpt, `${id} excerpt`);

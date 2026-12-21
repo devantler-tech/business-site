@@ -1,3 +1,4 @@
+---
 # Runs the portal schema migration once per release (server/MIGRATIONS.md), with
 # the release's own image: kustomization.yaml copies the WebApp's pinned image
 # into this Job, and Flux recreates the Job when that image changes. The platform

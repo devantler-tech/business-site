@@ -21,7 +21,10 @@ set -euo pipefail
 script_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(dirname -- "${script_dir}")"
 
-command -v jq >/dev/null || { printf 'dependency-overrides: jq is required\n' >&2; exit 2; }
+command -v jq >/dev/null || {
+  printf 'dependency-overrides: jq is required\n' >&2
+  exit 2
+}
 
 # Prints one line per violating override name; exits 2 when the file cannot be judged.
 violations() {
@@ -54,13 +57,13 @@ expect() {
 printf '%s' '{"devDependencies":{"a":"^1.0.0"},"overrides":{"a":"^1.0.0","b":"^2.0.0"}}' >"${tmp}/repeated.json"
 expect 'repeated version is rejected' 0 'a' "${tmp}/repeated.json"
 
-printf '%s' '{"dependencies":{"a":"^1.0.0"},"overrides":{"a":"$b"}}' >"${tmp}/other-reference.json"
+printf '{"dependencies":{"a":"^1.0.0"},"overrides":{"a":"$%s"}}' 'b' >"${tmp}/other-reference.json"
 expect 'reference to another package is rejected' 0 'a' "${tmp}/other-reference.json"
 
 printf '%s' '{"optionalDependencies":{"a":"^1.0.0"},"overrides":{"a":{".":"^1.0.0"}}}' >"${tmp}/nested.json"
 expect 'nested override of a direct dependency is rejected' 0 'a' "${tmp}/nested.json"
 
-printf '%s' '{"devDependencies":{"a":"^1.0.0"},"overrides":{"a":"$a","b":"^2.0.0"}}' >"${tmp}/reference.json"
+printf '{"devDependencies":{"a":"^1.0.0"},"overrides":{"a":"$%s","b":"^2.0.0"}}' 'a' >"${tmp}/reference.json"
 expect 'reference form is accepted' 0 '' "${tmp}/reference.json"
 
 printf '%s' '{"devDependencies":{"a":"^1.0.0"}}' >"${tmp}/no-overrides.json"

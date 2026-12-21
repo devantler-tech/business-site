@@ -1,11 +1,15 @@
 package identity
 
+// cspell:words Betales hvilken løber niveau også
+
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,30 +45,107 @@ func billingLocation(collection string) *time.Location {
 	return copenhagen
 }
 
-// monthlyBillingNotice describes the same rule used by both cancellation forms.
-// Checkout lists the methods on offer and a confirmation lists the chosen one.
-func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
-	lead, cancel := "Monthly billing continues until you end it.", "Open this request in the portal to end all monthly billing"
-	addon := " or an individual monthly add-on"
-	last := "Billing ends after the month in which you end it. Existing invoices and payments stay as they are."
-	invoiceStart, cardStart := "For invoices, the billing month starts on the 1st at ", "For cards, the billing month starts on the 1st at "
+// monthlyWording holds the sentences that describe how the portal bills and
+// ends a monthly amount. The checkout, each monthly amount and the confirmation
+// all read them here, so no second text can drift from the rule.
+type monthlyWording struct {
+	lead, cancel, cancelWithAddon, last, unchanged string
+	invoiceStart, cardStart                        string
+	// Each monthly amount: when it starts (firstOfNextMonth), that it runs until
+	// ended, and where and to when it ends (the client's order-end and addon-end
+	// routes, effective after the billing month of clientLastBilledMonth).
+	// An email has no "this request", so the confirmation names where it is.
+	starts, endHere, endAddon, endInMail, endAddonInMail, addonFollows string
+	// A Pace change: paceRuns takes the first month the quote charges it.
+	// A later end is quoted on the request, so the sentences name that review
+	// rather than a month this text could get wrong.
+	paceRuns, paceUntil, paceEnd, paceEndInMail string
+}
+
+var monthlyWordings = map[string]monthlyWording{
+	"en": {
+		lead:            "Monthly billing continues until you end it.",
+		cancel:          "Cancel from this request",
+		cancelWithAddon: "Cancel all monthly billing or an individual monthly add-on from this request",
+		last:            "Billing ends after the month in which you end it.",
+		unchanged:       "Existing invoices and payments stay as they are.",
+		invoiceStart:    "For invoices, the billing month starts on the 1st at ",
+		cardStart:       "For cards, the billing month starts on the 1st at ",
+		starts:          "Billed from the month after you order, until you end it.",
+		endHere:         "You can end it on this request.",
+		endAddon:        "You can end this add-on on its own on this request.",
+		endInMail:       `You can end it on the request for this order under "Your project requests".`,
+		endAddonInMail:  `You can end this add-on on its own on the request for this order under "Your project requests".`,
+		addonFollows:    "It also ends when you end monthly billing.",
+		paceRuns:        "This Pace level runs from %s until you end or change it.",
+		paceUntil:       "This Pace level runs until you end or change it.",
+		paceEnd:         "You can end Pace on this request. Before you confirm, the request shows the month Pace ends from.",
+		paceEndInMail:   `You can end Pace on the request for this order under "Your project requests". Before you confirm, the request shows the month Pace ends from.`,
+	},
+	"da": {
+		lead:            "Månedlig betaling fortsætter, indtil du opsiger den.",
+		cancel:          "Opsig fra denne forespørgsel",
+		cancelWithAddon: "Opsig hele den månedlige betaling eller et enkelt månedligt tilvalg fra denne forespørgsel",
+		last:            "Betalingen stopper efter den måned, hvor du opsiger.",
+		unchanged:       "Fakturaer og betalinger ændres ikke.",
+		invoiceStart:    "Ved faktura begynder måneden den 1. ved ",
+		cardStart:       "Ved kortbetaling begynder måneden den 1. ved ",
+		starts:          "Betales fra måneden efter din bestilling, indtil du opsiger.",
+		endHere:         "Du kan opsige her på forespørgslen.",
+		endAddon:        "Du kan opsige tilvalget for sig her på forespørgslen.",
+		endInMail:       `Du kan opsige på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
+		endAddonInMail:  `Du kan opsige tilvalget for sig på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
+		addonFollows:    "Det ophører også, når du opsiger den månedlige betaling.",
+		paceRuns:        "Dette Pace-niveau løber fra %s, indtil du opsiger eller ændrer det.",
+		paceUntil:       "Dette Pace-niveau løber, indtil du opsiger eller ændrer det.",
+		paceEnd:         "Du kan opsige Pace her på forespørgslen. Før du bekræfter, viser forespørgslen, fra hvilken måned Pace ophører.",
+		paceEndInMail:   `Du kan opsige Pace på forespørgslen for denne ordre under "Dine projektforespørgsler". Før du bekræfter, viser forespørgslen, fra hvilken måned Pace ophører.`,
+	},
+}
+
+func monthlyWordingFor(lang string) monthlyWording {
 	if lang == "da" {
-		lead, cancel = "Månedlig betaling fortsætter, indtil du opsiger den.", "Åbn denne forespørgsel i portalen for at opsige hele den månedlige betaling"
-		addon = " eller et enkelt månedligt tilvalg"
-		last = "Betalingen stopper efter den måned, hvor du opsiger. Fakturaer og betalinger ændres ikke."
-		invoiceStart, cardStart = "Ved faktura begynder måneden den 1. ved ", "Ved kortbetaling begynder måneden den 1. ved "
+		return monthlyWordings["da"]
 	}
+	return monthlyWordings["en"]
+}
+
+// monthlyBillingNotice records the cancellation rule for the chosen payment
+// method in the order confirmation.
+func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
+	w := monthlyWordingFor(lang)
+	cancel := w.cancel
 	if slices.ContainsFunc(addons, orderAddon.Monthly) {
-		cancel += addon
+		cancel = w.cancelWithAddon
 	}
-	text := lead + " " + cancel + ". " + last
+	return w.lead + " " + cancel + ". " + w.last + " " + monthlyBillingCutoffs(lang, invoice, card)
+}
+
+func monthlyBillingCutoffs(lang string, invoice, card bool) string {
+	w := monthlyWordingFor(lang)
+	text := w.unchanged
 	if invoice {
-		text += " " + invoiceStart + billingMidnight(lang, "invoice") + "."
+		text += " " + w.invoiceStart + billingMidnight(lang, "invoice") + "."
 	}
 	if card {
-		text += " " + cardStart + billingMidnight(lang, "card") + "."
+		text += " " + w.cardStart + billingMidnight(lang, "card") + "."
 	}
 	return text
+}
+
+// monthlyAmountTerm is shown beside one monthly amount before the order and in
+// the confirmation (Consumer Contracts Act, sections 8(1) and 12(1)): how long it
+// runs, and how and to when it can be ended. An add-on can be ended on its own.
+func monthlyAmountTerm(lang string, addon, inMail bool) string {
+	w := monthlyWordingFor(lang)
+	end, endAddon := w.endHere, w.endAddon
+	if inMail {
+		end, endAddon = w.endInMail, w.endAddonInMail
+	}
+	if addon {
+		return w.starts + " " + endAddon + " " + w.last + " " + w.addonFollows
+	}
+	return w.starts + " " + end + " " + w.last
 }
 
 func billingMidnight(lang, collection string) string {
@@ -82,19 +163,34 @@ func billingMidnight(lang, collection string) string {
 
 // clientLastBilledMonth shares the provider's renewal clock with the receipt
 // and both customer cancellation paths.
-func (s *Foundation) clientLastBilledMonth(collection string) time.Time {
+func (s *Foundation) clientLastBilledMonth(o projectOrder) time.Time {
+	return o.renewalMonth(s.orderBillingNow(o))
+}
+
+func (s *Foundation) orderBillingNow(o projectOrder) time.Time {
 	now := time.Now()
-	if collection == "card" {
+	if o.CompanyTestCheckout {
+		if cfg := s.companyStripe.Load(); cfg != nil {
+			now = cfg.Now()
+		}
+	} else if o.Collection == "card" {
 		if cfg := s.cardBilling(); cfg != nil {
 			now = cfg.Now()
 		}
 	}
-	return billingMonth(collection, now)
+	return now
+}
+
+func (o projectOrder) renewalMonth(now time.Time) time.Time {
+	if o.CompanyTestCheckout {
+		return billingMonth("card", now)
+	}
+	return billingMonth(o.Collection, now)
 }
 
 // EndFrom is the earliest month an operator may choose as the last billed one.
 // Earlier months may already be invoiced or charged.
-func (o projectOrder) EndFrom() string { return currentMonth(time.Now()).Format("2006-01") }
+func (o projectOrder) EndFrom() string { return o.renewalMonth(time.Now()).Format("2006-01") }
 
 // parseOrderEndForm admits exactly the operator's end form: the order and a
 // last billed month within ten years either way. endMonthlyBilling requires a
@@ -133,34 +229,38 @@ func (b *browser) endOrder(w http.ResponseWriter, r *http.Request) {
 	b.proposalMutationResult(w, r, err, "error")
 }
 
-// parseClientOrderForm admits exactly the order on a client's withdrawal form.
-func parseClientOrderForm(r *http.Request) (string, bool) {
+func parseWithdrawalForm(r *http.Request) (order, name string, valid bool) {
 	if err := r.ParseForm(); err != nil {
-		return "", false
+		return "", "", false
 	}
-	for name, values := range r.PostForm {
+	for field, values := range r.PostForm {
 		if len(values) != 1 {
-			return "", false
+			return "", "", false
 		}
-		switch name {
-		case "csrf_token", "lang", "order":
+		switch field {
+		case "csrf_token", "lang", "order", "name":
 		default:
-			return "", false
+			return "", "", false
 		}
 	}
-	order := r.PostForm.Get("order")
-	return order, opaqueRequestID.MatchString(order)
+	name = r.PostForm.Get("name")
+	// An order receipt opened before this field was added can still be submitted.
+	if r.PostForm.Has("name") && !contactText(name, 120, true) {
+		return "", "", false
+	}
+	order = r.PostForm.Get("order")
+	return order, strings.TrimSpace(name), opaqueRequestID.MatchString(order)
 }
 
 // withdrawClientOrder confirms the client's withdrawal from their own receipt.
 func (b *browser) withdrawClientOrder(w http.ResponseWriter, r *http.Request) {
-	order, valid := parseClientOrderForm(r)
+	order, name, valid := parseWithdrawalForm(r)
 	if !valid {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
 	mail := mailContext{Lang: language(r), Portal: b.origin + b.base()}
-	b.clientOrderResult(w, r, b.foundation.withdrawOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, mail))
+	b.clientOrderResult(w, r, b.foundation.withdrawOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, name, mail))
 }
 
 // clientEndMonthlyBilling ends the order's monthly billing after the current
@@ -177,7 +277,7 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	if o.End == nil {
-		last := s.clientLastBilledMonth(o.Collection)
+		last := s.clientLastBilledMonth(o)
 		review := reviewBillingEnd(o, nil, last, confirmation.lang)
 		if !confirmation.matches(o.ID, review) {
 			return errBillingEndChanged
@@ -189,6 +289,9 @@ VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p
 	}
 	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {
 		return err
+	}
+	if o.CompanyTestCheckout {
+		return s.endCompanyCheckouts(ctx, o.ID)
 	}
 	if o.Collection == "card" && s.scheduleCardEnd(ctx, o.ID) != nil {
 		// The end is recorded, so the client's form is gone; the operator's
@@ -203,8 +306,12 @@ VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p
 // monthly billing, bill monthly and not be withdrawn: the withdrawal's own,
 // earlier end must stand.
 func (s *Foundation) orderWrite(ctx context.Context, p Principal, id, orderID string, begin func(context.Context, Principal, string) (pgx.Tx, string, error), monthly bool) (pgx.Tx, projectOrder, error) {
-	paidReady := s.orderReady(ctx)
-	if !paidReady && !s.internalOrderingReady(ctx) {
+	return s.orderWriteGuarded(ctx, p, id, orderID, begin, monthly, s.orderReady)
+}
+
+func (s *Foundation) orderWriteGuarded(ctx context.Context, p Principal, id, orderID string, begin func(context.Context, Principal, string) (pgx.Tx, string, error), monthly bool, customerReady func(context.Context) bool) (pgx.Tx, projectOrder, error) {
+	customerPathReady := customerReady(ctx)
+	if !customerPathReady && !s.internalOrderingReady(ctx) {
 		return nil, projectOrder{}, ErrDenied
 	}
 	tx, client, err := begin(ctx, p, id)
@@ -212,7 +319,7 @@ func (s *Foundation) orderWrite(ctx context.Context, p Principal, id, orderID st
 		return nil, projectOrder{}, err
 	}
 	o, err := readOrderTx(ctx, tx, id, client)
-	if err == nil && (o.Collection == "internal" && !s.internalOrderingReady(ctx) || o.Collection != "internal" && !paidReady) {
+	if err == nil && (o.Collection == "internal" && !s.internalOrderingReady(ctx) || o.Collection != "internal" && !customerPathReady) {
 		err = ErrDenied
 	}
 	if err == nil && (o.ID != orderID || (monthly && (o.MonthlyMinor == 0 || o.Withdrawn != nil))) {
@@ -237,7 +344,7 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	ready := s.pathReady(o.Collection)
-	if o.End == nil && last.Before(currentMonth(time.Now())) {
+	if o.End == nil && last.Before(s.clientLastBilledMonth(o)) {
 		// Earlier months may already be invoiced or charged.
 		return errProposalConflict
 	}
@@ -253,6 +360,9 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	if err = commitProposalWrite(ctx, p, tx, ready); err != nil {
 		return err
+	}
+	if o.CompanyTestCheckout {
+		return s.endCompanyCheckouts(ctx, o.ID)
 	}
 	if o.Collection == "card" {
 		return s.scheduleCardEnd(ctx, o.ID)
@@ -320,8 +430,18 @@ func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 		e.CancelAt = &utc
 	}
 	o.End = &e
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_card_checkouts WHERE order_id=$1 AND purpose='monthly' AND subscription_id IS NOT NULL)`, o.ID).Scan(&o.Subscribed); err != nil {
-		return errTriageStorage
-	}
 	return nil
+}
+
+// paceChangeTerm is shown beside the new monthly total before a Pace change is
+// ordered, and in its confirmation: how long the new Pace runs and how it ends.
+// The first month is the one quotePaceChange charges, so the sentence cannot
+// name another month than the portal bills. The confirmation's opening line
+// already gives that month, so there the sentence does not repeat it.
+func paceChangeTerm(lang string, quote paceChangeReview, inMail bool) string {
+	w := monthlyWordingFor(lang)
+	if inMail {
+		return w.paceUntil + " " + w.paceEndInMail
+	}
+	return fmt.Sprintf(w.paceRuns, quote.StartsLabel(lang)) + " " + w.paceEnd
 }

@@ -3,9 +3,11 @@ package runtimeapp
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/identity"
 )
@@ -82,6 +84,7 @@ func TestCustomerAccountRemovalDoesNotLinkWithForeignGuardOrInvalidJournal(t *te
 		{"reused journal key", guard, writer, strings.Replace(journal, strings.Repeat("02", 32), strings.Repeat("01", 32), 1), false},
 		{"journal trailing object", guard, writer, journal + `{}`, false},
 		{"journal unknown field", guard, writer, strings.Replace(journal, `"bucket":`, `"endpoint":"/","bucket":`, 1), false},
+		{"restore field in live journal", guard, writer, strings.Replace(journal, `"bucket":`, `"sessionToken":null,"bucket":`, 1), false},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			config := customerRemovalConfig{
@@ -102,13 +105,66 @@ func TestCustomerAccountRemovalDoesNotLinkWithForeignGuardOrInvalidJournal(t *te
 		scope := sha256.Sum256([]byte("0123456789abcdef0123456789abcdef/journal-fixture/fixture"))
 		digest := hex.EncodeToString(scope[:])
 		file := projectedIdentityFixture(t, []byte(journal), 0400)
-		if _, err := readCustomerRemovalJournal(file, digest); err != nil {
+		if _, err := readCustomerRemovalJournal(file, digest, ""); err != nil {
 			t.Fatal("journal was refused for the independently supplied scope")
 		}
 		foreign := strings.Replace(journal, `"namespace":"fixture"`, `"namespace":"foreign"`, 1)
 		file = projectedIdentityFixture(t, []byte(foreign), 0400)
-		if _, err := readCustomerRemovalJournal(file, digest); !errors.Is(err, ErrConfig) {
+		if _, err := readCustomerRemovalJournal(file, digest, ""); !errors.Is(err, ErrConfig) {
 			t.Fatal("journal was accepted for a different scope")
 		}
 	})
+}
+
+func TestCustomerRemovalTemporaryJournalIsBoundToTheRestore(t *testing.T) {
+	const namespace = "portal-recovery-7633"
+	now := time.Now().UTC()
+	input := restoredRemovalJournalProjection{
+		customerRemovalJournalProjection: customerRemovalJournalProjection{
+			Account: "0123456789abcdef0123456789abcdef", Bucket: "journal-fixture", Namespace: namespace,
+			Access: "fixture-access", Secret: "fixture-secret",
+			IndexKey: strings.Repeat("01", 32), EnvelopeKey: strings.Repeat("02", 32),
+		},
+		SessionToken: "fixture-session", ExpiresAt: now.Add(20 * time.Minute),
+	}
+	auth, err := input.credentials(namespace, now)
+	if err != nil || auth.AccessKeyID != input.Access || auth.SecretAccessKey != input.Secret ||
+		auth.SessionToken != input.SessionToken || !auth.CanExpire || !auth.Expires.Equal(input.ExpiresAt) {
+		t.Fatal("the restore did not receive its expiring storage credential")
+	}
+	for _, trial := range []struct {
+		name, restoreNamespace, scope string
+		change                        func(*restoredRemovalJournalProjection)
+		want                          bool
+	}{
+		{name: "matching restore", restoreNamespace: namespace, scope: input.scope(), want: true},
+		{name: "web or registration", scope: input.scope()},
+		{name: "foreign restore", restoreNamespace: "portal-recovery-7634", scope: input.scope()},
+		{name: "unapproved scope", restoreNamespace: namespace, scope: strings.Repeat("a", 64)},
+		{name: "missing scope", restoreNamespace: namespace},
+		{name: "missing token", restoreNamespace: namespace, scope: input.scope(), change: func(p *restoredRemovalJournalProjection) {
+			p.SessionToken = ""
+		}},
+		{name: "missing expiration", restoreNamespace: namespace, scope: input.scope(), change: func(p *restoredRemovalJournalProjection) {
+			p.ExpiresAt = time.Time{}
+		}},
+		{name: "expired", restoreNamespace: namespace, scope: input.scope(), change: func(p *restoredRemovalJournalProjection) {
+			p.ExpiresAt = now.Add(-time.Minute)
+		}},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			projection := input
+			if trial.change != nil {
+				trial.change(&projection)
+			}
+			data, err := json.Marshal(projection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file := projectedIdentityFixture(t, data, 0400)
+			if _, err := readCustomerRemovalJournal(file, trial.scope, trial.restoreNamespace); (err == nil) != trial.want {
+				t.Fatal("temporary journal admission did not match the held restore")
+			}
+		})
+	}
 }

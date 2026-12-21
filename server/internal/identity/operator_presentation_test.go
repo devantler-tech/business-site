@@ -19,7 +19,7 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		{"/", "/operator", "page", "Operator workspace", "Workspaces"},
 		{"/operator/customers", "/operator/customers", "page", "Arbejdsområder", "Aktive arbejdsområder"},
 		{"/operator/invitations/new", "/operator/customers", "location", "Invite a customer", `aria-describedby="invite-workspace-help"`},
-		{"/operator/audit", "/operator/audit", "page", "Revisionslog", "Se arbejdsområder"},
+		{"/operator/audit", "/operator/audit", "page", "Revisionslog", "Vis alle hændelser"},
 	} {
 		lang := "en"
 		if page.path == "/operator/customers" || page.path == "/operator/audit" {
@@ -31,12 +31,21 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		}
 		for _, fragment := range []string{
 			`class="operator-navigation"`,
+			`aria-controls="operator-menu-links" aria-expanded="false" hidden`,
+			`id="operator-menu-links">`,
 			`href="/portal` + page.active + "?lang=" + lang + `" aria-current="` + page.current + `"`,
 			`action="/portal/logout?lang=` + lang + `"`,
 			page.detail,
 		} {
 			if !strings.Contains(body, fragment) {
 				t.Errorf("%s missing %q", page.path, fragment)
+			}
+		}
+		if page.path == "/operator/audit" {
+			all := auditPageLink(t, body, "Vis alle hændelser")
+			status, activity, _ := b.request("GET", all, nil, "")
+			if status != http.StatusOK || !strings.Contains(activity, "<strong>Se arbejdsområder</strong>") {
+				t.Fatalf("full audit activity did not display the workspace view: %d", status)
 			}
 		}
 		if strings.Contains(body, `href="/portal/operator/requests?lang=`) {
@@ -106,7 +115,8 @@ func TestOperatorCustomersShowPeopleAndCurrentOperators(t *testing.T) {
 			strings.Contains(body, "<code>") || strings.Contains(body, "Ada <Example>") {
 			t.Fatalf("directory showed an opaque account or unescaped data: status=%d", status)
 		}
-		for _, fragment := range []string{"<strong>Ada &lt;Example&gt;</strong>", "<span>ada@example.test</span>", "view=remove&amp;member=" + customerSubject} {
+		accountLink := `href="/portal/operator/customer-accounts?account=` + customerSubject + `&amp;lang=` + lang + `"><strong>Ada &lt;Example&gt;</strong>`
+		for _, fragment := range []string{accountLink, "<span>ada@example.test</span>", "view=remove&amp;member=" + customerSubject} {
 			if !strings.Contains(body, fragment) {
 				t.Errorf("%s directory missing %q", lang, fragment)
 			}

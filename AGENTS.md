@@ -23,9 +23,8 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   bookmark-preserving redirects listed in `web/src/retired-guides.ts`. Link to a template's
   repository rather than adding a guide page for it.
 - `src/data/build-content.mjs` compiles the maintained Markdown with Satteri, YAML metadata,
-  Expressive Code, Sharp and the existing CV renderer. It never evaluates MDX. Historical
-  `.mdx` filenames remain content inputs, not executable components. Catalogue/CV legacy
-  metadata remains available to the cross-product drift guards; it is not another web application.
+  Expressive Code, Sharp and the existing CV renderer. Journal sources use `.md` files.
+  Catalogue/CV legacy metadata remains available to the cross-product drift guards.
 - `scripts/build-journal-reference.sh` prepares source-bound content under ignored
   `.generated/`; the normal build invokes it automatically. Use it before standalone
   `web/` builds. Complete own-source Git history, before/after input fingerprints, exact
@@ -68,18 +67,7 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   The isolated practice fixture still uses the shared customer routes and templates.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.
 - `deploy/` is the Kustomize package for the namespace-bound Platform WebApp contract;
-  read `deploy/README.md` before changing it. Shared manifests live in `deploy/base/`, prod-only
-  ones in `deploy/prod/` (the root `kustomization.yaml` includes only `prod/`), and
-  `deploy/dev/` patches the base for the dev deployment (#542). One runtime serves `devantler.tech` (public pages)
-  and `portal.devantler.tech` (the portal), routing by host so nothing appears twice, and it
-  grants no portal activation. Platform hostname approval and registration remain separate.
-  The source-owned runtime release/publisher callers are default-off behind the
-  explicit `RUNTIME_PUBLICATION_ENABLED` repository variable. Original main-CI
-  archive admission, the accepted original-image verifier and independent paired
-  publication readback are mandatory. Keep private dependencies and migration inputs absent;
-  the platform's projected `business-site-runtime` Secret supplies private portal inputs.
-  The production deployment package supplies the public upstream logout defaults.
-  The schema migration Job reads only the platform's `business-site-portal-db-migration` Secret.
+  read `deploy/README.md`, including its [agent rules](deploy/README.md#agent-rules), before changing it.
 - The platform serves devantler.tech from that signed runtime; GitHub Pages is retired
   (devantler-tech/platform#6177). `scripts/publishing-contract.test.sh` refuses any workflow that
   builds or deploys a Pages site. Both former Pages publishers remain only at historical
@@ -119,14 +107,12 @@ node --test scripts/tenant-package.test.mjs
 node scripts/tenant-runtime-smoke.test.mjs
 bash scripts/package-go-notices.test.sh
 bash scripts/check-active-projects-drift.test.sh
-bash scripts/check-cv-drift.test.sh
-node scripts/check-cv-drift.mjs src/content/docs/about.mdx src/data/cv.ts
 ```
 
 Audit dependency changes with `scripts/audit-dependencies.sh` from the repository root. The real
 cross-product drift check runs in the monorepo against its pinned site and maintained `.github` catalogue;
-standalone CI exercises the checker's hermetic fixtures and the actual CV. Do not substitute
-fixtures for the aggregator's cross-product validation or weaken a failing check.
+standalone CI exercises the checker's hermetic fixtures. The production build verifies the CV download.
+Do not substitute fixtures for the aggregator's cross-product validation or weaken a failing check.
 
 Exercise English/Danish Home, About and Projects, journal navigation, old project and
 retired-guide redirects/bookmarks, the CV, keyboard disclosures, mobile layouts and synchronized
@@ -139,10 +125,10 @@ Pages publication is retired; see docs/adr/0003-source-owned-publication.md.
 
 ## Content boundaries
 
-Read `docs/README.md` before editing public content. Pages and journal posts live in
-`src/content/docs/`; this authored content collection is not the contributor-docs directory.
+Read `docs/README.md` before editing public content. Public page routes live in `web/src/routes/`.
+Journal posts live in `src/content/docs/blog/`.
 Edit bilingual catalogue descriptions in `src/data/public-products.json`; set changes must also
-update the inventory in `src/content/docs/projects/active.mdx` and the dated stars snapshot.
+update `src/data/projects-inventory.txt` and the dated stars snapshot.
 Keep KSail brief and linked to ksail.devantler.tech rather than duplicating its documentation.
 `src/data/cv.ts` is the CV source; builds generate the PDF.
 
@@ -178,17 +164,17 @@ They link to the address rather than repeat it. Change them with any change to h
 Publish the maintainer's fixed VAT-inclusive prices (15 November 2026): DKK 6,000 plus optional
 hosting 300/month for a website, 15,000 plus 800/month for a focused first app version, and
 9,500 plus 500/month for a service. Each total includes 25% Danish VAT; never add VAT again.
-The first consultation is free. The currently published offer includes clearly bounded feature
-requests in hosting and quotes larger changes separately. Preserve the terms already agreed
-with each customer. The launch offer (`launchDiscount` in `business-copy.ts` and
+The first consultation is free. Customers who agreed to the previous offer, whose hosting
+included clearly bounded feature requests, keep it. Preserve the terms already agreed with
+each customer. The launch offer (`launchDiscount` in `business-copy.ts` and
 `server/internal/identity/offerings.json`) gives the first 50 customers who order with hosting
 25% off the one-time price only; remove it from the site when the 50 places are taken.
 VAT-inclusive prices and current company facts are permanent in the frontend and every package
 profile. The production-template packager enables company identity and
-the reviewed private/business customer invitation for Denmark and the EU; revised-offer copy stays
-disabled. Scope, price and applicable VAT are confirmed before agreement, and outside-EU projects
-require a separate assessment before any offer. Every package uses the same approved price state;
-no historical no-VAT setting remains.
+the reviewed private/business customer invitation for Denmark and the EU, and publishes the
+revised offer below. Scope, price and applicable VAT are confirmed before agreement, and
+outside-EU projects require a separate assessment before any offer. Every package uses the same
+approved price state; no historical no-VAT setting remains.
 This public invitation does not authorize portal orders or change server-side country eligibility.
 Monthly quotes are rounded totals based on hosting costs plus a fixed service fee to Nikolai;
 amounts and any changes are agreed before work begins. The portal's generated draft starts from
@@ -196,13 +182,24 @@ the guide prices (ADR 0030); the operator reviews it before sharing, and the cus
 The standard add-ons in `server/internal/identity/offerings.json` are the only extras with fixed
 prices; anything else is a fixed quote. When a customer asks for something outside the offer, file
 or bump an `addon-candidate` issue that describes only the request, never the customer.
-The revised offer is preview-only under default-off `FEATURE_OFFER_COPY`. Hosting covers
+The revised offer is published by the production-template packager through `FEATURE_OFFER_COPY`,
+which stays default-off in source until #18 removes it after live proof. Hosting covers
 monitoring, backups, bug fixes, security updates and routine maintenance. Slow, Medium and Fast
-Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. The
-tier determines priority. Delivery timing depends on the work and available capacity.
+Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. A
+higher tier goes first, but a request within its share waiting seven days goes ahead regardless
+of tier. Delivery timing depends on the work and available capacity.
+Past a used-up monthly share, requests wait behind all other work until the 1st; never put Pace
+hours in customer-facing copy. Monthly services are paid in advance from the 1st after the order,
+with no part months. A new tier starts on the 1st of the first month after its 14-day withdrawal
+period; ending Pace does not wait.
+A project cancelled after the withdrawal period costs 0, 25, 75 or 100% by stage, with 25 and 75
+lowered when less of the work is done, confirmed to the customer in writing before it takes
+effect (#891); a portal flow for it (#899) waits for real demand.
 Obtain agreement to a higher hosting price before the change starts or the price applies.
-Keep the homepage, terms and generated quotes on the same offer. The portal uses the
-offer recorded in the complete bilingual terms from its admitted public artifact.
+Keep the homepage, terms and generated quotes on the same offer. A generated quote stores the
+hosting paragraph and VAT line as its monthly terms within 600 characters, so detail goes in the
+terms. The portal uses the offer recorded in the complete bilingual terms from its admitted
+public artifact.
 Human support hours and response expectations are agreed for each project.
 Review and verify the bilingual release before retiring the gate with #18.
 Preserve real portrait/screenshots/diagrams and generated-art provenance.

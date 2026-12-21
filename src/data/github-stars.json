@@ -4,8 +4,6 @@
   "repositories": {
     ".github": 1,
     "agent-plugins": 3,
-    "dotnet-template": 1,
-    "go-template": 1,
     "khoist": 1,
     "ksail": 164,
     "kyverno-policies": 1,
@@ -21,16 +19,6 @@
       "fork": false
     },
     "agent-plugins": {
-      "private": false,
-      "archived": false,
-      "fork": false
-    },
-    "dotnet-template": {
-      "private": false,
-      "archived": false,
-      "fork": false
-    },
-    "go-template": {
       "private": false,
       "archived": false,
       "fork": false

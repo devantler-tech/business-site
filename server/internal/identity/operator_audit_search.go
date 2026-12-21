@@ -18,6 +18,10 @@ import (
 const auditPageSize = 25
 const auditSearchDate = "2006-01-02"
 
+// Only these successful browser reads are hidden in the focused view. Failed
+// and refused reads, support access, and unidentified actions stay visible.
+var auditRoutineViews = []string{"audit.view", "customers.view", "customers.accounts.view", "invitations.view"}
+
 type auditSearch struct {
 	Query, Actor, Outcome string
 	From, To              string
@@ -25,6 +29,7 @@ type auditSearch struct {
 	Cursor                time.Time
 	ID                    pgtype.UUID
 	Newer, ByPerson       bool
+	HideRoutine           bool
 }
 
 type auditSearchPage struct {
@@ -34,6 +39,7 @@ type auditSearchPage struct {
 	Newer             string
 	Events            []auditDisplayEvent
 	NameSearchMessage string
+	ActivityURL       string
 }
 
 type auditSearchEvent struct {
@@ -54,23 +60,17 @@ type auditChoice struct {
 
 func (p auditSearchPage) SearchModes() []auditChoice {
 	return []auditChoice{
-		{"", auditLabel(p.Lang, "Action, workspace, or title", "Handling, arbejdsområde eller titel"), !p.Search.ByPerson},
+		{"", auditLabel(p.Lang, "Action, workspace, or title", "Handling, arbejdsområde, titel"), !p.Search.ByPerson},
 		{"person", auditLabel(p.Lang, "Person’s name", "Navn"), p.Search.ByPerson},
 	}
 }
 
 func (p auditSearchPage) ActorChoices() []auditChoice {
-	if p.Lang == "da" {
-		return p.actorChoices("Operatør", "Anden aktør")
-	}
-	return p.actorChoices("Operator", "Other actor")
-}
-
-func (p auditSearchPage) actorChoices(operator, other string) []auditChoice {
 	return []auditChoice{
-		{"operator", operator, p.Search.Actor == "operator"},
+		{"me", auditLabel(p.Lang, "My activity", "Mine handlinger"), p.Search.Actor == "me"},
+		{"operator", auditLabel(p.Lang, "Operator", "Operatør"), p.Search.Actor == "operator"},
 		{"agent", "Agent", p.Search.Actor == "agent"},
-		{"other", other, p.Search.Actor == "other"},
+		{"other", auditLabel(p.Lang, "Other actor", "Anden aktør"), p.Search.Actor == "other"},
 	}
 }
 
@@ -96,7 +96,7 @@ func readAuditSearch(rawQuery string) (auditSearch, error) {
 	}
 	for key, values := range query {
 		switch key {
-		case "lang", "q", "by", "actor", "outcome", "from", "to", "before", "after":
+		case "lang", "q", "by", "actor", "outcome", "from", "to", "before", "after", "activity":
 			if len(values) == 1 && len(values[0]) <= 120 && utf8.ValidString(values[0]) && !strings.ContainsFunc(values[0], unicode.IsControl) {
 				continue
 			}
@@ -104,6 +104,13 @@ func readAuditSearch(rawQuery string) (auditSearch, error) {
 		return auditSearch{}, errOperatorInput
 	}
 	f := auditSearch{Query: strings.TrimSpace(query.Get("q")), Actor: query.Get("actor"), Outcome: query.Get("outcome"), From: query.Get("from"), To: query.Get("to")}
+	switch query.Get("activity") {
+	case "":
+		f.HideRoutine = true
+	case "all":
+	default:
+		return auditSearch{}, errOperatorInput
+	}
 	switch query.Get("by") {
 	case "person":
 		f.ByPerson = true
@@ -112,7 +119,7 @@ func readAuditSearch(rawQuery string) (auditSearch, error) {
 		return auditSearch{}, errOperatorInput
 	}
 	switch f.Actor {
-	case "", "operator", "agent", "other":
+	case "", "me", "operator", "agent", "other":
 	default:
 		return auditSearch{}, errOperatorInput
 	}
@@ -147,7 +154,7 @@ func auditDate(value string, through bool) (*time.Time, error) {
 	if value == "" {
 		return nil, nil
 	}
-	date, err := time.Parse(auditSearchDate, value)
+	date, err := time.ParseInLocation(auditSearchDate, value, copenhagen)
 	if err != nil || date.Format(auditSearchDate) != value {
 		return nil, errOperatorInput
 	}
@@ -157,8 +164,11 @@ func auditDate(value string, through bool) (*time.Time, error) {
 	return &date, nil
 }
 
-func (f auditSearch) pageLink(path, lang, direction string, entry auditSearchEvent) string {
-	params := url.Values{"lang": {lang}, direction: {entry.At.UTC().Format(time.RFC3339Nano) + "," + entry.ID}}
+func (f auditSearch) values(lang string) url.Values {
+	params := url.Values{"lang": {lang}}
+	if !f.HideRoutine {
+		params.Set("activity", "all")
+	}
 	if f.ByPerson {
 		params.Set("by", "person")
 	}
@@ -167,34 +177,58 @@ func (f auditSearch) pageLink(path, lang, direction string, entry auditSearchEve
 			params.Set(key, value)
 		}
 	}
+	return params
+}
+
+func (f auditSearch) pageLink(path, lang, direction string, entry auditSearchEvent) string {
+	params := f.values(lang)
+	params.Set(direction, entry.At.UTC().Format(time.RFC3339Nano)+","+entry.ID)
 	return path + "?" + params.Encode()
 }
 
-func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people []string) ([]auditSearchEvent, bool, error) {
+// Offer audit targets include the immutable proposal version. Resolve the same
+// title for display and search, even if the request has since been revised.
+const auditRequestTitle = `CASE
+ WHEN a.action=ANY($21::text[]) THEN
+   CASE WHEN offer.request_revision=0 THEN q.title ELSE offer_request.title END
+ ELSE ` + requestCurrentTitle + ` END`
+
+func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people []string, viewer Principal) ([]auditSearchEvent, bool, error) {
 	order := `AND ($7::uuid IS NULL OR (a.at,a.id)<($6::timestamptz,$7)) ORDER BY a.at DESC,a.id DESC`
 	if f.Newer {
 		order = `AND ($7::uuid IS NULL OR (a.at,a.id)>($6::timestamptz,$7)) ORDER BY a.at,a.id`
 	}
 	rows, err := b.foundation.pool.Query(ctx, `
  SELECT a.id::text,at,actor_kind,actor_subject,action,target,outcome,actor_issuer,
- COALESCE(w.display_name,''),COALESCE(`+requestCurrentTitle+`,'')
+ COALESCE(w.display_name,company.id,''),COALESCE(`+auditRequestTitle+`,'')
  FROM portal_operator_audit a
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.target AND a.action=ANY($9::text[])
- LEFT JOIN portal_requests q ON q.id=a.target AND a.action=ANY($11::text[])
+ LEFT JOIN portal_workspaces company ON company.id=$18 AND company.id=a.target
+   AND a.action IN ('company.enter','company.leave') AND a.outcome='allowed' AND a.actor_kind='operator'
+ LEFT JOIN portal_requests q ON q.id=split_part(a.target,'/',1) AND a.action=ANY($11::text[])
    AND a.outcome='allowed' AND a.actor_kind IN ('operator','agent')
  `+requestLatestRevision+`
+ LEFT JOIN portal_proposals offer ON (offer.request_id,offer.client_id)=(q.id,q.client_id)
+   AND a.action=ANY($21::text[]) AND a.actor_kind='operator' AND a.target=q.id||'/'||offer.version::text
+ LEFT JOIN portal_request_revisions offer_request ON
+   (offer_request.request_id,offer_request.client_id,offer_request.revision)=(q.id,q.client_id,offer.request_revision)
  WHERE (CASE WHEN $12::boolean THEN
    a.actor_issuer=$14 AND a.outcome='allowed' AND
      ((a.actor_kind='operator' AND a.actor_subject=ANY($13::text[])) OR
       (a.action=ANY($15::text[]) AND a.target=ANY($13::text[])))
  ELSE $1='' OR strpos(lower(action),lower($1))>0 OR strpos(lower(target),lower($1))>0
    OR strpos(lower(actor_subject),lower($1))>0 OR strpos(lower(w.display_name),lower($1))>0
-   OR strpos(lower(`+requestCurrentTitle+`),lower($1))>0 OR action=ANY($10::text[]) END)
- AND ($2='' OR actor_kind=$2) AND ($3='' OR outcome=$3)
+   OR strpos(lower(`+auditRequestTitle+`),lower($1))>0 OR action=ANY($10::text[]) END)
+ AND (CASE $2 WHEN '' THEN true
+       WHEN 'me' THEN a.actor_kind='operator' AND (a.actor_issuer,a.actor_subject)=($19,$20)
+       ELSE a.actor_kind=$2 END)
+ AND ($3='' OR outcome=$3)
+ AND NOT ($16::boolean AND a.actor_kind='operator' AND a.outcome='allowed' AND a.action=ANY($17::text[]))
  AND ($4::timestamptz IS NULL OR at>=$4) AND ($5::timestamptz IS NULL OR at<$5)
  `+order+` LIMIT $8`, f.Query, f.Actor, f.Outcome, f.Start, f.End, f.Cursor, f.ID, auditPageSize+1,
 		auditWorkspaceActions, matchedAuditActions(f.Query), auditRequestActions,
-		f.ByPerson && f.Query != "", people, b.foundation.broker.issuer, auditPersonTargetActions)
+		f.ByPerson && f.Query != "", people, b.foundation.broker.issuer, auditPersonTargetActions, f.HideRoutine, auditRoutineViews,
+		operatorWorkspace, viewer.issuer, viewer.subject, auditOfferActions)
 	if err != nil {
 		return nil, false, err
 	}
@@ -218,6 +252,11 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 	if authority == nil {
 		return ErrDenied
 	}
+	path := b.visible("/portal/operator/audit")
+	page.LanguageURL = path + "?" + page.Search.values(auditLabel(page.Lang, "da", "en")).Encode()
+	other := page.Search
+	other.HideRoutine = !other.HideRoutine
+	page.ActivityURL = path + "?" + other.values(page.Lang).Encode()
 	var people []string
 	if page.Search.ByPerson && page.Search.Query != "" {
 		people, page.NameSearchMessage = b.auditPersonSubjects(ctx, page.Search.Query, page.Lang)
@@ -225,7 +264,7 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 			return nil
 		}
 	}
-	list, more, err := b.searchOperatorAudit(ctx, page.Search, people)
+	list, more, err := b.searchOperatorAudit(ctx, page.Search, people, authority.principal)
 	if err != nil || len(list) == 0 {
 		return err
 	}
@@ -233,7 +272,6 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 	for _, entry := range list {
 		page.Events = append(page.Events, entry.display(page.Lang, authority.principal, b.foundation.broker.issuer, profiles))
 	}
-	path := b.visible("/portal/operator/audit")
 	if more && page.Search.Newer || page.Search.ID.Valid && !page.Search.Newer {
 		page.Newer = page.Search.pageLink(path, page.Lang, "after", list[0])
 	}

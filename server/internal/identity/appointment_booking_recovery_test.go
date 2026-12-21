@@ -24,7 +24,8 @@ func TestIntroductionPickerRetriesTheSameWeekAfterCalendarFailure(t *testing.T) 
 			}
 			return policy.provider.Busy(ctx, coverage)
 		}))
-	selected := start.AddDate(0, 0, 2).Format(time.DateOnly)
+	selectedStart := start.AddDate(0, 0, 2)
+	selected := selectedStart.Format(time.DateOnly)
 	for _, trial := range []struct{ lang, message, retry string }{
 		{"en", "We couldn't check available times.", "Try again"},
 		{"da", "Vi kunne ikke tjekke de ledige tider.", "Prøv igen"},
@@ -47,8 +48,9 @@ func TestIntroductionPickerRetriesTheSameWeekAfterCalendarFailure(t *testing.T) 
 	unavailable.Store(false)
 	path := introductionPickerPath + "?lang=en&date=" + selected
 	status, body, _ := b.request(http.MethodGet, path, nil, "")
-	if status != http.StatusOK || !strings.Contains(body, start.UTC().Format(time.RFC3339)) || strings.Contains(body, "Try again") {
-		t.Errorf("retrying the restored calendar failed to show the slots: %d", status)
+	if status != http.StatusOK || !strings.Contains(body, selectedStart.UTC().Format(time.RFC3339)) ||
+		strings.Contains(body, start.UTC().Format(time.RFC3339)) || strings.Contains(body, "Try again") {
+		t.Errorf("retrying the restored calendar did not show only the selected day's slots: %d", status)
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 )
 
 // StalwartConfig selects one operator principal and the service account's own
-// calendar. AccessProof is a known busy interval in the selected shared calendar.
+// calendar. AccessProof is a known unavailable interval for the selected principal.
 type StalwartConfig struct {
 	Origin, OwnedCalendar  string
 	AccountID, PrincipalID string
@@ -54,7 +54,7 @@ func NewStalwart(config StalwartConfig, credentials func(context.Context) (strin
 
 func (c *Client) stalwartBusy(ctx context.Context, client *http.Client, coverage booking.Interval, observed time.Time) ([]booking.Interval, error) {
 	selection := c.stalwart
-	// An access marker belongs in the past, outside the times offered to clients.
+	// Check a past interval so the access proof never reserves an offered slot.
 	if !selection.proof.End.Before(observed) {
 		return nil, booking.ErrUnavailable
 	}
@@ -92,8 +92,7 @@ func (c *Client) stalwartBusy(ctx context.Context, client *http.Client, coverage
 	if err != nil {
 		return nil, err
 	}
-	proof := results[accessCall]
-	if len(proof) != 1 || !proof[0].Start.Equal(selection.proof.Start) || !proof[0].End.Equal(selection.proof.End) {
+	if !selection.proof.CoveredBy(results[accessCall]) {
 		return nil, booking.ErrUnavailable
 	}
 	return results[windowCall], nil

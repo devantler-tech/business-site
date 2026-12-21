@@ -50,14 +50,16 @@ func (u projectProgressUpdate) Date(lang string) string {
 }
 
 type projectProgressPage struct {
-	CloseoutNote string
-	Updates      []projectProgressUpdate
-	Key          string
-	FirstWorkAt  *time.Time
-	Handoff      *projectHandoff
-	Feedback     *projectFeedback
-	Confirmable  *projectHandoffCandidate
-	Status       projectQueueStatus
+	CloseoutNote        string
+	Updates             []projectProgressUpdate
+	Key                 string
+	FirstWorkAt         *time.Time
+	HandoffReadyAt      *time.Time
+	Handoff             *projectHandoff
+	Feedback            *projectFeedback
+	Confirmable         *projectHandoffCandidate
+	Status              projectQueueStatus
+	customerWaitMinutes *int64
 }
 
 type projectQueueStatus string
@@ -244,8 +246,11 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 		return projectProgressPage{}, err
 	}
 	actor := review.viewer
-	err = review.tx.QueryRow(review.ctx, `SELECT public.portal_order_work_start($1,$2,$3,$4,$5,$6::uuid)`,
-		orderID, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.FirstWorkAt)
+	err = review.tx.QueryRow(review.ctx, `SELECT public.portal_order_work_start($1,$2,$3,$4,$5,$6::uuid),
+ (SELECT floor(extract(epoch FROM sum(w.ends_at-w.starts_at))/60)::bigint
+  FROM portal_orders o CROSS JOIN LATERAL `+recordedCustomerWaits+` w
+  WHERE (o.id,o.request_id,o.client_id)=($1,$2,$3) AND w.ends_at<=statement_timestamp())`,
+		orderID, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.FirstWorkAt, &page.customerWaitMinutes)
 	if err != nil {
 		return projectProgressPage{}, errTriageStorage
 	}
@@ -261,8 +266,9 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 			}
 		}
 	} else {
-		err = review.tx.QueryRow(review.ctx, `SELECT public.portal_project_closeout_note($1,$2,$3,$4,$5::uuid)`,
-			id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.CloseoutNote)
+		err = review.tx.QueryRow(review.ctx, `SELECT public.portal_project_closeout_note($1,$2,$3,$4,$5::uuid),
+ public.portal_project_handoff_ready_at($1,$2,$6,$3,$4,$5::uuid)`,
+			id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, page.Handoff.Event).Scan(&page.CloseoutNote, &page.HandoffReadyAt)
 		if err != nil {
 			return projectProgressPage{}, errTriageStorage
 		}

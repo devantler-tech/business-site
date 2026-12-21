@@ -17,6 +17,9 @@ export const runtimeSecretFixture = {
   "smtp-password": "fictional-smtp-password",
   "portal-zitadel-token": "fictional-directory-token",
   "portal-stalwart-booking": "{}",
+  "portal-company-stripe-key": "",
+  "portal-company-stripe-webhook-secret": "",
+  "numina-api-key": "",
 };
 
 /** Read-only numeric listing verifies the actual copied file, never an input-header assumption. */

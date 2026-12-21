@@ -1,0 +1,63 @@
+package main
+
+import (
+	"errors"
+	"net"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
+)
+
+func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
+	configuredPublicArtifact(t)
+	current := publicProfile
+	publicProfile = "production-template"
+	t.Cleanup(func() { publicProfile = current })
+	projection := filepath.Join(t.TempDir(), "provider.json")
+	assertRefused := func(t *testing.T, want error, args ...string) {
+		t.Helper()
+		var output strings.Builder
+		err := runWithListen(t.Context(), args, &output, func(_, _ string) (net.Listener, error) {
+			t.Fatal("provider verification started the public runtime")
+			return nil, nil
+		})
+		if !errors.Is(err, want) || output.Len() != 0 {
+			t.Fatalf("failed verification returned output or an unexpected error: %v", err)
+		}
+	}
+	const google = "--verify-google-calendar-projection"
+	const iCloud = "--verify-icloud-calendar-projection"
+	const iCloudAcceptance = "--verify-icloud-calendar-acceptance-projection"
+	const stalwart = "--verify-stalwart-calendar-projection"
+	const stripe = "--verify-company-stripe-test-projection"
+	const offerAgent = "--verify-offer-agent-projection"
+	for _, provider := range []struct {
+		name string
+		flag string
+		err  error
+	}{
+		{"Google", google, runtimeapp.ErrGoogleCalendarVerification},
+		{"iCloud", iCloud, runtimeapp.ErrICloudCalendarVerification},
+		{"iCloud acceptance", iCloudAcceptance, runtimeapp.ErrICloudCalendarVerification},
+		{"Stalwart", stalwart, runtimeapp.ErrStalwartCalendarVerification},
+		{"Stripe", stripe, runtimeapp.ErrCompanyStripeTestVerification},
+		{"Offer agent", offerAgent, runtimeapp.ErrOfferAgentVerification},
+	} {
+		t.Run(provider.name, func(t *testing.T) {
+			assertRefused(t, provider.err, provider.flag, projection)
+			assertRefused(t, provider.err, provider.flag, projection, "--listen", "127.0.0.1:0")
+			assertRefused(t, provider.err, provider.flag, projection, provider.flag, projection)
+			assertRefused(t, provider.err, provider.flag, projection, "--migrate")
+			assertRefused(t, provider.err, provider.flag, "relative.json")
+		})
+	}
+	assertRefused(t, runtimeapp.ErrGoogleCalendarVerification, google, projection, iCloud, projection)
+	assertRefused(t, runtimeapp.ErrICloudCalendarVerification, iCloud, projection, stalwart, projection)
+	assertRefused(t, runtimeapp.ErrICloudCalendarVerification, iCloudAcceptance, projection, iCloud, projection)
+	assertRefused(t, runtimeapp.ErrStalwartCalendarVerification, stalwart, projection, stripe, projection)
+	publicProfile = "default"
+	assertRefused(t, runtimeapp.ErrCompanyStripeTestVerification, stripe, projection)
+	assertRefused(t, runtimeapp.ErrOfferAgentVerification, offerAgent, projection)
+}

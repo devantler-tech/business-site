@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"testing"
 	"time"
 
+	"github.com/alexedwards/scs/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
@@ -94,9 +96,16 @@ func replacementServiceSession(t *testing.T, d serviceDecisionFixture) []byte {
 	if err := d.b.pool.QueryRow(t.Context(), `SELECT data FROM portal_sessions WHERE token=$1`, serviceSessionKey(d.b)).Scan(&original); err != nil {
 		t.Fatal(err)
 	}
+	_, values, err := (scs.GobCodec{}).Decode(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	language := "en"
+	if values["lang"] == "en" {
+		language = "da"
+	}
 	originalClient := d.b.client
 	replacementClient := *originalClient
-	var err error
 	replacementClient.Jar, err = cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -107,8 +116,13 @@ func replacementServiceSession(t *testing.T, d serviceDecisionFixture) []byte {
 	d.b.subject = d.subject
 	d.b.mu.Unlock()
 	// The identity is already a member. A native Begin/Complete must sign it
-	// in without attempting another privileged invitation.
-	d.b.finish(d.b.start())
+	// in without another invitation. The other language makes the replacement
+	// payload distinct even when both sign-ins have the same second of expiry.
+	callback := d.b.startAt("/portal/sign-in?lang=" + language)
+	status, _, headers := d.b.request(http.MethodGet, callback, nil, "")
+	if status != http.StatusSeeOther || headers.Get("Location") != "/portal/?lang="+language {
+		t.Fatalf("replacement callback status=%d redirect=%q", status, headers.Get("Location"))
+	}
 	var data []byte
 	if err := d.b.pool.QueryRow(t.Context(), `SELECT data FROM portal_sessions WHERE token=$1`, serviceSessionKey(d.b)).Scan(&data); err != nil {
 		t.Fatal(err)

@@ -354,16 +354,20 @@ login. Platform administration provisions the credential in OpenBao and issues s
 tokens; the portal reads only public identity policy, not that credential. Both optional
 settings must be present together, alongside the complete portal dependencies:
 
-- `PORTAL_AGENT_AUDIENCE`: a dedicated audience, different from `PORTAL_OIDC_CLIENT_ID`.
-- `PORTAL_AGENT_SUBJECTS`: a JSON array of objects with `issuer`, `subject` and optional
-  `grants`. For example, `[{"issuer":"https://login.example.invalid","subject":"ChVidXNpbmVzcy1wb3J0YWwtYWdlbnQ","grants":[]}]`.
+- `PORTAL_AGENT_AUDIENCE` supplies the default machine audience, different from `PORTAL_OIDC_CLIENT_ID`.
+- `PORTAL_AGENT_SUBJECTS` holds a JSON array of objects with `issuer`, `subject`, optional `grants`
+  and optional `audience`. Give a subject its own `audience` when it uses a separate machine
+  client, such as a dedicated page viewer. For example,
+  `[{"issuer":"https://login.example.invalid","subject":"ChVidXNpbmVzcy1wb3J0YWwtYWdlbnQ","grants":[]}]`
+  uses the default audience.
 
 The issuer must equal the configured portal broker. Subjects must be canonical Dex machine
 subjects without a connector; customer and operator subjects are refused. At most ten
 identities are allowed. Unknown or duplicate properties, identities and grants stop startup.
 The runtime validates the signature through discovered JWKS, exact issuer, a single exact
-audience, authorized party, expiry, issued-at and not-before. Tokens last at most five minutes
-and carry no browser nonce. Browser sign-in separately refuses machine subjects.
+audience, authorized party, expiry, issued-at and not-before. A verified subject can use only
+its configured audience, and no machine audience can be the browser client. Tokens last at
+most five minutes and carry no browser nonce. Browser sign-in separately refuses machine subjects.
 
 An empty grant list permits only `invitations.list`, `workspaces.list`,
 `workspaces.members.list`, `audit.list` and `openapi.read`. The closed write catalogue is
@@ -389,8 +393,14 @@ operator reviews and saves it. Sharing still requires a separate operator action
 
 An `offers.draft.feedback` grant lets a machine read up to twenty reviewed offer versions
 on its own suggestions for an assigned request. It can compare suggested and reviewed
-prices and see whether the customer accepted or declined that version. Feedback does
-not include request text, customer identity or payment information.
+prices and see whether the customer accepted or declined that version. With
+`includePublication=true`, each row also reports whether the operator kept it private,
+shared it, withdrew it, or superseded it by sharing a different version. The customer
+decision still describes that exact version. With `includeEditedFields=true`, each row
+lists the scope, deliverables, one-time terms and monthly terms whose text differs from
+the machine's suggestion. The list is empty when all four fields match. Feedback
+includes prices, version references, outcomes and field names, while the text stays
+private.
 
 A machine dedicated to reading customer delivery feedback has the
 `projects.feedback.read` grant and a `feedback_requests` array of one to twenty
@@ -400,13 +410,72 @@ optional details and receipt time for a verified delivery. A closed workspace
 or a project without feedback returns an empty result. The grant cannot reply
 to the customer, publish an offer, or authorize work.
 
-Machine calls do not create memberships or browser sessions and cannot open human pages.
-A bearer combined with the portal session cookie is refused, and an invalid bearer never
+Machine calls do not create memberships or browser sessions and cannot open human pages,
+except through the read-only, redacted agent page views below. A request with any
+`Authorization` header and the portal session cookie is refused, and an invalid header never
 falls back to human authority. Verified machine calls use `actorKind: agent` in the audit
 log, including denied actions. Writes recheck their bound authority after external waits
 before committing; responses recheck it after audit recording. Policy changes require a
 restart, and already issued tokens remain bounded by their five-minute expiry. Source tests
 do not prove that the platform has provisioned or activated a machine identity.
+
+### Agent page views
+
+A machine dedicated to viewing pages has the `portal.view` grant and nothing else. It is the
+one exception to the rule that machine calls cannot open human pages: with its bearer and no
+session cookie, it loads the operator area and the Devantler Tech company workspace with
+`GET` or `HEAD`. Combining `portal.view` with another grant, or listing it twice, stops
+startup. A viewer cannot call the operator API, and no other grant opens a page. The
+`portal.view` grant in machine policy is this capability's false-default switch: no policy
+grants it by default, and every request checks it, as for the machine API. It has no
+separate OpenFeature flag.
+
+`agentViewPages` in `internal/identity/agent_view.go` lists the pages. Every other operator
+or company `GET` route is in `agentViewExclusions` with its reason: the practice inbox and
+the agreement download. A test fails when a route is in neither list. Customer workspaces'
+own pages, sign-in pages and every other path are refused, as are all other methods and the
+customer searches `q`, `search` and `actor`.
+
+The server selects what a view reads with; the request cannot. The operator area reads with
+the current membership of the first configured operator that has one. The company workspace
+reads with the company client membership an operator receives on opening it. Nothing is
+created: until an operator has opened the company workspace, or after either membership
+ends, that area answers `503`. Views create no browser session, membership or company client
+session, and set no cookie. Pages use the same handlers, templates and feature switches as
+operators, and every write path refuses a viewer. A view never starts a sign-in: where a
+person without a membership would be sent to sign in, a view answers `403`, or `503` when
+the membership lookup fails, without a login attempt or a redirect.
+
+Each page model is redacted on the server before it renders. Names of people and customers,
+email addresses, phone numbers, postal addresses and free text become fixed placeholders,
+such as `Redacted Name`, `redacted@example.invalid` and `Redacted text.`. Free text includes
+request titles and briefs, messages, notes, report details, customer-facing offer text and
+page titles taken from them. `agentViewTexts` classifies every text field of every model a
+view renders, and only server-written copy, record IDs, dates and amounts are marked safe. A
+missing field renders as a placeholder and an unlisted model is refused. The tests fail
+when a model gains an unclassified text field or unexported text.
+
+Every page request with any `Authorization` header is an agent view, whatever its scheme.
+A header that is not one verifiable bearer token answers `401` without an audit row, because
+no verified actor exists to record. A verified machine's view writes an operator audit row
+with `actorKind: agent`, action `portal.view` and the route pattern as target, whether it is
+allowed, refused or failed, even when its token expires while the page renders. A page that
+records its own operator action adds that row as `agent` too. The page is buffered and
+released only after its audit row, once the grant, the selected membership's incarnation
+and, for the company workspace, the operator's own membership are confirmed current again
+before the token expires.
+
+The production-profile executable accepts one exclusive
+`--verify-offer-agent-projection /absolute/path` command for a separately
+reviewed verifier workload. Give it a confined JSON file with `clientSecret`,
+`assignedRequest`, and `unassignedRequest`. Use two synthetic requests in
+different workspaces, with only the first assigned to a read-only offer
+agent. The workload requests the agent's short-lived tokens from customer Dex
+and uses both to read the assigned request. It also checks that the other
+request, wider operator inventory, draft writes, the operator page and
+anonymous reads are refused. It reports only the result and keeps the
+credential, tokens and records inside the workload. This command handles no
+browser login and needs no browser credential or portal database access.
 
 Revocation takes the identity's invitation/sign-in lock, so a revoked invitation cannot
 be redeemed. Deactivation commits the portal membership's refusal and changes its
@@ -434,7 +503,10 @@ profile and an enabled flag (see [the settings file](../deploy/README.md#portal-
 
 Open the customer's workspace in the operator portal and send the invitation there.
 ZITADEL sends account setup to new users. For an existing user, the portal queues
-an email with the shared sign-in link as it saves the invitation. The workspace
+an email with the portal link in the invitation’s language. The message includes
+the current workspace display name when one is available. The portal uses a valid
+customer session or opens the shared sign-in. Customers who already have a
+workspace can accept the invitation from Workspaces. The workspace
 shows the status of the portal notice. The worker makes up to three attempts
 for definite failures while the invitation remains valid. It holds an unconfirmed
 submission for review. Check delivery before contacting the customer again.
@@ -614,3 +686,72 @@ same restored databases, private service routes, and network isolation.
 It requires the independent journal scope supplied by the recovery controller.
 It opens no listener and returns a receipt for that exact restore run and
 journal only after replay succeeds.
+
+The paired rehearsal can include a `sessionToken` and an RFC3339 `expiresAt`
+in both of its journal projections. Use separate sessions for seeding and replay,
+bound to the rehearsal namespace and approved journal scope. Both fields are
+required together and the credentials must expire within one hour. The portal
+checks expiry when opening the journal and before signing requests. The live
+portal configuration and its separate registration command use their existing
+projection.
+
+## Agent rules
+
+What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
+and the rules every area shares.
+
+`cmd/customer-identity-config` explicitly prepares dormant native ZITADEL/Dex
+documents with no network, user, secret-value or activation operations. Read
+`CUSTOMER-IDENTITY.md`. Preserve skipped first-instance bootstrap, closed user and
+organization registration, supported embedded login selection, exact HTTPS
+callbacks, code/S256 flows, independent secrets and strict verified-email/TLS
+semantics. Source payload tests are not actual broker/MFA/recovery acceptance.
+The combined executable's exclusive `--identity-materialize` command reuses that
+same owner-file phase producer. Require a valid package identity, exactly one input
+transport and all four selected identity options exactly once; refuse every web,
+disclosure, inspection or migration option before private I/O. Its separate
+`--identity-projection` input pins and rechecks one closed atomic
+projection generation, with non-root root/current-user ownership and primary-group
+read admission. Broad mount-root bits additionally require a fresh kernel
+read-only check on the retained descriptor; generation and file restrictions stay
+strict. Never mix it with ordinary `--identity-inputs`; ordinary owner-file
+refusals remain unchanged. It never starts services, provisions an API client or
+activates access. Keep diagnostics and success output
+free of private values, and retain compiled-command controls for all five phases.
+On macOS, ordinary tests use owned read-only disk images and bounded native
+commands. The existing Docker smoke command invokes the separately tagged Go
+integration case for both actual source image profiles. Require all ten phase/mount
+results and their real copied-file metadata; no missing or skipped test is a pass.
+The production-profile smoke command also exercises the pinned customer Dex image
+against disposable PostgreSQL and an HTTPS discovery fixture. Require actual TLS
+refusal and retained signing keys after restart. This runs no customer login.
+
+Preserve issuer/subject identity, nonce/authorized-party checks, atomic database
+consumption, current membership and concrete record client scopes. A token's
+email/groups or browser fields cannot assign a role. Operators come from the exact
+customer Dex subjects in `PORTAL_OPERATOR_SUBJECTS`. Customers and operators use
+the same ZITADEL sign-in once its operator identity is configured. The legacy
+`platform` connector is admitted during rollout. Check the connector in the verified
+subject and require current operator membership and the configured grant.
+`Invite`/`Revoke` are trusted
+control-plane provisioning methods, not permission to expose unauthenticated APIs.
+Agent page views stay the only machine path to a page. Keep `portal.view` a dedicated
+grant and the views read-only, cookie-free and search-free, and never let a view start a sign-in. Keep the read membership
+server-selected and every verified view audited. Classify each new page-model text field
+in `agentViewTexts`; mark it safe only when the server writes it.
+Browser routes use maintained code exchange/PKCE, durable opaque sessions,
+token-based CSRF, current membership and accessible EN/DA forms. Keep the
+production release gate off until monorepo#3936 and #3939's real-provider,
+deployment, recovery and privacy prerequisites clear. Synthetic source tests
+do not grant production activation.
+Use the injected OpenFeature SDK client and false-default `portal-identity`
+boolean on every operation; missing/error/type-mismatched evaluation denies.
+Do not introduce a custom environment-flag parser or cache an earlier on verdict.
+The executable's optional staging composition uses maintained OpenFeature from-env
+v0.1.6, mapping only identity and requiring an operator lease of at most ten minutes.
+Environment rotation requires restarting the process; expiry, cancellation and SDK
+shutdown revoke retained clients. Test the compiled command, real disposable
+database and synthetic TLS broker. No service or production activation is implied.
+Check SDK READY before and after each identity evaluation; ERROR/STALE can otherwise
+still evaluate through the SDK. Keep private activation values out of build assets,
+images, receipts and logs, and keep other work decisions independently closed.

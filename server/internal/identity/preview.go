@@ -39,14 +39,14 @@ type previewAuthority struct {
 // EnableClientPreviewSessions is startup-only. It lets an existing preview
 // session return to the operator even when the fictional storage cannot open.
 func (s *Foundation) EnableClientPreviewSessions() {
-	s.previewSessions = !s.operatorOnly && s.OperatorsLinked()
+	s.previewSessions = !s.isCustomerView() && s.OperatorsLinked()
 }
 
 // LinkClientPreview connects the operator's customer view at startup: the customer's
 // portal with the same switches and pages, over a fictional store. Each process must
 // validate that store before it serves the first page of the view.
 func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, checkStore func(context.Context) error) error {
-	if s == nil || s.operatorOnly || s.clientPreview != nil || pool == nil || s.pool == nil ||
+	if s == nil || s.isCustomerView() || s.clientPreview != nil || pool == nil || s.pool == nil ||
 		pool == s.pool || s.broker == nil || s.flags == nil || checkStore == nil || !s.OperatorsLinked() {
 		return ErrDenied
 	}
@@ -54,7 +54,6 @@ func (s *Foundation) LinkClientPreview(pool *pgxpool.Pool, checkStore func(conte
 		return ErrDenied
 	}
 	preview := New(pool, s.broker, s.flags)
-	preview.operatorOnly = true
 	preview.previewAuthority = s
 	preview.operators = s.operators
 	preview.site = s.site
@@ -109,7 +108,7 @@ func (s *Foundation) verifyPreviewStore(ctx context.Context) error {
 }
 
 func (s *Foundation) previewAvailable() bool {
-	return s != nil && !s.practiceEntryRetired && (s.operatorOnly || s.clientPreview != nil)
+	return s != nil && !s.practiceEntryRetired && s.clientPreview != nil
 }
 
 // RetirePracticeEntry closes entry to fictional work while preserving exit for
@@ -117,7 +116,7 @@ func (s *Foundation) previewAvailable() bool {
 func (s *Foundation) RetirePracticeEntry() { s.practiceEntryRetired = true }
 
 func (s *Foundation) canLeaveClientPreview() bool {
-	return s != nil && (s.operatorOnly || s.previewSessions)
+	return s != nil && (s.isCustomerView() || s.previewSessions)
 }
 
 // The primary transaction locks the real operator and exact durable session
@@ -271,40 +270,28 @@ func (p Principal) previewOwner() Principal {
 	return Principal{issuer: p.issuer, subject: p.preview.subject, audience: p.audience, expires: p.expires, membershipIncarnation: p.preview.incarnation}
 }
 
-// previewClient reads both memberships in one database snapshot. The synthetic
-// identity has no external login, and cannot grant access when the operator is
-// no longer eligible or either durable membership has been replaced.
+// previewClient checks the fictional membership while the portal holds the
+// current operator membership and durable session in its own transaction.
 func (s *Foundation) previewClient(ctx context.Context, p Principal) (string, string, string, error) {
-	if !s.operatorOnly || p.subject != previewSubject || p.membershipIncarnation == "" ||
+	if !s.isCustomerView() || p.subject != previewSubject || p.membershipIncarnation == "" ||
 		p.preview.incarnation == "" || !s.operators[p.preview.subject] {
 		return "", "", "", ErrDenied
 	}
-	var incarnation string
-	var err error
-	if s.previewAuthority != nil {
-		if _, ok := s.currentPreviewAuthority(ctx, p.previewOwner()); !ok {
-			return "", "", "", ErrDenied
-		}
-		err = s.pool.QueryRow(ctx, `SELECT incarnation::text FROM portal_memberships
- WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND role='client' AND NOT revoked AND incarnation::text=$4`,
-			p.issuer, p.subject, previewWorkspace, p.membershipIncarnation).Scan(&incarnation)
-	} else {
-		err = s.pool.QueryRow(ctx, `SELECT m.incarnation::text
- FROM portal_memberships m JOIN portal_memberships a ON a.issuer=m.issuer
- WHERE m.issuer=$1 AND m.subject=$2 AND m.client_id=$3 AND m.role='client' AND NOT m.revoked AND m.incarnation::text=$4
- AND a.subject=$5 AND a.role='operator' AND NOT a.revoked AND a.incarnation::text=$6`,
-			p.issuer, p.subject, previewWorkspace, p.membershipIncarnation, p.preview.subject, p.preview.incarnation).Scan(&incarnation)
+	if _, ok := s.currentPreviewAuthority(ctx, p.previewOwner()); !ok {
+		return "", "", "", ErrDenied
 	}
+	var incarnation string
+	err := s.pool.QueryRow(ctx, `SELECT incarnation::text FROM portal_memberships
+ WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND role='client' AND NOT revoked AND incarnation::text=$4`,
+		p.issuer, p.subject, previewWorkspace, p.membershipIncarnation).Scan(&incarnation)
 	if errors.Is(err, pgx.ErrNoRows) || ctx.Err() != nil || !time.Now().Before(p.expires) {
 		return "", "", "", ErrDenied
 	}
 	if err != nil {
 		return "", "", "", fmt.Errorf("read preview membership: %w", err)
 	}
-	if s.previewAuthority != nil {
-		if _, ok := s.currentPreviewAuthority(ctx, p.previewOwner()); !ok {
-			return "", "", "", ErrDenied
-		}
+	if _, ok := s.currentPreviewAuthority(ctx, p.previewOwner()); !ok {
+		return "", "", "", ErrDenied
 	}
 	return previewWorkspace, "client", incarnation, nil
 }
@@ -344,7 +331,7 @@ func (s *Foundation) checkPreviewWrite(ctx context.Context, tx pgx.Tx, p Princip
 // operator's durable lock. An existing revoked or mismatched record stays
 // closed. No invitation, customer record, message or order is created.
 func (s *Foundation) startClientPreview(ctx context.Context, operator Principal) (string, error) {
-	if !s.ready(ctx) || operator.isClientPreview() {
+	if !s.isCustomerView() || !s.ready(ctx) || operator.isClientPreview() {
 		return "", ErrDenied
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -360,12 +347,12 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 	}
 	var reserved bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS (
- SELECT 1 FROM portal_workspaces WHERE id=$1 AND NOT ($4 AND EXISTS (
+ SELECT 1 FROM portal_workspaces WHERE id=$1 AND NOT EXISTS (
   SELECT 1 FROM portal_memberships WHERE client_id=$1 AND issuer=$2 AND subject=$3 AND role='client' AND NOT revoked
- ))
+ )
  UNION ALL SELECT 1 FROM portal_invitations WHERE client_id=$1
  UNION ALL SELECT 1 FROM portal_memberships WHERE client_id=$1 AND (issuer<>$2 OR subject<>$3)
- )`, previewWorkspace, operator.issuer, previewSubject, s.previewAuthority != nil).Scan(&reserved)
+ )`, previewWorkspace, operator.issuer, previewSubject).Scan(&reserved)
 	if err != nil {
 		return "", err
 	}
@@ -377,25 +364,23 @@ func (s *Foundation) startClientPreview(ctx context.Context, operator Principal)
 	if err != nil {
 		return "", err
 	}
-	if s.previewAuthority != nil {
-		if _, err := tx.Exec(ctx, `INSERT INTO portal_numina_contacts(client_id,contact_id)
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_numina_contacts(client_id,contact_id)
 VALUES($1,$2) ON CONFLICT(client_id) DO NOTHING`, previewWorkspace, previewBillingContactID); err != nil {
+		return "", err
+	}
+	if s.introBooking != nil {
+		// Appointment holds reference a workspace in this isolated store.
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, previewWorkspace); err != nil {
 			return "", err
 		}
-		if s.introBooking != nil {
-			// Appointment holds reference a workspace in this isolated store.
-			if _, err := tx.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, previewWorkspace); err != nil {
-				return "", err
-			}
+	}
+	if created.RowsAffected() == 1 {
+		withDelivery, flagErr := s.deliveryWindowSetting(ctx)
+		if flagErr != nil {
+			return "", ErrDenied
 		}
-		if created.RowsAffected() == 1 {
-			withDelivery, flagErr := s.deliveryWindowSetting(ctx)
-			if flagErr != nil {
-				return "", ErrDenied
-			}
-			if err = seedPreviewFixtures(ctx, tx, previewWorkspace, s.previewAuthority.usesPaceOffer(), withDelivery); err != nil {
-				return "", err
-			}
+		if err = seedPreviewFixtures(ctx, tx, previewWorkspace, s.previewAuthority.usesPaceOffer(), withDelivery); err != nil {
+			return "", err
 		}
 	}
 	var incarnation string
@@ -496,21 +481,20 @@ func (b *browser) enterClientPreview(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
-	ctx, store := r.Context(), b.foundation
-	release := func() {}
-	var err error
-	if b.foundation.clientPreview != nil {
-		store = b.foundation.clientPreview
-		ctx, release, err = b.lockUnifiedPreview(ctx)
-		if err != nil {
-			b.finishPreviewTransition(w, r, "", err)
-			return
-		}
-		if err := store.verifyPreviewStore(ctx); err != nil {
-			release()
-			b.finishPreviewTransition(w, r, "", err)
-			return
-		}
+	store := b.foundation.clientPreview
+	if store == nil {
+		b.finishPreviewTransition(w, r, "", ErrDenied)
+		return
+	}
+	ctx, release, err := b.lockUnifiedPreview(r.Context())
+	if err != nil {
+		b.finishPreviewTransition(w, r, "", err)
+		return
+	}
+	if err := store.verifyPreviewStore(ctx); err != nil {
+		release()
+		b.finishPreviewTransition(w, r, "", err)
+		return
 	}
 	incarnation, err := store.startClientPreview(ctx, b.principal(r.Context()))
 	release()

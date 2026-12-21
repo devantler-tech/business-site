@@ -7,6 +7,58 @@ import (
 	"testing"
 )
 
+func TestOperatorFindsOlderClosedWorkspaces(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	db := migrationDB(t)
+	if _, err := db.Exec(t.Context(), `INSERT INTO portal_workspaces(id)
+ SELECT 'archive-' || i FROM generate_series(1,104) AS i
+ UNION ALL SELECT 'old-archive'
+ UNION ALL SELECT 'active-archive';
+ INSERT INTO portal_workspace_settings(workspace_id,display_name,closed_at)
+ SELECT 'archive-' || i, 'More recent archive ' || i, '2026-03-20T12:00:00Z'::timestamptz
+ FROM generate_series(1,104) AS i;
+ INSERT INTO portal_workspace_settings(workspace_id,display_name,closed_at)
+ VALUES ('old-archive', 'North & South archive', '2026-01-03T12:00:00Z'),
+        ('active-archive', 'North & South active', NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "da"} {
+		status, active, _ := b.request(http.MethodGet, "/portal/operator/customers?lang="+lang, nil, "")
+		results := strings.Index(active, `class="operator-workspace-index"`)
+		for _, view := range []string{"closed", "cleanup"} {
+			link := `href="/portal/operator/customers?lang=` + lang + `&amp;view=` + view + `"`
+			if status != http.StatusOK || results < 0 || strings.Count(active, link) != 1 || strings.Index(active, link) >= results {
+				t.Fatalf("%s workspace links for %s should appear once above the active list: %d", lang, view, status)
+			}
+		}
+		if lang == "da" && !strings.Contains(active, ">1 medlem</span>") {
+			t.Fatal("the Danish directory should show the singular label for one member")
+		}
+	}
+	const directory = "/portal/operator/customers?view=closed"
+	status, page, _ := b.request(http.MethodGet, directory+"&lang=en", nil, "")
+	if status != http.StatusOK || strings.Contains(page, "North &amp; South archive") ||
+		strings.Count(page, "More recent archive ") < 25 || !strings.Contains(page, "Next page") {
+		t.Fatalf("the first page did not show newer workspaces with a way to continue: %d", status)
+	}
+	status, page, _ = b.request(http.MethodGet, directory+"&lang=en&page=5", nil, "")
+	if status != http.StatusOK || !strings.Contains(page, "North &amp; South archive") ||
+		!strings.Contains(page, "2029-01-03") || !strings.Contains(page, "Previous page") ||
+		strings.Contains(page, "Next page") || !strings.Contains(page, "workspace=old-archive&amp;page=5") {
+		t.Fatalf("the last page did not show the old workspace, retention date and eligible deletion action: %d", status)
+	}
+	status, page, _ = b.request(http.MethodGet, "/portal/operator/customers?view=purge-confirm&lang=en&workspace=old-archive&page=5", nil, "")
+	if status != http.StatusOK || !strings.Contains(page, `href="/portal/operator/customers?lang=en&amp;page=5&amp;view=closed"`) {
+		t.Fatalf("cancelling the confirmation would lose the archived workspace page: %d", status)
+	}
+	status, page, _ = b.request(http.MethodGet, directory+"&lang=da&q=north+%26+south", nil, "")
+	if status != http.StatusOK || !strings.Contains(page, "North &amp; South archive") ||
+		strings.Contains(page, "North &amp; South active") || strings.Contains(page, "More recent archive ") ||
+		!strings.Contains(page, "Slet permanent") {
+		t.Fatalf("the localized search did not return only matching closed workspaces: %d", status)
+	}
+}
+
 func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
 	b := operatorWithWorkspaceCustomer(t)
 	ctx := t.Context()

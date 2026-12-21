@@ -441,7 +441,7 @@ func TestSettledFundingDoesNotGrantEarlyStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	_, acceptance, err := currentInvoiceAcceptance(ctx, tx, proposalRequestID, client)
+	_, acceptance, err := currentProposalAcceptance(ctx, tx, proposalRequestID, client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +460,7 @@ func TestSettledFundingDoesNotGrantEarlyStart(t *testing.T) {
 
 func TestWorkApprovalBindsOneTypedSoftwareFulfillment(t *testing.T) {
 	b := acceptedServiceQuoteFixture(t, proposalServiceSoftware)
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	fake, billing := newFakeNumina(t)
 	paidInvoiceOrder(t, b, fake, billing)
 	setApprovalGate(t, b, "portal-work-approvals", true)

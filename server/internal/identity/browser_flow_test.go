@@ -533,9 +533,17 @@ func TestBrowserRefusalsCannotLoop(t *testing.T) {
 		}
 	}
 
+	englishStatus, englishBody, _ := b.request("GET", "/portal/sign-in?lang=en", nil, "")
+	if englishStatus != http.StatusForbidden || !strings.Contains(englishBody, "To sign in with GitHub, choose") ||
+		!strings.Contains(englishBody, "<strong>Use another account</strong>") || !strings.Contains(englishBody, "<strong>GitHub</strong>") {
+		t.Fatal("English recovery does not explain how to choose GitHub")
+	}
+
 	status, body, headers := b.request("GET", "/portal/sign-in?lang=da", nil, "")
 	if status != http.StatusForbidden || !strings.Contains(headers.Get("Cache-Control"), "no-store") ||
-		!strings.Contains(body, `action="/portal/sign-in/retry?lang=da"`) || !strings.Contains(body, "Log ind med en anden konto") {
+		!strings.Contains(body, `action="/portal/sign-in/retry?lang=da"`) || !strings.Contains(body, "Log ind med en anden konto") ||
+		!strings.Contains(body, "Hvis du bruger GitHub til login") ||
+		!strings.Contains(body, "<strong>Brug en anden konto</strong>") || !strings.Contains(body, "<strong>GitHub</strong>") {
 		t.Fatal("exhausted sign-in does not offer private, localized recovery")
 	}
 	token := csrfInput.FindStringSubmatch(body)
@@ -675,6 +683,16 @@ func TestBrowserCurrentRevocationExpiryAndIsolation(t *testing.T) {
 	s, _, _ = b.request("GET", "/portal/", nil, "")
 	if s == 200 {
 		t.Fatal("expired durable session accepted")
+	}
+	for _, lang := range []struct{ code, title string }{
+		{"en", "Sign in to continue"},
+		{"da", "Log ind for at åbne siden"},
+	} {
+		status, body, _ := b.request("GET", "/portal/operator?lang="+lang.code, nil, "")
+		if status != http.StatusForbidden || !strings.Contains(body, "<h1>"+lang.title+"</h1>") ||
+			!strings.Contains(body, `href="/portal/sign-in?lang=`+lang.code+`"`) || strings.Contains(body, "operator-client") {
+			t.Fatalf("expired operator session lacks shared sign-in recovery (%s), status=%d", lang.code, status)
+		}
 	}
 }
 

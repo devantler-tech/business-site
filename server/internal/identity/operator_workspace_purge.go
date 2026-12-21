@@ -13,7 +13,7 @@ func (b *browser) readWorkspacePurge(ctx context.Context, page *managementPage, 
 	if !validCustomerWorkspace(workspace) {
 		return errOperatorInput
 	}
-	closed, err := b.closedWorkspaces(ctx, workspace)
+	closed, err := b.closedWorkspaces(ctx, workspace, "", 1, 0)
 	if err != nil {
 		return err
 	}

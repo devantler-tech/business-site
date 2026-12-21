@@ -70,7 +70,7 @@ func TestInternalOrderWithBillingDisabled(t *testing.T) {
 	for lang, price := range map[string]string{"en": "0 DKK to pay", "da": "0 DKK at betale"} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
 		if status != http.StatusOK || !strings.Contains(body, price) || !strings.Contains(body, "2995 DKK") || !strings.Contains(body, "99 DKK") ||
-			strings.Contains(body, `name="collection" value="invoice"`) || strings.Contains(body, `name="collection" value="card"`) {
+			strings.Contains(body, `name="collection" value="invoice"`) || strings.Contains(body, `name="collection" value="card"`) || strings.Contains(body, `name="early_start"`) {
 			t.Fatalf("%s internal checkout status %d did not show catalogue and zero payable prices alone", lang, status)
 		}
 	}
@@ -89,7 +89,7 @@ func TestInternalOrderWithBillingDisabled(t *testing.T) {
 	}
 	var orders, checkoutEffects int
 	if err := b.pool.QueryRow(t.Context(), `SELECT
-    (SELECT count(*) FROM portal_orders WHERE client_id='devantler-tech' AND collection='internal' AND one_time_minor=299500 AND monthly_minor=9900),
+    (SELECT count(*) FROM portal_orders WHERE client_id='devantler-tech' AND collection='internal' AND one_time_minor=299500 AND monthly_minor=9900 AND early_start_at=placed_at),
     (SELECT count(*) FROM portal_order_charges) + (SELECT count(*) FROM portal_card_checkouts) +
     (SELECT count(*) FROM portal_numina_contacts) + (SELECT count(*) FROM portal_launch_places)`).Scan(&orders, &checkoutEffects); err != nil || orders != 1 || checkoutEffects != 0 {
 		t.Fatalf("internal order did not retain the agreed price independently of billing: orders=%d effects=%d err=%v", orders, checkoutEffects, err)
@@ -129,10 +129,7 @@ func TestCustomerCannotChooseInternalFunding(t *testing.T) {
 		t.Fatalf("ordinary customer was offered internal ordering: %d", status)
 	}
 	_, termsHash := b.svc.termsFor("en", false)
-	var acceptance string
-	if err := b.pool.QueryRow(t.Context(), "SELECT id FROM portal_proposal_acceptances WHERE request_id=$1", proposalRequestID).Scan(&acceptance); err != nil {
-		t.Fatal(err)
-	}
+	acceptance := fixtureAcceptanceID(t, b)
 	form := url.Values{
 		"csrf_token": {b.csrf("/portal/contact")},
 		"lang":       {"en"},
@@ -174,10 +171,7 @@ func TestInternalOrderCanRecordAcceptedHostingWithoutCharges(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(page, "Record hosting period") {
 		t.Fatalf("operator did not see the hosting action: %d", status)
 	}
-	var acceptance string
-	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).Scan(&acceptance); err != nil {
-		t.Fatal(err)
-	}
+	acceptance := fixtureAcceptanceID(t, b)
 	start, end := time.Now().UTC().Add(-time.Hour), time.Now().UTC().Add(time.Hour)
 	period := url.Values{"csrf_token": {hostingFormField(t, page, "csrf_token")}, "period_id": {hostingFormField(t, page, "period_id")}, "acceptance_id": {acceptance},
 		"start_date": {start.Format(time.DateOnly)}, "start_time": {start.Format("15:04")},
@@ -204,7 +198,6 @@ func TestInternalOrderWithdrawalNeverOwesMoney(t *testing.T) {
 	path := "/portal/requests/" + proposalRequestID
 	order, _ := orderFormFields(t, b, "en")
 	order.Set("collection", "internal")
-	order.Set("early_start", "yes")
 	if status, _, _ := b.request(http.MethodPost, path+"/orders", order, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("internal order failed: %d", status)
 	}
@@ -253,13 +246,9 @@ func TestInternalOrderUsesNormalProjectQueue(t *testing.T) {
 	op := authenticateExistingMember(t, b, "internal-test-operator")
 	q := &queueFixture{b, owner, op, fixtureWorker(b, "fictional-worker")}
 	ctx := t.Context()
-	if _, err := q.svc.prepareWorkApproval(ctx, op, proposalRequestID); !errors.Is(err, errProposalConflict) {
-		t.Fatalf("internal funding bypassed the withdrawal period: %v", err)
+	if _, err := q.svc.prepareWorkApproval(ctx, op, proposalRequestID); err != nil {
+		t.Fatalf("the new internal project could not be reviewed for approval: %v", err)
 	}
-	// 30 days ends the withdrawal period whatever the day: it lasts 14 days, and
-	// withdrawalDeadline moves its end past weekends and holidays, by up to five
-	// days at Easter. A fixed 16 days still fell inside it on Mondays.
-	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=clock_timestamp()-interval '30 days' WHERE request_id=$1`, proposalRequestID)
 	b.signOut()
 	b.as("internal-test-operator")
 	b.finish(b.start())

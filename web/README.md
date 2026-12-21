@@ -33,8 +33,8 @@ heading fragments and native continuation links. Do not invent Danish articles o
 The maintained content remains under `src/content/docs/`. `src/data/build-content.mjs`
 compiles Markdown with Satteri, YAML metadata and Expressive Code, resolves local images with
 Sharp, and renders the CV from `src/data/cv.ts` with the existing PDFKit layout/font packages.
-It never executes MDX imports or expressions. The template index derives cards from the actual
-maintained collection. Legacy catalogue/CV metadata still serves cross-product drift checks.
+The template index derives cards from the maintained Markdown collection. Legacy catalogue/CV
+metadata still serves cross-product drift checks.
 
 Ignored `.generated/` records bind full bodies, heading IDs, copy payloads, tables, adjacent
 navigation, metadata, committed dates, RSS and assets to the actual source fingerprint. Capture
@@ -55,7 +55,31 @@ refuses a CNAME or copied publication receipt. A failed build removes publishabl
 the footer, email and two company disclosures. Its validated address appears only in those two
 HTML documents; shared data, scripts and unrelated routes must never carry it. Local fixtures use
 fictional addresses. `PUBLIC_CONTENT_PROFILE=production-template` retains the existing Go runtime's
-escaped address placeholders. Invalid profiles fail. Revised-offer copy remains separately gated.
+escaped address placeholders. Invalid profiles fail. Revised-offer copy is separately gated; the
+production-template package enables it.
+
+`FEATURE_COACHING_CASE_STUDY=true` previews the bilingual coaching example and its email inquiry
+links when company identity is enabled. The production-template package enables the case study.
+The default package keeps it hidden.
+
+`FEATURE_PROJECT_INQUIRY=true` previews a localized starter email and the visible company address
+on the homepage when company identity is enabled. It also uses the case name in the Danish coaching
+inquiry subject. Both packaged profiles keep it off.
+
+`FEATURE_BOOKKEEPER_CASE_STUDY=true` shows the bilingual Bookkeeper case and its email inquiry
+links when company identity is enabled. The production-template package enables it.
+
+`FEATURE_WORKSHOP_CASE_STUDY=true` shows the bilingual web-app case and fictional workshop
+demo when company identity is enabled. The demo keeps the response in the page and creates
+the sample CSV in the browser. The production-template package enables the case.
+
+`FEATURE_PROJECT_PRICE_CLARITY=true` previews the bilingual pricing labels and explains which
+one-time price applies when a project is ordered without hosting. The production-template
+package enables the clarification. The default package keeps it off.
+
+`FEATURE_INTEGRATION_OFFER_PAGE=true` adds `/integrations/` and `/da/integrations/` to a local
+build with company identity enabled. The pages link to the web service prices and the Bookkeeper
+example when its case is available. The production-template package enables the offer.
 
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old
@@ -81,7 +105,7 @@ The runtime release admits only an original successful main CI build behind the 
 frontend. Signed immutable images and Git revisions remain recovery evidence. A merge/build is
 not live proof: verify the runtime release, its publication receipt and the visitor journeys.
 
-With Go 1.27.4, `bash scripts/package-runtime.sh --release` creates `runtime-dist/`;
+With Go 1.27.5, `bash scripts/package-runtime.sh --release` creates `runtime-dist/`;
 `--production-template` creates `runtime-production-dist/`. Both use Svelte and ignore ambient
 presentation inputs. The optional historical `--svelte` argument is a compatibility alias.
 CI tests each package, extracted archive and restricted container. Packaging does not deploy.

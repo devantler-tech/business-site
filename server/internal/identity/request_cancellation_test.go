@@ -554,13 +554,9 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 						return err
 					}
 				case "order":
-					var acceptance string
-					if err := owner.QueryRow(ctx, `SELECT id FROM portal_proposal_acceptances`).Scan(&acceptance); err != nil {
-						t.Fatal(err)
-					}
-					_, hash := b.svc.termsFor("en", true)
+					form, _ := orderFormFields(t, b, "en")
 					act = func() error {
-						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: hash, Portal: b.site.URL}, appointmentOrderSelection{})
+						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, form.Get("acceptance"), "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: form.Get("terms_hash"), Portal: b.site.URL}, appointmentOrderSelection{})
 						return err
 					}
 				case "quote":
@@ -780,7 +776,7 @@ func wantOnlyCancelled(t *testing.T, b *browserFixture, p, operator Principal, i
 	if err != nil {
 		t.Fatal(err)
 	}
-	inbox, err := b.svc.readTriage(t.Context(), operator, "", triageCursor{}, "")
+	inbox, err := b.svc.readTriage(t.Context(), operator, "", triageCursor{}, triageListQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}

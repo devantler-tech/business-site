@@ -167,6 +167,59 @@ func TestReviewDispatchRespectsOptOutAfterListingCandidates(t *testing.T) {
 	}
 }
 
+func TestReviewDispatchSkipsStaleDeliveries(t *testing.T) {
+	for _, trial := range []struct {
+		name          string
+		expectedReads int
+	}{
+		{name: "expired before listing"},
+		{name: "expired during account lookup", expectedReads: 1},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			b, owner, _, reference, enable := reviewDispatchFixture(t)
+			ageDelivery := func() {
+				fixtureExec(t, owner, `WITH dated_handoff AS (
+ UPDATE portal_project_handoffs h
+ SET verified_at = clock_timestamp() - interval '24 hours'
+ FROM portal_review_invitation_queue q
+ WHERE q.reference=$1::uuid AND h.finished_event=q.handoff_event
+ RETURNING h.finished_event, h.verified_at
+)
+UPDATE portal_review_invitation_queue q SET verified_at=h.verified_at
+FROM dated_handoff h WHERE q.handoff_event=h.finished_event`, reference)
+			}
+			if trial.expectedReads == 0 {
+				ageDelivery()
+			}
+			var reads int
+			linkReviewDispatchDirectory(t, b, func(_ context.Context, id string) (customeridentity.Account, error) {
+				reads++
+				if trial.expectedReads != 0 {
+					ageDelivery()
+				}
+				return reviewDispatchAccount(id)
+			})
+			enable()
+			var submissions int
+			send := func(context.Context, string, string, string, string) error {
+				submissions++
+				return nil
+			}
+			if err := b.svc.SendQueuedReviewInvitations(t.Context(), reviewTestDestination, send); err != nil {
+				t.Fatal(err)
+			}
+			if reads != trial.expectedReads || submissions != 0 {
+				t.Errorf("expired invitation used the directory %d times and submitted %d messages", reads, submissions)
+			}
+			var preserved bool
+			if err := owner.QueryRow(t.Context(), `SELECT attempt_count=0 AND attempt_started_at IS NULL AND submitted_at IS NULL
+ FROM portal_review_invitation_queue WHERE reference=$1::uuid`, reference).Scan(&preserved); err != nil || !preserved {
+				t.Fatalf("the expired invitation did not preserve the unsent suppression record: %t, %v", preserved, err)
+			}
+		})
+	}
+}
+
 func TestReviewDispatchDefersAnUnavailableAddressWithoutSpendingAnAttempt(t *testing.T) {
 	b, owner, _, reference, enable := reviewDispatchFixture(t)
 	var lookups int

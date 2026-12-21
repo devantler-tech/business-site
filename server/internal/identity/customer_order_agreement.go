@@ -44,6 +44,12 @@ func (s *Foundation) readCustomerOrderAgreement(ctx context.Context, p Principal
 }
 
 func (b *browser) downloadOrderAgreement(w http.ResponseWriter, r *http.Request) {
+	b.downloadCustomerAgreement(w, r, "devantler-tech-order-confirmation.txt", func(ctx context.Context, p Principal, client string) (string, error) {
+		return b.foundation.readCustomerOrderAgreement(ctx, p, client, r.PathValue("id"))
+	})
+}
+
+func (b *browser) downloadCustomerAgreement(w http.ResponseWriter, r *http.Request, filename string, read func(context.Context, Principal, string) (string, error)) {
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()
 	if !current {
@@ -56,7 +62,7 @@ func (b *browser) downloadOrderAgreement(w http.ResponseWriter, r *http.Request)
 		b.triageError(w, r, err)
 		return
 	}
-	body, err := b.foundation.readCustomerOrderAgreement(ctx, p, client, r.PathValue("id"))
+	body, err := read(ctx, p, client)
 	if err != nil {
 		b.triageError(w, r, err)
 		return
@@ -70,6 +76,6 @@ func (b *browser) downloadOrderAgreement(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="devantler-tech-order-confirmation.txt"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	_, _ = io.WriteString(w, body)
 }

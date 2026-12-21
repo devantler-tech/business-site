@@ -51,6 +51,15 @@ func (s *Foundation) cardBilling() *CardBilling {
 	return &CardBilling{Stripe: outsideStripe{}, TaxRate: "txr_fictional", Now: time.Now}
 }
 
+// invoiceBillingIsWithheld reports whether the portal withheld the invoice
+// path. The customer view follows the portal, so it shows what a customer sees.
+func (s *Foundation) invoiceBillingIsWithheld() bool {
+	if s.isCustomerView() {
+		return s.previewAuthority.invoiceBillingIsWithheld()
+	}
+	return s.invoiceBillingWithheld.Load()
+}
+
 // billingContactReader supplies an isolated contact for the practice workspace.
 func (s *Foundation) billingContactReader() BillingContactReader {
 	if s.isCustomerView() {
@@ -82,6 +91,14 @@ func (s *Foundation) previewContactEmail() string {
 		return ""
 	}
 	return "client@example.com"
+}
+
+// clientWorkspaceName provides the same workspace label throughout the client portal.
+func (s *Foundation) clientWorkspaceName(ctx context.Context, p Principal, workspace, lang string) (string, error) {
+	if p.isClientPreview() {
+		return previewWorkspaceName(lang), nil
+	}
+	return workspaceDisplayName(ctx, s.pool, workspace)
 }
 
 func previewWorkspaceName(lang string) string {

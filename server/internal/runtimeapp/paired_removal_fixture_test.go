@@ -77,8 +77,10 @@ func testPairedRemovalFixture() pairedRemovalFixtureProjection {
 	fixture := pairedRemovalFixtureProjection{
 		Run: "456", Organization: "123", RemovedUserID: "800", ControlUserID: "900",
 		RemovedCreated: time.Date(2026, 12, 4, 17, 0, 0, 0, time.FixedZone("CET", 3600)),
-		Journal: customerRemovalJournalProjection{
-			Account: "0123456789abcdef0123456789abcdef", Bucket: "journal-fixture", Namespace: "portal-recovery-456",
+		Journal: restoredRemovalJournalProjection{
+			customerRemovalJournalProjection: customerRemovalJournalProjection{
+				Account: "0123456789abcdef0123456789abcdef", Bucket: "journal-fixture", Namespace: "portal-recovery-456",
+			},
 		},
 	}
 	fixture.JournalScope = fixture.Journal.scope()

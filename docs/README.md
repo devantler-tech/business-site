@@ -57,15 +57,16 @@ use separately agreed iterations with their own scope, schedule and price. Month
 rounded totals based on hosting costs plus a fixed service fee to Nikolai, with amounts and
 changes agreed before work begins; the site does not invent a fee amount or rounding increment.
 
-`FEATURE_OFFER_COPY=true` previews the hosting and Pace model from #814. The initial project
-still goes through a quote. Fixed-price hosting includes bug fixes, security updates and routine
-maintenance. Optional Slow Pace, Medium Pace and Fast Pace subscriptions provide different
-amounts of capacity for ongoing feature development. Customers approve any increase to their
-hosting price before work or charging starts. The preview contains no Pace prices.
+`FEATURE_OFFER_COPY=true` selects the hosting and Pace model from #814 and #891, which the
+production-template package publishes. The initial project still goes through a quote.
+Fixed-price hosting includes bug fixes, security updates and routine maintenance. Optional
+Slow Pace, Medium Pace and Fast Pace subscriptions provide different amounts of capacity for
+ongoing feature development. Customers approve any increase to their hosting price before work
+or charging starts. Pace prices are VAT-inclusive; Pace hours are never published.
 
-Home, About and Projects use the published English and Danish copy when the flag is false or
-unset. CI checks all six routes with the flag enabled, disabled and unset. Review, activation,
-live verification and removal of the temporary flag are tracked in #18 and #814.
+Home, About and Projects use the previous English and Danish copy when the flag is false or
+unset, as in the default package. CI checks all six routes with the flag enabled, disabled and
+unset. Live verification and removal of the temporary flag are tracked in #18 and #891.
 
 The VAT-inclusive fixed prices the maintainer approved on 15 November 2026 are DKK 6,000 plus
 300/month for a website, 15,000 plus 800/month for a web app and 9,500 plus 500/month for a
@@ -77,8 +78,9 @@ prices and net floors. Current ordinary company facts
 are shared by the public frontend and every package profile. The temporary VAT gate and historical
 comparison inputs are removed in source. Reviewed publication and fresh bilingual live verification
 remain tracked in #346 until their completion is recorded.
-The production-template packager retains company identity enabled and the
-revised-offer release disabled. The customer invitation is permanent. Every package retains current prices. This does not activate orders, payments or additional customer eligibility.
+The production-template packager enables company identity and the revised offer. The customer
+invitation is permanent. Every package retains current prices. This does not activate orders,
+payments or additional customer eligibility.
 
 The site keeps the original green palette and locally served Matrix artwork. Its appearance
 selector offers System, Light and Dark in both languages. The small head script applies the saved
@@ -95,11 +97,8 @@ also supplies the sharing image. Built-page checks verify the portrait and profi
 Selected work uses the same Svelte visitor presentation on Home and Projects in both languages.
 AS Coaching og Vaner includes a real public homepage capture, a compact responsive thumbnail
 linked to its original local JPEG in a new tab, and a separate link to the public website.
-The retained historical reference describes the Wedding App's documented local guest demo after sign-in, with names, date,
-venue/address, countdown values and the venue background removed before capture. The card
-explicitly labels it an anonymized demo and does not link to the private invitation site.
-No production account or guest invitation code is used. Built-page checks verify the normal
-website example and both rollback thumbnails, their readable larger images and localized visit action.
+Built-page checks verify the website example, its thumbnail, the readable full capture and the
+localized visit action.
 
 Home puts plain-language quality and security highlights before prices and one compact public website example.
 Projects leads with up to six curated, maintained public tools, followed by the compact website example and hosting.
@@ -111,24 +110,11 @@ and wider-work navigation, not raw code files or workflows. The journal and exis
 describes verified practices rather than universal coverage, certification, vulnerability-free
 software or unlimited maintenance. Project-specific checks and ongoing support remain scoped.
 
-`FEATURE_CLIENT_PORTFOLIO` defaults to true in ordinary production builds.
-`FEATURE_CLIENT_PORTFOLIO=false` is a temporary build-time rollback to the previous presentation;
-it requires a rebuild and publication, not a browser setting. CI builds enabled, explicit-false
-and entirely-unset states and uploads only the final normal production output.
-`scripts/check-client-facing.mjs` exercises the emitted EN/DA visitor pages;
-`scripts/client-rollout.test.mjs` guards the production default and actual CI invocation.
-A merge to this repository's `main` counts as published only after a runtime release, its
-verified publication receipt and visitor verification. After live visitor verification, remove this short-lived release flag.
-
 ### Featured portfolio (#5)
 
-`FEATURE_FEATURED_PORTFOLIO` defaults to true after the separately reviewed implementation and
-activation. `FEATURE_FEATURED_PORTFOLIO=false` is a temporary build-time rollback that requires
-rebuilding and republishing, not a browser setting. Normal English/Danish Home and Projects show
-the actual public AS Coaching og Vaner website as a compact example and remove personal/family
-framing and the anonymous Wedding App demo from these business entrypoints. It does not invent
-a paid commission, endorsement or measured client outcome. Original technical inventory and
-historical bookmarks remain available; the wider public-work link leads to the organization.
+The English and Danish Home and Projects pages show the public AS Coaching og Vaner website as a
+compact example. The original technical inventory and historical bookmarks remain available.
+The wider public-work link leads to the organization.
 
 Projects selects up to six curated maintained tools from complete public GitHub metadata,
 ordered by descending stars and repository-name ties. A smaller curated set is published without
@@ -146,13 +132,8 @@ CI refreshes the ranking each time it builds the production image, and a runtime
 the image built from its `main` revision, so the date shown changes with each runtime release.
 There is no separate daily refresh; the displayed observation time is the freshness signal, not a
 promised SLA.
-Implementation, activation, caller adoption, bilingual live proof and release-flag cleanup stay
-tracked on #5. The disabled Codex chat schedule is unrelated and remains disabled.
-
-Every build runs ranking, rollout and publisher-boundary controls plus emitted bilingual-page
-checks. CI builds enabled, explicit false and entirely unset states before uploading normal
-production output. Existing quality/security, prices, inquiry, theme, historical-bookmark and image checks
-remain active in the new presentation.
+Every build verifies the emitted English and Danish pages, including rankings, prices, inquiry,
+appearance, historical bookmarks and images.
 
 The same Svelte shell serves Home, About, Projects and the English Journal.
 All main, topic and author archives remain local; the main archive has five-post pagination,
@@ -170,10 +151,8 @@ Projects presents up to six curated, stars-ranked maintained tools, followed by 
 website example and a hosting card that links to the hosting offer on Home. KSail's product introduction explains setup, deployment and operation rather
 than leading with a dashboard. The real desktop cluster-overview capture is an optional link,
 with private details masked and the redaction disclosed in both languages. Historical English
-references and diagrams remain in the closed “Earlier research” disclosure, without a feature
-heading, hero or section-index link. Legacy catalogue metadata remains in
-`src/content/docs/projects/completed.mdx` for drift/provenance checks. The legacy
-active/completed URLs redirect to the public catalogue or historical disclosure of `/projects/`; the
+references and the data-space diagram appear in the closed “Earlier research” disclosure.
+The legacy active/completed URLs redirect to the public catalogue or historical disclosure of `/projects/`. The
 documentation sidebar links only to that canonical page. Browser redirects preserve incoming
 heading fragments, which land on the corresponding public tool, website example or research content.
 The site has no technical guides (#697). Each former guide address in `web/src/retired-guides.ts`
@@ -264,11 +243,43 @@ and the runtime keeps it off with no production provider wiring. See its [runtim
 validation guide](../server/README.md); deploying and enabling the real portal
 requires the remaining provider, operational and legal release gates.
 
-Public pages do not load a visitor-statistics client or tag outbound links for analytics.
 Both the business layout and supporting Journal/documentation layout serve their scripts locally.
 Every production build checks all emitted HTML for automatic external scripts and statistics
-attributes, including explicit rollback builds. Links to other websites remain ordinary links;
+attributes against the rules for its selected profile. Links to other websites remain ordinary links;
 public repository metadata is refreshed by the runtime packager, not by visitors' browsers.
+
+Use Cloudflare's edge traffic totals for basic counts. The public HTML responses prevent Cloudflare
+from injecting its Web Analytics browser script. Label HTTP request totals as requests because
+they can include assets and automated traffic. Extended website statistics through the
+platform's self-hosted Umami run only after a visitor says yes.
+`scripts/package-runtime.sh` enables the default-off `FEATURE_VISITOR_STATISTICS`
+only in the production template (`scripts/package-profile-contract.test.mjs`). Statistics run only with
+`FEATURE_COMPANY_IDENTITY`, whose privacy notice describes them.
+
+With statistics enabled, every business-layout page loads one local controller,
+`src/components/business/statistics-consent.js`, which sends nothing itself. The reviewed tracker
+element (`src/components/business/visitor-statistics.ts`: devantler.tech only, Do Not Track honoured,
+no query strings or fragments) waits inert in a `<template data-statistics-tracker>`; the controller
+copies it into the page only after a yes. The footer opens the settings panel with equal Yes and
+No buttons, and the privacy notice includes the same choices. The only value this controller stores
+is `devantler-statistics-consent` in `localStorage`: the answer and its date, expiring after 12 months.
+The tracker rechecks consent before each event. Saving a withdrawal reloads the page when the
+tracker was running. If the browser rejects the save, the controller stops sending on the current
+page and tries to clear the old answer. If that also fails, the tab can remember the refusal until
+it can replace the old answer. Contact and sign-in links carry the click events named in
+`visitor-statistics.ts`; they are plain links, and the tracker sends their events only after a yes.
+
+`scripts/visitor-privacy.mjs` admits exactly that tracker, only inside its template, and those events,
+and only in a released build; it also inspects template content. `web/tests/check-statistics-output.mjs`
+and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
+`web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
+`web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium: no
+automatic prompt or tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
+stop it. The settings panel opens and closes by keyboard and its answers look the same. That check needs Playwright, which the site does not
+install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
+
+The Umami deletion job runs daily and removes statistics older than 12 months from the live
+database. The privacy notice also describes the database's 30-day recovery backup policy.
 
 The appearance selector uses the local `starlight-theme` preference only to remember System,
 Light or Dark. Removing the statistics client does not eliminate requests needed to serve the
@@ -284,11 +295,9 @@ The About page offers the CV as an A4 PDF at `/pdfs/nikolai-emil-damm-cv.pdf`. I
 file: the native content builder renders it during `npm run build` and before `npm run dev`
 from `src/data/cv.ts`, using the same palette and installed font packages.
 
-`src/data/cv.ts` is the single source for the CV. The detailed background in
-`src/content/docs/about.mdx` retains a hand-written experience roster.
-`scripts/check-cv-drift.mjs` (run in CI) fails when that roster and the data disagree on a role title,
-period, or organisation line. When the content changes,
-bump the `updated` date in `src/data/cv.ts` so the PDF says when it last changed.
+`src/data/cv.ts` is the single source for the CV. The production build checks the generated
+PDF and the download link on both About pages. When the content changes, bump the `updated`
+date in `src/data/cv.ts` so the PDF says when it last changed.
 
 ## Blog editorial standard
 
@@ -343,17 +352,14 @@ Keep this lane single-flight—maintain or measure the current post before start
 
 ## Public product catalogue
 
-Normal Projects output selects up to six curated public tools as described under Featured portfolio,
-alongside the public website example and hosting, with historical links available separately. The old “Built in the open” shelf of
-tools, libraries, templates and source-available inspiration appears only when both
-`FEATURE_CLIENT_PORTFOLIO` and `FEATURE_FEATURED_PORTFOLIO` are explicitly false.
-`src/data/public-products.json` holds the full curated bilingual descriptions. The
-`public-products:` inventory in `src/content/docs/projects/active.mdx` is checked against this JSON;
-that MDX file holds legacy portfolio metadata, not the public description-editing surface.
-The production contract verifies the rendered catalogue. Shared Actions and reusable workflows
-live in `.github`; historical automation bookmarks now identify that maintained entry rather than
-advertising a retired repository. Repository licences govern reuse; World at Ruin is a pre-alpha game
-whose source is available for study, not unrestricted reuse or hosting.
+Projects selects up to six curated public tools alongside the public website example and hosting.
+Historical links remain available separately.
+`src/data/public-products.json` holds the full curated bilingual descriptions. Keep the product set
+in `src/data/projects-inventory.txt` in sync. The drift check also accounts for every portfolio
+submodule and compares the Actions and reusable workflows with the shared automation revision
+pinned by the monorepo. The production contract verifies the rendered catalogue. Historical
+automation bookmarks lead to the maintained `.github` catalogue. Repository licences govern
+reuse. The source of the pre-alpha game World at Ruin is available for study.
 
 `src/data/github-stars.json` is generated with an explicit UTC observation date. Cards sort by GitHub
 stars descending, then repository name. In the legacy rollback, its leading six cards are visible
@@ -388,15 +394,15 @@ web island — explicitly out of scope for the static site today.)
 `web/src/env.ts` declares strict build-time values through SvelteKit's environment module.
 `FEATURE_COMPANY_IDENTITY` and `FEATURE_OFFER_COPY` independently default to false; ambiguous
 values fail. Company identity requires its separately validated address, confined to the two
-company documents. Production publication explicitly enables identity and leaves revised offer
-copy disabled. Local tests use a fictional address; never copy private production input into fixtures.
+company documents. Production publication explicitly enables identity and the revised offer.
+Local tests use a fictional address; never copy private production input into fixtures.
 
 `PUBLIC_CONTENT_PROFILE=production-template` retains the Go runtime's address placeholders.
 Other builds use `default`. Invalid profiles fail. The old frontend selector is retired: every
 build is Svelte. Obsolete preview/client/featured combinations unsupported by the current public
 presentation fail rather than silently changing the requested result.
 
-To preview revised offer text locally, run `FEATURE_OFFER_COPY=true npm run build`.
+To build the revised offer locally, run `FEATURE_OFFER_COPY=true npm run build`.
 Restart a running preview after rebuilding. The company matrix in
 `scripts/check-svelte-company.sh` covers unset/false settings, published identity, independent
 revised offers and runtime templates, plus invalid inputs and private-diagnostic controls.

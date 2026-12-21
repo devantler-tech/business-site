@@ -24,7 +24,7 @@ func checkTriageOfferFollowUp(markup, lang string, expected bool) (string, error
 	}
 	const received = "    <dd><time datetime=\"2026-10-01T12:00:00.000123Z\">2026-10-01 12:00</time></dd>\n  </div>"
 	const brief = "\n  <div class=\"request-detail-brief\">"
-	const shareTime = `<time datetime="2026-10-01T12:00:00Z">2026-10-01 12:00</time> UTC`
+	const shareTime = `<time datetime="2026-10-01T12:00:00.000123Z">2026-10-01 14:00 CEST</time>`
 	followUp := "\n  <div " + id + ">\n    <dt>" + label + "</dt>\n    <dd>" + action +
 		"<br> " + since + " " + shareTime + "</dd>\n  </div>"
 	insert := received + followUp + brief
@@ -68,14 +68,22 @@ func TestOperatorSeesAnUnansweredOfferAndItsShareTime(t *testing.T) {
 	b.signOut()
 	b.as("proposal-operator")
 	b.finish(b.start())
-	for lang, copy := range map[string]string{
-		"en": "Waiting for customer decision",
-		"da": "Afventer kundens svar",
+	shareTime := `<time datetime="` + shared.UTC().Format(time.RFC3339Nano) + `">` +
+		shared.In(copenhagen).Format("2006-01-02 15:04 MST") + `</time>`
+	for lang, copy := range map[string]struct{ status, timing, firstShare string }{
+		"en": {"Waiting for customer decision", "Time between milestones", "Time to first shared offer"},
+		"da": {"Afventer kundens svar", "Tid mellem milepæle", "Tid til første delte tilbud"},
 	} {
 		status, body, _ := b.request(http.MethodGet, "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, copy) ||
-			!strings.Contains(body, `datetime="`+shared.UTC().Format(time.RFC3339)+`"`) {
+		if status != http.StatusOK || !strings.Contains(body, copy.status) ||
+			!strings.Contains(body, shareTime) {
 			t.Fatalf("%s follow-up did not show the actual share time and customer wait: %d", lang, status)
+		}
+		before, after, found := strings.Cut(body, "<details class=\"request-timing\">\n<summary>"+copy.timing+"</summary>")
+		timings, _, closed := strings.Cut(after, "</details>")
+		if !found || !closed || !strings.Contains(before, `id="offer-editor-title"`) ||
+			!strings.Contains(timings, "<dt>"+copy.firstShare+"</dt>") {
+			t.Fatalf("%s timing must be available in a closed disclosure after the editor", lang)
 		}
 	}
 	draft := proposalForm(t, b)
@@ -83,9 +91,9 @@ func TestOperatorSeesAnUnansweredOfferAndItsShareTime(t *testing.T) {
 	draft.Set("scope", "A different fictional scope")
 	saveFixtureProposal(t, b, draft)
 	body := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en")
-	if !strings.Contains(body, "Share the current draft") || strings.Contains(body, "Waiting for customer decision") ||
-		!strings.Contains(body, "Time to first shared offer") {
-		t.Fatal("an unshared replacement still left the operator waiting on the customer")
+	if !strings.Contains(body, "Share version 2 for review") || !strings.Contains(body, "Waiting for customer decision") ||
+		!strings.Contains(body, shareTime) || !strings.Contains(body, "Time to first shared offer") {
+		t.Fatal("the private draft hid the active offer or its share time")
 	}
 }
 

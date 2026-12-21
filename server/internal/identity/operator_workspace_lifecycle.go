@@ -24,6 +24,37 @@ func lockWorkspace(ctx context.Context, tx pgx.Tx, workspace string) error {
 	return nil
 }
 
+// changeCustomerWorkspace locks the customer before the workspace and checks
+// the same operator authority before the change and before committing it.
+func (b *browser) changeCustomerWorkspace(ctx context.Context, subject, workspace string, change func(pgx.Tx) (any, error)) (any, error) {
+	if humanOperatorAuthority(ctx) == nil {
+		return nil, ErrDenied
+	}
+	setOperatorTarget(ctx, subject)
+	tx, err := b.customerIdentityTransaction(ctx, subject)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockWorkspace(ctx, tx, workspace); err != nil {
+		return nil, err
+	}
+	if !b.operatorMutationAllowed(ctx, tx) {
+		return nil, ErrDenied
+	}
+	result, err := change(tx)
+	if err != nil {
+		return nil, err
+	}
+	if !b.operatorMutationAllowed(ctx, tx) {
+		return nil, ErrDenied
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func workspaceOpen(ctx context.Context, query queryRower, workspace string) (bool, error) {
 	var open bool
 	err := query.QueryRow(ctx, `SELECT NOT EXISTS (
@@ -224,53 +255,36 @@ func (b *browser) removeCustomerMember(ctx context.Context, r *http.Request) (an
 		strings.ContainsFunc(input.Subject, unicode.IsControl) || !b.foundation.canInvite(input.Subject, "client") {
 		return nil, errOperatorInput
 	}
-	authority, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority)
-	if authority == nil || authority.kind != "operator" {
-		return nil, ErrDenied
-	}
-	setOperatorTarget(ctx, input.Subject)
-	tx, err := b.customerIdentityTransaction(ctx, input.Subject)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err = lockWorkspace(ctx, tx, input.Workspace); err != nil {
-		return nil, err
-	}
-	if !b.operatorMutationAllowed(ctx, tx) {
-		return nil, ErrDenied
-	}
-	issuer := b.foundation.broker.issuer
-	var incarnation string
-	var revoked bool
-	err = tx.QueryRow(ctx, `DELETE FROM portal_memberships
+	return b.changeCustomerWorkspace(ctx, input.Subject, input.Workspace, func(tx pgx.Tx) (any, error) {
+		issuer := b.foundation.broker.issuer
+		var incarnation string
+		var revoked bool
+		err := tx.QueryRow(ctx, `DELETE FROM portal_memberships
  WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND role='client' RETURNING incarnation::text,revoked`,
-		issuer, input.Subject, input.Workspace).Scan(&incarnation, &revoked)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errOperatorInput
-	}
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE portal_invitations SET revoked=true
+			issuer, input.Subject, input.Workspace).Scan(&incarnation, &revoked)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errOperatorInput
+		}
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE portal_invitations SET revoked=true
  WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND role='client' AND NOT revoked`,
-		issuer, input.Subject, input.Workspace); err != nil {
-		return nil, err
-	}
-	if user := customeridentity.DexUser(input.Subject, customeridentity.ZitadelConnectorID); user != "" {
-		if revoked {
-			if err := b.restoreSignInForRemovedLegacyMember(ctx, tx, issuer, input.Subject, incarnation, user); err != nil {
+			issuer, input.Subject, input.Workspace); err != nil {
+			return nil, err
+		}
+		if user := customeridentity.DexUser(input.Subject, customeridentity.ZitadelConnectorID); user != "" {
+			if revoked {
+				if err := b.restoreSignInForRemovedLegacyMember(ctx, tx, issuer, input.Subject, incarnation, user); err != nil {
+					return nil, err
+				}
+			}
+			if err := recordClosedCustomerAccounts(ctx, tx, issuer, input.Workspace, []string{incarnation}); err != nil {
 				return nil, err
 			}
 		}
-		if err := recordClosedCustomerAccounts(ctx, tx, issuer, input.Workspace, []string{incarnation}); err != nil {
-			return nil, err
-		}
-	}
-	if !b.operatorMutationAllowed(ctx, tx) {
-		return nil, ErrDenied
-	}
-	return map[string]bool{"removed": true}, tx.Commit(ctx)
+		return map[string]bool{"removed": true}, nil
+	})
 }
 
 // Undo only blocks recorded by the former portal deactivation action after the

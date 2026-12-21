@@ -14,12 +14,14 @@ var auditWorkspaceActions = []string{
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
-var auditRequestActions = []string{
+var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWithdraw}
+
+var auditRequestActions = append([]string{
 	agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
-}
+}, auditOfferActions...)
 
 var auditPersonTargetActions = []string{
-	"members.remove", "members.deactivate", "members.reactivate", "invitations.revoke",
+	"members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "invitations.retry-email",
 	"customers.accounts.delete", "customers.accounts.view", operatorReviewEmailOptOutAction,
 }
 
@@ -40,7 +42,7 @@ func (e auditSearchEvent) display(lang string, viewer Principal, broker string, 
 	case "agent":
 		actor = "Agent"
 	}
-	return auditDisplayEvent{At: e.At, Actor: actor, Action: auditActionLabel(lang, e.Action),
+	return auditDisplayEvent{At: e.At.In(copenhagen), Actor: actor, Action: auditActionLabel(lang, e.Action),
 		Target: e.displayTarget(lang, broker, profiles), Outcome: e.Outcome}
 }
 
@@ -55,10 +57,17 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		}
 		return auditLabel(lang, "Workspace unavailable", "Arbejdsområde ikke tilgængeligt")
 	case slices.Contains(auditRequestActions, e.Action) && e.Outcome == "allowed" && (e.Kind == "operator" || e.Kind == "agent"):
-		if e.RequestTitle != "" {
-			return e.RequestTitle
+		title := e.RequestTitle
+		if title == "" {
+			title = auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
 		}
-		return auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
+		if slices.Contains(auditOfferActions, e.Action) {
+			_, version, _ := strings.Cut(e.Target, "/")
+			if number, valid := proposalNumber(version, 50); valid && number > 0 {
+				title += " · Version " + version
+			}
+		}
+		return title
 	case auditHasCustomerTarget(e.Action):
 		unavailable := auditLabel(lang, "Customer unavailable", "Kunde ikke tilgængelig")
 		if e.Issuer == broker && e.Outcome == "allowed" {
@@ -69,7 +78,7 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		if reference, _, ok := strings.Cut(e.Target, "/"); ok && supportCase.MatchString(reference) {
 			return reference
 		}
-	case e.Action == hostingNoticeViewAction || e.Action == issueReportViewAction:
+	case e.Action == hostingNoticeViewAction || e.Action == hostingDecisionAction || e.Action == hostingOutcomeAction || e.Action == hostingStatementAction || e.Action == issueReportViewAction:
 		if opaqueRequestID.MatchString(e.Target) {
 			return e.Target[:8]
 		}
@@ -98,10 +107,14 @@ var auditActions = map[string][2]string{
 	"customers.accounts.view":   {"View customer accounts", "Se kundekonti"},
 	"customers.accounts.delete": {"Delete customer account", "Slet kundekonto"},
 	hostingNoticeViewAction:     {"View hosting reports", "Se indberetninger om hosting"},
+	hostingDecisionAction:       {"Record hosting report decision", "Registrer beslutning om hosting"},
+	hostingOutcomeAction:        {"Queue hosting decision email", "Sæt e-mail med beslutning om hosting i kø"},
+	hostingStatementAction:      {"Queue customer hosting statement", "Sæt e-mail til kunden om hosting i kø"},
 	issueReportViewAction:       {"View problem reports", "Se problemindberetninger"},
 	"invitations.cleanup":       {"Clear expired invitations", "Ryd udløbne invitationer"},
 	"invitations.create":        {"Invite customer", "Inviter kunde"},
 	"invitations.list":          {"List invitations", "Vis invitationer"},
+	"invitations.retry-email":   {"Retry invitation email", "Prøv at sende invitationsmail igen"},
 	"invitations.revoke":        {"Revoke invitation", "Træk invitation tilbage"},
 	"invitations.view":          {"View invitation form", "Se invitationsformular"},
 	"members.deactivate":        {"Suspend workspace access", "Sæt adgang til arbejdsområde på pause"},
@@ -115,6 +128,10 @@ var auditActions = map[string][2]string{
 	agentOfferDraftSave:         {"Save private offer draft", "Gem privat udkast til tilbud"},
 	agentOfferFeedback:          {"Read offer feedback", "Læs feedback på tilbud"},
 	agentProjectFeedbackRead:    {"Read delivery feedback", "Læs feedback på leveringen"},
+	auditOfferDraft:             {"Save private offer draft", "Gem privat udkast"},
+	auditOfferShare:             {"Share offer", "Del tilbud"},
+	auditOfferWithdraw:          {"Withdraw offer", "Træk tilbud tilbage"},
+	agentPortalView:             {"View portal page as agent", "Se side i portalen som agent"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
 	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},

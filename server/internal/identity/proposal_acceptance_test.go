@@ -1,9 +1,12 @@
 package identity
 
+// cspell:words tabindex
+
 import (
 	"context"
 	"errors"
 	"html"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -128,6 +131,15 @@ func TestAcceptanceRejectsForgedFormsAndOtherClients(t *testing.T) {
 }
 
 // assertAcceptanceCount observes the durable ledger rather than a response claim.
+func fixtureAcceptanceID(t *testing.T, b *browserFixture) string {
+	t.Helper()
+	var id string
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func assertAcceptanceCount(t *testing.T, b *browserFixture, want int) {
 	t.Helper()
 	var count int
@@ -230,8 +242,8 @@ func TestAcceptanceContextsAreBoundedAndHistoricalRetriesSurviveReconnect(t *tes
 		t.Fatal("reconnect changed the original receipt", err)
 	}
 	rows, canAccept, err := svc.readProposalAcceptances(t.Context(), p, proposalRequestID)
-	if err != nil || canAccept || len(rows) != 1 || rows[0].Current || rows[0].Proposal.Scope != rotated.Proposal.Scope {
-		t.Fatal("revision reused historical consent", err)
+	if err != nil || canAccept || len(rows) != 1 || !rows[0].Current || rows[0].Proposal.Scope != rotated.Proposal.Scope {
+		t.Fatal("the private draft displaced the current acceptance", err)
 	}
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID, nil, "")
 	if status != 200 || strings.Contains(body, d.Scope) || strings.Contains(body, "Version 2") || strings.Contains(body, "Review before accepting") {
@@ -240,14 +252,21 @@ func TestAcceptanceContextsAreBoundedAndHistoricalRetriesSurviveReconnect(t *tes
 	assertAcceptanceCount(t, b, 1)
 }
 
-// TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces observes both
+// TestAcceptanceRealConcurrentDuplicatesAndOfferChanges observes both
 // real database lock orders and exactly-once receipt identity for duplicate retries.
-func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T) {
-	for _, change := range []string{"draft", "withdrawal"} {
+func TestAcceptanceRealConcurrentDuplicatesAndOfferChanges(t *testing.T) {
+	for _, change := range []string{"draft", "share", "withdrawal"} {
 		for _, consentFirst := range []bool{true, false} {
 			t.Run(change+map[bool]string{true: "/consent-first", false: "/change-first"}[consentFirst], func(t *testing.T) {
 				b, p, review := preparedConsentFixture(t, "race-consent-client")
 				op := enroll(t, b.svc, b.f, "race-consent-operator", "operator-workspace", "operator")
+				draft := review.Proposal
+				draft.Key, draft.Expected, draft.Scope = secret(), 1, "Fictional replacement"
+				if change == "share" {
+					if err := b.svc.persistProposal(t.Context(), op, proposalRequestID, draft); err != nil {
+						t.Fatal(err)
+					}
+				}
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
 				migrator := migrationDB(t)
@@ -258,11 +277,12 @@ func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T)
 					consent <- err
 				}
 				changeProposal := func() {
-					if change == "draft" {
-						d := review.Proposal
-						d.Key, d.Expected, d.Scope = secret(), 1, "Fictional replacement"
-						mutate <- b.svc.persistProposal(ctx, op, proposalRequestID, d)
-					} else {
+					switch change {
+					case "draft":
+						mutate <- b.svc.persistProposal(ctx, op, proposalRequestID, draft)
+					case "share":
+						mutate <- b.svc.persistVisibilityChecked(ctx, op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share", Key: secret()}, nil)
+					default:
 						mutate <- b.svc.persistVisibilityChecked(ctx, op, proposalRequestID, visibilityDecision{ExpectedEvent: 1, ExpectedProposal: 1, Proposal: 1, Action: "withdraw", Key: secret()}, nil)
 					}
 				}
@@ -285,17 +305,19 @@ func TestAcceptanceRealConcurrentDuplicatesAndDraftWithdrawalRaces(t *testing.T)
 					t.Fatal("competing operator mutation failed", err)
 				}
 				err := <-consent
-				if (consentFirst && err != nil) || (!consentFirst && !errors.Is(err, errProposalConflict)) {
+				wantConsent := consentFirst || change == "draft"
+				if (wantConsent && err != nil) || (!wantConsent && !errors.Is(err, errProposalConflict)) {
 					t.Fatal("serialization admitted stale consent or lost first decision", err)
 				}
 				want := 0
-				if consentFirst {
+				if wantConsent {
 					want = 1
 				}
 				assertAcceptanceCount(t, b, want)
 				rows, canAccept, err := b.svc.readProposalAcceptances(ctx, p, proposalRequestID)
-				if err != nil || canAccept || (len(rows) == 1 && rows[0].Current) {
-					t.Fatal("changed proposal kept consent applicability", err)
+				current := len(rows) == 1 && rows[0].Current
+				if err != nil || canAccept != (change == "share") || current != (change == "draft") {
+					t.Fatal("the original decision no longer matches the active share", err)
 				}
 			})
 		}
@@ -423,7 +445,11 @@ func TestAcceptanceStorageDenialAndV9PreserveHistory(t *testing.T) {
 // acceptanceFixture shares a fictional proposal before signing in its own client.
 func acceptanceFixture(t *testing.T) *browserFixture {
 	t.Helper()
-	b := sharingFixture(t)
+	return acceptanceFixtureForDraft(t, sharingFixture(t))
+}
+
+func acceptanceFixtureForDraft(t *testing.T, b *browserFixture) *browserFixture {
+	t.Helper()
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	triageSignIn(t, b, "consent-client", "private-client-key", "client")
@@ -468,15 +494,18 @@ func TestCustomerSeesTheOfferReviewBeforeTheOriginalRequest(t *testing.T) {
 		{"da", "Tilbud klar til gennemgang", "Fortæl os, hvad du gerne vil bygge", "Gennemgå før accept"},
 	} {
 		document := mustPage(t, b, path+"?lang="+trial.lang)
-		_, body, found := strings.Cut(document, `<main id="main">`)
+		_, body, found := strings.Cut(document, `<main id="main" tabindex="-1">`)
 		body, _, _ = strings.Cut(body, "</main>")
 		action := `action="` + path + `/proposal-review"`
 		stage, review := strings.Index(body, trial.stage), strings.Index(body, action)
-		original := strings.Index(body, `<details class="offer-original-request">`)
+		const originalRequest = `<details class="offer-original-request">`
+		offer, original := strings.Index(body, `id="shared-proposal"`), strings.Index(body, originalRequest)
 		if !found || !strings.Contains(body, "<h1>Fictional proposal request</h1>") || strings.Contains(body, trial.intake) ||
-			stage < 0 || review <= stage || original <= review || strings.Count(body, action) != 1 {
-			t.Errorf("%s offer should show the project, status and one review action before the original request", trial.lang)
-			continue
+			stage < 0 || review <= stage || offer <= review || original <= offer || strings.Count(body, action) != 1 {
+			t.Errorf("%s offer should show the project, one review action and the offer before the original request", trial.lang)
+		}
+		if review < 0 {
+			t.Fatalf("%s offer has no review action", trial.lang)
 		}
 		form, _, _ := strings.Cut(body[review:], "</form>")
 		csrf := csrfInput.FindStringSubmatch(form)
@@ -487,6 +516,14 @@ func TestCustomerSeesTheOfferReviewBeforeTheOriginalRequest(t *testing.T) {
 		status, candidate, _ := b.request("POST", path+"/proposal-review", values, b.site.URL)
 		if status != 200 || !strings.Contains(candidate, "A fictional first iteration") || !strings.Contains(candidate, `name="context_key"`) {
 			t.Errorf("%s review did not open the shared version for confirmation: %d", trial.lang, status)
+		}
+		offer = strings.Index(candidate, `id="shared-proposal"`)
+		accept := strings.Index(candidate, `action="`+path+`/proposal-acceptance"`)
+		decline := strings.Index(candidate, `action="`+path+`/proposal-decline"`)
+		original = strings.Index(candidate, originalRequest)
+		if offer < 0 || accept <= offer || decline <= offer || original <= accept || original <= decline ||
+			strings.Count(candidate, originalRequest) != 1 {
+			t.Errorf("%s review should place the exact offer and both decisions before the original request", trial.lang)
 		}
 	}
 }
@@ -507,7 +544,7 @@ func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 		{"da", "Accept registreret", "Fortæl os, hvad du gerne vil bygge", "En aftale om omfang og pris er nødvendig"},
 	} {
 		status, body, h := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+trial.lang, nil, "")
-		_, contents, hasMain := strings.Cut(body, `<main id="main">`)
+		_, contents, hasMain := strings.Cut(body, `<main id="main" tabindex="-1">`)
 		contents, _, _ = strings.Cut(contents, "</main>")
 		receipt := strings.Index(contents, trial.heading+" — Version 1</h2>")
 		original := strings.Index(contents, `<details class="offer-original-request">`)
@@ -517,6 +554,10 @@ func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 		projectHeading := strings.Contains(contents, "<h1>Fictional proposal request</h1>")
 		hasIntakeCopy := strings.Contains(contents, trial.intake)
 		hasWaitingCopy := strings.Contains(contents, trial.waitingForAgreement)
+		if strings.Count(contents, "A fictional first iteration") != 1 || strings.Contains(contents, `id="shared-proposal"`) ||
+			strings.Contains(contents, "<h2>"+requestStage("proposal-accepted").Label(trial.lang)+"</h2>") {
+			t.Errorf("%s receipt repeats the offer or its status", trial.lang)
+		}
 		if !projectHeading || original <= receipt || hasIntakeCopy || hasWaitingCopy {
 			t.Fatalf("%s receipt layout: project heading %t, receipt at %d, original request at %d, intake copy %t, waiting copy %t",
 				trial.lang, projectHeading, receipt, original, hasIntakeCopy, hasWaitingCopy)
@@ -525,5 +566,36 @@ func TestAcceptanceActualReviewConfirmationAndReceipt(t *testing.T) {
 	var count int
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT count(*) FROM portal_proposal_acceptances`).Scan(&count); err != nil || count != 1 {
 		t.Fatal("acceptance retry did not preserve exactly one receipt", err)
+	}
+}
+
+func TestOfferReviewKeepsWorkspaceContext(t *testing.T) {
+	b := acceptanceFixture(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES ('private-client-key') ON CONFLICT DO NOTHING`)
+	fixtureExec(t, owner, `INSERT INTO portal_workspace_settings(workspace_id,display_name) VALUES ('private-client-key','First Studio')`)
+	for _, trial := range []struct{ lang, workspace, oneTime, monthly, scope string }{
+		{"en", "Workspace", "One-time price", "Monthly price", "Scope"},
+		{"da", "Arbejdsområde", "Engangspris", "Månedspris", "Omfang"},
+	} {
+		lang := trial.lang
+		request := acceptanceReviewForm(t, b)
+		request.Set("lang", lang)
+		status, body, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-review", request, b.site.URL)
+		workspace := strings.Index(body, `<p class="client-workspace">`+trial.workspace+` <strong>First Studio</strong></p>`)
+		confirm := strings.Index(body, `id="confirm-proposal"`)
+		navigation := `href="/portal/requests?lang=` + lang + `" aria-current="location"`
+		if !strings.Contains(body, navigation) {
+			t.Errorf("the %s offer review does not give the customer a link back to Requests", lang)
+		}
+		if status != http.StatusOK || workspace < 0 || confirm < workspace {
+			t.Errorf("the %s offer review returned %d or did not keep the workspace visible before confirmation", lang, status)
+		}
+		oneTime := strings.Index(body, "<dt>"+trial.oneTime+"</dt>")
+		monthly := strings.Index(body, "<dt>"+trial.monthly+"</dt>")
+		scope := strings.Index(body, "<dt>"+trial.scope+"</dt>")
+		if oneTime < 0 || monthly <= oneTime || scope <= monthly || confirm <= scope {
+			t.Errorf("the %s offer review must show both prices before scope and confirmation", lang)
+		}
 	}
 }

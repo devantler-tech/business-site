@@ -32,7 +32,7 @@ func (s *Foundation) confirmPaidAppointment(ctx context.Context, p Principal, re
 	if hold.Revision != selection.Revision || (!hold.HeldUntil.After(now) && !hold.PaidConfirmed) || hold.Quote.Request != request {
 		return appointmentHold{}, errProposalConflict
 	}
-	review, acceptance, err := currentInvoiceAcceptance(ctx, tx, request, client)
+	review, acceptance, err := currentProposalAcceptance(ctx, tx, request, client)
 	if err != nil {
 		return appointmentHold{}, err
 	}
@@ -46,7 +46,7 @@ func (s *Foundation) confirmPaidAppointment(ctx context.Context, p Principal, re
 	}
 	if order.appointment != selection || order.OneTimeMinor != review.Proposal.OneTimeMinor ||
 		order.OneTimeMinor <= 0 || order.MonthlyMinor != 0 ||
-		(order.earlyStart == nil && hold.Slot.Start.Before(withdrawalDeadline(order.placed))) {
+		(order.earlyStart == nil && hold.Slot.Start.Before(orderWithdrawalDeadline(order.placed, order.Collection))) {
 		return appointmentHold{}, errProposalConflict
 	}
 	if !s.collectionReady(ctx, order.Collection) {

@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -39,7 +40,17 @@ func (b *browser) identifyDirectoryPeople(ctx context.Context, page *managementP
 				member.Person.Name = unknown
 			default:
 				member.Person = directoryLabel(profiles, member.Subject, unknown)
+				if page.View == "workspace" && member.Role == "client" && b.foundation.canInvite(member.Subject, "client") {
+					profile := profiles[customerAccountID(member.Subject)]
+					if profile.Name != "" || profile.Email != "" {
+						query := url.Values{"lang": {page.Lang}, "account": {member.Subject}}
+						member.AccountURL = b.visible(customerAccountsPath) + "?" + query.Encode()
+					}
+				}
 			}
+		}
+		if page.View == "workspace" || page.View == "remove" {
+			distinguishWorkspaceMembers(members, page.Lang)
 		}
 		slices.SortStableFunc(members, func(left, right workspaceMember) int {
 			if left.Role != right.Role {
@@ -51,6 +62,39 @@ func (b *browser) identifyDirectoryPeople(ctx context.Context, page *managementP
 	for i := range page.Invitations {
 		invitation := &page.Invitations[i]
 		invitation.Person = directoryLabel(profiles, invitation.Subject, unknown)
+	}
+}
+
+func (member workspaceMember) RemovalTarget() string {
+	if member.Person.Email == "" {
+		return member.Person.Name
+	}
+	return member.Person.Name + ", " + member.Person.Email
+}
+
+// An operator needs the same identifying detail in the list and at confirmation
+// when the directory gives multiple customers indistinguishable labels.
+func distinguishWorkspaceMembers(members []workspaceMember, lang string) {
+	labels := make(map[string]int, len(members))
+	for _, member := range members {
+		if member.Role == "client" {
+			labels[strings.ToLower(member.RemovalTarget())]++
+		}
+	}
+	referenceText := "account reference"
+	if lang == "da" {
+		referenceText = "kontoens reference"
+	}
+	for i := range members {
+		member := &members[i]
+		if member.Role != "client" || labels[strings.ToLower(member.RemovalTarget())] < 2 {
+			continue
+		}
+		reference := customerAccountID(member.Subject)
+		if reference == "" {
+			reference = member.Subject
+		}
+		member.Person.Name += " (" + referenceText + " " + reference + ")"
 	}
 }
 

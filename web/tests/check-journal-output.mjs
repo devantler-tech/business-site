@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { parse } from "parse5";
 import { assertSameJournalCover } from "./journal-cover.mjs";
+import { withoutStatistics } from "./site-output-fixture.mjs";
 import { readJournal, journalArchives } from "../../src/data/journal.mjs";
 import { journalConfig, journalDescription } from "../../src/components/business/journal-config.js";
 import { browseJournal } from "../../src/components/business/journal-pages.js";
@@ -135,11 +136,13 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
     const titleLink = find(card, "sl-blog-preview-link");
     assert.ok(titleLink);
     for (let parent = titleLink.parentNode; parent; parent = parent.parentNode) {
-      assert.ok(attr(parent, "tabindex") === undefined && attr(parent, "role") !== "link", "native link cannot gain a duplicate focus/link ancestor");
+      const tabIndex = attr(parent, "tabindex");
+      const isSkipTarget = parent.tagName === "main" && attr(parent, "id") === "main" && tabIndex === "-1";
+      assert.ok((tabIndex === undefined || isSkipTarget) && attr(parent, "role") !== "link", "native link cannot gain a duplicate focus/link ancestor");
     }
     if (mainArchive) count++;
   }
-  const scripts = all(page).filter(node => node.tagName === "script");
+  const scripts = withoutStatistics(all(page).filter(node => node.tagName === "script"));
   const controllers = [
     /^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/,
     /^\/_app\/immutable\/assets\/journal-navigation\.[A-Za-z0-9_-]+\.js$/,

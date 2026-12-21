@@ -11,6 +11,8 @@ import (
 )
 
 func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
+	const selectedRequestTime = "2026-10-18T12:00:00Z"
+	const otherRequestTime = "2026-09-01T09:00:00Z"
 	b := newOperatorBrowserFixture(t)
 	other := customeridentity.DexSubject("other-account", customeridentity.ZitadelConnectorID)
 	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_memberships(issuer,subject,client_id,role)
@@ -18,8 +20,8 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at) VALUES
- ('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-client','AAAAAAAAAAAAAAAAAAAAAAAAAA','other','Private title','Private brief','2026-10-18T12:00:00Z'),
- ('BBBBBBBBBBBBBBBBBBBBBBBBBB','other-client','BBBBBBBBBBBBBBBBBBBBBBBBBB','app','Other title','Other brief','2026-09-01T09:00:00Z')`); err != nil {
+ ('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-client','AAAAAAAAAAAAAAAAAAAAAAAAAA','other','Private title','Private brief',$1::timestamptz),
+ ('BBBBBBBBBBBBBBBBBBBBBBBBBB','other-client','BBBBBBBBBBBBBBBBBBBBBBBBBB','app','Other title','Other brief',$2::timestamptz)`, selectedRequestTime, otherRequestTime); err != nil {
 		t.Fatal(err)
 	}
 	form := url.Values{"subject": {customerSubject}, "workspace": {"fixture-client"}, "case": {"CASE-1234"}, "confirmed": {"yes"}, "csrf_token": {b.csrf("/portal/")}}
@@ -42,12 +44,12 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 		t.Fatalf("the real customer workspace did not offer documented support access: %d", status)
 	}
 	form.Del("confirmed")
-	if status, body := openSupport(); status < 400 || strings.Contains(body, "2026-10-18 12:00") {
+	if status, body := openSupport(); status < 400 || strings.Contains(body, selectedRequestTime) {
 		t.Fatal("support was granted without recording the client's request")
 	}
 	form.Set("confirmed", "yes")
 	status, body := openSupport()
-	if status != http.StatusOK || !strings.Contains(body, "Read-only support view") || !strings.Contains(body, "2026-10-18 12:00") ||
+	if status != http.StatusOK || !strings.Contains(body, "Read-only support view") || !strings.Contains(body, selectedRequestTime) ||
 		!strings.Contains(body, "<h1>Your client portal</h1>") || !strings.Contains(body, `class="client-workspace"`) ||
 		!strings.Contains(body, `class="request-list"`) ||
 		!strings.Contains(body, `href="/portal/operator/customers?lang=en&amp;workspace=fixture-client"`) {
@@ -56,7 +58,7 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 	if !strings.Contains(body, "<strong>Other requests</strong>") {
 		t.Errorf("support did not show the English label for an other request")
 	}
-	for _, value := range []string{"Private title", "Private brief", "2026-09-01 09:00", `action="/portal/requests`, `class="operator-sidebar"`, `href="/portal/requests`} {
+	for _, value := range []string{"Private title", "Private brief", otherRequestTime, `action="/portal/requests`, `class="operator-sidebar"`, `href="/portal/requests`} {
 		if strings.Contains(body, value) {
 			t.Errorf("support disclosed unrelated data or a customer action: %q", value)
 		}
@@ -82,7 +84,7 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 		t.Fatal("support changed the operator session")
 	}
 	form.Set("workspace", "other-client")
-	if status, body := openSupport(); status < 400 || strings.Contains(body, "2026-09-01 09:00") {
+	if status, body := openSupport(); status < 400 || strings.Contains(body, otherRequestTime) {
 		t.Fatalf("a mismatched workspace reached another customer: %d", status)
 	}
 	form.Set("workspace", "fixture-client")
@@ -92,7 +94,7 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 	}
 	form.Set("case", "CASE-1234")
 	restoreAudit := pauseOperatorAudit(t)
-	if status, body := openSupport(); status != http.StatusServiceUnavailable || strings.Contains(body, "2026-10-18 12:00") {
+	if status, body := openSupport(); status != http.StatusServiceUnavailable || strings.Contains(body, selectedRequestTime) {
 		t.Fatalf("support disclosed data when its audit log could not be written: %d", status)
 	}
 	restoreAudit()
@@ -100,7 +102,7 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 	b.as(customerSubject)
 	b.finish(b.start())
 	form.Set("csrf_token", b.csrf("/portal/"))
-	if status, body := openSupport(); status < 400 || strings.Contains(body, "2026-10-18 12:00") {
+	if status, body := openSupport(); status < 400 || strings.Contains(body, selectedRequestTime) {
 		t.Fatalf("an ordinary customer entered operator support: %d", status)
 	}
 	b.signOut()
@@ -123,7 +125,7 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 	}
 	cleanupFixtureDDL(t, migrator, `DROP TRIGGER fixture_revoke_support_member ON portal_operator_audit;
  DROP FUNCTION fixture_revoke_support_member()`)
-	if status, body := openSupport(); status != http.StatusServiceUnavailable || strings.Contains(body, "2026-10-18 12:00") {
+	if status, body := openSupport(); status != http.StatusServiceUnavailable || strings.Contains(body, selectedRequestTime) {
 		t.Fatalf("support disclosed data after the target membership was revoked: %d", status)
 	}
 }

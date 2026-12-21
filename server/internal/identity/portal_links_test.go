@@ -101,6 +101,10 @@ func TestPortalLinkRejections(t *testing.T) {
 		"misplaced cursor":              `<a href="/portal/contact?cursor=invalid">Contact</a>`,
 		"misplaced workspace":           `<a href="/portal/contact?workspace=sample">Contact</a>`,
 		"invalid invitation workspace":  `<a href="/portal/operator/invitations/new?workspace=%0A">Invite</a>`,
+		"closed page zero":              `<a href="/portal/operator/customers?view=closed&amp;page=0">Closed</a>`,
+		"invalid closed search":         `<a href="/portal/operator/customers?view=closed&amp;q=first%0A%20archive">Closed</a>`,
+		"misplaced closed page":         `<a href="/portal/operator/customers?view=close&amp;workspace=sample&amp;page=2">Close</a>`,
+		"paged purge without workspace": `<a href="/portal/operator/customers?view=purge-confirm&amp;page=2">Delete</a>`,
 		"invalid Pace usage month":      `<a href="/portal/operator/customers?workspace=sample&amp;view=pace-usage&amp;month=2026-13">Usage</a>`,
 		"misplaced Pace usage month":    `<a href="/portal/operator/customers?workspace=sample&amp;view=close&amp;month=2026-03">Close</a>`,
 		"Pace usage without workspace":  `<a href="/portal/operator/customers?view=pace-usage&amp;month=2026-03">Usage</a>`,
@@ -124,6 +128,35 @@ func TestPortalLinkNestedProposalMethod(t *testing.T) {
 	output, count, err := validateRenderedLinks(linkPage{"/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ?lang=en", markup})
 	if err != nil || count != 3 || !strings.Contains(output, `data-route-checked-action="/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ/proposals"`) {
 		t.Fatalf("registered nested proposal POST rejected: count=%d error=%v", count, err)
+	}
+}
+
+func TestPortalLinkAuditResultsAnchor(t *testing.T) {
+	const audit = "/portal/operator/audit"
+	const heading = `<h2 id="audit-events">Events</h2>`
+	for _, test := range []struct {
+		name, page, markup string
+		wantError          bool
+	}{
+		{"search form", audit, heading + `<form method="get" action="/portal/operator/audit#audit-events"><button>Search</button></form>`, false},
+		{"filtered audit link", audit, heading + `<a href="/portal/operator/audit?lang=da&amp;q=Fixture#audit-events">Events</a>`, false},
+		{"missing heading", audit, `<a href="/portal/operator/audit#audit-events">Events</a>`, true},
+		{"unrelated route", "/portal/operator/customers", heading + `<a href="/portal/operator/audit#audit-events">Events</a>`, true},
+		{"unknown fragment", audit, `<h2 id="another">Another</h2><a href="/portal/operator/audit#another">Events</a>`, true},
+		{"encoded path", audit, heading + `<a href="/portal/operator/%61%75%64%69%74#audit-events">Events</a>`, true},
+		{"encoded fragment", audit, heading + `<a href="/portal/operator/audit#%61%75%64%69%74-events">Events</a>`, true},
+		{"invalid query", audit, heading + `<a href="/portal/operator/audit?next=elsewhere#audit-events">Events</a>`, true},
+		{"changed submission method", audit, heading + `<form method="get" action="/portal/operator/audit#audit-events"><button formmethod="post">Search</button></form>`, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			output, _, err := validateRenderedLinks(linkPage{test.page, `<html><body>` + test.markup + `</body></html>`})
+			if (err != nil) != test.wantError {
+				t.Fatalf("audit anchor validation: want error=%t, got %v", test.wantError, err)
+			}
+			if !test.wantError && (!strings.Contains(output, "data-route-checked-") || !strings.Contains(output, "#audit-events")) {
+				t.Fatal("checked navigation did not retain the verified anchor")
+			}
+		})
 	}
 }
 
@@ -177,8 +210,8 @@ func TestPortalLinkCoverageSplit(t *testing.T) {
 	}
 }
 
-// preprocessLinkInput accepts only regular repository-local inputs. Only the four
-// exact embedded templates are rendered; ordinary documents remain byte-identical.
+// preprocessLinkInput accepts only regular repository-local inputs. The portal
+// templates and the public fallback pages need their deployed link context.
 func preprocessLinkInput(source string) ([]byte, error) {
 	root, err := os.Getwd()
 	if err != nil {
@@ -203,6 +236,10 @@ func preprocessLinkInput(source string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, errors.New("source read failed")
+	}
+	switch filepath.ToSlash(rel) {
+	case "web/not-found.html", "web/not-found.da.html":
+		return resolvePublicFallbackLinks(data)
 	}
 	name := filepath.Base(path)
 	if filepath.ToSlash(rel) != "server/internal/identity/web/"+name {
@@ -238,6 +275,60 @@ func preprocessLinkInput(source string) ([]byte, error) {
 		fmt.Fprintf(&result, "<!-- method-aware link contract: %s targets=%d -->\n%s\n", name, count, output)
 	}
 	return []byte(result.String()), nil
+}
+
+// resolvePublicFallbackLinks gives site-root navigation targets their public origin
+// for the audit. Relative files, fragments and links to other origins stay intact.
+func resolvePublicFallbackLinks(data []byte) ([]byte, error) {
+	doc, err := html.Parse(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	origin := url.URL{Scheme: "https", Host: "devantler.tech"}
+	for node := range doc.Descendants() {
+		if node.Type != html.ElementNode {
+			continue
+		}
+		if node.Data == "base" {
+			return nil, errors.New("public fallback contains a custom base URL")
+		}
+		if node.Data != "a" {
+			continue
+		}
+		for i, attr := range node.Attr {
+			if attr.Key != "href" || !strings.HasPrefix(attr.Val, "/") || strings.HasPrefix(attr.Val, "//") {
+				continue
+			}
+			target, err := url.Parse(attr.Val)
+			if err != nil {
+				return nil, fmt.Errorf("invalid public fallback path: %w", err)
+			}
+			node.Attr[i].Val = origin.ResolveReference(target).String()
+		}
+	}
+	var output bytes.Buffer
+	if err := html.Render(&output, doc); err != nil {
+		return nil, err
+	}
+	return output.Bytes(), nil
+}
+
+func TestPortalLinkFallbackTargets(t *testing.T) {
+	markup := `<html><body><a href="/">English</a><a href="/da/?a=1#top">Danish</a>
+		<a href="readme.html">Local</a><a href="#top">Fragment</a>
+		<a href="//example.invalid/">Other origin</a><a href="/missing">Broken navigation</a></body></html>`
+	output, err := resolvePublicFallbackLinks([]byte(markup))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{
+		"https://devantler.tech/", "https://devantler.tech/da/?a=1#top",
+		"readme.html", "#top", "//example.invalid/", "https://devantler.tech/missing",
+	} {
+		if !bytes.Contains(output, []byte(`href="`+target+`"`)) {
+			t.Errorf("missing link target %q", target)
+		}
+	}
 }
 
 // renderedCompanyHomeLinkPage adds the company departure form to the link
@@ -398,6 +489,10 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					}
 					if view.kind == "operator-audit" {
 						page := auditSearchPage{pageData: d}
+						path := b.visible("/portal/operator/audit")
+						other := auditSearch{Query: "Fixture", ByPerson: true, HideRoutine: !view.events}
+						page.ActivityURL = path + "?" + other.values(lang).Encode()
+						page.Search = auditSearch{Query: "Fixture", ByPerson: true, HideRoutine: view.events}
 						if view.events {
 							page.Events = []auditDisplayEvent{
 								{At: request.Submitted, Actor: "You", Action: "Invite customer", Target: "Fictional workspace", Outcome: "allowed"},
@@ -436,6 +531,13 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 						Purge:       &closed,
 						Stale:       []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
 						PaceUsage:   paceUsageSummary{Month: "2026-03", Worked: "20 min"},
+					}
+					if view == "closed" || view == "purge-confirm" {
+						data.Query = "Fictional & archive"
+						data.ClosedPage = 2
+						data.ClosedPrevious = b.closedWorkspaceURL(lang, data.Query, 1)
+						data.ClosedNext = b.closedWorkspaceURL(lang, data.Query, 3)
+						data.ClosedBackURL = b.closedWorkspaceURL(lang, data.Query, data.ClosedPage)
 					}
 					return templates.ExecuteTemplate(w, name, cleanupPage{managementPage: data, CleanupCount: 1, CleanupFingerprint: "fictional-preview"})
 				})
@@ -563,7 +665,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			}
 			for _, rows := range [][]projectRequest{nil, {request}, many} {
 				if err := add("/portal/operator/requests", func(w *httptest.ResponseRecorder, r *http.Request) error {
-					return templates.ExecuteTemplate(w, name, b.triagePage(r, rows, "", ""))
+					return templates.ExecuteTemplate(w, name, b.triagePage(r, rows, "", triageListQuery{}))
 				}); err != nil {
 					return nil, err
 				}
@@ -571,14 +673,14 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			for _, product := range []string{"website", "app", "service"} {
 				request.Product = product
 				if err := add("/portal/operator/requests/"+request.ID, func(w *httptest.ResponseRecorder, r *http.Request) error {
-					return templates.ExecuteTemplate(w, name, b.triagePage(r, []projectRequest{request}, request.ID, ""))
+					return templates.ExecuteTemplate(w, name, b.triagePage(r, []projectRequest{request}, request.ID, triageListQuery{}))
 				}); err != nil {
 					return nil, err
 				}
 			}
 			for _, view := range []string{"empty", "history", "full", "hostile", "sharing", "withdrawal"} {
 				if err := add("/portal/operator/requests/"+request.ID, func(w *httptest.ResponseRecorder, r *http.Request) error {
-					page := b.triagePage(r, []projectRequest{request}, request.ID, "")
+					page := b.triagePage(r, []projectRequest{request}, request.ID, triageListQuery{})
 					var proposals []projectProposal
 					if view != "empty" {
 						proposals = []projectProposal{{Version: 1, Scope: "Fictional scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One iteration", MonthlyTerms: "Hosting and maintenance", Prepared: request.Submitted}}
@@ -677,7 +779,7 @@ func validateRenderedLinks(page linkPage) (string, int, error) {
 		}
 		target := base.ResolveReference(ref)
 		if target.Host == base.Host && (target.Path == "/portal" || strings.HasPrefix(target.Path, "/portal/")) {
-			if err := registeredLinkTarget(mux.ServeMux, method, target); err != nil {
+			if err := registeredLinkTarget(mux.ServeMux, method, target, base.Path, ids); err != nil {
 				return "", count, err
 			}
 		}
@@ -725,7 +827,7 @@ func validateRenderedLinks(page linkPage) (string, int, error) {
 				}
 				method = selected
 			}
-			if err := registeredLinkTarget(mux.ServeMux, method, target); err != nil {
+			if err := registeredLinkTarget(mux.ServeMux, method, target, base.Path, ids); err != nil {
 				return "", count, err
 			}
 			n.Attr[i].Key = "data-route-checked-" + attr.Key
@@ -765,11 +867,20 @@ func linkForm(n *html.Node, ids map[string]*html.Node) (*html.Node, string, erro
 	return form, method, nil
 }
 
-func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) error {
-	if target.RawPath != "" || target.Fragment != "" || (method != http.MethodGet && method != http.MethodPost) {
+func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pagePath string, ids map[string]*html.Node) error {
+	if target.RawPath != "" || (method != http.MethodGet && method != http.MethodPost) {
 		return errors.New("non-canonical private target")
 	}
-	r := httptest.NewRequest(method, target.String(), nil)
+	requestURL := *target
+	if target.Fragment != "" {
+		if method != http.MethodGet || pagePath != "/portal/operator/audit" || target.Path != pagePath ||
+			target.Fragment != "audit-events" || target.RawFragment != "" || ids[target.Fragment] == nil {
+			return errors.New("invalid private fragment target")
+		}
+		// The browser uses this heading locally and sends only the route and query.
+		requestURL.Fragment = ""
+	}
+	r := httptest.NewRequest(method, requestURL.String(), nil)
 	// Exercise the production public/private path boundary, not the mux's
 	// canonicalizing redirect. This synthetic artifact checks delegation only;
 	// it is never a replacement for public-page or authenticated HTTP proof.
@@ -869,7 +980,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) er
 				continue
 			}
 			if values[0] != "workspace" || !slices.Contains([]string{
-				"POST /portal/operator/api/invitations", "POST /portal/operator/api/invitations/revoke",
+				"POST /portal/operator/api/invitations", "POST /portal/operator/api/invitations/revoke", "POST /portal/operator/api/invitations/retry-email",
 				"POST /portal/operator/api/workspaces/rename", "POST /portal/operator/api/workspaces/delete",
 				"POST /portal/operator/api/members/deactivate", "POST /portal/operator/api/members/reactivate",
 				"POST /portal/operator/api/members/remove",
@@ -881,7 +992,17 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) er
 				return errors.New("invalid target customer account")
 			}
 		case "page", "q":
-			if pattern == "GET "+customerAccountsPath {
+			if key == "q" && pattern == "GET /portal/operator/audit" {
+				if _, err := readAuditSearch(target.RawQuery); err != nil {
+					return errors.New("invalid audit search query")
+				}
+				continue
+			}
+			view := query.Get("view")
+			closedWorkspaceSearch := pattern == "GET "+customerWorkspacePath &&
+				(view == "closed" && !query.Has("workspace") ||
+					view == "purge-confirm" && validCustomerWorkspace(query.Get("workspace")))
+			if pattern == "GET "+customerAccountsPath || closedWorkspaceSearch {
 				if _, _, err := readCustomerSearch(query); err != nil {
 					return errors.New("invalid customer search query")
 				}
@@ -904,7 +1025,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL) er
 				continue
 			}
 			fallthrough
-		case "actor", "outcome", "from", "to", "before":
+		case "actor", "outcome", "from", "to", "before", "by", "activity":
 			if pattern != "GET /portal/operator/audit" {
 				return errors.New("invalid audit search target")
 			}
