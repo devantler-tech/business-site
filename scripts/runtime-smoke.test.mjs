@@ -113,8 +113,10 @@ test("packaged source identity, fragmented readiness, EN/DA paths and private ro
         assert.equal(response.status, 200, route);
         assert.match(await response.text(), /<html/);
         assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+        assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate, no-transform", route);
         const head = await fetch(origin + route, { method: "HEAD" });
         assert.equal(head.status, 200);
+        assert.equal(head.headers.get("cache-control"), response.headers.get("cache-control"), route);
         assert.equal(await head.text(), "");
       }
       if (projection) {
@@ -129,23 +131,23 @@ test("packaged source identity, fragmented readiness, EN/DA paths and private ro
         for (const route of ["/", "/da/", "/projects/", "/da/projects/"])
           assert.ok(!(await (await fetch(origin + route)).text()).includes(disclosureFixture.split("\n")[1]));
       }
-      for (const route of [
-        "/portal",
-        "/portal/sign-in",
-        "/portal/operator",
-        "/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ/proposals",
-        "/server/go.mod",
-        "/MIGRATIONS.md",
-        "/server/MIGRATIONS.md",
-        "/.env",
-        "/does-not-exist",
-        "/%70ortal/sign-in",
-        "/portal%2Fsign-in",
+      for (const [route, cacheControl = "no-store"] of [
+        ["/portal"],
+        ["/portal/sign-in"],
+        ["/portal/operator"],
+        ["/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ/proposals"],
+        ["/server/go.mod"],
+        ["/MIGRATIONS.md", "no-store, no-transform"],
+        ["/server/MIGRATIONS.md"],
+        ["/.env"],
+        ["/does-not-exist", "no-store, no-transform"],
+        ["/%70ortal/sign-in"],
+        ["/portal%2Fsign-in"],
       ]) {
         const response = await fetch(origin + route, { redirect: "manual" });
         assert.equal(response.status, 404, route);
         assert.equal(response.headers.get("location"), null);
-        assert.equal(response.headers.get("cache-control"), "no-store");
+        assert.equal(response.headers.get("cache-control"), cacheControl, route);
         assert.doesNotMatch(await response.text(), /postgres|secret|token|\/Users/);
       }
       assert.equal((await fetch(origin, { method: "POST" })).status, 405);

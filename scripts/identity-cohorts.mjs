@@ -3,7 +3,9 @@ import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
-const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)/;
+const privateFamily = /^Test(Private|Sharing)/;
+const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
+const retentionFamily = /^Test(Retention|RestoredCustomerRemoval)/;
 const previewFamily = /^Test(Service|OperatorCustomerView)/;
 const operatorFamily = /^TestOperator/;
 const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
@@ -55,7 +57,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "work", "private", "operator", "contact-migration", "preview", "journeys", "broker"];
+const families = ["core", "commerce", "work", "private", "agreements", "retention", "operator", "contact-migration", "preview", "journeys", "broker"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -71,6 +73,8 @@ export function selectFamilies(requested) {
 function familyOf(test) {
   if (workFamily.test(test)) return "work";
   if (privateFamily.test(test)) return "private";
+  if (agreementsFamily.test(test)) return "agreements";
+  if (retentionFamily.test(test)) return "retention";
   if (previewFamily.test(test)) return "preview";
   if (operatorFamily.test(test)) return "operator";
   if (contactMigrationFamily.test(test)) return "contact-migration";
