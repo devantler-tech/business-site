@@ -65,7 +65,7 @@ func TestWorkEligibilityAPIHumanOnlyAndSanitized(t *testing.T) {
 	agentClient := &http.Client{Transport: b.site.Client().Transport}
 	for _, inject := range []bool{false, true} {
 		if inject {
-			b.svc.agents.subjects[subject]["work.eligibility.list"] = true
+			b.svc.agents.subjects[subject].grants["work.eligibility.list"] = true
 		}
 		if status, body, _ := agentRequest(t, b, agentClient, "GET", eligibilityAPIPath, token); status != http.StatusForbidden || strings.Contains(body, proposalRequestID) {
 			t.Fatal("administrative agent gained work-reading authority", status)
