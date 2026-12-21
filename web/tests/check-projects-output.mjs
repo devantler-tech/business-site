@@ -11,6 +11,16 @@ for (const locale of ["en", "da"]) {
   const path = `${prefix}projects/index.html`;
   const html = await readOutputPage(path, enabled, `missing enabled Projects route: ${path}`);
   if (html === null) continue;
+  const sponsorshipEnabled = process.env.FEATURE_COMPANY_SPONSORSHIP === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+  const sponsorshipUrl = "https://github.com/sponsors/devantler-tech";
+  assert.equal(html.split(sponsorshipUrl).length - 1, sponsorshipEnabled ? 1 : 0, "only the released company page links to Sponsors");
+  if (sponsorshipEnabled) {
+    const sponsorLink = html.match(/<a\b[^>]*\bhref="https:\/\/github\.com\/sponsors\/devantler-tech"[^>]*>(.*?)<\/a>/s);
+    assert.ok(sponsorLink, "the sponsor action is a link");
+    assert.ok(sponsorLink[0].includes('rel="noreferrer"'), "the sponsor link prevents sending a referrer");
+    const label = locale === "da" ? "Støt vores arbejde på GitHub" : "Sponsor our work on GitHub";
+    assert.ok(sponsorLink[1].trim().startsWith(label), "the sponsor action uses the visitor's language");
+  }
   const cards = [...html.matchAll(/data-public-product="([^"]+)" data-stars="(\d+)"/g)];
   assert.ok(cards.length >= 3 && cards.length <= 6, "a curated showcase of up to six tools, without filler");
   assert.deepEqual(cards.map(([, name, stars]) => [name, Number(stars)]), expected.map(({ repository, stars }) => [repository, stars]));
@@ -25,7 +35,10 @@ for (const locale of ["en", "da"]) {
   assert.ok(html.includes('href="https://github.com/orgs/devantler-tech/repositories"'));
   assert.ok(html.includes('href="https://ascoachingogvaner.dk/"'));
   const caseStudyPreview = process.env.FEATURE_COACHING_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
-  const inquirySubject = locale === "da" ? "Hjemmeside på Fyn" : "Website enquiry from the AS Coaching case study";
+  const danishCaseInquiry = process.env.FEATURE_PROJECT_INQUIRY === "true"
+    ? "Hjemmeside – AS Coaching og Vaner"
+    : "Hjemmeside på Fyn";
+  const inquirySubject = locale === "da" ? danishCaseInquiry : "Website enquiry from the AS Coaching case study";
   assert.equal(html.includes('id="as-coaching-og-vaner"'), caseStudyPreview, "the case study has a shareable heading destination only in the preview");
   assert.equal(html.includes(`href="mailto:ned@devantler.tech?subject=${encodeURIComponent(inquirySubject)}"`), caseStudyPreview, "the preview has the localized inquiry link");
   const integrationPreview = process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";

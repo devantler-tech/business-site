@@ -20,6 +20,17 @@ for(const path of [...journalPaths(),...readingPaths()]) {
     assert.equal(cards.length,0,path+": reading prose is not an archive card");
     assert.ok(nodes.some(node=>hasClass(node,"sl-markdown-content")),path+": complete article body");
     assert.ok(nodes.some(node=>node.tagName==="article"),path+": native reading article");
+    if(path==="/blog/macos-as-a-developer-machine/") {
+      for(const [id,heading,title] of [
+        ["remote-development","h4","Remote Development Extensions"],
+        ["remote-development-1","h2","Remote Development Workflow"]
+      ]) {
+        const targets=nodes.filter(node=>attr(node,"id")===id);
+        assert.equal(targets.length,1,`#${id}: one historical bookmark target`);
+        assert.equal(targets[0].parentNode?.tagName,heading,`#${id}: original heading level`);
+        assert.equal(targets[0].childNodes.map(node=>node.value).join(""),title,`#${id}: original section`);
+      }
+    }
   } else {
     assert.ok(cards.length>0,path+": complete story archive");
     assert.ok(nodes.some(node=>node.tagName==="details"&&hasClass(node,"browse")),path+": native browse disclosure");

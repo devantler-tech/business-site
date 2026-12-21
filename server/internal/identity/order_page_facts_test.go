@@ -33,6 +33,7 @@ type orderFactsWording struct {
 	confirmDelivery, phone, record string
 	withdrawal                     []string
 	withdrawalLabel                string
+	invoiceReceipt                 string
 }
 
 var orderFactsWordings = map[string]orderFactsWording{
@@ -45,7 +46,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		statutory:  "Statutory updates are covered. This quote includes no additional updates.",
 		stepsTitle: "How ordering works", correction: "ask for a revised offer to change the scope or price",
 		languages: "You can order in Danish or English.", kept: "Your agreement is kept in the portal",
-		methods: "Accepted payment methods: Invoice (bank transfer or EAN)", cardMethod: "Card or MobilePay through Stripe", area: "customers in Denmark and the rest of the EU",
+		methods: "Accepted payment methods: Invoice (bank transfer)", cardMethod: "Card or MobilePay through Stripe", area: "customers in Denmark and the rest of the EU",
 		fixNone:     `you can correct mistakes: <a href="/portal/contact?lang=en">edit your contact details</a>, or ask`,
 		fixAddons:   "you can correct mistakes: change add-ons on the order page, ",
 		fixBoth:     "you can correct mistakes: change add-ons and the payment method on the order page, ",
@@ -54,6 +55,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		record:          "\nAgreement record\n",
 		withdrawal:      []string{`Open the request for this order under "Your project requests"`, `select "Withdraw from contract"`},
 		withdrawalLabel: "Withdraw from contract",
+		invoiceReceipt:  "Pay the invoice by bank transfer. Your Numina invoice includes the payment details.",
 	},
 	"da": {
 		button: "Bestil med betalingspligt", monthlyLabel: "Månedspris",
@@ -64,7 +66,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		statutory:  "Lovpligtige opdateringer er dækket. Tilbuddet omfatter ingen yderligere opdateringer.",
 		stepsTitle: "Sådan bestiller du", correction: "bed om et nyt tilbud, hvis omfang eller pris skal ændres",
 		languages: "Bestilling kan ske på dansk eller engelsk.", kept: "Aftalen gemmes i portalen",
-		methods: "Betalingsmåder: Faktura (bankoverførsel eller EAN)", cardMethod: "Kort eller MobilePay via Stripe", area: "kunder i Danmark og resten af EU",
+		methods: "Betalingsmåder: Faktura (bankoverførsel)", cardMethod: "Kort eller MobilePay via Stripe", area: "kunder i Danmark og resten af EU",
 		fixNone:     `kan du rette fejl: <a href="/portal/contact?lang=da">Ret dine kontaktoplysninger</a>, eller bed`,
 		fixAddons:   "kan du rette fejl: Skift tilvalg på bestillingssiden, ",
 		fixBoth:     "kan du rette fejl: Skift tilvalg og betalingsmåde på bestillingssiden, ",
@@ -73,6 +75,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		record:          "\nAftalegrundlag\n",
 		withdrawal:      []string{`Åbn forespørgslen under "Dine projektforespørgsler"`, `vælg "Fortryd aftale"`},
 		withdrawalLabel: "Fortryd aftale",
+		invoiceReceipt:  "Du betaler fakturaen med bankoverførsel. Se betalingsoplysninger på fakturaen fra Numina.",
 	},
 }
 
@@ -236,6 +239,9 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 					t.Error("the confirmation does not carry the Danish terms, and the English terms only for an English order")
 				}
 				receipt := mustPage(t, b, path+"?lang="+lang)
+				if !strings.Contains(receipt, w.invoiceReceipt) || strings.Contains(receipt, `id="ean-invoice-guidance"`) {
+					t.Error("the placed order should show bank transfer and where to find the payment details")
+				}
 				if !strings.Contains(receipt, "<summary>"+w.withdrawalLabel+"</summary>") {
 					t.Error("the withdrawal function the confirmation points to is not on the request")
 				}
