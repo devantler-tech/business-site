@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
 )
 
 type orderPaceChange struct {
@@ -108,6 +109,11 @@ func readPaceChanges(ctx context.Context, db interface {
 var errPaceReviewChanged = errors.New("pace price review changed")
 var endPaceTermsHash = fmt.Sprintf("%x", digest("portal-pace-end-v1"))
 
+func (s *Foundation) pacePurchasesReady(ctx context.Context) bool {
+	enabled, err := s.flags.BooleanValue(ctx, "portal-pace-purchases", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled && ctx.Err() == nil
+}
+
 func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string) error {
 	tx, o, err := s.orderWrite(ctx, p, request, order, s.beginClientProposalWrite, false)
 	if err != nil {
@@ -135,7 +141,8 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	}
 	now := s.orderBillingNow(o)
 	canOrder := s.usesPaceOffer() && s.orderIntakeReady(ctx) && !o.cardPaceNeedsConfirmation(now)
-	if !ending && !canOrder {
+	canPurchase := canOrder && s.pacePurchasesReady(ctx)
+	if !ending && !canPurchase {
 		return ErrDenied
 	}
 	if o.End != nil || o.Withdrawn != nil || o.MonthlyMinor == 0 || o.MonthlyFrom.After(o.renewalMonth(now)) {
@@ -146,7 +153,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
  WHERE c.client_id=r.client_id FOR SHARE),'') FROM portal_requests r WHERE r.id=$1`, request).Scan(&product, &recipient); err != nil {
 		return errTriageStorage
 	}
-	quote := quotePaceChange(o, product, now, []string{addon}, canOrder, canOrder || o.latestPaceChange() != nil)
+	quote := quotePaceChange(o, product, now, []string{addon}, canPurchase, canOrder || o.latestPaceChange() != nil)
 	quote.Terms, quote.TermsHash = s.termsForPace(lang, o)
 	if ending {
 		quote.TermsHash = endPaceTermsHash
@@ -175,6 +182,9 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		return s.commitOrder(ctx, p, tx, ready)
 	}
 	return s.commitOrderGuarded(ctx, p, tx, ready, func() error {
+		if !s.pacePurchasesReady(ctx) {
+			return ErrDenied
+		}
 		_, termsHash := s.termsForPace(lang, o)
 		if !s.usesPaceOffer() || termsHash != quote.TermsHash {
 			return errPaceReviewChanged

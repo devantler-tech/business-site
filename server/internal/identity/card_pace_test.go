@@ -12,13 +12,17 @@ import (
 
 type cardPaceRecorder struct {
 	StripeAPI
-	calls []stripe.PaceChange
-	err   error
+	calls      []stripe.PaceChange
+	err        error
+	afterPrice func()
 }
 
 func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, tier string, amount int64) (string, error) {
 	if tier != "pace-slow" || amount != 50_000 {
 		return "", errors.New("unexpected fixture price")
+	}
+	if s.afterPrice != nil {
+		s.afterPrice()
 	}
 	return "price_slow", nil
 }
@@ -51,11 +55,29 @@ func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *tim
 	if err := b.svc.EnableCardBilling(cfg); err != nil {
 		t.Fatal(err)
 	}
-	enableCardPaceFixture(t, b)
+	setPacePurchaseFixture(t, b, true, true)
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
 	return b, recorder, &tierClock, renewal
+}
+
+func TestCardPacePurchaseRechecksRolloutBeforeCommit(t *testing.T) {
+	b, recorder, _, _ := openCardPaceFixture(t)
+	fields := paceInvoiceForm(t, b, "pace-slow")
+	recorder.afterPrice = func() {
+		setPacePurchaseFixture(t, b, true, false)
+	}
+	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != 403 {
+		t.Fatalf("the purchase replied %d after the rollout setting changed", status)
+	}
+	var agreements, intents int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM portal_pace_agreements WHERE order_id=$1),
+ (SELECT count(*) FROM portal_card_pace_intents WHERE order_id=$1)`,
+		fields.Get("order")).Scan(&agreements, &intents); err != nil || agreements != 0 || intents != 0 {
+		t.Fatalf("closed activation left %d agreements and %d card intents: %v", agreements, intents, err)
+	}
 }
 
 func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
@@ -160,16 +182,6 @@ func cardPaceInvoice(t *testing.T, b *browserFixture, order string, month, at ti
 		"currency": "dkk", "created": month.Unix(), "parent": map[string]any{"subscription_details": map[string]any{
 			"subscription": "sub_pace_fixture", "metadata": map[string]string{"portal_order": order}}},
 	}, webhookSecret, at)
-}
-
-func enableCardPaceFixture(t *testing.T, b *browserFixture) {
-	t.Helper()
-	names := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-card-pace")
-	values := make([]any, len(names))
-	for i := range values {
-		values[i] = true
-	}
-	setFixturePortalFlags(t, b, names, values)
 }
 
 func assertCardPaceApplication(t *testing.T, b *browserFixture, change string, expected bool) {

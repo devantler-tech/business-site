@@ -31,6 +31,7 @@ func invoicePaceFixture(t *testing.T) (*browserFixture, time.Time) {
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
+	setPacePurchaseFixture(t, b, false, true)
 	return b, current
 }
 

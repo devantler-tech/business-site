@@ -71,7 +71,7 @@ func (r paceChangeReview) Fingerprint(order, lang string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(facts)))
 }
 
-func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, terms *orderTermsCopy, termsHash string, cardReady bool, buyer Principal) {
+func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, terms *orderTermsCopy, termsHash string, cardReady, purchasesReady bool, buyer Principal) {
 	o := p.Order
 	month := o.renewalMonth(now)
 	if (o.Collection != "invoice" && o.Collection != "card") || o.MonthlyMinor == 0 || o.MonthlyFrom.After(month) || o.Withdrawn != nil || o.CompanyTestCheckout {
@@ -84,7 +84,7 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 	cardAttention := o.cardPaceNeedsConfirmation(now)
 	canOrder := o.End == nil && ready && terms != nil && !cardAttention
 	canEnd := o.End == nil && ready && (canOrder || o.latestPaceChange() != nil)
-	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], canOrder, canEnd)
+	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], canOrder && purchasesReady, canEnd)
 	if review.Pending == nil && len(review.Options) == 0 && !cardAttention {
 		return
 	}

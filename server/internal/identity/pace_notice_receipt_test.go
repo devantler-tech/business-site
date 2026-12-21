@@ -39,6 +39,56 @@ func acknowledgeFixturePace(t *testing.T, b *browserFixture, order string) {
 	}
 }
 
+func TestPacePurchaseRolloutPreservesExistingAgreements(t *testing.T) {
+	for _, path := range []string{"invoice", "card"} {
+		t.Run(path, func(t *testing.T) {
+			card := path == "card"
+			var b *browserFixture
+			if card {
+				b, _, _, _ = openCardPaceFixture(t)
+			} else {
+				b, _ = invoicePaceFixture(t)
+			}
+			pace := "pace-medium"
+			if card {
+				pace = "pace-slow"
+			}
+			fields := paceInvoiceForm(t, b, pace)
+			setPacePurchaseFixture(t, b, card, nil)
+			action := invoicePacePath + "/pace-change"
+			if status, _, _ := b.request(http.MethodPost, action, fields, b.site.URL); status != http.StatusForbidden {
+				t.Fatalf("paid Pace without a rollout setting returned %d", status)
+			}
+			if page := mustPage(t, b, invoicePacePath+"?lang=en&pace="+pace); strings.Contains(page, `id="pace-plan"`) {
+				t.Fatal("paid Pace options remained visible before activation")
+			}
+			var count int
+			if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_pace_agreements`).Scan(&count); err != nil || count != 0 {
+				t.Fatalf("closed activation recorded %d agreements: %v", count, err)
+			}
+
+			setPacePurchaseFixture(t, b, card, true)
+			submitPaceChange(t, b, fields)
+			setPacePurchaseFixture(t, b, card, false)
+			submitPaceChange(t, b, fields)
+			acknowledgeFixturePace(t, b, fields.Get("order"))
+			withdrawal := workNativeForm(t, mustPage(t, b, invoicePacePath+"?lang=en"), "requests/"+proposalRequestID+"/pace-change/withdrawal")
+			if status, _, _ := b.request(http.MethodPost, action+"/withdrawal", withdrawal, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("withdrawing an existing agreement during the pause returned %d", status)
+			}
+			if !card {
+				submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
+			}
+		})
+	}
+}
+
+func setPacePurchaseFixture(t *testing.T, b *browserFixture, card bool, enabled any) {
+	t.Helper()
+	flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-card-pace", "portal-pace-purchases")
+	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, card, card, enabled})
+}
+
 // cspell:words mailen
 func TestInvoicePaceReceiptRequiresTheBuyerAndSurvivesBillingPause(t *testing.T) {
 	b, _ := invoicePaceFixture(t)

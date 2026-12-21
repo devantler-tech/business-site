@@ -504,7 +504,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
 			}
 			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, p)
+			purchasesReady := b.foundation.pacePurchasesReady(ctx)
+			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
 		}
 	}
 	if hosting {

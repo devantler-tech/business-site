@@ -265,6 +265,12 @@ the sale of paces (#891).
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
   that still bill. The operator's request page shows the current tier and confirmed funding.
   Settlement at an earlier tier cannot authorize work under a newly purchased tier.
+- **Rollout of paid Pace changes.** Leave `PORTAL_PACE_PURCHASES_FLAG` unset or false through
+  the release. In a separate reviewed activation, set it to true once every portal replica
+  serving customer requests can read v106 agreements and handle their withdrawals, and
+  connections to older replicas have drained. A pause of new purchases leaves receipt
+  acknowledgments, withdrawals and ordinary Pace endings available. After activation,
+  any rollback must use a version that can still serve those agreements and their withdrawals.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
   monthly price and earliest renewal. The review and original written confirmation explain how
   the plan continues until the customer ends or changes it and where to review an end. The
