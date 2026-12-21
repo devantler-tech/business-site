@@ -3,6 +3,18 @@
   "import": ["./.cspell.json", "@cspell/dict-da-dk"],
   "overrides": [
     {
+      "filename": [".cspell.json", ".cspell.public.json"],
+      "language": "en,en-GB,da-DK"
+    },
+    {
+      "filename": [
+        "scripts/portal-spelling-quality.test.mjs",
+        "web/tests/legal-copy.test.ts",
+        "web/tests/processing-agreement.test.ts"
+      ],
+      "language": "en,en-GB,da-DK"
+    },
+    {
       "filename": ["src/components/business/**", "src/data/public-products.json"],
       "language": "en,en-GB,da-DK",
       "words": [
