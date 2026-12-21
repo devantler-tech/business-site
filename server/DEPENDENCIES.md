@@ -6,6 +6,7 @@ The CalDAV libraries and their recurrence dependency were reviewed on 27 Novembe
 when the calendar observation worker first linked them into the executable.
 The R2 client's AWS SDK modules were reviewed on 2 December 2026 when the
 account removal journal was linked into the executable.
+The SES and STS clients and credential provider use the same reviewed AWS SDK revision.
 Packaging verifies this table against the executable before distributing it.
 This is an engineering inventory, not Danish legal clearance or a new
 license for Devantler Tech's application. The application remains governed by
@@ -15,8 +16,9 @@ its repository's own terms. No hosted service or paid enrollment is introduced.
 |---------------------------------------------------------------|--------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
 | github.com/alexedwards/scs/pgxstore                           | v0.0.0-20251002162104-209de6e426de   | [MIT](https://raw.githubusercontent.com/alexedwards/scs/209de6e426de9259665975ce16b91331d228f052/LICENSE)                                       |
 | github.com/alexedwards/scs/v2                                 | v2.9.1-0.20250927102904-c45a9d145a22 | [MIT](https://raw.githubusercontent.com/alexedwards/scs/c45a9d145a2266eab22fe9ca486b299c1d4220d3/LICENSE)                                       |
-| github.com/aws/aws-sdk-go-v2                                  | v1.49.0                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
+| github.com/aws/aws-sdk-go-v2                                  | v1.48.2                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream         | v1.7.29                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
+| github.com/aws/aws-sdk-go-v2/credentials                      | v1.21.5                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/internal/configsources           | v1.5.14                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/internal/endpoints/v2            | v2.8.14                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/internal/v4a                     | v1.5.14                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
@@ -25,11 +27,13 @@ its repository's own terms. No hosted service or paid enrollment is introduced.
 | github.com/aws/aws-sdk-go-v2/service/internal/presigned-url   | v1.14.14                             | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/service/internal/s3shared        | v1.20.14                             | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/aws-sdk-go-v2/service/s3                       | v1.116.2                             | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
+| github.com/aws/aws-sdk-go-v2/service/sesv2                    | v1.80.2                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
+| github.com/aws/aws-sdk-go-v2/service/sts                      | v1.53.2                              | [Apache-2.0](https://raw.githubusercontent.com/aws/aws-sdk-go-v2/314124203762b91e652035352c59b22dc6edfd8d/LICENSE.txt)                          |
 | github.com/aws/smithy-go                                      | v1.28.11                             | [Apache-2.0](https://raw.githubusercontent.com/aws/smithy-go/8fb36b66eb2c5049f1c2856bba05cb2dca809d59/LICENSE)                                  |
-| github.com/coreos/go-oidc/v3                                  | v3.21.0                              | [Apache-2.0](https://raw.githubusercontent.com/coreos/go-oidc/c914bd380327a5a3a81403774d1a5d5b73772ce7/LICENSE)                                 |
+| github.com/coreos/go-oidc/v3                                  | v3.22.0                              | [Apache-2.0](https://raw.githubusercontent.com/coreos/go-oidc/6b5e2102c9c183910b7647644a6a8c9780a42fc7/LICENSE)                                 |
 | github.com/emersion/go-ical                                   | v0.0.0-20261112170022-46c5b53a1723   | [MIT](https://raw.githubusercontent.com/emersion/go-ical/46c5b53a1723ee52b423e74f356667bf153f3056/LICENSE)                                      |
 | github.com/emersion/go-webdav                                 | v0.8.0                               | [MIT](https://raw.githubusercontent.com/emersion/go-webdav/1e38b144897d85e93b69c92daa903665d68b8e30/LICENSE)                                    |
-| github.com/go-jose/go-jose/v4                                 | v4.1.6                               | [Apache-2.0](https://raw.githubusercontent.com/go-jose/go-jose/a0111f82742fa92bceec9ede40845e73319e6230/LICENSE)                                |
+| github.com/go-jose/go-jose/v4                                 | v4.1.8                               | [Apache-2.0](https://raw.githubusercontent.com/go-jose/go-jose/b76fc60344da2943e788cb6b122905ebab22dee2/LICENSE)                                |
 | github.com/jackc/pgpassfile                                   | v1.0.0                               | [MIT](https://raw.githubusercontent.com/jackc/pgpassfile/99d8e8e28945ffceaf75b0299fcb2bb656b8a683/LICENSE)                                      |
 | github.com/jackc/pgservicefile                                | v0.0.0-20240606120523-5a60cdf6a761   | [MIT](https://raw.githubusercontent.com/jackc/pgservicefile/5a60cdf6a76120dc3d5152b95f3b5fd8aa7cc9eb/LICENSE)                                   |
 | github.com/jackc/pgx/v5                                       | v5.13.0                              | [MIT](https://raw.githubusercontent.com/jackc/pgx/1e38d71d74e94fd3b35cbe5b3415109a870d5b91/LICENSE)                                             |
@@ -38,10 +42,10 @@ its repository's own terms. No hosted service or paid enrollment is introduced.
 | github.com/open-feature/go-sdk                                | v1.20.0                              | [Apache-2.0](https://raw.githubusercontent.com/open-feature/go-sdk/dc47c918c95fd22018a60ac2c9469e67454a6187/LICENSE)                            |
 | github.com/open-feature/go-sdk-contrib/providers/from-env     | v0.1.7                               | [Apache-2.0](https://raw.githubusercontent.com/open-feature/go-sdk-contrib/dacb8a2a27cb125cfc9449a4c4b7b27808bf6637/providers/from-env/LICENSE) |
 | github.com/teambition/rrule-go                                | v1.8.2                               | [MIT](https://raw.githubusercontent.com/teambition/rrule-go/429348ca4477691b08edb0200b7f837edd32414c/LICENSE)                                   |
-| golang.org/x/net                                              | v0.63.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/net/e573c118f8a9bddf68306f814cd38dbe11bf7b10/LICENSE)                                   |
+| golang.org/x/net                                              | v0.65.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/net/e573c118f8a9bddf68306f814cd38dbe11bf7b10/LICENSE)                                   |
 | golang.org/x/oauth2                                           | v0.38.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/oauth2/0f01e8215572819016fac21b005f5f32ba407798/LICENSE)                                |
 | golang.org/x/sync                                             | v0.25.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/sync/1f920df1e8fcf601d1aaf0f2ea500e1d2ccce105/LICENSE)                                  |
-| golang.org/x/text                                             | v0.44.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/text/6070ac32abcdd1670599eeb3ee4d513c8184a513/LICENSE)                                  |
+| golang.org/x/text                                             | v0.45.0                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/text/6070ac32abcdd1670599eeb3ee4d513c8184a513/LICENSE)                                  |
 
 The upstream license files retain their respective copyright/redistribution
 conditions. The combined-runtime packager collects LICENSE, NOTICE and PATENTS
@@ -50,7 +54,7 @@ binary is deployed by the static Pages artifact. Container validation additional
 checks its base image and tooling before distribution. Dependencies downloaded only for upstream
 tests/tools are not represented as linked application runtime code here.
 
-The module pins patched Go 1.27.4. CI verifies checksums and runs the actual graph
+The module pins patched Go 1.27.5. CI verifies checksums and runs the actual graph
 through pinned govulncheck 1.8.0; a successful scan means no reported reachable
 vulnerability, not immunity from future advisories. Database CI uses disposable
 PostgreSQL 17.11 with a digest-pinned official image, never a production database.
