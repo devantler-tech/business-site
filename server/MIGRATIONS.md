@@ -828,9 +828,8 @@ before deploying the runtime.
 The migration adds append-only confirmation receipts for new paid Pace
 agreements. The receipt records the buyer's acknowledgement, withdrawal
 deadline and first eligible renewal. Existing amendments keep their recorded
-schedule. New paid changes require a notice, including while older pods are
-still serving. The legacy agreement view exposes only agreements without
-a notice requirement. The receipt-aware runtime reads the agreement table,
-which retains its existing links to billing intents, withdrawals and mail.
-Apply v106 to both
-stores before deploying the runtime.
+schedule. New paid changes require a notice while older pods are still serving.
+The legacy view gives invoice workers the recorded renewal month after the
+withdrawal window closes. Receipt-aware workers apply new card changes.
+The agreement table retains its links to billing intents, withdrawals and
+mail. Apply v106 to both stores before deploying the runtime.
