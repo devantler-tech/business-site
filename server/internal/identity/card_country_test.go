@@ -206,3 +206,19 @@ func TestCardCountryIsRecheckedBeforeCreatingAReplacementCheckout(t *testing.T) 
 		t.Fatalf("the existing order could not resume after confirmation: %v", err)
 	}
 }
+
+// A Numina key of the right company that can read contacts but not book
+// invoices withholds the invoice path, yet the runtime still links it for the
+// card path's country check, so a card order goes through.
+func TestCardCountryCheckWorksWhileInvoiceBillingIsWithheld(t *testing.T) {
+	b, stripe := cardOrderFixture(t, 375000, 0)
+	b.svc.WithholdInvoiceBilling()
+	form, page := orderFormFields(t, b, "en")
+	if strings.Contains(page, `value="invoice"`) || !strings.Contains(page, `<input type="hidden" name="collection" value="card">`) {
+		t.Fatal("checkout did not offer just the card path while invoices are withheld")
+	}
+	form.Set("collection", "card")
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther || len(stripe.sessions()) != 1 {
+		t.Fatalf("the card order returned %d with %d checkouts, want 303 and one", status, len(stripe.sessions()))
+	}
+}

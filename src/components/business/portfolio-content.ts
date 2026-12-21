@@ -11,6 +11,7 @@ export const portfolioText = {
     checked: 'Rangering kontrolleret',
     wider: 'Udforsk resten af mit offentlige arbejde',
     project: 'Udforsk projektet',
+    sponsor: 'Støt vores arbejde på GitHub',
     hostingAction: 'Se hosting og priser'
   },
   en: {
@@ -25,6 +26,7 @@ export const portfolioText = {
     checked: 'Ranking checked',
     wider: 'Explore the rest of my public work',
     project: 'Explore the project',
+    sponsor: 'Sponsor our work on GitHub',
     hostingAction: 'See hosting and prices'
   }
 } as const

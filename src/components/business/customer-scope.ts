@@ -18,11 +18,10 @@ export const customerScope = {
   }
 } as const
 
-// Permanent invitation after verified source-owned publication (#149).
+// Permanent invitation after verified source-owned publication (#149). The home
+// search title and description live with the prices in business-copy.ts.
 export const customerScopeCopy = {
   en: {
-    title: 'Software development as a service | Devantler Tech',
-    description: 'Software development for private customers and businesses in Denmark and the EU. Websites, web apps and integrations with optional hosting.',
     intro: 'I offer Software Development as a Service (SDaaS) from Funen, Denmark. I build websites, web apps and integrations for private customers and businesses across the EU, with optional hosting.',
     contactText: 'Send me a few lines about your project and what you’d like to make easier. A rough budget and timing help, but you don’t need to arrive with a technical specification.',
     footer: 'Websites and software for private customers and businesses in Denmark and the EU.',
@@ -36,8 +35,6 @@ export const customerScopeCopy = {
     principle: 'You get a chance to try the result and a practical handover. The technical choices serve what you need to get done.'
   },
   da: {
-    title: 'Softwareudvikling som en tjeneste | Devantler Tech',
-    description: 'Softwareudvikling til privatkunder og virksomheder i Danmark og EU. Hjemmesider, webapps og integrationer med mulighed for hosting.',
     intro: 'Jeg tilbyder softwareudvikling som en tjeneste (SDaaS) fra Fyn. Jeg bygger hjemmesider, webapps og integrationer til privatkunder og virksomheder i Danmark og resten af EU. Du kan også vælge hosting.',
     contactText: 'Send mig et par linjer om dit projekt og det, du gerne vil gøre lettere. Et omtrentligt budget og en tidsplan hjælper, men du behøver ikke en teknisk specifikation.',
     footer: 'Hjemmesider og software til privatkunder og virksomheder i Danmark og EU.',

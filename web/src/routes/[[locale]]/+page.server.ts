@@ -1,15 +1,21 @@
 import { error } from '@sveltejs/kit'
-import { FEATURE_ADDONS, FEATURE_PROJECT_PRICE_CLARITY } from '$app/env/private'
+import type { PageServerLoad } from './$types'
+import { FEATURE_ADDONS, FEATURE_OFFER_COPY, FEATURE_PROJECT_INQUIRY, FEATURE_PROJECT_PRICE_CLARITY } from '$app/env/private'
 import { business } from '#lib/business.server.ts'
 import { launchSetupOf } from '../../../../src/components/business/business-copy'
 import { coachingCase, coachingCaseId, professionalWork } from '../../../../src/components/business/professional-work'
 import { addonsCopy, standardAddons } from '../../../../src/components/business/addons'
+import { companyFacts } from '../../../../src/components/business/company-copy'
+import { publishedFaq } from '../../../../src/components/business/faq-copy'
+import { integrationCopy } from '../../../../src/components/business/integration-copy'
 
-export const load = ({ params }: { params: { locale?: string } }) => {
+export const load = (({ params }) => {
   if ((params.locale !== undefined && params.locale !== 'da')) error(404)
   const locale: 'en' | 'da' = params.locale === 'da' ? 'da' : 'en'
   const t = business.copy[locale]
   const c = business.client[locale]
+  const projectInquiryEnabled = business.companyEnabled && FEATURE_PROJECT_INQUIRY
+  const email = business.companyEnabled ? companyFacts().email : undefined
   return {
     locale,
     title: t.title.replace(/ \| Devantler Tech$/, ''),
@@ -32,6 +38,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       perMonth: t.perMonth,
       currency: t.currency,
       offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), ...t.offerCopy[i] })),
+      integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
       normalLabel: FEATURE_PROJECT_PRICE_CLARITY ? t.regularPriceLabel : t.normalLabel,
       launchLabel: t.launchLabel,
       launchNote: FEATURE_PROJECT_PRICE_CLARITY ? `${t.noHostingPriceNote} ${t.launchNote}` : t.launchNote,
@@ -67,7 +74,15 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       contactNote: t.contactNote,
       contactAlternative: t.contactAlternative
     },
-    inquiryUrl: business.inquiryUrl,
-    companyEnabled: business.companyEnabled
+    // Answers quote the published offer and terms, which are public only with company
+    // identity (/terms/ is otherwise 404); the revised preview has none yet (#18).
+    faq: FEATURE_OFFER_COPY || !business.companyEnabled ? null : publishedFaq(locale),
+    email,
+    contactEmail: projectInquiryEnabled ? email : undefined,
+    inquiryUrl: projectInquiryEnabled
+      ? `${business.inquiryUrl}?subject=${encodeURIComponent(t.inquirySubject)}&body=${encodeURIComponent(t.inquiryPrompts.join('\r\n\r\n'))}`
+      : business.inquiryUrl,
+    companyEnabled: business.companyEnabled,
+    statistics: business.statisticsEnabled
   }
-}
+}) satisfies PageServerLoad

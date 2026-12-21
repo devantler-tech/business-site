@@ -1,6 +1,6 @@
-import { FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY } from '$app/env/private'
+import { FEATURE_BOOKKEEPER_CASE_STUDY, FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_INTEGRATION_OFFER_PAGE, FEATURE_OFFER_COPY, FEATURE_VISITOR_STATISTICS, FEATURE_WORKSHOP_CASE_STUDY } from '$app/env/private'
 import { companyFacts } from '../../../src/components/business/company-copy'
-import { type Locale, createBusinessCopy, guideOffers, linkedInUrl, vatPriceMarker } from '../../../src/components/business/business-copy'
+import { createBusinessCopy, guideOffers, linkedInUrl, vatPriceMarker } from '../../../src/components/business/business-copy'
 import { createClientCopy } from '../../../src/components/business/client-copy'
 import { createSupportingCopy } from '../../../src/components/business/supporting-copy'
 
@@ -9,6 +9,11 @@ const company = companyFacts()
 export const business = {
   companyEnabled: FEATURE_COMPANY_IDENTITY,
   coachingCaseEnabled: FEATURE_COACHING_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
+  // Statistics run only beside the privacy notice that describes them, which follows company identity.
+  statisticsEnabled: FEATURE_VISITOR_STATISTICS && FEATURE_COMPANY_IDENTITY,
+  bookkeeperCaseEnabled: FEATURE_BOOKKEEPER_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
+  workshopCaseEnabled: FEATURE_WORKSHOP_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
+  integrationOfferEnabled: FEATURE_INTEGRATION_OFFER_PAGE && FEATURE_COMPANY_IDENTITY,
   inquiryUrl: FEATURE_COMPANY_IDENTITY ? `mailto:${company.email}` : linkedInUrl,
   copy: createBusinessCopy(FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY),
   client: createClientCopy(FEATURE_OFFER_COPY),
@@ -23,14 +28,16 @@ export const business = {
 interface BusinessFrame {
   identity: { cvr: typeof company.cvr, email: string } | null
   inquiryUrl: string
+  statistics: boolean
   footer: { identity: string, note: string, registration: string, about: string, projects: string, contact: string }
 }
 
-export function businessFrame (locale: Locale): BusinessFrame {
+export function businessFrame (locale: 'en' | 'da'): BusinessFrame {
   const t = business.copy[locale]
   return {
     identity: FEATURE_COMPANY_IDENTITY ? { cvr: company.cvr, email: company.email } : null,
     inquiryUrl: business.inquiryUrl,
+    statistics: business.statisticsEnabled,
     footer: {
       identity: t.footerIdentity,
       note: t.footer,

@@ -1,7 +1,9 @@
 <script lang="ts">
   import CustomerScope from "#lib/CustomerScope.svelte";
   import Shell from "#lib/Shell.svelte";
+  import WorkshopDemo from "#lib/WorkshopDemo.svelte";
   import revealScript from "../../../../../src/components/business/project-reveal.js?url";
+  import workshopScript from "../../../../../src/components/business/workshop-demo.js?url";
   import desktop from "../../../../../src/assets/ksail-desktop.png?enhanced";
   import coachingOriginal from "../../../../../src/assets/ascoaching-homepage.jpg?url";
   import type { load } from "./+page.server";
@@ -12,9 +14,12 @@
   let checkedDate = $derived(new Intl.DateTimeFormat(data.locale === "da" ? "da-DK" : "en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(data.checkedAt)));
 </script>
 
-<svelte:head><script src={revealScript} defer></script></svelte:head>
+<svelte:head>
+  <script src={revealScript} defer></script>
+  {#if data.workshop}<script src={workshopScript} defer></script>{/if}
+</svelte:head>
 <Shell locale={data.locale} title={data.title} description={data.description} page="projects">
-  <main id="main" class="container projects-page">
+  <main id="main" tabindex="-1" class="container projects-page">
     <div class="opening"><h1>{data.title}</h1><p>{data.text.pageIntro}</p></div>
     <div data-client-portfolio data-featured-portfolio>
       <nav class="project-index" aria-label={data.projectIndex}><a href="#open-title">{data.text.tools}</a><a href="#family-title">{data.text.work}</a></nav>
@@ -42,7 +47,14 @@
           {/each}
         </div>
         <p class="scope">{data.text.reuse}</p><a href="/blog/">{t.journal}<span aria-hidden="true">→</span></a>
-        <p><a href="https://github.com/orgs/devantler-tech/repositories">{data.text.wider}<span aria-hidden="true">↗</span></a></p>
+        <div class="catalogue-actions">
+          <a href="https://github.com/orgs/devantler-tech/repositories">{data.text.wider}<span aria-hidden="true">↗</span></a>
+          {#if data.sponsorship}
+            <a class="sponsor-link" href={data.sponsorship.url} rel="noreferrer">
+              {data.sponsorship.label}<span aria-hidden="true">↗</span>
+            </a>
+          {/if}
+        </div>
       </section>
       <section aria-labelledby="family-title">
         <span class="legacy-anchor" id="-self-hosted-personal-apps" aria-hidden="true"></span>
@@ -60,6 +72,27 @@
           <a class="work-preview" href={coachingOriginal} target="_blank" rel="noopener"><enhanced:img src="../../../../../src/assets/ascoaching-homepage.jpg?w=240;480" alt={data.workPreviewAlt} sizes="240px" loading="lazy" /><span>{data.workPreviewAction}<span aria-hidden="true">↗</span></span></a>
           <a class="visit" href="https://ascoachingogvaner.dk/">{data.workVisitAction}<span aria-hidden="true">↗</span></a>
         </article>
+        {#if data.bookkeeper}
+          <article class="work-example integration-example" id="bookkeeper-integration">
+            <p class="eyebrow">{data.bookkeeper.kind}</p>
+            <h3>{data.bookkeeper.title}</h3>
+            <p class="description">{data.bookkeeper.detail}</p>
+            <div class="integration-actions">
+              <a class="case-inquiry" href={data.bookkeeper.inquiryUrl}>{data.bookkeeper.inquiryLabel}<span aria-hidden="true">→</span></a>
+              <a href={`${home}#services`}>{data.bookkeeper.serviceLabel}<span aria-hidden="true">→</span></a>
+              <a href={data.bookkeeper.url}>{data.bookkeeper.sourceLabel}<span aria-hidden="true">↗</span></a>
+            </div>
+          </article>
+        {/if}
+        {#if data.workshop}
+          <article class="work-example workflow-example" id="workshop-web-app">
+            <p class="eyebrow">{data.workshop.copy.kind}</p>
+            <h3>{data.workshop.copy.title}</h3>
+            <p class="description">{data.workshop.copy.detail}</p>
+            <WorkshopDemo copy={data.workshop.copy} />
+            <a class="case-inquiry" href={data.workshop.inquiryUrl}>{data.workshop.copy.inquiryLabel}<span aria-hidden="true">→</span></a>
+          </article>
+        {/if}
         <article data-hosting-project class="hosting"><span class="legacy-anchor" id="️-platform---" aria-hidden="true"></span><h3>{t.platformTitle}</h3><div><p>{t.platformText}</p><a href={`${home}#services`}>{data.text.hostingAction}<span aria-hidden="true">→</span></a></div></article>
       </section>
       <aside id="engineering-checks" class="quality-bridge"><p>{t.qualityBridge}</p><a href={`${home}#quality`}>{t.qualityAction}<span aria-hidden="true">↗</span></a></aside>
@@ -106,6 +139,8 @@
   .ksail-story li p { margin: 0; font-size: .9rem; line-height: 1.65; }
   .product .interface-note { margin: .2rem 0 0; font-size: .75rem; }
   .scope { margin-top: 1rem; max-width: 900px; }
+  .catalogue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
+  .sponsor-link { padding-inline: .85rem; border: 1px solid var(--line); border-radius: 6px; font-weight: 600; }
   .quality-bridge { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem 2rem; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.5rem; margin-bottom: 4rem; scroll-margin-top: 2rem; }
   .quality-bridge p { color: var(--ink); font-weight: 600; }
   details { margin-top: 2rem; border-block: 1px solid var(--line); }
@@ -120,6 +155,8 @@
   .work-example[id] { scroll-margin-top: 1.5rem; }
   .description { font-size: .9rem; margin-top: 1rem; max-width: 640px; }
   .case-inquiry { margin-top: .5rem; font-weight: 600; }
+  .integration-example, .workflow-example { display: block; }
+  .integration-actions { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.5rem; }
   .work-preview { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: .8rem; text-decoration: none; cursor: zoom-in; display: block; }
   .work-preview :global(img) { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
   .work-preview > span { display: flex; align-items: center; gap: .5rem; min-height: 44px; }

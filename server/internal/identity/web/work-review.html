@@ -1,9 +1,9 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main" class="operator-page">
+<main class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
-  <div class="operator-content">
+  <div class="operator-content" id="main" tabindex="-1">
     <div class="operator-heading"><div><h1>{{.Title}}</h1>
     {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div></div>
 <p>{{if eq .Lang `da`}}En beslutning starter ikke en opgave, indkræver ikke betaling og opretter ikke et abonnement. Nye funktioner kræver en særskilt aftale; inkluderet vedligeholdelse ændres ikke.{{else}}Recording a decision does not start a job, collect payment or create a subscription. New features need a separate agreement; included maintenance is unchanged.{{end}}</p>

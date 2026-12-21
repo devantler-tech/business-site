@@ -5,7 +5,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "parse5";
 import { publicEntries } from "../web/public-selection.ts";
-import { assertVisitorPrivacy } from "./visitor-privacy.mjs";
+import { assertVisitorPrivacy, statisticsReleased } from "./visitor-privacy.mjs";
 
 /** Snapshot only regular files, never follow a substituted directory or symlink. @param {string} root */
 function files(root) {
@@ -76,7 +76,7 @@ export function validateSelection(candidate,reference,options) {
   for (const [name,bytes] of selected) {
     const dependencies = [];
     if (name.endsWith(".html")) {
-      assertVisitorPrivacy(bytes.toString(),name);
+      assertVisitorPrivacy(bytes.toString(),name,{ statistics: statisticsReleased() });
       for (const node of nodes(parse(bytes.toString()))) {
         if (node.tagName === "meta" && ["og:image","twitter:image"].includes(attr(node,"property") ?? attr(node,"name"))) dependencies.push(attr(node,"content"));
         if (node.tagName === "script" && attr(node,"type") === "application/ld+json") {
@@ -122,6 +122,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   assert.equal(process.argv.length,3,"Public selection requires its caller's current build nonce");
   const reference = new Map(publicEntries().filter(path=>path.endsWith("/")).map(path=>[`${path.slice(1)}index.html`,Buffer.alloc(0)]));
   reference.set("404.html",Buffer.alloc(0));
+  reference.set("da/404.html",Buffer.alloc(0));
   for (const prefix of ["", "da/"]) if (!reference.has(`${prefix}company/index.html`)) reference.set(`${prefix}company/index.html`,Buffer.from(`<!doctype html><html lang="${prefix?"da":"en"}"><head><meta name="robots" content="noindex"><meta http-equiv="refresh" content="2;url=/${prefix}"><link rel="canonical" href="https://devantler.tech/${prefix}"></head><body><a href="/${prefix}">Devantler Tech</a></body></html>`));
   promoteSelection("web/build",reference,"dist",{nonce:process.argv[2],manifest:".generated/selected-public-artifact.json"});
 }

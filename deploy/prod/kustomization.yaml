@@ -61,6 +61,9 @@ patches:
       - op: add
         path: /spec/secretProjections/0/items/-
         value: {key: portal-company-stripe-webhook-secret, path: portal-company-stripe-webhook-secret}
+      - op: add
+        path: /spec/secretProjections/0/items/-
+        value: {key: numina-api-key, path: numina-api-key}
 # Both migrations and the retention CronJob run the image the publisher pins
 # for the WebApp.
 replacements:

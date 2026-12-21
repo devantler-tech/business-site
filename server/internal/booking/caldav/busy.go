@@ -88,9 +88,12 @@ func (c *Client) busy(ctx context.Context, coverage booking.Interval) (booking.B
 	}
 	defer cleanup()
 	var busy []booking.Interval
-	if c.stalwart != nil {
+	switch {
+	case c.stalwart != nil:
 		busy, err = c.stalwartBusy(ctx, client, coverage, observed)
-	} else {
+	case c.iCloud:
+		busy, err = c.iCloudBusy(ctx, client, coverage)
+	default:
 		busy, err = c.reportCalendars(ctx, client, coverage)
 	}
 	current := c.now().UTC()
@@ -200,19 +203,25 @@ func readFreeBusy(body []byte, coverage booking.Interval) ([]booking.Interval, e
 			if err != nil {
 				return nil, booking.ErrUnavailable
 			}
-			if kind == "FREE" || !period.Start.Before(coverage.End) || !coverage.Start.Before(period.End) {
-				continue
+			if kind != "FREE" {
+				busy = appendBusyPeriod(busy, period, coverage)
 			}
-			if period.Start.Before(coverage.Start) {
-				period.Start = coverage.Start
-			}
-			if period.End.After(coverage.End) {
-				period.End = coverage.End
-			}
-			busy = append(busy, period)
 		}
 	}
 	return busy, nil
+}
+
+func appendBusyPeriod(periods []booking.Interval, period, coverage booking.Interval) []booking.Interval {
+	if !period.Start.Before(coverage.End) || !coverage.Start.Before(period.End) {
+		return periods
+	}
+	if period.Start.Before(coverage.Start) {
+		period.Start = coverage.Start
+	}
+	if period.End.After(coverage.End) {
+		period.End = coverage.End
+	}
+	return append(periods, period)
 }
 
 func utcProperty(properties ical.Props, name string) (time.Time, error) {

@@ -60,23 +60,17 @@ type auditChoice struct {
 
 func (p auditSearchPage) SearchModes() []auditChoice {
 	return []auditChoice{
-		{"", auditLabel(p.Lang, "Action, workspace, or title", "Handling, arbejdsområde eller titel"), !p.Search.ByPerson},
+		{"", auditLabel(p.Lang, "Action, workspace, or title", "Handling, arbejdsområde, titel"), !p.Search.ByPerson},
 		{"person", auditLabel(p.Lang, "Person’s name", "Navn"), p.Search.ByPerson},
 	}
 }
 
 func (p auditSearchPage) ActorChoices() []auditChoice {
-	if p.Lang == "da" {
-		return p.actorChoices("Operatør", "Anden aktør")
-	}
-	return p.actorChoices("Operator", "Other actor")
-}
-
-func (p auditSearchPage) actorChoices(operator, other string) []auditChoice {
 	return []auditChoice{
-		{"operator", operator, p.Search.Actor == "operator"},
+		{"me", auditLabel(p.Lang, "My activity", "Mine handlinger"), p.Search.Actor == "me"},
+		{"operator", auditLabel(p.Lang, "Operator", "Operatør"), p.Search.Actor == "operator"},
 		{"agent", "Agent", p.Search.Actor == "agent"},
-		{"other", other, p.Search.Actor == "other"},
+		{"other", auditLabel(p.Lang, "Other actor", "Anden aktør"), p.Search.Actor == "other"},
 	}
 }
 
@@ -125,7 +119,7 @@ func readAuditSearch(rawQuery string) (auditSearch, error) {
 		return auditSearch{}, errOperatorInput
 	}
 	switch f.Actor {
-	case "", "operator", "agent", "other":
+	case "", "me", "operator", "agent", "other":
 	default:
 		return auditSearch{}, errOperatorInput
 	}
@@ -192,7 +186,7 @@ func (f auditSearch) pageLink(path, lang, direction string, entry auditSearchEve
 	return path + "?" + params.Encode()
 }
 
-func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people []string) ([]auditSearchEvent, bool, error) {
+func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people []string, viewer Principal) ([]auditSearchEvent, bool, error) {
 	order := `AND ($7::uuid IS NULL OR (a.at,a.id)<($6::timestamptz,$7)) ORDER BY a.at DESC,a.id DESC`
 	if f.Newer {
 		order = `AND ($7::uuid IS NULL OR (a.at,a.id)>($6::timestamptz,$7)) ORDER BY a.at,a.id`
@@ -204,7 +198,7 @@ func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.target AND a.action=ANY($9::text[])
  LEFT JOIN portal_workspaces company ON company.id=$18 AND company.id=a.target
    AND a.action IN ('company.enter','company.leave') AND a.outcome='allowed' AND a.actor_kind='operator'
- LEFT JOIN portal_requests q ON q.id=a.target AND a.action=ANY($11::text[])
+ LEFT JOIN portal_requests q ON q.id=split_part(a.target,'/',1) AND a.action=ANY($11::text[])
    AND a.outcome='allowed' AND a.actor_kind IN ('operator','agent')
  `+requestLatestRevision+`
  WHERE (CASE WHEN $12::boolean THEN
@@ -214,12 +208,16 @@ func (b *browser) searchOperatorAudit(ctx context.Context, f auditSearch, people
  ELSE $1='' OR strpos(lower(action),lower($1))>0 OR strpos(lower(target),lower($1))>0
    OR strpos(lower(actor_subject),lower($1))>0 OR strpos(lower(w.display_name),lower($1))>0
    OR strpos(lower(`+requestCurrentTitle+`),lower($1))>0 OR action=ANY($10::text[]) END)
- AND ($2='' OR actor_kind=$2) AND ($3='' OR outcome=$3)
+ AND (CASE $2 WHEN '' THEN true
+       WHEN 'me' THEN a.actor_kind='operator' AND (a.actor_issuer,a.actor_subject)=($19,$20)
+       ELSE a.actor_kind=$2 END)
+ AND ($3='' OR outcome=$3)
  AND NOT ($16::boolean AND a.actor_kind='operator' AND a.outcome='allowed' AND a.action=ANY($17::text[]))
  AND ($4::timestamptz IS NULL OR at>=$4) AND ($5::timestamptz IS NULL OR at<$5)
  `+order+` LIMIT $8`, f.Query, f.Actor, f.Outcome, f.Start, f.End, f.Cursor, f.ID, auditPageSize+1,
 		auditWorkspaceActions, matchedAuditActions(f.Query), auditRequestActions,
-		f.ByPerson && f.Query != "", people, b.foundation.broker.issuer, auditPersonTargetActions, f.HideRoutine, auditRoutineViews, operatorWorkspace)
+		f.ByPerson && f.Query != "", people, b.foundation.broker.issuer, auditPersonTargetActions, f.HideRoutine, auditRoutineViews,
+		operatorWorkspace, viewer.issuer, viewer.subject)
 	if err != nil {
 		return nil, false, err
 	}
@@ -255,7 +253,7 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 			return nil
 		}
 	}
-	list, more, err := b.searchOperatorAudit(ctx, page.Search, people)
+	list, more, err := b.searchOperatorAudit(ctx, page.Search, people, authority.principal)
 	if err != nil || len(list) == 0 {
 		return err
 	}

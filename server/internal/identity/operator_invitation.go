@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -244,8 +245,11 @@ func (b *browser) operatorInvitationPage(w http.ResponseWriter, r *http.Request)
 				}
 			}
 		}
-		if r.URL.Query().Has("workspace") && d.InviteWorkspace == "" {
-			return nil, errOperatorInput
+		if r.URL.Query().Has("workspace") {
+			if d.InviteWorkspace == "" {
+				return nil, errOperatorInput
+			}
+			d.LanguageURL += "&workspace=" + url.QueryEscape(d.InviteWorkspace)
 		}
 		var buffer bytes.Buffer
 		err = b.templates().ExecuteTemplate(&buffer, "operator.html", d)

@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { parse } from 'parse5';
 import { imageDigest, readJournalCovers } from './check-editorial-assets.mjs';
 import { assertNoRetiredRepositoryLinks } from './check-retired-links.mjs';
-import { assertVisitorPrivacy } from './visitor-privacy.mjs';
+import { assertVisitorPrivacy, statisticsReleased } from './visitor-privacy.mjs';
 import { readerText } from './reader-text.mjs';
 import { publicEntries } from '../web/public-selection.ts';
 import { journalPaths } from '../src/data/journal.mjs';
@@ -19,6 +19,7 @@ const root = resolve(directory);
 const company = JSON.parse(readFileSync(new URL('../src/data/company.json', import.meta.url), 'utf8'));
 const companyContact = `mailto:${company.email}`;
 const companyEnabled = publicEntries().includes('/company/');
+const projectInquiryEnabled = companyEnabled && process.env.FEATURE_PROJECT_INQUIRY === 'true';
 const all = node => [node, ...(node.childNodes ?? []).flatMap(all)];
 const attr = (node, name) => node?.attrs?.find(item => item.name === name)?.value;
 const text = node => node.nodeName === '#text' ? node.value : (node.childNodes ?? []).map(text).join('');
@@ -40,7 +41,7 @@ const metadata = node => [
 for (const path of readdirSync(root, {recursive:true})) if (path.endsWith('.html') && statSync(resolve(root, path)).isFile()) {
   const html = readFileSync(resolve(root, path), 'utf8');
   assertNoRetiredRepositoryLinks(html);
-  assertVisitorPrivacy(html, path);
+  assertVisitorPrivacy(html, path, { statistics: statisticsReleased() });
   const nodes = all(parse(html));
   const footer = nodes.find(node => node.tagName === 'footer' && attr(node, 'data-business-footer') !== undefined);
   if (!footer) continue; // Static compatibility redirects and the error document have no business frame.
@@ -114,7 +115,7 @@ for (const locale of ['en', 'da']) {
       assert.ok(offer && attr(offer, 'data-setup') === setup && attr(offer, 'data-monthly') === monthly);
     }
     const availability = nodes.find(node => hasClass(node, 'availability'));
-    assert.equal(text(availability).trim(), locale === 'da' ? 'Planlægger projekter fra januar 2027' : 'Planning projects from January 2027');
+    assert.equal(text(availability).trim(), locale === 'da' ? 'Tager imod bestillinger nu – arbejdet starter i januar 2027' : 'Booking projects now – work starts January 2027');
     const other = nodes.find(node => attr(node, 'data-offer') === 'other');
     assert.ok(other, 'Visitors can enquire about other requests');
     assert.equal(attr(other, 'data-setup'), undefined, 'Case-by-case work has no invented starting price');
@@ -129,7 +130,16 @@ for (const locale of ['en', 'da']) {
     assert.ok(readerText(html).includes(locale === 'da' ? 'Priserne er inkl. 25 % moms.' : 'Prices include 25% Danish VAT.'));
     const contact = nodes.find(node => attr(node, 'id') === 'contact');
     assert.ok(contact);
-    assert.equal(all(contact).some(node => node.tagName === 'a' && attr(node, 'href') === companyContact), companyEnabled);
+    const contactNodes = all(contact);
+    const inquiryLink = contactNodes.find(node => node.tagName === 'a' && attr(node, 'href')?.startsWith('mailto:'));
+    const visibleAddress = contactNodes.find(node => node.tagName === 'p' && text(node) === company.email);
+    assert.equal(Boolean(inquiryLink), companyEnabled, `${path}: the homepage email action follows the company identity setting`);
+    assert.equal(Boolean(visibleAddress), projectInquiryEnabled, `${path}: the visible address follows the project inquiry setting`);
+    if (inquiryLink) {
+      const href = attr(inquiryLink, 'href');
+      assert.equal(href.split('?')[0], companyContact);
+      assert.equal(href.includes('?'), projectInquiryEnabled, `${path}: the project draft follows the project inquiry setting`);
+    }
     assert.ok(all(contact).some(node => node.tagName === 'a' && attr(node, 'href') === 'https://www.linkedin.com/in/nikolai-emil-damm-14a786150/'));
     assert.ok(!nodes.some(node => node.tagName === 'form'), 'No undelivered contact form');
     const theme = nodes.find(node => node.tagName === 'script' && /\/theme\.[^/]+\.js$/.test(attr(node, 'src') ?? ''));

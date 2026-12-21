@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
+import { hostedProcessorLines } from '../../src/components/business/processors.ts'
 
-const flat = (page: LegalPage) => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
+const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
 
-test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on", () => {
+void test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on", () => {
   for (const locale of ['en', 'da'] as const) {
-    const off = flat(legalPage('privacy', locale, false)), on = flat(legalPage('privacy', locale, true))
+    const off = flat(legalPage('privacy', locale, false)); const on = flat(legalPage('privacy', locale, true))
     for (const phrase of ['portal.devantler.tech', 'accounts.devantler.tech', 'GitHub', 'Amazon Web Services']) {
       assert.ok(!off.includes(phrase), `${locale} unreleased portal text leaked: ${phrase}`)
       assert.ok(on.includes(phrase), `${locale} released portal text missing: ${phrase}`)
@@ -17,7 +18,7 @@ test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on",
   }
 })
 
-test('the privacy notice describes the available customer portal features', () => {
+void test('the privacy notice describes the available customer portal features', () => {
   const cases = [
     {
       locale: 'en',
@@ -48,7 +49,7 @@ test('the privacy notice describes the available customer portal features', () =
   }
 })
 
-test('the privacy notice explains how to link an invited portal account to GitHub', () => {
+void test('the privacy notice explains how to link an invited portal account to GitHub', () => {
   const cases = [
     {
       locale: 'en',
@@ -78,11 +79,11 @@ test('the privacy notice explains how to link an invited portal account to GitHu
   }
 })
 
-test('the terms do not depend on the portal flag', () => {
+void test('the terms do not depend on the portal flag', () => {
   for (const locale of ['en', 'da'] as const) assert.deepEqual(legalPage('terms', locale, true), legalPage('terms', locale, false))
 })
 
-test("the project terms explain the standard start and the customer's withdrawal rights", () => {
+void test("the project terms explain the standard start and the customer's withdrawal rights", () => {
   const cases = [
     {
       locale: 'en',
@@ -110,7 +111,7 @@ test("the project terms explain the standard start and the customer's withdrawal
   }
 })
 
-test('the revised offer aligns the hosting and Pace terms in both languages', () => {
+void test('the revised offer aligns the hosting and Pace terms in both languages', () => {
   const cases = [
     {
       locale: 'en',
@@ -139,11 +140,72 @@ test('the revised offer aligns the hosting and Pace terms in both languages', ()
     assert.match(revised, item.price)
     assert.doesNotMatch(revised, item.legacy)
     assert.doesNotMatch(revised, item.blanketQuote)
-    assert.deepEqual(legalPage('privacy', item.locale, true, true), legalPage('privacy', item.locale, true, false))
   }
 })
 
-test('the portal support notice states the purpose, basis, retention and right to object in both languages', () => {
+void test('the revised offer changes the privacy notice only where hosting needs it', () => {
+  const cases = [
+    {
+      locale: 'en',
+      customers: 'Customers',
+      updated: 'Last updated 17 December 2026.',
+      before: 'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
+      after: 'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
+      link: { href: '/processing-agreement/', label: 'Data processing agreement for hosting' },
+      hosted: {
+        title: 'Projects I host',
+        blocks: [
+          'If you visit or use a website, app or service that I host for a customer, the customer decides how your personal data is used there, and the customer’s own privacy notice applies. I process the data on the customer’s behalf.',
+          'These other processors may process the personal data in a project I host. Each project’s processing schedule names the ones it uses:',
+          { list: hostedProcessorLines('en') },
+          'Before I add or replace one of them, I tell the customers it concerns by email 30 days in advance.'
+        ]
+      }
+    },
+    {
+      locale: 'da',
+      customers: 'Kunder',
+      updated: 'Senest opdateret 17. december 2026.',
+      before: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
+      after: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
+      link: { href: '/da/processing-agreement/', label: 'Databehandleraftale for hosting' },
+      hosted: {
+        title: 'Projekter, jeg hoster',
+        blocks: [
+          'Besøger eller bruger du en hjemmeside, app eller tjeneste, som jeg hoster for en kunde, er det kunden, der bestemmer, hvordan dine personoplysninger bruges dér, og kundens egen privatlivspolitik gælder. Jeg behandler oplysningerne på kundens vegne.',
+          'Disse underdatabehandlere kan behandle personoplysningerne i et projekt, jeg hoster. Projektets behandlingsbilag nævner dem, det bruger:',
+          { list: hostedProcessorLines('da') },
+          'Før jeg tilføjer eller udskifter en af dem, skriver jeg til de kunder, det angår, på e-mail 30 dage før.'
+        ]
+      }
+    }
+  ] as const
+  for (const { locale, customers, updated, before, after, link, hosted } of cases) {
+    for (const portal of [false, true]) {
+      const current = legalPage('privacy', locale, portal, false); const revised = legalPage('privacy', locale, portal, true)
+      const index = current.sections.findIndex(section => section.title === customers)
+      assert.ok(index >= 0)
+      const customerBlocks = current.sections[index].blocks
+      assert.equal(customerBlocks.at(-1), before, `${locale} current notice ends the customer section with the general agreement`)
+      // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
+      // The hosting text goes live with the revised terms, so it carries their date.
+      assert.deepEqual(revised, {
+        ...current,
+        updated: legalPage('terms', locale, portal, true).updated,
+        sections: [
+          ...current.sections.slice(0, index),
+          { title: customers, blocks: [...customerBlocks.slice(0, -1), after, { links: [link] }] },
+          hosted,
+          ...current.sections.slice(index + 1)
+        ]
+      }, `${locale} privacy notice (portal ${String(portal)}) changes only where hosting needs it`)
+      // The AI services that read technical logs changed the current notice the same day (#912).
+      assert.equal(current.updated, updated, `${locale} current notice carries the date of its last change`)
+    }
+  }
+})
+
+void test('the portal support notice states the purpose, basis, retention and right to object in both languages', () => {
   const cases = [
     { locale: 'en', title: 'Portal support', text: [/record your request/, /read-only/, /legitimate interest/, /90 days/, /can object/] },
     { locale: 'da', title: 'Support i kundeportalen', text: [/dokumenterer jeg din henvendelse/, /læseadgang/, /berettigede interesse/, /90 dage/, /gøre indsigelse/] }
@@ -156,7 +218,7 @@ test('the portal support notice states the purpose, basis, retention and right t
   }
 })
 
-test('the public problem reporting notice covers optional contact and separate retention in both languages', () => {
+void test('the public problem reporting notice covers optional contact and separate retention in both languages', () => {
   const cases = [
     { locale: 'en', title: 'When you report a problem', details: [/investigate/, /email address is optional/, /legitimate interest/, /90 days/, /Backups.*30 days/] },
     { locale: 'da', title: 'Når du melder et problem', details: [/undersøge/, /e-mailadresse er frivillig/, /legitime interesse/, /90 dage/, /Sikkerhedskopier.*30 dage/] }
@@ -170,7 +232,7 @@ test('the public problem reporting notice covers optional contact and separate r
   }
 })
 
-test('the terms describe the portal agreement and follow-up in both languages', () => {
+void test('the terms describe the portal agreement and follow-up in both languages', () => {
   const cases = [
     {
       locale: 'en',
@@ -204,7 +266,7 @@ test('the terms describe the portal agreement and follow-up in both languages', 
   }
 })
 
-test('the privacy notice describes Trustpilot as an external link', () => {
+void test('the privacy notice describes Trustpilot as an external link', () => {
   for (const locale of ['en', 'da'] as const) {
     const notice = flat(legalPage('privacy', locale, true))
     assert.match(notice, locale === 'da' ? /åbner Trustpilots hjemmeside/ : /opens Trustpilot’s website/)
