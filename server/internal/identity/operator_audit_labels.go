@@ -14,10 +14,11 @@ var auditWorkspaceActions = []string{
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
-var auditRequestActions = []string{
+var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWithdraw}
+
+var auditRequestActions = append([]string{
 	agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
-	auditOfferDraft, auditOfferShare, auditOfferWithdraw,
-}
+}, auditOfferActions...)
 
 var auditPersonTargetActions = []string{
 	"members.remove", "members.deactivate", "members.reactivate", "invitations.revoke", "invitations.retry-email",
@@ -60,8 +61,7 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		if title == "" {
 			title = auditLabel(lang, "Request unavailable", "Anmodning ikke tilgængelig")
 		}
-		switch e.Action {
-		case auditOfferDraft, auditOfferShare, auditOfferWithdraw:
+		if slices.Contains(auditOfferActions, e.Action) {
 			_, version, _ := strings.Cut(e.Target, "/")
 			if number, valid := proposalNumber(version, 50); valid && number > 0 {
 				title += " · Version " + version
