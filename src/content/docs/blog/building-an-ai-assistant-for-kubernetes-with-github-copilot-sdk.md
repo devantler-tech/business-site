@@ -18,9 +18,19 @@ cover:
 
 What if managing Kubernetes clusters was as simple as having a conversation?
 
-[KSail](https://github.com/devantler-tech/ksail) has always been about reducing overhead. It started as shell scripts, became a [.NET tool with embedded binaries](/blog/building-ksail-from-shell-to-dotnet-to-go/), and is now a pure Go SDK that bundles kubectl, helm, kind, k3d, flux, and argocd into a single binary. Each iteration removed friction: first installation overhead (one binary instead of six tools), then workflow overhead (consistent commands across distributions).
+[KSail](https://github.com/devantler-tech/ksail) has always been about reducing overhead. It started as shell
+scripts, became a [.NET tool with embedded binaries](/blog/building-ksail-from-shell-to-dotnet-to-go/), and is
+now a pure Go SDK that bundles kubectl, helm, kind, k3d, flux, and argocd into a single binary. Each iteration
+removed friction: first installation overhead (one binary instead of six tools), then workflow overhead
+(consistent commands across distributions).
 
-The chat feature is the next step: **removing cognitive overhead**. Instead of memorizing that `ksail project init --distribution Talos --provider Hetzner --cni Cilium --gitops-engine Flux --local-registry '${GITHUB_USER}:${GITHUB_TOKEN}@ghcr.io/devantler-tech/ksail/system-test-manifests' --control-planes 3 --workers 2` is the syntax to set up a Talos cluster on Hetzner with three control plane nodes, two worker nodes, Cilium as a CNI, and Flux as your GitOps engine set up to sync with an OCI image in GHCR, you can just say: "Create a HA Talos cluster on Hetzner with Cilium and Flux set up to sync with ghcr.io/devantler-tech/ksail/system-test-manifests." (pheeew).
+The chat feature is the next step: **removing cognitive overhead**. Instead of memorizing that `ksail project
+init --distribution Talos --provider Hetzner --cni Cilium --gitops-engine Flux --local-registry
+'${GITHUB_USER}:${GITHUB_TOKEN}@ghcr.io/devantler-tech/ksail/system-test-manifests' --control-planes 3
+--workers 2` is the syntax to set up a Talos cluster on Hetzner with three control plane nodes, two worker
+nodes, Cilium as a CNI, and Flux as your GitOps engine set up to sync with an OCI image in GHCR, you can just
+say: "Create a HA Talos cluster on Hetzner with Cilium and Flux set up to sync with
+ghcr.io/devantler-tech/ksail/system-test-manifests." (pheeew).
 
 This post covers the technical journey of building `ksail chat` using the [GitHub Copilot SDK for Go](https://github.com/github/copilot-sdk/tree/main/go), [Bubbletea](https://github.com/charmbracelet/bubbletea) TUI framework, and [glamour](https://github.com/charmbracelet/glamour) for markdown rendering.
 
@@ -47,7 +57,7 @@ The entire workflow happens in the terminal — no context switching, no remembe
 KSail already makes Kubernetes development easier by bundling common tools into a single Go binary. But users still need to remember commands, flags, and workflows. The chat feature completes the progression:
 
 | Before KSail               | With KSail CLI       | With KSail Chat             |
-| -------------------------- | -------------------- | --------------------------- |
+|----------------------------|----------------------|-----------------------------|
 | 5+ tools to install        | 1 binary             | 1 binary                    |
 | Memorize each tool's flags | Read `--help`        | Just describe what you want |
 | Copy commands from docs    | Run unified commands | "Create a cluster"          |
@@ -94,7 +104,12 @@ KSail has 92+ CLI commands, all built with [Cobra](https://github.com/spf13/cobr
 
 I built a [generator](https://pkg.go.dev/github.com/devantler-tech/ksail/v5/pkg/svc/chat/generator) that walks KSail's command tree, converts each command's flags to JSON Schema, and creates tool handlers that invoke the actual KSail logic. The AI doesn't shell out to `ksail` — it calls the same Go functions the CLI uses.
 
-**The lesson learned**: auto-discovering all 92 commands broke things. LLMs have a practical limit on how many tools they can reason about effectively — this is a known issue called _tool overload_. When presented with too many options, the model's ability to select the right tool degrades significantly. Some commands (like internal debug utilities) also shouldn't be exposed at all. The solution was to keep auto-discovery but add an exclusion filter — now only ~25 curated commands become tools. Best of both worlds: no manual sync, but a focused toolset the model can actually use well.
+**The lesson learned**: auto-discovering all 92 commands broke things. LLMs have a practical limit on how many
+tools they can reason about effectively — this is a known issue called _tool overload_. When presented with
+too many options, the model's ability to select the right tool degrades significantly. Some commands (like
+internal debug utilities) also shouldn't be exposed at all. The solution was to keep auto-discovery but add an
+exclusion filter — now only ~25 curated commands become tools. Best of both worlds: no manual sync, but a
+focused toolset the model can actually use well.
 
 Tools let the assistant _act_. But to use them well, it needs context about KSail itself.
 
@@ -164,7 +179,12 @@ Every project has its thorny edge cases. Here are the three that taught me the m
 
 ### Per-Turn Subscription Pattern
 
-Bubbletea uses subscriptions for async events (like streaming tokens). A naive approach subscribes once at initialization, but this causes issues when starting new turns — old subscriptions conflict with new ones. The solution was to subscribe fresh for each AI turn, creating a new channel and subscription tied to that specific conversation turn. See the [Model.Update](https://pkg.go.dev/github.com/devantler-tech/ksail/v5/pkg/cli/ui/chat#Model.Update) method for the implementation.
+Bubbletea uses subscriptions for async events (like streaming tokens). A naive approach subscribes once at
+initialization, but this causes issues when starting new turns — old subscriptions conflict with new ones. The
+solution was to subscribe fresh for each AI turn, creating a new channel and subscription tied to that
+specific conversation turn. See the
+[Model.Update](https://pkg.go.dev/github.com/devantler-tech/ksail/v5/pkg/cli/ui/chat#Model.Update) method for
+the implementation.
 
 ### Context Cancellation Challenges
 
