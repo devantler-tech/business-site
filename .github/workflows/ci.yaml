@@ -39,6 +39,8 @@ jobs:
         with:
           filters: |
             docs:
+              - '.cspell.json'
+              - '.cspell.public.json'
               - '.node-version'
               - 'research/**'
               - 'web/**'
