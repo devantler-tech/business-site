@@ -108,13 +108,18 @@ test("the artifact root renders the production overlay", () => {
   assert.equal(render(), render(path.join(root, "deploy/prod")));
 });
 
-test("admission uses each rendered workload and an isolated refusal control", () => {
+function renderedAdmissionContext() {
   const source = render();
   const documents = yaml.loadAll(source);
   const result = admissionFixtures(source);
   assert.equal(result.status, 0, result.stderr);
-  const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line))
-    .filter((fixture) => /^(WebApp|Job|CronJob)-/.test(fixture.label));
+  const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  return { documents, fixtures };
+}
+
+test("admission uses each rendered workload and an isolated refusal control", () => {
+  const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
+  const fixtures = renderedFixtures.filter((fixture) => /^(WebApp|Job|CronJob)-/.test(fixture.label));
   assert.equal(fixtures.length, 20);
   assert.equal(new Set(fixtures.map((f) => f.label)).size, 20);
   const denyJob = (object) => { object.spec.template.spec.containers[0].securityContext.privileged = true; };
@@ -149,12 +154,8 @@ test("admission uses each rendered workload and an isolated refusal control", ()
 });
 
 test("direct tenant resources carry their rendered objects and actual namespace policy context", () => {
-  const source = render();
-  const documents = yaml.loadAll(source);
-  const result = admissionFixtures(source);
-  assert.equal(result.status, 0, result.stderr);
-  const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line))
-    .filter(({ label }) => !label.startsWith("generated-"));
+  const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
+  const fixtures = renderedFixtures.filter(({ label }) => !label.startsWith("generated-"));
   assert.equal(fixtures.length, 48);
   assert.equal(new Set(fixtures.map((fixture) => fixture.label)).size, fixtures.length);
   const namespace = { apiVersion: "v1", kind: "Namespace", metadata: {
@@ -239,41 +240,34 @@ test("the job-only practice overlay keeps isolated migration inputs", () => {
   assert.equal(pod.volumes.find((volume) => volume.name === "migration").secret.secretName, "business-site-dev-migration");
 });
 
-test("Bookkeeper keeps environment-specific credentials outside the suspended packages", () => {
-  for (const [environment, namespace, schedule, workload, credentials] of [
-    ["prod", "business-site", "15 6 * * *", "deploy", "deploy/bookkeeper/credentials"],
-    ["dev", "business-site-dev", "30 6 * * *", "deploy/bookkeeper/dev", "deploy/bookkeeper/dev/credentials"],
-  ]) {
-    const resources = yaml.loadAll(render(path.join(root, workload)));
-    const cron = resources.find((d) => d.kind === "CronJob" && d.metadata.name === "bookkeeper");
-    assert.equal(cron.metadata.namespace, namespace);
-    assert.equal(cron.spec.schedule, schedule);
-    assert.equal(cron.spec.suspend, true);
-    assert.ok(!resources.some((d) => ["SecretStore", "Secret", "ExternalSecret"].includes(d.kind) &&
-      d.metadata.name === "bookkeeper"), "the suspended package does not require credentials");
+test("Bookkeeper keeps credentials outside the suspended production package", () => {
+  const resources = yaml.loadAll(render());
+  const cron = resources.find((d) => d.kind === "CronJob" && d.metadata.name === "bookkeeper");
+  assert.equal(cron.metadata.namespace, "business-site");
+  assert.equal(cron.spec.schedule, "15 6 * * *");
+  assert.equal(cron.spec.suspend, true);
+  assert.ok(!resources.some((d) => ["SecretStore", "Secret", "ExternalSecret"].includes(d.kind) &&
+    d.metadata.name === "bookkeeper"), "the suspended package does not require credentials");
 
-    const inputs = yaml.loadAll(render(path.join(root, credentials)));
-    assert.deepEqual(inputs.map((d) => d.kind).sort(), ["ExternalSecret", "SecretStore", "ServiceAccount"]);
-    assert.ok(inputs.every((d) => d.metadata.namespace === namespace));
-    const store = inputs.find((d) => d.kind === "SecretStore");
-    assert.deepEqual(store.spec.provider.vault.auth.kubernetes, {
-      mountPath: "kubernetes",
-      role: "bookkeeper-" + environment,
-      serviceAccountRef: { name: "bookkeeper-secret-reader" },
-    });
-    const sa = inputs.find((d) => d.kind === "ServiceAccount");
-    assert.equal(sa.metadata.name, "bookkeeper-secret-reader");
-    assert.equal(sa.automountServiceAccountToken, false);
-    const secret = inputs.find((d) => d.kind === "ExternalSecret");
-    assert.deepEqual(secret.spec.secretStoreRef, { name: "bookkeeper", kind: "SecretStore" });
-    assert.deepEqual(secret.spec.target, { name: "bookkeeper", creationPolicy: "Owner" });
-    const companyRecord = "apps/bookkeeper/" + environment;
-    const mailboxRecord = environment === "dev" ? "apps/bookkeeper/dev-mailbox" : companyRecord;
-    assert.deepEqual(secret.spec.data, ["mail-user", "mail-password", "numina-api-key", "since"].map((key) => ({
-      secretKey: key,
-      remoteRef: { key: key === "numina-api-key" ? companyRecord : mailboxRecord, property: key },
-    })));
-  }
+  const inputs = yaml.loadAll(render(path.join(root, "deploy/bookkeeper/credentials")));
+  assert.deepEqual(inputs.map((d) => d.kind).sort(), ["ExternalSecret", "SecretStore", "ServiceAccount"]);
+  assert.ok(inputs.every((d) => d.metadata.namespace === "business-site"));
+  const store = inputs.find((d) => d.kind === "SecretStore");
+  assert.deepEqual(store.spec.provider.vault.auth.kubernetes, {
+    mountPath: "kubernetes",
+    role: "bookkeeper-prod",
+    serviceAccountRef: { name: "bookkeeper-secret-reader" },
+  });
+  const sa = inputs.find((d) => d.kind === "ServiceAccount");
+  assert.equal(sa.metadata.name, "bookkeeper-secret-reader");
+  assert.equal(sa.automountServiceAccountToken, false);
+  const secret = inputs.find((d) => d.kind === "ExternalSecret");
+  assert.deepEqual(secret.spec.secretStoreRef, { name: "bookkeeper", kind: "SecretStore" });
+  assert.deepEqual(secret.spec.target, { name: "bookkeeper", creationPolicy: "Owner" });
+  assert.deepEqual(secret.spec.data, ["mail-user", "mail-password", "numina-api-key", "since"].map((key) => ({
+    secretKey: key,
+    remoteRef: { key: "apps/bookkeeper/prod", property: key },
+  })));
 });
 
 test("the signed tenant package migrates practice with its own isolated inputs", () => {

@@ -63,7 +63,7 @@
     </section>
     <section id="services" class="section container" aria-labelledby="services-title">
       <div class="section-heading"><h2 id="services-title">{t.servicesTitle}</h2><p>{t.servicesIntro}</p></div>
-      <div class="offers">{#each t.offers as offer}<article class="offer" data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
+      <div class="offers">{#each t.offers as offer}<article class="offer" id={offer.id === "service" && t.integrationOffer ? "offer-service" : offer.id === "app" && t.webAppOffer ? "offer-web-app" : undefined} data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
         <h3>{offer.title}</h3><p class="offer-description">{offer.description}</p>
         <div class="price"><span class="price-label">{t.starting}</span>
           <!-- Each label comes first, so a screen reader hears "normal price …, launch price …"; CSS shows the amount above it. -->
@@ -72,6 +72,12 @@
         <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
         <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contact}<span aria-hidden="true">↗</span></a>
+        {#if offer.id === "service" && t.integrationOffer}
+          <a class="text-link" href={data.locale === "da" ? "/da/integrations/" : "/integrations/"}>{t.integrationOffer}</a>
+        {/if}
+        {#if offer.id === "app" && t.webAppOffer}
+          <a class="text-link" href={`${home}web-apps/`}>{t.webAppOffer}</a>
+        {/if}
       </article>{/each}
       <article class="offer" data-offer="other">
         <h3>{t.otherRequest.title}</h3><p class="offer-description">{t.otherRequest.description}</p>
@@ -128,6 +134,7 @@
         <CustomerScope locale={data.locale} heading="h3" />
         <p>{portal.contactFirst}</p>
         <div class="actions"><a class="button" href={data.inquiryUrl} {...track(statisticsEvents.email, { location: "contact" })}>{t.contactAction}<span aria-hidden="true">↗</span></a>{#if data.companyEnabled}<a class="text-link" href={linkedInUrl} {...track(statisticsEvents.linkedIn)}>{t.contactAlternative}<span aria-hidden="true">↗</span></a>{/if}</div>
+        {#if data.contactEmail}<p class="contact-address">{data.contactEmail}</p>{/if}
         <p class="contact-note">{t.contactNote}</p>
         <aside class="client-access" aria-labelledby="client-access-title">
           <div><h3 id="client-access-title">{portal.heading}</h3><p>{portal.instructions}</p></div>
@@ -231,6 +238,7 @@
   .contact-band { background: var(--contact); border-top: 1px solid var(--line); padding-block: 4.5rem; }
   .contact-band h2 { max-width: 700px; }
   .contact-band p { max-width: 650px; margin-top: 1.3rem; }
+  .contact-band .contact-address { margin-top: .75rem; overflow-wrap: anywhere; }
   .contact-band .contact-note { font-size: .75rem; max-width: 700px; }
   .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
   .client-access h3 { font-size: 1.1rem; }

@@ -403,6 +403,7 @@
       <option value="">{{if eq .Lang `da`}}Alle forespørgsler{{else}}All requests{{end}}</option>
       {{$needsOffer := "Needs an offer"}}{{if eq .Lang `da`}}{{$needsOffer = "Kræver et tilbud"}}{{end}}{{if eq .OfferFilter `needs-offer`}}<option value="needs-offer" selected>{{$needsOffer}}</option>{{else}}<option value="needs-offer">{{$needsOffer}}</option>{{end}}
       {{$waiting := "Waiting for customer"}}{{if eq .Lang `da`}}{{$waiting = "Afventer kunden"}}{{end}}{{if eq .OfferFilter `waiting`}}<option value="waiting" selected>{{$waiting}}</option>{{else}}<option value="waiting">{{$waiting}}</option>{{end}}
+      {{$missingDelivery := "Missing delivery window"}}{{if eq .Lang `da`}}{{$missingDelivery = "Mangler leveringsfrist"}}{{end}}{{if eq .OfferFilter `missing-delivery-window`}}<option value="missing-delivery-window" selected>{{$missingDelivery}}</option>{{else}}<option value="missing-delivery-window">{{$missingDelivery}}</option>{{end}}
       {{- if not .PracticeRequests}}
       {{$deliveryReview := "Delivery ready for review"}}{{if eq .Lang `da`}}{{$deliveryReview = "Levering klar til gennemgang"}}{{end}}{{if eq .OfferFilter `delivery-review`}}<option value="delivery-review" selected>{{$deliveryReview}}</option>{{else}}<option value="delivery-review">{{$deliveryReview}}</option>{{end}}
       {{- end}}
@@ -453,7 +454,7 @@
 {{define "offer-inbox-context"}}{{if .OfferFilter}}<input type="hidden" name="inbox_offer" value="{{.OfferFilter}}">{{end}}{{if .Search}}<input type="hidden" name="inbox_search" value="{{.Search}}">{{end}}{{if .Cursor}}<input type="hidden" name="inbox_cursor" value="{{.Cursor}}">{{end}}{{end -}}
 {{define "offer-editor-label"}}{{if .ExpectedVersion}}{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}{{else if eq .Lang `da`}}Forbered tilbud{{else}}Prepare offer{{end}}{{end -}}
 {{define "offer-editor"}}
-{{/* cspell:words katalogpriser grundpris behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag fristen regnes */ -}}
+{{/* cspell:words katalogpriser grundpris behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag fristen regnes forslaget valg åbent */ -}}
 {{$draft := .DraftProposal}}
 {{$inputs := .OfferInputs -}}
 {{$invalid := .InvalidOfferFields -}}
@@ -462,6 +463,7 @@
 {{$savedReference := and $saved $draft.CataloguePriceKey -}}
 {{$currentReference := and .GeneratedOK (not $appointment) $inputs.agent_draft_id (not $inputs.catalogue_price_key) -}}
 {{$priceReference := or $currentReference $savedReference -}}
+{{$hostingAssumption := and .GeneratedOK .Generated.MonthlyMinor (not (index .Requests 0).Preferences.Hosting) (not $saved) (not $appointment) (not .UseAgentDraft) (not .OfferCorrection) -}}
 {{$software := or (eq $inputs.service_kind "software") (and (not .OfferCorrection) (not $saved) (not $appointment) .GeneratedOK) -}}
 {{$placeholder := not (or $software $appointment) -}}
 {{$expanded := or .OfferCorrection (not $inputs.one_time_terms) $appointment -}}
@@ -521,13 +523,14 @@
       </div>
       <div>
         <label for="monthly">{{if eq .Lang "da"}}Pris pr. måned (DKK){{else}}Monthly price (DKK){{end}}</label>
-        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.monthly_dkk}}" aria-describedby="{{if $priceReference}}monthly-reference{{end}}" required {{if $invalid.monthly}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $priceReference}}
+        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.monthly_dkk}}" aria-describedby="{{if $priceReference}}monthly-reference{{else if $hostingAssumption}}monthly-hosting-assumption{{end}}" required {{if $invalid.monthly}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $priceReference}}
         <p id="monthly-reference" class="field-limit">
           {{- if $currentReference -}}
             {{if eq .Lang "da"}}Katalogets aktuelle grundpris{{else}}Current catalogue base price{{end}} {{.Generated.MonthlyDKK}}
           {{- else -}}
             {{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueMonthlyDKK}}
-          {{- end}} DKK.</p>{{end}}
+          {{- end}} DKK.</p>{{else if $hostingAssumption}}
+        <p id="monthly-hosting-assumption" class="field-limit">{{if eq .Lang "da"}}Forslaget omfatter hosting, mens kundens valg er åbent.{{else}}The catalogue suggestion includes hosting while the customer’s choice is open.{{end}}</p>{{end}}
       </div>
     </div>
     {{- with .CataloguePriceComparison}}

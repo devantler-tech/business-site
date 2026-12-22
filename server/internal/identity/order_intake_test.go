@@ -91,6 +91,17 @@ func TestOrderWithdrawalWithBillingPathsDisabled(t *testing.T) {
 	withdrawalForm(t, b, "da")
 	form := withdrawalForm(t, b, "en")
 	path := "/portal/requests/" + proposalRequestID
+	for _, lang := range []string{"en", "da"} {
+		body := receipt(t, b, lang)
+		agreement := strings.Index(body, `href="`+path+`/agreement"`)
+		action := strings.Index(body, `<details class="order-withdrawal">`)
+		if agreement == -1 || action <= agreement || strings.Index(body, `id="order-payment"`) <= action {
+			t.Errorf("%s withdrawal was not shown between the order confirmation and payment details", lang)
+		}
+		if !strings.Contains(body, orderFactsWordings[lang].invoiceReceipt) {
+			t.Errorf("%s active order lost the bank-transfer instructions", lang)
+		}
+	}
 	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusNotFound {
 		t.Errorf("disabled billing exposed a new order endpoint: %d", status)
 	}
@@ -99,9 +110,21 @@ func TestOrderWithdrawalWithBillingPathsDisabled(t *testing.T) {
 			t.Fatalf("withdrawal or its retry needed a payment provider: %d", status)
 		}
 	}
-	status, body, _ := b.request(http.MethodGet, path, nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "You withdrew from the agreement on") {
-		t.Errorf("withdrawal receipt was unavailable while billing was disabled: %d", status)
+	for _, trial := range []struct {
+		lang, outcome, history, renewal string
+	}{
+		{"en", "You withdrew from the agreement on", "Payment history", "invoiced in advance"},
+		{"da", "Du fortrød aftalen den", "Tidligere betalinger", "faktureres forud"},
+	} {
+		status, body, _ := b.request(http.MethodGet, path+"?lang="+trial.lang, nil, "")
+		agreement := strings.Index(body, `href="`+path+`/agreement"`)
+		outcome := strings.Index(body, trial.outcome)
+		if status != http.StatusOK || agreement == -1 || outcome <= agreement || strings.Index(body, `id="order-payment">`+trial.history) <= outcome {
+			t.Errorf("%s withdrawal receipt did not follow the original confirmation and precede payment history: %d", trial.lang, status)
+		}
+		if strings.Contains(body, orderFactsWordings[trial.lang].invoiceReceipt) || strings.Contains(body, trial.renewal) {
+			t.Errorf("%s withdrawal receipt still showed future payment instructions", trial.lang)
+		}
 	}
 	var receipts int
 	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_mail_outbox WHERE kind='withdrawal-receipt'`).Scan(&receipts); err != nil || receipts != 1 {

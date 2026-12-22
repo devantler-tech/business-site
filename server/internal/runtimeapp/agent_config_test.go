@@ -40,5 +40,25 @@ func TestAgentConfigurationRefusesUnsafeAuthority(t *testing.T) {
 			t.Fatal("valid bounded machine configuration was refused")
 		}
 	}
+	for _, trial := range []struct {
+		name, audience string
+		valid          bool
+	}{
+		{"separate viewer audience", `"business-portal-viewer"`, true},
+		{"browser audience override", `"business-portal"`, false},
+		{"empty audience override", `""`, false},
+		{"null audience override", `null`, false},
+		{"list audience override", `["business-portal-viewer"]`, false},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			raw := fmt.Sprintf(`[{"issuer":"https://login.example.invalid","subject":%q,"audience":%s,"grants":["portal.view"]}]`, subject, trial.audience)
+			_, err := ReadConfig(settingsEnv(withPortal(map[string]string{
+				"PORTAL_AGENT_AUDIENCE": "business-portal-agent", "PORTAL_AGENT_SUBJECTS": raw,
+			})))
+			if (trial.valid && err != nil) || (!trial.valid && !errors.Is(err, ErrConfig)) {
+				t.Fatal("unexpected admission for the machine subject's audience")
+			}
+		})
+	}
 	requireProjected(t, "PORTAL_AGENT_AUDIENCE", "PORTAL_AGENT_SUBJECTS")
 }

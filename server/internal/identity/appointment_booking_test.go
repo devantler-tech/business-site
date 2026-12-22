@@ -214,6 +214,11 @@ func TestIntroductionWeekNavigationOpensTheFirstAvailableDay(t *testing.T) {
 			t.Fatalf("%s week navigation did not keep week and date selection distinct", lang)
 		}
 		page = mustPage(t, b, introductionPickerPath+"?week="+mondayDate+"&lang="+lang)
+		_, afterPicker, pickerFound := strings.Cut(page, `<form class="booking-picker" data-view="week"`)
+		picker, _, pickerClosed := strings.Cut(afterPicker, "</form>")
+		if !pickerFound || !pickerClosed || !strings.Contains(picker, `<nav class="booking-day-navigation"`) {
+			t.Errorf("%s day shortcuts must share the reservation button's scroll area", lang)
+		}
 		if !strings.Contains(page, `id="booking-date" name="date" type="date" value="`+tuesday.Format(time.DateOnly)+`"`) ||
 			!strings.Contains(page, `name="start" value="`+tuesday.UTC().Format(time.RFC3339)+`"`) ||
 			!strings.Contains(page, `name="start" value="`+saturday.UTC().Format(time.RFC3339)+`"`) ||
@@ -327,6 +332,16 @@ func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url
 	form := workNativeForm(t, body, "appointments/new")
 	form.Set("start", start.UTC().Format(time.RFC3339))
 	return form
+}
+
+func bookFixtureIntroduction(t *testing.T, b *browserFixture, start time.Time) string {
+	t.Helper()
+	form := firstIntroductionForm(t, b, start)
+	status, _, _ := b.request(http.MethodPost, introductionPickerPath, form, b.site.URL)
+	if status != http.StatusSeeOther {
+		t.Fatalf("booking returned %d", status)
+	}
+	return form.Get("reservation")
 }
 
 func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {

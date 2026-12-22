@@ -30,23 +30,23 @@ run the same current authority.
 
 ## Bound identities
 
-| Identity | Commit |
-| --- | --- |
-| ADR 0014 reviewed plan head (#201) | `5689b7b7f0bd50579b209c614dd94192a3726539` |
-| ADR 0014 plan merge | `868d7acdeb4f822d0f15758e15b1539c245f5b53` |
+| Identity                                           | Commit                                     |
+|----------------------------------------------------|--------------------------------------------|
+| ADR 0014 reviewed plan head (#201)                 | `5689b7b7f0bd50579b209c614dd94192a3726539` |
+| ADR 0014 plan merge                                | `868d7acdeb4f822d0f15758e15b1539c245f5b53` |
 | Original baseline (#198), retained as history only | `27411f3ff7dfa752627f08c436dbfb9c8580c962` |
-| #210 reviewed head | `f9940ba7e329ccfdd81535abdcc61322eb4dc757` |
-| #210 merge, the new shared source | `a1be78797e7886e3eb57605792027af6d4811add` |
+| #210 reviewed head                                 | `f9940ba7e329ccfdd81535abdcc61322eb4dc757` |
+| #210 merge, the new shared source                  | `a1be78797e7886e3eb57605792027af6d4811add` |
 
 The four dependency inputs are byte-identical at the original baseline, the
 plan merge and the #210 merge, so ADR 0014's pins stand unchanged:
 
-| Input | SHA-256 |
-| --- | --- |
-| `package-lock.json` | `fec6fd85de707023da30c1ccb6984921ffde4424153014db03042123a2408be7` |
+| Input                   | SHA-256                                                            |
+|-------------------------|--------------------------------------------------------------------|
+| `package-lock.json`     | `fec6fd85de707023da30c1ccb6984921ffde4424153014db03042123a2408be7` |
 | `web/package-lock.json` | `af00c10f41f41cbc3605f93b7a68d9d133395d1ebfbecae38b1632eee4720d45` |
-| `server/go.mod` | `fbbd640cf43af89f1974724f3c59bff49889b8e9cab7b70cc80d14eca840b54e` |
-| `server/go.sum` | `e9d42cc756bf9c1790418b0cb257d5621599d5ebceb30be9238180ef12d3aa07` |
+| `server/go.mod`         | `fbbd640cf43af89f1974724f3c59bff49889b8e9cab7b70cc80d14eca840b54e` |
+| `server/go.sum`         | `e9d42cc756bf9c1790418b0cb257d5621599d5ebceb30be9238180ef12d3aa07` |
 
 The pinned Go toolchain, PostgreSQL 17, Node 24, npm 11, C locale and the
 Svelte, Kit, Vite and Svelte Vite plugin versions are those ADR 0014 records.
@@ -55,13 +55,13 @@ Svelte, Kit, Vite and Svelte Vite plugin versions are those ADR 0014 records.
 
 Between `27411f3` and `a1be787`, the non-test server changes are:
 
-| Path | Kind | Effect on the comparison |
-| --- | --- | --- |
-| `internal/identity/contact.go`, `contact_verification.go` | Shared authority | Scoped read returns its client; contact, save-error and confirmation responses carry the original authority into the final checkpoint. Validation, compare-and-set and 200/400/409/303 semantics are unchanged. |
-| `internal/identity/contact_renderer.go` | Shared authority, plus candidate composition | `renderContact` buffers and calls `contactResponseAllowed` on both sides. Only when a renderer is composed does it also call the renderer and recheck the renderer's release gate. |
-| `internal/identity/browser.go` | Composition | `Browser` passes no renderer. `DeveloperContactBrowser` requires one. `browserMember` factors the existing 401 response without changing it. |
-| `internal/contactrenderer/supervisor.go`, `internal/renderwire/codec.go` | Candidate only | Bounded Node child supervision and the strict message codec. Not reachable from `Browser` or the executable. |
-| `AGENTS.md`, `CONTACT-RENDERER.md`, `CONTACTS.md`, `README.md`, `RENDERER-PROTOCOL.md` | Documentation | No runtime effect. |
+| Path                                                                                   | Kind                                         | Effect on the comparison                                                                                                                                                                                        |
+|----------------------------------------------------------------------------------------|----------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `internal/identity/contact.go`, `contact_verification.go`                              | Shared authority                             | Scoped read returns its client; contact, save-error and confirmation responses carry the original authority into the final checkpoint. Validation, compare-and-set and 200/400/409/303 semantics are unchanged. |
+| `internal/identity/contact_renderer.go`                                                | Shared authority, plus candidate composition | `renderContact` buffers and calls `contactResponseAllowed` on both sides. Only when a renderer is composed does it also call the renderer and recheck the renderer's release gate.                              |
+| `internal/identity/browser.go`                                                         | Composition                                  | `Browser` passes no renderer. `DeveloperContactBrowser` requires one. `browserMember` factors the existing 401 response without changing it.                                                                    |
+| `internal/contactrenderer/supervisor.go`, `internal/renderwire/codec.go`               | Candidate only                               | Bounded Node child supervision and the strict message codec. Not reachable from `Browser` or the executable.                                                                                                    |
+| `AGENTS.md`, `CONTACT-RENDERER.md`, `CONTACTS.md`, `README.md`, `RENDERER-PROTOCOL.md` | Documentation                                | No runtime effect.                                                                                                                                                                                              |
 
 The private page templates, the shared frame, the public artifacts and the
 production runtime packaging are unchanged. The remaining changes are the

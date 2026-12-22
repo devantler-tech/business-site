@@ -1,10 +1,11 @@
-import { FEATURE_BOOKKEEPER_CASE_STUDY, FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY, FEATURE_VISITOR_STATISTICS } from "$app/env/private";
+import { FEATURE_BOOKKEEPER_CASE_STUDY, FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_INTEGRATION_OFFER_PAGE, FEATURE_OFFER_COPY, FEATURE_PROJECT_PRICE_CLARITY, FEATURE_VISITOR_STATISTICS, FEATURE_WEB_APP_OFFER_PAGE, FEATURE_WORKSHOP_CASE_STUDY } from "$app/env/private";
 import { companyFacts } from "../../../src/components/business/company-copy";
 import { createBusinessCopy, guideOffers, linkedInUrl, vatPriceMarker } from "../../../src/components/business/business-copy";
 import { createClientCopy } from "../../../src/components/business/client-copy";
 import { createSupportingCopy } from "../../../src/components/business/supporting-copy";
 
 const company = companyFacts();
+const copy = createBusinessCopy(FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY);
 
 export const business = {
   companyEnabled: FEATURE_COMPANY_IDENTITY,
@@ -12,12 +13,17 @@ export const business = {
   // Statistics run only beside the privacy notice that describes them, which follows company identity.
   statisticsEnabled: FEATURE_VISITOR_STATISTICS && FEATURE_COMPANY_IDENTITY,
   bookkeeperCaseEnabled: FEATURE_BOOKKEEPER_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
+  workshopCaseEnabled: FEATURE_WORKSHOP_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
+  integrationOfferEnabled: FEATURE_INTEGRATION_OFFER_PAGE && FEATURE_COMPANY_IDENTITY,
+  webAppOfferEnabled: FEATURE_WEB_APP_OFFER_PAGE && FEATURE_COMPANY_IDENTITY,
   inquiryUrl: FEATURE_COMPANY_IDENTITY ? `mailto:${company.email}` : linkedInUrl,
-  copy: createBusinessCopy(FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY),
+  copy,
   client: createClientCopy(FEATURE_OFFER_COPY),
   supporting: createSupportingCopy(FEATURE_OFFER_COPY),
   offers: guideOffers(),
   vatMarker: (locale: "en" | "da") => vatPriceMarker(locale),
+  normalPriceLabel: (locale: "en" | "da") => FEATURE_PROJECT_PRICE_CLARITY ? copy[locale].regularPriceLabel : copy[locale].normalLabel,
+  launchNote: (locale: "en" | "da") => FEATURE_PROJECT_PRICE_CLARITY ? `${copy[locale].noHostingPriceNote} ${copy[locale].launchNote}` : copy[locale].launchNote,
 };
 
 // Only public, rendered footer data crosses the server boundary: the CVR and email.
