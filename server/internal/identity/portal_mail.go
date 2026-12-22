@@ -92,9 +92,9 @@ Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen pen
 Priser
 ------
 {{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if or .BaseMonthlyDKK .MonthlyDiscount}}Månedspris: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if and .BaseMonthlyDKK (ne .Collection "internal")}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
-{{if .BaseMonthlyDKK}}{{with .MonthlyAmountTerm}}  {{.}}
-{{end}}{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{with .MonthlyAmountTerm}}  {{.}}
+{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
 {{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
 {{end}}{{with .MonthlyBillingNotice}}
@@ -161,9 +161,9 @@ Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
 Prices
 ------
 {{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if or .BaseMonthlyDKK .MonthlyDiscount}}Monthly price: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if and .BaseMonthlyDKK (ne .Collection "internal")}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
-{{if .BaseMonthlyDKK}}{{with .MonthlyAmountTerm}}  {{.}}
-{{end}}{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{with .MonthlyAmountTerm}}  {{.}}
+{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
 {{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
 {{end}}{{with .MonthlyBillingNotice}}

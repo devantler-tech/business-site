@@ -132,24 +132,36 @@ func TestSharedProposalShowsTheAgreedDiscount(t *testing.T) {
 	}
 }
 
-// TestFullMonthlyDiscountIsShownWithoutAMonthlyCharge waives the monthly price
-// and keeps the one-time price.
-func TestFullMonthlyDiscountIsShownWithoutAMonthlyCharge(t *testing.T) {
-	b, fake := cardOrderFixture(t, 10000, 0)
+// TestAgreedDiscountNeedsTheCatalogueService keeps a quote for something else,
+// or one without hosting, from claiming a discount on the catalogue product.
+func TestAgreedDiscountNeedsTheCatalogueService(t *testing.T) {
+	quote := projectProposal{CatalogueOneTimeMinor: 600000, CatalogueMonthlyMinor: 30000, MonthlyMinor: 10000}
+	if quote.OneTimeDiscount() == nil || quote.MonthlyDiscount() == nil {
+		t.Fatal("a waived one-time price or a reduced monthly price lost its discount")
+	}
+	quote.MonthlyMinor = 0
+	if quote.MonthlyDiscount() != nil {
+		t.Fatal("a quote without hosting claims a hosting discount")
+	}
+	quote.MonthlyMinor, quote.Service.Kind = 10000, proposalServiceAppointment
+	if quote.OneTimeDiscount() != nil || quote.MonthlyDiscount() != nil {
+		t.Fatal("a consultation is shown as a discounted catalogue product")
+	}
+}
+
+// TestQuoteWithoutHostingShowsNoMonthlyDiscount checks the order form and the
+// stored confirmation.
+func TestQuoteWithoutHostingShowsNoMonthlyDiscount(t *testing.T) {
+	b, _ := cardOrderFixture(t, 10000, 0)
 	catalogueStart(t, 10000, 30000)
-	for lang, want := range map[string]string{"da": "Normalpris 300 DKK, rabat −300 DKK", "en": "Normal price 300 DKK, discount −300 DKK"} {
-		_, summary, _ := strings.Cut(receipt(t, b, lang), `id="order-boundary"`)
-		if !strings.Contains(summary, want) || strings.Contains(summary, "data-monthly-term") {
-			t.Errorf("the %s order summary hides the waived monthly price or implies a charge", lang)
+	for _, lang := range []string{"da", "en"} {
+		if body := receipt(t, b, lang); strings.Contains(body, "300 DKK") {
+			t.Errorf("the %s order form claims a hosting discount", lang)
 		}
 	}
 	placeCardOrder(t, b)
-	if sessions := fake.sessions(); len(sessions) != 1 || sessions[0].Get("mode") != "payment" {
-		t.Fatalf("checkout sessions: %v", sessions)
-	}
 	var mail string
-	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil ||
-		!strings.Contains(mail, "Monthly price: 0 DKK (list price 300 DKK, discount −300 DKK)") || strings.Contains(mail, "in advance on the 1st") {
-		t.Fatal("the order confirmation hides the waived monthly price or implies a charge:", err, mail)
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || strings.Contains(mail, "300 DKK") {
+		t.Fatal("the order confirmation claims a hosting discount", err)
 	}
 }

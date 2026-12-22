@@ -23,12 +23,21 @@ func (d priceDiscount) ListDKK() int64     { return d.ListMinor / 100 }
 func (d priceDiscount) DiscountDKK() int64 { return (d.ListMinor - d.PriceMinor) / 100 }
 
 // OneTimeDiscount and MonthlyDiscount are what the customer sees and what the
-// payment and invoice lines name. They never change an amount.
+// payment and invoice lines name. They never change an amount. A consultation
+// is not the catalogue product, so its price is never compared with it.
 func (d projectProposal) OneTimeDiscount() *priceDiscount {
+	if d.Service.Kind == proposalServiceAppointment {
+		return nil
+	}
 	return agreedDiscount(d.CatalogueOneTimeMinor, d.OneTimeMinor)
 }
 
+// MonthlyDiscount is nil without a monthly price: that quote has no hosting, so
+// it gives no hosting away.
 func (d projectProposal) MonthlyDiscount() *priceDiscount {
+	if d.Service.Kind == proposalServiceAppointment || d.MonthlyMinor == 0 {
+		return nil
+	}
 	return agreedDiscount(d.CatalogueMonthlyMinor, d.MonthlyMinor)
 }
 
