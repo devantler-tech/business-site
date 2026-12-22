@@ -317,7 +317,7 @@ func TestInvoiceBillingKeepsALinkedContactWhoseCVRNumberIsTaken(t *testing.T) {
 }
 
 func TestContactUpdateLeavesAnUnchangedEmailOut(t *testing.T) {
-	current := numina.Contact{Email: "Client@example.invalid", CountryCode: "DK"}
+	current := numina.Contact{Email: "accounts@example.invalid, Client@example.invalid", CountryCode: "DK"}
 	if change := (billingDetails{}).numinaChange(current, "Client", "client@example.invalid"); change.Email != "" {
 		t.Fatalf("an unchanged address is sent again, which drops the contact's other recipients: %+v", change)
 	}

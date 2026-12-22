@@ -71,8 +71,9 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 // and a contact outside Denmark keeps its address.
 func (b billingDetails) numinaChange(current numina.Contact, name, email string) numina.Contact {
 	change := numina.Contact{Name: name}
-	// Numina drops a contact's other recipients when an update names an email.
-	if !strings.EqualFold(strings.TrimSpace(current.Email), email) {
+	// Numina lists all of a contact's recipients in one comma-separated value, and
+	// an update that names an email replaces them all.
+	if !slices.ContainsFunc(strings.Split(current.Email, ","), func(known string) bool { return strings.EqualFold(strings.TrimSpace(known), email) }) {
 		change.Email = email
 	}
 	if b.Country != countryDenmark || (current.CountryCode != "" && current.CountryCode != countryDenmark) {

@@ -107,7 +107,7 @@ For each invoice-path order it:
 A charge is **held** when the portal must not decide it alone: the client has no contact
 profile yet, two Numina contacts share the client's email, an existing contact has the client's
 unverified email or belongs to another workspace, another Numina contact has the client's CVR number
-and no contact is linked yet, the client has chosen another country or the Numina contact's country is not
+and no contact is linked yet (a linked contact is invoiced without that number), the client has chosen another country or the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
 draft's total or currency differs from the charge. A charge is also held when
 Numina closed its invoice without that payment: credited, written off, reversed or closed with

@@ -63,6 +63,21 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}',
     words: ['JMAP'],
   }, {
+    filename: 'server/internal/identity/{contact.go,contact_billing_reference_test.go,web/contact.html,web/operator-workspaces.html,web/requests.html}',
+    words: ['fakturaoplysninger'],
+  }, {
+    filename: 'server/internal/identity/{contact.go,contact_billing_reference_test.go,web/contact.html}',
+    words: ['nummer', 'postnummer'],
+  }, {
+    filename: 'server/internal/identity/contact.go',
+    words: ['cifre', 'otte', 'virksomhedsnavn'],
+  }, {
+    filename: 'server/internal/identity/contact_billing_reference_test.go',
+    words: ['inputmode'],
+  }, {
+    filename: 'server/internal/identity/contact_billing_test.go',
+    words: ['Exampleby'],
+  }, {
     filename: 'server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
@@ -85,7 +100,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['månedens', 'udgang'],
   }, {
     filename: 'server/internal/identity/web/operator-workspaces.html',
-    words: ['Agenttid', 'arbejdstime'],
+    words: ['Agenttid', 'arbejdstime', 'rettes', 'retter', 'står'],
   }, {
     filename: 'server/internal/identity/web/portal.css',
     words: ['tabular-nums'],
