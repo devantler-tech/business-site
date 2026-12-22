@@ -59,7 +59,7 @@
       <section aria-labelledby="family-title">
         <span class="legacy-anchor" id="-self-hosted-personal-apps" aria-hidden="true"></span>
         <div class="section-heading"><p class="eyebrow">02</p><h2 id="family-title">{data.text.work}</h2><p>{data.text.intro}</p></div>
-        <article class="work-example" id={data.caseStudy?.anchor}>
+        <article class="work-example" id={data.caseStudy?.anchor} data-case={data.caseStudy ? "" : undefined}>
           <div>
             <p class="eyebrow">{data.work.kind}</p>
             <h3>AS Coaching og Vaner</h3>
@@ -73,7 +73,7 @@
           <a class="visit" href="https://ascoachingogvaner.dk/">{data.workVisitAction}<span aria-hidden="true">↗</span></a>
         </article>
         {#if data.bookkeeper}
-          <article class="work-example integration-example" id="bookkeeper-integration">
+          <article class="work-example integration-example" id="bookkeeper-integration" data-case>
             <p class="eyebrow">{data.bookkeeper.kind}</p>
             <h3>{data.bookkeeper.title}</h3>
             <p class="description">{data.bookkeeper.detail}</p>
@@ -85,7 +85,7 @@
           </article>
         {/if}
         {#if data.workshop}
-          <article class="work-example workflow-example" id="workshop-web-app">
+          <article class="work-example workflow-example" id="workshop-web-app" data-case>
             <p class="eyebrow">{data.workshop.copy.kind}</p>
             <h3>{data.workshop.copy.title}</h3>
             <p class="description">{data.workshop.copy.detail}</p>

@@ -78,6 +78,9 @@ for (const locale of ["en", "da"]) {
     assert.ok(inquiry.searchParams.get("body"));
     assert.equal(workshop.includes(`href="/${prefix}#offer-web-app"`), process.env.FEATURE_WEB_APP_OFFER_PAGE === "true", "the case opens the web-app price card in one click");
   }
+  for (const [id, shown] of [["as-coaching-og-vaner", caseStudyPreview], ["bookkeeper-integration", Boolean(integration)], ["workshop-web-app", Boolean(workshop)]]) {
+    assert.equal(new RegExp(`<article\\b[^>]*id="${id}"[^>]*data-case`).test(html), shown, `switching language keeps ${id} open`);
+  }
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
   const checked = html.match(/<time datetime="([^"]+)">([^<]+)<\/time>/);
