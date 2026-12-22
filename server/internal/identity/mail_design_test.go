@@ -12,15 +12,34 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/mail/fixture"
 )
 
-// TestEveryPortalMailIsDesignedInItsLanguage sends the portal's own templates
-// through the real sender. Set PORTAL_MAIL_PREVIEW_DIR to keep the designed
-// views as HTML files for a visual check; the data is fictional.
-func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
+// designedMail returns a function that sends a message through the real sender and
+// returns the received plain text and designed view.
+func designedMail(t *testing.T) func(mail.Message) (text, designed string) {
+	t.Helper()
 	receiver := fixture.Start(t, true, "250 queued")
 	sender, err := mail.New(receiver.Addr, fixture.Username, fixture.Password, mail.DefaultFrom, receiver.Roots)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return func(message mail.Message) (string, string) {
+		t.Helper()
+		if err := sender.Send(t.Context(), message); err != nil {
+			t.Fatal(message.ID, err)
+		}
+		received := receiver.Messages()
+		text, designed, _, err := received[len(received)-1].Bodies()
+		if err != nil {
+			t.Fatal(message.ID, err)
+		}
+		return text, designed
+	}
+}
+
+// TestEveryPortalMailIsDesignedInItsLanguage sends the portal's own templates
+// through the real sender. Set PORTAL_MAIL_PREVIEW_DIR to keep the designed
+// views as HTML files for a visual check; the data is fictional.
+func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
+	send := designedMail(t)
 	const reference = "7f3a9c0e5d1b4826"
 	previews := os.Getenv("PORTAL_MAIL_PREVIEW_DIR")
 	logo, err := os.ReadFile("../mail/logo.png")
@@ -52,13 +71,9 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			messages[kind] = mail.Message{ID: kind, To: "x@example.invalid", Subject: mailSubjects[kind+"-"+lang], Body: body.String()}
 		}
 		for name, message := range messages {
-			if err := sender.Send(t.Context(), message); err != nil {
-				t.Fatal(name, err)
-			}
-			received := receiver.Messages()
-			text, designed, _, err := received[len(received)-1].Bodies()
-			if err != nil || text != message.Body {
-				t.Errorf("%s-%s: the plain text changed: %v", name, lang, err)
+			text, designed := send(message)
+			if text != message.Body {
+				t.Errorf("%s-%s: the plain text changed", name, lang)
 			}
 			if !strings.Contains(designed, `<html lang="`+lang+`">`) || strings.Contains(designed, "<b>five") {
 				t.Errorf("%s-%s: wrong language or unescaped text", name, lang)
@@ -80,11 +95,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 // TestDesignedOrderConfirmationShowsTheAgreedDiscount checks the price rows of
 // the designed view, also when the discount brings the one-time price to zero.
 func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
-	receiver := fixture.Start(t, true, "250 queued")
-	sender, err := mail.New(receiver.Addr, fixture.Username, fixture.Password, mail.DefaultFrom, receiver.Roots)
-	if err != nil {
-		t.Fatal(err)
-	}
+	send := designedMail(t)
 	for lang, rows := range map[string][]string{
 		"da": {"Engangspris:|%d DKK (normalpris 6000 DKK, rabat −%d DKK)", "Månedspris:|200 DKK (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned fra 2027-01-01"},
 		"en": {"One-time price:|%d DKK (list price 6000 DKK, discount −%d DKK)", "Monthly price:|200 DKK (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month from 2027-01-01"},
@@ -99,14 +110,7 @@ func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := sender.Send(t.Context(), mail.Message{ID: "discount", To: "x@example.invalid", Subject: mailSubjects["order-confirmation-"+lang], Body: body.String()}); err != nil {
-				t.Fatal(err)
-			}
-			received := receiver.Messages()
-			_, designed, _, err := received[len(received)-1].Bodies()
-			if err != nil {
-				t.Fatal(err)
-			}
+			_, designed := send(mail.Message{ID: "discount", To: "x@example.invalid", Subject: mailSubjects["order-confirmation-"+lang], Body: body.String()})
 			for _, want := range []string{fmt.Sprintf(rows[0], oneTime, 6000-oneTime), rows[1]} {
 				label, value, _ := strings.Cut(want, "|")
 				if _, row, found := strings.Cut(designed, ">"+label+"</td>"); !found || !strings.Contains(strings.SplitN(row, "</tr>", 2)[0], ">"+value) {
