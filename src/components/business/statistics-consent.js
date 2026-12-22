@@ -1,10 +1,11 @@
 // Visitor statistics only after an explicit yes (visitor-statistics.ts). This controller loads
 // nothing and sends nothing by itself. Before a yes the tracker element stays inert in its
-// <template>; after a yes it is copied into the page. A no, or a later withdrawal, reloads the
-// page so a tracker that is already running stops at once.
+// <template>; after a yes it is copied into the page. A saved withdrawal reloads the page.
+// The tracker checks consent again before every send, including when a withdrawal cannot be saved.
 (() => {
   // Kept equal to consentStorageKey and statisticsRetentionMonths by a test.
   const key = 'devantler-statistics-consent';
+  const tabKey = 'devantler-statistics-withdrawn';
   const months = 12;
   const answers = ['yes', 'no'];
 
@@ -20,17 +21,54 @@
       try { window.localStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
       return null;
     }
-    return stored.answer;
+    return { answer: stored.answer, answeredOn: stored.answeredOn };
   };
-  // When storage is unavailable the answer lasts for this page only.
+
+  const save = (answer) => {
+    try { window.localStorage.setItem(key, JSON.stringify(answer)); return true; } catch { return false; }
+  };
+  const tabRefused = () => {
+    try { return window.sessionStorage.getItem(tabKey) === 'yes'; } catch { return false; }
+  };
+  const setTabRefusal = (refused) => {
+    try {
+      if (refused) window.sessionStorage.setItem(tabKey, 'yes');
+      else if (tabRefused()) window.sessionStorage.removeItem(tabKey);
+    } catch { /* The in-page refusal still applies. */ }
+  };
+
+  // When storage is unavailable an explicit answer lasts for this page only. A remembered yes
+  // also needs writable storage so a later page cannot revive an opt-in the browser could not clear.
   let inPage = null;
-  const remember = (answer) => {
-    try { window.localStorage.setItem(key, JSON.stringify({ answer, answeredOn: new Date().toISOString().slice(0, 10) })); inPage = null; } catch { inPage = answer; }
+  let canRestoreYes = false;
+  const currentAnswer = () => {
+    if (inPage !== null) return inPage;
+    if (tabRefused()) return 'no';
+    const saved = read()?.answer ?? null;
+    return saved === 'yes' && !canRestoreYes ? null : saved;
   };
+  const remember = (answer) => {
+    inPage = answer;
+    const saved = save({ answer, answeredOn: new Date().toISOString().slice(0, 10) });
+    canRestoreYes = saved && answer === 'yes';
+    let cleared = saved;
+    if (!saved && answer === 'no') {
+      try {
+        window.localStorage.removeItem(key);
+        cleared = true;
+      } catch { /* Preserve the refusal across navigation in this tab when possible. */ }
+    }
+    setTabRefusal(answer === 'no' && !cleared);
+    if (saved && !tabRefused()) inPage = null;
+    return saved;
+  };
+  const doNotTrack = () => [window.navigator?.doNotTrack, window.doNotTrack].some(value => value === '1' || value === 'yes');
+  const canSend = () => currentAnswer() === 'yes' && !doNotTrack();
+  window.devantlerStatisticsBeforeSend = (_, payload) => canSend() ? payload : false;
 
   let running = false;
   const start = () => {
-    if (running) return;
+    if (running || !canSend()) return;
     const element = document.querySelector('template[data-statistics-tracker]')?.content.querySelector('script');
     if (!element) return;
     const tracker = document.createElement('script');
@@ -41,36 +79,50 @@
 
   let opener = null;
   const show = () => {
-    const answer = inPage ?? read();
+    const answer = currentAnswer();
+    const statusKey = answer === 'yes' && doNotTrack() ? 'dnt' : answer ?? 'none';
     for (const panel of document.querySelectorAll('[data-statistics-consent]')) {
-      // The banner asks until there is an answer, or when reopened; the privacy page always shows its settings.
-      panel.hidden = panel.dataset.statisticsConsent === 'banner' && answer !== null && panel.dataset.open !== 'true';
-      for (const status of panel.querySelectorAll('[data-statistics-status]')) status.hidden = status.dataset.statisticsStatus !== (answer ?? 'none');
+      panel.hidden = panel.dataset.statisticsConsent === 'banner' && !opener;
+      for (const status of panel.querySelectorAll('[data-statistics-status]')) status.hidden = status.dataset.statisticsStatus !== statusKey;
     }
   };
-  const choose = (answer) => {
-    remember(answer);
-    if (answer === 'yes') start();
-    else if (running) { window.location.reload(); return; }
-    for (const panel of document.querySelectorAll('[data-statistics-consent="banner"]')) delete panel.dataset.open;
+  const close = () => {
+    const link = opener;
+    opener = null;
     show();
-    if (opener) { opener.focus(); opener = null; }
+    link?.focus();
+  };
+  const choose = (answer) => {
+    const saved = remember(answer);
+    if (answer === 'yes') start();
+    else if (running && saved) { window.location.reload(); return; }
+    close();
   };
 
   // The tracker template is in the body, so start only once the page is parsed.
   const bind = () => {
-    if (read() === 'yes') start();
+    const saved = read();
+    if (saved?.answer === 'yes') {
+      if (tabRefused()) remember('no');
+      else if (save(saved)) {
+        canRestoreYes = true;
+        start();
+      }
+    }
     for (const button of document.querySelectorAll('[data-statistics-choice]')) {
       button.addEventListener('click', () => choose(button.dataset.statisticsChoice === 'yes' ? 'yes' : 'no'));
     }
     const banner = document.querySelector('[data-statistics-consent="banner"]');
+    banner?.querySelector('[data-statistics-close]')?.addEventListener('click', close);
+    banner?.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') close();
+    });
     for (const link of document.querySelectorAll('[data-statistics-settings]')) {
       // Without this controller, or on the privacy page itself, the link opens the privacy settings.
       if (!banner) continue;
       link.addEventListener('click', (event) => {
         event.preventDefault();
         opener = link;
-        banner.dataset.open = 'true';
         show();
         banner.focus();
       });

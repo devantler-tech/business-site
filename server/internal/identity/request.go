@@ -766,6 +766,10 @@ func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
 }
 
+func (p requestPageData) LeadWithDecline() bool {
+	return p.View == "receipt" && p.receiptStage() == "proposal-declined"
+}
+
 func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:
@@ -826,12 +830,13 @@ func (p requestPageData) orderMonthlyMinor() int64 {
 	return monthly
 }
 
-// MonthlyBillingNotice is shown beside the monthly amounts in the checkout.
-func (p requestPageData) MonthlyBillingNotice() string {
+// MonthlyBillingCutoffs explains the billing months for the payment methods
+// on offer. Each recurring price carries its own duration and cancellation terms.
+func (p requestPageData) MonthlyBillingCutoffs() string {
 	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
 		return ""
 	}
-	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
+	return monthlyBillingCutoffs(p.Lang, p.InvoiceOption, p.CardOption)
 }
 
 // MonthlyAmountTerm is shown beside each monthly amount in the checkout. The

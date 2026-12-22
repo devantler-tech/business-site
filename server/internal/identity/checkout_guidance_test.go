@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words midlertidigt utilgængelig
+
 import (
 	"net/http"
 	"net/url"
@@ -11,10 +13,10 @@ import (
 
 func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 	localized := []struct {
-		lang, invoice, card, mobile, monthly, languages, confirmation string
+		lang, invoice, card, mobile, monthly, languages, confirmation, ean string
 	}{
-		{"en", "Invoice (bank transfer or EAN)", "Card through Stripe", "Card or MobilePay through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation"},
-		{"da", "Faktura (bankoverførsel eller EAN)", "Kort via Stripe", "Kort eller MobilePay via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse"},
+		{"en", "Invoice (bank transfer)", "Card through Stripe", "Card or MobilePay through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation", "before ordering if you need an EAN e-invoice"},
+		{"da", "Faktura (bankoverførsel)", "Kort via Stripe", "Kort eller MobilePay via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse", "inden du bestiller, hvis du skal bruge en EAN-faktura"},
 	}
 	states := []struct {
 		name                         string
@@ -47,6 +49,9 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 					state.change(&page)
 				}
 				doc, body := serviceQuoteRender(t, "requests.html", page)
+				if strings.Contains(body, l.ean) != (state.invoice && state.show) {
+					t.Error("EAN contact guidance should appear only when invoice ordering is available")
+				}
 				var guidance *html.Node
 				for _, disclosure := range serviceQuoteElements(doc, "details") {
 					if serviceQuoteAttr(disclosure, "aria-labelledby") == "before-order" {
@@ -113,9 +118,9 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 }
 
 func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.T) {
-	for _, wording := range []struct{ lang, lead, last, invoice, card, addon, order string }{
-		{"en", "Monthly billing continues until you end it.", "Billing ends after the month in which you end it.", "midnight Copenhagen time", "midnight UTC", "individual monthly add-on", "Order with obligation to pay"},
-		{"da", "Månedlig betaling fortsætter, indtil du opsiger den.", "Betalingen stopper efter den måned, hvor du opsiger.", "midnat dansk tid", "midnat UTC", "enkelt månedligt tilvalg", "Bestil med betalingspligt"},
+	for _, wording := range []struct{ lang, lead, last, invoice, card, addon, addonEnd, order string }{
+		{"en", "Monthly billing continues until you end it.", "Billing ends after the month in which you end it.", "midnight Copenhagen time", "midnight UTC", "individual monthly add-on", "You can end this add-on on its own on this request.", "Order with obligation to pay"},
+		{"da", "Månedlig betaling fortsætter, indtil du opsiger den.", "Betalingen stopper efter den måned, hvor du opsiger.", "midnat dansk tid", "midnat UTC", "enkelt månedligt tilvalg", "Du kan opsige tilvalget for sig her på forespørgslen.", "Bestil med betalingspligt"},
 	} {
 		for _, tc := range []struct {
 			name, collection, addon string
@@ -148,13 +153,25 @@ func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.
 				periodic := tc.monthly > 0
 				notice := strings.Index(page, `id="monthly-billing-terms"`)
 				button := strings.Index(page, ">"+wording.order+"</button>")
-				if (notice >= 0) != periodic || (periodic && (button < notice || !strings.Contains(page, wording.lead) || !strings.Contains(page, wording.last))) {
-					t.Error("the checkout did not show the recurring duration and cancellation rule before ordering")
+				if button < 0 || (notice >= 0) != periodic || (periodic && button < notice) {
+					t.Fatal("the checkout did not show the recurring billing cutoff before ordering")
+				}
+				priceTerms := 0
+				if periodic {
+					priceTerms++
+				}
+				if tc.addon != "" {
+					priceTerms++
+				}
+				beforeOrder := page[:button]
+				if strings.Contains(beforeOrder, wording.lead) || strings.Count(beforeOrder, wording.last) != priceTerms ||
+					strings.Count(beforeOrder, `data-monthly-term>`) != priceTerms {
+					t.Error("checkout must state duration and cancellation once beside each recurring price")
 				}
 				if strings.Contains(page, wording.invoice) != periodic || strings.Contains(page, wording.card) != (periodic && tc.collection == "card") {
 					t.Error("checkout cutoff guidance does not match the offered methods")
 				}
-				if strings.Contains(page, wording.addon) != (tc.addon != "") {
+				if strings.Contains(beforeOrder, wording.addonEnd) != (tc.addon != "") {
 					t.Error("checkout add-on cancellation guidance does not match the selected add-on")
 				}
 				confirmation := placeOrderForConfirmation(t, b, path, form)
@@ -192,6 +209,7 @@ func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
 	for _, lang := range []string{"en", "da"} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
 		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) || strings.Contains(body, `class="order-payment-methods"`) ||
+			strings.Count(body, `id="ean-invoice-guidance"`) != 1 || !strings.Contains(body, `#contact"`) ||
 			!strings.Contains(body, `type="hidden" name="collection" value="invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
 			t.Fatalf("%s order did not show the same payment method and contact correction", lang)
 		}
@@ -214,6 +232,39 @@ func TestOrderReviewLinksToContactCorrectionsAndNeedsAnAvailablePaymentMethod(t 
 			_, withoutMethod := serviceQuoteRender(t, "requests.html", page)
 			if strings.Contains(withoutMethod, `/orders"`) {
 				t.Fatal("the customer can submit an order without a payment method")
+			}
+		})
+	}
+}
+
+func TestAcceptedScopeIsShownOnceWhenPaymentIsUnavailable(t *testing.T) {
+	for _, localized := range []struct {
+		lang, scopeLabel, acceptanceHistory, paymentUnavailable string
+	}{
+		{"en", "What you are ordering", "Offer acceptance history", "Payment is temporarily unavailable"},
+		{"da", "Det du bestiller", "Tidligere accept af tilbud", "Betaling er midlertidigt utilgængelig"},
+	} {
+		t.Run(localized.lang, func(t *testing.T) {
+			proposal := projectProposal{Version: 2, OneTimeMinor: 600000, Scope: "A private customer checklist", Deliverables: "A deployment and handover"}
+			page := serviceQuoteClientPage(localized.lang)
+			page.View, page.OrderProposal = "receipt", &proposal
+			page.OrderAcceptance, page.OrderTerms = "Fictional acceptance", &orderTermsCopy{Primary: "Fictional agreement"}
+			page.BillingEnabled = true
+			page.Acceptances = []proposalAcceptance{{Proposal: proposal, Current: true}}
+
+			_, withoutMethod := serviceQuoteRender(t, "requests.html", page)
+			if strings.Count(withoutMethod, proposal.Scope) != 1 || strings.Count(withoutMethod, proposal.Deliverables) != 1 ||
+				strings.Contains(withoutMethod, localized.scopeLabel) || !strings.Contains(withoutMethod, localized.paymentUnavailable) {
+				t.Fatal("an unavailable checkout should rely on the acceptance receipt and explain the payment status")
+			}
+
+			page.InvoiceOption = true
+			_, withMethod := serviceQuoteRender(t, "requests.html", page)
+			scope := strings.Index(withMethod, `aria-label="`+localized.scopeLabel+`"`)
+			order := strings.Index(withMethod, `/orders"`)
+			history := strings.Index(withMethod, `<details class="order-terms"><summary>`+localized.acceptanceHistory+`</summary>`)
+			if scope < 0 || order <= scope || history <= order {
+				t.Fatal("order review should show the scope before payment and keep the acceptance receipt in its disclosure")
 			}
 		})
 	}
