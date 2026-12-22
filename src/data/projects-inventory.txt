@@ -49,14 +49,14 @@ submodule applications/khoist section
 submodule applications/ksail section
 submodule applications/wedding-app grouped
 submodule applications/world-at-ruin section
-submodule github/devantler-tech/.github-public section
-submodule github/personal/.github-public infra
-submodule github/personal/profile infra
 submodule homebrew-tap omitted
 submodule infrastructure/anthropic infra
 submodule infrastructure/aws infra
 submodule infrastructure/cloudflare infra
 submodule infrastructure/fleetdm infra
+submodule infrastructure/github/devantler-tech/.github-public section
+submodule infrastructure/github/personal/.github-public infra
+submodule infrastructure/github/personal/profile infra
 submodule infrastructure/healthchecks infra
 submodule infrastructure/unifi omitted
 submodule libraries/agent-plugins section
