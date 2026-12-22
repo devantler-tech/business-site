@@ -14,6 +14,10 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	if status, _, _ := b.request("POST", path+"/orders", f, b.site.URL); status != 303 {
 		t.Fatalf("order returned %d", status)
 	}
+	addonEnd := func(id string) string { return `name="addon" value="` + id + `"` }
+	if _, body, _ := b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
+		t.Fatal("the receipt does not offer to end each add-on before Pace can be changed")
+	}
 	month := currentMonth(time.Now())
 	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, month, proposalRequestID); err != nil {
 		t.Fatal(err)
@@ -23,6 +27,17 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	}
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
+	}
+	for _, purchases := range []bool{false, true} {
+		setPacePurchaseFixture(t, b, false, purchases)
+		endPace := `pace=pace-none#pace-review"`
+		if purchases {
+			endPace = `<option value="pace-none">`
+		}
+		_, body, _ := b.request("GET", path+"?lang=en", nil, "")
+		if !strings.Contains(body, endPace) || strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
+			t.Fatalf("with Pace purchases %v, the receipt must offer exactly one way to end Pace", purchases)
+		}
 	}
 	for _, lang := range []string{"en", "da"} {
 		review := receiptPaceReview(t, b, path, lang)
@@ -152,21 +167,26 @@ func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
 	quote.Terms = &orderTermsCopy{}
 	for _, lang := range []string{"en", "da"} {
 		w := monthlyWordingFor(lang)
-		page, mail := quote.Term(lang), paceChangeTerm(lang, quote, true)
-		if !strings.Contains(page, quote.StartsLabel(lang)) || !strings.HasSuffix(page, w.paceEnd) {
-			t.Errorf("%s: %q does not name the first charged month %s and where Pace is ended", lang, page, quote.StartsLabel(lang))
+		page, mail := quote.Term(lang), paceChangeTerm(lang, true)
+		if page != w.paceUntil+" "+w.paceEnd {
+			t.Errorf("%s: the review must describe the plan duration and how to end it without promising a start month: %q", lang, page)
 		}
 		if mail != w.paceUntil+" "+w.paceEndInMail {
 			t.Errorf("%s: the confirmation term is %q", lang, mail)
 		}
-		_, body := paceConfirmationMail(quote, now, lang, "https://portal.example", "r1")
-		if !strings.Contains(body, mail) || strings.Count(body, quote.StartsLabel(lang)) != 1 {
-			t.Errorf("%s: the confirmation must state the start month once and how the new Pace runs and ends", lang)
+		earliest := "no earlier than "
+		if lang == "da" {
+			earliest = "tidligst i "
+		}
+		_, body := paceConfirmationMail(quote, lang, "https://portal.example", "r1")
+		if !strings.Contains(body, mail) || !strings.Contains(body, earliest+quote.StartsLabel(lang)) ||
+			strings.Count(body, quote.StartsLabel(lang)) != 1 {
+			t.Errorf("%s: the confirmation must state the earliest month once and how the new Pace runs and ends", lang)
 		}
 		other := quote
 		other.EffectiveMonth = quote.EffectiveMonth.AddDate(0, 1, 0)
 		if quote.Fingerprint("o1", lang) == other.Fingerprint("o1", lang) {
-			t.Errorf("%s: the review fingerprint ignores the month the sentence names", lang)
+			t.Errorf("%s: the review fingerprint ignores the earliest month", lang)
 		}
 	}
 	// The accepted change is now the plan in force for February.
@@ -175,7 +195,33 @@ func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
 	if later.Selected == nil || !later.Ending() || later.Starts() != "2027-03" || later.NewMinor != 9900 {
 		t.Fatalf("the term promises an end on the request, quote = %+v", later)
 	}
-	if _, body := paceConfirmationMail(later, now, "en", "https://portal.example", "r1"); strings.Contains(body, monthlyWordingFor("en").paceUntil) {
+	if _, body := paceConfirmationMail(later, "en", "https://portal.example", "r1"); strings.Contains(body, monthlyWordingFor("en").paceUntil) {
 		t.Error("ending Pace should not describe a new running Pace")
+	}
+}
+
+// Ending a purchase that awaits receipt can take effect a month before that
+// purchase could start, so choosing the ending must not move the stated start.
+func TestPendingPaceKeepsItsEarliestMonthWhileEndingIsReviewed(t *testing.T) {
+	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	o := projectOrder{
+		MonthlyMinor: 59900,
+		Charges:      []orderCharge{{Period: "2026-12", GrossMinor: 9900}},
+		PaceChanges: []orderPaceChange{{
+			ID: "c1", Addon: "pace-medium", AddonMinor: 150000, MonthlyMinor: 159900, NoticeRequired: true,
+			EffectiveMonth: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Accepted: now.AddDate(0, 0, -19),
+		}},
+	}
+	for _, choice := range [][]string{nil, {endPaceID}} {
+		review := quotePaceChange(o, "website", now, choice, true, true)
+		if review.Pending == nil || review.Ending() != (choice != nil) {
+			t.Fatalf("choice %v: review = %+v", choice, review)
+		}
+		if review.Ending() && review.Starts() != "2027-01" {
+			t.Errorf("the ending starts %s, want 2027-01", review.Starts())
+		}
+		if got := review.EarliestLabel("en"); got != "February 2027" {
+			t.Errorf("choice %v: the purchase starts %q at the earliest, want February 2027", choice, got)
+		}
 	}
 }

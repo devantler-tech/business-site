@@ -81,12 +81,12 @@ func TestOrderMailRestartsWithoutOlderFailedMessagesBlockingNewMail(t *testing.T
 	owner := migrationDB(t)
 	firstChange := strings.Repeat("B", 25) + "A"
 	withdrawalID := strings.Repeat("W", 26)
-	fixtureExec(t, owner, `INSERT INTO portal_pace_changes(id,order_id,addon_id,addon_minor,monthly_minor,
- effective_month,accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+	fixtureExec(t, owner, `INSERT INTO portal_pace_agreements(id,order_id,addon_id,addon_minor,monthly_minor,
+ effective_month,accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
  SELECT repeat('B',25)||chr(64+number),$1,'pace-slow',50000,59900,'2027-01-01',
  statement_timestamp()-interval '1 minute'+number*interval '1 millisecond',
  'https://fixture.invalid','fixture-customer','en',lpad(to_hex(number),64,'0'),repeat('a',64),
- 'client@example.invalid',CASE WHEN number<=20 THEN 'Refused Pace confirmation' ELSE 'Regular Pace confirmation' END,'Fixture agreement'
+ 'client@example.invalid',CASE WHEN number<=20 THEN 'Refused Pace confirmation' ELSE 'Regular Pace confirmation' END,'Fixture agreement',true
  FROM generate_series(1,21) number`, orderID(t, b))
 	fixtureExec(t, owner, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  VALUES($1,$2,clock_timestamp(),'https://fixture.invalid','fixture-customer','client@example.invalid','Fixture withdrawal','Fixture receipt')`,
