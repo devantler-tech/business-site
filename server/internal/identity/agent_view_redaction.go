@@ -102,7 +102,10 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[clientTaskNavigation]():    {"Area": agentSafe, "Current": agentSafe},
 	reflect.TypeFor[cleanupPage]():             {"CleanupFingerprint": agentSafe},
 	reflect.TypeFor[closedCustomerWorkspace](): {"ID": agentSafe, "Name": agentName, "PurgeState": agentSafe},
-	reflect.TypeFor[contactData]():             {"Company": agentName, "Email": agentEmail, "Name": agentName},
+	reflect.TypeFor[billingDetails](): {
+		"CVR": agentIdentifier, "City": agentFreeText, "Country": agentSafe, "Street": agentFreeText, "Zip": agentFreeText,
+	},
+	reflect.TypeFor[contactData](): {"Company": agentName, "Email": agentEmail, "Name": agentName},
 	reflect.TypeFor[contactPageData](): {
 		"CheckoutContactURL": agentSafe, "CheckoutReturnURL": agentSafe,
 		"CompanyLabel": agentSafe, "EmailLabel": agentSafe, "FormError": agentSafe, "NameLabel": agentSafe,

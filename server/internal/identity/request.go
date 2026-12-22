@@ -489,7 +489,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
 			if cardOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
-				page.CardOption = b.foundation.customerCardCountryConfirmed(ctx, p)
+				page.CardOption = b.foundation.cardCountryOffered(ctx, p)
 				page.CardCountryHold = !page.CardOption
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0

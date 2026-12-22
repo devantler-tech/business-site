@@ -10,6 +10,7 @@
 <label for="contact-name">{{.NameLabel}} <span class="field-limit">{{if eq .Lang `da`}}(højst 120 tegn){{else}}(up to 120 characters){{end}}</span></label><input id="contact-name" name="name" value="{{.Contact.Name}}" autocomplete="name" maxlength="120" required>
 <label for="contact-email">{{.EmailLabel}} <span class="field-limit">{{if eq .Lang `da`}}(højst 254 tegn){{else}}(up to 254 characters){{end}}</span></label><input id="contact-email" name="email" type="email" value="{{.Contact.Email}}" autocomplete="email" maxlength="254" aria-describedby="contact-pending" required><p id="contact-pending">{{.Pending}}</p>
 <label for="contact-company">{{.CompanyLabel}} <span class="field-limit">{{if eq .Lang `da`}}(højst 160 tegn){{else}}(up to 160 characters){{end}}</span></label><input id="contact-company" name="company" value="{{.Contact.Company}}" autocomplete="organization" maxlength="160">
+{{template "contact-billing" .}}
 <button type="submit">{{.Save}}</button></form>{{if .CheckoutReturnURL}}
 <a class="back" href="{{.CheckoutReturnURL}}">{{.Workspace}}</a>{{end}}
 {{if .VerificationEnabled}}<form method="post" action="{{root}}/contact/verify">
@@ -18,3 +19,16 @@
 {{if or (not .CheckoutContactURL) .FormError}}<a class="back" href="{{if .CheckoutContactURL}}{{.CheckoutContactURL}}{{else}}{{root}}/contact?lang={{.Lang}}{{end}}">{{if eq .Lang `da`}}Genindlæs kontaktoplysninger{{else}}Reload contact details{{end}}</a>{{end}}
 </section>{{template "email-preferences-link" .}}
 {{if not .CheckoutReturnURL}}<a class="back" href="{{root}}/?lang={{.Lang}}">{{.Workspace}}</a>{{end}}</main>{{template "portal-footer" .}}
+{{define "contact-billing" -}}
+{{$da := eq .Lang "da"}}{{with .Contact.Billing}}<fieldset class="contact-billing" aria-describedby="contact-billing-help">
+<legend>{{if $da}}Fakturaoplysninger{{else}}Billing details{{end}}</legend>
+<p id="contact-billing-help">{{if $da}}Udfyld dem, før du bestiller. Vi bruger dem til din faktura og kortbetaling. Vælger du Danmark, skal vi også bruge din adresse.{{else}}Fill these in before you order. We use them for your invoice and card payment. If you choose Denmark, we also need your address.{{end}}</p>
+<label for="contact-country">{{if $da}}Land{{else}}Country{{end}}</label><select id="contact-country" name="country">
+<option value="">{{if $da}}Vælg land{{else}}Choose a country{{end}}</option>
+<option value="DK"{{if eq .Country "DK"}} selected{{end}}>{{if $da}}Danmark{{else}}Denmark{{end}}</option>
+<option value="other"{{if eq .Country "other"}} selected{{end}}>{{if $da}}Et andet land{{else}}Another country{{end}}</option></select>
+<label for="contact-street">{{if $da}}Vej og nummer{{else}}Street and number{{end}}</label><input id="contact-street" name="street" value="{{.Street}}" autocomplete="street-address" maxlength="160">
+<label for="contact-zip">{{if $da}}Postnummer{{else}}Postal code{{end}}</label><input id="contact-zip" name="zip" value="{{.Zip}}" autocomplete="postal-code" maxlength="16">
+<label for="contact-city">{{if $da}}By{{else}}City{{end}}</label><input id="contact-city" name="city" value="{{.City}}" autocomplete="address-level2" maxlength="80">
+<label for="contact-cvr">{{if $da}}CVR-nummer (kun danske virksomheder){{else}}CVR number (Danish companies only){{end}}</label><input id="contact-cvr" name="cvr" value="{{.CVR}}" inputmode="numeric" maxlength="16">
+</fieldset>{{end}}{{end -}}

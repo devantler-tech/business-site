@@ -16,7 +16,7 @@ import (
 )
 
 // fakeNumina is an in-memory Numina company with the API's retry semantics:
-// invoice creation and sending honour Idempotency-Key, contacts do not.
+// creating contacts and invoices and sending honour Idempotency-Key.
 type fakeNumina struct {
 	mu              sync.Mutex
 	contacts        map[string]numina.Contact
@@ -72,11 +72,23 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
 	case r.Method == "POST" && r.URL.Path == "/v1/contacts":
+		key := r.Header.Get("Idempotency-Key")
+		if id, ok := f.keys[key]; ok {
+			reply(201, f.contacts[id])
+			return
+		}
 		var c numina.Contact
 		_ = json.NewDecoder(r.Body).Decode(&c)
+		for _, other := range f.contacts {
+			if c.CVR != 0 && other.CVR == c.CVR {
+				reply(409, map[string]string{"error": "conflict"})
+				return
+			}
+		}
 		c.ID = f.id("contact")
 		f.contacts[c.ID] = c
 		f.contactCreates++
+		f.keys[key] = c.ID
 		reply(201, c)
 	case r.Method == "GET" && r.URL.Path == "/v1/contacts":
 		var found []numina.Contact
@@ -93,9 +105,9 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.Method == "PUT" {
-			var update map[string]string
-			_ = json.NewDecoder(r.Body).Decode(&update)
-			c.Name, c.Email = update["name"], update["email"]
+			// Numina keeps every field the request leaves out.
+			_ = json.NewDecoder(r.Body).Decode(&c)
+			c.ID = parts[2]
 			f.contacts[c.ID] = c
 		}
 		reply(200, c)
