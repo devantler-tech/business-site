@@ -12,6 +12,7 @@ export const variables = defineEnvVars({
   FEATURE_COMPANY_SPONSORSHIP: { static: true, schema: parseBooleanRelease },
   FEATURE_INTEGRATION_OFFER_PAGE: { static: true, schema: parseBooleanRelease },
   FEATURE_WEB_APP_OFFER_PAGE: { static: true, schema: parseBooleanRelease },
+  FEATURE_INDEXNOW: { static: true, schema: parseBooleanRelease },
   FEATURE_PORTAL_PRIVACY: { static: true, schema: parseBooleanRelease },
   FEATURE_ADDONS: { static: true, schema: parseBooleanRelease },
   FEATURE_VISITOR_STATISTICS: { static: true, schema: parseBooleanRelease },
