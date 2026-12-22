@@ -24,6 +24,7 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
+	setPacePurchaseFixture(t, b, false, true)
 	for _, lang := range []string{"en", "da"} {
 		review := receiptPaceReview(t, b, path, lang)
 		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · 1500 DKK`, "674 DKK", "1674 DKK", `<time datetime="`, fixtureTermsDA} {
