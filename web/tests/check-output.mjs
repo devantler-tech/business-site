@@ -2,7 +2,10 @@ import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
-import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
+import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
+
+/** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
+const attributeOf = (element, name) => element.attrs.find(value => value.name === name)?.value;
 
 const enabled = outputEnabled(process.argv[2]);
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
@@ -225,6 +228,68 @@ function checkHomeStructuredData(html, locale, script) {
     : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), "the launch price is the one-time project price, with hosting on top");
 }
 
+/** The error documents are standalone files, not pages the app renders. */
+const errorDocuments = ["404.html", "da/404.html"].map(path => new URL(path, root).href);
+/**
+ * True only when the wrapper's one effective rule is `display: contents`: comments and strings are
+ * ignored, and a rule inside an at-rule, or a second rule for the wrapper, is refused.
+ * @param {string} css
+ */
+function stylesWrapper(css) {
+  const source = css.replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, match => match.startsWith("/*") ? "" : '""');
+  /** @type {{ nested: boolean, selector: string, body: string }[]} */
+  const rules = [];
+  let depth = 0;
+  let end = 0;
+  for (const { 0: brace, index } of source.matchAll(/[{}]/g)) {
+    if (brace === "}") depth -= 1;
+    else {
+      const selector = source.slice(end, index).split(";").at(-1)?.trim() ?? "";
+      if (selector.includes("[data-business-site-root]")) {
+        rules.push({ nested: depth > 0, selector, body: source.slice(index + 1).split("}", 1)[0] });
+      }
+      depth += 1;
+    }
+    end = index + 1;
+  }
+  return rules.length === 1 && !rules[0].nested && rules[0].selector === "[data-business-site-root]"
+    && /^\s*display\s*:\s*contents\s*;?\s*$/.test(rules[0].body);
+}
+const wrapperRule = "[data-business-site-root]{display:contents}";
+for (const css of [wrapperRule, `a{color:red}/* note */${wrapperRule}@media print{a{color:blue}}`, `@import "x.css";a::before{content:"}"}${wrapperRule}`]) {
+  assert.ok(stylesWrapper(css), `accept the wrapper rule in: ${css}`);
+}
+for (const css of ["", `/*${wrapperRule}*/`, `@media print{${wrapperRule}}`, `${wrapperRule}[data-business-site-root]{display:block}`,
+  `${wrapperRule}@media print{[data-business-site-root]{display:block}}`, "[data-business-site-root]{display:contents;display:block}",
+  "main [data-business-site-root]{display:contents}"]) {
+  assert.ok(!stylesWrapper(css), `refuse the wrapper rule in: ${css}`);
+}
+
+/** @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {URL} file */
+async function checkPageWrapper(document, file) {
+  const [body] = elementsIn(document, "body");
+  assert.ok(body, "the rendered page must have a body");
+  const wrappers = body.childNodes.flatMap(node =>
+    "tagName" in node && node.tagName === "div" && attributeOf(node, "data-business-site-root") !== undefined ? [node] : []
+  );
+  assert.equal(wrappers.length, 1, "the rendered page must keep one SvelteKit wrapper");
+  assert.equal(attributeOf(wrappers[0], "style"), undefined, "the SvelteKit wrapper must use its stylesheet");
+  const [head] = elementsIn(document, "head");
+  assert.ok(head, "the rendered page must have a head");
+  const inline = elementsIn(head, "style").flatMap(style =>
+    style.childNodes.flatMap(node => "value" in node ? [node.value] : [])
+  );
+  const route = new URL(file.href.slice(root.href.length), "https://build.invalid/");
+  const links = elementsIn(head, "link").flatMap(link => {
+    const href = attributeOf(link, "href");
+    if (attributeOf(link, "rel") !== "stylesheet" || !href) return [];
+    const url = new URL(href, route);
+    return url.origin === route.origin && url.pathname.startsWith("/_app/immutable/") ? [url.pathname] : [];
+  });
+  const stylesheets = await Promise.all(links.map(href => readFile(new URL(href.slice(1), root), "utf8")));
+  assert.ok(stylesWrapper([...inline, ...stylesheets].join("\n")),
+    "the page head must style the wrapper before rendering");
+}
 /** @param {URL} dir @returns {Promise<URL[]>} */
 async function walk(dir) {
   const files = [];
@@ -240,6 +305,25 @@ for (const file of await walk(root)) {
   if (file.pathname.endsWith(".html")) {
     const html = await readFile(file, "utf8");
     assert.ok(!/fixture-only|PORTAL_|portal_identity_test|COMPANY_POSTAL_ADDRESS/.test(html));
+    if (enabled && !errorDocuments.includes(file.href)) {
+      const document = parse(html);
+      await checkPageWrapper(document, file);
+      if (file.href === new URL("index.html", root).href) {
+        const wrapper = elementsIn(document, "div").find(element => attributeOf(element, "data-business-site-root") !== undefined);
+        assert.ok(wrapper);
+        const attributes = wrapper.attrs;
+        wrapper.attrs = attributes.filter(value => value.name !== "data-business-site-root");
+        await assert.rejects(checkPageWrapper(document, file), /must keep one SvelteKit wrapper/);
+        wrapper.attrs = attributes;
+
+        const [head] = elementsIn(document, "head");
+        assert.ok(head);
+        head.childNodes = head.childNodes.filter(node =>
+          !("tagName" in node && (node.tagName === "style" || (node.tagName === "link" && attributeOf(node, "rel") === "stylesheet")))
+        );
+        await assert.rejects(checkPageWrapper(document, file), /must style the wrapper/);
+      }
+    }
     if (html.includes("data-business-footer")) {
       assert.match(html, /<a\b[^>]*\shref="#main"[^>]*>/, `missing skip link on ${file.pathname}`);
       assert.match(html, /<main\b(?=[^>]*\sid="main")(?=[^>]*\stabindex="-1")[^>]*>/,
