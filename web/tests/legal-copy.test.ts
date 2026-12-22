@@ -223,3 +223,27 @@ test("the privacy notice describes Trustpilot as an external link", () => {
     assert.doesNotMatch(notice, /Tillad Trustpilot|Allow Trustpilot|180 dage|180 days/);
   }
 });
+
+test("the portal privacy notice explains review invitations and opt-out in both languages", () => {
+  const cases = [
+    { locale: "en", title: "Review invitations",
+      details: [/hand over or close out/, /once/, /legitimate interest/, /email address, preferred language and an invitation reference/,
+        /up to two years/, /outside the EEA and UK/, /until your portal account is deleted/, /sign in and open Email preferences/, /access and service continue/] },
+    { locale: "da", title: "Invitationer til at skrive anmeldelser",
+      details: [/afleveret eller afsluttet arbejde/, /én gang/, /berettigede interesse/, /e-mailadresse, dit foretrukne sprog og en invitationsreference/,
+        /op til to år/, /uden for EØS og Storbritannien/, /indtil din portalkonto er slettet/, /logge ind og åbne E-mailindstillinger/, /beholder din adgang og dine ydelser/] },
+  ] as const;
+  for (const { locale, title, details } of cases) {
+    assert.ok(!legalPage("privacy", locale, false).sections.some(section => section.title === title));
+    const section = legalPage("privacy", locale, true).sections.find(section => section.title === title);
+    assert.ok(section);
+    for (const detail of details) assert.match(section.blocks.join("\n"), detail);
+    const destinations = section.blocks.flatMap(block => typeof block !== "string" && "links" in block
+      ? block.links.map(link => link.href)
+      : []);
+    assert.deepEqual(destinations, [
+      `https://portal.devantler.tech/?lang=${locale}`,
+      "https://corporate.trustpilot.com/legal/for-businesses/data-processing-agreement/oct-2026",
+    ]);
+  }
+});
