@@ -2,6 +2,7 @@ package identity
 
 import (
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +70,51 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			if previews != "" {
 				page := strings.ReplaceAll(designed, "cid:logo@devantler.tech", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logo))
 				if err := os.WriteFile(filepath.Join(previews, name+"-"+lang+".html"), []byte(page), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+}
+
+// TestDesignedOrderConfirmationShowsTheAgreedDiscount checks the price rows of
+// the designed view, also when the discount brings the one-time price to zero.
+func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
+	receiver := fixture.Start(t, true, "250 queued")
+	sender, err := mail.New(receiver.Addr, fixture.Username, fixture.Password, mail.DefaultFrom, receiver.Roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for lang, rows := range map[string][]string{
+		"da": {"Engangspris:|%d DKK (normalpris 6000 DKK, rabat −%d DKK)", "Månedspris:|200 DKK (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned fra 2027-01-01"},
+		"en": {"One-time price:|%d DKK (list price 6000 DKK, discount −%d DKK)", "Monthly price:|200 DKK (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month from 2027-01-01"},
+	} {
+		for _, oneTime := range []int64{0, 4500} {
+			var body strings.Builder
+			if err := mailTemplates.ExecuteTemplate(&body, "order-confirmation-"+lang, orderMail{
+				OrderID: "7f3a9c0e5d1b4826", Placed: "2026-12-22 12:00", Collection: "card", CardPaymentMethods: "Visa/Mastercard, MobilePay",
+				BaseOneTimeDKK: oneTime, OneTimeDKK: oneTime, BaseMonthlyDKK: 200, MonthlyDKK: 200, MonthlyStart: "2027-01-01",
+				OneTimeDiscount: agreedDiscount(600000, oneTime*100), MonthlyDiscount: agreedDiscount(30000, 20000),
+				Scope: "Fictional website.", Deliverables: "Website", Portal: "https://portal.devantler.tech/sign-in?lang=" + lang, Terms: "https://devantler.tech/terms/",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := sender.Send(t.Context(), mail.Message{ID: "discount", To: "x@example.invalid", Subject: mailSubjects["order-confirmation-"+lang], Body: body.String()}); err != nil {
+				t.Fatal(err)
+			}
+			received := receiver.Messages()
+			_, designed, _, err := received[len(received)-1].Bodies()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{fmt.Sprintf(rows[0], oneTime, 6000-oneTime), rows[1]} {
+				label, value, _ := strings.Cut(want, "|")
+				if _, row, found := strings.Cut(designed, ">"+label+"</td>"); !found || !strings.Contains(strings.SplitN(row, "</tr>", 2)[0], ">"+value) {
+					t.Errorf("%s: the designed view lacks the row %s %s", lang, label, value)
+				}
+			}
+			if previews := os.Getenv("PORTAL_MAIL_PREVIEW_DIR"); previews != "" {
+				if err := os.WriteFile(filepath.Join(previews, fmt.Sprintf("order-discount-%d-%s.html", oneTime, lang)), []byte(designed), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
