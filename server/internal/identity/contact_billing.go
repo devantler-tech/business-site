@@ -2,16 +2,19 @@ package identity
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
+	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // billingDetails are what the customer enters for their Numina contact. Country
@@ -64,10 +67,11 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 }
 
 // numinaChange is what the portal writes to a contact: the customer's name, email
-// and address. Country and CVR only fill a gap, so the operator's own stay.
+// and address. Country and CVR only fill a gap, so the operator's own stay,
+// and a contact outside Denmark keeps its address.
 func (b billingDetails) numinaChange(current numina.Contact, name, email string) numina.Contact {
 	change := numina.Contact{Name: name, Email: email}
-	if b.Country != countryDenmark {
+	if b.Country != countryDenmark || (current.CountryCode != "" && current.CountryCode != countryDenmark) {
 		return change
 	}
 	change.Street, change.Zip, change.City = b.Street, b.Zip, b.City
@@ -78,12 +82,6 @@ func (b billingDetails) numinaChange(current numina.Contact, name, email string)
 		change.CVR = numina.CVR(b.CVR)
 	}
 	return change
-}
-
-// billingStore is a pool or the transaction that places the order.
-type billingStore interface {
-	queryRower
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
 // billingContactWriter is the part of the Numina client that prepares a contact.
@@ -114,62 +112,200 @@ func (s *Foundation) danishCustomer(ctx context.Context, db queryRower, api Bill
 }
 
 // cardCountryOffered decides whether checkout shows card payment: the country is
-// confirmed, or placing the order can confirm it from the customer's details.
+// confirmed, or placing the order can confirm it from the customer's details. It
+// reads Numina with the rules the order uses, so it does not offer what the order
+// would refuse.
 func (s *Foundation) cardCountryOffered(ctx context.Context, p Principal) bool {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
 		return false
 	}
-	api, writable := s.billingContactReader().(billingContactWriter)
-	if !writable {
-		return s.cardCountryConfirmed(ctx, s.pool, client)
-	}
-	check, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	country, err := billingCountry(check, s.pool, client)
-	if err != nil || country == countryOther {
-		return false
-	}
-	var contactID string
-	err = s.pool.QueryRow(check, `SELECT coalesce((SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1),'')`, client).Scan(&contactID)
-	if err != nil {
-		return false
-	}
-	if contactID == "" {
-		return country == countryDenmark
-	}
-	contact, err := api.GetContact(check, contactID)
-	return err == nil && check.Err() == nil && contact.ID == contactID &&
-		(contact.CountryCode == countryDenmark || contact.CountryCode == "" && country == countryDenmark)
-}
-
-// ensureCardCountry confirms the country for a card order, creating or completing
-// the customer's Numina contact first when their details say Denmark. The link is
-// written in the order's transaction. If that fails, the next try finds the same
-// contact through its creation key.
-func (s *Foundation) ensureCardCountry(ctx context.Context, tx pgx.Tx, p Principal, client string) bool {
-	if s.cardCountryConfirmed(ctx, tx, client) {
+	if s.cardCountryConfirmed(ctx, s.pool, client) {
 		return true
 	}
 	api, writable := s.billingContactReader().(billingContactWriter)
-	country, err := billingCountry(ctx, tx, client)
-	if !writable || err != nil || country != countryDenmark {
+	if !writable {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	check, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	// An existing contact can belong to someone else who uses that address, so the
-	// customer may only take it over with an address their sign-in has verified.
-	mayReuse := func(email string) bool {
-		var verified bool
-		if tx.QueryRow(ctx, `SELECT email_verified FROM portal_contacts WHERE client_id=$1`, client).Scan(&verified) != nil {
-			return false
-		}
-		return verified || strings.EqualFold(s.suggestedContactEmail(ctx, p), email)
-	}
-	if _, err = s.numinaContact(ctx, tx, api, client, s.cardBillingReady, mayReuse); err != nil {
-		log.Printf("portal: card order needs the operator to link a Numina contact: %v", err)
+	profile, err := s.billingProfile(check, client)
+	if err != nil || profile.Billing.Country != countryDenmark {
 		return false
 	}
-	return s.cardCountryConfirmed(ctx, tx, client)
+	contact, err := s.findNuminaContact(check, api, client, profile, s.mayTakeOver(check, p, client))
+	return err == nil && check.Err() == nil && (contact.CountryCode == "" || contact.CountryCode == countryDenmark)
+}
+
+// prepareBillingContact creates or completes the customer's Numina contact when
+// they place an order. It runs before the order's transaction, so the link stays
+// when the order is refused and no database connection waits for Numina. It
+// decides nothing: a card order still needs a confirmed country, and an invoice
+// waits for the operator when there is no usable contact.
+func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, collection string) {
+	api, writable := s.billingContactReader().(billingContactWriter)
+	if !writable || (collection != "card" && collection != "invoice") {
+		return
+	}
+	client, err := s.requestClient(ctx, p)
+	if err != nil || client == operatorWorkspace {
+		return
+	}
+	if country, err := billingCountry(ctx, s.pool, client); err != nil || country != countryDenmark {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	if _, err = s.numinaContact(ctx, api, client, s.pathReady(collection), s.mayTakeOver(ctx, p, client)); err != nil {
+		log.Printf("portal: the billing contact for a new %s order is not ready in Numina: %v", collection, err)
+	}
+}
+
+// mayTakeOver accepts an existing Numina contact only for an email address the
+// customer's sign-in has verified. The contact can belong to someone else.
+func (s *Foundation) mayTakeOver(ctx context.Context, p Principal, client string) func(string) bool {
+	return func(email string) bool {
+		return s.contactEmailVerified(ctx, client) || strings.EqualFold(s.suggestedContactEmail(ctx, p), email)
+	}
+}
+
+func (s *Foundation) contactEmailVerified(ctx context.Context, client string) bool {
+	var verified bool
+	err := s.pool.QueryRow(ctx, `SELECT email_verified FROM portal_contacts WHERE client_id=$1`, client).Scan(&verified)
+	return err == nil && verified
+}
+
+// billingProfile is the saved contact profile as Numina shows it.
+type billingProfile struct {
+	Name, Attn, Email string
+	Billing           billingDetails
+}
+
+func (s *Foundation) billingProfile(ctx context.Context, client string) (billingProfile, error) {
+	var p billingProfile
+	var company string
+	err := s.pool.QueryRow(ctx, `SELECT name,email,company,billing_country,cvr,street,zip,city FROM portal_contacts WHERE client_id=$1`, client).
+		Scan(&p.Name, &p.Email, &company, &p.Billing.Country, &p.Billing.CVR, &p.Billing.Street, &p.Billing.Zip, &p.Billing.City)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Without contact details there is nobody to invoice yet.
+		return p, errChargeHeld
+	}
+	if err != nil {
+		return p, errTriageStorage
+	}
+	if company != "" {
+		p.Name, p.Attn = company, p.Name
+	}
+	return p, nil
+}
+
+// findNuminaContact returns the client's linked contact, or the existing one with
+// their email address, or none. It leaves these to the operator: two contacts with
+// the address, a contact of another workspace, one the customer may not take over,
+// and a CVR number that a different contact has.
+func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWriter, client string, profile billingProfile, mayReuse func(string) bool) (numina.Contact, error) {
+	var none, found numina.Contact
+	var linked string
+	err := s.pool.QueryRow(ctx, `SELECT coalesce((SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1),'')`, client).Scan(&linked)
+	if err != nil {
+		return none, errTriageStorage
+	}
+	cvr := numina.CVR(profile.Billing.CVR)
+	if linked != "" {
+		if found, err = api.GetContact(ctx, linked); err != nil {
+			return none, err
+		}
+		if found.ID != linked {
+			return none, errors.New("numina: another contact was returned")
+		}
+		if cvr == 0 || found.CVR != 0 {
+			return found, nil
+		}
+	}
+	all, err := api.ListContacts(ctx)
+	if err != nil {
+		return none, err
+	}
+	if linked == "" {
+		id, err := uniqueBillingContactID(all, profile.Email)
+		if err != nil {
+			return none, err
+		}
+		for _, contact := range all {
+			if id != "" && contact.ID == id {
+				found = contact
+			}
+		}
+	}
+	if found.CVR == 0 && cvr != 0 && slices.ContainsFunc(all, func(c numina.Contact) bool { return c.CVR == cvr && c.ID != found.ID }) {
+		return none, errChargeHeld
+	}
+	if linked != "" || found.ID == "" {
+		return found, nil
+	}
+	var taken bool
+	if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM portal_numina_contacts WHERE contact_id=$1)`, found.ID).Scan(&taken); err != nil {
+		return none, errTriageStorage
+	}
+	if taken || !mayReuse(profile.Email) {
+		return none, errChargeHeld
+	}
+	return found, nil
+}
+
+// numinaContact returns the client's Numina contact, creating or completing it
+// from the saved contact profile.
+func (s *Foundation) numinaContact(ctx context.Context, api billingContactWriter, client string, ready func(context.Context) bool, mayReuse func(string) bool) (string, error) {
+	profile, err := s.billingProfile(ctx, client)
+	if err != nil {
+		return "", err
+	}
+	contact, err := s.findNuminaContact(ctx, api, client, profile, mayReuse)
+	if err != nil {
+		return "", err
+	}
+	if !ready(ctx) {
+		return "", errBillingPaused
+	}
+	change := profile.Billing.numinaChange(contact, profile.Name, profile.Email)
+	created := contact.ID == ""
+	if created {
+		change.AttnPerson = profile.Attn
+		if contact, err = api.CreateContact(ctx, contactKey(client, change), change); err != nil {
+			return "", heldOnConflict(err)
+		}
+		if contact.ID == "" {
+			return "", errors.New("numina: created contact has no id")
+		}
+	}
+	if _, err = s.pool.Exec(ctx, `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES($1,$2) ON CONFLICT(client_id) DO NOTHING`, client, contact.ID); err != nil {
+		return "", errTriageStorage
+	}
+	// A workspace link can win while this is talking to Numina. Keep the recorded
+	// contact even if our insert lost that race.
+	var id string
+	if err = s.pool.QueryRow(ctx, `SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1`, client).Scan(&id); err != nil {
+		return "", errTriageStorage
+	}
+	if created || id != contact.ID {
+		return id, nil
+	}
+	return id, heldOnConflict(api.UpdateContact(ctx, id, change))
+}
+
+// heldOnConflict leaves details that clash with another contact to the operator.
+// Numina also answers 409 while an identical creation is still running, and that
+// one is worth another try.
+func heldOnConflict(err error) error {
+	var refused *numina.Error
+	if errors.As(err, &refused) && refused.Status == http.StatusConflict && refused.Code != "idempotency_key_in_use" {
+		return errChargeHeld
+	}
+	return err
+}
+
+// contactKey is stable for one client and one set of details, so a repeated
+// creation returns the first contact, and changed details are a new request.
+func contactKey(client string, contact numina.Contact) string {
+	return "portal-contact-" + hex.EncodeToString(digest(fmt.Sprintf("%s\n%+v", client, contact)))
 }

@@ -2,11 +2,9 @@ package identity
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -420,7 +418,8 @@ func (s *Foundation) holdCharge(ctx context.Context, c billingCharge) error {
 // invoice until the operator books one; otherwise a new invoice is created,
 // but only for a customer whose Numina contact is in Denmark.
 func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now time.Time, c *billingCharge) error {
-	contactID, err := s.numinaContact(ctx, s.pool, cfg.Numina, c.Order.Client, s.invoiceBillingReady, func(string) bool { return true })
+	contactID, err := s.numinaContact(ctx, cfg.Numina, c.Order.Client, s.invoiceBillingReady,
+		func(string) bool { return s.contactEmailVerified(ctx, c.Order.Client) })
 	if err != nil {
 		return err
 	}
@@ -521,103 +520,6 @@ func invoiceLine(scope string) string {
 		return "Accepted proposal"
 	}
 	return line
-}
-
-// numinaContact returns the client's Numina contact, creating or completing it
-// from the portal contact profile. An existing contact is found by email, and
-// used only when mayReuse accepts that address. A contact Numina refuses because
-// another one has the CVR number waits for the operator.
-func (s *Foundation) numinaContact(ctx context.Context, db billingStore, api billingContactWriter, client string, ready func(context.Context) bool, mayReuse func(email string) bool) (string, error) {
-	var name, email, company string
-	var billing billingDetails
-	if err := db.QueryRow(ctx, `SELECT name,email,company,billing_country,cvr,street,zip,city FROM portal_contacts WHERE client_id=$1`, client).
-		Scan(&name, &email, &company, &billing.Country, &billing.CVR, &billing.Street, &billing.Zip, &billing.City); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			// Without contact details there is nobody to invoice yet.
-			return "", errChargeHeld
-		}
-		return "", errTriageStorage
-	}
-	display, attn := name, ""
-	if company != "" {
-		display, attn = company, name
-	}
-	var contactID string
-	err := db.QueryRow(ctx, `SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1`, client).Scan(&contactID)
-	if err == nil {
-		return contactID, completeContact(ctx, api, contactID, billing, display, email, ready)
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return "", errTriageStorage
-	}
-	all, err := api.ListContacts(ctx)
-	if err != nil {
-		return "", err
-	}
-	contactID, err = uniqueBillingContactID(all, email)
-	if err != nil {
-		return "", err
-	}
-	found := contactID != ""
-	if found && !mayReuse(email) {
-		return "", errChargeHeld
-	}
-	if !found {
-		if !ready(ctx) {
-			return "", errBillingPaused
-		}
-		contact := billing.numinaChange(numina.Contact{}, display, email)
-		contact.AttnPerson = attn
-		created, err := api.CreateContact(ctx, contactKey(client, contact), contact)
-		if err != nil {
-			return "", heldOnConflict(err)
-		}
-		if created.ID == "" {
-			return "", errors.New("numina: created contact has no id")
-		}
-		contactID = created.ID
-	}
-	if _, err := db.Exec(ctx, `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES($1,$2) ON CONFLICT(client_id) DO NOTHING`, client, contactID); err != nil {
-		return "", errTriageStorage
-	}
-	// A workspace link can win while invoice preparation is talking to Numina.
-	// Keep the invoice on the recorded contact even if our insert lost that race.
-	if err = db.QueryRow(ctx, `SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1`, client).Scan(&contactID); err != nil {
-		return "", errTriageStorage
-	}
-	if found {
-		return contactID, completeContact(ctx, api, contactID, billing, display, email, ready)
-	}
-	return contactID, nil
-}
-
-// completeContact writes the customer's current details to their Numina contact.
-func completeContact(ctx context.Context, api billingContactWriter, id string, billing billingDetails, name, email string, ready func(context.Context) bool) error {
-	var current numina.Contact
-	if billing.Country == countryDenmark {
-		var err error
-		if current, err = api.GetContact(ctx, id); err != nil {
-			return err
-		}
-	}
-	if !ready(ctx) {
-		return errBillingPaused
-	}
-	return heldOnConflict(api.UpdateContact(ctx, id, billing.numinaChange(current, name, email)))
-}
-
-// heldOnConflict leaves a CVR number that another contact has to the operator.
-func heldOnConflict(err error) error {
-	if numina.IsStatus(err, http.StatusConflict) {
-		return errChargeHeld
-	}
-	return err
-}
-
-// contactKey is stable for one client and one set of details, so a creation whose
-// reply was lost is found again, and changed details are a new request.
-func contactKey(client string, contact numina.Contact) string {
-	return "portal-contact-" + hex.EncodeToString(digest(fmt.Sprintf("%s\n%+v", client, contact)))
 }
 
 func uniqueBillingContactID(contacts []numina.Contact, email string) (string, error) {

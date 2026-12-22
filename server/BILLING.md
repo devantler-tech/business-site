@@ -83,7 +83,9 @@ For each invoice-path order it:
 2. Finds or creates the client's **Numina contact** from the portal contact profile (company or
    name, email, attention person, and the customer's billing country, address and CVR number).
    Only a contact whose country is `DK` is invoiced automatically with Danish VAT. A contact
-   with the same email is reused, and creation carries an `Idempotency-Key`. Later passes update
+   with the same email is reused only when the customer's sign-in has verified that address, and
+   creation carries an `Idempotency-Key`. The portal already tries this when the order is placed,
+   and each pass tries again. Later passes update
    name, email and a Danish address. They fill in the country and CVR number only where Numina
    has none, so those details and an EAN number set in Numina are kept.
 3. Creates the **draft invoice** with the identity as `Idempotency-Key` and in the memo. Before
@@ -102,8 +104,8 @@ For each invoice-path order it:
    `covered_by_unmatched_payments`, waits until the payment is matched in Numina.
 
 A charge is **held** when the portal must not decide it alone: the client has no contact
-profile yet, two Numina contacts share the client's email, another Numina contact has the
-client's CVR number, the client has chosen another country or the Numina contact's country is not
+profile yet, two Numina contacts share the client's email, an existing contact has the client's
+unverified email or belongs to another workspace, another Numina contact has the client's CVR number, the client has chosen another country or the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
 draft's total or currency differs from the charge. A charge is also held when
 Numina closed its invoice without that payment: credited, written off, reversed or closed with
@@ -129,12 +131,14 @@ and whether it was sent. Reminders (rykker) stay a Numina task.
 Card payment requires a Numina contact linked to the workspace with its country confirmed as
 `DK`. The customer enters country, address and any CVR number once in their contact details, and
 the order page links there while card payment needs them. When they place a card order, the portal
-creates the Numina contact, or completes the existing one, and links it before the order is
-saved. Nobody has to prepare anything in Numina. Viewing pages never writes to Numina.
+creates the Numina contact, or completes the existing one, and links it before the order's
+transaction starts. The link stays when the order itself is refused, so the customer can try
+again. Nobody has to prepare anything in Numina. Viewing pages never writes to Numina.
 
 An existing contact is taken over only when the customer's sign-in has verified the same email.
-Another customer's CVR number, two contacts with the same email, an unverified match and a
-country outside Denmark leave the order unplaced for the operator. Without confirmation, a new
+Another customer's CVR number, two contacts with the same email, an unverified match, a contact
+of another workspace and a country outside Denmark are left to the operator, and checkout does
+not offer card payment for them. Without confirmation, a new
 order offers invoice payment when enabled. The portal reads the linked contact when showing the
 choice, placing a card order and creating each Checkout Session. A missing contact or an unavailable
 lookup blocks those actions. The portal hides payable links and the retry action on an
@@ -515,7 +519,7 @@ its flag decides as before.
   company, a scope is missing, or Numina answers 401 (for example a revoked key) or 403 (an
   archived company). The path stays withheld until the next pod start. A key of the right
   company with `contacts:read` still serves the card path's country check, but creating or completing a
-  contact for a card order also needs `contacts:write`.
+  contact for a card order also needs `contacts:write`. Without it, placing the order is refused.
 - **Inconclusive check:** no answer within ten seconds, a network error, a malformed answer or
   any other status, such as 429 or 5xx. The path stays withheld and the portal asks again after
   15 seconds, doubling the wait up to 15 minutes, until Numina confirms or refuses the key.

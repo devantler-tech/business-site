@@ -25,9 +25,9 @@
 <p id="contact-billing-help">{{if $da}}Udfyld dem, før du bestiller. Vi bruger dem til din faktura og kortbetaling. Vælger du Danmark, skal vi også bruge din adresse.{{else}}Fill these in before you order. We use them for your invoice and card payment. If you choose Denmark, we also need your address.{{end}}</p>
 <label for="contact-country">{{if $da}}Land{{else}}Country{{end}}</label><select id="contact-country" name="country">
 <option value="">{{if $da}}Vælg land{{else}}Choose a country{{end}}</option>
-<option value="DK"{{if eq .Country "DK"}} selected{{end}}>{{if $da}}Danmark{{else}}Denmark{{end}}</option>
-<option value="other"{{if eq .Country "other"}} selected{{end}}>{{if $da}}Et andet land{{else}}Another country{{end}}</option></select>
-<label for="contact-street">{{if $da}}Vej og nummer{{else}}Street and number{{end}}</label><input id="contact-street" name="street" value="{{.Street}}" autocomplete="street-address" maxlength="160">
+{{if eq .Country `DK`}}<option value="DK" selected>{{if $da}}Danmark{{else}}Denmark{{end}}</option>{{else}}<option value="DK">{{if $da}}Danmark{{else}}Denmark{{end}}</option>{{end}}
+{{if eq .Country `other`}}<option value="other" selected>{{if $da}}Et andet land{{else}}Another country{{end}}</option>{{else}}<option value="other">{{if $da}}Et andet land{{else}}Another country{{end}}</option>{{end}}</select>
+<label for="contact-street">{{if $da}}Vej og nummer{{else}}Street and number{{end}}</label><input id="contact-street" name="street" value="{{.Street}}" autocomplete="address-line1" maxlength="160">
 <label for="contact-zip">{{if $da}}Postnummer{{else}}Postal code{{end}}</label><input id="contact-zip" name="zip" value="{{.Zip}}" autocomplete="postal-code" maxlength="16">
 <label for="contact-city">{{if $da}}By{{else}}City{{end}}</label><input id="contact-city" name="city" value="{{.City}}" autocomplete="address-level2" maxlength="80">
 <label for="contact-cvr">{{if $da}}CVR-nummer (kun danske virksomheder){{else}}CVR number (Danish companies only){{end}}</label><input id="contact-cvr" name="cvr" value="{{.CVR}}" inputmode="numeric" maxlength="16">

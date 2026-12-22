@@ -203,6 +203,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return s.collectionReady(ctx, collection) && s.paidAppointmentsReady(ctx)
 		}
 	}
+	s.prepareBillingContact(ctx, p, collection)
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {
 		return projectOrder{}, err
@@ -288,7 +289,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if mc.TermsHash != termsHash {
 		return projectOrder{}, errProposalConflict
 	}
-	if collection == "card" && !s.ensureCardCountry(ctx, tx, p, client) {
+	if collection == "card" && !s.cardCountryConfirmed(ctx, tx, client) {
 		return projectOrder{}, ErrDenied
 	}
 	proposalHash, err := proposalContentHash(current.Proposal)

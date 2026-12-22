@@ -53,7 +53,7 @@ func postCardOrder(t *testing.T, b *browserFixture, form url.Values) int {
 func TestCardFirstOrderCreatesTheNuminaContact(t *testing.T) {
 	b, stripe, provider := cardWithNumina(t)
 	path := "/portal/requests/" + proposalRequestID + "?lang=en"
-	if page := mustPage(t, b, path); strings.Contains(page, `name="collection" value="card"`) || !strings.Contains(page, "Add your billing details") {
+	if page := mustPage(t, b, path); strings.Contains(page, `name="collection" value="card"`) || !strings.Contains(page, "Add or check your billing details") {
 		t.Fatal("checkout did not ask for the billing details first")
 	}
 	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
@@ -99,9 +99,6 @@ func TestCardOrderLeavesAnUnsafeContactToTheOperator(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, stripe, provider := cardWithNumina(t)
-			if trial.contact.ID != "" {
-				provider.contacts[trial.contact.ID] = trial.contact
-			}
 			// The order form was opened while the details still said Denmark.
 			if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
 				t.Fatalf("saving billing details returned %d", status)
@@ -109,6 +106,12 @@ func TestCardOrderLeavesAnUnsafeContactToTheOperator(t *testing.T) {
 			form, _ := orderFormFields(t, b, "en")
 			if status := saveBilling(t, b, trial.billing); status != http.StatusSeeOther {
 				t.Fatalf("saving billing details returned %d", status)
+			}
+			if trial.contact.ID != "" {
+				provider.contacts[trial.contact.ID] = trial.contact
+			}
+			if page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en"); strings.Contains(page, `name="collection" value="card"`) {
+				t.Fatal("checkout still offers a card payment the order refuses")
 			}
 			if status := postCardOrder(t, b, form); status != http.StatusForbidden {
 				t.Fatalf("the card order returned %d, want 403", status)
@@ -188,5 +191,82 @@ func TestContactBillingDetailsAreValidated(t *testing.T) {
 	}
 	if page := mustPage(t, b, "/portal/contact?lang=en"); !strings.Contains(page, `value="Example Street 1"`) {
 		t.Fatal("a form without billing fields erased the saved details")
+	}
+}
+
+func TestCardOrderCanBeRepeatedAfterARefusal(t *testing.T) {
+	b, _, provider := cardWithNumina(t)
+	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
+		t.Fatalf("saving billing details returned %d", status)
+	}
+	form, _ := orderFormFields(t, b, "en")
+	terms := form.Get("terms_hash")
+	form.Set("terms_hash", strings.Repeat("0", 64))
+	if status := postCardOrder(t, b, form); status != http.StatusConflict {
+		t.Fatalf("an order on outdated terms returned %d", status)
+	}
+	form.Set("terms_hash", terms)
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
+		t.Fatalf("the repeated order returned %d", status)
+	}
+	if len(provider.contacts) != 1 || provider.contactCreates != 1 {
+		t.Fatalf("the two attempts left %d contacts", len(provider.contacts))
+	}
+}
+
+func TestCardOrderCompletesTheLinkedContact(t *testing.T) {
+	for name, trial := range map[string]struct {
+		others []numina.Contact
+		want   numina.Contact
+	}{
+		"completed": {want: numina.Contact{ID: "linked", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK",
+			CVR: 12345678, Street: "Example Street 1", Zip: "1234", City: "Exampleby"}},
+		"CVR number belongs to another": {others: []numina.Contact{{ID: "other", Name: "Other", CVR: 12345678}},
+			want: numina.Contact{ID: "linked", Name: "Set by the operator", CountryCode: "DK"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _, provider := cardWithNumina(t)
+			provider.contacts["linked"] = numina.Contact{ID: "linked", Name: "Set by the operator", CountryCode: "DK"}
+			for _, other := range trial.others {
+				provider.contacts[other.ID] = other
+			}
+			fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','linked')`)
+			if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
+				t.Fatalf("saving billing details returned %d", status)
+			}
+			if status := placeByCard(t, b); status != http.StatusSeeOther {
+				t.Fatalf("the card order returned %d", status)
+			}
+			if got := provider.contacts["linked"]; got != trial.want {
+				t.Fatalf("the linked contact became %+v", got)
+			}
+		})
+	}
+}
+
+func TestContactConflictWaitsForTheOperatorOnlyWhenItIsReal(t *testing.T) {
+	running := &numina.Error{Status: http.StatusConflict, Code: "idempotency_key_in_use"}
+	if err := heldOnConflict(running); err != error(running) {
+		t.Errorf("a creation still running became %v", err)
+	}
+	if err := heldOnConflict(&numina.Error{Status: http.StatusConflict, Code: "conflict"}); err != errChargeHeld {
+		t.Errorf("a CVR number of another contact became %v", err)
+	}
+}
+
+func TestInvoiceBillingLeavesAnUnverifiedMatchToTheOperator(t *testing.T) {
+	b := billingFixture(t)
+	provider, billing := newFakeNumina(t)
+	existing := numina.Contact{ID: "existing", Name: "Someone Else", Email: "client@example.invalid"}
+	provider.contacts["existing"] = existing
+	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
+		t.Fatalf("saving billing details returned %d", status)
+	}
+	placeInvoiceOrder(t, b)
+	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil {
+		t.Fatal(err)
+	}
+	if chargeStates(t, b)["acceptance"] != "held" || len(provider.invoices) != 0 || len(provider.contacts) != 1 || provider.contacts["existing"] != existing {
+		t.Fatalf("an unverified address took over a contact: %+v", provider.contacts)
 	}
 }

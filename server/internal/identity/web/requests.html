@@ -366,7 +366,7 @@
 {{if eq . "da"}}trækkes på dit kort den 1. i hver måned{{else}}charged to your card on the 1st of each month{{end}}
 {{- end -}}
 {{define "checkout-country-notice" -}}
-{{if .CardCountryHold}}<p role="status">{{if eq .Lang `da`}}Kortbetaling kræver, at dit land er bekræftet som Danmark.{{if .ContactEditURL}} <a href="{{.ContactEditURL}}">Udfyld dine fakturaoplysninger</a>.{{end}}{{if and (not .Order) .InvoiceOption}} Du kan betale med faktura.{{end}}{{else}}Card payment requires Denmark to be confirmed as your billing country.{{if .ContactEditURL}} <a href="{{.ContactEditURL}}">Add your billing details</a>.{{end}}{{if and (not .Order) .InvoiceOption}} You can pay by invoice.{{end}}{{end}}</p>{{end}}
+{{if .CardCountryHold}}<p role="status">{{if eq .Lang `da`}}Kortbetaling kræver, at dit land er bekræftet som Danmark.{{if .ContactEditURL}} <a href="{{.ContactEditURL}}">Udfyld eller kontrollér dine fakturaoplysninger</a>.{{end}}{{if and (not .Order) .InvoiceOption}} Du kan betale med faktura.{{end}}{{else}}Card payment requires Denmark to be confirmed as your billing country.{{if .ContactEditURL}} <a href="{{.ContactEditURL}}">Add or check your billing details</a>.{{end}}{{if and (not .Order) .InvoiceOption}} You can pay by invoice.{{end}}{{end}}</p>{{end}}
 {{end -}}
 {{define "company-test-checkouts"}}
 <section class="company-checkout" aria-labelledby="company-test-checkout">

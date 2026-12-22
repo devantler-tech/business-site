@@ -283,11 +283,12 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		recovered, conflict := recoverContact(r, current)
-		if conflict {
+		switch {
+		case conflict:
 			b.renderContact(w, r, 409, recovered, "conflict", false, authority)
-		} else if errors.Is(err, errBillingDetails) {
+		case errors.Is(err, errBillingDetails):
 			b.renderContact(w, r, 400, recovered, "billing", false, authority)
-		} else {
+		default:
 			b.renderContact(w, r, 400, recovered, "invalid", false, authority)
 		}
 		return

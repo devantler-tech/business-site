@@ -22,7 +22,7 @@ func contactBillingMarkup(legend, help, country, choose, denmark, other, street,
 		`<p id="contact-billing-help">` + help + `</p>` +
 		`<label for="contact-country">` + country + `</label><select id="contact-country" name="country">` +
 		`<option value="">` + choose + `</option><option value="DK">` + denmark + `</option><option value="other">` + other + `</option></select>` +
-		`<label for="contact-street">` + street + `</label><input id="contact-street" name="street" value="" autocomplete="street-address" maxlength="160"/>` +
+		`<label for="contact-street">` + street + `</label><input id="contact-street" name="street" value="" autocomplete="address-line1" maxlength="160"/>` +
 		`<label for="contact-zip">` + zip + `</label><input id="contact-zip" name="zip" value="" autocomplete="postal-code" maxlength="16"/>` +
 		`<label for="contact-city">` + city + `</label><input id="contact-city" name="city" value="" autocomplete="address-level2" maxlength="80"/>` +
 		`<label for="contact-cvr">` + cvr + `</label><input id="contact-cvr" name="cvr" value="" inputmode="numeric" maxlength="16"/></fieldset>`

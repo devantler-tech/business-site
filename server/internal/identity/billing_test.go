@@ -252,7 +252,8 @@ func acceptFixtureForBilling(t *testing.T, b *browserFixture) *browserFixture {
 	}
 	billingFlags(t, b, true)
 	confirmationFixture(t, b)
-	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision) VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1)`); err != nil {
+	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision,email_verified,email_verified_at)
+ VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1,true,now())`); err != nil {
 		t.Fatal(err)
 	}
 	return b
