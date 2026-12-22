@@ -40,6 +40,13 @@ func TestAgreedDiscountLines(t *testing.T) {
 	if got := discountLine(strings.Repeat("ø", 200), "da", agreed, launch); utf8.RuneCountInString(got) != 200 || !utf8.ValidString(got) || !strings.HasSuffix(got, "−1000 DKK") {
 		t.Fatal("a long line lost its discount or grew past 200 characters:", got)
 	}
+	monthly := periodDiscountLine(strings.Repeat("ø", 200), " — 2027-01", "da", agreedDiscount(30000, 10000), nil)
+	if utf8.RuneCountInString(monthly) != 200 || !strings.HasSuffix(monthly, " — 2027-01 — normalpris 300 DKK, rabat −200 DKK") {
+		t.Fatal("a long monthly line lost its period or its discount:", monthly)
+	}
+	if got := periodDiscountLine("Website", " — 2027-01", "da", nil, nil); got != "Website — 2027-01" {
+		t.Fatalf("line=%q", got)
+	}
 }
 
 // TestCardAgreedDiscountFromQuoteToPayment follows a waived one-time price and
@@ -122,5 +129,27 @@ func TestSharedProposalShowsTheAgreedDiscount(t *testing.T) {
 		if !strings.Contains(receipt(t, b, lang), `<dd class="offer-price-note">`+want+`</dd>`) {
 			t.Errorf("the shared %s offer lacks %q", lang, want)
 		}
+	}
+}
+
+// TestFullMonthlyDiscountIsShownWithoutAMonthlyCharge waives the monthly price
+// and keeps the one-time price.
+func TestFullMonthlyDiscountIsShownWithoutAMonthlyCharge(t *testing.T) {
+	b, fake := cardOrderFixture(t, 10000, 0)
+	catalogueStart(t, 10000, 30000)
+	for lang, want := range map[string]string{"da": "Normalpris 300 DKK, rabat −300 DKK", "en": "Normal price 300 DKK, discount −300 DKK"} {
+		_, summary, _ := strings.Cut(receipt(t, b, lang), `id="order-boundary"`)
+		if !strings.Contains(summary, want) || strings.Contains(summary, "data-monthly-term") {
+			t.Errorf("the %s order summary hides the waived monthly price or implies a charge", lang)
+		}
+	}
+	placeCardOrder(t, b)
+	if sessions := fake.sessions(); len(sessions) != 1 || sessions[0].Get("mode") != "payment" {
+		t.Fatalf("checkout sessions: %v", sessions)
+	}
+	var mail string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil ||
+		!strings.Contains(mail, "Monthly price: 0 DKK (list price 300 DKK, discount −300 DKK)") || strings.Contains(mail, "in advance on the 1st") {
+		t.Fatal("the order confirmation hides the waived monthly price or implies a charge:", err, mail)
 	}
 }

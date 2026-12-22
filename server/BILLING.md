@@ -205,8 +205,10 @@ never changes an amount: the order still stores the offer's own prices.
 
 - The order form, receipt and order confirmation name the normal price and the discount.
 - The invoice and Stripe lines do too, for each period they bill.
-- A one-time price of 0 DKK creates no one-time charge, takes no launch place and opens no
-  one-time Checkout. The customer pays only the monthly subscription.
+- An offer with a one-time price of 0 DKK creates no one-time charge for the offer itself and
+  takes no launch place. Without paid one-time add-ons, no one-time Checkout opens and the
+  customer pays only the monthly subscription. Paid one-time add-ons still have their own
+  one-time Checkout.
 - The launch discount comes off the offer's own one-time price, after an agreed discount. Each
   is named once.
 

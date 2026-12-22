@@ -610,7 +610,7 @@ func (s *Foundation) invoiceItems(ctx context.Context, cfg InvoiceBilling, c bil
 	description := invoiceLine(c.Order.Scope)
 	items := periodAddons(addons, c.Period)
 	if c.Period != "acceptance" {
-		description = discountLine(description+" — "+c.Period, "da", c.Order.MonthlyDiscount, nil)
+		description = periodDiscountLine(description, " — "+c.Period, "da", c.Order.MonthlyDiscount, nil)
 		changes, err := readPaceChanges(ctx, s.pool, c.Order.ID)
 		if err != nil {
 			return nil, err

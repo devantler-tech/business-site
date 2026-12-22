@@ -28,8 +28,9 @@ A price below the offer's catalogue starting price is an agreed discount. The cu
 the normal price and the discount on the shared offer, before ordering and on the receipt.
 The one-time and monthly prices are compared separately, and 0 DKK is a full discount. A
 price at or above the catalogue price shows no comparison. An offer without a catalogue
-reference never claims a discount. If the work is smaller than the catalogue product,
-price it from an offer without that reference, so a smaller scope is not called a discount.
+reference never claims a discount. The editor cannot remove the reference once a request for a
+catalogue product has it. If the work is smaller than the product, start from an agent draft,
+which has no reference, so a smaller scope is not called a discount.
 
 The server copy of the offerings is `internal/identity/offerings.json`.
 `scripts/proposal-offerings.test.mjs` checks it against the public site's offer copy

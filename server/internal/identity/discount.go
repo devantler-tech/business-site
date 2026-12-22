@@ -36,8 +36,13 @@ func (d projectProposal) MonthlyDiscount() *priceDiscount {
 // invoice or payment line, keeping it at most 200 characters. The launch
 // discount comes off the quoted price, so it follows an agreed one.
 func discountLine(line, lang string, agreed *priceDiscount, launch *launchPlace) string {
+	return periodDiscountLine(line, "", lang, agreed, launch)
+}
+
+// periodDiscountLine keeps the billing period whole: only the scope is shortened.
+func periodDiscountLine(line, period, lang string, agreed *priceDiscount, launch *launchPlace) string {
 	if agreed == nil && launch == nil {
-		return line
+		return line + period
 	}
 	list, off, launchOff := "list price", "discount", "%d%% launch discount"
 	if lang == "da" {
@@ -52,6 +57,7 @@ func discountLine(line, lang string, agreed *priceDiscount, launch *launchPlace)
 	if launch != nil {
 		suffix += fmt.Sprintf(", "+launchOff+" −%d DKK", launch.Percent, launch.DiscountDKK())
 	}
+	suffix = period + suffix
 	for utf8.RuneCountInString(line)+utf8.RuneCountInString(suffix) > 200 {
 		_, size := utf8.DecodeLastRuneInString(line)
 		line = line[:len(line)-size]
