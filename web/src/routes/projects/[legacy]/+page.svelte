@@ -4,6 +4,7 @@
 </script>
 <svelte:head>
   <title>Projects have moved | Devantler Tech</title>
+  <meta name="description" content="The former Projects lists now open in the Devantler Tech project catalogue." />
   <link rel="canonical" href="https://devantler.tech/projects/" />
   <script src={redirectScript} data-destination="/projects/" data-fallback={data.fallback}></script>
   <noscript><meta http-equiv="refresh" content={`0;url=/projects/${data.fallback}`} /></noscript>

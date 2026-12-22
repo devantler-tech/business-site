@@ -148,9 +148,10 @@ const controller = nodes => {
 /** Every retired guide stays a noindex, bookmark-preserving redirect to where its content now lives (#697).
  * @param {import("../src/retired-guides.ts").RetiredGuidePath} route @param {string} html @param {string} script */
 function checkRetired(route, html, script) {
-  const {destination, fallback} = retiredGuides[route];
+  const {destination, fallback, name} = retiredGuides[route];
   const nodes = all(parse(html));
   assert.equal(attr(nodes.find(node => node.tagName === "link" && attr(node,"rel") === "canonical"), "href"), retiredGuideCanonical(route), "retired guide canonical");
+  assert.equal(attr(nodes.find(node => node.tagName === "meta" && attr(node,"name") === "description"), "content"), `This page has moved. Continue to ${name} for the current information.`, "retired guide description identifies its destination");
   assert.equal(attr(nodes.find(node => node.tagName === "meta" && attr(node,"name") === "robots"), "content"), "noindex", "retired guide stays out of search results");
   assert.ok(nodes.some(node => node.tagName === "a" && attr(node,"href") === `${destination}${fallback}`), "retired guide retains a native continuation link");
   assert.ok(html.includes(`<noscript><meta http-equiv="refresh" content="0;url=${destination}${fallback}"`), "retired guide continues without JavaScript");
@@ -183,6 +184,7 @@ for (const route of retiredGuidePaths) {
   if (route === "/templates/go/") {
     /** @type {[string,(value:string)=>string,string?][]} */
     const mutations = [
+      ["missing description", v => v.replace('name="description"', 'name="missing-description"')],
       ["indexable redirect", v => v.replace('name="robots"', 'name="missing-robots"')],
       ["wrong canonical", v => v.replace('rel="canonical"', 'rel="alternate"')],
       ["lost no-script continuation", v => v.replace("<noscript>", "<div>")],
@@ -195,7 +197,7 @@ for (const route of retiredGuidePaths) {
     }
   }
 }
-if (process.argv[2] !== "disabled") console.log(`Svelte reading: all ${retiredGuidePaths.length} retired guide addresses redirect with their bookmarks, stay out of the sitemap, and reject five actual-output losses`);
+if (process.argv[2] !== "disabled") console.log(`Svelte reading: all ${retiredGuidePaths.length} retired guide addresses redirect with their bookmarks, stay out of the sitemap, and reject six actual-output losses`);
 
 for (const path of paths) {
 if (process.argv[2] === "disabled") {
