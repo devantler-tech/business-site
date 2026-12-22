@@ -230,6 +230,41 @@ function checkHomeStructuredData(html, locale, script) {
 
 /** The error documents are standalone files, not pages the app renders. */
 const errorDocuments = ["404.html", "da/404.html"].map(path => new URL(path, root).href);
+/**
+ * True only when the wrapper's one effective rule is `display: contents`: comments and strings are
+ * ignored, and a rule inside an at-rule, or a second rule for the wrapper, is refused.
+ * @param {string} css
+ */
+function stylesWrapper(css) {
+  const source = css.replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, match => match.startsWith("/*") ? "" : '""');
+  /** @type {{ nested: boolean, selector: string, body: string }[]} */
+  const rules = [];
+  let depth = 0;
+  let end = 0;
+  for (const { 0: brace, index } of source.matchAll(/[{}]/g)) {
+    if (brace === "}") depth -= 1;
+    else {
+      const selector = source.slice(end, index).split(";").at(-1)?.trim() ?? "";
+      if (selector.includes("[data-business-site-root]")) {
+        rules.push({ nested: depth > 0, selector, body: source.slice(index + 1).split("}", 1)[0] });
+      }
+      depth += 1;
+    }
+    end = index + 1;
+  }
+  return rules.length === 1 && !rules[0].nested && rules[0].selector === "[data-business-site-root]"
+    && /^\s*display\s*:\s*contents\s*;?\s*$/.test(rules[0].body);
+}
+const wrapperRule = "[data-business-site-root]{display:contents}";
+for (const css of [wrapperRule, `a{color:red}/* note */${wrapperRule}@media print{a{color:blue}}`, `@import "x.css";a::before{content:"}"}${wrapperRule}`]) {
+  assert.ok(stylesWrapper(css), `accept the wrapper rule in: ${css}`);
+}
+for (const css of ["", `/*${wrapperRule}*/`, `@media print{${wrapperRule}}`, `${wrapperRule}[data-business-site-root]{display:block}`,
+  `${wrapperRule}@media print{[data-business-site-root]{display:block}}`, "[data-business-site-root]{display:contents;display:block}",
+  "main [data-business-site-root]{display:contents}"]) {
+  assert.ok(!stylesWrapper(css), `refuse the wrapper rule in: ${css}`);
+}
+
 /** @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {URL} file */
 async function checkPageWrapper(document, file) {
   const [body] = elementsIn(document, "body");
@@ -252,7 +287,7 @@ async function checkPageWrapper(document, file) {
     return url.origin === route.origin && url.pathname.startsWith("/_app/immutable/") ? [url.pathname] : [];
   });
   const stylesheets = await Promise.all(links.map(href => readFile(new URL(href.slice(1), root), "utf8")));
-  assert.match([...inline, ...stylesheets].join("\n"), /\[data-business-site-root\]\s*\{\s*display\s*:\s*contents\s*;?\s*\}/,
+  assert.ok(stylesWrapper([...inline, ...stylesheets].join("\n")),
     "the page head must style the wrapper before rendering");
 }
 /** @param {URL} dir @returns {Promise<URL[]>} */
