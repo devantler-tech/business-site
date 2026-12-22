@@ -149,13 +149,13 @@ for (const locale of ["en", "da"]) {
   const card = homePage?.match(/<article\b[^>]*data-offer="app"[^>]*>[\s\S]*?<\/article>/)?.[0] ?? "";
   const amounts = [/data-setup="(\d+)"/, /data-launch-setup="(\d+)"/, /data-monthly="(\d+)"/].map(pattern => Number(card.match(pattern)?.[1]));
   assert.ok(amounts.every(amount => amount > 0), "the homepage card states all three amounts");
-  const text = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const pricing = html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
   for (const amount of amounts) {
     const grouped = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amount);
-    assert.ok(text.includes(locale === "da" ? `${grouped} kr.` : `DKK ${grouped}`), `the page shows the homepage amount ${grouped}`);
+    assert.ok(pricing.includes(locale === "da" ? `${grouped} kr.` : `DKK ${grouped}`), `the page shows the homepage amount ${grouped}`);
   }
-  assert.match(text, locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/, "launch eligibility sits with the price");
-  assert.equal(text.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, 3, "every amount carries its VAT marker");
+  assert.match(pricing, locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/, "launch eligibility sits with the price");
+  assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, 3, "every amount carries its VAT marker");
 
   const href = html.match(/href="(mailto:[^"]+\?subject=[^"]+)"/)?.[1];
   assert.ok(href, "the offer has a native email inquiry");
