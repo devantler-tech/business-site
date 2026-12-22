@@ -24,6 +24,8 @@ type paceChangeReview struct {
 	CanAcknowledge bool
 	CardAttention  bool
 	Previous       string
+	// earliest stays put when the customer selects an ending, which moves EffectiveMonth.
+	earliest time.Time
 }
 
 const endPaceID = "pace-none"
@@ -63,11 +65,7 @@ func paceMonthLabel(month time.Time, lang string) string {
 // EarliestLabel names the first month a purchase that awaits receipt could still
 // start in if the customer confirmed now, which moves on while they wait.
 func (r paceChangeReview) EarliestLabel(lang string) string {
-	month := r.EffectiveMonth
-	if r.Pending != nil && r.Pending.EffectiveMonth.After(month) {
-		month = r.Pending.EffectiveMonth
-	}
-	return paceMonthLabel(month, lang)
+	return paceMonthLabel(r.earliest, lang)
 }
 
 func (r paceChangeReview) Fingerprint(order, lang string) string {
@@ -130,9 +128,12 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 	month := o.renewalMonth(now)
 	next := o.nextPaceRenewal(now)
 	effective := o.paceRenewalAfter(now, withdrawalDeadline(now))
-	review := paceChangeReview{EffectiveMonth: effective}
+	review := paceChangeReview{EffectiveMonth: effective, earliest: effective}
 	if pending := o.latestPaceChange(); pending != nil && pending.pendingAt(o, now) {
 		review.Pending = pending
+		if pending.EffectiveMonth.After(effective) {
+			review.earliest = pending.EffectiveMonth
+		}
 		review.CanWithdraw = !pending.Ending() && now.Before(pending.withdrawalDeadline(o.Collection))
 		canOrder = false
 	}

@@ -145,7 +145,7 @@ func migrationRoleAllowed(ctx context.Context, pool *pgxpool.Pool, complete bool
    LEFT JOIN pg_class c ON c.relname=managed.name AND c.relnamespace='public'::regnamespace))
  AND (NOT $1::boolean OR (
    SELECT bool_and(c.oid IS NOT NULL AND c.relowner=r.oid AND c.relkind::text=managed.kind)
-   FROM (VALUES ('portal_pace_changes','v'),('portal_pace_agreements','r')) managed(name,kind)
+   FROM (VALUES ('portal_pace_changes','v'),('portal_pace_agreements','r'),('portal_pace_notice_receipts','r')) managed(name,kind)
    LEFT JOIN pg_class c ON c.relname=managed.name AND c.relnamespace='public'::regnamespace))
  AND (NOT $1::boolean OR (
    SELECT bool_and(t.oid IS NOT NULL AND t.typtype='d' AND t.typowner=r.oid AND t.typbasetype=managed.base::regtype)

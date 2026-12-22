@@ -199,3 +199,29 @@ func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
 		t.Error("ending Pace should not describe a new running Pace")
 	}
 }
+
+// Ending a purchase that awaits receipt can take effect a month before that
+// purchase could start, so choosing the ending must not move the stated start.
+func TestPendingPaceKeepsItsEarliestMonthWhileEndingIsReviewed(t *testing.T) {
+	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	o := projectOrder{
+		MonthlyMinor: 59900,
+		Charges:      []orderCharge{{Period: "2026-12", GrossMinor: 9900}},
+		PaceChanges: []orderPaceChange{{
+			ID: "c1", Addon: "pace-medium", AddonMinor: 150000, MonthlyMinor: 159900, NoticeRequired: true,
+			EffectiveMonth: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Accepted: now.AddDate(0, 0, -19),
+		}},
+	}
+	for _, choice := range [][]string{nil, {endPaceID}} {
+		review := quotePaceChange(o, "website", now, choice, true, true)
+		if review.Pending == nil || review.Ending() != (choice != nil) {
+			t.Fatalf("choice %v: review = %+v", choice, review)
+		}
+		if review.Ending() && review.Starts() != "2027-01" {
+			t.Errorf("the ending starts %s, want 2027-01", review.Starts())
+		}
+		if got := review.EarliestLabel("en"); got != "February 2027" {
+			t.Errorf("choice %v: the purchase starts %q at the earliest, want February 2027", choice, got)
+		}
+	}
+}
