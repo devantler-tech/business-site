@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)/;
-const privateFamily = /^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)/;
+const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)/;
+const leasesFamily = /^TestWorkLease/;
+const privateFamily = /^Test(Private|Sharing)/;
+const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
+const retentionFamily = /^Test(Retention|RestoredCustomerRemoval)/;
 const previewFamily = /^Test(Service|OperatorCustomerView)/;
 const operatorFamily = /^TestOperator/;
 const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
-const commerceFamily = /^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
+const commerceFamily = /^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
+const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)/;
 const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
 const brokerFamily = /^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
@@ -55,7 +59,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "work", "private", "operator", "contact-migration", "preview", "journeys", "broker"];
+const families = ["core", "commerce", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "contact-migration", "preview", "journeys", "broker"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -70,11 +74,15 @@ export function selectFamilies(requested) {
 /** The one family that runs a test. Everything without a family of its own is core. */
 function familyOf(test) {
   if (workFamily.test(test)) return "work";
+  if (leasesFamily.test(test)) return "leases";
   if (privateFamily.test(test)) return "private";
+  if (agreementsFamily.test(test)) return "agreements";
+  if (retentionFamily.test(test)) return "retention";
   if (previewFamily.test(test)) return "preview";
   if (operatorFamily.test(test)) return "operator";
   if (contactMigrationFamily.test(test)) return "contact-migration";
   if (commerceFamily.test(test)) return "commerce";
+  if (requestsAppointmentsFamily.test(test)) return "requests-appointments";
   if (journeysFamily.test(test)) return "journeys";
   return brokerFamily.test(test) ? "broker" : "core";
 }

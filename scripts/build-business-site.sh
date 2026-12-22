@@ -20,6 +20,7 @@ for check in output projects-output journal-output reading-output feed-output di
   node "web/tests/check-$check.mjs" enabled
 done
 node web/tests/check-company-output.mjs
+node web/tests/check-statistics-output.mjs
 node scripts/check-business-site.mjs web/build
 bash scripts/check-portal-artifacts.sh web/build
 node scripts/public-build.mjs "$build_nonce"

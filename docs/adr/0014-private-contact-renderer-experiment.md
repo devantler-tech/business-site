@@ -13,13 +13,13 @@ the existing Go portal or adding disproportionate browser, runtime or build cost
 The public SvelteKit publication does not answer that question. Keep Go responsible
 for identity, authorization, persistence, native routes, forms and response policy.
 
-| Option | Decision and consequence |
-| --- | --- |
-| Current Go templates | Proven comparator and recovery path; one shared private frame already serves five page families. Retain unless the complete experiment demonstrates an improvement. |
-| Server-compiled Svelte component | Chosen bounded candidate: maintained Svelte compilation and `svelte/server.render`, with one supervised Node child and no browser hydration. Server compilation still requires request-time JavaScript execution. |
-| Request-time SvelteKit | Not chosen for this contact-only experiment. The current Kit app is static; a Node adapter, HTTP listener/proxy and private routing are additional deployment and failure boundaries, not existing infrastructure. Reconsider only with evidence that the bounded candidate cannot answer the product question. |
-| Browser-rendered Svelte | Not chosen. A complete no-JavaScript contact form would still need a server-rendered presentation, adding a second path and browser work. A decorative widget cannot establish a private frontend replacement. |
-| Custom compiler or Go JavaScript emulator | Not chosen. Neither is the maintained Svelte server runtime; introducing and validating one is unrelated scope. |
+| Option                                    | Decision and consequence                                                                                                                                                                                                                                                                                        |
+|-------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Current Go templates                      | Proven comparator and recovery path; one shared private frame already serves five page families. Retain unless the complete experiment demonstrates an improvement.                                                                                                                                             |
+| Server-compiled Svelte component          | Chosen bounded candidate: maintained Svelte compilation and `svelte/server.render`, with one supervised Node child and no browser hydration. Server compilation still requires request-time JavaScript execution.                                                                                               |
+| Request-time SvelteKit                    | Not chosen for this contact-only experiment. The current Kit app is static; a Node adapter, HTTP listener/proxy and private routing are additional deployment and failure boundaries, not existing infrastructure. Reconsider only with evidence that the bounded candidate cannot answer the product question. |
+| Browser-rendered Svelte                   | Not chosen. A complete no-JavaScript contact form would still need a server-rendered presentation, adding a second path and browser work. A decorative widget cannot establish a private frontend replacement.                                                                                                  |
+| Custom compiler or Go JavaScript emulator | Not chosen. Neither is the maintained Svelte server runtime; introducing and validating one is unrelated scope.                                                                                                                                                                                                 |
 
 ## Exact comparator and dependency identities
 
@@ -33,12 +33,12 @@ preflight at the current baseline, never older invalid samples.
 
 SHA-256 identities at this baseline:
 
-| Input | SHA-256 |
-| --- | --- |
-| `package-lock.json` | `fec6fd85de707023da30c1ccb6984921ffde4424153014db03042123a2408be7` |
+| Input                   | SHA-256                                                            |
+|-------------------------|--------------------------------------------------------------------|
+| `package-lock.json`     | `fec6fd85de707023da30c1ccb6984921ffde4424153014db03042123a2408be7` |
 | `web/package-lock.json` | `af00c10f41f41cbc3605f93b7a68d9d133395d1ebfbecae38b1632eee4720d45` |
-| `server/go.mod` | `fbbd640cf43af89f1974724f3c59bff49889b8e9cab7b70cc80d14eca840b54e` |
-| `server/go.sum` | `e9d42cc756bf9c1790418b0cb257d5621599d5ebceb30be9238180ef12d3aa07` |
+| `server/go.mod`         | `fbbd640cf43af89f1974724f3c59bff49889b8e9cab7b70cc80d14eca840b54e` |
+| `server/go.sum`         | `e9d42cc756bf9c1790418b0cb257d5621599d5ebceb30be9238180ef12d3aa07` |
 
 Use the pinned Go toolchain, PostgreSQL 17, Node 24, npm 11 and C locale. The
 current web lock pins Svelte 5.57.2, Kit 3.1.0, Vite 8.3.4 and the Svelte Vite

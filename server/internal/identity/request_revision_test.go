@@ -247,9 +247,7 @@ func TestProposalSharingSerializesWithCustomerRevision(t *testing.T) {
 }
 
 func TestProposalWithdrawalReopensTheCustomerRequestEditor(t *testing.T) {
-	b := sharingFixture(t)
-	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+	b := withdrawnProposalFixture(t)
 	triageSignIn(t, b, "revision-withdrawn-customer", "private-client-key", "client")
 	path := "/portal/requests/" + proposalRequestID + "/edit"
 	if status, _, _ := b.request("POST", path, revisionForm(t, b, path), b.site.URL); status != http.StatusSeeOther {

@@ -56,8 +56,8 @@
 <p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
 <a class="operator-secondary" href="{{.AppointmentRetryURL}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
 {{else if .AppointmentHasSlots}}
-{{template "appointment-week-navigation" .}}
 <form class="booking-picker" data-view="{{if .AppointmentShowWeek}}week{{else}}day{{end}}" method="post" action="{{root}}/appointments/new">
+  {{template "appointment-week-navigation" .}}
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="reservation" value="{{.RequestID}}">
@@ -125,8 +125,11 @@
 {{else if eq .Kind `operator-workspace-purge-error`}}<p role="alert">{{if eq .Lang `da`}}Sletningen blev ikke gennemført. Gå tilbage til listen, og kontrollér arbejdsområdets status og navn.{{else}}Deletion did not go through. Return to the list and check the workspace’s status and name.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang `da`}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
 {{else if eq .Kind `operator-billing-contact-error`}}<p role="alert">{{if eq .Lang `da`}}Kontakten kunne ikke tilknyttes. Kontrollér, at arbejdsområdets kontaktmail matcher præcis én ledig kontakt i Numina.{{else}}The contact could not be linked. Check that the workspace contact email matches exactly one available contact in Numina.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til arbejdsområder{{else}}Back to workspaces{{end}}</a>
 {{else if eq .Kind `operator-invitation-error`}}
-<p role="alert">{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mailadresse, og vælg et aktivt arbejdsområde. Se, om kunden allerede har adgang til arbejdsområdet.{{else}}Check the customer’s full name and email address, then choose an active workspace. Review the member list to see if the customer already has access to that workspace.{{end}}</p>
-<a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
+<p role="alert">{{if .InviteWorkspace}}{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mail til login, og se, om kunden allerede har adgang til dette arbejdsområde.{{else}}Check the customer’s full name and sign-in email, and whether the customer already has access to this workspace.{{end}}{{else if eq .Lang `da`}}Vælg et aktivt arbejdsområde, og kontrollér kundens fulde navn og e-mail til login.{{else}}Choose an active workspace and check the customer’s full name and sign-in email.{{end}}</p>
+<div class="operator-actions">
+  <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}{{with .InviteWorkspace}}&amp;workspace={{.}}{{end}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
+  {{if .InviteWorkspace}}<a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Vælg et andet arbejdsområde{{else}}Choose another workspace{{end}}</a>{{end}}
+</div>
 {{else if eq .Kind `operator-account-deletion-error`}}
 <p role="alert">{{if eq .Lang `da`}}Se under ventende kontosletninger, inden du prøver igen. Hvis sletningen ikke vises, kan du åbne kundens konto under Kunder.{{else}}Check pending account deletions before retrying. If this account has no pending deletion, reopen it from Customers.{{end}}</p>
 <div class="operator-actions">
@@ -179,7 +182,7 @@
 {{if .RequestsEnabled}}<p><a href="{{root}}/requests?lang={{.Lang}}">{{template "client-requests-label" .}}</a></p>{{end}}
 {{if .AppointmentsEnabled}}<p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</a></p>
 {{end}}{{if .TriageEnabled}}<p><a href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Læs projektforespørgsler{{else}}Review project requests{{end}}</a></p>{{end}}
-</section><a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}</main>{{template "portal-footer" .}}
+</section>{{if ne .Kind "operator-invitation-error"}}<a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}{{end}}</main>{{template "portal-footer" .}}
 {{- define "client-requests-label"}}{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}{{end}}
 {{- define "client-home"}}<div class="client-home">
   <h1>{{.Title}}</h1>

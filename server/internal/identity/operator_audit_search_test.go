@@ -9,9 +9,99 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
+
+func TestOperatorAuditRecordsCommittedOfferChanges(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	sharingFlags(t, b, true, true, true, true, true)
+	const title = "Fictional offer request"
+	seedTriageRequest(t, b, proposalRequestID, title, time.Now())
+
+	draft := proposalForm(t, b)
+	addFixtureProcessingSchedule(draft)
+	saveFixtureProposal(t, b, draft)
+	saveFixtureProposal(t, b, draft)
+	share := visibilityForm(t, b, "0", "1", "1", "share")
+	restoreAudit := pauseOperatorAudit(t)
+	status, _, _ := b.request("POST", "/portal/operator/requests/"+proposalRequestID+"/proposal-visibility", share, b.site.URL)
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("share without an audit record returned %d", status)
+	}
+	assertFixtureVisibilityCount(b.f.ctx, t, b, 0)
+	restoreAudit()
+	saveVisibility(t, b, share)
+	saveVisibility(t, b, share)
+
+	revision := proposalForm(t, b)
+	addFixtureProcessingSchedule(revision)
+	saveFixtureProposal(t, b, revision)
+	withdraw := visibilityForm(t, b, "1", "2", "1", "withdraw")
+	saveVisibility(t, b, withdraw)
+	saveVisibility(t, b, withdraw)
+
+	for _, localized := range []struct {
+		lang, draft, share, withdraw string
+	}{
+		{"en", "Save private offer draft", "Share offer", "Withdraw offer"},
+		{"da", "Gem privat udkast", "Del tilbud", "Træk tilbud tilbage"},
+	} {
+		page := mustPage(t, b, "/portal/operator/audit?lang="+localized.lang+"&actor=me&q="+url.QueryEscape(title))
+		if strings.Count(page, "<strong>"+localized.draft+"</strong>") != 2 ||
+			strings.Count(page, "<strong>"+localized.share+"</strong>") != 1 ||
+			strings.Count(page, "<strong>"+localized.withdraw+"</strong>") != 1 ||
+			strings.Count(page, "<strong>"+title+" · Version 1</strong>") != 3 ||
+			strings.Count(page, "<strong>"+title+" · Version 2</strong>") != 1 ||
+			strings.Contains(page, proposalRequestID) {
+			t.Fatalf("%s audit did not show only committed offer changes and their versions", localized.lang)
+		}
+	}
+}
+
+func TestOperatorAuditKeepsTheTitleForEachOfferVersion(t *testing.T) {
+	b := withdrawnProposalFixture(t)
+
+	const originalTitle = "Fictional proposal request"
+	const revisedTitle = "Revised appointment tools"
+	triageSignIn(t, b, "audit-title-customer", "private-client-key", "client")
+	editPath := "/portal/requests/" + proposalRequestID + "/edit"
+	revision := revisionForm(t, b, editPath)
+	revision.Set("title", revisedTitle)
+	if status, _, _ := b.request("POST", editPath, revision, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("editing after withdrawal returned %d", status)
+	}
+
+	b.signOut()
+	b.as("proposal-operator")
+	b.finish(b.start())
+	draft := proposalForm(t, b)
+	draft.Set("request_revision", "1")
+	addFixtureProcessingSchedule(draft)
+	saveFixtureProposal(t, b, draft)
+	saveVisibility(t, b, visibilityForm(t, b, "2", "2", "2", "share"))
+	// Retained audit events can outlive their underlying offer data.
+	fixtureExec(t, b.pool, `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ VALUES ($1,'proposal-operator','operator',$2,$3,'allowed')`, b.f.issuer, auditOfferShare, proposalRequestID+"/50")
+
+	for _, locale := range []struct{ lang, unavailable string }{
+		{"en", "Request unavailable"}, {"da", "Anmodning ikke tilgængelig"},
+	} {
+		base := "/portal/operator/audit?actor=me&lang=" + locale.lang
+		original := mustPage(t, b, base+"&q="+url.QueryEscape(originalTitle))
+		revised := mustPage(t, b, base+"&q="+url.QueryEscape(revisedTitle))
+		all := mustPage(t, b, base)
+		if strings.Count(original, "<strong>"+originalTitle+" · Version 1</strong>") != 3 ||
+			strings.Contains(original, revisedTitle) ||
+			strings.Count(revised, "<strong>"+revisedTitle+" · Version 2</strong>") != 2 ||
+			strings.Contains(revised, originalTitle) || strings.Contains(all, proposalRequestID) ||
+			!strings.Contains(all, "<strong>"+locale.unavailable+" · Version 50</strong>") ||
+			strings.Contains(revised, "Version 50") {
+			t.Errorf("%s audit search mixed the titles of separate offer versions or mislabelled missing history", locale.lang)
+		}
+	}
+}
 
 type auditNameDirectory struct {
 	managementDirectory

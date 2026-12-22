@@ -7,52 +7,80 @@ import (
 	"net/mail"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/identity"
 	pmail "github.com/devantler-tech/business-site/server/internal/mail"
 )
 
-// mailConfig is the optional sender for the portal's own emails: the site's
-// send-only SES credential (platform#5400) in two projected files.
+// mailConfig configures one optional transport for the portal's own emails.
 type mailConfig struct {
 	usernameFile, passwordFile, addr, from, reviewAddressFile string
+	sesRegion, sesRoleARN, sesTokenFile                       string
 }
 
-// readMailConfig reads both credential files or neither. The server and the
-// sender address are optional and default to the site's SES sender.
+var (
+	sesRegionPattern = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[1-9][0-9]*$`)
+	sesRolePattern   = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+$`)
+)
+
+// readMailConfig requires a complete configuration for exactly one transport
+// whenever mail settings are provided.
 func readMailConfig(getenv func(string) string) (mailConfig, error) {
-	c := mailConfig{usernameFile: getenv("PORTAL_SMTP_USERNAME_FILE"), passwordFile: getenv("PORTAL_SMTP_PASSWORD_FILE"), addr: getenv("PORTAL_SMTP_ADDR"), from: getenv("PORTAL_MAIL_FROM")}
-	c.reviewAddressFile = getenv("PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE")
+	c := mailConfig{
+		usernameFile:      getenv("PORTAL_SMTP_USERNAME_FILE"),
+		passwordFile:      getenv("PORTAL_SMTP_PASSWORD_FILE"),
+		addr:              getenv("PORTAL_SMTP_ADDR"),
+		from:              getenv("PORTAL_MAIL_FROM"),
+		reviewAddressFile: getenv("PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE"),
+		sesRegion:         getenv("PORTAL_SES_REGION"),
+		sesRoleARN:        getenv("PORTAL_SES_ROLE_ARN"),
+		sesTokenFile:      getenv("PORTAL_SES_TOKEN_FILE"),
+	}
 	if c == (mailConfig{}) {
 		return c, nil
 	}
-	if !filepath.IsAbs(c.usernameFile) || !filepath.IsAbs(c.passwordFile) ||
-		(c.reviewAddressFile != "" && !filepath.IsAbs(c.reviewAddressFile)) {
+	if c.reviewAddressFile != "" && !filepath.IsAbs(c.reviewAddressFile) {
 		return mailConfig{}, ErrConfig
-	}
-	if c.addr == "" {
-		c.addr = pmail.DefaultAddr
 	}
 	if c.from == "" {
 		c.from = pmail.DefaultFrom
 	}
+	from, err := mail.ParseAddress(c.from)
+	if err != nil || from.Name != "" || from.Address != c.from {
+		return mailConfig{}, ErrConfig
+	}
+	if c.sesRegion != "" || c.sesRoleARN != "" || c.sesTokenFile != "" {
+		if c.addr != "" || c.usernameFile != "" || c.passwordFile != "" || !filepath.IsAbs(c.sesTokenFile) ||
+			!sesRegionPattern.MatchString(c.sesRegion) || !sesRolePattern.MatchString(c.sesRoleARN) {
+			return mailConfig{}, ErrConfig
+		}
+		return c, nil
+	}
+	if c.addr == "" {
+		c.addr = pmail.DefaultAddr
+	}
 	host, port, err := net.SplitHostPort(c.addr)
-	from, fromErr := mail.ParseAddress(c.from)
-	if err != nil || host == "" || port != "587" || fromErr != nil || from.Name != "" || from.Address != c.from {
+	if err != nil || host == "" || port != "587" || !filepath.IsAbs(c.usernameFile) || !filepath.IsAbs(c.passwordFile) {
 		return mailConfig{}, ErrConfig
 	}
 	return c, nil
 }
 
-// startMail reads the credential from its projected files and starts sending
-// the queued emails. The returned function stops it.
-func startMail(f *identity.Foundation, c mailConfig) (func(), error) {
-	if c == (mailConfig{}) {
-		return func() {}, nil
-	}
-	if os.Geteuid() <= 0 || os.Getegid() <= 0 {
-		return nil, ErrConfig
+type sesIdentityFile string
+
+func (f sesIdentityFile) GetIdentityToken() ([]byte, error) {
+	return projectionBytes(string(f))
+}
+
+func (c mailConfig) newSender() (*pmail.Sender, error) {
+	if c.sesTokenFile != "" {
+		token := sesIdentityFile(c.sesTokenFile)
+		if _, err := token.GetIdentityToken(); err != nil {
+			return nil, ErrConfig
+		}
+		return pmail.NewSES(c.sesRegion, c.sesRoleARN, c.from, token)
 	}
 	var values [2]string
 	for i, file := range []string{c.usernameFile, c.passwordFile} {
@@ -62,7 +90,19 @@ func startMail(f *identity.Foundation, c mailConfig) (func(), error) {
 		}
 		values[i] = trimInputLineEnding(string(data))
 	}
-	sender, err := pmail.New(c.addr, values[0], values[1], c.from, nil)
+	return pmail.New(c.addr, values[0], values[1], c.from, nil)
+}
+
+// startMail opens the configured sender and starts the queued email workers.
+// The returned function stops the workers.
+func startMail(f *identity.Foundation, c mailConfig) (func(), error) {
+	if c == (mailConfig{}) {
+		return func() {}, nil
+	}
+	if os.Geteuid() <= 0 || os.Getegid() <= 0 {
+		return nil, ErrConfig
+	}
+	sender, err := c.newSender()
 	if err != nil {
 		return nil, ErrConfig
 	}

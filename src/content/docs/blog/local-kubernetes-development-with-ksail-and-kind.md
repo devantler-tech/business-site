@@ -144,7 +144,7 @@ Explore the [KSail documentation](https://ksail.devantler.tech) for advanced top
 - Secret management with SOPS
 - Mirror registries to avoid Docker Hub rate limits
 
-If Kind's vanilla Kubernetes feels too basic, check out the posts on [K3s with KSail](/blog/local-kubernetes-development-with-ksail-and-k3d/) for a more batteries-included experience, or [Talos with KSail](/blog/local-kubernetes-development-with-ksail-and-talos/) for an immutable, security-focused distribution.
+If Kind's vanilla Kubernetes feels too basic, check out the posts on [K3s with KSail](https://devantler.tech/blog/local-kubernetes-development-with-ksail-and-k3d/) for a more batteries-included experience, or [Talos with KSail](https://devantler.tech/blog/local-kubernetes-development-with-ksail-and-talos/) for an immutable, security-focused distribution.
 
 ### Feedback Welcome
 

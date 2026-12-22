@@ -52,7 +52,7 @@ func (q triageListQuery) validate() (triageCursor, bool) {
 		return triageCursor{}, false
 	}
 	switch q.OfferFilter {
-	case "", "needs-offer", "waiting", deliveryReviewFilter:
+	case "", "needs-offer", "waiting", "missing-delivery-window", deliveryReviewFilter:
 	default:
 		return triageCursor{}, false
 	}
@@ -199,6 +199,12 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  AND ($3<>'' OR $12='' OR
   ($12='needs-offer' AND $9 AND inbox.stage IN ('request-received','proposal-declined','proposal-withdrawn')) OR
   ($12='waiting' AND $10 AND inbox.stage='proposal-ready') OR
+  ($12='missing-delivery-window' AND $10 AND inbox.stage IN ('proposal-ready','proposal-accepted')
+   AND EXISTS(SELECT 1 FROM portal_proposals p
+    WHERE (p.request_id,p.client_id,p.version)=(q.id,q.client_id,v.proposal_version)
+    AND p.request_revision=COALESCE(r.revision,0)
+    AND p.service_kind IS DISTINCT FROM 'appointment' AND p.delivery_days IS NULL
+    AND (p.one_time_minor>0 OR p.monthly_minor>0))) OR
   CASE WHEN $12='delivery-review' AND $10 AND o.id IS NOT NULL AND c.request_id IS NULL AND q.project_order_id IS NULL THEN
    EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
   ELSE false END)
