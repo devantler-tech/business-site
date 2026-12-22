@@ -133,14 +133,21 @@ func (p triagePageData) ReviewToHandoffTurnaround() string {
 	return p.elapsedBetween(*p.Progress.HandoffReadyAt, p.Progress.Handoff.At)
 }
 
+func (p triagePageData) CustomerInputWait() string {
+	if p.Progress.customerWaitMinutes == nil {
+		return ""
+	}
+	return formatTurnaroundMinutes(*p.Progress.customerWaitMinutes, p.Lang)
+}
+
 func (p triagePageData) elapsedBetween(start, end time.Time) string {
 	if start.IsZero() || end.IsZero() || end.Before(start) {
 		return ""
 	}
-	return formatTurnaroundMinutes(int64(end.Sub(start)/time.Minute), p.offerFollowUpLabel("h", "t"))
+	return formatTurnaroundMinutes(int64(end.Sub(start)/time.Minute), p.Lang)
 }
 
-func formatTurnaroundMinutes(minutes int64, hourLabel string) string {
+func formatTurnaroundMinutes(minutes int64, lang string) string {
 	if minutes == 0 {
 		return "Under 1 min"
 	}
@@ -148,6 +155,10 @@ func formatTurnaroundMinutes(minutes int64, hourLabel string) string {
 		return fmt.Sprintf("%d min", minutes)
 	}
 	hours := minutes / 60
+	hourLabel := "h"
+	if lang == "da" {
+		hourLabel = "t"
+	}
 	if hours >= 24 {
 		return fmt.Sprintf("%d d %d %s", hours/24, hours%24, hourLabel)
 	}

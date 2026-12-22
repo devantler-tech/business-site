@@ -29,6 +29,43 @@ type customerAccountRow struct {
 type customerAccountWorkspace struct {
 	ID, Name, RemoveURL string
 	Invited, Revoked    bool
+	CreatedAt           *time.Time
+}
+
+func (workspace customerAccountWorkspace) creationTime() string {
+	if workspace.CreatedAt == nil {
+		return ""
+	}
+	return workspace.CreatedAt.In(copenhagen).Format(time.DateTime)
+}
+
+func (row *customerAccountRow) distinguishWorkspaceNames(lang string) {
+	type workspaceLabel struct{ name, created string }
+	names := make(map[string]int, len(row.Workspaces))
+	labels := make(map[workspaceLabel]int, len(row.Workspaces))
+	for _, workspace := range row.Workspaces {
+		name := strings.ToLower(workspace.Name)
+		names[name]++
+		labels[workspaceLabel{name, workspace.creationTime()}]++
+	}
+
+	createdText, referenceText := "created", "workspace reference"
+	if lang == "da" {
+		createdText, referenceText = "oprettet", "arbejdsområdets reference"
+	}
+	for i := range row.Workspaces {
+		workspace := &row.Workspaces[i]
+		name := strings.ToLower(workspace.Name)
+		if names[name] < 2 {
+			continue
+		}
+		created := workspace.creationTime()
+		if created != "" && labels[workspaceLabel{name, created}] == 1 {
+			workspace.Name += " (" + createdText + " " + created + ")"
+		} else {
+			workspace.Name += " (" + referenceText + " " + workspace.ID + ")"
+		}
+	}
 }
 
 func (row customerAccountRow) RetentionDate() string {
@@ -207,6 +244,7 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 			return errOperatorInput
 		}
 		data.Account = &data.Accounts[0]
+		data.Account.distinguishWorkspaceNames(data.Lang)
 		data.Title = data.Account.Name
 		target.Set("account", subject)
 		canDelete := b.foundation.customerDeletion != nil && subject != previewSubject
@@ -313,7 +351,7 @@ func (b *browser) loadPendingCustomerDeletions(ctx context.Context, data *custom
 type customerWorkspaceAccess struct {
 	Subject, Workspace, WorkspaceName string
 	Invited, Revoked, Former          bool
-	Deadline                          *time.Time
+	Deadline, WorkspaceCreated        *time.Time
 }
 
 const customerAccountAccessSQL = `WITH access AS (
@@ -337,10 +375,11 @@ const customerAccountAccessSQL = `WITH access AS (
 )
  SELECT person.subject, COALESCE(a.client_id,''),COALESCE(a.name,''),
  COALESCE(a.invited,false),COALESCE(a.revoked,false),
- h.subject IS NOT NULL, h.remove_by
+ h.subject IS NOT NULL, h.remove_by, w.created_at
  FROM unnest($2::text[]) AS person(subject)
  LEFT JOIN open_access a ON a.subject=person.subject
  LEFT JOIN former h ON h.subject=person.subject
+ LEFT JOIN portal_workspaces w ON w.id=a.client_id
  WHERE NOT EXISTS (SELECT 1 FROM portal_memberships op WHERE op.issuer=$1 AND op.subject=person.subject AND op.role='operator')
  ORDER BY a.name,a.client_id`
 
@@ -398,6 +437,7 @@ func accountRow(account customeridentity.Account, access []customerWorkspaceAcce
 		}
 		row.Workspaces = append(row.Workspaces, customerAccountWorkspace{
 			ID: record.Workspace, Name: record.WorkspaceName, Invited: record.Invited, Revoked: record.Revoked,
+			CreatedAt: record.WorkspaceCreated,
 		})
 		invited = invited || record.Invited
 		revoked = revoked || record.Revoked

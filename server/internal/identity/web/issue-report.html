@@ -1,7 +1,7 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main">
+<main id="main" tabindex="-1">
   <div class="intro">
     <h1>{{.Title}}</h1>
     {{if .Receipt}}
@@ -12,10 +12,28 @@
     {{end}}
   </div>
   <section aria-label="{{.Title}}">
-    {{if .Problem}}
+    {{$reason_error := .Form.Invalid.Reason}}
+    {{$location_error := .Form.Invalid.Location}}
+    {{$email_error := .Form.Invalid.Email}}
+    {{if and .IsProblem (or $reason_error $location_error $email_error)}}
+      <div role="alert">
+        <p>{{if eq .Lang "da"}}Ret felterne nedenfor, og send igen.{{else}}Correct the fields below and send again.{{end}}</p>
+        <ul>
+          {{if $reason_error}}<li id="issue-report-reason-error"><a href="#issue-report-reason">
+            {{if eq .Lang "da"}}Beskriv, hvad der skete, med højst 2.000 tegn.{{else}}Describe what happened in 2,000 characters or fewer.{{end}}
+          </a></li>{{end}}
+          {{if $location_error}}<li id="issue-report-location-error"><a href="#issue-report-location">
+            {{if eq .Lang "da"}}Angiv en side eller skærm med højst 160 tegn, eller lad feltet stå tomt.{{else}}Enter a page or screen name of up to 160 characters, or leave this blank.{{end}}
+          </a></li>{{end}}
+          {{if $email_error}}<li id="issue-report-email-error"><a href="#issue-report-email">
+            {{if eq .Lang "da"}}Angiv en gyldig e-mailadresse, eller lad feltet stå tomt.{{else}}Enter a valid email address, or leave this blank.{{end}}
+          </a></li>{{end}}
+        </ul>
+      </div>
+    {{else if .Problem}}
       <p role="alert">
         {{if eq .Problem "invalid"}}
-          {{if .IsProblem}}{{if eq .Lang "da"}}Beskriv problemet, og kontrollér den e-mailadresse, du eventuelt har angivet.{{else}}Describe the problem and check your email address if you entered one.{{end}}
+          {{if .IsProblem}}{{if eq .Lang "da"}}Vi kunne ikke læse indberetningen. Udfyld formularen igen.{{else}}We couldn't read the report. Fill out the form again.{{end}}
           {{else}}{{if eq .Lang "da"}}Kontrollér oplysningerne. Brug den præcise webadresse, forklar, hvorfor indholdet er ulovligt, og bekræft indberetningen.{{else}}Check the details. Include the exact web address, explain why the content is illegal, and confirm the report.{{end}}{{end}}
         {{else if eq .Problem "conflict"}}
           {{if eq .Lang "da"}}Den tidligere indberetning er allerede modtaget. Send igen for at oprette en ny.{{else}}We already received the earlier report. Submit again to create a new report.{{end}}
@@ -44,15 +62,19 @@
       <div>
         <label for="issue-report-reason">{{if eq .Lang "da"}}Hvad skete der?{{else}}What happened?{{end}}</label>
         <p id="issue-report-reason-help" class="issue-report-hint">{{if eq .Lang "da"}}Beskriv, hvad du prøvede, og hvad du forventede. Undlad adgangskoder og betalingsoplysninger.{{else}}Tell us what you tried and what you expected to happen. Leave out passwords and payment details.{{end}}</p>
-        <textarea id="issue-report-reason" name="reason" rows="5" maxlength="2000" aria-describedby="issue-report-reason-help" required>{{.Form.Reason}}</textarea>
+        <textarea id="issue-report-reason" name="reason" rows="5" maxlength="2000"
+          aria-describedby="issue-report-reason-help{{if $reason_error}} issue-report-reason-error{{end}}"
+          {{if $reason_error}} aria-invalid="true" {{end}} required>{{.Form.Reason}}</textarea>
       </div>
       <div>
         <label for="issue-report-location">{{if eq .Lang "da"}}Side eller skærm (valgfrit){{else}}Page or screen (optional){{end}}</label>
-        <input id="issue-report-location" type="text" name="location" value="{{.Form.Location}}" maxlength="160">
+        <input id="issue-report-location" type="text" name="location" value="{{.Form.Location}}" maxlength="160"
+          {{if $location_error}} aria-invalid="true" aria-describedby="issue-report-location-error" {{end}}>
       </div>
       <div>
         <label for="issue-report-email">{{if eq .Lang "da"}}E-mail til svar (valgfrit){{else}}Reply email (optional){{end}}</label>
-        <input id="issue-report-email" type="email" name="reporter_email" autocomplete="email" value="{{.Form.Email}}" maxlength="254">
+        <input id="issue-report-email" type="email" name="reporter_email" autocomplete="email" value="{{.Form.Email}}" maxlength="254"
+          {{if $email_error}} aria-invalid="true" aria-describedby="issue-report-email-error" {{end}}>
       </div>
       <p class="issue-report-privacy">
         {{if eq .Lang "da"}}Devantler Tech bruger din indberetning til at undersøge problemet og eventuelt svare dig. Den slettes efter 90 dage. <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>

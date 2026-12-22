@@ -37,9 +37,42 @@ type reportRange struct {
 	End   string `xml:"end,attr"`
 }
 
+type freeBusyFailure string
+
+const (
+	freeBusyResolutionFailure  freeBusyFailure = "availability endpoint resolution failed"
+	freeBusyConnectionFailure  freeBusyFailure = "availability connection failed"
+	freeBusyAccessRefused      freeBusyFailure = "availability access refused"
+	freeBusyReportUnsupported  freeBusyFailure = "availability report unsupported"
+	freeBusyReportRejected     freeBusyFailure = "availability report rejected"
+	freeBusyResponseUnreadable freeBusyFailure = "availability response unreadable"
+	freeBusyResponseInvalid    freeBusyFailure = "availability response invalid"
+)
+
+func (failure freeBusyFailure) Error() string { return booking.ErrUnavailable.Error() }
+func (failure freeBusyFailure) Unwrap() error { return booking.ErrUnavailable }
+
+// FreeBusyFailure returns a fixed diagnostic for protected verification.
+// The provider's error, request target and response content are never included.
+func FreeBusyFailure(err error) string {
+	var failure freeBusyFailure
+	if errors.As(err, &failure) {
+		return string(failure)
+	}
+	return ""
+}
+
 // Busy returns no partial calendar set and never exposes resource identifiers or
 // provider diagnostics. Recurrence and timezone expansion belong to the server.
 func (c *Client) Busy(ctx context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
+	snapshot, err := c.busy(ctx, coverage)
+	if err != nil {
+		return booking.BusySnapshot{}, booking.ErrUnavailable
+	}
+	return snapshot, nil
+}
+
+func (c *Client) busy(ctx context.Context, coverage booking.Interval) (booking.BusySnapshot, error) {
 	if !c.validSources() || coverage.Start.IsZero() || !coverage.Start.Before(coverage.End) || coverage.End.Sub(coverage.Start) > maxCoverage {
 		return booking.BusySnapshot{}, booking.ErrUnavailable
 	}
@@ -51,17 +84,23 @@ func (c *Client) Busy(ctx context.Context, coverage booking.Interval) (booking.B
 	}
 	client, cleanup, err := c.sourceClient(ctx)
 	if err != nil {
-		return booking.BusySnapshot{}, booking.ErrUnavailable
+		return booking.BusySnapshot{}, freeBusyResolutionFailure
 	}
 	defer cleanup()
 	var busy []booking.Interval
-	if c.stalwart != nil {
+	switch {
+	case c.stalwart != nil:
 		busy, err = c.stalwartBusy(ctx, client, coverage, observed)
-	} else {
+	case c.iCloud:
+		busy, err = c.iCloudBusy(ctx, client, coverage)
+	default:
 		busy, err = c.reportCalendars(ctx, client, coverage)
 	}
 	current := c.now().UTC()
-	if err != nil || ctx.Err() != nil || current.Before(observed) || current.Sub(observed) > booking.MaxSnapshotAge {
+	if err != nil {
+		return booking.BusySnapshot{}, err
+	}
+	if ctx.Err() != nil || current.Before(observed) || current.Sub(observed) > booking.MaxSnapshotAge {
 		return booking.BusySnapshot{}, booking.ErrUnavailable
 	}
 	return booking.BusySnapshot{ObservedAt: observed, Coverage: coverage, Complete: true, Busy: busy}, nil
@@ -75,7 +114,10 @@ func (c *Client) reportCalendars(ctx context.Context, client *http.Client, cover
 	busy := make([]booking.Interval, 0)
 	for _, collection := range c.calendars {
 		periods, err := c.report(ctx, client, collection, data, coverage)
-		if err != nil || len(periods) > maxBusyPeriods-len(busy) {
+		if err != nil {
+			return nil, err
+		}
+		if len(periods) > maxBusyPeriods-len(busy) {
 			return nil, booking.ErrUnavailable
 		}
 		busy = append(busy, periods...)
@@ -96,14 +138,27 @@ func (c *Client) report(ctx context.Context, client *http.Client, collection str
 	req.Header.Set("Depth", "1")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, booking.ErrUnavailable
+		return nil, freeBusyConnectionFailure
 	}
 	defer func() { _ = resp.Body.Close() }()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return nil, freeBusyAccessRefused
+	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		return nil, freeBusyReportUnsupported
+	default:
+		return nil, freeBusyReportRejected
+	}
 	body, err := readCalendarBody(ctx, resp, maxReportBytes)
 	if err != nil {
-		return nil, err
+		return nil, freeBusyResponseUnreadable
 	}
-	return readFreeBusy(body, coverage)
+	periods, err := readFreeBusy(body, coverage)
+	if err != nil {
+		return nil, freeBusyResponseInvalid
+	}
+	return periods, nil
 }
 
 func readFreeBusy(body []byte, coverage booking.Interval) ([]booking.Interval, error) {
@@ -148,19 +203,25 @@ func readFreeBusy(body []byte, coverage booking.Interval) ([]booking.Interval, e
 			if err != nil {
 				return nil, booking.ErrUnavailable
 			}
-			if kind == "FREE" || !period.Start.Before(coverage.End) || !coverage.Start.Before(period.End) {
-				continue
+			if kind != "FREE" {
+				busy = appendBusyPeriod(busy, period, coverage)
 			}
-			if period.Start.Before(coverage.Start) {
-				period.Start = coverage.Start
-			}
-			if period.End.After(coverage.End) {
-				period.End = coverage.End
-			}
-			busy = append(busy, period)
 		}
 	}
 	return busy, nil
+}
+
+func appendBusyPeriod(periods []booking.Interval, period, coverage booking.Interval) []booking.Interval {
+	if !period.Start.Before(coverage.End) || !coverage.Start.Before(period.End) {
+		return periods
+	}
+	if period.Start.Before(coverage.Start) {
+		period.Start = coverage.Start
+	}
+	if period.End.After(coverage.End) {
+		period.End = coverage.End
+	}
+	return append(periods, period)
 }
 
 func utcProperty(properties ical.Props, name string) (time.Time, error) {

@@ -37,45 +37,42 @@ const bounded = [
   "--cpus=1",
 ];
 
-test("actual restricted image prepares all identity phases only from the admitted projection mount", () => {
+function goIntegrationEvents(pattern, testTimeout, processTimeout, environment) {
   const result = spawnSync(
     "go",
-    ["test", "-json", "-tags=integration", "./internal/customeridentity", "-run", "^TestMaterialProjectionContainer(Archive|Image)?$", "-count=1", "-timeout=90s"],
+    ["test", "-json", "-tags=integration", "./internal/customeridentity", "-run", pattern, "-count=1", `-timeout=${testTimeout}`],
     {
       cwd: path.resolve("server"),
-      env: { ...process.env, GOTOOLCHAIN: "local", PORTAL_IDENTITY_CONTAINER_IMAGE: image },
+      env: { ...process.env, GOTOOLCHAIN: "local", ...environment },
       encoding: "utf8",
-      timeout: 120000,
+      timeout: processTimeout,
       maxBuffer: 1024 * 1024,
     },
   );
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const events = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(events.filter((event) => event.Action === "fail" || event.Action === "skip").length, 0);
+  return events;
+}
+
+test("actual restricted image prepares all identity phases only from the admitted projection mount", () => {
+  const events = goIntegrationEvents("^TestMaterialProjectionContainer(Archive|Image)?$", "90s", 120000, {
+    PORTAL_IDENTITY_CONTAINER_IMAGE: image,
+  });
   assert.equal(events.filter((event) => event.Action === "pass" && event.Test === "TestMaterialProjectionContainerImage").length, 1);
   assert.equal(events.filter((event) => event.Action === "pass" && event.Test === "TestMaterialProjectionContainerArchive").length, 1);
   assert.equal(events.filter((event) => event.Action === "pass" && event.Test?.startsWith("TestMaterialProjectionContainerArchive/")).length, 5);
   assert.equal(events.filter((event) => event.Action === "pass" && event.Test === "TestMaterialProjectionContainer").length, 1);
   assert.equal(events.filter((event) => event.Action === "pass" && event.Test?.startsWith("TestMaterialProjectionContainer/")).length, 10);
-  assert.equal(events.filter((event) => event.Action === "fail" || event.Action === "skip").length, 0);
 });
 
 if (image === "business-site:production-test") {
   test("signed Dex refuses invalid TLS and retains its database-backed signing keys", () => {
-    const result = spawnSync(
-      "go",
-      ["test", "-json", "-tags=integration", "./internal/customeridentity", "-run", "^TestNativeDex(GetReportsCloseFailure|TLSAndRestart)$", "-count=1", "-timeout=210s"],
-      {
-        cwd: path.resolve("server"),
-        env: { ...process.env, CGO_ENABLED: "0", GOTOOLCHAIN: "local", PORTAL_NATIVE_DEX_FIXTURE: "true" },
-        encoding: "utf8",
-        timeout: 225000,
-        maxBuffer: 1024 * 1024,
-      },
-    );
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    const events = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+    const events = goIntegrationEvents("^TestNativeDex(GetReportsCloseFailure|TLSAndRestart)$", "210s", 225000, {
+      CGO_ENABLED: "0",
+      PORTAL_NATIVE_DEX_FIXTURE: "true",
+    });
     const passed = events.filter((event) => event.Action === "pass" && event.Test).map((event) => event.Test).sort();
     assert.deepEqual(passed, [
       "TestNativeDexGetReportsCloseFailure",
@@ -84,7 +81,6 @@ if (image === "business-site:production-test") {
       "TestNativeDexTLSAndRestart/wrong-database-name",
       "TestNativeDexTLSAndRestart/wrong-provider-ca",
     ]);
-    assert.equal(events.filter((event) => event.Action === "fail" || event.Action === "skip").length, 0);
   });
 }
 
@@ -92,23 +88,7 @@ test("actual non-root image snapshots a root-owned matching-group projection on 
   const fixture = containerGroupDisclosureFixture(image, docker);
   let id;
   try {
-    const result = spawnSync(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "--network=none",
-        ...bounded,
-        ...fixture.mount,
-        image,
-        "--public",
-        "/app/public",
-        ...fixture.arguments,
-        "--check-serving-public",
-      ],
-      { encoding: "utf8", timeout: 30000 },
-    );
-    assert.ifError(result.error);
+    const result = runPublicCheck(fixture.mount, fixture.arguments);
     if (receipt.PublicProfile === "production-template") {
       assert.equal(result.status, 0);
       const served = JSON.parse(result.stdout);
@@ -117,27 +97,9 @@ test("actual non-root image snapshots a root-owned matching-group projection on 
       assert.notEqual(served.EffectivePublicDigest, receipt.PublicDigest);
       assert.equal(result.stderr, "");
       assert.doesNotMatch(result.stdout, /Example|\/projection/);
-      id = docker(
-        "run",
-        "--detach",
-        ...bounded,
-        ...fixture.mount,
-        "--publish",
-        "127.0.0.1::8080",
-        image,
-        ...runtimeArguments(fixture),
-      );
-      await ready(id);
-      const inspected = JSON.parse(docker("inspect", id))[0];
-      assert.equal(inspected.HostConfig.ReadonlyRootfs, true);
-      const port = inspected.NetworkSettings.Ports["8080/tcp"][0].HostPort;
-      for (const route of ["/company/", "/da/company/"]) {
-        const response = await get(port, route);
-        assert.equal(response.status, 200);
-        assert.match(response.body, /Example &amp; Partners Road 1/);
-        assert.match(response.body, /1234 Exampletown/);
-        assert.doesNotMatch(response.body, /__BUSINESS_ADDRESS_LINE_/);
-      }
+      id = startPublicContainer(fixture);
+      const port = await publicPort(id);
+      await verifyCompanyPages(port);
       assert.equal((await get(port, "/portal")).status, 404);
       assert.doesNotMatch(logs(id), /Example|1234 Exampletown|\/projection/);
     } else {
@@ -145,24 +107,7 @@ test("actual non-root image snapshots a root-owned matching-group projection on 
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "company disclosure projection is unavailable\n");
     }
-    const ordinary = spawnSync(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "--network=none",
-        ...bounded,
-        ...fixture.mount,
-        image,
-        "--public",
-        "/app/public",
-        "--company-disclosure-file",
-        "/projection/disclosure",
-        "--check-serving-public",
-      ],
-      { encoding: "utf8", timeout: 30000 },
-    );
-    assert.ifError(ordinary.error);
+    const ordinary = runPublicCheck(fixture.mount, ["--company-disclosure-file", "/projection/disclosure"]);
     assert.equal(ordinary.status, 1, "ordinary owner-only input must not accept group-readable files");
     assert.equal(ordinary.stdout, "");
     assert.doesNotMatch(ordinary.stderr, /Example|\/projection/);
@@ -185,23 +130,7 @@ for (const [scenario, owner, group, mode] of [
   test(`actual restricted image refuses ${scenario} company projection`, () => {
     const fixture = containerGroupDisclosureFixture(image, docker, owner, group, mode);
     try {
-      const result = spawnSync(
-        "docker",
-        [
-          "run",
-          "--rm",
-          "--network=none",
-          ...bounded,
-          ...fixture.mount,
-          image,
-          "--public",
-          "/app/public",
-          ...fixture.arguments,
-          "--check-serving-public",
-        ],
-        { encoding: "utf8", timeout: 30000 },
-      );
-      assert.ifError(result.error);
+      const result = runPublicCheck(fixture.mount, fixture.arguments);
       assert.equal(result.status, 1);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "company disclosure projection is unavailable\n");
@@ -244,6 +173,42 @@ function runtimeArguments(fixture) {
   return ["--public", "/app/public", "--listen", "0.0.0.0:8080", ...fixture.arguments];
 }
 
+function publicCheckArguments(mount, projectionArguments) {
+  return ["run", "--rm", "--network=none", ...bounded, ...mount, image, "--public", "/app/public",
+    ...projectionArguments, "--check-serving-public"];
+}
+
+function runPublicCheck(mount, projectionArguments) {
+  const result = spawnSync("docker", publicCheckArguments(mount, projectionArguments), {
+    encoding: "utf8",
+    timeout: 30000,
+  });
+  assert.ifError(result.error);
+  return result;
+}
+
+function startPublicContainer(fixture) {
+  return docker("run", "--detach", ...bounded, ...fixture.mount, "--publish", "127.0.0.1::8080", image, ...runtimeArguments(fixture));
+}
+
+async function publicPort(id) {
+  await ready(id);
+  const inspected = JSON.parse(docker("inspect", id))[0];
+  assert.equal(inspected.HostConfig.ReadonlyRootfs, true);
+  return inspected.NetworkSettings.Ports["8080/tcp"][0].HostPort;
+}
+
+async function verifyCompanyPages(port, verifyBody = () => {}) {
+  for (const route of ["/company/", "/da/company/"]) {
+    const response = await get(port, route);
+    assert.equal(response.status, 200);
+    assert.match(response.body, /Example &amp; Partners Road 1/);
+    assert.match(response.body, /1234 Exampletown/);
+    verifyBody(response.body);
+    assert.doesNotMatch(response.body, /__BUSINESS_ADDRESS_LINE_/);
+  }
+}
+
 /** Preserve raw traversal/encoding inputs: fetch() would normalize some away. */
 function get(port, route, method = "GET") {
   return new Promise((resolve, reject) => {
@@ -284,78 +249,49 @@ test("actual image receipt, restricted runtime, visitor bytes and private/traver
   const fixture = projection();
   let id;
   try {
-    const served = JSON.parse(
-      docker(
-        "run",
-        "--rm",
-        "--network=none",
-        ...bounded,
-        ...fixture.mount,
-        image,
-        "--public",
-        "/app/public",
-        ...fixture.arguments,
-        "--check-serving-public",
-      ),
-    );
+    const served = JSON.parse(docker(...publicCheckArguments(fixture.mount, fixture.arguments)));
     assert.equal(served.PublicDigest, receipt.PublicDigest);
     assert.match(served.EffectivePublicDigest, /^[0-9a-f]{64}$/);
     assert.equal(served.EffectivePublicDigest === receipt.PublicDigest, receipt.PublicProfile === "default");
-    id = docker(
-      "run",
-      "--detach",
-      ...bounded,
-      ...fixture.mount,
-      "--publish",
-      "127.0.0.1::8080",
-      image,
-      ...runtimeArguments(fixture),
-    );
-    await ready(id);
-    const inspected = JSON.parse(docker("inspect", id))[0];
-    assert.equal(inspected.HostConfig.ReadonlyRootfs, true);
-    const port = inspected.NetworkSettings.Ports["8080/tcp"][0].HostPort;
+    id = startPublicContainer(fixture);
+    const port = await publicPort(id);
     for (const route of ["/", "/da/", "/projects/", "/da/projects/", "/blog/"]) {
       const response = await get(port, route);
       assert.equal(response.status, 200, route);
       assert.equal(response.body, readFileSync(path.join(directory, "public", route, "index.html"), "utf8"), route);
       assert.equal(response.headers["x-content-type-options"], "nosniff");
+      assert.equal(response.headers["cache-control"], "public, max-age=0, must-revalidate, no-transform", route);
       const head = await get(port, route, "HEAD");
       assert.equal(head.status, 200);
+      assert.equal(head.headers["cache-control"], response.headers["cache-control"], route);
       assert.equal(head.body, "");
     }
     if (receipt.PublicProfile === "production-template") {
-      for (const route of ["/company/", "/da/company/"]) {
-        const response = await get(port, route);
-        assert.equal(response.status, 200);
-        assert.match(response.body, /Example &amp; Partners Road 1/);
-        assert.match(response.body, /1234 Exampletown/);
-        assert.match(response.body, /46830385/);
-        assert.doesNotMatch(response.body, /__BUSINESS_ADDRESS_LINE_/);
-      }
+      await verifyCompanyPages(port, (body) => assert.match(body, /46830385/));
     }
-    for (const route of [
-      "/portal",
-      "/portal/sign-in",
-      "/portal/operator",
-      "/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ/proposals",
-      "/server/go.mod",
-      "/MIGRATIONS.md",
-      "/server/MIGRATIONS.md",
-      "/testdata/provision.sql",
-      "/.env",
-      "/.git/config",
-      "/%70ortal/sign-in",
-      "/portal%2Fsign-in",
-      "/assets/../portal/sign-in",
-      "/assets/%2e%2e/.env",
-      "/%252e%252e/.env",
-      "/portal\\sign-in",
+    for (const [route, cacheControl = "no-store"] of [
+      ["/portal"],
+      ["/portal/sign-in"],
+      ["/portal/operator"],
+      ["/portal/operator/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ/proposals"],
+      ["/server/go.mod"],
+      ["/MIGRATIONS.md", "no-store, no-transform"],
+      ["/server/MIGRATIONS.md"],
+      ["/testdata/provision.sql"],
+      ["/.env"],
+      ["/.git/config"],
+      ["/does-not-exist", "no-store, no-transform"],
+      ["/%70ortal/sign-in"],
+      ["/portal%2Fsign-in"],
+      ["/assets/../portal/sign-in"],
+      ["/assets/%2e%2e/.env"],
+      ["/%252e%252e/.env"],
+      ["/portal\\sign-in"],
     ]) {
       const response = await get(port, route);
       assert.equal(response.status, 404, route);
       assert.equal(response.headers.location, undefined);
-      assert.equal(response.headers["cache-control"], "no-store");
+      assert.equal(response.headers["cache-control"], cacheControl, route);
       assert.doesNotMatch(response.body, /postgres|secret|token|\/Users\//);
     }
     assert.equal((await get(port, "/", "POST")).status, 405);

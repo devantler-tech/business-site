@@ -294,7 +294,7 @@ The AI didn't stop there. It analyzed the existing addon implementations and pro
 It even included the correct Helm chart references:
 
 | Engine     | Repo URL                                                | Chart                   | Default Namespace   |
-| ---------- | ------------------------------------------------------- | ----------------------- | ------------------- |
+|------------|---------------------------------------------------------|-------------------------|---------------------|
 | Kyverno    | `https://kyverno.github.io/kyverno/`                    | `kyverno/kyverno`       | `kyverno`           |
 | Gatekeeper | `https://open-policy-agent.github.io/gatekeeper/charts` | `gatekeeper/gatekeeper` | `gatekeeper-system` |
 
@@ -314,14 +314,18 @@ I use this approach in two contexts:
 
 ### Personal Projects (KSail)
 
-For [KSail](https://github.com/devantler-tech/ksail), my tool for creating, maintaining and operating Kubernetes clusters with ease, this workflow has been invaluable. When I notice something that needs improvement, I can quickly generate a detailed issue without interrupting my flow. The AI understands the Go codebase, the embedded tool clients, and the overall architecture — producing issues that accurately describe both problems and solutions.
+For [KSail](https://github.com/devantler-tech/ksail), my tool for creating, maintaining and operating
+Kubernetes clusters with ease, this workflow has been invaluable. When I notice something that needs
+improvement, I can quickly generate a detailed issue without interrupting my flow. The AI understands the Go
+codebase, the embedded tool clients, and the overall architecture — producing issues that accurately describe
+both problems and solutions.
 
 ### Professional Work (TV 2)
 
 At [TV 2](https://tv2.dk), where I work, this approach has had an even bigger impact.
 
 |                   | Traditional   | AI-Assisted               |
-| ----------------- | ------------- | ------------------------- |
+|-------------------|---------------|---------------------------|
 | **Investigation** | 1-2 hours     | 1 min (context selection) |
 | **Analysis**      | 1-2 hour      | 1 min (prompting)         |
 | **Writing**       | 0.5-1 hour    | 3 min (AI generation)     |

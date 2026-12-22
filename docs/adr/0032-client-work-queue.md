@@ -30,11 +30,11 @@ It has no order, no way to call a lease, no pace authority and no worker.
 
 ### Three classes, each with one authority
 
-| Class | May be worked on when | Judged by | Ends by |
-|---|---|---|---|
-| Paid project | The current operator approval is valid: exact agreement, settled first charge, memberships, early start or the end of the 14 days, confirmation sent | `inspectWorkEligibility` | Closure, completion, revocation, a newer approval or 168 hours |
-| Included fix | The operator's task decision is valid under its hosting period | `portal_maintenance_authority` | Revocation, a replaced or ended period, a membership change or the operator's finish |
-| Pace feature | The customer's pace is paid and the project's order still bills monthly | one new SQL function, `portal_pace_funding`, with the existing withdrawal and confirmation readers | Closure or the operator's finish |
+| Class        | May be worked on when                                                                                                                                | Judged by                                                                                          | Ends by                                                                              |
+|--------------|------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| Paid project | The current operator approval is valid: exact agreement, settled first charge, memberships, early start or the end of the 14 days, confirmation sent | `inspectWorkEligibility`                                                                           | Closure, completion, revocation, a newer approval or 168 hours                       |
+| Included fix | The operator's task decision is valid under its hosting period                                                                                       | `portal_maintenance_authority`                                                                     | Revocation, a replaced or ended period, a membership change or the operator's finish |
+| Pace feature | The customer's pace is paid and the project's order still bills monthly                                                                              | one new SQL function, `portal_pace_funding`, with the existing withdrawal and confirmation readers | Closure or the operator's finish                                                     |
 
 - Every class also needs an open workspace, a repository the operator recorded for the project, and
   an item that is not held, ready or finished.
@@ -180,8 +180,10 @@ Free introductory bookings are recorded in appointment history.
   each measured stage. A stage belongs to the Copenhagen month in which it
   ends. The report uses the exact shared version chosen for the order, the first
   recorded work start, and the review event attached to a verified handoff.
-  Stages without evidence contribute no sample. These intervals include time
-  spent waiting, so they cannot identify a wait reason or predict a delivery date.
+  Stages without evidence contribute no sample. The operator's request detail
+  totals completed periods marked as awaiting customer input. The monthly report
+  shows their median and count in the month the project status changed.
+  Delivery dates come from the applicable offer.
 - The other bounds: one feature at a time per customer, ten open features, the request's length
   limit, the four-hour turn, and fixes only by the operator's decision.
 
@@ -205,6 +207,15 @@ The worker is an untrusted author. Its branch is reviewed as text and runs only 
 independent of each other and of the existing gates. Each has its own production setting. A setting
 grants no approval, funding or membership.
 
+## Confirmed allowance
+
+- An agent hour must earn 100 DKK net, so Slow, Medium and Fast get 4, 12 and 24 hours a month. The
+  maintainer confirmed this on 16 December 2026 (#891), with no rollover and a review after three
+  months of real numbers. The terms publish no hours: they say that a higher pace is served first
+  unless a request within its share has waited seven days, and that past a used-up monthly share a
+  request waits behind all other work until the 1st. `paceHourDKK` stays 0 until the release that
+  publishes those terms sets it to 100.
+
 ## Working defaults
 
 These are not yet confirmed by the maintainer. Building continues on them, and changing one does not
@@ -215,8 +226,6 @@ change the rest of this decision.
   who has read it. The click is not a price or size approval.
 - A pace that was paid keeps working to the end of the 14th of the next month. A new pace waits for
   its first paid month, and an ended pace gets no extra days.
-- An agent hour must earn 100 DKK net. It is measured first and enforced only after the terms say
-  so. Slow, Medium and Fast would then get 4, 12 and 24 hours a month.
 - The weekly approval of each paid project and the operator's decision on each fix are kept.
 
 ## Alternatives

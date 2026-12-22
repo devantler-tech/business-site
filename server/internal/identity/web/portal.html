@@ -1,17 +1,15 @@
 <!doctype html>
 {{template "portal-head" .}}
 {{template "portal-header" .}}
-<main id="main">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `operator-support`}}{{template "operator-support" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
+<main id="main" tabindex="-1">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `operator-support`}}{{template "operator-support" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
 {{if .AppointmentBookingEnabled}}<p><a class="button" href="{{root}}/appointments/new?lang={{.Lang}}">{{if eq .Lang `da`}}Book en indledende samtale{{else}}Book an introduction{{end}}</a></p>{{end -}}
-{{if .Appointments}}
-<ol class="request-list" role="list">
-{{range .Appointments}}<li>
-  <div><strong>{{.Service}}</strong>
-    <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>
-  </div>
+{{if .UpcomingAppointments}}
+<ol class="request-list" role="list" aria-label="{{if eq .Lang `da`}}Kommende aftaler{{else}}Upcoming appointments{{end}}">
+{{range .UpcomingAppointments}}<li>
+  {{template "appointment-time" .}}
   <div><span>{{.Status}}</span>
     {{with .Cancellation}}<details class="appointment-cancellation">
       <summary>{{if eq $.Lang `da`}}Aflys samtalen{{else}}Cancel introduction{{end}}</summary>
@@ -27,10 +25,24 @@
   </div>
 </li>{{end}}
 </ol>
-{{if .AppointmentsLimited}}<p>{{if eq .Lang `da`}}Viser 20 aftaler.{{else}}Showing 20 appointments.{{end}}</p>{{end}}
-{{else}}<p>{{if eq .Lang `da`}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>{{end}}
-<p><a href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a></p>
+{{else if .PastAppointments}}
+<p>{{if eq .Lang "da"}}Du har ingen kommende aftaler.{{else}}You have no upcoming appointments.{{end}}</p>
+{{else}}
+<p>{{if eq .Lang "da"}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>
+{{end}}
+{{if .PastAppointments}}{{/* cspell:words aflyste */}}
+<details class="appointment-history">
+  <summary>{{if eq .Lang "da"}}Tidligere og aflyste aftaler{{else}}Past and cancelled appointments{{end}}</summary>
+  <ol class="request-list" role="list">
+    {{range .PastAppointments}}<li>{{template "appointment-time" .}}<span>{{.Status}}</span></li>{{end}}
+  </ol>
+</details>
+{{end}}
+{{if .AppointmentsLimited}}<p>{{if eq .Lang "da"}}Viser 20 aftaler.{{else}}Showing 20 appointments.{{end}}</p>{{end}}
 {{else if eq .Kind `appointment-booking`}}
+{{template "appointment-week-toolbar" .}}
+<details class="booking-date-jump">
+<summary>{{if eq .Lang `da`}}Gå til dato{{else}}Jump to date{{end}}</summary>
 <form class="booking-date" method="get">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <div>
@@ -39,19 +51,13 @@
   </div>
   <button type="submit" class="operator-secondary">{{if eq .Lang `da`}}Vis dag{{else}}Show day{{end}}</button>
 </form>
-{{if or .AppointmentPreviousDay .AppointmentNextDay (not .AppointmentShowWeek)}}
-<nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
-{{with .AppointmentPreviousDay}}<a href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
-{{if not .AppointmentShowWeek}}<a href="{{root}}/appointments/new?week={{.AppointmentDate}}&amp;lang={{.Lang}}">{{if eq .Lang `da`}}Hele ugen{{else}}Whole week{{end}}</a>{{end}}
-{{with .AppointmentNextDay}}<a href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
-</nav>
-{{end}}
+</details>
 {{if .AppointmentAvailabilityUnavailable}}
 <p class="form-error" role="alert">{{if eq .Lang `da`}}Vi kunne ikke tjekke de ledige tider.{{else}}We couldn't check available times.{{end}}</p>
 <a class="operator-secondary" href="{{.AppointmentRetryURL}}">{{if eq .Lang `da`}}Prøv igen{{else}}Try again{{end}}</a>
 {{else if .AppointmentHasSlots}}
-{{template "appointment-week-navigation" .}}
 <form class="booking-picker" data-view="{{if .AppointmentShowWeek}}week{{else}}day{{end}}" method="post" action="{{root}}/appointments/new">
+  {{template "appointment-week-navigation" .}}
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="reservation" value="{{.RequestID}}">
@@ -101,17 +107,17 @@
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <button class="button" type="submit">{{if eq .Lang `da`}}Log ind med en anden konto{{else}}Sign in with another account{{end}}</button>
 </form>
-{{/* cspell:words vælge */}}
-<p>{{if eq .Lang `da`}}Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>.{{else}}If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>.{{end}}</p>
+{{/* cspell:words vælge webstedsdata */}}
+<p>{{if eq .Lang `da`}}Hvis du bruger GitHub til login, skal du først vælge <strong>Brug en anden konto</strong> og så <strong>GitHub</strong>.{{else}}To sign in with GitHub, choose <strong>Use another account</strong>, then <strong>GitHub</strong>.{{end}}</p>
 {{end}}
 {{with .IdentityHost}}<details>
   <summary>{{if eq $.Lang `da`}}Fjern konti fra denne browser{{else}}Remove remembered accounts{{end}}</summary>
-  <p>{{if eq $.Lang `da`}}Slet cookies for <strong>{{.}}</strong> i din browsers indstillinger. Log ind igen.{{else}}Clear site data for <strong>{{.}}</strong> in your browser settings to remove the remembered accounts on this browser.{{end}}</p>
+  <p>{{if eq $.Lang `da`}}Fjern webstedsdata for <strong>{{.}}</strong> i din browsers indstillinger. Det fjerner gemte konti fra denne browser. Log ind igen.{{else}}In your browser’s site data settings, remove data for <strong>{{.}}</strong>. This clears the list of remembered accounts in this browser. You may need to sign in again.{{end}}</p>
 </details>{{end}}
 {{else if or (eq .Kind `sign-out-handoff`) (eq .Kind `broker-handoff`)}}<p>{{if eq .Kind `sign-out-handoff`}}{{if eq .Lang `da`}}Du bliver logget ud.{{else}}Signing you out.{{end}}{{else if eq .Lang `da`}}Du bliver sendt videre til dit login.{{else}}Continuing to your sign-in.{{end}}</p><a id="broker-continue" href="{{.BrokerURL}}">{{if ne .Kind `sign-out-handoff`}}{{.Action}}{{else if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
 {{else if eq .Kind `operator`}}<h2>{{.Operator}}</h2>
 <p>{{if eq .Lang `da`}}Dit arbejdsområde{{else}}Your workspace{{end}}: <strong>{{.Client}}</strong></p><p><a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Inviter en kunde{{else}}Invite a customer{{end}}</a></p><p><a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a></p><p><a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang `da`}}Revisionslog{{else}}Audit log{{end}}</a></p><p>{{.Boundary}}</p><form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
-{{else if eq .Kind `operator-sign-in-required`}}
+{{else if or (eq .Kind `sign-in-required`) (eq .Kind `operator-sign-in-required`)}}
 <a class="button" href="{{root}}/sign-in?lang={{.Lang}}">{{.Action}}</a>
 {{else if eq .Kind `operator-access-denied`}}
 <a class="button" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til portalen{{else}}Back to the portal{{end}}</a>
@@ -119,8 +125,17 @@
 {{else if eq .Kind `operator-workspace-purge-error`}}<p role="alert">{{if eq .Lang `da`}}Sletningen blev ikke gennemført. Gå tilbage til listen, og kontrollér arbejdsområdets status og navn.{{else}}Deletion did not go through. Return to the list and check the workspace’s status and name.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang `da`}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
 {{else if eq .Kind `operator-billing-contact-error`}}<p role="alert">{{if eq .Lang `da`}}Kontakten kunne ikke tilknyttes. Kontrollér, at arbejdsområdets kontaktmail matcher præcis én ledig kontakt i Numina.{{else}}The contact could not be linked. Check that the workspace contact email matches exactly one available contact in Numina.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til arbejdsområder{{else}}Back to workspaces{{end}}</a>
 {{else if eq .Kind `operator-invitation-error`}}
-<p role="alert">{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mailadresse, og vælg et aktivt arbejdsområde. Se, om kunden allerede har adgang til arbejdsområdet.{{else}}Check the customer’s full name and email address, then choose an active workspace. Review the member list to see if the customer already has access to that workspace.{{end}}</p>
-<a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
+<p role="alert">{{if .InviteWorkspace}}{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mail til login, og se, om kunden allerede har adgang til dette arbejdsområde.{{else}}Check the customer’s full name and sign-in email, and whether the customer already has access to this workspace.{{end}}{{else if eq .Lang `da`}}Vælg et aktivt arbejdsområde, og kontrollér kundens fulde navn og e-mail til login.{{else}}Choose an active workspace and check the customer’s full name and sign-in email.{{end}}</p>
+<div class="operator-actions">
+  <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}{{with .InviteWorkspace}}&amp;workspace={{.}}{{end}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
+  {{if .InviteWorkspace}}<a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Vælg et andet arbejdsområde{{else}}Choose another workspace{{end}}</a>{{end}}
+</div>
+{{else if eq .Kind `operator-account-deletion-error`}}
+<p role="alert">{{if eq .Lang `da`}}Se under ventende kontosletninger, inden du prøver igen. Hvis sletningen ikke vises, kan du åbne kundens konto under Kunder.{{else}}Check pending account deletions before retrying. If this account has no pending deletion, reopen it from Customers.{{end}}</p>
+<div class="operator-actions">
+  <a class="button" href="{{root}}/operator/customer-accounts?lang={{.Lang}}&amp;view=pending-deletions">{{if eq .Lang `da`}}Ventende kontosletninger{{else}}Pending account deletions{{end}}</a>
+  <a href="{{root}}/operator/customer-accounts?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kunder{{else}}Back to customers{{end}}</a>
+</div>
 {{else if eq .Kind `hosting-decision-error`}}
 {{/* cspell:words begrænsning grundlaget tiltaget udfyldes */}}
 <p role="alert">{{if eq .Lang `da`}}Åbn indberetningen igen, og se de registrerede beslutninger, før du prøver igen. Hvis du har valgt en begrænsning, skal både grundlaget og tiltaget udfyldes.{{else}}Reopen the report and check its decisions before retrying. If you select Restriction, include both the legal or contractual ground and the measure.{{end}}</p>
@@ -167,7 +182,7 @@
 {{if .RequestsEnabled}}<p><a href="{{root}}/requests?lang={{.Lang}}">{{template "client-requests-label" .}}</a></p>{{end}}
 {{if .AppointmentsEnabled}}<p><a href="{{root}}/appointments?lang={{.Lang}}">{{if eq .Lang `da`}}Dine aftaler{{else}}Your appointments{{end}}</a></p>
 {{end}}{{if .TriageEnabled}}<p><a href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Læs projektforespørgsler{{else}}Review project requests{{end}}</a></p>{{end}}
-</section><a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}</main>{{template "portal-footer" .}}
+</section>{{if ne .Kind "operator-invitation-error"}}<a class="back" href="{{public .Lang}}">{{.Back}}</a>{{end}}{{end}}</main>{{template "portal-footer" .}}
 {{- define "client-requests-label"}}{{if eq .Lang `da`}}Dine projektforespørgsler{{else}}Your project requests{{end}}{{end}}
 {{- define "client-home"}}<div class="client-home">
   <h1>{{.Title}}</h1>
@@ -264,12 +279,28 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
 <body>{{end}}
 
+{{define "appointment-time"}}<div><strong>{{.Service}}</strong>
+  <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>
+</div>{{end -}}
+
+{{define "appointment-week-toolbar"}}
+<nav class="booking-weeks" aria-label="{{if eq .Lang `da`}}Uge{{else}}Week{{end}}">
+  {{with .AppointmentPreviousDay}}<a class="booking-previous-week" href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Forrige uge{{else}}Previous week{{end}}</a>{{end}}
+  <div class="booking-week-range">
+    {{$days := .AppointmentSlotDays}}
+    {{if eq (len $days) 7}}
+    <span><time datetime="{{(index $days 0).Date}}">{{(index $days 0).Label}}</time> – <time datetime="{{(index $days 6).Date}}">{{(index $days 6).Label}}</time></span>
+    {{end}}
+    {{if not .AppointmentShowWeek}}
+    <a href="{{root}}/appointments/new?week={{.AppointmentDate}}&amp;lang={{.Lang}}">{{if eq .Lang `da`}}Hele ugen{{else}}Whole week{{end}}</a>
+    {{end}}
+  </div>
+  {{with .AppointmentNextDay}}<a class="booking-next-week" href="{{root}}/appointments/new?week={{.}}&amp;lang={{$.Lang}}">{{if eq $.Lang `da`}}Næste uge{{else}}Next week{{end}}</a>{{end}}
+</nav>
+{{end -}}
+
 {{define "appointment-week-navigation"}}
 <nav class="booking-day-navigation" aria-label="{{if eq .Lang `da`}}Ugens dage{{else}}Days this week{{end}}">
-  {{$days := .AppointmentSlotDays}}
-  {{if eq (len $days) 7}}
-  <p class="booking-week-range"><time datetime="{{(index $days 0).Date}}">{{(index $days 0).Label}}</time> – <time datetime="{{(index $days 6).Date}}">{{(index $days 6).Label}}</time></p>
-  {{end}}
   {{range .AppointmentSlotDays}}
   {{if .Slots}}
   <a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day" aria-current="{{if and (not $.AppointmentShowWeek) (eq .Date $.AppointmentDate)}}date{{else}}false{{end}}">{{template "appointment-week-day" .}}<span class="booking-day-indicator" aria-hidden="true"></span></a>
@@ -286,10 +317,11 @@
   <div class="booking-week-agenda">
     {{range .AppointmentSlotDays}}
     <div class="booking-agenda-day">
-      <h2>{{template "appointment-day-label" .}}</h2>
       {{if .Slots}}
+      <h2><a href="{{root}}/appointments/new?date={{.Date}}&amp;lang={{$.Lang}}#booking-selected-day">{{template "appointment-day-label" .}}</a></h2>
       {{template "appointment-slots" .}}
       {{else}}
+      <h2>{{template "appointment-day-label" .}}</h2>
       <p class="booking-day-empty">{{if eq $.Lang `da`}}Ingen ledige tider{{else}}No available times{{end}}</p>
       {{end}}
     </div>
@@ -339,7 +371,7 @@
 
 {{define "appointment-day-label"}}<time datetime="{{.Date}}"><span class="booking-weekday">{{.Weekday}}</span> {{.Label}}</time>{{end -}}
 
-{{define "portal-header"}}<a class="skip" href="#main">{{if eq .Lang `da`}}Gå til indhold{{else}}Skip to content{{end}}</a>
+{{define "portal-header"}}<a class="skip" href="#main" tabindex="0">{{if eq .Lang `da`}}Gå til indhold{{else}}Skip to content{{end}}</a>
 <header><a class="brand" href="{{public .Lang}}" aria-label="Devantler Tech"><img class="brand-logo brand-on-dark" src="{{root}}/assets/logo-dark.svg" alt="" width="191" height="36"><img class="brand-logo brand-on-light" src="{{root}}/assets/logo-light.svg" alt="" width="191" height="36"></a><nav aria-label="{{if eq .Lang `da`}}Indstillinger{{else}}Preferences{{end}}"><a href="{{if eq .Kind `contact`}}?lang={{if eq .Lang `da`}}en{{else}}da{{end}}{{else}}{{.LanguageURL}}{{end}}" lang="{{if eq .Lang `da`}}en{{else}}da{{end}}">{{if eq .Lang `da`}}English{{else}}Dansk{{end}}</a><label>{{.Theme}}<select id="theme"><option value="auto">{{.System}}</option><option value="light">{{.Light}}</option><option value="dark">{{.Dark}}</option></select></label></nav></header>{{if .ClientPreview}}
 <div class="preview-mode">
   <strong>{{if eq .Lang `da`}}Kundevisning med opdigtede data{{else}}Customer view with fictional data{{end}}</strong>

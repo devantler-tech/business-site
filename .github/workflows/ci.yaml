@@ -9,8 +9,10 @@ name: CI
   merge_group:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Main pushes produce independent signed release evidence under run-scoped staging tags.
+  # Unique groups let each run enter validation without waiting behind or evicting another.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 permissions: {}
 
@@ -37,6 +39,8 @@ jobs:
         with:
           filters: |
             docs:
+              - '.cspell.json'
+              - '.cspell.public.json'
               - '.node-version'
               - 'research/**'
               - 'web/**'
@@ -144,7 +148,7 @@ jobs:
         working-directory: .
         env:
           FEATURE_COMPANY_IDENTITY: "true"
-          FEATURE_OFFER_COPY: "false"
+          FEATURE_OFFER_COPY: "true"
           COMPANY_POSTAL_ADDRESS: "Example Road 1\n1234 Exampletown"
         run: npm run build
       - name: Verify the actual public artifact excludes portal identity
@@ -316,8 +320,13 @@ jobs:
         run: |
           archive="$(mktemp)"
           trap 'rm -f -- "$archive"' EXIT
-          curl --disable --proto '=https' --fail --silent --show-error --location --retry 2 --max-time 60 \
-            --output "$archive" https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          download_lychee() {
+            curl --disable --proto '=https' --fail --silent --show-error --location \
+              --retry 2 --max-time 60 --output "$archive" "$@"
+          }
+          download_lychee https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz ||
+            download_lychee --header 'Accept: application/octet-stream' \
+              https://api.github.com/repos/lycheeverse/lychee/releases/assets/409959156
           printf '%s  %s\n' '1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a' "$archive" | sha256sum --check --status
           install_dir="$RUNNER_TEMP/portal-link-checker"
           mkdir -p "$install_dir"
@@ -406,7 +415,7 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test core runtime behavior
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
@@ -482,18 +491,26 @@ jobs:
         working-directory: .
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test work approval and review boundary
         if: matrix.cohort == 'flows'
         shell: bash
         run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-      - name: Test private flows and privacy retention
+      - name: Test private flows
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl
-      - name: Verify every work and private test ran exactly once
+        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
+      - name: Test offers, consent and billing evidence
         if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work private
+        shell: bash
+        run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+      - name: Test privacy retention
+        if: matrix.cohort == 'flows'
+        shell: bash
+        run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
+      - name: Verify every test assigned to the flows runner ran exactly once
+        if: matrix.cohort == 'flows'
+        run: node ../scripts/identity-cohorts.mjs work private agreements retention
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
@@ -505,10 +522,14 @@ jobs:
       - name: Verify every operator, contact and migration test ran exactly once
         if: matrix.cohort == 'operator'
         run: node ../scripts/identity-cohorts.mjs operator contact-migration
-      - name: Test requests, orders and appointments
+      - name: Test orders and payments
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+      - name: Test requests and appointments
+        if: matrix.cohort == 'preview'
+        shell: bash
+        run: go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)' | tee test-requests-appointments.jsonl
       - name: Test service flows and preview parity
         if: matrix.cohort == 'preview'
         shell: bash
@@ -517,9 +538,9 @@ jobs:
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-      - name: Verify every commerce, preview and journey test ran exactly once
+      - name: Verify every commerce, request, appointment, preview and journey test ran exactly once
         if: matrix.cohort == 'preview'
-        run: node ../scripts/identity-cohorts.mjs commerce preview journeys
+        run: node ../scripts/identity-cohorts.mjs commerce requests-appointments preview journeys
 
   test-tenant-admission:
     runs-on: ubuntu-latest
@@ -538,7 +559,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: cf4a9b46a90a3f05892bfa3615d35d0865fc4854 # Platform #7232
+          ref: b93c52741baf9140785bc7df26c5b682e06671a8 # Platform #7934
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -589,10 +610,24 @@ jobs:
               "$policies/restrict-tenant-webapps.yaml" "$policies/validate-pod-security.yaml" \
               "$policies/restrict-tenant-route-hostnames.yaml" "$policies/restrict-webapp-child-ownership.yaml" \
               "$policies/restrict-tenant-secret-stores.yaml" "$policies/restrict-tenant-network-policies.yaml"
+      # A pin to an unmerged Platform pull request proves admission against an
+      # API production may never run, so the check fails until the pin is
+      # moved to a commit on Platform main.
+      - name: Require the Platform pin to be on Platform main
+        id: platform-pin
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pin="$(git -C .tenant-policy-source rev-parse HEAD)"
+          status="$(gh api "repos/devantler-tech/platform/compare/${pin}...main" --jq .status)"
+          case "$status" in
+            ahead|identical) echo "Platform pin $pin is on Platform main." ;;
+            *) echo "::error::Platform pin $pin is not on Platform main ($status): repin it to a merged commit."; exit 1 ;;
+          esac
 
-  # Separate setup/build budget; identity and quality must finish successfully first.
+  # Build and test the image independently. Publication still needs every validator.
   test-combined-runtime:
-    needs: [test-portal-quality, test-portal-identity, test-portal-flows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -725,47 +760,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Publication waits for complete validation; final required checks also
-  # cover signing, provenance verification and the published-image smoke test.
-  validation:
-    name: CI - Prepublication Checks
-    runs-on: ubuntu-latest
-    if: always()
-    permissions: {}
-    needs:
-      - changes
-      - build-docs
-      - audit-docs
-      - test-docs-audit-wrapper
-      - test-docs-npm-toolchain
-      - drift-check-active-projects
-      - test-repository-contracts
-      - test-portal-identity
-      - test-portal-flows
-      - test-portal-quality
-      - test-tenant-admission
-      - test-combined-runtime
-    steps:
-      - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@c397bbc3bee9ec3fc5c87570ec957664f2a39df9 # v26.10.3
-        with:
-          job-results: >-
-            ${{ needs.changes.result }}
-            ${{ needs.build-docs.result }}
-            ${{ needs.audit-docs.result }}
-            ${{ needs.test-docs-audit-wrapper.result }}
-            ${{ needs.test-docs-npm-toolchain.result }}
-            ${{ needs.drift-check-active-projects.result }}
-            ${{ needs.test-repository-contracts.result }}
-            ${{ needs.test-portal-identity.result }}
-            ${{ needs.test-portal-flows.result }}
-            ${{ needs.test-portal-quality.result }}
-            ${{ needs.test-tenant-admission.result }}
-            ${{ needs.test-combined-runtime.result }}
-
+  # Required checks report every validator and the signed-image publication.
   status:
     name: CI - Required Checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     if: always()
     permissions:
       actions: read
@@ -782,11 +780,10 @@ jobs:
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
-      - validation
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@c397bbc3bee9ec3fc5c87570ec957664f2a39df9 # v26.10.3
+        uses: devantler-tech/.github/actions/aggregate-job-checks@c1b899d8d7169adb849e3765f2722b7f19fec533 # v26.21.23
         with:
           check-workflow-startup: "true"
           job-results: >-
@@ -802,7 +799,6 @@ jobs:
             ${{ needs.test-portal-quality.result }}
             ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
-            ${{ needs.validation.result }}
             ${{ needs.publish-container.result }}
       - name: Require actual main-push container publication
         if: >-
@@ -813,13 +809,35 @@ jobs:
           PUBLICATION_RESULT: ${{ needs.publish-container.result }}
         run: test "$PUBLICATION_RESULT" = success
 
-  # The same run distributes its tested bytes only after the complete CI gate.
-  # No privileged workflow_run crosses from an untrusted PR to registry writes.
+  # Evaluate every validator before allocating the publisher runner. Skipped
+  # jobs may be valid, but the tested image must exist in this main-push run.
   publish-container:
-    needs: [validation, test-combined-runtime]
+    needs:
+      - changes
+      - build-docs
+      - audit-docs
+      - test-docs-audit-wrapper
+      - test-docs-npm-toolchain
+      - drift-check-active-projects
+      - test-repository-contracts
+      - test-portal-identity
+      - test-portal-flows
+      - test-portal-quality
+      - test-tenant-admission
+      - test-combined-runtime
     if: >-
       !cancelled() &&
-      needs.validation.result == 'success' &&
+      contains(fromJSON('["success","skipped"]'), needs.changes.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.build-docs.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.audit-docs.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-docs-audit-wrapper.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-docs-npm-toolchain.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.drift-check-active-projects.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-repository-contracts.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-portal-identity.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-portal-flows.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-portal-quality.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result) &&
       needs.test-combined-runtime.result == 'success' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&

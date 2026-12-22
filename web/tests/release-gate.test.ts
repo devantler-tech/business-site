@@ -2,6 +2,28 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseBooleanRelease, frontendEntries, checkUnseenRoutes } from "../src/public-routes.ts";
 
+test("the integration offer follows its independent switch and company identity", () => {
+  const route = "/[[locale]]/integrations";
+  for (const [identity, integration] of [[undefined, undefined], ["true", undefined], ["true", "false"], ["false", "true"]]) {
+    assert.ok(!frontendEntries(identity, undefined, integration).some(path => path.endsWith("/integrations/")));
+    assert.doesNotThrow(() => checkUnseenRoutes([route], identity, undefined, integration));
+  }
+  assert.deepEqual(frontendEntries("true", undefined, "true").filter(path => path.endsWith("/integrations/")), ["/integrations/", "/da/integrations/"]);
+  assert.throws(() => checkUnseenRoutes([route], "true", undefined, "true"), /Unexpected/);
+  assert.throws(() => frontendEntries("false", undefined, "invalid"), /true or false/);
+});
+
+test("the web-app offer follows its independent switch and company identity", () => {
+  const route = "/[[locale]]/web-apps";
+  for (const [identity, webApp] of [[undefined, undefined], ["true", undefined], ["true", "false"], ["false", "true"]]) {
+    assert.ok(!frontendEntries(identity, undefined, "true", webApp).some(path => path.endsWith("/web-apps/")));
+    assert.doesNotThrow(() => checkUnseenRoutes([route], identity, undefined, "true", webApp));
+  }
+  assert.deepEqual(frontendEntries("true", undefined, undefined, "true").filter(path => /\/(?:web-apps|integrations)\/$/.test(path)), ["/web-apps/", "/da/web-apps/"]);
+  assert.throws(() => checkUnseenRoutes([route], "true", undefined, undefined, "true"), /Unexpected/);
+  assert.throws(() => frontendEntries("false", undefined, undefined, "invalid"), /true or false/);
+});
+
 test("ordinary builds admit the complete public site with company identity separately controlled", () => {
   const routes = frontendEntries();
   for (const path of ["/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/", "/blog/", "/blog/rss.xml", "/blog/welcome/", "/blog/authors/nikolai-emil-damm/", "/blog/tags/kubernetes/", "/agentic-engineering/", "/templates/", "/templates/gitops-tenant-template/", "/pdfs/nikolai-emil-damm-cv.pdf", "/pdfs/thesis.pdf", "/favicon.png", "/robots.txt"]) assert.ok(routes.includes(path as `/${string}`));

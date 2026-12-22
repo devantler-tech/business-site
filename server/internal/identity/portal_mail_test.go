@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words fristen regnes aftalegrundlag betingelser betalingsvejledningen trin
+
 import (
 	"context"
 	"errors"
@@ -120,6 +122,7 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	if err := dispatch(); err != nil || len(m.messages()) != 0 {
 		t.Fatal("mail was sent with the portal closed", err)
 	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_order_mail_retries SET retry_at=clock_timestamp()-interval '1 second'`)
 	billingFlags(t, b, true)
 	for range 2 {
 		if err := dispatch(); err != nil {
@@ -135,7 +138,7 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	if len(sent) != 1 || sent[0].To != "client@example.invalid" || sent[0].Subject != "Ordrebekræftelse fra Devantler Tech" {
 		t.Fatalf("order confirmation not sent once to the client: %+v", sent)
 	}
-	for _, want := range []string{fixtureTermsDA, "Ordre: " + order, "Leverancer:\n" + deliverables, "Engangspris: 2995 DKK", "Månedspris: 99 DKK", "Betaling: faktura", "Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage", "til og med ", "ned@devantler.tech", "CVR 46830385"} {
+	for _, want := range []string{fixtureTermsDA, "Ordre: " + order, "Leverancer:\n" + deliverables, "Engangspris: 2995 DKK", "Månedspris: 99 DKK", "Betaling: faktura", "Du bad om, at arbejdet begynder inden fortrydelsesfristens udløb", "regnes fristen fra den dag, du modtager dem", "ned@devantler.tech", "CVR 46830385"} {
 		if !strings.Contains(sent[0].Body, want) {
 			t.Errorf("confirmation lacks %q:\n%s", want, sent[0].Body)
 		}
@@ -162,10 +165,20 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	}
 }
 
-func TestOrderConfirmationWithdrawalLinkStartsSignIn(t *testing.T) {
+func TestOrderConfirmationSummarizesOrderAndLinksToPortal(t *testing.T) {
 	for _, trial := range []struct {
-		lang, requests string
-	}{{"en", "Your project requests"}, {"da", "Dine projektforespørgsler"}} {
+		lang, requests, terms string
+		sections              []string
+	}{
+		{"en", "Your project requests", fixtureTermsEN, []string{
+			"Your order is confirmed", "Payment and next steps", "Payment: invoice. Payment instructions come with the invoice.",
+			"Prices", "What you ordered", "Start and withdrawal", "Agreement record", "Agreement terms and model withdrawal form",
+		}},
+		{"da", "Dine projektforespørgsler", fixtureTermsDA, []string{
+			"Din ordre er bekræftet", "Betaling og næste trin", "Betaling: faktura. Betalingsvejledningen følger med fakturaen.",
+			"Priser", "Det har du bestilt", "Opstart og fortrydelse", "Aftalegrundlag", "Betingelser og standardfortrydelsesformular",
+		}},
+	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			b := billingFixture(t)
 			path := "/portal/requests/" + proposalRequestID
@@ -176,7 +189,20 @@ func TestOrderConfirmationWithdrawalLinkStartsSignIn(t *testing.T) {
 			if len(messages) != 1 {
 				t.Fatalf("got %d confirmations, want one", len(messages))
 			}
-			link := regexp.MustCompile(regexp.QuoteMeta(b.site.URL) + `/portal[^\s)]*`).FindString(messages[0].Body)
+			body := messages[0].Body
+			remaining := "\n" + body
+			for _, section := range trial.sections {
+				_, rest, found := strings.Cut(remaining, "\n"+section+"\n")
+				if !found {
+					t.Fatalf("confirmation section %q is missing or out of order", section)
+				}
+				remaining = "\n" + rest
+			}
+			summary, agreement, _ := strings.Cut(body, "\n"+trial.sections[6]+"\n")
+			if !strings.Contains(remaining, trial.terms) || !strings.Contains(agreement, "SHA256:") || strings.Contains(summary, "SHA256:") {
+				t.Fatal("the agreement appendix is missing or technical references precede the order details")
+			}
+			link := regexp.MustCompile(regexp.QuoteMeta(b.site.URL) + `/portal[^\s)]*`).FindString(body)
 			entry, err := url.Parse(link)
 			if err != nil || link == "" {
 				t.Fatal("confirmation is missing its portal link")

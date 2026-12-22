@@ -4,11 +4,14 @@
   import { businessFrameContext, type BusinessFrame } from "./business-frame";
   import TrustpilotLink from "./TrustpilotLink.svelte";
   import themeScript from "../../../src/components/business/theme.js?url";
+  import consentScript from "../../../src/components/business/statistics-consent.js?url";
+  import StatisticsConsent from "./StatisticsConsent.svelte";
   import favicon from "../../../public/favicon.png?url";
   import logoDark from "../../../src/assets/brand/devantler-tech-logo-dark.svg?url";
   import logoLight from "../../../src/assets/brand/devantler-tech-logo-light.svg?url";
   import sharingImage from "virtual:business-sharing";
   import { portalCopy } from "../../../src/components/business/portal-copy";
+  import { statisticsConsentCopy, statisticsEvent, statisticsEvents, trackerAttributes, type StatisticsEvent } from "../../../src/components/business/visitor-statistics";
   let {
     locale,
     title,
@@ -18,9 +21,12 @@
     journalSlug = "",
     customSocialMetadata = false,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "company" | "privacy" | "terms" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
+  // Click events for contact and sign-in links; no attributes while statistics are off. The
+  // tracker sends them only after a yes, so before it they are inert markup.
+  const track = (name: StatisticsEvent, details: Record<string, string> = {}) => statisticsEvent(business.statistics, name, details);
   const words = {
     en: {
       skip: "Skip to content",
@@ -74,9 +80,21 @@
   <link rel="alternate" hreflang="x-default" href={`https://devantler.tech/${suffix}`} />
   <link rel="sitemap" href="/sitemap-index.xml" /><link rel="icon" type="image/png" href={favicon} />
   <script src={themeScript}></script>
+  <!-- The consent controller is local and sends nothing; it starts the tracker only after a yes. -->
+  {#if business.statistics}<script defer src={consentScript}></script>{/if}
 </svelte:head>
 
 <a class="skip" href="#main">{t.skip}</a>
+{#if business.statistics}
+  <!-- The privacy page asks in its own statistics section instead of a banner. -->
+  {#if page !== "privacy"}<StatisticsConsent {locale} variant="banner" />{/if}
+  <!-- Inert until a yes: template content is never fetched or run. Attributes are written out:
+       a spread would add inline load handlers to the element. -->
+  <template data-statistics-tracker><script defer src={trackerAttributes.src} data-website-id={trackerAttributes["data-website-id"]}
+      data-domains={trackerAttributes["data-domains"]} data-do-not-track={trackerAttributes["data-do-not-track"]}
+      data-exclude-search={trackerAttributes["data-exclude-search"]} data-exclude-hash={trackerAttributes["data-exclude-hash"]}
+      data-before-send={trackerAttributes["data-before-send"]}></script></template>
+{/if}
 <header>
   <div class="business-header container">
     <a href={home} class="brand" aria-label="Devantler Tech"
@@ -87,8 +105,8 @@
       <a href={`${home}#services`}>{t.services}</a><a href={`${home}projects/`} aria-current={page === "projects" ? "page" : undefined}>{t.projects}</a><a
         href={locale === "da" ? "/da/about/" : "/about/"}
         aria-current={page === "about" ? "page" : undefined}>{t.about}</a
-      ><a href="/blog/" aria-current={page === "journal" ? "page" : undefined}>{t.journal}</a><a href={`${home}#contact`}>{t.contact}</a>
-      <a class="client-login" href={portal.href}>{portal.login}</a>
+      ><a href="/blog/" aria-current={page === "journal" ? "page" : undefined}>{t.journal}</a><a href={`${home}#contact`} {...track(statisticsEvents.contact, { location: "header" })}>{t.contact}</a>
+      <a class="client-login" href={portal.href} {...track(statisticsEvents.login, { location: "header" })}>{portal.login}</a>
     </nav>
     <div class="controls">
       <div id="theme-control" hidden>
@@ -110,7 +128,7 @@
 <footer data-business-footer class="container">
   <div><a class="brand" href={home}>Devantler Tech</a>
     <p>{business.footer.identity}</p><p>{business.footer.note}</p>
-    {#if business.identity}<p>CVR {business.identity.cvr} · {business.footer.registration}</p><a class="company-email" href={business.inquiryUrl}>{business.identity.email}</a>{/if}
+    {#if business.identity}<p>CVR {business.identity.cvr} · {business.footer.registration}</p><a class="company-email" href={business.inquiryUrl} {...track(statisticsEvents.email, { location: "footer" })}>{business.identity.email}</a>{/if}
     <span data-release-version="footer" hidden></span>
   </div>
   <div class="footer-actions">
@@ -121,10 +139,11 @@
         <a href={`${home}company/`}>{locale === "da" ? "Virksomhedsoplysninger" : "Company information"}</a>
         <a href={`${home}terms/`}>{locale === "da" ? "Handelsbetingelser" : "Terms"}</a>
         <a href={`${home}privacy/`}>{locale === "da" ? "Privatliv og cookies" : "Privacy and cookies"}</a>
+        {#if business.statistics}<a href={`${home}privacy/#statistics`} data-statistics-settings>{statisticsConsentCopy[locale].settings}</a>{/if}
         <a href={`https://portal.devantler.tech/report-a-problem?lang=${locale}`}>{locale === "da" ? "Meld et problem" : "Report a problem"}</a>
       {/if}
-      <a href={`${home}#contact`}>{business.footer.contact}</a>
-      <a href={portal.href}>{portal.login}</a>
+      <a href={`${home}#contact`} {...track(statisticsEvents.contact, { location: "footer" })}>{business.footer.contact}</a>
+      <a href={portal.href} {...track(statisticsEvents.login, { location: "footer" })}>{portal.login}</a>
     </div>
     {#if business.identity}<TrustpilotLink {locale} />{/if}
   </div>

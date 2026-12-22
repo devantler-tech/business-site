@@ -269,7 +269,7 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	if err := checkMaintenanceDocument(markup, lang, name == "contact.html", task); err != nil {
 		return err
 	}
-	frame, err := maintenanceFrameDigest(markup, lang, task)
+	frame, err := maintenanceFrameDigest(maintenanceSkipReference(markup), lang, task)
 	if err != nil || len(maintenanceFrameReferences[name]) != count || frame != maintenanceFrameReferences[name][index] {
 		return errors.New("complete private frame differs from frozen reference")
 	}
@@ -291,6 +291,18 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 			markup, err = checkTriageSavedDraftAction(markup, lang)
 			if err != nil {
 				return err
+			}
+		}
+		if state == "empty-drafts" {
+			prepare, edit := "Prepare offer", "Edit offer"
+			if lang == "da" {
+				prepare, edit = "Forbered tilbud", "Rediger tilbud"
+			}
+			for _, start := range []string{`<a class="button" href="#offer-editor-title">`, `<h2 id="offer-editor-title" tabindex="-1">`} {
+				if strings.Count(markup, start+prepare+"<") != 1 {
+					return errors.New("the first offer action and editor title must say prepare")
+				}
+				markup = strings.Replace(markup, start+prepare+"<", start+edit+"<", 1)
 			}
 		}
 		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
@@ -328,12 +340,15 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 				return err
 			}
 		}
-		markup, err = checkRequestReceiptStageHeading(markup, lang, state)
-		if err != nil {
-			return err
+		// The ordinary current acceptance has its own complete receipt reference.
+		if task || state != "accepted-current" {
+			markup, err = checkRequestReceiptStageHeading(markup, lang, state)
+			if err != nil {
+				return err
+			}
 		}
 	}
-	got, err := maintenanceMainDigest(markup, maintenanceDraftKey(name, index))
+	got, err := maintenanceMainDigest(maintenanceSkipReference(markup), maintenanceDraftKey(name, index))
 	if err != nil {
 		return err
 	}
@@ -342,8 +357,10 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		return errors.New("incomplete maintained page references")
 	}
 	expected := want[index]
-	if !task && name == "triage.html" && maintenanceCases[name][index%len(maintenanceCases[name])] == "empty-drafts" {
-		expected = maintenanceEmptyOfferHistoryDigests[lang]
+	if !task && name == "triage.html" {
+		if updated, ok := maintenanceOfferEditorDigests[index]; ok {
+			expected = updated
+		}
 	}
 	if got != expected {
 		return errors.New("maintained page state differs from frozen reference")
@@ -351,9 +368,18 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	return nil
 }
 
-var maintenanceEmptyOfferHistoryDigests = map[string]string{
-	"en": "1fea52c91db712ab66c2a43253b2575d6a78d0975b4c919bfd8541d31a38818c",
-	"da": "a743ec206d1b86ee5cdbe1c8901e5c5e525a9a544c64381ed0e6d1a7503e0c32",
+// Only the ten bilingual triage states with an editable offer use this layout.
+var maintenanceOfferEditorDigests = map[int]string{
+	6:  "6348ca457396e4042ca64bb8f8281366b5080404fabc18c2558187c542c49727",
+	7:  "5fe923451e99cb74d7c5d9b4e83176fc83dda9f25e1d919c538a60816539a14b",
+	9:  "6c0f8453fcd83c7ba058080bf1f261761be50ef4957fc2033f3215a23b81ff80",
+	10: "bf309bb1cc48b6ebb1e81150a93756bc88ca24447720f4e7b4719460bf47e22d",
+	11: "d8e5bc4b894178fab8af7124a553e0aad8a0d08fe88a651835edd11dcab37cfd",
+	18: "9d7f8473e7bb7da23fc2a61759aa7512ecb3b1fbd4a57f98663ee561c6309b1c",
+	19: "b223d815d1c3a231e9bb94b7fc2722d79dc6b4611a8efe6e977e923e124f8abb",
+	21: "1c5e0cd8ac978672de2b180b650c3c7194b2d1123542c4301b0396ecf1f242aa",
+	22: "d94a00131beb258923caeb230cfea3b9b971cad7d6cb8ffcc417f7516ab18cb1",
+	23: "c43770fd0c010f68e1a16e36d92dcc877afc97a032c45e1aa39faa945084f328",
 }
 
 const (
@@ -451,6 +477,7 @@ func TestContactMaintenanceOfferHistoryControls(t *testing.T) {
 
 // Verify the new inbox introductions and complete rows, then compare every
 // other part of the rendered page with the original inventory.
+// cspell:words leveringsfrist
 func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	var rows int
 	switch state {
@@ -467,12 +494,14 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
 	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Apply filters"
 	all, needsOffer, waiting, review := "All requests", "Needs an offer", "Waiting for customer", "Delivery ready for review"
+	missingDelivery := "Missing delivery window"
 	if lang == "da" {
 		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
 		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
 		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Vis resultater"
 		all, needsOffer, waiting, review = "Alle forespørgsler", "Kræver et tilbud", "Afventer kunden", "Levering klar til gennemgang"
+		missingDelivery = "Mangler leveringsfrist"
 	}
 	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
   <input type="hidden" name="lang" value="` + lang + `">
@@ -486,6 +515,7 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
       <option value="">` + all + `</option>
       <option value="needs-offer">` + needsOffer + `</option>
       <option value="waiting">` + waiting + `</option>
+      <option value="missing-delivery-window">` + missingDelivery + `</option>
       <option value="delivery-review">` + review + `</option>
     </select>
   </div>
@@ -549,11 +579,11 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 // Validate the native retry action and its adjacent guidance before comparing the rest of the page.
 func checkSignInRetry(markup, lang string) (string, error) {
 	label := "Sign in with another account"
-	guidance := "If you usually sign in with GitHub, choose <strong>Other User</strong> on the sign-in page, then <strong>GitHub</strong>."
+	guidance := "To sign in with GitHub, choose <strong>Use another account</strong>, then <strong>GitHub</strong>."
 	// cspell:words vælge
 	if lang == "da" {
 		label = "Log ind med en anden konto"
-		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Other User</strong> og så <strong>GitHub</strong>."
+		guidance = "Hvis du bruger GitHub til login, skal du først vælge <strong>Brug en anden konto</strong> og så <strong>GitHub</strong>."
 	}
 	form := `
 <form method="post" action="/portal/sign-in/retry?lang=` + lang + `">
@@ -607,7 +637,18 @@ func checkRequestListStage(markup, lang string) (string, error) {
 // text. The complete frozen body still pins its placement and every other node.
 func checkRequestReceiptStageHeading(markup, lang, state string) (string, error) {
 	const summary = `<section class="proposal-summary" aria-labelledby="shared-proposal">`
-	if strings.Contains(markup, `<h2 id="shared-proposal">`) {
+	if state == "review" {
+		for _, hook := range []struct{ current, frozen string }{
+			{`<div class="intro" data-project-flow>`, `<div class="intro project-header">`},
+			{`<section aria-label="`, `<section class="project-content" aria-label="`},
+			{summary, `<section class="proposal-summary project-panel project-offer" aria-labelledby="shared-proposal">`},
+		} {
+			if strings.Count(markup, hook.current) != 1 {
+				return "", errors.New("review layout differs from its independent reference")
+			}
+			markup = strings.Replace(markup, hook.current, hook.frozen, 1)
+		}
+	} else if strings.Contains(markup, `<h2 id="shared-proposal">`) {
 		if strings.Count(markup, summary) != 1 {
 			return "", errors.New("shared proposal must have one labelled offer summary")
 		}
@@ -683,6 +724,17 @@ type maintenanceDOM struct {
 	Namespace string
 	Attr      []html.Attribute
 	Children  []maintenanceDOM
+}
+
+// The new keyboard targets are checked independently before this projection.
+// Preserve the older reference hashes for all other markup and behavior.
+func maintenanceSkipReference(markup string) string {
+	return strings.NewReplacer(
+		`<a class="skip" href="#main" tabindex="0">`, `<a class="skip" href="#main">`,
+		`<main id="main" tabindex="-1">`, `<main id="main">`,
+		`<main class="operator-page">`, `<main id="main" class="operator-page">`,
+		`<div class="operator-content" id="main" tabindex="-1">`, `<div class="operator-content">`,
+	).Replace(markup)
 }
 
 // Frame projection retains the whole document except the independently checked
@@ -1194,7 +1246,7 @@ func TestContactMaintenanceNonContactRejections(t *testing.T) {
 
 func maintenanceMainRange(t *testing.T, markup string) (int, int) {
 	t.Helper()
-	start := strings.Index(markup, `<main id="main"`)
+	start := strings.Index(markup, `<main `)
 	end := strings.Index(markup, `</main>`)
 	if start < 0 || end <= start {
 		t.Fatal("actual main content unavailable")
@@ -1584,6 +1636,9 @@ func checkMaintenanceState(markup string, page contactPageData, task bool) error
 	if err != nil {
 		return errors.New("cannot parse contact state")
 	}
+	if err := checkPortalSkipFocus(doc); err != nil {
+		return err
+	}
 	alerts, confirmations, pending := 0, 0, 0
 	var form, confirmation *html.Node
 	for n := range doc.Descendants() {
@@ -1663,7 +1718,7 @@ func checkMaintenanceState(markup string, page contactPageData, task bool) error
 	if index < 0 || len(expected) != 12 {
 		return errors.New("unknown frozen contact state")
 	}
-	got, err := maintenanceContactDigest(markup, page.Lang, task)
+	got, err := maintenanceContactDigest(maintenanceSkipReference(markup), page.Lang, task)
 	if err != nil || got != expected[index] {
 		return errors.New("complete contact body differs from frozen reference")
 	}
@@ -1865,6 +1920,9 @@ func checkMaintenanceDocument(markup, lang string, contact, task bool) error {
 	if err != nil {
 		return errors.New("cannot parse presentation")
 	}
+	if err := checkPortalSkipFocus(doc); err != nil {
+		return err
+	}
 	counts := map[string]int{}
 	theme := "Appearance"
 	if task {
@@ -1883,7 +1941,7 @@ func checkMaintenanceDocument(markup, lang string, contact, task bool) error {
 		if n.Data == "html" && linkAttribute(n, "lang") == lang {
 			counts["language"]++
 		}
-		if n.Data == "main" && linkAttribute(n, "id") == "main" {
+		if n.Data == "main" {
 			counts["main"]++
 		}
 		if n.Data == "footer" && strings.HasPrefix(maintenanceText(n), "Devantler Tech") {

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon
+
 import (
 	"context"
 	"crypto/sha256"
@@ -55,8 +57,9 @@ type orderMail struct {
 	OneTimeDKK, MonthlyDKK                                               int64
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
 	MonthlyBillingNotice                                                 string
-	Placed, Withdrawn                                                    string
-	EarlyStart                                                           bool
+	MonthlyAmountTerm, AddonMonthlyTerm, Phone                           string
+	Placed, Withdrawn, WithdrawalName                                    string
+	EarlyStart, CompanyTestCheckout                                      bool
 	BaseOneTimeDKK, BaseMonthlyDKK                                       int64
 	Addons                                                               []orderAddon
 	Launch                                                               *launchPlace
@@ -68,21 +71,43 @@ type orderMail struct {
 }
 
 var mailTemplates = template.Must(template.New("mail").Parse(`
-{{define "order-confirmation-da"}}Tak for din ordre. Her er bekræftelsen af vores aftale.
+{{define "order-confirmation-da"}}Din ordre er bekræftet
 
 Ordre: {{.OrderID}}
 Afgivet: {{.Placed}} (UTC)
-Accept: {{.Acceptance}}
-Tilbudsversion: {{.ProposalVersion}}
-Tilbuddets SHA256: {{.ProposalHash}}
-Betingelsernes SHA256: {{.TermsHash}}
+
+Betaling og næste trin
+----------------------
+Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen penge.
+{{else if eq .Collection "internal"}}0 DKK at betale.
+{{else if eq .Collection "card"}}{{.CardPaymentMethods}}
+{{else}}faktura. Betalingsvejledningen følger med fakturaen.
+{{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Åbn ordren i portalen for at fortsætte med betalingen.
+{{end}}{{with .Portal}}Se ordren under "Dine projektforespørgsler":
+{{.}}
+{{end}}
+
+Priser
+------
+{{if .BaseOneTimeDKK}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{with .MonthlyAmountTerm}}  {{.}}
+{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
+{{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
+{{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
+{{end}}{{with .MonthlyBillingNotice}}
+{{.}}
+{{end}}
+Det har du bestilt
+------------------
 {{if eq .ProducerFormat 2}}Ydelse: Softwareudvikling
+
 {{else if eq .ProducerFormat 3}}Ydelse: Rådgivning
 Ønsket start: {{.AppointmentStart}}
 Ønsket slut: {{.AppointmentEnd}}
 Vilkår for aftalen: {{.AppointmentTerms}}
-{{end}}
-Omfang:
+
+{{end}}Omfang:
 {{.Scope}}
 
 Leverancer:
@@ -92,38 +117,66 @@ Leveringsfrist: {{.}}{{end}}{{with .UpdateCoverage}}
 
 {{.}}{{end}}
 
-{{if .BaseOneTimeDKK}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
-{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
-{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
-{{end}}Betaling: {{if eq .Collection "internal"}}0 DKK at betale{{else if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}faktura{{end}}
-{{- with .MonthlyBillingNotice}}
-{{.}}{{end}}
+Opstart og fortrydelse
+----------------------
 
-{{if .EarlyStart}}{{if eq .Collection "internal"}}Du bad om, at arbejdet begynder inden for 14 dage.{{else}}Du bad om, at arbejdet begynder inden for fortrydelsesfristen på 14 dage. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{end}}{{else}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{end}}
+{{if .EarlyStart}}{{if eq .Collection "internal"}}Arbejdet kan begynde efter godkendelse.{{else}}Du bad om, at arbejdet begynder inden fortrydelsesfristens udløb. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at du mister fortrydelsesretten, når arbejdet er helt udført.{{end}}{{else if .WorkStartsFrom}}Arbejdet begynder tidligst {{.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{else}}Arbejdet begynder, når fortrydelsesfristen er udløbet.{{end}}
 
-Du kan fortryde aftalen til og med {{.WithdrawUntil}}. Log ind i portalen{{with .Portal}} ({{.}}){{end}}, åbn forespørgslen under "Dine projektforespørgsler", og vælg "Fortryd aftale". Du kan i stedet skrive til ned@devantler.tech.{{with .Terms}} Betingelserne og standardfortrydelsesformularen finder du her: {{.}}{{end}}
+{{if .WithdrawUntil}}Du kan fortryde aftalen til og med {{.WithdrawUntil}}.{{else}}Du har normalt 14 dage til at fortryde. Hvis du først modtager de skriftlige oplysninger om fortrydelsesretten efter bestillingen, regnes fristen fra den dag, du modtager dem.{{end}} Åbn forespørgslen under "Dine projektforespørgsler", og vælg "Fortryd aftale". Du kan i stedet skrive til ned@devantler.tech.{{with .Terms}}
+
+Betingelser og standardfortrydelsesformular: {{.}}{{end}}
 
 Venlig hilsen
-Devantler Tech · CVR 46830385 · ned@devantler.tech
+Devantler Tech · CVR 46830385 · ned@devantler.tech{{with .Phone}} · Telefon {{.}}{{end}}
 
+Aftalegrundlag
+--------------
+Accept: {{.Acceptance}}
+Tilbudsversion: {{.ProposalVersion}}
+Tilbuddets SHA256: {{.ProposalHash}}
+Betingelsernes SHA256: {{.TermsHash}}
+
+Betingelser og standardfortrydelsesformular
+-------------------------------------------
 {{.TermsText}}
 {{end}}
-{{define "order-confirmation-en"}}Thank you for your order. This confirms our agreement.
+{{define "order-confirmation-en"}}Your order is confirmed
 
 Order: {{.OrderID}}
 Placed: {{.Placed}} (UTC)
-Acceptance: {{.Acceptance}}
-Proposal version: {{.ProposalVersion}}
-Proposal SHA256: {{.ProposalHash}}
-Agreement terms SHA256: {{.TermsHash}}
+
+Payment and next steps
+----------------------
+Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
+{{else if eq .Collection "internal"}}0 DKK to pay.
+{{else if eq .Collection "card"}}{{.CardPaymentMethods}}
+{{else}}invoice. Payment instructions come with the invoice.
+{{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Open the order in the portal to continue to payment.
+{{end}}{{with .Portal}}View your order under "Your project requests":
+{{.}}
+{{end}}
+
+Prices
+------
+{{if .BaseOneTimeDKK}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{with .MonthlyAmountTerm}}  {{.}}
+{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
+{{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
+{{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
+{{end}}{{with .MonthlyBillingNotice}}
+{{.}}
+{{end}}
+What you ordered
+----------------
 {{if eq .ProducerFormat 2}}Service: Software development
+
 {{else if eq .ProducerFormat 3}}Service: Consultancy
 Requested start: {{.AppointmentStart}}
 Requested end: {{.AppointmentEnd}}
 Appointment terms: {{.AppointmentTerms}}
-{{end}}
-Scope:
+
+{{end}}Scope:
 {{.Scope}}
 
 Deliverables:
@@ -133,32 +186,40 @@ Delivery window: {{.}}{{end}}{{with .UpdateCoverage}}
 
 {{.}}{{end}}
 
-{{if .BaseOneTimeDKK}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
-{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
-{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
-{{end}}Payment: {{if eq .Collection "internal"}}0 DKK to pay{{else if eq .Collection "card"}}{{.CardPaymentMethods}}{{else}}invoice{{end}}
-{{- with .MonthlyBillingNotice}}
-{{.}}{{end}}
+Start and withdrawal
+--------------------
 
-{{if .EarlyStart}}{{if eq .Collection "internal"}}You asked for work to begin within 14 days.{{else}}You asked for work to begin within the 14-day withdrawal period. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{end}}{{else}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{end}}
+{{if .EarlyStart}}{{if eq .Collection "internal"}}Work can begin after approval.{{else}}You asked for work to begin before the withdrawal period ends. You understand that if you withdraw, you pay for the work done until then, and that you lose the right of withdrawal once the work is completely finished.{{end}}{{else if .WorkStartsFrom}}Work begins on {{.WorkStartsFrom}} at the earliest, after the withdrawal period.{{else}}Work begins after the withdrawal period ends.{{end}}
 
-You can withdraw from the agreement until {{.WithdrawUntil}} inclusive. Sign in to the portal{{with .Portal}} ({{.}}){{end}}, open the request for this order under "Your project requests", and select "Withdraw from contract". You can also write to ned@devantler.tech.{{with .Terms}} The terms and the model withdrawal form are here: {{.}}{{end}}
+{{if .WithdrawUntil}}You can withdraw from the agreement until {{.WithdrawUntil}} inclusive.{{else}}You normally have 14 days to withdraw. If you receive the written withdrawal information after ordering, the period runs from the day you receive it.{{end}} Open the request for this order under "Your project requests" and select "Withdraw from contract". You can also write to ned@devantler.tech.{{with .Terms}}
+
+Agreement terms and model withdrawal form: {{.}}{{end}}
 
 Kind regards
-Devantler Tech · CVR 46830385 · ned@devantler.tech
+Devantler Tech · CVR 46830385 · ned@devantler.tech{{with .Phone}} · Phone {{.}}{{end}}
 
+Agreement record
+----------------
+Acceptance: {{.Acceptance}}
+Proposal version: {{.ProposalVersion}}
+Proposal SHA256: {{.ProposalHash}}
+Agreement terms SHA256: {{.TermsHash}}
+
+Agreement terms and model withdrawal form
+-----------------------------------------
 {{.TermsText}}
 {{end}}
 {{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}} (UTC).
-
+{{if .WithdrawalName}}Navn: {{.WithdrawalName}}
+{{end}}
 {{if eq .Collection "internal"}}Aftalen er ophørt. 0 DKK at betale.{{else}}Aftalen er ophørt, og der kommer ingen nye betalinger. {{if .EarlyStart}}Du betaler for det arbejde, der er udført, indtil du fortrød, og du får resten af det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Du får det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}}{{end}}
 
 Venlig hilsen
 Devantler Tech · CVR 46830385 · ned@devantler.tech
 {{end}}
 {{define "withdrawal-receipt-en"}}We have received your withdrawal from order {{.OrderID}} on {{.Withdrawn}} (UTC).
-
+{{if .WithdrawalName}}Name: {{.WithdrawalName}}
+{{end}}
 {{if eq .Collection "internal"}}The agreement has ended. 0 DKK to pay.{{else}}The agreement has ended and nothing more is charged. {{if .EarlyStart}}You pay for the work done until you withdrew, and you get back the rest of what you have paid without undue delay and within 14 days, by the same payment method.{{else}}You get back what you have paid without undue delay and within 14 days, by the same payment method.{{end}}{{end}}
 
 Kind regards
@@ -224,7 +285,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 
 // SendQueuedMail processes workspace invitations, order email and hosting notices.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
-// Order email retries a failed or unrecorded submission on the next pass.
+// Order email schedules its own retry after a failed submission.
 // The portal identity gate and a shared lock control the dispatchers.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	m := s.sender()
@@ -241,8 +302,8 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 }
 
 func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
-	rows, err := conn.Query(ctx, `SELECT id,recipient,subject,body,change_id,kind FROM (
- SELECT o.id::text,o.recipient,o.subject,o.body,o.queued_at,'' AS change_id,'' AS kind
+	rows, err := conn.Query(ctx, `SELECT queued.id,queued.recipient,queued.subject,queued.body,queued.change_id,queued.kind FROM (
+ SELECT o.id::text,o.recipient,o.subject,o.body,o.queued_at,'' AS change_id,'order' AS kind
  FROM portal_mail_outbox o WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id)
  UNION ALL
  SELECT p.id::text,p.recipient,p.mail_subject,p.mail_body,p.accepted_at,p.id::text,'confirmation'
@@ -250,7 +311,10 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
  UNION ALL
  SELECT w.id::text,w.recipient,w.mail_subject,w.mail_body,w.withdrawn_at,w.change_id,'withdrawal'
  FROM portal_pace_withdrawals w WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
- ) waiting ORDER BY queued_at,id LIMIT 20`)
+ ) queued
+ LEFT JOIN portal_order_mail_retries r ON r.message_key=queued.kind || ':' || queued.id
+ WHERE r.retry_at IS NULL OR r.retry_at<=statement_timestamp()
+ ORDER BY coalesce(r.retry_at,queued.queued_at),queued.kind,queued.id LIMIT 20`)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -267,18 +331,41 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
 	if err != nil {
 		return errTriageStorage
 	}
+	var sendErr error
 	for _, item := range queued {
 		if !s.ready(ctx) {
-			return nil
+			return sendErr
 		}
 		if err = m.Send(ctx, item.message); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err = scheduleOrderMailRetry(ctx, conn, item.message.ID, item.kind); err != nil {
+				return errTriageStorage
+			}
+			sendErr = errOrderMailRetry
+			continue
 		}
 		if err = recordOrderMailDelivery(ctx, conn, item.message.ID, item.changeID, item.kind); err != nil {
 			return errTriageStorage
 		}
 	}
-	return nil
+	return sendErr
+}
+
+var errOrderMailRetry = errors.New("mail: an order email submission will be retried")
+
+func scheduleOrderMailRetry(ctx context.Context, conn *pgx.Conn, id, kind string) error {
+	_, err := conn.Exec(ctx, `INSERT INTO portal_order_mail_retries AS existing
+ (outbox_id,pace_change_id,pace_withdrawal_id,retry_at) VALUES (
+ CASE WHEN $2='order' THEN $1::text END,CASE WHEN $2='confirmation' THEN $1::text END,
+ CASE WHEN $2='withdrawal' THEN $1::text END,clock_timestamp()+interval '1 minute')
+ ON CONFLICT(message_key) DO UPDATE SET failed_attempts=least(existing.failed_attempts+1,4),
+ retry_at=clock_timestamp()+CASE existing.failed_attempts
+   WHEN 1 THEN interval '5 minutes'
+   WHEN 2 THEN interval '15 minutes'
+   ELSE interval '1 hour' END`, id, kind)
+	return err
 }
 
 func recordOrderMailDelivery(ctx context.Context, conn *pgx.Conn, id, change, kind string) error {
@@ -310,11 +397,14 @@ func (s *Foundation) RunMail(ctx context.Context, every time.Duration) {
 type orderMailState struct {
 	Kind      string
 	Delivered *time.Time
+	Retrying  bool
 }
 
 // readOrderMail adds the order's queued emails to an order read in tx.
 func readOrderMail(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
-	rows, err := tx.Query(ctx, `SELECT o.kind,d.delivered_at FROM portal_mail_outbox o LEFT JOIN portal_mail_deliveries d ON d.outbox_id=o.id WHERE o.order_id=$1 ORDER BY o.queued_at`, o.ID)
+	rows, err := tx.Query(ctx, `SELECT o.kind,d.delivered_at,r.outbox_id IS NOT NULL AND d.delivered_at IS NULL
+ FROM portal_mail_outbox o LEFT JOIN portal_mail_deliveries d ON d.outbox_id=o.id
+ LEFT JOIN portal_order_mail_retries r ON r.outbox_id=o.id WHERE o.order_id=$1 ORDER BY o.queued_at`, o.ID)
 	if err != nil {
 		return errTriageStorage
 	}

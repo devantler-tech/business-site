@@ -31,6 +31,7 @@ var ErrDenied = errors.New("portal access denied")
 
 // Broker verifies one configured federated issuer, not individual providers.
 type Broker struct {
+	provider         *oidc.Provider
 	verifier         *oidc.IDTokenVerifier
 	issuer, clientID string
 	endpoint         oauth2.Endpoint
@@ -46,6 +47,10 @@ type Principal struct {
 	// sign-in. Unbound broker/domain proofs have not become browser sessions.
 	membershipIncarnation string
 	preview               previewOperator
+	// viewer marks an agent's read-only page view. The principal then reads with
+	// the scope of the internal membership the server selected for it, has no
+	// browser session, and is recorded as the verified machine identity.
+	viewer *agentViewer
 }
 
 // NewBroker discovers the configured HTTPS issuer through maintained OIDC code.
@@ -75,7 +80,7 @@ func NewBroker(ctx context.Context, issuer, clientID string) (*Broker, error) {
 	// Authorization codes, PKCE verifiers and client credentials may only be sent
 	// to the configured token endpoint, never forwarded through a redirect.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Broker{verifier: p.Verifier(&oidc.Config{ClientID: clientID}), issuer: issuer, clientID: clientID, endpoint: endpoint, client: client}, nil
+	return &Broker{provider: p, verifier: p.Verifier(&oidc.Config{ClientID: clientID}), issuer: issuer, clientID: clientID, endpoint: endpoint, client: client}, nil
 }
 
 // Verify checks signature, issuer, audience and expiry with go-oidc, and binds the
@@ -118,6 +123,9 @@ type Foundation struct {
 	companyStripeRequired bool
 	// billingContacts reads the already linked Numina contact for card eligibility.
 	billingContacts atomic.Pointer[cardCountryReader]
+	// invoiceBillingWithheld closes the invoice path, whatever its gate says,
+	// after the Numina key failed its startup credential check.
+	invoiceBillingWithheld atomic.Bool
 	// vatRate is the Stripe tax rate last confirmed as inclusive 25% VAT.
 	vatRate atomic.Pointer[string]
 	// mail is the site's mail sender for the portal's own emails.
@@ -618,6 +626,11 @@ func (s *Foundation) membershipState(ctx context.Context, p Principal) (string, 
 	}
 	if p.isClientPreview() {
 		return s.previewClient(ctx, p)
+	}
+	// An agent view reads with its selected membership only while the verified
+	// machine still holds its view grant.
+	if p.viewer != nil && !s.agentViewAllowed(ctx, p) {
+		return "", "", "", ErrDenied
 	}
 	// Legacy platform identities can only be operators.
 	connector := customeridentity.DexConnector(p.subject)

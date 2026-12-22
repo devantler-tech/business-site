@@ -12,25 +12,22 @@ const glossary = JSON.parse(readFileSync(config, 'utf8'));
 const scopedFile = join(root, 'server/internal/webapp/app_test.go');
 const calendarFile = join(root, 'server/internal/booking/caldav/busy_test.go');
 
-function check(text, file = scopedFile) {
+function runSpellingCheck(args, input) {
   const result = spawnSync('cspell', ['lint', '--config', config,
-    '--no-config-search', '--no-progress', '--no-color', '--no-cache', `stdin://${file}`], {
-    cwd: root, input: text, encoding: 'utf8', timeout: 30000,
+    '--no-config-search', '--no-progress', '--no-color', '--no-cache', ...args], {
+    cwd: root, input, encoding: 'utf8', timeout: 30000,
   });
   assert.ifError(result.error);
   assert.equal(result.signal, null);
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
+function check(text, file = scopedFile) {
+  return runSpellingCheck([`stdin://${file}`], text);
+}
+
 function checkFiles(files, options = []) {
-  const result = spawnSync('cspell', ['lint', '--config', config, '--no-config-search',
-    '--no-progress', '--no-color', '--no-cache', '--no-glob-symlinks', '--no-follow-symlinks',
-    ...options, ...files], {
-    cwd: root, encoding: 'utf8', timeout: 30000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  return { status: result.status, output: result.stdout + result.stderr };
+  return runSpellingCheck(['--no-glob-symlinks', '--no-follow-symlinks', ...options, ...files]);
 }
 
 function assertCompleteScan(result, count) {
@@ -57,7 +54,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['caldav', 'ical', 'DisableKeepAlives', 'DTEND', 'DTSTAMP', 'DTSTART', 'EXDATE', 'EXRULE',
       'FBTYPE', 'FREEBUSY', 'PRODID', 'RDATE', 'RRULE', 'VCALENDAR', 'VFREEBUSY'],
   }, {
-    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go,runtimeapp/stalwart_calendar_check{,_test}.go}',
+    filename: 'server/internal/{identity/appointment_calendar_{observation.go,observation_test.go,removal.go,removal_test.go,worker.go,worker_test.go},runtimeapp/appointment_calendar{,_test}.go,runtimeapp/stalwart_calendar_check{,_test}.go,runtimeapp/icloud_calendar_check.go}',
     words: ['caldav'],
   }, {
     filename: 'server/internal/booking/combined_busy.go',
@@ -76,7 +73,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Vurderingen'],
   }, {
     filename: 'server/internal/identity/web/triage.html',
-    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi'],
+    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi', 'bilagene', 'krøllede', 'parenteser'],
   }, {
     filename: 'server/internal/identity/{project_handoff_test.go,web/triage.html}',
     words: ['delvis'],
@@ -112,7 +109,10 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['ciliumnetworkpolicies'],
   }, {
     filename: 'server/DEPENDENCIES.md',
-    words: ['configsources', 'eventstream', 'ical', 'rrule', 'teambition'],
+    words: ['configsources', 'eventstream', 'ical', 'rrule', 'sesv', 'teambition'],
+  }, {
+    filename: 'server/internal/mail/ses.go',
+    words: ['sesv', 'smithyhttp', 'stscreds'],
   }, {
     filename: 'server/internal/identity/{checkout_service_area_test.go,web/requests.html}',
     words: ['Projekter', 'tilbyder', 'vurdering'],
@@ -134,6 +134,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/{operator_customer_accounts_test.go,web/operator-customers.html}',
     words: ['Kundelisten', 'midlertidigt', 'utilgængelig'],
+  }, {
+    filename: 'server/internal/identity/{operator_customer_accounts_test.go,operator_directory.go}',
+    words: ['kontoens'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['afklare', 'engangsydelsen', 'fortsætter', 'listepris', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'opsigelsen', 'opsiger', 'rettigheder', 'ydelserne'],
@@ -224,7 +227,51 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/stripe/pace{,_test}.go',
     words: ['livemode', 'sched'],
+  }, {
+    filename: 'server/processing-schedules/*.da.txt',
+    words: [
+      'adgangsnøgler', 'ansatte', 'administratorer', 'afsenderens', 'appen', 'appens', 'artikel',
+      'behandler', 'behandlingsbilag', 'besked', 'besøgende', 'bookingappen', 'bookinger', 'brugerne',
+      'brugerroller', 'bygning', 'certificeret', 'daglig', 'dataansvarlig', 'databasen', 'databehandler',
+      'databeskyttelsesforordningens', 'domæne', 'foran', 'foranstaltninger', 'forbinder', 'frisør',
+      'globalt', 'hashet', 'hemmeligheder', 'hjælper', 'hoste', 'hvem', 'indtaster', 'irland', 'kontaktformularen', 'kopi',
+      'ligge', 'logfiler', 'loginoplysninger', 'loglageret', 'løber', 'mellem', 'navne', 'netværk', 'numre', 'offentliggør', 'ophør',
+      'ophøret', 'ordrelinjer', 'personer', 'punkt', 'påmindelser', 'roteres', 'salonen', 'salonens', 'samt',
+      'servere', 'serverne', 'servicen', 'servicens', 'sidens', 'sikkerhed', 'skriftlig', 'skriver', 'slettet',
+      'standardkontraktbestemmelser', 'systemerne', 'tekniske', 'tjeneste', 'totrinslogin', 'tyskland',
+      'udleveret', 'underdatabehandlere', 'undtagen', 'vedligeholde', 'vegne', 'vokser', 'webappen', 'webservicen',
+    ],
+  }, {
+    filename: 'server/processing-schedules/sample-web-app.{en,da}.txt',
+    words: ['Eksempelvej', 'Klip', 'klipogkroller', 'Krøller'],
+  }, {
+    filename: 'server/processing-schedules/*.txt',
+    words: ['EMEA', 'SARL'],
   }]);
+});
+
+test('processing schedule wording is scoped to the schedules and typos remain visible', () => {
+  const danish = join(root, 'server/processing-schedules/website.da.txt');
+  const english = join(root, 'server/processing-schedules/website.en.txt');
+  const sample = join(root, 'server/processing-schedules/sample-web-app.en.txt');
+  const triage = join(root, 'server/internal/identity/web/triage.html');
+  for (const [text, file] of [
+    ['Underdatabehandlere og standardkontraktbestemmelser', danish],
+    ['Amazon Web Services EMEA SARL', english],
+    ['Salon Klip og Krøller ApS, Eksempelvej 100, klipogkroller', sample],
+    ['felter i krøllede parenteser; bilagene', triage],
+  ]) {
+    const valid = check(text, file);
+    assert.equal(valid.status, 0, valid.output);
+  }
+  for (const [word, file] of [
+    ['underdatabehandlere', scopedFile], ['underdatabehandllere', danish], ['Klip', english],
+    ['SARL', scopedFile], ['krøllede', scopedFile], ['parentesser', triage],
+  ]) {
+    const result = check(word, file);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Unknown word/);
+  }
 });
 
 test('Danish monthly cancellation wording is scoped and spelling errors still fail', () => {
@@ -310,6 +357,8 @@ test('calendar protocol terms are accepted in the adapter and typos remain visib
   const aggregation = join(root, 'server/internal/booking/combined_busy.go');
   const selectedHost = check('caldav', runtime);
   assert.equal(selectedHost.status, 0, selectedHost.output);
+  const iCloudVerifier = check('caldav', join(root, 'server/internal/runtimeapp/icloud_calendar_check.go'));
+  assert.equal(iCloudVerifier.status, 0, iCloudVerifier.output);
   const dependency = check('errgroup', aggregation);
   assert.equal(dependency.status, 0, dependency.output);
   for (const [word, file] of [['caldav', scopedFile], ['VFREEBUSY', scopedFile], ['VFREEBYSU', calendarFile],
@@ -348,7 +397,7 @@ test('the pinned checker examines the complete tracked server source', () => {
   });
   assert.ifError(tracked.error);
   assert.equal(tracked.status, 0);
-  const files = tracked.stdout.split('\0').filter(file => /\.(go|html|m?js|css|md|sql|json)$/.test(file));
+  const files = tracked.stdout.split('\0').filter(file => /\.(go|html|m?js|css|md|sql|json|txt)$/.test(file));
   assert.ok(files.length > 0);
   assertCompleteScan(checkFiles(files), files.length);
 });

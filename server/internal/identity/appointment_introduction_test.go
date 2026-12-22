@@ -11,6 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// cancelIntroduction lets fixture tests exercise the persistence transition directly.
+func cancelIntroduction(ctx context.Context, tx pgx.Tx, reservation, client string, revision int) (appointmentHold, error) {
+	return cancelIntroductionGuarded(ctx, tx, reservation, client, revision, nil)
+}
+
 func TestAppointmentIntroductionCommitsOneFreshHoldPerClient(t *testing.T) {
 	pool := fixtureDB(t)
 	ctx := t.Context()

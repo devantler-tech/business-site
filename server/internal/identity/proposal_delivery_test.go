@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words fristen leveringsfristen regnes
+
 import (
 	"errors"
 	"net/http"
@@ -45,11 +47,10 @@ func TestSoftwareProposalKeepsItsDeliveryWindow(t *testing.T) {
 
 func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 	for _, trial := range []struct {
-		lang, duration, from, monthly string
-		early                         bool
+		lang, duration, from, reviewStart, monthly string
 	}{
-		{"en", "21 calendar days", "after the order is placed", "0", true},
-		{"da", "21 kalenderdage", "efter fortrydelsesfristens udløb", "99", false},
+		{"en", "21 calendar days", "after the order is placed", "The delivery window starts on the day you order.", "0"},
+		{"da", "21 kalenderdage", "efter ordren er afgivet", "Leveringsfristen regnes fra den dag, du bestiller.", "99"},
 	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			b := proposalFixture(t)
@@ -68,17 +69,14 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			path := "/portal/requests/" + proposalRequestID
 			review := workNativeForm(t, mustPage(t, b, path+"?lang="+trial.lang), "proposal-review")
 			status, body, _ := b.request(http.MethodPost, path+"/proposal-review", review, b.site.URL)
-			if status != http.StatusOK || !strings.Contains(body, trial.duration) || !strings.Contains(body, trial.from) {
+			if status != http.StatusOK || !strings.Contains(body, trial.duration) || !strings.Contains(body, trial.reviewStart) {
 				t.Fatalf("the %s confirmation page lost the delivery window: %d", trial.lang, status)
 			}
 			accept := workNativeForm(t, body, "proposal-acceptance")
 			if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", accept, b.site.URL); status != http.StatusSeeOther {
 				t.Fatalf("quoting the delivery window prevented acceptance: %d", status)
 			}
-			if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision)
- VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
-				t.Fatal(err)
-			}
+			insertFixtureClientContact(t, b)
 			checkout := mustPage(t, b, path+"?lang="+trial.lang)
 			start := strings.Index(checkout, `id="order-delivery-window"`)
 			end := strings.Index(checkout, `name="early_start"`)
@@ -87,9 +85,6 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 			}
 			form, _ := orderFormFields(t, b, trial.lang)
 			form.Set("collection", "invoice")
-			if trial.early {
-				form.Set("early_start", "yes")
-			}
 			for range 2 {
 				if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
 					t.Fatalf("placing or retrying the software order returned %d", status)
@@ -104,6 +99,36 @@ func TestSoftwareOrderRetainsTheQuotedDeliveryWindow(t *testing.T) {
 }
 
 func TestMissingDeliveryWindowPreventsSharingAndOrdering(t *testing.T) {
+	t.Run("editor explains the sharing requirement", func(t *testing.T) {
+		b := proposalFixture(t)
+		path := "/portal/operator/requests/" + proposalRequestID
+		const hintID = "proposal-delivery-help"
+		if strings.Contains(mustPage(t, b, path+"?lang=en"), hintID) {
+			t.Fatal("the editor shows a sharing requirement while the policy is off")
+		}
+		enableRequiredDeliveryWindows(t, b)
+
+		for _, trial := range []struct{ lang, notice string }{
+			{"en", "The window starts when the customer orders."},
+			{"da", "Fristen regnes fra den dag, kunden bestiller."},
+		} {
+			page := mustPage(t, b, path+"?lang="+trial.lang)
+			doc, err := html.Parse(strings.NewReader(page))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields := serviceQuoteControls(doc)["delivery_days"]
+			if len(fields) != 1 || serviceQuoteHasAttr(fields[0], "required") ||
+				serviceQuoteAttr(fields[0], "aria-describedby") != hintID || !strings.Contains(page, trial.notice) {
+				t.Errorf("%s editor should explain the delivery window without blocking draft saves", trial.lang)
+			}
+		}
+
+		draft := proposalForm(t, b)
+		draft.Set("service_kind", "software")
+		saveFixtureProposal(t, b, draft)
+	})
+
 	t.Run("operator can reissue a paid quote", func(t *testing.T) {
 		b := sharingFixture(t)
 		enableRequiredDeliveryWindows(t, b)

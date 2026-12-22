@@ -21,6 +21,7 @@ type Client struct {
 	httpClient    *http.Client
 	network       *sourceNetwork
 	stalwart      *stalwartAvailability
+	iCloud        bool
 	credentials   func(context.Context) (string, string, error)
 	now           func() time.Time
 }

@@ -33,7 +33,7 @@ func TestNewHostedOrderRequiresItsProjectSchedule(t *testing.T) {
 	}
 	_, legacyTerms := b.svc.termsFor("en", true)
 	form := url.Values{"csrf_token": {b.csrf("/portal/contact")}, "lang": {"en"},
-		"acceptance": {fixtureAcceptanceID(t, b)}, "terms_hash": {legacyTerms}, "collection": {"invoice"}}
+		"acceptance": {fixtureAcceptanceID(t, b)}, "terms_hash": {legacyTerms}, "collection": {"invoice"}, "early_start": {"yes"}}
 	status, _, _ = b.request(http.MethodPost, path+"/orders", form, b.site.URL)
 	var orders, confirmations int
 	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_orders),

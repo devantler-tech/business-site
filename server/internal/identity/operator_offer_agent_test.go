@@ -14,6 +14,55 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
 
+func TestPortalMachinesKeepTheirOwnAudiencesAndGrants(t *testing.T) {
+	b := newCompanyOperatorFixture(t)
+	sharingFlags(t, b, true, true, true, true, true)
+	seedTriageRequest(t, b, proposalRequestID, "Fictional proposal request", time.Now().Add(-time.Hour))
+	const otherRequest = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	fixtureExec(t, b.pool, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+ VALUES($1,'another-workspace',$1,'app','Separate fictional project','Separate fictional brief')`, otherRequest)
+
+	const viewerAudience = "viewer-fixture"
+	viewerSubject := customeridentity.DexSubject(viewerAudience, "")
+	drafterSubject := customeridentity.DexSubject(fixtureAgentAudience, "")
+	policy, err := json.Marshal([]any{
+		map[string]any{"issuer": b.f.issuer, "subject": viewerSubject, "audience": viewerAudience, "grants": []string{agentPortalView}},
+		map[string]any{"issuer": b.f.issuer, "subject": drafterSubject, "grants": []string{agentOfferDraftRead}, "offer_requests": []string{proposalRequestID}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.LinkAgents(t.Context(), fixtureAgentAudience, string(policy)); err != nil {
+		t.Fatal("configure the viewer and drafter together:", err)
+	}
+	view := "/portal/operator/requests?lang=en"
+	draft := operatorAPIRoot + "/offer-drafts/"
+	viewer := b.f.token(t, viewerSubject, "", map[string]any{"aud": viewerAudience, "exp": time.Now().Add(4 * time.Minute).Unix()})
+	drafter := fixtureAgentToken(t, b, drafterSubject)
+	drafterForViewer := b.f.token(t, drafterSubject, "", map[string]any{"aud": viewerAudience, "exp": time.Now().Add(4 * time.Minute).Unix()})
+	client := agentClient(b)
+
+	status, page, header := agentRequest(t, b, client, http.MethodGet, view, viewer)
+	if status != http.StatusOK || !strings.Contains(page, "Redacted text.") || strings.Contains(page, "Fictional proposal request") || header.Get("Set-Cookie") != "" {
+		t.Fatalf("the viewer did not receive a redacted page without a session: %d", status)
+	}
+	status, offer, _ := agentRequest(t, b, client, http.MethodGet, draft+proposalRequestID, drafter)
+	if status != http.StatusOK || !strings.Contains(offer, "Fictional proposal request") {
+		t.Fatalf("the drafter could not read its assigned offer: %d", status)
+	}
+	for _, trial := range []struct{ name, path, token string }{
+		{"viewer using offer API", draft + proposalRequestID, viewer},
+		{"drafter using page viewer", view, drafter},
+		{"drafter reading another workspace", draft + otherRequest, drafter},
+		{"viewer subject with the drafting registration's audience", view, fixtureAgentToken(t, b, viewerSubject)},
+		{"drafter subject with the viewer registration's audience", draft + proposalRequestID, drafterForViewer},
+	} {
+		if status, _, _ := agentRequest(t, b, client, http.MethodGet, trial.path, trial.token); status != http.StatusForbidden {
+			t.Errorf("%s: status = %d, want forbidden", trial.name, status)
+		}
+	}
+}
+
 func TestPrivateAgentCanPrepareAnAssignedOfferOnly(t *testing.T) {
 	b := proposalFixture(t)
 	sharingFlags(t, b, true, true, true, true, true)
@@ -108,13 +157,7 @@ func TestPrivateAgentOfferPolicyCannotCombineAccess(t *testing.T) {
 		{"publish grant", []string{agentOfferDraftRead, "offers.publish"}, []string{proposalRequestID}, false},
 	} {
 		t.Run(policy.name, func(t *testing.T) {
-			raw, err := json.Marshal([]agentSubject{{Issuer: issuer, Subject: subject, Grants: policy.grants, OfferRequests: policy.ids}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if allowed := ValidateAgents(issuer, "portal", fixtureAgentAudience, string(raw)) == nil; allowed != policy.valid {
-				t.Fatalf("policy admission = %t, want %t", allowed, policy.valid)
-			}
+			wantAgentPolicyAdmission(t, agentSubject{Issuer: issuer, Subject: subject, Grants: policy.grants, OfferRequests: policy.ids}, policy.valid)
 		})
 	}
 }
@@ -186,6 +229,9 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 		{"en", body, "Current catalogue base price"},
 		{"da", mustPage(t, b, detail+"?lang=da&draft=agent"), "Katalogets aktuelle grundpris"},
 	} {
+		if strings.Contains(offer.page, "monthly-hosting-assumption") {
+			t.Errorf("%s agent draft presents its price as an initial hosting suggestion", offer.language)
+		}
 		for _, price := range []struct{ field, draft, catalogue string }{
 			{"one-time", "15200", "15000"},
 			{"monthly", "850", "800"},
