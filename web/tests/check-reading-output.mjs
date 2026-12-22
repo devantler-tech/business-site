@@ -64,6 +64,9 @@ return function check(html) {
   /** @param {MarkupNode[]} ns */
   const copies = ns => ns.filter(node => node.tagName === "button").map(node => attr(node, "data-code"));
   assert.deepEqual(copies(nodes), copies(previous), "copy payloads follow the actual renderer, including its comment handling");
+  for (const node of nodes.filter(node => node.tagName === "button" && attr(node, "data-code") !== undefined)) {
+    assert.equal(attr(node, "type"), "button", "code-copy control must have a button type");
+  }
   const tables = nodes.filter(node => node.tagName === "table");
   const oldTables = previous.filter(node => node.tagName === "table");
   assert.deepEqual(tables.map(table => all(table).filter(node => ["th","td"].includes(node.tagName ?? "")).map(node => [node.tagName,normalized(node)])), oldTables.map(table => all(table).filter(node => ["th","td"].includes(node.tagName ?? "")).map(node => [node.tagName,normalized(node)])), "all native table cells retain their content and semantics");
@@ -234,6 +237,7 @@ if (process.argv[2] === "disabled") {
     ["missing paragraph", v => v.replace(/<p>Building a developer tool[\s\S]*?<\/p>/, ""), /complete prose/],
     ["broken bookmark", v => v.replace('id="the-problem"', 'id="broken-problem"'), /bookmark/],
     ["wrong clipboard text", v => v.replace('data-code="', 'data-code="wrong'), /copy payload/],
+    ["missing copy button type", v => v.replace(/(<button\b[^>]*\bdata-code="[^"]*") type="button"/, "$1"), /code-copy control must have a button type/],
     ["wrong destination", v => v.replace('href="https://github.com/devantler"', 'href="https://example.com/"'), /destinations/],
     ["fabricated modified date", v => v.replace(`datetime="${attr(all(reference).filter(node => node.tagName === "time").at(-1),"datetime")}"`, 'datetime="2000-01-01T00:00:00.000Z"'), /dates survive/],
     ["missing sharing metadata", v => v.replace('property="og:title"', 'property="wrong:title"'), /sharing metadata/],

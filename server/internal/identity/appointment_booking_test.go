@@ -79,7 +79,7 @@ func TestIntroductionPickerSelectsTheFirstAvailableDay(t *testing.T) {
 		{"empty week", "", "2026-12-14", nil},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
-			week, valid := introductionSearchWeek(monday, trial.requestedDate, 30)
+			week, valid := introductionSearchWeek(monday, trial.requestedDate, "", 30)
 			if !valid {
 				t.Fatal("expected a date within the booking horizon")
 			}
@@ -88,6 +88,77 @@ func TestIntroductionPickerSelectsTheFirstAvailableDay(t *testing.T) {
 				t.Errorf("selected date = %s, want %s", got, trial.want)
 			}
 		})
+	}
+}
+
+func TestIntroductionPickerKeepsTheCurrentWeekAfterMonday(t *testing.T) {
+	b, _, _ := introductionBrowserFixture(t)
+	zero := time.Duration(0)
+	b.svc.introBooking.policy.LeadTime = &zero
+	for _, lang := range []string{"en", "da"} {
+		t.Run(lang, func(t *testing.T) {
+			now := time.Now().In(copenhagen)
+			monday := now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
+			mondayDate := monday.Format(time.DateOnly)
+			status, body, _ := b.request(http.MethodGet, introductionPickerPath+"?week="+mondayDate+"&lang="+lang, nil, "")
+			if status != http.StatusOK || !strings.Contains(body, `<html lang="`+lang+`">`) ||
+				!strings.Contains(body, `id="booking-date"`) {
+				t.Fatalf("the week link should still show this week's calendar: %d", status)
+			}
+			tomorrow := now.AddDate(0, 0, 1)
+			if tomorrow.Weekday() != time.Monday {
+				hour, minute := 16, 30
+				if tomorrow.Weekday() == time.Saturday || tomorrow.Weekday() == time.Sunday {
+					hour, minute = 9, 0
+				}
+				start := time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), hour, minute, 0, 0, copenhagen)
+				if !strings.Contains(body, `name="start" value="`+start.UTC().Format(time.RFC3339)+`"`) {
+					t.Fatal("an available time later in this week was omitted")
+				}
+			}
+			if mondayDate != now.Format(time.DateOnly) {
+				past := time.Date(monday.Year(), monday.Month(), monday.Day(), 16, 30, 0, 0, copenhagen)
+				if strings.Contains(body, `name="start" value="`+past.UTC().Format(time.RFC3339)+`"`) {
+					t.Fatal("the current week offered a time on an elapsed day")
+				}
+				status, _, _ := b.request(http.MethodGet, introductionPickerPath+"?date="+mondayDate+"&lang="+lang, nil, "")
+				if status != http.StatusNotFound {
+					t.Fatalf("a direct request for an elapsed date returned %d", status)
+				}
+			}
+			status, _, _ = b.request(http.MethodGet, introductionPickerPath+"?week="+monday.AddDate(0, 0, -7).Format(time.DateOnly)+"&lang="+lang, nil, "")
+			if status != http.StatusNotFound {
+				t.Fatalf("a fully elapsed week returned %d", status)
+			}
+		})
+	}
+}
+
+func TestIntroductionSearchWeekClipsTheBookingWindow(t *testing.T) {
+	wednesday := time.Date(2026, 12, 16, 17, 0, 0, 0, copenhagen)
+	for _, trial := range []struct {
+		name, weekDate, selected, monday, availableStart, availableEnd string
+	}{
+		{"current week", "2026-12-14", "2026-12-16", "2026-12-14", "2026-12-16", "2026-12-21"},
+		{"last week", "2027-01-03", "2026-12-31", "2026-12-28", "2026-12-28", "2027-01-01"},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			week, valid := introductionSearchWeek(wednesday, "", trial.weekDate, 16)
+			if !valid || week.Selected.Format(time.DateOnly) != trial.selected ||
+				week.Days.Start.Format(time.DateOnly) != trial.monday ||
+				week.Available.Start.Format(time.DateOnly) != trial.availableStart ||
+				week.Available.End.Format(time.DateOnly) != trial.availableEnd {
+				t.Fatalf("week %s produced unexpected available dates: %+v", trial.weekDate, week)
+			}
+		})
+	}
+	for _, weekDate := range []string{"2026-12-07", "2027-01-04"} {
+		if _, valid := introductionSearchWeek(wednesday, "", weekDate, 16); valid {
+			t.Fatalf("week %s fell outside the entire booking window", weekDate)
+		}
+	}
+	if _, valid := introductionSearchWeek(wednesday, "2027-01-01", "", 16); valid {
+		t.Fatal("a direct request for a date outside the window was accepted")
 	}
 }
 
@@ -143,6 +214,11 @@ func TestIntroductionWeekNavigationOpensTheFirstAvailableDay(t *testing.T) {
 			t.Fatalf("%s week navigation did not keep week and date selection distinct", lang)
 		}
 		page = mustPage(t, b, introductionPickerPath+"?week="+mondayDate+"&lang="+lang)
+		_, afterPicker, pickerFound := strings.Cut(page, `<form class="booking-picker" data-view="week"`)
+		picker, _, pickerClosed := strings.Cut(afterPicker, "</form>")
+		if !pickerFound || !pickerClosed || !strings.Contains(picker, `<nav class="booking-day-navigation"`) {
+			t.Errorf("%s day shortcuts must share the reservation button's scroll area", lang)
+		}
 		if !strings.Contains(page, `id="booking-date" name="date" type="date" value="`+tuesday.Format(time.DateOnly)+`"`) ||
 			!strings.Contains(page, `name="start" value="`+tuesday.UTC().Format(time.RFC3339)+`"`) ||
 			!strings.Contains(page, `name="start" value="`+saturday.UTC().Format(time.RFC3339)+`"`) ||
@@ -152,6 +228,18 @@ func TestIntroductionWeekNavigationOpensTheFirstAvailableDay(t *testing.T) {
 			!strings.Contains(page, `?lang=`+trial.other+`&amp;week=`+mondayDate+`"`) ||
 			!strings.Contains(page, `?week=`+previous+`&amp;lang=`+lang+`"`) {
 			t.Fatalf("%s week did not offer Tuesday and Saturday together with one reservation action", lang)
+		}
+		if strings.Count(page, `class="booking-agenda-day"`) != 7 {
+			t.Errorf("%s appointment calendar did not render all seven dates", lang)
+		}
+		for _, day := range []time.Time{tuesday, saturday} {
+			headingLink := `<h2><a href="` + introductionPickerPath + `?date=` + day.Format(time.DateOnly) + `&amp;lang=` + lang + `#booking-selected-day">`
+			if !strings.Contains(page, headingLink) {
+				t.Errorf("%s appointment calendar heading did not link to %s", lang, day.Format(time.DateOnly))
+			}
+		}
+		if strings.Contains(page, `<h2><a href="`+introductionPickerPath+`?date=`+mondayDate) {
+			t.Errorf("%s appointment calendar linked the closed Monday", lang)
 		}
 	}
 	for _, query := range []string{"?week=", "?week=invalid", "?week=" + mondayDate + "&date=" + mondayDate} {
@@ -212,7 +300,7 @@ func TestIntroductionPickerLabelsAWeekAcrossNewYear(t *testing.T) {
 				AppointmentSlotDays: groupAppointmentSlots(week, slots, trial.lang),
 			}
 			var rendered strings.Builder
-			for _, name := range []string{"appointment-week-navigation", "appointment-day"} {
+			for _, name := range []string{"appointment-week-toolbar", "appointment-week-navigation", "appointment-day"} {
 				if err := browserPage.ExecuteTemplate(&rendered, name, page); err != nil {
 					t.Fatal(err)
 				}
@@ -244,6 +332,16 @@ func firstIntroductionForm(t *testing.T, b *browserFixture, start time.Time) url
 	form := workNativeForm(t, body, "appointments/new")
 	form.Set("start", start.UTC().Format(time.RFC3339))
 	return form
+}
+
+func bookFixtureIntroduction(t *testing.T, b *browserFixture, start time.Time) string {
+	t.Helper()
+	form := firstIntroductionForm(t, b, start)
+	status, _, _ := b.request(http.MethodPost, introductionPickerPath, form, b.site.URL)
+	if status != http.StatusSeeOther {
+		t.Fatalf("booking returned %d", status)
+	}
+	return form.Get("reservation")
 }
 
 func TestCustomerBooksAnAvailableIntroduction(t *testing.T) {

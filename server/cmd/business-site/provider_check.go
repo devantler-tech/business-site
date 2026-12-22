@@ -33,6 +33,13 @@ func registerProviderCheckOptions(flags *flag.FlagSet) []providerCheckOption {
 			refused:     runtimeapp.ErrICloudCalendarVerification,
 		},
 		{
+			name:        "verify-icloud-calendar-acceptance-projection",
+			description: "verify all booking availability markers on the selected iCloud calendar",
+			receipt:     "iCloud booking availability markers verified",
+			verify:      runtimeapp.VerifyICloudCalendarAcceptance,
+			refused:     runtimeapp.ErrICloudCalendarVerification,
+		},
+		{
 			name:        "verify-stalwart-calendar-projection",
 			description: "verify Stalwart availability and remove a test appointment using a confined projection",
 			receipt:     "Stalwart availability, test appointment and cleanup verified",
@@ -45,6 +52,13 @@ func registerProviderCheckOptions(flags *flag.FlagSet) []providerCheckOption {
 			receipt:     "Company Stripe Test mode tax rate verified",
 			verify:      runtimeapp.VerifyCompanyStripeTest,
 			refused:     runtimeapp.ErrCompanyStripeTestVerification,
+		},
+		{
+			name:        "verify-offer-agent-projection",
+			description: "verify read-only offer agent access from a confined projection",
+			receipt:     "Assigned offer read verified and wider access refused",
+			verify:      runtimeapp.VerifyOfferAgent,
+			refused:     runtimeapp.ErrOfferAgentVerification,
 		},
 	}
 	for i := range checks {

@@ -460,7 +460,7 @@ func TestSettledFundingDoesNotGrantEarlyStart(t *testing.T) {
 
 func TestWorkApprovalBindsOneTypedSoftwareFulfillment(t *testing.T) {
 	b := acceptedServiceQuoteFixture(t, proposalServiceSoftware)
-	placeEarlyStartOrder(t, b)
+	placeInvoiceOrder(t, b)
 	fake, billing := newFakeNumina(t)
 	paidInvoiceOrder(t, b, fake, billing)
 	setApprovalGate(t, b, "portal-work-approvals", true)

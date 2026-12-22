@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words aflyste kalenderen
+
 import (
 	"html"
 	"net/http"
@@ -32,6 +34,12 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 		strings.Contains(html.UnescapeString(home), start.Format(time.RFC3339)) {
 		t.Fatalf("the overview did not keep a working appointments link after cancellation: status=%d", status)
 	}
+	const history = `<details class="appointment-history">`
+	status, body, _ := b.request("GET", path+"?lang=en", nil, "")
+	if status != http.StatusOK || !strings.Contains(body, "You have no upcoming appointments.") ||
+		!strings.Contains(body, history) || !strings.Contains(body, "Past and cancelled appointments") {
+		t.Fatalf("the cancelled-only page did not keep its history behind a disclosure: status=%d", status)
+	}
 	next := start.Add(time.Hour)
 	addHistoryIntroduction(t, b, policy, first, next, false)
 	unrelated := start.Add(2 * time.Hour)
@@ -50,9 +58,14 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	}
 	body = html.UnescapeString(body)
 	upcoming, cancelled := strings.Index(body, next.Format(time.RFC3339)), strings.Index(body, start.Format(time.RFC3339))
-	if upcoming < 0 || cancelled < upcoming || !strings.Contains(body, "Confirmed") || !strings.Contains(body, "Cancelled") ||
+	disclosure := strings.Index(body, history)
+	if upcoming < 0 || disclosure <= upcoming || cancelled <= disclosure || !strings.Contains(body, "Confirmed") || !strings.Contains(body, "Cancelled") ||
 		strings.Contains(body, unrelated.Format(time.RFC3339)) || strings.Contains(body, second) {
 		t.Fatal("history lost its upcoming and cancelled entries or crossed a workspace boundary")
+	}
+	status, danish, _ := b.request("GET", path+"?lang=da", nil, "")
+	if status != http.StatusOK || !strings.Contains(danish, history) || !strings.Contains(danish, "Tidligere og aflyste aftaler") {
+		t.Fatalf("the Danish appointment history was not available: status=%d", status)
 	}
 
 	b.signOut()
@@ -66,7 +79,7 @@ func TestAppointmentHistoryListsOnlyCurrentWorkspace(t *testing.T) {
 	}
 	status, body, _ = b.request("GET", path+"?lang=da", nil, "")
 	body = html.UnescapeString(body)
-	if status != http.StatusOK || !strings.Contains(body, "Dine aftaler") || !strings.Contains(body, "Bekræftet") ||
+	if status != http.StatusOK || !strings.Contains(body, "Dine aftaler") || !strings.Contains(body, "Bekræftet") || strings.Contains(body, history) ||
 		!strings.Contains(body, unrelated.Format(time.RFC3339)) || strings.Contains(body, next.Format(time.RFC3339)) {
 		t.Fatal("the second workspace did not receive only its own localized appointment")
 	}
@@ -100,6 +113,54 @@ func TestAppointmentHistoryRefusesARevokedSessionAfterReading(t *testing.T) {
 	status, body := requestAfterReadRevocation(t, b, "FROM portal_appointment_introductions i JOIN", "/portal/appointments", subject)
 	if status != http.StatusServiceUnavailable || strings.Contains(html.UnescapeString(body), start.Format(time.RFC3339)) {
 		t.Fatalf("a revoked session received private appointment history: status=%d", status)
+	}
+}
+
+func TestIntroductionCalendarConfirmationEndsAtTheReservedStart(t *testing.T) {
+	b, start, _ := introductionBrowserFixture(t)
+	reservationID := bookFixtureIntroduction(t, b, start)
+
+	locales := []struct{ lang, pending, unconfirmed string }{
+		{"en", "Calendar confirmation pending", "Booking was never confirmed"},
+		{"da", "Afventer bekræftelse i kalenderen", "Samtalen blev ikke bekræftet"},
+	}
+	for _, trial := range []struct {
+		name       string
+		minutesAgo int
+		past       bool
+	}{
+		{name: "before start"},
+		{name: "after start", minutesAgo: 5},
+		{name: "after end", minutesAgo: 45, past: true},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			if trial.minutesAgo != 0 {
+				// Move this fictional fixture through time without waiting or
+				// giving the runtime role permission to edit appointment history.
+				result, err := migrationDB(t).Exec(t.Context(), `WITH shifted AS (
+ SELECT date_trunc('second',statement_timestamp())-make_interval(mins=>$2)-starts_at AS elapsed
+ FROM portal_appointment_revisions WHERE reservation_id=$1
+ )
+ UPDATE portal_appointment_revisions
+ SET starts_at=starts_at+elapsed,ends_at=ends_at+elapsed,
+     held_until=held_until+elapsed,recorded_at=recorded_at+elapsed
+ FROM shifted WHERE reservation_id=$1`, reservationID, trial.minutesAgo)
+				if err != nil || result.RowsAffected() != 1 {
+					t.Fatalf("could not age the fictional booking: %v", err)
+				}
+			}
+			for _, locale := range locales {
+				status, body, _ := b.request(http.MethodGet, "/portal/appointments?lang="+locale.lang, nil, "")
+				want, unwanted := locale.pending, locale.unconfirmed
+				if trial.minutesAgo != 0 {
+					want, unwanted = locale.unconfirmed, locale.pending
+				}
+				if status != http.StatusOK || !strings.Contains(body, want) || strings.Contains(body, unwanted) ||
+					strings.Contains(body, `<details class="appointment-history">`) != trial.past {
+					t.Errorf("%s appointment in %s did not show %q in the expected section: status=%d", trial.name, locale.lang, want, status)
+				}
+			}
+		})
 	}
 }
 

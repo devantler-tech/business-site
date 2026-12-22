@@ -16,12 +16,13 @@ test('actual default packager pins safe presentation inputs rather than inheriti
     writeFileSync(path.join(root, 'bin/go'), '#!/bin/sh\nprintf "go version go1.27.5 linux/amd64\\n"\n', { mode: 0o700 });
     writeFileSync(path.join(root, 'bin/npm'), `#!/bin/bash
 if [[ "$1" == --version ]]; then printf '11.19.1\\n'; exit 0; fi
-"${process.execPath}" -e 'require("node:fs").writeFileSync(process.env.CAPTURE, JSON.stringify({profile:process.env.PUBLIC_CONTENT_PROFILE,company:process.env.FEATURE_COMPANY_IDENTITY,address:process.env.COMPANY_POSTAL_ADDRESS,preview:process.env.FEATURE_PREVIEW_BANNER,offer:process.env.FEATURE_OFFER_COPY,caseStudy:process.env.FEATURE_COACHING_CASE_STUDY,frontend:process.env.FEATURE_SVELTE_FRONTEND}))'
+"${process.execPath}" -e 'require("node:fs").writeFileSync(process.env.CAPTURE, JSON.stringify({profile:process.env.PUBLIC_CONTENT_PROFILE,company:process.env.FEATURE_COMPANY_IDENTITY,address:process.env.COMPANY_POSTAL_ADDRESS,preview:process.env.FEATURE_PREVIEW_BANNER,offer:process.env.FEATURE_OFFER_COPY,caseStudy:process.env.FEATURE_COACHING_CASE_STUDY,priceClarity:process.env.FEATURE_PROJECT_PRICE_CLARITY,projectInquiry:process.env.FEATURE_PROJECT_INQUIRY,statistics:process.env.FEATURE_VISITOR_STATISTICS,bookkeeperCase:process.env.FEATURE_BOOKKEEPER_CASE_STUDY,integrationOffer:process.env.FEATURE_INTEGRATION_OFFER_PAGE,webAppOffer:process.env.FEATURE_WEB_APP_OFFER_PAGE,workshopCase:process.env.FEATURE_WORKSHOP_CASE_STUDY,sponsorship:process.env.FEATURE_COMPANY_SPONSORSHIP}))'
 exit 42
 `, { mode: 0o700 });
     const capture = path.join(root, 'captured.json');
     const boundaryEnv = { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, CAPTURE: capture,
-      FEATURE_COACHING_CASE_STUDY: 'true' };
+      FEATURE_COACHING_CASE_STUDY: 'true', FEATURE_PROJECT_PRICE_CLARITY: 'true', FEATURE_VISITOR_STATISTICS: 'true', FEATURE_BOOKKEEPER_CASE_STUDY: 'true', FEATURE_INTEGRATION_OFFER_PAGE: 'true', FEATURE_WEB_APP_OFFER_PAGE: 'true',
+      FEATURE_WORKSHOP_CASE_STUDY: 'true', FEATURE_PROJECT_INQUIRY: 'true', FEATURE_COMPANY_SPONSORSHIP: 'true' };
     for (const declaration of [null, 'latest\n', '26\n']) {
       if (declaration === null) rmSync(path.join(root, '.node-version'));
       else writeFileSync(path.join(root, '.node-version'), declaration);
@@ -38,17 +39,21 @@ exit 42
         COMPANY_POSTAL_ADDRESS: 'Fictional private input', PUBLIC_CONTENT_PROFILE: 'production-template', FEATURE_COMPANY_IDENTITY: 'true', FEATURE_OFFER_COPY: 'true', FEATURE_PREVIEW_BANNER: 'true', FEATURE_SVELTE_FRONTEND: 'true' },
     });
     assert.equal(result.status, 42, 'The boundary double stops immediately after capturing the actual build invocation');
-    assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false', caseStudy: 'false' });
+    const defaults = JSON.parse(readFileSync(capture));
+    assert.deepEqual(defaults, { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false', caseStudy: 'false', priceClarity: 'false', projectInquiry: 'false', statistics: 'false', bookkeeperCase: 'false', integrationOffer: 'false', webAppOffer: 'false', workshopCase: 'false', sponsorship: 'false' });
     const selected = spawnSync('bash',['scripts/package-runtime.sh','--development','--default','--svelte'], {cwd:root,timeout:10000,env:boundaryEnv});
     assert.equal(selected.status,42);
-    assert.equal(JSON.parse(readFileSync(capture)).frontend,undefined,'A retired frontend variable cannot select another application');
+    assert.deepEqual(JSON.parse(readFileSync(capture)), defaults, 'The explicit Svelte argument uses the default build settings');
     writeFileSync(path.join(root, 'scripts/refresh-public-stars.sh'), '#!/bin/sh\nprintf "{}" > "$1"\n');
     const production = spawnSync('bash', ['scripts/package-runtime.sh', '--development', '--production-template', '--svelte'], {
-      cwd: root, timeout: 10000, env: boundaryEnv,
+      cwd: root, timeout: 10000,
+      env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false', FEATURE_PROJECT_INQUIRY: 'false',
+        FEATURE_VISITOR_STATISTICS: 'false', FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false', FEATURE_WEB_APP_OFFER_PAGE: 'false',
+        FEATURE_WORKSHOP_CASE_STUDY: 'false', FEATURE_COMPANY_SPONSORSHIP: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
-    const released = JSON.parse(readFileSync(capture));
-    assert.deepEqual(released, { profile: 'production-template', company: 'true', address: '', preview: 'false',
-      offer: 'false', caseStudy: 'false' });
+    assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'production-template', company: 'true', address: '', preview: 'false',
+      offer: 'true', caseStudy: 'true', priceClarity: 'true', projectInquiry: 'true', statistics: 'true', bookkeeperCase: 'true', integrationOffer: 'true', webAppOffer: 'true',
+      workshopCase: 'true', sponsorship: 'true' }, 'Production pins the approved public presentation settings');
   } finally { rmSync(root, { recursive: true }); }
 });

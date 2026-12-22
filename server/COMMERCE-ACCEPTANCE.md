@@ -79,11 +79,13 @@ delivery path; never copy them into test fixtures or acceptance notes.
 4. **Binding order.** Read the complete terms and withdrawal form before the
    payment-obligation button. Exercise new-order refusal for missing contact,
    sender or terms and a stale/forged terms reference. Check that no order,
-   launch place, invoice or checkout survives refusal. Exercise the optional,
-   initially unchecked early-start choice separately.
+   launch place, invoice or checkout survives refusal. Confirm the express
+   request to start work is unchecked on first render. Submitting a paid project
+   order without it must leave no order or billing effects. With it checked,
+   verify that the request and withdrawal acknowledgment are recorded.
 5. **Durable confirmation.** Receive the actual order email in the chosen
    language. It must contain the original acceptance/version, scope, deliverables,
-   prices/add-ons, collection path, early-start choice, withdrawal deadline and
+   prices/add-ons, collection path, request to start work, withdrawal deadline and
    full terms/model form with the trader disclosure filled in. Save the received
    copy, change the source/contact in the disposable environment and retry: no
    replacement or duplicate confirmation may be created. Verify that the exact

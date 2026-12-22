@@ -334,6 +334,15 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 	if invoice.Type != "invoice" {
 		return s.holdCharge(ctx, c)
 	}
+	if invoice.Cancelled() {
+		// Closed without being paid: never funding, and never booked or sent
+		// again. After a withdrawal the operator's credit note is the expected
+		// end, so nothing is left to finish by hand.
+		if c.Withdrawn {
+			return nil
+		}
+		return s.holdCharge(ctx, c)
+	}
 	if c.State != "booked" {
 		if invoice.Status == "draft" {
 			// Book only a Danish customer's draft whose total is exactly the
@@ -465,11 +474,12 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 
 // memoInvoice returns the newest invoice other than skip whose memo carries
 // the charge identity, a booked one before a draft. Credit notes inherit the
-// memo of the invoice they credit, so only invoices count.
+// memo of the invoice they credit, so only invoices count. An invoice closed
+// without payment is never adopted: the operator's replacement is.
 func memoInvoice(list []numina.Invoice, identity, skip string) (numina.Invoice, bool) {
 	var draft numina.Invoice
 	for _, invoice := range list {
-		if invoice.Type != "invoice" || invoice.ID == "" || invoice.ID == skip || !strings.Contains(invoice.Memo, identity) {
+		if invoice.Type != "invoice" || invoice.ID == "" || invoice.ID == skip || !strings.Contains(invoice.Memo, identity) || invoice.Cancelled() {
 			continue
 		}
 		if invoice.Status != "draft" {

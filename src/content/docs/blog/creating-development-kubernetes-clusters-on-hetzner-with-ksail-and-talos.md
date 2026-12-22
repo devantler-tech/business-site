@@ -265,7 +265,7 @@ A minimal development setup (1 control plane) using a `cx23` server costs under 
 For a more robust setup (3 control planes + 2 workers) using `cx23` servers:
 
 | Component              | Monthly Cost      |
-| ---------------------- | ----------------- |
+|------------------------|-------------------|
 | 3x cx23 control planes | €11.22            |
 | 2x cx23 workers        | €7.48             |
 | Private network        | Free              |

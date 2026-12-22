@@ -35,9 +35,10 @@ func TestWorkFundingUsesDatabaseTimeForWithdrawalDeadline(t *testing.T) {
 	}
 
 	previous := time.Date(2020, time.January, 2, 11, 0, 0, 0, time.UTC)
-	beforeDeadline := withdrawalDeadline(previous).Add(-time.Microsecond)
+	beforeDeadline := orderWithdrawalDeadline(previous, "invoice").Add(-time.Microsecond)
 	current := time.Now().UTC()
-	atDeadline := withdrawalDeadline(current)
+	ordinaryDeadline := withdrawalDeadline(current)
+	atDeadline := orderWithdrawalDeadline(current, "invoice")
 	cases := []struct {
 		name   string
 		placed time.Time
@@ -46,6 +47,7 @@ func TestWorkFundingUsesDatabaseTimeForWithdrawalDeadline(t *testing.T) {
 		want   error
 	}{
 		{"application ahead of database", previous, nil, &beforeDeadline, errProposalConflict},
+		{"ordinary period elapsed without proven receipt", current, nil, &ordinaryDeadline, errProposalConflict},
 		{"application behind database", current, nil, &atDeadline, nil},
 		{"clock unavailable", previous, nil, nil, errTriageStorage},
 		{"recorded early request", current, &current, nil, nil},
