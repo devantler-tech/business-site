@@ -7,6 +7,70 @@ import (
 	"testing"
 )
 
+func TestProblemReportErrorsIdentifyTheFieldsToCorrect(t *testing.T) {
+	b := newBrowserFixture(t)
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-issue-reports"}, []any{true, true})
+	for _, test := range []struct {
+		lang, locationError, emailError, reasonError string
+	}{
+		{"en", "Enter a page or screen name", "Enter a valid email address", "Describe what happened in 2,000"},
+		{"da", "Angiv en side eller skærm", "Angiv en gyldig e-mailadresse", "Beskriv, hvad der skete, med højst 2.000"},
+	} {
+		t.Run(test.lang, func(t *testing.T) {
+			path := issueReportPath + "?lang=" + test.lang
+			const description = "The menu disappears on a phone."
+			form := url.Values{
+				"csrf_token":     {b.csrf(path)},
+				"submission_key": {secret()},
+				"lang":           {test.lang},
+				"category":       {"display"},
+				"location":       {strings.Repeat("x", 161)},
+				"reason":         {description},
+				"reporter_email": {"visitor@"},
+			}
+			status, body, _ := b.request(http.MethodPost, issueReportPath, form, b.site.URL)
+			if status != http.StatusBadRequest || !strings.Contains(body, description) ||
+				!strings.Contains(body, `value="visitor@"`) || strings.Count(body, `aria-invalid="true"`) != 2 {
+				t.Fatalf("the response did not retain the report and identify both invalid fields: %d", status)
+			}
+			for _, target := range []struct{ field, message string }{
+				{"location", test.locationError}, {"email", test.emailError},
+			} {
+				if !strings.Contains(body, `href="#issue-report-`+target.field+`"`) ||
+					!strings.Contains(body, `aria-describedby="issue-report-`+target.field+`-error"`) ||
+					!strings.Contains(body, target.message) {
+					t.Errorf("missing localized error and field association for %s", target.field)
+				}
+			}
+			form.Set("location", "Portal menu")
+			form.Del("reporter_email")
+			form.Set("reason", " ")
+			form.Set("csrf_token", hostingFormField(t, body, "csrf_token"))
+			form.Set("submission_key", hostingFormField(t, body, "submission_key"))
+			status, body, _ = b.request(http.MethodPost, issueReportPath, form, b.site.URL)
+			if status != http.StatusBadRequest || !strings.Contains(body, test.reasonError) ||
+				!strings.Contains(body, `aria-describedby="issue-report-reason-help issue-report-reason-error"`) {
+				t.Fatalf("the empty description was not identified: %d", status)
+			}
+			form.Set("reason", description)
+			form.Set("csrf_token", hostingFormField(t, body, "csrf_token"))
+			key := hostingFormField(t, body, "submission_key")
+			form.Set("submission_key", key)
+			var reports int
+			for range 2 {
+				status, body, _ = b.request(http.MethodPost, issueReportPath, form, b.site.URL)
+				if status != http.StatusCreated || !strings.Contains(body, key) || strings.Contains(body, description) {
+					t.Fatalf("the corrected report did not return a private, repeatable receipt: %d", status)
+				}
+			}
+			if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_issue_reports WHERE locale=$1 AND reason=$2`,
+				test.lang, description).Scan(&reports); err != nil || reports != 1 {
+				t.Fatalf("expected a single corrected report, got %d: %v", reports, err)
+			}
+		})
+	}
+}
+
 func TestVisitorsCanReportEverydayProblems(t *testing.T) {
 	b := newBrowserFixture(t)
 	const path = "/portal/report-a-problem"

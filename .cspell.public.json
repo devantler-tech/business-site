@@ -1,0 +1,138 @@
+{
+  "version": "0.2",
+  "import": ["./.cspell.json", "@cspell/dict-da-dk"],
+  "overrides": [
+    {
+      "filename": [".cspell.json", ".cspell.public.json"],
+      "language": "en,en-GB,da-DK"
+    },
+    {
+      "filename": [
+        "scripts/portal-spelling-quality.test.mjs",
+        "web/tests/legal-copy.test.ts",
+        "web/tests/processing-agreement.test.ts"
+      ],
+      "language": "en,en-GB,da-DK"
+    },
+    {
+      "filename": ["src/components/business/**", "src/data/public-products.json"],
+      "language": "en,en-GB,da-DK",
+      "words": [
+        "Cloudflares",
+        "Funen",
+        "contenteditable",
+        "dialable",
+        "khoist",
+        "ksail",
+        "kyverno",
+        "mangelsregler",
+        "mergeregler",
+        "totrinsbekræftelse",
+        "upjet",
+        "wayfinding"
+      ]
+    },
+    {
+      "filename": "src/components/business/processors.ts",
+      "words": ["EMEA", "SARL"]
+    },
+    {
+      "filename": "src/content/docs/blog/**/*.md",
+      "language": "en,en-GB",
+      "words": [
+        "agentics",
+        "autofetch",
+        "awscli",
+        "Bubbletea",
+        "calt",
+        "chruby",
+        "codemods",
+        "csdevkit",
+        "damm",
+        "dlig",
+        "dotnettools",
+        "elif",
+        "errcheck",
+        "Funen",
+        "GHAS",
+        "githubnext",
+        "gpgconf",
+        "homelab",
+        "keyid",
+        "killagent",
+        "ksail",
+        "kubeconfig",
+        "kustomization",
+        "kustomizations",
+        "mackup",
+        "mindmap",
+        "Monaspace",
+        "Noncompete",
+        "pflags",
+        "pinentry",
+        "PolyForm",
+        "shellenv",
+        "softwareupdate",
+        "talosconfig",
+        "talosctl",
+        "toolgen",
+        "vcluster",
+        "vimrc",
+        "Vira"
+      ]
+    },
+    {
+      "filename": "src/content/docs/blog/building-an-ai-assistant-for-kubernetes-with-github-copilot-sdk.md",
+      "words": ["pheeew"]
+    },
+    {
+      "filename": "src/content/docs/blog/fail-in-ci-not-in-the-cluster-with-ksail.md",
+      "words": ["Kubescape", "Ollama", "kubeconform"]
+    },
+    {
+      "filename": "src/data/cv.ts",
+      "language": "en,en-GB",
+      "words": [
+        "Blazor",
+        "Damm",
+        "Energinet",
+        "Forsikring",
+        "Fredericia",
+        "Funen",
+        "Heartcore",
+        "KCNA",
+        "Kloud",
+        "Kode",
+        "Kolding",
+        "Moller",
+        "Sitecore",
+        "Umbraco"
+      ]
+    },
+    {
+      "filename": "web/src/**",
+      "language": "en,en-GB",
+      "words": [
+        "Funen",
+        "Vaner",
+        "ascoaching",
+        "damm",
+        "dotnet",
+        "ksail",
+        "mindmap",
+        "nikolai",
+        "pdfs",
+        "prerenders",
+        "wayfinding"
+      ]
+    },
+    {
+      "filename": [
+        "web/src/lib/Shell.svelte",
+        "web/src/lib/TrustpilotLink.svelte",
+        "web/src/routes/*/about/+page.svelte"
+      ],
+      "language": "en,en-GB,da-DK"
+    }
+  ]
+}

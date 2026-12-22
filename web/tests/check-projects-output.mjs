@@ -11,6 +11,16 @@ for (const locale of ["en", "da"]) {
   const path = `${prefix}projects/index.html`;
   const html = await readOutputPage(path, enabled, `missing enabled Projects route: ${path}`);
   if (html === null) continue;
+  const sponsorshipEnabled = process.env.FEATURE_COMPANY_SPONSORSHIP === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+  const sponsorshipUrl = "https://github.com/sponsors/devantler-tech";
+  assert.equal(html.split(sponsorshipUrl).length - 1, sponsorshipEnabled ? 1 : 0, "only the released company page links to Sponsors");
+  if (sponsorshipEnabled) {
+    const sponsorLink = html.match(/<a\b[^>]*\bhref="https:\/\/github\.com\/sponsors\/devantler-tech"[^>]*>(.*?)<\/a>/s);
+    assert.ok(sponsorLink, "the sponsor action is a link");
+    assert.ok(sponsorLink[0].includes('rel="noreferrer"'), "the sponsor link prevents sending a referrer");
+    const label = locale === "da" ? "Støt vores arbejde på GitHub" : "Sponsor our work on GitHub";
+    assert.ok(sponsorLink[1].trim().startsWith(label), "the sponsor action uses the visitor's language");
+  }
   const cards = [...html.matchAll(/data-public-product="([^"]+)" data-stars="(\d+)"/g)];
   assert.ok(cards.length >= 3 && cards.length <= 6, "a curated showcase of up to six tools, without filler");
   assert.deepEqual(cards.map(([, name, stars]) => [name, Number(stars)]), expected.map(({ repository, stars }) => [repository, stars]));
@@ -25,9 +35,52 @@ for (const locale of ["en", "da"]) {
   assert.ok(html.includes('href="https://github.com/orgs/devantler-tech/repositories"'));
   assert.ok(html.includes('href="https://ascoachingogvaner.dk/"'));
   const caseStudyPreview = process.env.FEATURE_COACHING_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
-  const inquirySubject = locale === "da" ? "Hjemmeside på Fyn" : "Website enquiry from the AS Coaching case study";
+  const danishCaseInquiry = process.env.FEATURE_PROJECT_INQUIRY === "true"
+    ? "Hjemmeside – AS Coaching og Vaner"
+    : "Hjemmeside på Fyn";
+  const inquirySubject = locale === "da" ? danishCaseInquiry : "Website enquiry from the AS Coaching case study";
   assert.equal(html.includes('id="as-coaching-og-vaner"'), caseStudyPreview, "the case study has a shareable heading destination only in the preview");
   assert.equal(html.includes(`href="mailto:ned@devantler.tech?subject=${encodeURIComponent(inquirySubject)}"`), caseStudyPreview, "the preview has the localized inquiry link");
+  const integrationPreview = process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+  const integration = html.match(/<article\b[^>]*\bid="bookkeeper-integration"[^>]*>([\s\S]*?)<\/article>/)?.[1];
+  const integrationSubject = locale === "da" ? "Integrationsprojekt via Bookkeeper" : "Integration enquiry from Bookkeeper";
+  const integrationMail = `mailto:ned@devantler.tech?subject=${encodeURIComponent(integrationSubject)}`;
+  assert.equal(Boolean(integration), integrationPreview, "the integration case follows its own release flag");
+  assert.equal(html.includes(integrationMail), integrationPreview, "the integration inquiry follows the same flag as the case");
+  if (integration) {
+    assert.ok(integration.includes('href="https://github.com/devantler-tech/bookkeeper"'));
+    assert.ok(integration.includes(`href="/${prefix}#services"`));
+    const inquiryLink = integration.match(/href="(mailto:[^"]+)"/)?.[1];
+    assert.ok(inquiryLink, "the integration case contains an inquiry link");
+    const inquiry = new URL(inquiryLink.replaceAll("&amp;", "&"));
+    assert.equal(inquiry.pathname, "ned@devantler.tech");
+    assert.equal(inquiry.searchParams.get("subject"), integrationSubject);
+    assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
+      "Hvad vil du gerne automatisere?", "Hvilke systemer drejer det sig om?", "Hvornår skal det være klar? (Valgfrit)",
+    ] : [
+      "What would you like to automate?", "Which systems are involved?", "When would you like it ready? (Optional)",
+    ], "the email asks for the workflow, systems and optional timing");
+  }
+  const workshopEnabled = process.env.FEATURE_WORKSHOP_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+  const workshop = html.match(/<article\b[^>]*\bid="workshop-web-app"[^>]*>([\s\S]*?)<\/article>/)?.[1];
+  assert.equal(Boolean(workshop), workshopEnabled, "the demo follows its own release flag and company identity");
+  if (workshop) {
+    assert.match(workshop, /<summary\b/);
+    assert.match(workshop, /<table\b/);
+    assert.match(workshop, /<fieldset\b[^>]*\bhidden\b/);
+    assert.match(workshop, /data-demo-fallback\b/);
+    assert.doesNotMatch(workshop, /<form\b|<input\b[^>]*type="(?:text|email|tel)"/, "the sample cannot submit or collect visitor details");
+    const inquiryLink = workshop.match(/href="(mailto:[^"]+)"/)?.[1];
+    assert.ok(inquiryLink);
+    const inquiry = new URL(inquiryLink.replaceAll("&amp;", "&"));
+    assert.equal(inquiry.pathname, "ned@devantler.tech");
+    assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Webapp – arrangement" : "Web app project – event app");
+    assert.ok(inquiry.searchParams.get("body"));
+    assert.equal(workshop.includes(`href="/${prefix}#offer-web-app"`), process.env.FEATURE_WEB_APP_OFFER_PAGE === "true", "the case opens the web-app price card in one click");
+  }
+  for (const [id, shown] of [["as-coaching-og-vaner", caseStudyPreview], ["bookkeeper-integration", Boolean(integration)], ["workshop-web-app", Boolean(workshop)]]) {
+    assert.equal(new RegExp(`<article\\b[^>]*id="${id}"[^>]*data-case`).test(html), shown, `switching language keeps ${id} open`);
+  }
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
   const checked = html.match(/<time datetime="([^"]+)">([^<]+)<\/time>/);
@@ -48,6 +101,7 @@ for (const locale of ["en", "da"]) {
     /^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/,
     /^\/_app\/immutable\/assets\/project-reveal\.[A-Za-z0-9_-]+\.js$/,
   ];
+  if (workshopEnabled) controllers.push(/^\/_app\/immutable\/assets\/workshop-demo\.[A-Za-z0-9_-]+\.js$/);
   assert.equal(scripts.length, controllers.length, "only the approved local controllers load");
   for (const controller of controllers) {
     const matches = scripts.filter(script => controller.test(script.attrs.find(attribute => attribute.name === "src")?.value ?? ""));
@@ -66,5 +120,6 @@ for (const section of ["active", "completed"]) {
   const anchor = section === "active" ? "open-title" : "research";
   assert.ok(html.includes(`href="/projects/#${anchor}"`));
   assert.ok(html.includes(`data-fallback="#${anchor}"`) && html.includes('data-destination="/projects/"'));
+  assert.ok(html.includes('name="description" content="The former Projects lists now open in the Devantler Tech project catalogue."'));
 }
 console.log(`Svelte Projects output: ${enabled ? "curated tools, bilingual visitor paths and legacy bookmarks" : "all new routes absent"} verified`);

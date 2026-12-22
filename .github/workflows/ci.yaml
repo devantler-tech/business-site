@@ -9,8 +9,9 @@ name: CI
   merge_group:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Let a main build finish producing its signed release evidence.
+  # Main pushes produce independent signed release evidence under run-scoped staging tags.
+  # Unique groups let each run enter validation without waiting behind or evicting another.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 permissions: {}
@@ -38,6 +39,8 @@ jobs:
         with:
           filters: |
             docs:
+              - '.cspell.json'
+              - '.cspell.public.json'
               - '.node-version'
               - 'research/**'
               - 'web/**'
@@ -121,7 +124,7 @@ jobs:
           node --test scripts/theme.test.mjs scripts/visitor-privacy.test.mjs scripts/journal-navigation.test.mjs
           node --test scripts/customer-scope-rollout.test.mjs scripts/vat-prices-retirement.test.mjs scripts/proposal-offerings.test.mjs
           node --test scripts/vat-activation.test.mjs scripts/fresh-publication.test.mjs
-          node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs
+          node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs scripts/submit-indexnow.test.mjs
           bash scripts/journal-history.test.sh
       - name: Build
         working-directory: .
@@ -145,7 +148,7 @@ jobs:
         working-directory: .
         env:
           FEATURE_COMPANY_IDENTITY: "true"
-          FEATURE_OFFER_COPY: "false"
+          FEATURE_OFFER_COPY: "true"
           COMPANY_POSTAL_ADDRESS: "Example Road 1\n1234 Exampletown"
         run: npm run build
       - name: Verify the actual public artifact excludes portal identity
@@ -492,14 +495,26 @@ jobs:
       - name: Test work approval and review boundary
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-      - name: Test private flows and privacy retention
+        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+      - name: Test work leases
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl
-      - name: Verify every work and private test ran exactly once
+        run: go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
+      - name: Test private flows
         if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work private
+        shell: bash
+        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
+      - name: Test offers, consent and billing evidence
+        if: matrix.cohort == 'flows'
+        shell: bash
+        run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+      - name: Test privacy retention
+        if: matrix.cohort == 'flows'
+        shell: bash
+        run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
+      - name: Verify every test assigned to the flows runner ran exactly once
+        if: matrix.cohort == 'flows'
+        run: node ../scripts/identity-cohorts.mjs work leases private agreements retention
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
@@ -511,10 +526,14 @@ jobs:
       - name: Verify every operator, contact and migration test ran exactly once
         if: matrix.cohort == 'operator'
         run: node ../scripts/identity-cohorts.mjs operator contact-migration
-      - name: Test requests, orders and appointments
+      - name: Test orders and payments
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+      - name: Test requests and appointments
+        if: matrix.cohort == 'preview'
+        shell: bash
+        run: go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)' | tee test-requests-appointments.jsonl
       - name: Test service flows and preview parity
         if: matrix.cohort == 'preview'
         shell: bash
@@ -523,9 +542,9 @@ jobs:
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-      - name: Verify every commerce, preview and journey test ran exactly once
+      - name: Verify every commerce, request, appointment, preview and journey test ran exactly once
         if: matrix.cohort == 'preview'
-        run: node ../scripts/identity-cohorts.mjs commerce preview journeys
+        run: node ../scripts/identity-cohorts.mjs commerce requests-appointments preview journeys
 
   test-tenant-admission:
     runs-on: ubuntu-latest
@@ -544,7 +563,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: cf4a9b46a90a3f05892bfa3615d35d0865fc4854 # Platform #7232
+          ref: b93c52741baf9140785bc7df26c5b682e06671a8 # Platform #7934
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -595,6 +614,21 @@ jobs:
               "$policies/restrict-tenant-webapps.yaml" "$policies/validate-pod-security.yaml" \
               "$policies/restrict-tenant-route-hostnames.yaml" "$policies/restrict-webapp-child-ownership.yaml" \
               "$policies/restrict-tenant-secret-stores.yaml" "$policies/restrict-tenant-network-policies.yaml"
+      # A pin to an unmerged Platform pull request proves admission against an
+      # API production may never run, so the check fails until the pin is
+      # moved to a commit on Platform main.
+      - name: Require the Platform pin to be on Platform main
+        id: platform-pin
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pin="$(git -C .tenant-policy-source rev-parse HEAD)"
+          status="$(gh api "repos/devantler-tech/platform/compare/${pin}...main" --jq .status)"
+          case "$status" in
+            ahead|identical) echo "Platform pin $pin is on Platform main." ;;
+            *) echo "::error::Platform pin $pin is not on Platform main ($status): repin it to a merged commit."; exit 1 ;;
+          esac
 
   # Build and test the image independently. Publication still needs every validator.
   test-combined-runtime:
@@ -753,7 +787,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@b155208c9ede77fc0da9d390c30cdf8a18c9f5f6 # v26.12.20
+        uses: devantler-tech/.github/actions/aggregate-job-checks@c1b899d8d7169adb849e3765f2722b7f19fec533 # v26.21.23
         with:
           check-workflow-startup: "true"
           job-results: >-

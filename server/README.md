@@ -526,11 +526,11 @@ everything else goes to the portal, so a public page must never take a portal pa
 
 Redirects carry `Cache-Control: no-store`. The `www` redirect is 301, as it was on GitHub Pages;
 the redirects between the public and portal hosts are 302. On a host that serves public pages, a
-folder requested without its trailing slash (`/about`) redirects with 301 to `/about/`, and a
-missing page returns 404 with the built `404.html`. Unsafe or encoded paths still return a plain
-404, never a redirect. Both arguments are required together, must be distinct lowercase DNS names,
-and are checked before a listener opens. Routing changes nothing else: the portal stays behind
-its own default-off gates.
+folder requested without its trailing slash (`/about`) redirects with 301 to `/about/`. A missing
+page under `/da/` returns the built Danish 404 document when available. Other public misses use
+`404.html`. Unsafe or encoded paths return a plain 404. Both host arguments are required together,
+must be distinct lowercase DNS names, and are checked before a listener opens. The portal stays
+behind its own default-off gates.
 
 The same runtime/container smoke scripts support both profiles. Their production
 controls use fictional private input outside the build context; image controls
@@ -619,10 +619,15 @@ core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|
 core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
   | tee test-core.jsonl
-commerce_tests='^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
+commerce_tests='^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl
+requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)'
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
@@ -635,20 +640,21 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs nine complementary module-wide cohorts covering core,
-commerce, work, private, operator, contact and migration, preview, journeys and
-the identity broker. The compiled inventory
-includes examples and fuzz seeds and requires every test to pass exactly once
-across the nine families. Each cohort retains its own atomic coverage profile.
+The ordinary suite runs twelve complementary module-wide cohorts covering core,
+commerce, requests and appointments, work, private access, agreements and billing evidence, privacy retention,
+operator, contact and migration, preview, journeys and the identity broker.
+The compiled inventory includes examples and fuzz seeds and requires every test to
+pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 
 In CI, the identity job verifies core runtime behavior and the broker,
 including browser sessions and membership boundaries. The flows job uses three
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work and private tests, including privacy retention.
+Its flows runner verifies work, private access, agreements and privacy retention in separate processes.
 The operator runner verifies operator tests and contact and migration tests in separate
-processes. The preview runner tests requests, orders and appointments alongside service
-and operator preview parity, portal journeys, invitations and review delivery. The cohort
+processes. The preview runner gives orders and payments their own process and runs requests and
+appointments in a separate process alongside service and operator preview parity, portal
+journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
