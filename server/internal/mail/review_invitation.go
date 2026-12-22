@@ -29,15 +29,22 @@ func plainAddress(address string) bool {
 // Trustpilot receives the SMTP envelope. The customer is named by email in
 // the structured payload so transactional messages never reach that inbox.
 func (s *Sender) SendReviewInvitation(ctx context.Context, address, recipient, reference, locale string) error {
+	// The locale selects the review page. Trustpilot uses the template ID for
+	// the email language. These are its standard service invitation templates.
+	templateID := map[string]string{
+		"da-DK": "59ce4b6c47b6c302701f7070",
+		"en-GB": "59b5216816d43907c47445e2",
+	}[locale]
 	if !ValidReviewInvitationAddress(address) || recipient == address || !plainAddress(recipient) ||
-		!reviewReference.MatchString(reference) || (locale != "da-DK" && locale != "en-GB") {
+		!reviewReference.MatchString(reference) || templateID == "" {
 		return errors.New("mail: invalid review invitation")
 	}
 	fields := struct {
 		Recipient string `json:"recipientEmail"`
 		Reference string `json:"referenceId"`
 		Locale    string `json:"locale"`
-	}{recipient, reference, locale}
+		Template  string `json:"templateId"`
+	}{recipient, reference, locale, templateID}
 	payload, err := json.Marshal(fields)
 	if err != nil {
 		return errors.New("mail: cannot format review invitation")

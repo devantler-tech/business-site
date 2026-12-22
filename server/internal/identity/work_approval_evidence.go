@@ -104,7 +104,7 @@ func readWorkFunding(ctx context.Context, tx pgx.Tx, id, client, acceptance stri
 		if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&at); err != nil {
 			return workOrder{}, workFunding{}, errTriageStorage
 		}
-		if at.Before(withdrawalDeadline(order.placed)) {
+		if at.Before(orderWithdrawalDeadline(order.placed, order.Collection)) {
 			return workOrder{}, workFunding{}, errProposalConflict
 		}
 	}

@@ -74,8 +74,10 @@ revoked or downgraded memberships and expired sessions cannot read the inbox.
 
 The list shows twenty titles, offering types and original UTC submission times
 per page, oldest first. Operators can search by request title or workspace and
-filter for offers to prepare, offers awaiting a customer decision or deliveries
-ready for operator review. Search and status filters apply before pagination.
+filter for offers to prepare, offers awaiting a customer decision, shared offers
+missing a delivery window or deliveries ready for operator review. The missing
+delivery window filter includes current paid software offers awaiting a decision
+or an order. Search and status filters apply before pagination.
 Delivery review uses the current handoff candidate and drops a delivery after
 the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
@@ -124,6 +126,12 @@ bounded tied pagination, malformed cursors and actual denied database reads.
 All accounts/briefs are fictional.
 The `portalvisual` fixture additionally turns on all three gates for synthetic browser
 checks; it is never real broker, customer, payment or production ingress proof.
+
+## After declining an offer
+
+The decline receipt leads with **Edit request** when revision is available. The
+declined version and original request each have an expandable record. The
+declined version keeps its scope, terms and prices for reference.
 
 ## Cancelling a request
 

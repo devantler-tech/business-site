@@ -70,8 +70,8 @@ the old version's run-bound assets. This initial release has no durable-original
 recovery path; one-day retention is an explicit operational limitation.
 
 The publisher has no deployment, credential, user-provisioning, payment, customer
-intake or portal-activation operation. #305 owns the complete identity runtime;
-#302 owns deployed invitation, MFA/recovery/revocation and isolation acceptance.
+intake or portal-activation operation. #305 owns the complete identity runtime; #302 owns deployed
+invitation, MFA/recovery/revocation and isolation acceptance.
 No general legal-compliance or bit-for-bit reproducibility claim is introduced.
 
 ## References

@@ -9,11 +9,17 @@ for (const identity of [false, true]) for (const offer of [false, true]) {
   test(`permanent customer invitation is independent of identity=${identity}, offer=${offer}`, () => {
     const selected = createBusinessCopy(identity, offer);
     for (const locale of ['en', 'da']) {
-      assert.match(selected[locale].description, locale === 'da' ? /privatkunder og virksomheder i Danmark og EU/ : /private customers and businesses in Denmark and the EU/);
+      // The description's price includes Danish VAT, which private customers in Denmark and
+      // the EU and businesses in Denmark pay; EU businesses outside Denmark do not.
+      assert.match(selected[locale].description, locale === 'da' ? /inkl\. moms for privatkunder i Danmark og EU samt virksomheder i Danmark\./ : /incl\. VAT for private customers in Denmark and the EU and businesses in Denmark\./);
       assert.match(selected[locale].intro, /\(SDaaS\)/);
       assert.match(selected[locale].intro, locale === 'da' ? /privatkunder og virksomheder i Danmark og resten af EU/ : /from Funen, Denmark\..*private customers and businesses across the EU/);
       assert.doesNotMatch(selected[locale].title, /for businesses|til virksomheder/);
       assert.doesNotMatch(selected[locale].steps[0].text + selected[locale].contactText + selected[locale].offerCopy[0].description, /your business|din virksomhed/);
+      const [conversation, proposal, project] = selected[locale].steps;
+      assert.match(conversation.text, locale === 'da' ? /e-mail eller telefon/ : /email or phone/);
+      assert.match(proposal.text, locale === 'da' ? /inviterer dig til kundeportalen.*acceptere dit tilbud/ : /invite you to the client portal.*accept your proposal/);
+      assert.match(project.text, locale === 'da' ? /Følg arbejdet.*send nye forespørgsler i portalen/ : /Track progress.*send further requests in the portal/);
       assert.equal(selected[locale].contactAction, locale === 'da' ? identity ? 'Skriv en email til mig' : 'Skriv til mig på LinkedIn' : identity ? 'Email me' : 'Message me on LinkedIn');
       assert.match(selected[locale].priceNote, locale === 'da' ? /inkl\. 25 % moms/ : /include 25% (?:Danish )?VAT/);
     }
