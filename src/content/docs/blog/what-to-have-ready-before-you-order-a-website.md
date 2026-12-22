@@ -15,9 +15,9 @@ cover:
   image: ../../../assets/editorial/journal-website-checklist.webp
 ---
 
-Most of the time a website project takes is spent waiting. The developer waits for text, the customer waits for a draft, and both wait for a decision nobody knew was needed.
+A website project can stall on small things: a missing text, a missing login, or a decision nobody knew was needed.
 
-You can remove most of that wait before the first conversation. This post is the checklist I would hand a small business that is about to order a website from me, with a plain account of what a fixed price covers.
+You can sort most of that out before the first conversation. This is the checklist I would hand a small business that is about to order a website from me, with a plain account of what a fixed price covers.
 
 ## Five things to decide first
 
@@ -26,7 +26,7 @@ You do not need a technical specification. You need answers to five questions.
 1. **What should a visitor do?** Call you, write to you, book a time, or find your address. Pick one main action. A site built around one action is easier to use than a site built around five.
 2. **Which pages do you need?** For most small businesses the list is short: a front page, what you offer, prices, about you, and contact.
 3. **Who writes the text?** You know your business best, so the first version usually comes from you. A few honest paragraphs per page are enough to start.
-4. **Which images do you have?** Your logo, pictures of you, your place or your work. Your own pictures work better than stock photos, because visitors can tell the difference.
+4. **Which images do you have?** Your logo, pictures of you, your place or your work. Your own pictures show visitors who they will meet, which stock photos cannot.
 5. **Where is your domain?** If you already own a domain name, find out where it is registered and who can log in. If you do not have one yet, write down two or three names you would like.
 
 Send those five answers with your first message and the proposal can be specific from the start.
@@ -49,8 +49,8 @@ The amounts are on the [services and prices section](/#services). That section i
 Some things are not part of the standard website, and it is better to know that before you order than after.
 
 - **Writing the text for you.** If you want the copy written, that is agreed in the proposal.
-- **Extra languages.** A second language doubles the content, so it is scoped separately.
-- **Booking and online payment.** Both are possible. Both need their own decisions, so the proposal sets their scope.
+- **Extra languages.** Each extra language has its own price, and you supply the translated text.
+- **Booking and online payment.** Both are possible, and both cost extra. Your proposal says what is included.
 - **Your domain and external tools.** A domain name, an email service or a paid booking system is billed by its provider. These are extra unless your proposal includes them.
 
 None of this is hidden. Your proposal lists the scope, the schedule and one price, in writing, before any work starts.
