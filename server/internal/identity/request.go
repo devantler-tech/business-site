@@ -430,8 +430,20 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
 		}
+		page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
+		// A Pace change stays manageable while billing is paused. reviewBillingEnds
+		// reads the result, so a customer is not offered two ways to end Pace.
+		if page.Order != nil {
+			var terms *orderTermsCopy
+			var termsHash string
+			if intakeOpen && b.foundation.usesPaceOffer() {
+				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
+			}
+			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
+			purchasesReady := b.foundation.pacePurchasesReady(ctx)
+			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
+		}
 		if billing {
-			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
@@ -478,13 +490,6 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
 				page.BillingEndChanged = r.URL.Query().Get("billing-end") == "changed"
-				var terms *orderTermsCopy
-				var termsHash string
-				if intakeOpen && b.foundation.usesPaceOffer() {
-					terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
-				}
-				cardPace := page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-				page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace)
 				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(*page.Order))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)

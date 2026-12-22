@@ -31,6 +31,7 @@ func invoicePaceFixture(t *testing.T) (*browserFixture, time.Time) {
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
+	setPacePurchaseFixture(t, b, false, true)
 	return b, current
 }
 
@@ -68,10 +69,12 @@ func TestInvoicePaceConfirmationPreservesPaidMonthAndReplays(t *testing.T) {
 		submitPaceChange(t, b, fields)
 	}
 
+	acknowledgeFixturePace(t, b, fields.Get("order"))
 	var count int
 	var starts time.Time
-	if err := b.pool.QueryRow(t.Context(), `SELECT count(*),min(effective_month)
- FROM portal_pace_changes WHERE order_id=$1`, fields.Get("order")).Scan(&count, &starts); err != nil || count != 1 {
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*),min(n.effective_month)
+ FROM portal_pace_agreements p LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
+ WHERE p.order_id=$1`, fields.Get("order")).Scan(&count, &starts); err != nil || count != 1 {
 		t.Fatalf("accepted changes = %d, want one: %v", count, err)
 	}
 	for i := 0; i < 2; i++ {
@@ -143,7 +146,7 @@ func TestInvoicePaceWithdrawalRestoresTheEarlierPlan(t *testing.T) {
 	// schedule the withdrawn change again.
 	submitPaceChange(t, b, fields)
 	var starts time.Time
-	if err := b.pool.QueryRow(t.Context(), `SELECT effective_month FROM portal_pace_changes WHERE id=$1`, withdraw.Get("change")).Scan(&starts); err != nil {
+	if err := b.pool.QueryRow(t.Context(), `SELECT effective_month FROM portal_pace_agreements WHERE id=$1`, withdraw.Get("change")).Scan(&starts); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.svc.recordDueCharges(t.Context(), starts.Add(time.Hour)); err != nil {
@@ -200,7 +203,7 @@ func TestInvoicePaceConfirmationRechecksConcurrentQuotes(t *testing.T) {
 	}
 	var count int
 	var addon string
-	if err := b.pool.QueryRow(t.Context(), `SELECT count(*),min(addon_id) FROM portal_pace_changes`).Scan(&count, &addon); err != nil || count != 1 || addon != "pace-medium" {
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*),min(addon_id) FROM portal_pace_agreements`).Scan(&count, &addon); err != nil || count != 1 || addon != "pace-medium" {
 		t.Fatalf("accepted %d changes for %s, want only Medium Pace: %v", count, addon, err)
 	}
 }
@@ -212,7 +215,7 @@ func TestInvoicePaceEndKeepsHostingAndTheOtherAddon(t *testing.T) {
 	// Reproduce a purchase whose withdrawal window crossed the next renewal.
 	// Its schedule must stay canceled even when that later month arrives.
 	upgradeMonth := current.AddDate(0, 2, 0)
-	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_pace_changes SET effective_month=$1 WHERE order_id=$2`,
+	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_pace_agreements SET effective_month=$1 WHERE order_id=$2`,
 		upgradeMonth, upgrade.Get("order")); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +260,7 @@ func TestInvoicePaceChangedTermsRequireAFreshReview(t *testing.T) {
 		t.Fatalf("the stale review was not returned to pricing: %d", status)
 	}
 	var count int
-	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_pace_changes`).Scan(&count); err != nil || count != 0 {
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_pace_agreements`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("stale terms produced %d agreements: %v", count, err)
 	}
 }

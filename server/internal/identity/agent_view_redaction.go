@@ -157,10 +157,12 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Identity": agentSafe, "Period": agentSafe, "Reference": agentSafe, "Reversal": agentSafe, "State": agentSafe,
 	},
 	// A checkout link is a live payment page for the customer.
-	reflect.TypeFor[orderCheckout]():   {"Purpose": agentSafe, "State": agentSafe, "URL": agentIdentifier},
-	reflect.TypeFor[orderEnd]():        {"Source": agentSafe},
-	reflect.TypeFor[orderMailState]():  {"Kind": agentSafe},
-	reflect.TypeFor[orderPaceChange](): {"Addon": agentSafe, "ID": agentSafe, "ReviewHash": agentSafe},
+	reflect.TypeFor[orderCheckout]():  {"Purpose": agentSafe, "State": agentSafe, "URL": agentIdentifier},
+	reflect.TypeFor[orderEnd]():       {"Source": agentSafe},
+	reflect.TypeFor[orderMailState](): {"Kind": agentSafe},
+	reflect.TypeFor[orderPaceChange](): {
+		"Addon": agentSafe, "ID": agentSafe, "Issuer": agentIdentifier, "ReviewHash": agentSafe, "Subject": agentIdentifier,
+	},
 	// The published terms and company phone, the same for every customer, except
 	// that the processing agreement carries the project's own processing schedule.
 	reflect.TypeFor[orderTermsCopy](): {

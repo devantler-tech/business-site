@@ -231,7 +231,7 @@ func TestCardOrderCompletesTheLinkedContact(t *testing.T) {
 			for _, other := range trial.others {
 				provider.contacts[other.ID] = other
 			}
-			fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','linked')`)
+			linkFixtureContact(t)
 			if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
 				t.Fatalf("saving billing details returned %d", status)
 			}
@@ -260,13 +260,7 @@ func TestInvoiceBillingLeavesAnUnverifiedMatchToTheOperator(t *testing.T) {
 	provider, billing := newFakeNumina(t)
 	existing := numina.Contact{ID: "existing", Name: "Someone Else", Email: "client@example.invalid"}
 	provider.contacts["existing"] = existing
-	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
-		t.Fatalf("saving billing details returned %d", status)
-	}
-	placeInvoiceOrder(t, b)
-	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil {
-		t.Fatal(err)
-	}
+	invoiceWithSavedDetails(t, b, billing)
 	if chargeStates(t, b)["acceptance"] != "held" || len(provider.invoices) != 0 || len(provider.contacts) != 1 || provider.contacts["existing"] != existing {
 		t.Fatalf("an unverified address took over a contact: %+v", provider.contacts)
 	}
@@ -303,14 +297,8 @@ func TestInvoiceBillingKeepsALinkedContactWhoseCVRNumberIsTaken(t *testing.T) {
 	provider, billing := newFakeNumina(t)
 	provider.contacts["linked"] = numina.Contact{ID: "linked", Name: "Linked", CountryCode: "DK"}
 	provider.contacts["other"] = numina.Contact{ID: "other", Name: "Same company", CVR: 12345678}
-	fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','linked')`)
-	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
-		t.Fatalf("saving billing details returned %d", status)
-	}
-	placeInvoiceOrder(t, b)
-	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil {
-		t.Fatal(err)
-	}
+	linkFixtureContact(t)
+	invoiceWithSavedDetails(t, b, billing)
 	if chargeStates(t, b)["acceptance"] != "booked" || provider.contacts["linked"].CVR != 0 || provider.contacts["linked"].City != "Exampleby" {
 		t.Fatalf("the linked contact stopped the invoice: %v %+v", chargeStates(t, b), provider.contacts["linked"])
 	}
@@ -323,5 +311,22 @@ func TestContactUpdateLeavesAnUnchangedEmailOut(t *testing.T) {
 	}
 	if change := (billingDetails{}).numinaChange(current, "Client", "new@example.invalid"); change.Email != "new@example.invalid" {
 		t.Fatalf("a changed address is not sent: %+v", change)
+	}
+}
+
+func linkFixtureContact(t *testing.T) {
+	t.Helper()
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','linked')`)
+}
+
+// invoiceWithSavedDetails saves the billing details, orders by invoice and runs one billing pass.
+func invoiceWithSavedDetails(t *testing.T, b *browserFixture, billing InvoiceBilling) {
+	t.Helper()
+	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
+		t.Fatalf("saving billing details returned %d", status)
+	}
+	placeInvoiceOrder(t, b)
+	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil {
+		t.Fatal(err)
 	}
 }
