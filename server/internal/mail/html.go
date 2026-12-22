@@ -100,7 +100,7 @@ var danishSubjects = map[string]bool{
 }
 
 // Styles are inline, because some clients drop the style element. That element
-// adds only the dark colours and the phone spacing.
+// adds only the dark colors and the phone spacing.
 const htmlHead = `<!doctype html>
 <html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>%s</title>
