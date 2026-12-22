@@ -12,6 +12,7 @@ action free-disk-space
 action login-to-ghcr
 action publish-app
 action run-dotnet-tests
+action setup-container-builder
 action setup-go-toolchain
 action setup-ksail-cli
 action triage-stale-issues
