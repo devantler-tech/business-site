@@ -42,9 +42,11 @@ type projectOrder struct {
 	Completed                  *time.Time // the operator's record that the work is completely finished
 	Owed, Paid                 *int64     // a withdrawal's amount owed for work done, and what was paid
 	Mail                       []orderMailState
-	WithdrawalEnd              *time.Time   // when Stripe ends a withdrawn order's subscription
-	Launch                     *launchPlace // the launch place whose discount the one-time price includes
-	Addons                     []orderAddon // the standard add-ons the prices include
+	WithdrawalEnd              *time.Time     // when Stripe ends a withdrawn order's subscription
+	Launch                     *launchPlace   // the launch place whose discount the one-time price includes
+	OneTimeDiscount            *priceDiscount // the agreed discount in the one-time price
+	MonthlyDiscount            *priceDiscount // the agreed discount in the monthly price
+	Addons                     []orderAddon   // the standard add-ons the prices include
 	PaceChanges                []orderPaceChange
 	appointment                appointmentOrderSelection
 	processing                 processingSchedule
@@ -418,6 +420,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		ProcessingSectionRunes: utf8.RuneCountInString(terms.processingSection()),
 		OneTimeTerms:           current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
 		CardPaymentMethods: cardPaymentMethods(mc.Lang, oneTime, monthly), OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place,
+		OneTimeDiscount: current.Proposal.OneTimeDiscount(), MonthlyDiscount: current.Proposal.MonthlyDiscount(),
 		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,
 		MonthlyBillingNotice: monthlyNotice, CompanyTestCheckout: companyTestCheckout,
@@ -438,14 +441,18 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	var o projectOrder
 	var place *int
 	var l launchPlace
+	var quote projectProposal
 	err := tx.QueryRow(ctx, `SELECT o.id,o.acceptance_id,o.collection,a.proposal_version,o.one_time_minor,o.monthly_minor,o.monthly_from,o.placed_at,o.early_start_at,(SELECT x.completed_at FROM portal_order_completions x WHERE x.order_id=o.id),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
  coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout,
  EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=o.id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL),
- COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,'')
+ COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,''),
+ COALESCE(p.catalogue_one_time_minor,0),p.one_time_minor,COALESCE(p.catalogue_monthly_minor,0),p.monthly_minor
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id AND a.request_id=o.request_id AND a.client_id=o.client_id
  JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version
  LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
-		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.processing.English, &o.processing.Danish)
+		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.processing.English, &o.processing.Danish,
+			&quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor)
+	o.OneTimeDiscount, o.MonthlyDiscount = quote.OneTimeDiscount(), quote.MonthlyDiscount()
 	if place != nil {
 		l.Place = *place
 		o.Launch = &l
