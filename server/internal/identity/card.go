@@ -457,12 +457,17 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	var expected int64
 	var pendingPace bool
+	// Match portal_pace_pricing at the invoice's creation time. A late or
+	// missing receipt leaves the existing agreement in effect for this month.
 	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
  SELECT i.change_id IS NOT NULL AND a.change_id IS NULL
- FROM portal_pace_changes p
+ FROM portal_pace_agreements p
+ LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
  LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
- WHERE p.order_id=$1 AND p.accepted_at<=$3 AND to_char(p.effective_month,'YYYY-MM')<=$2
+ WHERE p.order_id=$1 AND p.accepted_at<=$3
+ AND (NOT p.notice_required OR (n.acknowledged_at<=$3 AND n.withdrawal_ends_at<=$3))
+ AND to_char(coalesce(n.effective_month,p.effective_month),'YYYY-MM')<=$2
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
  ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
  ),false) FROM public.portal_pace_pricing($1,$2,$3)`,

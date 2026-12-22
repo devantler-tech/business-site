@@ -12,13 +12,17 @@ import (
 
 type cardPaceRecorder struct {
 	StripeAPI
-	calls []stripe.PaceChange
-	err   error
+	calls      []stripe.PaceChange
+	err        error
+	afterPrice func()
 }
 
 func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, tier string, amount int64) (string, error) {
 	if tier != "pace-slow" || amount != 50_000 {
 		return "", errors.New("unexpected fixture price")
+	}
+	if s.afterPrice != nil {
+		s.afterPrice()
 	}
 	return "price_slow", nil
 }
@@ -51,17 +55,36 @@ func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *tim
 	if err := b.svc.EnableCardBilling(cfg); err != nil {
 		t.Fatal(err)
 	}
-	enableCardPaceFixture(t, b)
+	setPacePurchaseFixture(t, b, true, true)
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
 	return b, recorder, &tierClock, renewal
 }
 
+func TestCardPacePurchaseRechecksRolloutBeforeCommit(t *testing.T) {
+	b, recorder, _, _ := openCardPaceFixture(t)
+	fields := paceInvoiceForm(t, b, "pace-slow")
+	recorder.afterPrice = func() {
+		setPacePurchaseFixture(t, b, true, false)
+	}
+	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != 403 {
+		t.Fatalf("the purchase replied %d after the rollout setting changed", status)
+	}
+	var agreements, intents int
+	if err := b.pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM portal_pace_agreements WHERE order_id=$1),
+ (SELECT count(*) FROM portal_card_pace_intents WHERE order_id=$1)`,
+		fields.Get("order")).Scan(&agreements, &intents); err != nil || agreements != 0 || intents != 0 {
+		t.Fatalf("closed activation left %d agreements and %d card intents: %v", agreements, intents, err)
+	}
+}
+
 func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 	b, recorder, tierClock, renewal := openCardPaceFixture(t)
 	order := orderID(t, b)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	acknowledgeFixturePace(t, b, order)
 	var change string
 	if err := b.pool.QueryRow(t.Context(), `SELECT change_id FROM portal_card_pace_intents WHERE order_id=$1`, order).Scan(&change); err != nil {
 		t.Fatal("the card agreement did not record its Stripe intent", err)
@@ -82,7 +105,7 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 	if !strings.Contains(page, "Your Pace change is awaiting confirmation from Stripe.") {
 		t.Fatal("the customer could not see that Stripe confirmation was pending")
 	}
-	if status := cardPaceInvoice(t, b, order, renewal, *tierClock); status != 500 || len(chargeStates(t, b)) != 0 {
+	if status := cardPaceInvoice(t, b, order, renewal, *tierClock, 62500); status != 500 || len(chargeStates(t, b)) != 0 {
 		t.Fatalf("an unconfirmed Pace change granted funding: %d", status)
 	}
 	recorder.err = nil
@@ -99,7 +122,7 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 		len(got.After) != 2 || got.After[0].AmountMinor+got.After[1].AmountMinor != 62500 {
 		t.Fatalf("the adapter did not receive the accepted change: %+v", got)
 	}
-	if status := cardPaceInvoice(t, b, order, renewal, *tierClock); status != 200 ||
+	if status := cardPaceInvoice(t, b, order, renewal, *tierClock, 62500); status != 200 ||
 		chargeStates(t, b)[monthPeriod(renewal)] != "settled" {
 		t.Fatalf("the retried invoice did not fund the confirmed renewal: %d", status)
 	}
@@ -115,7 +138,7 @@ func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 		t.Fatalf("the card Pace withdrawal returned %d", status)
 	}
 	var start time.Time
-	if err := b.pool.QueryRow(t.Context(), `SELECT p.effective_month FROM portal_pace_changes p JOIN portal_pace_withdrawals w ON w.change_id=p.id
+	if err := b.pool.QueryRow(t.Context(), `SELECT p.effective_month FROM portal_pace_agreements p JOIN portal_pace_withdrawals w ON w.change_id=p.id
  WHERE w.change_id=$1`, form.Get("change")).Scan(&start); err != nil {
 		t.Fatal("the card Pace withdrawal was not saved", err)
 	}
@@ -129,10 +152,11 @@ func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) 
 	b, recorder, clock, renewal := openCardPaceFixture(t)
 	*clock = renewal.Add(-48 * time.Hour)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	acknowledgeFixturePace(t, b, orderID(t, b))
 	*clock = clock.Add(time.Second)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-none"))
 	var ending string
-	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_changes WHERE addon_id=$1 AND effective_month=$2`,
+	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_pace_agreements WHERE addon_id=$1 AND effective_month=$2`,
 		endPaceID, renewal).Scan(&ending); err != nil {
 		t.Fatal("the next renewal was not preserved when ending Pace", err)
 	}
@@ -150,23 +174,14 @@ func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) 
 	}
 }
 
-func cardPaceInvoice(t *testing.T, b *browserFixture, order string, month, at time.Time) int {
+func cardPaceInvoice(t *testing.T, b *browserFixture, order string, month, at time.Time, amount int64) int {
 	t.Helper()
-	return sendEventAt(t, b, "/portal/stripe/webhook", "evt_plan_renewal", "invoice.paid", map[string]any{
-		"id": "in_plan_renewal", "billing_reason": "subscription_cycle", "amount_paid": 62500,
+	period := month.Format("200601")
+	return sendEventAt(t, b, "/portal/stripe/webhook", "evt_plan_renewal_"+period, "invoice.paid", map[string]any{
+		"id": "in_plan_renewal_" + period, "billing_reason": "subscription_cycle", "amount_paid": amount,
 		"currency": "dkk", "created": month.Unix(), "parent": map[string]any{"subscription_details": map[string]any{
 			"subscription": "sub_pace_fixture", "metadata": map[string]string{"portal_order": order}}},
 	}, webhookSecret, at)
-}
-
-func enableCardPaceFixture(t *testing.T, b *browserFixture) {
-	t.Helper()
-	names := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-card-pace")
-	values := make([]any, len(names))
-	for i := range values {
-		values[i] = true
-	}
-	setFixturePortalFlags(t, b, names, values)
 }
 
 func assertCardPaceApplication(t *testing.T, b *browserFixture, change string, expected bool) {
