@@ -452,6 +452,17 @@ recipient or email body and grants no authorization or service execution power.
 Legacy or unknown formats remain unproven even with a sender receipt; storage
 failure returns a sanitized error rather than usable or missing evidence.
 
+Every email has two versions of the same message: the stored plain text, and an HTML version in
+the Devantler Tech design (`internal/mail/html.go`). The HTML is made from the stored text when
+the email is sent, so the outbox, its digests and its retries hold only the text, and mail that
+was queued earlier gets the design too. Text from customers is escaped, the logo travels inside
+the email, and nothing is loaded from the internet.
+
+Numina sends its own emails for the invoice path. It attaches the PDF to every
+[invoice, credit note and offer it sends](https://developers.numina.app/api/invoices/send-invoice)
+and to every [reminder](https://developers.numina.app/api/invoices/send-invoice-reminder). Its API
+has no setting for the invoice design or the email text: both belong to Numina's own app.
+
 The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
 select the SES API using workload identity or SMTP submission with STARTTLS. Both transports
 use a fixed From address, which defaults to `no-reply@devantler.tech`. The outbox

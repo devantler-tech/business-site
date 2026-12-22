@@ -49,10 +49,10 @@ func (s *Sender) SendReviewInvitation(ctx context.Context, address, recipient, r
 	if err != nil {
 		return errors.New("mail: cannot format review invitation")
 	}
+	body := `<script type="application/json+trustpilot">` + string(payload) + `</script>`
 	err = s.submit(ctx, Message{
-		To: address, ID: "review-" + reference, Subject: "Devantler Tech review invitation trigger",
-		Body: `<script type="application/json+trustpilot">` + string(payload) + `</script>`,
-	}, "text/html")
+		To: address, ID: "review-" + reference, Subject: "Devantler Tech review invitation trigger", Body: body,
+	}, textPart("text/html", body))
 	if err != nil && !errors.Is(err, ErrDeliveryUnconfirmed) {
 		return ErrReviewInvitationRefused
 	}

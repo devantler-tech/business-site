@@ -11,8 +11,12 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
+	"io"
 	"math/big"
+	"mime"
+	"mime/multipart"
 	"net"
+	"net/mail"
 	"strings"
 	"sync"
 	"testing"
@@ -192,5 +196,51 @@ func readData(r *bufio.Reader) (string, error) {
 			line = line[1:]
 		}
 		data.WriteString(line)
+	}
+}
+
+// Bodies returns the plain text and the HTML of a multipart message, with LF
+// line endings, and the content types of every part in order.
+func (m Message) Bodies() (text, html string, types []string, err error) {
+	message, err := mail.ReadMessage(strings.NewReader(m.Data))
+	if err != nil {
+		return "", "", nil, err
+	}
+	err = walk(message.Header.Get("Content-Type"), message.Body, func(mediaType, body string) {
+		types = append(types, mediaType)
+		switch mediaType {
+		case "text/plain":
+			text += strings.ReplaceAll(body, "\r\n", "\n")
+		case "text/html":
+			html += strings.ReplaceAll(body, "\r\n", "\n")
+		}
+	})
+	return text, html, types, err
+}
+
+func walk(contentType string, body io.Reader, visit func(mediaType, body string)) error {
+	mediaType, params, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(mediaType, "multipart/") {
+		data, err := io.ReadAll(body)
+		visit(mediaType, string(data))
+		return err
+	}
+	visit(mediaType, "")
+	parts := multipart.NewReader(body, params["boundary"])
+	for {
+		// NextPart decodes quoted-printable parts.
+		part, err := parts.NextPart()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err = walk(part.Header.Get("Content-Type"), part, visit); err != nil {
+			return err
+		}
 	}
 }

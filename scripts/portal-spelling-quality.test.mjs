@@ -111,6 +111,12 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/DEPENDENCIES.md',
     words: ['configsources', 'eventstream', 'ical', 'rrule', 'sesv', 'teambition'],
   }, {
+    filename: 'server/internal/mail/html.go',
+    words: ['bgcolor', 'cellspacing', 'Roboto', 'Segoe'],
+  }, {
+    filename: 'server/internal/mail/html_test.go',
+    words: ['afsnit', 'Betingelser', 'trin'],
+  }, {
     filename: 'server/internal/mail/ses.go',
     words: ['sesv', 'smithyhttp', 'stscreds'],
   }, {

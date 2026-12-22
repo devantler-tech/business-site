@@ -1,9 +1,7 @@
 package identity
 
 import (
-	"io"
 	"mime"
-	"mime/quotedprintable"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -130,16 +128,16 @@ WHERE m.order_id=$1 AND m.kind=$2`, order, kind).Scan(&id, &subject, &body)
 	}
 	if parsed.Header.Get("Message-ID") != "<"+id+"@devantler.tech>" ||
 		parsed.Header.Get("To") != "<"+recipient+">" ||
-		parsed.Header.Get("Content-Type") != "text/plain; charset=UTF-8" ||
-		parsed.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {
+		!strings.HasPrefix(parsed.Header.Get("Content-Type"), "multipart/alternative; ") {
 		t.Fatalf("%s MIME headers differ from the original delivery", kind)
 	}
-	decoded, err := io.ReadAll(quotedprintable.NewReader(parsed.Body))
+	received, designed, _, err := message.Bodies()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The message formatter adds one final CRLF to the stored LF text.
-	received := strings.TrimSuffix(strings.ReplaceAll(string(decoded), "\r\n", "\n"), "\n")
+	if !strings.Contains(designed, "<h1") {
+		t.Fatalf("%s has no designed view", kind)
+	}
 	if received != body {
 		t.Fatalf("%s MIME body differs from the durable outbox body", kind)
 	}
