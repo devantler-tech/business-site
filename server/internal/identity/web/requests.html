@@ -677,7 +677,7 @@
   {{if .Pending.Ending}}
   <p>{{if eq $.Lang "da"}}Pace ophører fra {{.Pending.StartsLabel $.Lang}}. Den samlede månedspris fra da af er {{.Pending.MonthlyDKK}} DKK inkl. moms.{{else}}Pace ends from {{.Pending.StartsLabel $.Lang}}. Your monthly total from then is {{.Pending.MonthlyDKK}} DKK including VAT.{{end}}</p>
   {{else if .Pending.AwaitingReceipt}}
-  <p>{{if eq $.Lang "da"}}Din nuværende plan fortsætter. {{.Pending.Title $.Lang}} starter tidligst i {{.Pending.StartsLabel $.Lang}}.{{else}}Your current plan continues. {{.Pending.Title $.Lang}} starts in {{.Pending.StartsLabel $.Lang}} at the earliest.{{end}}</p>
+  <p>{{if eq $.Lang "da"}}Din nuværende plan fortsætter. {{.Pending.Title $.Lang}} starter tidligst i {{.EarliestLabel $.Lang}}.{{else}}Your current plan continues. {{.Pending.Title $.Lang}} starts in {{.EarliestLabel $.Lang}} at the earliest.{{end}}</p>
   {{if .CanAcknowledge}}
   <form method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change/{{.Pending.ID}}/receipt">
     <input type="hidden" name="lang" value="{{$.Lang}}">
@@ -686,6 +686,8 @@
     <input type="hidden" name="confirmation" value="yes">
     <button type="submit">{{if eq $.Lang "da"}}Bekræft, at du har modtaget e-mailen{{else}}Confirm you received the email{{end}}</button>
   </form>
+  {{else}}
+  <p>{{if eq $.Lang "da"}}Når e-mailen er sendt, kan den, der bestilte, bekræfte modtagelsen her.{{else}}Once the email has been sent, the person who ordered can confirm receipt here.{{end}}</p>
   {{end}}
   {{else if .Pending.NoticeRequired}}
   <p>{{if eq $.Lang "da"}}{{.Pending.Title $.Lang}} starter i {{.Pending.StartsLabel $.Lang}} og koster {{.Pending.PaceDKK}} DKK om måneden inkl. moms.{{else}}{{.Pending.Title $.Lang}} starts in {{.Pending.StartsLabel $.Lang}} at {{.Pending.PaceDKK}} DKK a month including VAT.{{end}}</p>

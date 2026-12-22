@@ -60,6 +60,16 @@ func paceMonthLabel(month time.Time, lang string) string {
 	return month.Format("January 2006")
 }
 
+// EarliestLabel names the first month a purchase that awaits receipt could still
+// start in if the customer confirmed now, which moves on while they wait.
+func (r paceChangeReview) EarliestLabel(lang string) string {
+	month := r.EffectiveMonth
+	if r.Pending != nil && r.Pending.EffectiveMonth.After(month) {
+		month = r.Pending.EffectiveMonth
+	}
+	return paceMonthLabel(month, lang)
+}
+
 func (r paceChangeReview) Fingerprint(order, lang string) string {
 	// The run-and-end sentence is part of what the customer reviewed.
 	term := ""

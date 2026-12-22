@@ -14,6 +14,10 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	if status, _, _ := b.request("POST", path+"/orders", f, b.site.URL); status != 303 {
 		t.Fatalf("order returned %d", status)
 	}
+	addonEnd := func(id string) string { return `name="addon" value="` + id + `"` }
+	if _, body, _ := b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
+		t.Fatal("the receipt does not offer to end each add-on before Pace can be changed")
+	}
 	month := currentMonth(time.Now())
 	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, month, proposalRequestID); err != nil {
 		t.Fatal(err)
@@ -24,7 +28,13 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
-	setPacePurchaseFixture(t, b, false, true)
+	for purchases, endPace := range map[bool]string{false: `pace=pace-none#pace-review"`, true: `<option value="pace-none">`} {
+		setPacePurchaseFixture(t, b, false, purchases)
+		_, body, _ := b.request("GET", path+"?lang=en", nil, "")
+		if !strings.Contains(body, endPace) || strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
+			t.Fatalf("with Pace purchases %v, the receipt must offer exactly one way to end Pace", purchases)
+		}
+	}
 	for _, lang := range []string{"en", "da"} {
 		review := receiptPaceReview(t, b, path, lang)
 		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · 1500 DKK`, "674 DKK", "1674 DKK", `<time datetime="`, fixtureTermsDA} {
