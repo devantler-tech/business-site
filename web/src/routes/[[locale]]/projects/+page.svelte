@@ -77,7 +77,7 @@
             <p class="eyebrow">{data.bookkeeper.kind}</p>
             <h3>{data.bookkeeper.title}</h3>
             <p class="description">{data.bookkeeper.detail}</p>
-            <div class="integration-actions">
+            <div class="case-actions">
               <a class="case-inquiry" href={data.bookkeeper.inquiryUrl}>{data.bookkeeper.inquiryLabel}<span aria-hidden="true">→</span></a>
               <a href={`${home}#services`}>{data.bookkeeper.serviceLabel}<span aria-hidden="true">→</span></a>
               <a href={data.bookkeeper.url}>{data.bookkeeper.sourceLabel}<span aria-hidden="true">↗</span></a>
@@ -90,7 +90,10 @@
             <h3>{data.workshop.copy.title}</h3>
             <p class="description">{data.workshop.copy.detail}</p>
             <WorkshopDemo copy={data.workshop.copy} />
-            <a class="case-inquiry" href={data.workshop.inquiryUrl}>{data.workshop.copy.inquiryLabel}<span aria-hidden="true">→</span></a>
+            <div class="case-actions">
+              <a class="case-inquiry" href={data.workshop.inquiryUrl}>{data.workshop.copy.inquiryLabel}<span aria-hidden="true">→</span></a>
+              {#if data.workshop.price}<a class="case-inquiry" href={data.workshop.price.href}>{data.workshop.price.label}</a>{/if}
+            </div>
           </article>
         {/if}
         <article data-hosting-project class="hosting"><span class="legacy-anchor" id="️-platform---" aria-hidden="true"></span><h3>{t.platformTitle}</h3><div><p>{t.platformText}</p><a href={`${home}#services`}>{data.text.hostingAction}<span aria-hidden="true">→</span></a></div></article>
@@ -156,7 +159,7 @@
   .description { font-size: .9rem; margin-top: 1rem; max-width: 640px; }
   .case-inquiry { margin-top: .5rem; font-weight: 600; }
   .integration-example, .workflow-example { display: block; }
-  .integration-actions { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.5rem; }
+  .case-actions { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.5rem; }
   .work-preview { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: .8rem; text-decoration: none; cursor: zoom-in; display: block; }
   .work-preview :global(img) { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
   .work-preview > span { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
