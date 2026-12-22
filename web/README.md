@@ -81,6 +81,10 @@ package enables the clarification. The default package keeps it off.
 build with company identity enabled. The pages link to the web service prices and the Bookkeeper
 example when its case is available. The production-template package enables the offer.
 
+`FEATURE_WEB_APP_OFFER_PAGE=true` adds `/web-apps/` and `/da/web-apps/` to a local build with
+company identity enabled. The homepage web-app card links to the page, and the workshop case links
+to the card. The production-template package enables the offer.
+
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old
 preview/client/featured presentation combinations fail rather than silently changing the result.
