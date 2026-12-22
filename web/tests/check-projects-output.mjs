@@ -77,6 +77,9 @@ for (const locale of ["en", "da"]) {
     assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Webapp – arrangement" : "Web app project – event app");
     assert.ok(inquiry.searchParams.get("body"));
   }
+  for (const [id, shown] of [["as-coaching-og-vaner", caseStudyPreview], ["bookkeeper-integration", Boolean(integration)], ["workshop-web-app", Boolean(workshop)]]) {
+    assert.equal(new RegExp(`<article\\b[^>]*id="${id}"[^>]*data-case`).test(html), shown, `switching language keeps ${id} open`);
+  }
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
   const checked = html.match(/<time datetime="([^"]+)">([^<]+)<\/time>/);
