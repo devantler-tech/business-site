@@ -78,7 +78,9 @@ while IFS= read -r record || [[ -n "$record" ]]; do
   # A dump includes ordinary links even when an include filter is supplied.
   [[ "$record" =~ $github_record ]] || continue
   # GitHub's issue endpoint identifies pull requests through the pull_request field.
-  request_url="${record/\/pulls\//\/issues\/}"
+  # Bash 3.2 keeps escaped slashes in a quoted replacement, so name both parts.
+  pull_path=/pulls/ issue_path=/issues/
+  request_url="${record/$pull_path/$issue_path}"
   # Use a regular output file so curl can truncate a failed response before retrying.
   # A 404 or 410 still fails immediately.
   status="$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" |
