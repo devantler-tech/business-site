@@ -136,7 +136,9 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
     const titleLink = find(card, "sl-blog-preview-link");
     assert.ok(titleLink);
     for (let parent = titleLink.parentNode; parent; parent = parent.parentNode) {
-      assert.ok(attr(parent, "tabindex") === undefined && attr(parent, "role") !== "link", "native link cannot gain a duplicate focus/link ancestor");
+      const tabIndex = attr(parent, "tabindex");
+      const isSkipTarget = parent.tagName === "main" && attr(parent, "id") === "main" && tabIndex === "-1";
+      assert.ok((tabIndex === undefined || isSkipTarget) && attr(parent, "role") !== "link", "native link cannot gain a duplicate focus/link ancestor");
     }
     if (mainArchive) count++;
   }

@@ -63,7 +63,7 @@ You work directly with me from the first conversation to the handover.
 
 Devantler Tech is a one-person company. That means direct contact and short decisions. It also means I take a limited number of projects at a time, and I turn down work I cannot do well.
 
-The first projects under these terms start this month, so there are no customer results to show for them yet. The [selected work](/#work) on the home page shows what I have built so far, including the open-source tools I maintain.
+Projects under these terms can start from this month, so there are no customer results to show yet. The [selected work](/#work) on the home page shows what I have built so far, including the open-source tools I maintain.
 
 ## Next step
 

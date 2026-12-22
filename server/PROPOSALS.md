@@ -8,17 +8,19 @@ unshared versions remain private to the operator.
 ## Generated drafts
 
 Following [ADR 0030](../docs/adr/0030-numina-first-billing.md), a request for a website,
-web app or web service starts the **Edit offer** form with a draft in the page language.
+web app or web service opens **Prepare offer** with a draft in the page language.
 The form fills in the scope, deliverables, terms and VAT-inclusive starting prices from
 the published catalogue. It shows reference prices for eligible requested add-ons
 and the one-time and monthly catalogue totals if the customer selects them all.
 These reference totals include VAT and exclude discounts. Only the editable
 prices are saved as the offer's base prices.
 
-The operator can adjust the draft for the request, choose **Save private draft**, then
-share that exact version for review. The request header links back to a shareable
-private draft when an operator returns. The same form can start from an available agent
-draft or a saved version. For custom work outside the catalogue, the maintainer reviews
+When the hosting choice is open, the monthly price explains that the catalogue
+suggestion includes hosting. The operator can adjust the draft, choose **Save private
+draft**, then share that exact version for review. The request header links back to a shareable
+private draft when an operator returns. Use **Edit offer** once a version has been saved.
+The form can start from an available agent draft or a saved version. For custom work
+outside the catalogue, the maintainer reviews
 and approves the agent's draft before it reaches the customer. See [Billing](BILLING.md#launch-discount)
 for how the checkout applies the launch discount.
 

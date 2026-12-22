@@ -15,7 +15,7 @@
         <a class="button" href="#latest-private-offer">{{if eq $.Lang `da`}}Gennemgå gemt udkast{{else}}Review saved draft{{end}}</a>
         {{if $.CanEditOffer}}<a class="operator-secondary" href="#offer-editor-title">{{if eq $.Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>{{end}}
       </div>
-      {{- else if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}</a>
+      {{- else if .CanEditOffer}}<a class="button" href="#offer-editor-title">{{template "offer-editor-label" .}}</a>
       {{- else if .CanFinishFeature}}
       <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/finished">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -57,7 +57,7 @@
   {{- with $.OfferFollowUp}}
   <div id="offer-follow-up">
     <dt>{{if eq $.Lang `da`}}Status for tilbuddet{{else}}Offer follow-up{{end}}</dt>
-    <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} <time datetime="{{.Since.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Since.UTC.Format `2006-01-02 15:04`}}</time> UTC{{end}}</dd>
+    <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{if eq $.Lang `da`}}Siden{{else}}Since{{end}} {{template "request-submitted-time" .Since}}{{end}}</dd>
   </div>
   {{- end}}
   {{- with $.Progress.Confirmable}}
@@ -73,59 +73,6 @@
     <dd class="request-brief">{{.Brief}}</dd>
   </div>
 </dl>
-{{- $firstOffer := $.FirstOfferTurnaround}}
-{{- $order := $.OfferToOrderTurnaround}}
-{{- $start := $.OrderToWorkStartTurnaround}}
-{{- $ready := $.WorkStartToReviewTurnaround}}
-{{- $review := $.ReviewToHandoffTurnaround}}
-{{- $delivery := $.WorkStartToHandoffTurnaround}}
-{{- $customerWait := $.CustomerInputWait}}
-{{- if or $firstOffer $order $start $ready $review $delivery $customerWait}}
-<dl class="request-receipt request-detail-summary request-detail-timing" aria-label="{{if eq $.Lang `da`}}Tid mellem milepæle{{else}}Time between milestones{{end}}">
-  {{- with $firstOffer}}
-  <div>
-    <dt>{{if eq $.Lang `da`}}Tid til første delte tilbud{{else}}Time to first shared offer{{end}}</dt>
-    <dd>{{.}}</dd>
-  </div>
-  {{- end}}
-  {{- with $order}}
-  <div id="offer-to-order">
-    <dt>{{if eq $.Lang `da`}}Fra delt tilbud til bestilling{{else}}Shared offer to order{{end}}</dt>
-    <dd>{{.}}</dd>
-  </div>
-  {{- end}}
-  {{- with $start}}
-  <div id="order-to-work-start">
-    <dt>{{if eq $.Lang `da`}}Fra bestilling til opstart{{else}}Order to work start{{end}}</dt>
-    <dd>{{.}}</dd>
-  </div>
-  {{- end}}
-  {{- with $ready}}
-  <div id="work-start-to-review">
-    <dt>{{if eq $.Lang `da`}}Fra opstart til klar til gennemgang{{else}}Work start to ready for review{{end}}</dt>
-    <dd>{{.}}</dd>
-  </div>
-  {{- end}}
-  {{- with $review}}
-  <div id="review-to-handoff">
-    <dt>{{if eq $.Progress.Handoff.Outcome `partial`}}{{if eq $.Lang `da`}}Fra klar til gennemgang til delvis levering{{else}}Ready for review to partial delivery{{end}}{{else}}{{if eq $.Lang `da`}}Fra klar til gennemgang til levering{{else}}Ready for review to delivery{{end}}{{end}}</dt>
-    <dd>{{.}}</dd>
-  </div>
-  {{- end}}
-  {{- with $delivery}}
-  <div id="work-start-to-handoff">
-    <dt>{{if eq $.Progress.Handoff.Outcome `partial`}}{{if eq $.Lang `da`}}Fra opstart til delvis levering{{else}}Work start to partial delivery{{end}}{{else}}{{if eq $.Lang `da`}}Fra opstart til levering{{else}}Work start to delivery{{end}}{{end}}</dt>
-    <dd>{{.}}</dd>
-  </div>
-  {{- end}}
-  {{- with $customerWait}}
-  <div id="customer-input-wait">
-    <dt>{{if eq $.Lang `da`}}Samlet ventetid på svar fra kunden{{else}}Total recorded wait for customer input{{end}}</dt>
-    <dd>{{.}}</dd>
-  </div>
-  {{- end}}
-</dl>
-{{- end}}
 {{- end}}
 {{- with .PaceReview}}
 {{if or .CanPause (eq .Kind `held`)}}
@@ -387,6 +334,62 @@
 {{- end}}{{end}}{{if $earlier}}</details>{{end}}</article>
 {{else}}<p>{{if .Cancelled}}{{if eq .Lang `da`}}Ingen gemte udkast.{{else}}No saved drafts.{{end}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
 {{end}}
+{{- $firstOffer := $.FirstOfferTurnaround}}
+{{- $order := $.OfferToOrderTurnaround}}
+{{- $start := $.OrderToWorkStartTurnaround}}
+{{- $ready := $.WorkStartToReviewTurnaround}}
+{{- $review := $.ReviewToHandoffTurnaround}}
+{{- $delivery := $.WorkStartToHandoffTurnaround}}
+{{- $customerWait := $.CustomerInputWait}}
+{{- if or $firstOffer $order $start $ready $review $delivery $customerWait}}
+<details class="request-timing">
+<summary>{{if eq $.Lang `da`}}Tid mellem milepæle{{else}}Time between milestones{{end}}</summary>
+<dl class="request-receipt request-detail-summary request-detail-timing">
+  {{- with $firstOffer}}
+  <div>
+    <dt>{{if eq $.Lang `da`}}Tid til første delte tilbud{{else}}Time to first shared offer{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $order}}
+  <div id="offer-to-order">
+    <dt>{{if eq $.Lang `da`}}Fra delt tilbud til bestilling{{else}}Shared offer to order{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $start}}
+  <div id="order-to-work-start">
+    <dt>{{if eq $.Lang `da`}}Fra bestilling til opstart{{else}}Order to work start{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $ready}}
+  <div id="work-start-to-review">
+    <dt>{{if eq $.Lang `da`}}Fra opstart til klar til gennemgang{{else}}Work start to ready for review{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $review}}
+  <div id="review-to-handoff">
+    <dt>{{if eq $.Progress.Handoff.Outcome `partial`}}{{if eq $.Lang `da`}}Fra klar til gennemgang til delvis levering{{else}}Ready for review to partial delivery{{end}}{{else}}{{if eq $.Lang `da`}}Fra klar til gennemgang til levering{{else}}Ready for review to delivery{{end}}{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $delivery}}
+  <div id="work-start-to-handoff">
+    <dt>{{if eq $.Progress.Handoff.Outcome `partial`}}{{if eq $.Lang `da`}}Fra opstart til delvis levering{{else}}Work start to partial delivery{{end}}{{else}}{{if eq $.Lang `da`}}Fra opstart til levering{{else}}Work start to delivery{{end}}{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $customerWait}}
+  <div id="customer-input-wait">
+    <dt>{{if eq $.Lang `da`}}Samlet ventetid på svar fra kunden{{else}}Total recorded wait for customer input{{end}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+</dl>
+</details>
+{{- end}}
 {{else}}
 <form class="operator-request-search" role="search" method="get" action="{{template `request-inbox` .}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
@@ -400,6 +403,7 @@
       <option value="">{{if eq .Lang `da`}}Alle forespørgsler{{else}}All requests{{end}}</option>
       {{$needsOffer := "Needs an offer"}}{{if eq .Lang `da`}}{{$needsOffer = "Kræver et tilbud"}}{{end}}{{if eq .OfferFilter `needs-offer`}}<option value="needs-offer" selected>{{$needsOffer}}</option>{{else}}<option value="needs-offer">{{$needsOffer}}</option>{{end}}
       {{$waiting := "Waiting for customer"}}{{if eq .Lang `da`}}{{$waiting = "Afventer kunden"}}{{end}}{{if eq .OfferFilter `waiting`}}<option value="waiting" selected>{{$waiting}}</option>{{else}}<option value="waiting">{{$waiting}}</option>{{end}}
+      {{$missingDelivery := "Missing delivery window"}}{{if eq .Lang `da`}}{{$missingDelivery = "Mangler leveringsfrist"}}{{end}}{{if eq .OfferFilter `missing-delivery-window`}}<option value="missing-delivery-window" selected>{{$missingDelivery}}</option>{{else}}<option value="missing-delivery-window">{{$missingDelivery}}</option>{{end}}
       {{- if not .PracticeRequests}}
       {{$deliveryReview := "Delivery ready for review"}}{{if eq .Lang `da`}}{{$deliveryReview = "Levering klar til gennemgang"}}{{end}}{{if eq .OfferFilter `delivery-review`}}<option value="delivery-review" selected>{{$deliveryReview}}</option>{{else}}<option value="delivery-review">{{$deliveryReview}}</option>{{end}}
       {{- end}}
@@ -448,8 +452,9 @@
 {{define "proposal-service-da"}}{{template "proposal-service-details-da" .}}{{with .Processing.Danish}}<dt>Projektets behandlingsbilag</dt><dd class="request-brief">{{.}}</dd>{{end}}{{end -}}
 {{define "request-inbox-query"}}?lang={{.Lang}}{{if .OfferFilter}}&amp;offer={{.OfferFilter}}{{end}}{{if .Search}}&amp;q={{urlquery .Search}}{{end}}{{if .Cursor}}&amp;cursor={{.Cursor}}{{end}}{{end -}}
 {{define "offer-inbox-context"}}{{if .OfferFilter}}<input type="hidden" name="inbox_offer" value="{{.OfferFilter}}">{{end}}{{if .Search}}<input type="hidden" name="inbox_search" value="{{.Search}}">{{end}}{{if .Cursor}}<input type="hidden" name="inbox_cursor" value="{{.Cursor}}">{{end}}{{end -}}
+{{define "offer-editor-label"}}{{if .ExpectedVersion}}{{if eq .Lang `da`}}Rediger tilbud{{else}}Edit offer{{end}}{{else if eq .Lang `da`}}Forbered tilbud{{else}}Prepare offer{{end}}{{end -}}
 {{define "offer-editor"}}
-{{/* cspell:words katalogpriser grundpris behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag */ -}}
+{{/* cspell:words katalogpriser grundpris behandlingsbilag underdatabehandlere tilbyde parterne behandlingens personer sikkerhed frister udlevering subprocessors bilag fristen regnes forslaget valg åbent */ -}}
 {{$draft := .DraftProposal}}
 {{$inputs := .OfferInputs -}}
 {{$invalid := .InvalidOfferFields -}}
@@ -458,6 +463,7 @@
 {{$savedReference := and $saved $draft.CataloguePriceKey -}}
 {{$currentReference := and .GeneratedOK (not $appointment) $inputs.agent_draft_id (not $inputs.catalogue_price_key) -}}
 {{$priceReference := or $currentReference $savedReference -}}
+{{$hostingAssumption := and .GeneratedOK .Generated.MonthlyMinor (not (index .Requests 0).Preferences.Hosting) (not $saved) (not $appointment) (not .UseAgentDraft) (not .OfferCorrection) -}}
 {{$software := or (eq $inputs.service_kind "software") (and (not .OfferCorrection) (not $saved) (not $appointment) .GeneratedOK) -}}
 {{$placeholder := not (or $software $appointment) -}}
 {{$expanded := or .OfferCorrection (not $inputs.one_time_terms) $appointment -}}
@@ -466,7 +472,7 @@
 {{$statutory := eq $inputs.update_kind "statutory" -}}
 <form class="request-form operator-form offer-editor" method="post" action="{{template `request-inbox` .}}/{{(index .Requests 0).ID}}/proposals" aria-labelledby="offer-editor-title">
   <div>
-    <h2 id="offer-editor-title" tabindex="-1">{{if eq .Lang "da"}}Rediger tilbud{{else}}Edit offer{{end}}</h2>
+    <h2 id="offer-editor-title" tabindex="-1">{{template "offer-editor-label" .}}</h2>
     {{if .OfferCorrection}}
     {{template "offer-correction-message" .}}
     {{else if .UseAgentDraft}}
@@ -517,13 +523,14 @@
       </div>
       <div>
         <label for="monthly">{{if eq .Lang "da"}}Pris pr. måned (DKK){{else}}Monthly price (DKK){{end}}</label>
-        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.monthly_dkk}}" aria-describedby="{{if $priceReference}}monthly-reference{{end}}" required {{if $invalid.monthly}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $priceReference}}
+        <input id="monthly" name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="{{$inputs.monthly_dkk}}" aria-describedby="{{if $priceReference}}monthly-reference{{else if $hostingAssumption}}monthly-hosting-assumption{{end}}" required {{if $invalid.monthly}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}>{{if $priceReference}}
         <p id="monthly-reference" class="field-limit">
           {{- if $currentReference -}}
             {{if eq .Lang "da"}}Katalogets aktuelle grundpris{{else}}Current catalogue base price{{end}} {{.Generated.MonthlyDKK}}
           {{- else -}}
             {{if eq .Lang "da"}}Katalogets udgangspunkt var{{else}}The catalogue starting price was{{end}} {{$draft.CatalogueMonthlyDKK}}
-          {{- end}} DKK.</p>{{end}}
+          {{- end}} DKK.</p>{{else if $hostingAssumption}}
+        <p id="monthly-hosting-assumption" class="field-limit">{{if eq .Lang "da"}}Forslaget omfatter hosting, mens kundens valg er åbent.{{else}}The catalogue suggestion includes hosting while the customer’s choice is open.{{end}}</p>{{end}}
       </div>
     </div>
     {{- with .CataloguePriceComparison}}
@@ -541,7 +548,11 @@
     {{- end}}
     <div data-offer-delivery>
       <label for="proposal-delivery-days">{{if eq .Lang "da"}}Leveringsfrist for software (kalenderdage){{else}}Software delivery (calendar days){{end}}</label>
-      <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{$inputs.delivery_days}}" {{if $invalid.proposal_delivery_days}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >
+      {{- $delivery_required := .DeliveryRequired}}
+      <input id="proposal-delivery-days" name="delivery_days" type="number" min="1" max="32767" step="1" value="{{$inputs.delivery_days}}" {{with $delivery_required}} aria-describedby="proposal-delivery-help" {{- end}} {{if $invalid.proposal_delivery_days}} aria-invalid="true" aria-errormessage="offer-correction" {{end}} >
+      {{- if .DeliveryRequired}}
+      <p id="proposal-delivery-help" class="field-limit">{{if eq .Lang "da"}}Angiv fristen, før du deler et betalt tilbud på software. Fristen regnes fra den dag, kunden bestiller.{{else}}Set this before sharing a paid software offer. The window starts when the customer orders.{{end}}</p>
+      {{- end}}
     </div>
   </fieldset>
   <fieldset class="offer-section" data-offer-appointment>

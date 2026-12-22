@@ -39,6 +39,11 @@ var errIssueReportBusy = errors.New("hosting notice intake reached its current l
 
 type issueReportForm struct {
 	Key, Lang, Category, Location, Reason, Name, Email string
+	Invalid                                            issueReportFieldErrors `json:"-"`
+}
+
+type issueReportFieldErrors struct {
+	Reason, Location, Email bool
 }
 
 type issueReportPage struct {
@@ -181,8 +186,19 @@ func readIssueReportForm(r *http.Request, kind reportKind) (issueReportForm, boo
 	if email == "" || contactEmail(email) {
 		form.Email = email
 	}
-	if !opaqueRequestID.MatchString(data.Get("submission_key")) || form.Location != location ||
-		form.Reason == "" || form.Name != name || form.Email != email {
+	invalid := issueReportFieldErrors{
+		Reason:   form.Reason == "",
+		Location: form.Location != location,
+		Email:    form.Email != email,
+	}
+	if !opaqueRequestID.MatchString(data.Get("submission_key")) || invalid.Location ||
+		invalid.Reason || form.Name != name || invalid.Email {
+		if kind == problemReport {
+			form.Invalid = invalid
+			if invalid.Email && contactText(email, 254, true) {
+				form.Email = email
+			}
+		}
 		return form, false
 	}
 	form.Key = data.Get("submission_key")
