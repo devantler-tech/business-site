@@ -309,7 +309,7 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
  FROM portal_mail_outbox o WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id)
  UNION ALL
  SELECT p.id::text,p.recipient,p.mail_subject,p.mail_body,p.accepted_at,p.id::text,'confirmation'
- FROM portal_pace_changes p WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation')
+ FROM portal_pace_agreements p WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation')
  UNION ALL
  SELECT w.id::text,w.recipient,w.mail_subject,w.mail_body,w.withdrawn_at,w.change_id,'withdrawal'
  FROM portal_pace_withdrawals w WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')

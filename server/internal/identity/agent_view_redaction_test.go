@@ -282,3 +282,25 @@ func TestMachineViewRedactsEveryPageModelWithoutChangingIt(t *testing.T) {
 		})
 	}
 }
+
+func TestMachineViewRedactsPaceNoticeBuyer(t *testing.T) {
+	change := orderPaceChange{
+		ID:             "pace-change",
+		Addon:          "pace-medium",
+		NoticeRequired: true,
+		Issuer:         "https://identity.example.invalid",
+		Subject:        "fixture-buyer",
+	}
+	page := requestPageData{Order: &projectOrder{PaceChanges: []orderPaceChange{change}}}
+	view, err := redactAgentModel(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := view.(requestPageData).Order.PaceChanges[0]
+	want := change
+	want.Issuer = agentPlaceholders[agentIdentifier]
+	want.Subject = agentPlaceholders[agentIdentifier]
+	if got != want || page.Order.PaceChanges[0] != change {
+		t.Fatal("agent view must redact the buyer's identity without changing the Pace notice or its source")
+	}
+}
