@@ -28,8 +28,12 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
-	for purchases, endPace := range map[bool]string{false: `pace=pace-none#pace-review"`, true: `<option value="pace-none">`} {
+	for _, purchases := range []bool{false, true} {
 		setPacePurchaseFixture(t, b, false, purchases)
+		endPace := `pace=pace-none#pace-review"`
+		if purchases {
+			endPace = `<option value="pace-none">`
+		}
 		_, body, _ := b.request("GET", path+"?lang=en", nil, "")
 		if !strings.Contains(body, endPace) || strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
 			t.Fatalf("with Pace purchases %v, the receipt must offer exactly one way to end Pace", purchases)
