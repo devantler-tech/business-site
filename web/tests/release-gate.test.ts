@@ -13,6 +13,17 @@ test("the integration offer follows its independent switch and company identity"
   assert.throws(() => frontendEntries("false", undefined, "invalid"), /true or false/);
 });
 
+test("the IndexNow ownership file follows only its own switch", () => {
+  const route = "/devantler-tech-indexnow.txt";
+  for (const value of [undefined, "false"]) {
+    assert.ok(!frontendEntries("true", "true", "true", "true", value).includes(route));
+    assert.doesNotThrow(() => checkUnseenRoutes([route], "true", "true", "true", "true", value));
+  }
+  assert.ok(frontendEntries(undefined, undefined, undefined, undefined, "true").includes(route));
+  assert.throws(() => checkUnseenRoutes([route], undefined, undefined, undefined, undefined, "true"), /Unexpected/);
+  assert.throws(() => frontendEntries(undefined, undefined, undefined, undefined, "invalid"), /true or false/);
+});
+
 test("the web-app offer follows its independent switch and company identity", () => {
   const route = "/[[locale]]/web-apps";
   for (const [identity, webApp] of [[undefined, undefined], ["true", undefined], ["true", "false"], ["false", "true"]]) {

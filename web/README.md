@@ -85,6 +85,13 @@ example when its case is available. The production-template package enables the 
 company identity enabled. The homepage web-app card links to the page, and the workshop case links
 to the card. The production-template package enables the offer.
 
+`FEATURE_INDEXNOW=true` publishes the public ownership file that search engines read before they accept
+an [IndexNow](https://www.indexnow.org/documentation) update notice. The production-template package
+publishes it; other packages do not. Publishing the file sends nothing. After an approved page has
+changed and is live, check it with `node scripts/submit-indexnow.mjs <page address>`, then add
+`--submit` before the address to send one notice. Do not send pages that have not changed since the
+file went live.
+
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old
 preview/client/featured presentation combinations fail rather than silently changing the result.
