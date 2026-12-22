@@ -4,6 +4,7 @@ import { business } from "#lib/business.server.ts";
 import { clientProducts } from "../../../../../src/components/business/client-products";
 import { bookkeeperCase, coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
 import { workshopCase } from "../../../../../src/components/business/workshop-case";
+import { webAppCopy } from "../../../../../src/components/business/web-app-copy";
 import { portfolioText, ksailStories, legacyAnchors } from "../../../../../src/components/business/portfolio-content";
 import { publicStarSnapshot, publicProducts, selectPublicTools } from "../../../../../src/data/public-products";
 import catalogue from "../../../../../src/data/public-products.json";
@@ -59,6 +60,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
     } : null,
     workshop: business.workshopCaseEnabled ? {
       copy: workshop,
+      price: business.webAppOfferEnabled ? { href: `${locale === "da" ? "/da/" : "/"}#offer-web-app`, label: webAppCopy[locale].casePriceLink } : null,
       inquiryUrl: `${business.inquiryUrl}?subject=${encodeURIComponent(workshopSubject)}&body=${encodeURIComponent(inquiryPrompt)}`,
     } : null,
     workPreviewAlt: business.copy[locale].workPreviewAlt,
