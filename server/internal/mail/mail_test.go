@@ -3,9 +3,7 @@ package mail
 import (
 	"crypto/x509"
 	"errors"
-	"io"
 	"mime"
-	"mime/quotedprintable"
 	"strings"
 	"testing"
 
@@ -30,7 +28,7 @@ func TestSendRequiresTLSAndAuthentication(t *testing.T) {
 	if msg.From != "MAIL FROM:<no-reply@devantler.tech>" || msg.To != "RCPT TO:<client@example.invalid>" {
 		t.Fatalf("envelope differs: %q %q", msg.From, msg.To)
 	}
-	head, encoded, _ := strings.Cut(msg.Data, "\r\n\r\n")
+	head, _, _ := strings.Cut(msg.Data, "\r\n\r\n")
 	subject := ""
 	for _, line := range strings.Split(head, "\r\n") {
 		if value, ok := strings.CutPrefix(line, "Subject: "); ok {
@@ -40,14 +38,13 @@ func TestSendRequiresTLSAndAuthentication(t *testing.T) {
 	if subject != "Ordrebekræftelse" {
 		t.Errorf("subject decodes to %q", subject)
 	}
-	for _, want := range []string{"From: \"Devantler Tech\" <no-reply@devantler.tech>", "To: <client@example.invalid>", "Message-ID: <order-1@devantler.tech>", "Content-Type: text/plain; charset=UTF-8"} {
+	for _, want := range []string{"From: \"Devantler Tech\" <no-reply@devantler.tech>", "To: <client@example.invalid>", "Message-ID: <order-1@devantler.tech>", "Content-Type: multipart/alternative; "} {
 		if !strings.Contains(head, want) {
 			t.Errorf("header %q missing from %q", want, head)
 		}
 	}
-	decoded := new(strings.Builder)
-	if _, err := decodeQP(decoded, encoded); err != nil || strings.TrimRight(decoded.String(), "\r\n") != strings.ReplaceAll(body, "\n", "\r\n") {
-		t.Fatalf("body differs: %q %v", decoded.String(), err)
+	if text, _, _, err := msg.Bodies(); err != nil || text != body {
+		t.Fatalf("body differs: %q %v", text, err)
 	}
 }
 
@@ -75,15 +72,11 @@ func TestSendDistinguishesUnconfirmedDeliveryFromRefusal(t *testing.T) {
 				t.Fatalf("Send returned %v, want unconfirmed delivery to be %t", err, tt.unconfirmed)
 			}
 			messages := f.Messages()
-			if len(messages) != 1 || !strings.HasSuffix(messages[0].Data, "\r\n\r\nDelivered content\r\n") {
+			if len(messages) != 1 || !strings.Contains(messages[0].Data, "\r\n\r\nDelivered content\r\n") || !strings.HasSuffix(messages[0].Data, "--\r\n") {
 				t.Fatal("SMTP server did not receive the complete message")
 			}
 		})
 	}
-}
-
-func decodeQP(dst *strings.Builder, s string) (int64, error) {
-	return io.Copy(dst, quotedprintable.NewReader(strings.NewReader(s)))
 }
 
 func TestSendRefusesWithoutTLSOrWithAWrongCredential(t *testing.T) {

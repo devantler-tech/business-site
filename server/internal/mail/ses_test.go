@@ -60,7 +60,7 @@ func TestSESUsesProjectedIdentityAndPreservesMIME(t *testing.T) {
 			t.Error("SES request envelope differs")
 		}
 		data := string(request.Content.Raw.Data)
-		contentType := "text/plain"
+		contentType := "multipart/alternative"
 		if uploads == 2 {
 			contentType = "text/html"
 		}
@@ -79,7 +79,7 @@ func TestSESUsesProjectedIdentityAndPreservesMIME(t *testing.T) {
 	if err := sender.Send(t.Context(), message); err != nil {
 		t.Fatal(err)
 	}
-	if err := sender.submit(t.Context(), message, "text/html"); err != nil {
+	if err := sender.submit(t.Context(), message, textPart("text/html", message.Body)); err != nil {
 		t.Fatal(err)
 	}
 	if exchanges != 1 || uploads != 2 {
