@@ -189,6 +189,7 @@ func TestPortalSettingsProjectionFeedsExistingConfiguration(t *testing.T) {
 		unsetPortalEnvironment(t)
 		settings := maps.Clone(dependencies)
 		settings["PORTAL_NUMINA_TOKEN_FILE"] = "/run/webapp-inputs/numina-api-key"
+		settings["PORTAL_NUMINA_COMPANY_ID"] = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 		settings["PORTAL_NUMINA_SALES_ACCOUNT"] = "1010"
 		settings["PORTAL_STRIPE_KEY_FILE"] = "/run/webapp-inputs/stripe-api-key"
 		settings["PORTAL_STRIPE_WEBHOOK_SECRET_FILE"] = "/run/webapp-inputs/stripe-webhook-secret"
@@ -199,7 +200,7 @@ func TestPortalSettingsProjectionFeedsExistingConfiguration(t *testing.T) {
 			t.Fatal("projected billing settings were refused")
 		}
 		cfg, err := ReadConfig(os.Getenv)
-		if err != nil || cfg.billing.tokenFile != "/run/webapp-inputs/numina-api-key" || cfg.billing.salesAccount != 1010 || cfg.billing.vatCode != "U25" || cfg.cards.keyFile != "/run/webapp-inputs/stripe-api-key" || cfg.cards.baseURL != "https://api.stripe.com" || cfg.cards.taxRate != "txr_moms25" || cfg.mail.passwordFile != "/run/webapp-inputs/smtp-password" || cfg.mail.from != "no-reply@devantler.tech" {
+		if err != nil || cfg.billing.tokenFile != "/run/webapp-inputs/numina-api-key" || cfg.billing.companyID != "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d" || cfg.billing.salesAccount != 1010 || cfg.billing.vatCode != "U25" || cfg.cards.keyFile != "/run/webapp-inputs/stripe-api-key" || cfg.cards.baseURL != "https://api.stripe.com" || cfg.cards.taxRate != "txr_moms25" || cfg.mail.passwordFile != "/run/webapp-inputs/smtp-password" || cfg.mail.from != "no-reply@devantler.tech" {
 			t.Fatalf("projected billing settings were not read: %+v %v", cfg.billing, err)
 		}
 	})

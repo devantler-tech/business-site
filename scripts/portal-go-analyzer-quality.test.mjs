@@ -9,7 +9,7 @@ import { dump, load } from 'js-yaml';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const mega = load(readFileSync(join(root, '.mega-linter.yml'), 'utf8'));
-const expected = ['go', 'run', 'github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0'];
+const expected = ['bash', '/github/workspace/scripts/lint-server-go.sh', 'golangci-lint'];
 // Exact rule snapshot used by the pinned MegaLinter 10.1.0 container. This is
 // test input, not a project configuration that replaces the container's rules.
 // https://github.com/oxsecurity/megalinter/blob/v10.1.0/TEMPLATES/.golangci.yml
@@ -37,8 +37,9 @@ function command(candidate) {
 }
 
 function execute(args, cwd) {
-  const [executable, ...prefix] = command(mega);
-  const result = spawnSync(executable, [...prefix, ...args], {
+  const [executable, adapter, analyzer] = command(mega);
+  const localAdapter = adapter.replace('/github/workspace', root.replace(/\/$/, ''));
+  const result = spawnSync(executable, [localAdapter, analyzer, ...args], {
     cwd, encoding: 'utf8', timeout: 300000,
     env: { ...process.env, GOTOOLCHAIN: 'local' },
   });
@@ -71,11 +72,40 @@ test('all actual module packages pass the unchanged native rule set', () => {
   try {
     const config = join(directory, '.golangci.yml');
     writeFileSync(config, dump(nativeRules), 'utf8');
-    const result = execute(['run', '-c', config, '--max-same-issues=0', '--max-issues-per-linter=0', '--uniq-by-line=false', './...'], join(root, 'server'));
-    assert.equal(result.status, 0, result.output);
-    assert.match(result.output, /0 issues\./);
+    for (const workspace of [root, join(root, 'server')]) {
+      const result = execute(['run', '-c', config, '--max-same-issues=0', '--max-issues-per-linter=0', '--uniq-by-line=false', './...'], workspace);
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.output, /0 issues\./);
+    }
   } finally {
     rmSync(directory, { recursive: true });
+  }
+});
+
+test('Revive receives the same selected files from both scan scopes', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'portal-revive-'));
+  try {
+    const [executable, adapter, analyzer] = mega.GO_REVIVE_CLI_EXECUTABLE;
+    const localAdapter = adapter.replace('/github/workspace', root.replace(/\/$/, ''));
+    const module = join(root, 'server');
+    const absolute = join(module, 'internal/identity/request.go');
+    writeFileSync(join(directory, 'revive'), '#!/usr/bin/env bash\nprintf "%s\\n" "$PWD" "$@"\n', { mode: 0o755 });
+
+    for (const [cwd, files] of [
+      [root, ['server/internal/identity/browser.go', './server/internal/identity/request.go']],
+      [module, ['internal/identity/browser.go', 'internal/identity/request.go']],
+    ]) {
+      const result = spawnSync(executable, [localAdapter, analyzer, './...', ...files, absolute], {
+        cwd,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${directory}:${process.env.PATH}` },
+      });
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, [module, './...', 'internal/identity/browser.go', 'internal/identity/request.go', absolute, ''].join('\n'));
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 

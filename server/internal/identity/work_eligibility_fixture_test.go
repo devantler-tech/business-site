@@ -82,6 +82,7 @@ func exerciseEligibilitySender(t *testing.T, b *browserFixture, op Principal, m 
 		t.Fatal("refused sender positive control failed", err)
 	}
 	assertEligibilityState(t, b, op, eligibilityConfirmationPending)
+	makeOrderConfirmationRetryDue(t)
 	m.fail = false
 	if err := b.svc.SendQueuedMail(t.Context()); err != nil || len(m.messages()) != 1 {
 		t.Fatal("accepted sender positive control failed", err)

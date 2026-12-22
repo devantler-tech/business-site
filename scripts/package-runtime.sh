@@ -40,12 +40,26 @@ cleanup_inputs() {
   fi
 }
 trap cleanup_inputs EXIT
-build_env=(env -u FEATURE_SVELTE_FRONTEND -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_COMPANY_IDENTITY -u COMPANY_POSTAL_ADDRESS -u PUBLIC_STARS_SNAPSHOT -u PUBLIC_CONTENT_PROFILE)
+build_env=(env -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_COMPANY_IDENTITY -u COMPANY_POSTAL_ADDRESS -u PUBLIC_STARS_SNAPSHOT -u PUBLIC_CONTENT_PROFILE)
 build_env+=("PUBLIC_CONTENT_PROFILE=$profile" "FEATURE_COMPANY_IDENTITY=false" "COMPANY_POSTAL_ADDRESS=" "FEATURE_PREVIEW_BANNER=false" "FEATURE_OFFER_COPY=false" "FEATURE_PORTAL_PRIVACY=false" "FEATURE_ADDONS=false" "FEATURE_COACHING_CASE_STUDY=false")
+build_env+=("FEATURE_PROJECT_PRICE_CLARITY=false" "FEATURE_PROJECT_INQUIRY=false" "FEATURE_VISITOR_STATISTICS=false")
+build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=false")
+build_env+=("FEATURE_WORKSHOP_CASE_STUDY=false")
+build_env+=("FEATURE_COMPANY_SPONSORSHIP=false")
+build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
+build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
 if [[ "$profile" == production-template ]]; then
   inputs="$(mktemp -d "$output/public-inputs.XXXXXX")"
   bash scripts/refresh-public-stars.sh "$inputs/stars.json"
-  build_env+=("PUBLIC_CONTENT_PROFILE=production-template" "FEATURE_COMPANY_IDENTITY=true" "FEATURE_PORTAL_PRIVACY=true" "PUBLIC_STARS_SNAPSHOT=$PWD/$inputs/stars.json")
+  build_env+=("PUBLIC_CONTENT_PROFILE=production-template" "FEATURE_COMPANY_IDENTITY=true" "FEATURE_OFFER_COPY=true" "FEATURE_PORTAL_PRIVACY=true" "FEATURE_COACHING_CASE_STUDY=true" "PUBLIC_STARS_SNAPSHOT=$PWD/$inputs/stars.json")
+  build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=true")
+  build_env+=("FEATURE_WEB_APP_OFFER_PAGE=true")
+  build_env+=("FEATURE_PROJECT_PRICE_CLARITY=true")
+  build_env+=("FEATURE_PROJECT_INQUIRY=true")
+  build_env+=("FEATURE_COMPANY_SPONSORSHIP=true")
+  build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=true")
+  build_env+=("FEATURE_WORKSHOP_CASE_STUDY=true")
+  build_env+=("FEATURE_VISITOR_STATISTICS=true")
 fi
 "${build_env[@]}" npm run build
 bash scripts/check-portal-artifacts.sh dist

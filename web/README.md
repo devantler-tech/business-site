@@ -55,10 +55,35 @@ refuses a CNAME or copied publication receipt. A failed build removes publishabl
 the footer, email and two company disclosures. Its validated address appears only in those two
 HTML documents; shared data, scripts and unrelated routes must never carry it. Local fixtures use
 fictional addresses. `PUBLIC_CONTENT_PROFILE=production-template` retains the existing Go runtime's
-escaped address placeholders. Invalid profiles fail. Revised-offer copy remains separately gated.
+escaped address placeholders. Invalid profiles fail. Revised-offer copy is separately gated; the
+production-template package enables it.
 
 `FEATURE_COACHING_CASE_STUDY=true` previews the bilingual coaching example and its email inquiry
-links when company identity is enabled. Runtime packages pin the case study setting to false.
+links when company identity is enabled. The production-template package enables the case study.
+The default package keeps it hidden.
+
+`FEATURE_PROJECT_INQUIRY=true` previews a localized starter email and the visible company address
+on the homepage when company identity is enabled. It also uses the case name in the Danish coaching
+inquiry subject. Both packaged profiles keep it off.
+
+`FEATURE_BOOKKEEPER_CASE_STUDY=true` shows the bilingual Bookkeeper case and its email inquiry
+links when company identity is enabled. The production-template package enables it.
+
+`FEATURE_WORKSHOP_CASE_STUDY=true` shows the bilingual web-app case and fictional workshop
+demo when company identity is enabled. The demo keeps the response in the page and creates
+the sample CSV in the browser. The production-template package enables the case.
+
+`FEATURE_PROJECT_PRICE_CLARITY=true` previews the bilingual pricing labels and explains which
+one-time price applies when a project is ordered without hosting. The production-template
+package enables the clarification. The default package keeps it off.
+
+`FEATURE_INTEGRATION_OFFER_PAGE=true` adds `/integrations/` and `/da/integrations/` to a local
+build with company identity enabled. The pages link to the web service prices and the Bookkeeper
+example when its case is available. The production-template package enables the offer.
+
+`FEATURE_WEB_APP_OFFER_PAGE=true` adds `/web-apps/` and `/da/web-apps/` to a local build with
+company identity enabled. The homepage web-app card links to the page, and the workshop case links
+to the card. The production-template package enables the offer.
 
 The approved VAT-inclusive guide prices, public/private customer invitation, six-tool catalogue
 and bilingual content are permanent. The old frontend variable has no effect. Unsupported old

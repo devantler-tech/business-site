@@ -210,8 +210,8 @@ func TestPortalLinkCoverageSplit(t *testing.T) {
 	}
 }
 
-// preprocessLinkInput accepts only regular repository-local inputs. Only the four
-// exact embedded templates are rendered; ordinary documents remain byte-identical.
+// preprocessLinkInput accepts only regular repository-local inputs. The portal
+// templates and the public fallback pages need their deployed link context.
 func preprocessLinkInput(source string) ([]byte, error) {
 	root, err := os.Getwd()
 	if err != nil {
@@ -236,6 +236,10 @@ func preprocessLinkInput(source string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, errors.New("source read failed")
+	}
+	switch filepath.ToSlash(rel) {
+	case "web/not-found.html", "web/not-found.da.html":
+		return resolvePublicFallbackLinks(data)
 	}
 	name := filepath.Base(path)
 	if filepath.ToSlash(rel) != "server/internal/identity/web/"+name {
@@ -271,6 +275,60 @@ func preprocessLinkInput(source string) ([]byte, error) {
 		fmt.Fprintf(&result, "<!-- method-aware link contract: %s targets=%d -->\n%s\n", name, count, output)
 	}
 	return []byte(result.String()), nil
+}
+
+// resolvePublicFallbackLinks gives site-root navigation targets their public origin
+// for the audit. Relative files, fragments and links to other origins stay intact.
+func resolvePublicFallbackLinks(data []byte) ([]byte, error) {
+	doc, err := html.Parse(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	origin := url.URL{Scheme: "https", Host: "devantler.tech"}
+	for node := range doc.Descendants() {
+		if node.Type != html.ElementNode {
+			continue
+		}
+		if node.Data == "base" {
+			return nil, errors.New("public fallback contains a custom base URL")
+		}
+		if node.Data != "a" {
+			continue
+		}
+		for i, attr := range node.Attr {
+			if attr.Key != "href" || !strings.HasPrefix(attr.Val, "/") || strings.HasPrefix(attr.Val, "//") {
+				continue
+			}
+			target, err := url.Parse(attr.Val)
+			if err != nil {
+				return nil, fmt.Errorf("invalid public fallback path: %w", err)
+			}
+			node.Attr[i].Val = origin.ResolveReference(target).String()
+		}
+	}
+	var output bytes.Buffer
+	if err := html.Render(&output, doc); err != nil {
+		return nil, err
+	}
+	return output.Bytes(), nil
+}
+
+func TestPortalLinkFallbackTargets(t *testing.T) {
+	markup := `<html><body><a href="/">English</a><a href="/da/?a=1#top">Danish</a>
+		<a href="readme.html">Local</a><a href="#top">Fragment</a>
+		<a href="//example.invalid/">Other origin</a><a href="/missing">Broken navigation</a></body></html>`
+	output, err := resolvePublicFallbackLinks([]byte(markup))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{
+		"https://devantler.tech/", "https://devantler.tech/da/?a=1#top",
+		"readme.html", "#top", "//example.invalid/", "https://devantler.tech/missing",
+	} {
+		if !bytes.Contains(output, []byte(`href="`+target+`"`)) {
+			t.Errorf("missing link target %q", target)
+		}
+	}
 }
 
 // renderedCompanyHomeLinkPage adds the company departure form to the link
