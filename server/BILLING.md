@@ -67,7 +67,7 @@ both a Numina invoice and a Stripe charge.
 - The order copies the accepted one-time and monthly amounts. Monthly billing starts on the 1st
   of the month after the order.
 - The paths are **invoice** (bank transfer), the default, and **card** (card or
-  MobilePay through Stripe). Each has its own gate, and the client sees the available methods.
+  Vipps through Stripe). Each has its own gate, and the client sees the available methods.
   Customers who need EAN delivery contact Devantler Tech before placing an order.
 
 ## The invoice path (Numina)
@@ -140,15 +140,16 @@ It refuses an ambiguous address or a contact linked to another workspace. Linkin
 with invoice collection off and changes no provider record. The portal rechecks the
 country on the linked contact when the customer checks out.
 
-The client can pay by card or MobilePay. Stripe issues and emails a full VAT invoice for each
-payment. The Stripe invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
+The client can pay by card or Vipps (named MobilePay before 12 January 2027). Stripe issues
+and emails a full VAT invoice for each payment. The Stripe
+invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
 owns reconciliation of Stripe sales, fees and payouts in Numina. The portal creates Numina
 invoices only for orders on the invoice collection path.
 
 - **Checkout.** Placing a card order creates one Stripe Checkout Session per amount and shows
   each as a **Continue to payment** link on the receipt. The portal's CSP allows form posts only
   to itself, so the order form never redirects to Stripe.
-  - The one-time amount uses `mode=payment`, by card or MobilePay.
+  - The one-time amount uses `mode=payment`, by card or Vipps.
   - The monthly amount uses `mode=subscription`, card only, with `proration_behavior=none` and
     its billing anchor at 00:00 UTC on the 1st of the first billed month (01:00 or 02:00 in
     Copenhagen). Nothing is charged before the anchor; Stripe then charges on the 1st of each
@@ -156,7 +157,7 @@ invoices only for orders on the invoice collection path.
     the next 1st.
   - The two are separate sessions because Stripe refuses one-time prices in a subscription
     without proration. Payment methods come from the Stripe Dashboard: no session sets
-    `payment_method_types`, and Stripe offers MobilePay only for one-off payments.
+    `payment_method_types`, and Stripe offers Vipps only for one-off payments.
   - Amounts are VAT-inclusive DKK, and every line carries the configured tax rate: a manual,
     inclusive 25% Danish VAT rate (`PORTAL_STRIPE_TAX_RATE`). Stripe Tax is not used. Before
     its first Checkout, the server reads that rate from Stripe and refuses to create any session

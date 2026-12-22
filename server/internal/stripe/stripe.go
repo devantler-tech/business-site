@@ -90,8 +90,8 @@ type Line struct {
 
 // Checkout describes one Checkout Session. Mode is "payment" for one-off lines
 // or "subscription" for monthly lines only. Payment methods
-// are left to the Dashboard: Stripe offers MobilePay only for one-off
-// payments, because MobilePay does not support recurring charges.
+// are left to the Dashboard: Stripe offers Vipps only for one-off
+// payments, because Vipps does not support recurring charges.
 //
 // TaxRate is the Dashboard's inclusive 25% Danish VAT rate. Every line carries
 // it, so the invoice Stripe issues for the payment shows the net amount, the

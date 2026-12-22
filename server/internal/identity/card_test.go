@@ -313,7 +313,7 @@ func cardCheckoutRetryForm(t *testing.T, body string) url.Values {
 }
 
 // TestPrivateCardOneOffIsFundedOnlyBySignedEvents covers a one-off order paid
-// through Checkout (card or MobilePay), including an asynchronous payment.
+// through Checkout (card or Vipps), including an asynchronous payment.
 func TestPrivateCardOneOffIsFundedOnlyBySignedEvents(t *testing.T) {
 	b, fake := cardOrderFixture(t, 299500, 0)
 	placeCardOrder(t, b)

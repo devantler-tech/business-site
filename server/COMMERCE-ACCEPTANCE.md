@@ -18,7 +18,7 @@ identifiers and payment evidence out of public issues and logs.
   deployed journey can count. Recheck the exact running revision afterwards.
 - Retain the settled scope: invited private and business customers; the current
   approved VAT-inclusive offer; Numina invoices by default; Stripe for card and
-  single-use MobilePay, with monthly collection by card. Do not use historical
+  single-use Vipps, with monthly collection by card. Do not use historical
   issue text to replace [ADR 0030](../docs/adr/0030-numina-first-billing.md).
 - Publish the reviewed add-on terms and listing together only when their
   coordinated release gates pass
@@ -55,7 +55,7 @@ The maintained provider's typed values are:
 | Request/operator proposal     | `PORTAL_REQUESTS_FLAG`, `PORTAL_TRIAGE_FLAG`, `PORTAL_PROPOSALS_FLAG`                                  |
 | Exact-version customer review | `PORTAL_PROPOSAL_SHARING_FLAG`, `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`                                      |
 | Default invoice order         | `PORTAL_INVOICE_BILLING_FLAG`; validated Numina configuration, complete terms, contact and SMTP sender |
-| Card/MobilePay order          | `PORTAL_CARD_BILLING_FLAG`; validated Stripe configuration, invoice tax rate and verified webhook      |
+| Card/Vipps order              | `PORTAL_CARD_BILLING_FLAG`; validated Stripe configuration, invoice tax rate and verified webhook      |
 
 These are preparation facts, not instructions to enable production. Preserve
 independent work approval and worker execution gates. The work settings (#889) are off
@@ -100,7 +100,7 @@ delivery path; never copy them into test fixtures or acceptance notes.
    booking/retry behavior, exact currency/amount/period reconciliation and no
    funding for a mismatch. Numina's sandbox cannot send invoice mail; record that
    limitation and leave actual invoice receipt to the human-controlled live gate.
-7. **Card path.** Use Stripe test mode for one-time card/MobilePay and a separate
+7. **Card path.** Use Stripe test mode for one-time card/Vipps and a separate
    recurring card checkout. Verify the full VAT invoice, required billing details,
    signed event/customer/order/amount/currency/period binding, duplicate and
    out-of-order events, failed/expired checkout, refund and dispute controls.
@@ -132,6 +132,6 @@ delivery path; never copy them into test fixtures or acceptance notes.
   rules must be assessed separately.
 - **Authority practice:** [the Consumer Ombudsman's published position](https://forbrugerombudsmanden.dk/find-sager/sager/markedsfoeringsloven/sager-efter-markedsfoeringsloven/ehandel/kopi-af-samtykke-paa-et-varigt-medium)
   discusses why a link to website information is not itself a durable copy.
-- **Provider capability:** [Stripe MobilePay](https://docs.stripe.com/payments/mobilepay)
+- **Provider capability:** [Stripe Vipps (formerly MobilePay)](https://docs.stripe.com/payments/mobilepay)
   is single-use and does not support recurring payments. Verify the actual
   account's capability and existing approvals before any human-controlled live use.

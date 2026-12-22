@@ -27,7 +27,7 @@ type StripeAPI interface {
 	RemoveSubscriptionAddon(ctx context.Context, subscription, addon string) error
 }
 
-// CardBilling configures the card and MobilePay path (ADR 0030, #553).
+// CardBilling configures the card and Vipps path (ADR 0030, #553).
 // TaxRate is the Stripe Dashboard's inclusive 25% Danish VAT rate, so the
 // invoice Stripe issues for each payment is a full VAT invoice.
 type CardBilling struct {
@@ -81,7 +81,7 @@ func (s *Foundation) cardBillingReady(ctx context.Context) bool {
 }
 
 // orderCheckout is a card order's latest Checkout Session for one purpose:
-// "one-time" (card or MobilePay, paid now) or "monthly" (a card subscription).
+// "one-time" (card or Vipps, paid now) or "monthly" (a card subscription).
 type orderCheckout struct {
 	Purpose, URL, State string
 }
@@ -108,9 +108,9 @@ func cardPurposes(oneTime, monthly int64) []string {
 
 // cardPaymentMethods describes the methods available for these Stripe sessions.
 func cardPaymentMethods(lang string, oneTime, monthly int64) string {
-	card, wallet, processor, recurring := "Card", " or MobilePay", " through Stripe", " (monthly amounts by card only)"
+	card, wallet, processor, recurring := "Card", " or Vipps", " through Stripe", " (monthly amounts by card only)"
 	if lang == "da" {
-		card, wallet, processor, recurring = "Kort", " eller MobilePay", " via Stripe", " (månedlige beløb kun med kort)"
+		card, wallet, processor, recurring = "Kort", " eller Vipps", " via Stripe", " (månedlige beløb kun med kort)"
 	}
 	if oneTime > 0 {
 		card += wallet
@@ -227,7 +227,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		checkout := stripe.Checkout{Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: email, Locale: lang, SuccessURL: back, CancelURL: back,
 			Metadata: map[string]string{"portal_order": o.ID}, Lines: checkoutLines(launchLine(name, lang, o.Launch), o.OneTimeMinor, periodAddons(addons, "acceptance"), lang, false)}
 		if purpose == "monthly" {
-			// Card only by Stripe's own rules: MobilePay has no recurring use.
+			// Card only by Stripe's own rules: Vipps has no recurring use.
 			// Nothing is charged before the anchor; it then charges each month.
 			checkout.Mode = "subscription"
 			checkout.BillingCycleAnchor = firstAnchor(o.MonthlyFrom, cfg.Now())

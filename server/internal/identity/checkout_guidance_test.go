@@ -15,8 +15,8 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 	localized := []struct {
 		lang, invoice, card, mobile, monthly, languages, confirmation, ean string
 	}{
-		{"en", "Invoice (bank transfer)", "Card through Stripe", "Card or MobilePay through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation", "before ordering if you need an EAN e-invoice"},
-		{"da", "Faktura (bankoverførsel)", "Kort via Stripe", "Kort eller MobilePay via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse", "inden du bestiller, hvis du skal bruge en EAN-faktura"},
+		{"en", "Invoice (bank transfer)", "Card through Stripe", "Card or Vipps through Stripe", "monthly amounts by card only", "Danish or English", "download your original confirmation", "before ordering if you need an EAN e-invoice"},
+		{"da", "Faktura (bankoverførsel)", "Kort via Stripe", "Kort eller Vipps via Stripe", "månedlige beløb kun med kort", "dansk eller engelsk", "oprindelige ordrebekræftelse", "inden du bestiller, hvis du skal bruge en EAN-faktura"},
 	}
 	states := []struct {
 		name                         string
@@ -199,7 +199,7 @@ func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
 	billingFlags(t, b, true)
 	for _, lang := range []string{"en", "da"} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, `id="before-order"`) || strings.Contains(body, "MobilePay") {
+		if status != http.StatusOK || !strings.Contains(body, `id="before-order"`) || strings.Contains(body, "Vipps") {
 			t.Fatalf("%s proposal did not disclose the available invoice path", lang)
 		}
 	}
@@ -277,9 +277,9 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 			oneTime, monthly int64
 			en, da           string
 		}{
-			{"one-time", 600000, 0, "Card or MobilePay through Stripe", "Kort eller MobilePay via Stripe"},
+			{"one-time", 600000, 0, "Card or Vipps through Stripe", "Kort eller Vipps via Stripe"},
 			{"monthly", 0, 30000, "Card through Stripe", "Kort via Stripe"},
-			{"mixed", 600000, 30000, "Card or MobilePay through Stripe (monthly amounts by card only)", "Kort eller MobilePay via Stripe (månedlige beløb kun med kort)"},
+			{"mixed", 600000, 30000, "Card or Vipps through Stripe (monthly amounts by card only)", "Kort eller Vipps via Stripe (månedlige beløb kun med kort)"},
 		} {
 			t.Run(lang+"/"+order.name, func(t *testing.T) {
 				b, _ := cardOrderFixture(t, order.oneTime, order.monthly)
@@ -302,14 +302,14 @@ func TestCardPaymentOptionsMatchTheReceiptAndConfirmation(t *testing.T) {
 				if status != http.StatusOK || !strings.Contains(receipt, "<p>"+expected+". ") {
 					t.Errorf("the %s receipt does not show %q", order.name, expected)
 				}
-				if order.oneTime == 0 && strings.Contains(receipt, "MobilePay") {
-					t.Error("the monthly-only receipt offers MobilePay")
+				if order.oneTime == 0 && strings.Contains(receipt, "Vipps") {
+					t.Error("the monthly-only receipt offers Vipps")
 				}
 				if strings.Contains(receipt, monthlyTiming) != (order.monthly > 0) || strings.Contains(receipt, invoiceTiming) {
 					t.Errorf("the %s receipt shows the wrong monthly billing terms", order.name)
 				}
 				confirmation := checkoutConfirmationBody(t, b)
-				if !strings.Contains(confirmation, label+expected+"\n") || (order.oneTime == 0 && strings.Contains(confirmation, "MobilePay")) {
+				if !strings.Contains(confirmation, label+expected+"\n") || (order.oneTime == 0 && strings.Contains(confirmation, "Vipps")) {
 					t.Errorf("the %s confirmation does not record %q", order.name, expected)
 				}
 			})
