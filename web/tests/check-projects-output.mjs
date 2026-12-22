@@ -76,6 +76,7 @@ for (const locale of ["en", "da"]) {
     assert.equal(inquiry.pathname, "ned@devantler.tech");
     assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Webapp – arrangement" : "Web app project – event app");
     assert.ok(inquiry.searchParams.get("body"));
+    assert.equal(workshop.includes(`href="/${prefix}#offer-web-app"`), process.env.FEATURE_WEB_APP_OFFER_PAGE === "true", "the case opens the web-app price card in one click");
   }
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
