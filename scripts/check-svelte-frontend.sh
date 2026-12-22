@@ -2,6 +2,7 @@
 set -euo pipefail
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$repo"
+npm run lint:public-spelling
 npm --prefix web audit
 npm --prefix web test
 npm --prefix web run check

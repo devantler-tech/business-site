@@ -102,11 +102,30 @@ func (c orderCharge) GrossDKK() int64 { return c.GrossMinor / 100 }
 // invoiceBillingReady is the false-default gate for the invoice collection path:
 // order placement, order display and the Numina sync. It has no environment mapping.
 func (s *Foundation) invoiceBillingReady(ctx context.Context) bool {
-	if !s.acceptanceReady(ctx) {
+	if s == nil || s.invoiceBillingIsWithheld() || !s.acceptanceReady(ctx) {
 		return false
 	}
 	enabled, err := s.flags.BooleanValue(ctx, "portal-invoice-billing", false, openfeature.NewEvaluationContext("", nil))
 	return err == nil && enabled && s.ready(ctx)
+}
+
+// WithholdInvoiceBilling closes the whole invoice path, whatever its gate says,
+// until ResumeInvoiceBilling: new invoice orders and the invoice option, Pace
+// changes and order or add-on ends on invoice orders, paid appointments on the
+// invoice path, and the Numina sync that invoices monthly charges and reads
+// payments. Charges for months that passed meanwhile are recorded and invoiced
+// once the path resumes. The runtime withholds it from startup until
+// Numina confirms the key, and for good when Numina refuses it, so no order is
+// confirmed that would never be invoiced and nothing reaches the wrong books.
+// Everything else keeps serving.
+func (s *Foundation) WithholdInvoiceBilling() {
+	s.invoiceBillingWithheld.Store(true)
+}
+
+// ResumeInvoiceBilling reopens the invoice path once Numina confirmed the key.
+// Its gate still decides whether anything is invoiced.
+func (s *Foundation) ResumeInvoiceBilling() {
+	s.invoiceBillingWithheld.Store(false)
 }
 
 // orderReady reports whether any paid order path is available.
@@ -290,7 +309,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 		quote := appointmentQuoteRef{Request: id, Version: current.Proposal.Version, Hash: proposalHash}
 		if hold.Revision != selection.Revision || hold.Quote != quote || !hold.HeldUntil.After(placed) ||
-			(!earlyStart && hold.Slot.Start.Before(withdrawalDeadline(placed))) {
+			(!earlyStart && hold.Slot.Start.Before(orderWithdrawalDeadline(placed, collection))) {
 			return projectOrder{}, errProposalConflict
 		}
 		heldUntil = &hold.HeldUntil
@@ -388,10 +407,11 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			}
 		}
 	}
-	when := projectOrder{Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
-	var monthlyNotice string
+	when := projectOrder{Collection: collection, Placed: placed, OneTimeMinor: oneTime, MonthlyMinor: monthly, Addons: addons}
+	var monthlyNotice, monthlyTerm, addonMonthlyTerm string
 	if monthly > 0 && !internal {
 		monthlyNotice = monthlyBillingNotice(mc.Lang, collection == "invoice", collection == "card", addons)
+		monthlyTerm, addonMonthlyTerm = monthlyAmountTerm(mc.Lang, false, true), monthlyAmountTerm(mc.Lang, true, true)
 	}
 	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
 		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms.body(), TermsHash: termsHash,
@@ -401,6 +421,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,
 		MonthlyBillingNotice: monthlyNotice, CompanyTestCheckout: companyTestCheckout,
+		MonthlyAmountTerm: monthlyTerm, AddonMonthlyTerm: addonMonthlyTerm, Phone: terms.Phone,
 		DeliveryWindow: delivery, UpdateCoverage: updateCoverage, AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
 		return projectOrder{}, err
 	}
@@ -474,16 +495,18 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	return o, nil
 }
 
-// readClientOrder returns the client's own order, or nil when none is placed.
+// readClientOrder keeps previously placed customer orders readable while
+// payment processing is unavailable. Internal orders keep their own gate.
 func (s *Foundation) readClientOrder(ctx context.Context, p Principal, id string) (*projectOrder, error) {
-	if !s.portalOrdersReady(ctx) {
-		return nil, ErrDenied
-	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {
 		return nil, err
 	}
-	return readOrderFor(ctx, tx, id, client, func() error { return s.commitOrder(ctx, p, tx, s.portalOrdersReady) })
+	order, err := readOrderFor(ctx, tx, id, client, func() error { return s.commitClientProposal(ctx, p, tx, time.Time{}) })
+	if order != nil && order.Collection == "internal" && !s.internalOrderingReady(ctx) {
+		return nil, err
+	}
+	return order, err
 }
 
 // readOperatorOrder returns a request's order for a current operator, and the

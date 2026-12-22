@@ -782,10 +782,11 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 func rewindWorkspaceInvitationEmailRetryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	restoreFixtureFunction(t, owner, workspaceInvitationDeliverySchema, "public.portal_guard_workspace_invitation_attempt")
-	fixtureExec(t, owner, `ALTER TABLE public.portal_workspace_invitation_notices
+	fixtureExec(t, owner, `DROP TABLE public.portal_order_mail_retries;
+ ALTER TABLE public.portal_workspace_invitation_notices
  DROP CONSTRAINT portal_workspace_invitation_attempt_limit, DROP COLUMN operator_retry,
  ADD CONSTRAINT portal_workspace_invitation_notices_attempt_count_check CHECK (attempt_count BETWEEN 0 AND 3);
- DELETE FROM portal_schema_version WHERE version=104;`)
+ DELETE FROM portal_schema_version WHERE version IN (104,105);`)
 }
 
 func rewindHostingNoticeStatementsFixture(t *testing.T, owner *pgxpool.Pool) {

@@ -9,9 +9,99 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
+
+func TestOperatorAuditRecordsCommittedOfferChanges(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	sharingFlags(t, b, true, true, true, true, true)
+	const title = "Fictional offer request"
+	seedTriageRequest(t, b, proposalRequestID, title, time.Now())
+
+	draft := proposalForm(t, b)
+	addFixtureProcessingSchedule(draft)
+	saveFixtureProposal(t, b, draft)
+	saveFixtureProposal(t, b, draft)
+	share := visibilityForm(t, b, "0", "1", "1", "share")
+	restoreAudit := pauseOperatorAudit(t)
+	status, _, _ := b.request("POST", "/portal/operator/requests/"+proposalRequestID+"/proposal-visibility", share, b.site.URL)
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("share without an audit record returned %d", status)
+	}
+	assertFixtureVisibilityCount(b.f.ctx, t, b, 0)
+	restoreAudit()
+	saveVisibility(t, b, share)
+	saveVisibility(t, b, share)
+
+	revision := proposalForm(t, b)
+	addFixtureProcessingSchedule(revision)
+	saveFixtureProposal(t, b, revision)
+	withdraw := visibilityForm(t, b, "1", "2", "1", "withdraw")
+	saveVisibility(t, b, withdraw)
+	saveVisibility(t, b, withdraw)
+
+	for _, localized := range []struct {
+		lang, draft, share, withdraw string
+	}{
+		{"en", "Save private offer draft", "Share offer", "Withdraw offer"},
+		{"da", "Gem privat udkast", "Del tilbud", "Træk tilbud tilbage"},
+	} {
+		page := mustPage(t, b, "/portal/operator/audit?lang="+localized.lang+"&actor=me&q="+url.QueryEscape(title))
+		if strings.Count(page, "<strong>"+localized.draft+"</strong>") != 2 ||
+			strings.Count(page, "<strong>"+localized.share+"</strong>") != 1 ||
+			strings.Count(page, "<strong>"+localized.withdraw+"</strong>") != 1 ||
+			strings.Count(page, "<strong>"+title+" · Version 1</strong>") != 3 ||
+			strings.Count(page, "<strong>"+title+" · Version 2</strong>") != 1 ||
+			strings.Contains(page, proposalRequestID) {
+			t.Fatalf("%s audit did not show only committed offer changes and their versions", localized.lang)
+		}
+	}
+}
+
+func TestOperatorAuditKeepsTheTitleForEachOfferVersion(t *testing.T) {
+	b := withdrawnProposalFixture(t)
+
+	const originalTitle = "Fictional proposal request"
+	const revisedTitle = "Revised appointment tools"
+	triageSignIn(t, b, "audit-title-customer", "private-client-key", "client")
+	editPath := "/portal/requests/" + proposalRequestID + "/edit"
+	revision := revisionForm(t, b, editPath)
+	revision.Set("title", revisedTitle)
+	if status, _, _ := b.request("POST", editPath, revision, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("editing after withdrawal returned %d", status)
+	}
+
+	b.signOut()
+	b.as("proposal-operator")
+	b.finish(b.start())
+	draft := proposalForm(t, b)
+	draft.Set("request_revision", "1")
+	addFixtureProcessingSchedule(draft)
+	saveFixtureProposal(t, b, draft)
+	saveVisibility(t, b, visibilityForm(t, b, "2", "2", "2", "share"))
+	// Retained audit events can outlive their underlying offer data.
+	fixtureExec(t, b.pool, `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ VALUES ($1,'proposal-operator','operator',$2,$3,'allowed')`, b.f.issuer, auditOfferShare, proposalRequestID+"/50")
+
+	for _, locale := range []struct{ lang, unavailable string }{
+		{"en", "Request unavailable"}, {"da", "Anmodning ikke tilgængelig"},
+	} {
+		base := "/portal/operator/audit?actor=me&lang=" + locale.lang
+		original := mustPage(t, b, base+"&q="+url.QueryEscape(originalTitle))
+		revised := mustPage(t, b, base+"&q="+url.QueryEscape(revisedTitle))
+		all := mustPage(t, b, base)
+		if strings.Count(original, "<strong>"+originalTitle+" · Version 1</strong>") != 3 ||
+			strings.Contains(original, revisedTitle) ||
+			strings.Count(revised, "<strong>"+revisedTitle+" · Version 2</strong>") != 2 ||
+			strings.Contains(revised, originalTitle) || strings.Contains(all, proposalRequestID) ||
+			!strings.Contains(all, "<strong>"+locale.unavailable+" · Version 50</strong>") ||
+			strings.Contains(revised, "Version 50") {
+			t.Errorf("%s audit search mixed the titles of separate offer versions or mislabelled missing history", locale.lang)
+		}
+	}
+}
 
 type auditNameDirectory struct {
 	managementDirectory
@@ -197,6 +287,38 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 	status, body, _ := b.request("GET", path, nil, "")
 	if status != http.StatusForbidden || strings.Contains(body, "North 31") {
 		t.Fatalf("signed-out request disclosed audit data: %d", status)
+	}
+}
+
+func TestOperatorAuditFiltersToCurrentOperator(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	fixtureExec(t, b.pool, `
+ INSERT INTO portal_operator_audit(at,actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ SELECT '2026-03-04 09:00Z'::timestamptz + n * interval '1 minute', $1::text, $2::text, 'operator',
+  'company.enter', '', 'allowed' FROM generate_series(1,25) n
+ UNION ALL VALUES
+  ('2026-03-04 08:00Z'::timestamptz,$1,$2,'operator','company.leave','','allowed'),
+  ('2026-03-04 10:00Z'::timestamptz,$1,$2,'operator','workspaces.list','','refused'),
+  ('2026-03-04 10:00Z'::timestamptz,$1,'different-operator','operator','workspaces.list','','allowed'),
+  ('2026-03-04 10:00Z'::timestamptz,'https://unrelated.example.test',$2,'operator','workspaces.list','','allowed'),
+  ('2026-03-04 10:00Z'::timestamptz,$1,$2,'agent','workspaces.list','','allowed')`, b.f.issuer, operatorSubject)
+
+	path := "/portal/operator/audit?lang=en&actor=me&outcome=allowed&from=2026-03-04&to=2026-03-04"
+	status, first, _ := b.request(http.MethodGet, path, nil, "")
+	if status != http.StatusOK || !strings.Contains(first, `value="me" selected>My activity`) ||
+		strings.Count(first, ">You</p>") != auditPageSize || strings.Contains(first, "List workspaces") ||
+		strings.Contains(first, "Return from company workspace") {
+		t.Fatalf("the first page did not contain just the current operator's recent actions: %d", status)
+	}
+	older := auditPaginationLink(t, first, "Older events")
+	status, second, _ := b.request(http.MethodGet, older, nil, "")
+	if status != http.StatusOK || !strings.Contains(older, "actor=me") || !strings.Contains(older, "outcome=allowed") ||
+		!strings.Contains(second, "Return from company workspace") || strings.Contains(second, "Open company workspace") {
+		t.Fatalf("paging lost the current operator's filters or repeated events: %d", status)
+	}
+	danish := mustPage(t, b, strings.Replace(path, "lang=en", "lang=da", 1))
+	if !strings.Contains(danish, `value="me" selected>Mine handlinger`) || strings.Count(danish, ">Dig</p>") != auditPageSize {
+		t.Fatal("the Danish results did not retain the current operator filter")
 	}
 }
 

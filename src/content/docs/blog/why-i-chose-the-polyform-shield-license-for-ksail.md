@@ -39,13 +39,17 @@ In [PR #4543](https://github.com/devantler-tech/ksail/pull/4543), I switched to 
 
 But GPL-3.0 created a different problem.
 
-KSail is designed to be both a CLI tool and a Go library. The `pkg/` directory is intentionally public so other projects can import KSail's packages — provisioners, reconcilers, Kubernetes clients, and so on. Under GPL-3.0, any project importing KSail as a library would need to be GPL-licensed too. That copyleft requirement would effectively lock out most commercial users and even many open-source projects that use permissive licenses.
+KSail is designed to be both a CLI tool and a Go library. The `pkg/` directory is intentionally public so
+other projects can import KSail's packages — provisioners, reconcilers, Kubernetes clients, and so on. Under
+GPL-3.0, any project importing KSail as a library would need to be GPL-licensed too. That copyleft requirement
+would effectively lock out most commercial users and even many open-source projects that use permissive
+licenses.
 
-| Requirement | GPL-3.0 |
-|---|---|
-| Use in any project regardless of license | ❌ Copyleft requires GPL |
-| Use as CLI tool or embedded library | ⚠️ Library use requires GPL |
-| Prevent commercial competition | ❌ GPL allows commercial use |
+| Requirement                              | GPL-3.0                                   |
+|------------------------------------------|-------------------------------------------|
+| Use in any project regardless of license | &#x274C; Copyleft requires GPL            |
+| Use as CLI tool or embedded library      | &#x26A0;&#xFE0F; Library use requires GPL |
+| Prevent commercial competition           | &#x274C; GPL allows commercial use        |
 
 The copyleft was solving a problem I didn't have (ensuring source availability — the code was already public) while creating a problem I did have (preventing adoption as a library).
 
@@ -60,11 +64,11 @@ The [PolyForm Project](https://polyformproject.org/) is a group of licensing law
 
 In [PR #4603](https://github.com/devantler-tech/ksail/pull/4603), I switched KSail from GPL-3.0-only to PolyForm Shield 1.0.0. Here's how the three requirements stack up:
 
-| Requirement | Apache-2.0 | GPL-3.0 | PolyForm Shield |
-|---|---|---|---|
-| Use in any project regardless of license | ✅ | ❌ Copyleft | ✅ No copyleft |
-| Use as CLI tool or embedded library | ✅ | ⚠️ Library use requires GPL | ✅ Any use allowed |
-| Prevent commercial competition | ❌ | ❌ GPL allows commercial use | ✅ Non-compete clause |
+| Requirement                              | Apache-2.0 | GPL-3.0                                   | PolyForm Shield             |
+|------------------------------------------|------------|-------------------------------------------|-----------------------------|
+| Use in any project regardless of license | &#x2705;   | &#x274C; Copyleft                         | &#x2705; No copyleft        |
+| Use as CLI tool or embedded library      | &#x2705;   | &#x26A0;&#xFE0F; Library use requires GPL | &#x2705; Any use allowed    |
+| Prevent commercial competition           | &#x274C;   | &#x274C; GPL allows commercial use        | &#x2705; Non-compete clause |
 
 PolyForm Shield is the only license I found that satisfies all three.
 
@@ -72,13 +76,13 @@ PolyForm Shield is the only license I found that satisfies all three.
 
 The non-compete clause sounds broad, and it is. But the practical impact for most users is negligible. Here's a breakdown:
 
-| Scenario | Allowed? |
-|---|---|
-| Company uses KSail internally | ✅ Yes |
-| Developer uses KSail code in a proprietary project (non-competing) | ✅ Yes |
-| Someone forks KSail and builds a competing product | ❌ No |
-| Someone offers KSail as a managed/hosted service | ❌ No |
-| Someone markets a product as a "practical substitute" for KSail (even free) | ❌ No |
+| Scenario                                                                    | Allowed?     |
+|-----------------------------------------------------------------------------|--------------|
+| Company uses KSail internally                                               | &#x2705; Yes |
+| Developer uses KSail code in a proprietary project (non-competing)          | &#x2705; Yes |
+| Someone forks KSail and builds a competing product                          | &#x274C; No  |
+| Someone offers KSail as a managed/hosted service                            | &#x274C; No  |
+| Someone markets a product as a "practical substitute" for KSail (even free) | &#x274C; No  |
 
 If you're using KSail as a CLI tool or importing its packages into your own project, the license does not restrict you. You don't need to open-source your project, you don't need to use a specific license, and you don't need to ask permission.
 
@@ -89,7 +93,11 @@ The only thing you can't do is build a product that competes with KSail itself.
 The PolyForm Shield license defines competition broadly:
 
 > [!NOTE]
-> Goods and services compete even when they provide functionality through different kinds of interfaces or for different technical platforms. Applications can compete with services, libraries with plugins, frameworks with development tools, and so on, even if they're written in different programming languages or for different computer architectures. Goods and services compete even when provided free of charge. If you market a product as a practical substitute for the software or another product, it definitely competes.
+> Goods and services compete even when they provide functionality through different kinds of interfaces or for
+> different technical platforms. Applications can compete with services, libraries with plugins, frameworks with
+> development tools, and so on, even if they're written in different programming languages or for different
+> computer architectures. Goods and services compete even when provided free of charge. If you market a product
+> as a practical substitute for the software or another product, it definitely competes.
 >
 > — [PolyForm Shield 1.0.0, Competition](https://polyformproject.org/licenses/shield/1.0.0)
 
@@ -106,15 +114,15 @@ These clauses prevent the licensor from weaponizing the non-compete clause.
 
 I considered several alternatives before settling on PolyForm Shield. Here's why each didn't fit:
 
-| License | Problem for KSail |
-|---|---|
-| **MIT / Apache-2.0** | No protection against commercial exploitation |
-| **GPL-3.0 / AGPL-3.0** | Copyleft blocks library adoption in non-GPL projects |
-| **BSL (Business Source License)** | Time-based conversion to open source; doesn't permanently protect the project |
-| **SSPL (Server Side Public License)** | Designed for databases/infrastructure; overly broad and controversial |
-| **Elastic License 2.0** | Similar intent but tied to Elastic's specific use case |
-| **PolyForm Noncommercial** | Too restrictive — blocks legitimate commercial use of KSail as a tool |
-| **PolyForm Shield** | ✅ Allows all use except competition |
+| License                               | Problem for KSail                                                             |
+|---------------------------------------|-------------------------------------------------------------------------------|
+| **MIT / Apache-2.0**                  | No protection against commercial exploitation                                 |
+| **GPL-3.0 / AGPL-3.0**                | Copyleft blocks library adoption in non-GPL projects                          |
+| **BSL (Business Source License)**     | Time-based conversion to open source; doesn't permanently protect the project |
+| **SSPL (Server Side Public License)** | Designed for databases/infrastructure; overly broad and controversial         |
+| **Elastic License 2.0**               | Similar intent but tied to Elastic's specific use case                        |
+| **PolyForm Noncommercial**            | Too restrictive — blocks legitimate commercial use of KSail as a tool         |
+| **PolyForm Shield**                   | &#x2705; Allows all use except competition                                    |
 
 ## The Trade-offs
 

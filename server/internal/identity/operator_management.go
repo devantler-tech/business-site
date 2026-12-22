@@ -17,8 +17,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const deleteCustomerAccountAction = "customers.accounts.delete"
+
 var managementRoutes = []operatorRoute{
-	{"POST", "/customers/delete-account", "customers.accounts.delete", (*browser).deleteCustomerAccount},
+	{"POST", "/customers/delete-account", deleteCustomerAccountAction, (*browser).deleteCustomerAccount},
 	{"POST", "/invitations/revoke", "invitations.revoke", (*browser).revokeCustomerInvitation},
 	{"POST", "/invitations/retry-email", "invitations.retry-email", (*browser).retryCustomerInvitationEmail},
 	{"POST", "/workspaces", "workspaces.create", (*browser).createCustomerWorkspace},
