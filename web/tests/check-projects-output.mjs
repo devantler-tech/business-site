@@ -76,6 +76,10 @@ for (const locale of ["en", "da"]) {
     assert.equal(inquiry.pathname, "ned@devantler.tech");
     assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Webapp – arrangement" : "Web app project – event app");
     assert.ok(inquiry.searchParams.get("body"));
+    assert.equal(workshop.includes(`href="/${prefix}#offer-web-app"`), process.env.FEATURE_WEB_APP_OFFER_PAGE === "true", "the case opens the web-app price card in one click");
+  }
+  for (const [id, shown] of [["as-coaching-og-vaner", caseStudyPreview], ["bookkeeper-integration", Boolean(integration)], ["workshop-web-app", Boolean(workshop)]]) {
+    assert.equal(new RegExp(`<article\\b[^>]*id="${id}"[^>]*data-case`).test(html), shown, `switching language keeps ${id} open`);
   }
   const hosting = html.match(/<article\b[^>]*data-hosting-project[^>]*>([\s\S]*?)<\/article>/)?.[1];
   assert.ok(hosting?.includes(`href="/${prefix}#services"`), "the hosting card leads to the actual hosting offer");
@@ -116,5 +120,6 @@ for (const section of ["active", "completed"]) {
   const anchor = section === "active" ? "open-title" : "research";
   assert.ok(html.includes(`href="/projects/#${anchor}"`));
   assert.ok(html.includes(`data-fallback="#${anchor}"`) && html.includes('data-destination="/projects/"'));
+  assert.ok(html.includes('name="description" content="The former Projects lists now open in the Devantler Tech project catalogue."'));
 }
 console.log(`Svelte Projects output: ${enabled ? "curated tools, bilingual visitor paths and legacy bookmarks" : "all new routes absent"} verified`);

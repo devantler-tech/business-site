@@ -47,11 +47,15 @@ build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=false")
 build_env+=("FEATURE_WORKSHOP_CASE_STUDY=false")
 build_env+=("FEATURE_COMPANY_SPONSORSHIP=false")
 build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
+build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
+build_env+=("FEATURE_INDEXNOW=false")
 if [[ "$profile" == production-template ]]; then
   inputs="$(mktemp -d "$output/public-inputs.XXXXXX")"
   bash scripts/refresh-public-stars.sh "$inputs/stars.json"
   build_env+=("PUBLIC_CONTENT_PROFILE=production-template" "FEATURE_COMPANY_IDENTITY=true" "FEATURE_OFFER_COPY=true" "FEATURE_PORTAL_PRIVACY=true" "FEATURE_COACHING_CASE_STUDY=true" "PUBLIC_STARS_SNAPSHOT=$PWD/$inputs/stars.json")
   build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=true")
+  build_env+=("FEATURE_WEB_APP_OFFER_PAGE=true")
+  build_env+=("FEATURE_INDEXNOW=true")
   build_env+=("FEATURE_PROJECT_PRICE_CLARITY=true")
   build_env+=("FEATURE_PROJECT_INQUIRY=true")
   build_env+=("FEATURE_COMPANY_SPONSORSHIP=true")
