@@ -197,6 +197,21 @@ invoices only for orders on the invoice collection path.
   - The paid amount and currency must equal the order's amount for that period exactly.
     A browser return to the receipt is never proof of payment.
 
+## Agreed discount
+
+An offer may be priced below the catalogue price it started from (`catalogue_one_time_minor`
+and `catalogue_monthly_minor`). `discount.go` derives the discount from those stored values and
+never changes an amount: the order still stores the offer's own prices.
+
+- The order form, receipt and order confirmation name the normal price and the discount.
+- The invoice and Stripe lines do too, for each period they bill.
+- An offer with a one-time price of 0 DKK creates no one-time charge for the offer itself and
+  takes no launch place. Without paid one-time add-ons, no one-time Checkout opens and the
+  customer pays only the monthly subscription. Paid one-time add-ons still have their own
+  one-time Checkout.
+- The launch discount comes off the offer's own one-time price, after an agreed discount. Each
+  is named once.
+
 ## Launch discount
 
 The published launch offer (`launchDiscount` in `internal/identity/offerings.json`, which
