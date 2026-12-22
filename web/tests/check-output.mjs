@@ -228,6 +228,8 @@ function checkHomeStructuredData(html, locale, script) {
     : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), "the launch price is the one-time project price, with hosting on top");
 }
 
+/** The error documents are standalone files, not pages the app renders. */
+const errorDocuments = ["404.html", "da/404.html"].map(path => new URL(path, root).href);
 /** @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {URL} file */
 async function checkPageWrapper(document, file) {
   const [body] = elementsIn(document, "body");
@@ -268,7 +270,7 @@ for (const file of await walk(root)) {
   if (file.pathname.endsWith(".html")) {
     const html = await readFile(file, "utf8");
     assert.ok(!/fixture-only|PORTAL_|portal_identity_test|COMPANY_POSTAL_ADDRESS/.test(html));
-    if (enabled && file.href !== new URL("404.html", root).href) {
+    if (enabled && !errorDocuments.includes(file.href)) {
       const document = parse(html);
       await checkPageWrapper(document, file);
       if (file.href === new URL("index.html", root).href) {
