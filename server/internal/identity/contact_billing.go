@@ -70,7 +70,11 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 // and address. Country and CVR only fill a gap, so the operator's own stay,
 // and a contact outside Denmark keeps its address.
 func (b billingDetails) numinaChange(current numina.Contact, name, email string) numina.Contact {
-	change := numina.Contact{Name: name, Email: email}
+	change := numina.Contact{Name: name}
+	// Numina drops a contact's other recipients when an update names an email.
+	if !strings.EqualFold(strings.TrimSpace(current.Email), email) {
+		change.Email = email
+	}
 	if b.Country != countryDenmark || (current.CountryCode != "" && current.CountryCode != countryDenmark) {
 		return change
 	}
@@ -133,7 +137,7 @@ func (s *Foundation) cardCountryOffered(ctx context.Context, p Principal) bool {
 	if err != nil || profile.Billing.Country != countryDenmark {
 		return false
 	}
-	contact, err := s.findNuminaContact(check, api, client, profile, s.mayTakeOver(check, p, client))
+	contact, err := s.findNuminaContact(check, api, client, &profile, s.signInEmail(check, p))
 	return err == nil && check.Err() == nil && (contact.CountryCode == "" || contact.CountryCode == countryDenmark)
 }
 
@@ -156,36 +160,34 @@ func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, col
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	if _, err = s.numinaContact(ctx, api, client, s.pathReady(collection), s.mayTakeOver(ctx, p, client)); err != nil {
+	if _, err = s.numinaContact(ctx, api, client, s.pathReady(collection), s.signInEmail(ctx, p)); err != nil {
 		log.Printf("portal: the billing contact for a new %s order is not ready in Numina: %v", collection, err)
 	}
 }
 
-// mayTakeOver accepts an existing Numina contact only for an email address the
-// customer's sign-in has verified. The contact can belong to someone else.
-func (s *Foundation) mayTakeOver(ctx context.Context, p Principal, client string) func(string) bool {
-	return func(email string) bool {
-		return s.contactEmailVerified(ctx, client) || strings.EqualFold(s.suggestedContactEmail(ctx, p), email)
-	}
+// signInEmail looks up the address the customer's sign-in has verified.
+func (s *Foundation) signInEmail(ctx context.Context, p Principal) func() string {
+	return func() string { return s.suggestedContactEmail(ctx, p) }
 }
 
-func (s *Foundation) contactEmailVerified(ctx context.Context, client string) bool {
-	var verified bool
-	err := s.pool.QueryRow(ctx, `SELECT email_verified FROM portal_contacts WHERE client_id=$1`, client).Scan(&verified)
-	return err == nil && verified
+// customerNumber marks the contact the portal creates for a workspace, so the
+// portal knows it again when Numina's reply was lost.
+func customerNumber(client string) string {
+	return "P-" + strings.ToUpper(hex.EncodeToString(digest("numina-contact\n" + client))[:12])
 }
 
 // billingProfile is the saved contact profile as Numina shows it.
 type billingProfile struct {
 	Name, Attn, Email string
+	EmailVerified     bool
 	Billing           billingDetails
 }
 
 func (s *Foundation) billingProfile(ctx context.Context, client string) (billingProfile, error) {
 	var p billingProfile
 	var company string
-	err := s.pool.QueryRow(ctx, `SELECT name,email,company,billing_country,cvr,street,zip,city FROM portal_contacts WHERE client_id=$1`, client).
-		Scan(&p.Name, &p.Email, &company, &p.Billing.Country, &p.Billing.CVR, &p.Billing.Street, &p.Billing.Zip, &p.Billing.City)
+	err := s.pool.QueryRow(ctx, `SELECT name,email,email_verified,company,billing_country,cvr,street,zip,city FROM portal_contacts WHERE client_id=$1`, client).
+		Scan(&p.Name, &p.Email, &p.EmailVerified, &company, &p.Billing.Country, &p.Billing.CVR, &p.Billing.Street, &p.Billing.Zip, &p.Billing.City)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Without contact details there is nobody to invoice yet.
 		return p, errChargeHeld
@@ -199,11 +201,13 @@ func (s *Foundation) billingProfile(ctx context.Context, client string) (billing
 	return p, nil
 }
 
-// findNuminaContact returns the client's linked contact, or the existing one with
-// their email address, or none. It leaves these to the operator: two contacts with
-// the address, a contact of another workspace, one the customer may not take over,
-// and a CVR number that a different contact has.
-func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWriter, client string, profile billingProfile, mayReuse func(string) bool) (numina.Contact, error) {
+// findNuminaContact returns the client's linked contact, the one the portal
+// created for them, an existing one with their email address, or none. It leaves
+// these to the operator: two contacts with the address, a contact of another
+// workspace, and one whose address the customer's sign-in has not verified,
+// because it can belong to someone else. A CVR number that a different contact has
+// also stops a new link. A contact already linked keeps working without it.
+func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWriter, client string, profile *billingProfile, signInEmail func() string) (numina.Contact, error) {
 	var none, found numina.Contact
 	var linked string
 	err := s.pool.QueryRow(ctx, `SELECT coalesce((SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1),'')`, client).Scan(&linked)
@@ -227,40 +231,48 @@ func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWr
 		return none, err
 	}
 	if linked == "" {
-		id, err := uniqueBillingContactID(all, profile.Email)
-		if err != nil {
+		if found, err = s.matchNuminaContact(ctx, all, client, *profile, signInEmail); err != nil {
 			return none, err
-		}
-		for _, contact := range all {
-			if id != "" && contact.ID == id {
-				found = contact
-			}
 		}
 	}
 	if found.CVR == 0 && cvr != 0 && slices.ContainsFunc(all, func(c numina.Contact) bool { return c.CVR == cvr && c.ID != found.ID }) {
-		return none, errChargeHeld
-	}
-	if linked != "" || found.ID == "" {
-		return found, nil
-	}
-	var taken bool
-	if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM portal_numina_contacts WHERE contact_id=$1)`, found.ID).Scan(&taken); err != nil {
-		return none, errTriageStorage
-	}
-	if taken || !mayReuse(profile.Email) {
-		return none, errChargeHeld
+		if linked == "" {
+			return none, errChargeHeld
+		}
+		profile.Billing.CVR = ""
 	}
 	return found, nil
 }
 
+// matchNuminaContact picks a workspace's contact when none is linked yet.
+func (s *Foundation) matchNuminaContact(ctx context.Context, all []numina.Contact, client string, profile billingProfile, signInEmail func() string) (numina.Contact, error) {
+	var none numina.Contact
+	own := slices.IndexFunc(all, func(c numina.Contact) bool { return c.ID != "" && c.CustomerNumber == customerNumber(client) })
+	if own >= 0 {
+		return all[own], nil
+	}
+	id, err := uniqueBillingContactID(all, profile.Email)
+	if err != nil || id == "" {
+		return none, err
+	}
+	var taken bool
+	if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM portal_numina_contacts WHERE contact_id=$1)`, id).Scan(&taken); err != nil {
+		return none, errTriageStorage
+	}
+	if taken || (!profile.EmailVerified && (signInEmail == nil || !strings.EqualFold(signInEmail(), profile.Email))) {
+		return none, errChargeHeld
+	}
+	return all[slices.IndexFunc(all, func(c numina.Contact) bool { return c.ID == id })], nil
+}
+
 // numinaContact returns the client's Numina contact, creating or completing it
 // from the saved contact profile.
-func (s *Foundation) numinaContact(ctx context.Context, api billingContactWriter, client string, ready func(context.Context) bool, mayReuse func(string) bool) (string, error) {
+func (s *Foundation) numinaContact(ctx context.Context, api billingContactWriter, client string, ready func(context.Context) bool, signInEmail func() string) (string, error) {
 	profile, err := s.billingProfile(ctx, client)
 	if err != nil {
 		return "", err
 	}
-	contact, err := s.findNuminaContact(ctx, api, client, profile, mayReuse)
+	contact, err := s.findNuminaContact(ctx, api, client, &profile, signInEmail)
 	if err != nil {
 		return "", err
 	}
@@ -270,7 +282,7 @@ func (s *Foundation) numinaContact(ctx context.Context, api billingContactWriter
 	change := profile.Billing.numinaChange(contact, profile.Name, profile.Email)
 	created := contact.ID == ""
 	if created {
-		change.AttnPerson = profile.Attn
+		change.AttnPerson, change.CustomerNumber = profile.Attn, customerNumber(client)
 		if contact, err = api.CreateContact(ctx, contactKey(client, change), change); err != nil {
 			return "", heldOnConflict(err)
 		}

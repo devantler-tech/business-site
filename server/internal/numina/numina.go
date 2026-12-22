@@ -70,6 +70,8 @@ type Contact struct {
 	Street      string `json:"address_street,omitempty"`
 	Zip         string `json:"address_zip,omitempty"`
 	City        string `json:"address_city,omitempty"`
+	// CustomerNumber is our own number for the customer, unique in the company.
+	CustomerNumber string `json:"customer_number,omitempty"`
 }
 
 // CVR reads an eight-digit CVR number, or returns 0 for none.

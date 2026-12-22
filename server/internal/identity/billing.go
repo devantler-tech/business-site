@@ -418,8 +418,7 @@ func (s *Foundation) holdCharge(ctx context.Context, c billingCharge) error {
 // invoice until the operator books one; otherwise a new invoice is created,
 // but only for a customer whose Numina contact is in Denmark.
 func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now time.Time, c *billingCharge) error {
-	contactID, err := s.numinaContact(ctx, cfg.Numina, c.Order.Client, s.invoiceBillingReady,
-		func(string) bool { return s.contactEmailVerified(ctx, c.Order.Client) })
+	contactID, err := s.numinaContact(ctx, cfg.Numina, c.Order.Client, s.invoiceBillingReady, nil)
 	if err != nil {
 		return err
 	}

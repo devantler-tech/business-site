@@ -18,19 +18,20 @@ import (
 // fakeNumina is an in-memory Numina company with the API's retry semantics:
 // creating contacts and invoices and sending honour Idempotency-Key.
 type fakeNumina struct {
-	mu              sync.Mutex
-	contacts        map[string]numina.Contact
-	invoices        map[string]*fakeInvoice
-	keys            map[string]string
-	sends           int
-	contactCreates  int
-	failCreateReply bool  // store the invoice, then answer 500 as if the reply was lost
-	failBookReply   bool  // book the invoice, then answer 500 as if the reply was lost
-	failGetInvoice  bool  // answer one invoice read with 500
-	forbidSend      bool  // a sandbox company cannot send email
-	totalOffset     int64 // added to a created invoice's total, as a wrong VAT code would
-	onCreate        func()
-	next            int
+	mu               sync.Mutex
+	contacts         map[string]numina.Contact
+	invoices         map[string]*fakeInvoice
+	keys             map[string]string
+	sends            int
+	contactCreates   int
+	failContactReply bool  // store the contact, then answer 500 as if the reply was lost
+	failCreateReply  bool  // store the invoice, then answer 500 as if the reply was lost
+	failBookReply    bool  // book the invoice, then answer 500 as if the reply was lost
+	failGetInvoice   bool  // answer one invoice read with 500
+	forbidSend       bool  // a sandbox company cannot send email
+	totalOffset      int64 // added to a created invoice's total, as a wrong VAT code would
+	onCreate         func()
+	next             int
 }
 
 type fakeInvoice struct {
@@ -89,6 +90,11 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.contacts[c.ID] = c
 		f.contactCreates++
 		f.keys[key] = c.ID
+		if f.failContactReply {
+			f.failContactReply = false
+			reply(500, map[string]string{"error": "internal"})
+			return
+		}
 		reply(201, c)
 	case r.Method == "GET" && r.URL.Path == "/v1/contacts":
 		var found []numina.Contact

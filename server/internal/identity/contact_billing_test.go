@@ -76,7 +76,7 @@ func TestCardFirstOrderCreatesTheNuminaContact(t *testing.T) {
 	}
 	for id, contact := range provider.contacts {
 		want := numina.Contact{ID: id, Name: "Fictional Bakery ApS", Email: "client@example.invalid", AttnPerson: "Fictional Client",
-			CountryCode: "DK", CVR: 12345678, Street: "Example Street 1", Zip: "1234", City: "Exampleby"}
+			CountryCode: "DK", CVR: 12345678, Street: "Example Street 1", Zip: "1234", City: "Exampleby", CustomerNumber: customerNumber("private-client-key")}
 		if contact != want {
 			t.Fatalf("the Numina contact is %+v", contact)
 		}
@@ -222,7 +222,8 @@ func TestCardOrderCompletesTheLinkedContact(t *testing.T) {
 		"completed": {want: numina.Contact{ID: "linked", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK",
 			CVR: 12345678, Street: "Example Street 1", Zip: "1234", City: "Exampleby"}},
 		"CVR number belongs to another": {others: []numina.Contact{{ID: "other", Name: "Other", CVR: 12345678}},
-			want: numina.Contact{ID: "linked", Name: "Set by the operator", CountryCode: "DK"}},
+			want: numina.Contact{ID: "linked", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK",
+				Street: "Example Street 1", Zip: "1234", City: "Exampleby"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, _, provider := cardWithNumina(t)
@@ -268,5 +269,59 @@ func TestInvoiceBillingLeavesAnUnverifiedMatchToTheOperator(t *testing.T) {
 	}
 	if chargeStates(t, b)["acceptance"] != "held" || len(provider.invoices) != 0 || len(provider.contacts) != 1 || provider.contacts["existing"] != existing {
 		t.Fatalf("an unverified address took over a contact: %+v", provider.contacts)
+	}
+}
+
+func TestCardOrderRecoversALostContactReply(t *testing.T) {
+	b, _, provider := cardWithNumina(t)
+	provider.failContactReply = true
+	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
+		t.Fatalf("saving billing details returned %d", status)
+	}
+	if status := placeByCard(t, b); status != http.StatusForbidden {
+		t.Fatalf("an order without a confirmed contact returned %d", status)
+	}
+	// The address is not verified, and the customer corrects it before trying again.
+	if status := saveBilling(t, b, url.Values{"email": {"corrected@example.invalid"}}); status != http.StatusSeeOther {
+		t.Fatalf("saving a new address returned %d", status)
+	}
+	if status := placeByCard(t, b); status != http.StatusSeeOther {
+		t.Fatalf("the repeated order returned %d", status)
+	}
+	if provider.contactCreates != 1 || len(provider.contacts) != 1 {
+		t.Fatalf("the lost reply left %d contacts", len(provider.contacts))
+	}
+	for _, contact := range provider.contacts {
+		if contact.Email != "corrected@example.invalid" {
+			t.Fatalf("the contact kept %q", contact.Email)
+		}
+	}
+}
+
+func TestInvoiceBillingKeepsALinkedContactWhoseCVRNumberIsTaken(t *testing.T) {
+	b := billingFixture(t)
+	provider, billing := newFakeNumina(t)
+	provider.contacts["linked"] = numina.Contact{ID: "linked", Name: "Linked", CountryCode: "DK"}
+	provider.contacts["other"] = numina.Contact{ID: "other", Name: "Same company", CVR: 12345678}
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','linked')`)
+	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
+		t.Fatalf("saving billing details returned %d", status)
+	}
+	placeInvoiceOrder(t, b)
+	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil {
+		t.Fatal(err)
+	}
+	if chargeStates(t, b)["acceptance"] != "booked" || provider.contacts["linked"].CVR != 0 || provider.contacts["linked"].City != "Exampleby" {
+		t.Fatalf("the linked contact stopped the invoice: %v %+v", chargeStates(t, b), provider.contacts["linked"])
+	}
+}
+
+func TestContactUpdateLeavesAnUnchangedEmailOut(t *testing.T) {
+	current := numina.Contact{Email: "Client@example.invalid", CountryCode: "DK"}
+	if change := (billingDetails{}).numinaChange(current, "Client", "client@example.invalid"); change.Email != "" {
+		t.Fatalf("an unchanged address is sent again, which drops the contact's other recipients: %+v", change)
+	}
+	if change := (billingDetails{}).numinaChange(current, "Client", "new@example.invalid"); change.Email != "new@example.invalid" {
+		t.Fatalf("a changed address is not sent: %+v", change)
 	}
 }

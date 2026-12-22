@@ -84,8 +84,9 @@ For each invoice-path order it:
    name, email, attention person, and the customer's billing country, address and CVR number).
    Only a contact whose country is `DK` is invoiced automatically with Danish VAT. A contact
    with the same email is reused only when the customer's sign-in has verified that address, and
-   creation carries an `Idempotency-Key`. The portal already tries this when the order is placed,
-   and each pass tries again. Later passes update
+   creation carries an `Idempotency-Key`. A contact the portal creates gets a customer number
+   for the workspace, so it is found again when Numina's reply was lost. The portal already tries this when
+   the order is placed, and each pass tries again. Later passes update
    name, email and a Danish address. They fill in the country and CVR number only where Numina
    has none, so those details and an EAN number set in Numina are kept.
 3. Creates the **draft invoice** with the identity as `Idempotency-Key` and in the memo. Before
@@ -105,7 +106,8 @@ For each invoice-path order it:
 
 A charge is **held** when the portal must not decide it alone: the client has no contact
 profile yet, two Numina contacts share the client's email, an existing contact has the client's
-unverified email or belongs to another workspace, another Numina contact has the client's CVR number, the client has chosen another country or the Numina contact's country is not
+unverified email or belongs to another workspace, another Numina contact has the client's CVR number
+and no contact is linked yet, the client has chosen another country or the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
 draft's total or currency differs from the charge. A charge is also held when
 Numina closed its invoice without that payment: credited, written off, reversed or closed with
