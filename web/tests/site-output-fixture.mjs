@@ -25,11 +25,12 @@ export async function readOutputPage(path, enabled, missingMessage) {
 
 /**
  * @param {import("parse5").DefaultTreeAdapterTypes.Node} node
+ * @param {string} tagName
  * @returns {import("parse5").DefaultTreeAdapterTypes.Element[]}
  */
-function scriptsIn(node) {
-  if ("tagName" in node && node.tagName === "script") return [node];
-  return "childNodes" in node ? node.childNodes.flatMap(scriptsIn) : [];
+export function elementsIn(node, tagName) {
+  if ("tagName" in node && node.tagName === tagName) return [node];
+  return "childNodes" in node ? node.childNodes.flatMap(child => elementsIn(child, tagName)) : [];
 }
 
 /** The local consent controller's emitted asset. */
@@ -49,5 +50,5 @@ export function withoutStatistics(scripts) {
 
 /** @param {string} html */
 export function outputScripts(html) {
-  return withoutStatistics(scriptsIn(parse(html)));
+  return withoutStatistics(elementsIn(parse(html), "script"));
 }
