@@ -569,13 +569,6 @@ button:hover,
   filter: brightness(0.95);
 }
 
-[data-order-consent] button:disabled {
-  background: var(--line);
-  color: var(--muted);
-  cursor: not-allowed;
-  filter: none;
-}
-
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 5px;
@@ -2416,6 +2409,13 @@ main:has(> .client-home) {
 
 .operator-pace-filter > button {
   min-block-size: 3.125rem;
+}
+
+[data-order-consent] button:disabled {
+  background: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+  filter: none;
 }
 
 .operator-pace-summary {
