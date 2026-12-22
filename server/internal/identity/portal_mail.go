@@ -48,6 +48,7 @@ func (s *Foundation) EnableMail(m Mailer) error {
 // mailContext is what an email needs from the request that causes it.
 type mailContext struct {
 	Lang, Portal, TermsHash string
+	TermsAccepted           bool // the customer accepted the terms TermsHash names
 }
 
 // orderMail is the data of an order confirmation or withdrawal receipt.

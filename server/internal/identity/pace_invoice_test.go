@@ -52,6 +52,9 @@ func paceInvoiceForm(t *testing.T, b *browserFixture, pace string) url.Values {
 		fields.Set(field, hostingFormField(t, form, field))
 	}
 	fields.Set("confirmation", "yes")
+	if strings.Contains(form, `type="checkbox" name="terms_accepted" value="yes" required`) {
+		fields.Set("terms_accepted", "yes")
+	}
 	return fields
 }
 
@@ -59,6 +62,26 @@ func submitPaceChange(t *testing.T, b *browserFixture, fields url.Values) {
 	t.Helper()
 	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("Pace confirmation returned %d", status)
+	}
+}
+
+// TestPaceOrderRequiresAcceptedTerms records no Pace order without the
+// customer's consent to the terms. Ending Pace asks for none.
+func TestPaceOrderRequiresAcceptedTerms(t *testing.T) {
+	b, _ := invoicePaceFixture(t)
+	fields := paceInvoiceForm(t, b, "pace-medium")
+	if fields.Get("terms_accepted") != "yes" {
+		t.Fatal("the Pace order form lacks a required consent to the terms")
+	}
+	for value, want := range map[string]string{"": "Accept the agreement terms before placing your order", "on": "Accept the agreement terms before placing your order"} {
+		fields.Set("terms_accepted", value)
+		if status, body, _ := b.request("POST", invoicePacePath+"/pace-change", fields, b.site.URL); status != http.StatusConflict || !strings.Contains(body, want) {
+			t.Fatalf("a Pace order with terms_accepted=%q was not refused: %d", value, status)
+		}
+	}
+	var count int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_pace_changes`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("a refused Pace order left %d changes: %v", count, err)
 	}
 }
 

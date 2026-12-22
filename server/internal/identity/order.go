@@ -16,7 +16,10 @@ import (
 var copenhagen = mustLocation("Europe/Copenhagen")
 
 var errOrderIntakePaused = errors.New("new orders are paused")
-var errProjectStartRequired = errors.New("the customer must request the project start before ordering")
+var (
+	errProjectStartRequired = errors.New("the customer must request the project start before ordering")
+	errTermsNotAccepted     = errors.New("the customer must accept the agreement terms before ordering")
+)
 
 func mustLocation(name string) *time.Location {
 	location, err := time.LoadLocation(name)
@@ -249,14 +252,17 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if isAppointmentQuote != appointment {
 		return projectOrder{}, ErrDenied
 	}
-	if !appointment {
-		if !internal && !earlyStart {
+	if !internal {
+		// No new order waits for the withdrawal period to end.
+		if !mc.TermsAccepted {
+			return projectOrder{}, errTermsNotAccepted
+		}
+		if !earlyStart {
 			return projectOrder{}, errProjectStartRequired
 		}
-		// Placing an internal project order selects the standard start date.
-		// Existing orders keep their stored date, including historical deferrals.
-		earlyStart = true
 	}
+	// Every new order starts at once, internal ones without asking. Existing
+	// orders keep their stored date, including historical deferrals.
 	if !s.orderIntakeReady(ctx) {
 		return projectOrder{}, errOrderIntakePaused
 	}
@@ -310,8 +316,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return projectOrder{}, err
 		}
 		quote := appointmentQuoteRef{Request: id, Version: current.Proposal.Version, Hash: proposalHash}
-		if hold.Revision != selection.Revision || hold.Quote != quote || !hold.HeldUntil.After(placed) ||
-			(!earlyStart && hold.Slot.Start.Before(orderWithdrawalDeadline(placed, collection))) {
+		if hold.Revision != selection.Revision || hold.Quote != quote || !hold.HeldUntil.After(placed) {
 			return projectOrder{}, errProposalConflict
 		}
 		heldUntil = &hold.HeldUntil
@@ -353,10 +358,6 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	// Date the express customer request or the internal project's start policy
 	// with the order itself.
-	var early *time.Time
-	if earlyStart {
-		early = &placed
-	}
 	var updateAcknowledgedAt *time.Time
 	if updateAcknowledged {
 		updateAcknowledgedAt = &placed
@@ -368,7 +369,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,placed_at,early_start_at,service_content_format,appointment_reservation_id,appointment_revision,update_terms_acknowledged_at,company_test_checkout)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),NULLIF($15,0),$16,$17)`,
-		orderID, id, client, current.ID, p.issuer, p.subject, collection, oneTime, monthly, firstOfNextMonth(placed), placed, early, serviceFormat,
+		orderID, id, client, current.ID, p.issuer, p.subject, collection, oneTime, monthly, firstOfNextMonth(placed), placed, placed, serviceFormat,
 		selection.Reservation, selection.Revision, updateAcknowledgedAt, companyTestCheckout); err != nil {
 		if appointment {
 			return projectOrder{}, classifyWriteError(err)
@@ -398,7 +399,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return projectOrder{}, errProposalConflict
 		}
 		confirmationFormat = source.ProducerFormat
-		delivery = deliveryWindow(mc.Lang, source.Service.DeliveryDays, earlyStart)
+		delivery = deliveryWindow(mc.Lang, source.Service.DeliveryDays, true)
 		updateCoverage = source.Updates.Description(mc.Lang)
 		if appointment {
 			appointmentStart = source.StartsAt.In(copenhagen).Format(time.RFC3339)
@@ -422,7 +423,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		CardPaymentMethods: cardPaymentMethods(mc.Lang, oneTime, monthly), OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place,
 		OneTimeDiscount: current.Proposal.OneTimeDiscount(), MonthlyDiscount: current.Proposal.MonthlyDiscount(),
 		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
-		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: earlyStart,
+		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: true,
 		MonthlyBillingNotice: monthlyNotice, CompanyTestCheckout: companyTestCheckout,
 		MonthlyAmountTerm: monthlyTerm, AddonMonthlyTerm: addonMonthlyTerm, Phone: terms.Phone,
 		DeliveryWindow: delivery, UpdateCoverage: updateCoverage, AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
@@ -606,7 +607,7 @@ func parseOrderForm(r *http.Request) (acceptance, collection string, earlyStart,
 		}
 		switch name {
 		case "csrf_token", "lang", "acceptance", "collection", "addon", "terms_hash":
-		case "early_start", "launch", "update_acknowledged":
+		case "early_start", "terms_accepted", "launch", "update_acknowledged":
 			// Accept only the explicit affirmative value of these controls.
 			if values[0] != "yes" {
 				return "", "", false, false, false
@@ -630,7 +631,7 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
-	order, err := b.foundation.placeOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), acceptance, collection, earlyStart, launch, r.PostForm.Has("update_acknowledged"), r.PostForm["addon"], mailContext{Lang: language(r), Portal: b.origin + b.base(), TermsHash: r.PostForm.Get("terms_hash")}, appointmentOrderSelection{})
+	order, err := b.foundation.placeOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), acceptance, collection, earlyStart, launch, r.PostForm.Has("update_acknowledged"), r.PostForm["addon"], mailContext{Lang: language(r), Portal: b.origin + b.base(), TermsHash: r.PostForm.Get("terms_hash"), TermsAccepted: r.PostForm.Has("terms_accepted")}, appointmentOrderSelection{})
 	if err == nil && order.Collection == "card" {
 		// The receipt offers to start the payment again if this fails.
 		if checkoutErr := b.foundation.ensureCheckouts(r.Context(), order.ID, b.origin+b.base(), language(r)); checkoutErr != nil {
@@ -654,6 +655,8 @@ func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err 
 		b.renderUpdateTermsError(w, r, "update-terms-missing")
 	case errors.Is(err, errUpdateTermsAck):
 		b.renderUpdateTermsError(w, r, "update-terms-acknowledgement")
+	case errors.Is(err, errTermsNotAccepted):
+		b.renderRequests(w, r, http.StatusConflict, "terms-not-accepted", projectRequest{ID: r.PathValue("id")}, nil, "")
 	case errors.Is(err, errProjectStartRequired):
 		b.renderRequests(w, r, http.StatusConflict, "project-start-required", projectRequest{ID: r.PathValue("id")}, nil, "")
 	case errors.Is(err, errLaunchChanged):

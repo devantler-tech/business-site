@@ -36,6 +36,8 @@ const revisedUpdated = {
   en: `Last updated ${+published[3]} ${months.en[+published[2] - 1]} ${published[1]}.`,
   da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`,
 } as const;
+/** The terms' own date. MERGE STEP: the day the changed terms are published. */
+export const termsUpdated = { en: 'Last updated 23 December 2026.', da: 'Senest opdateret 23. december 2026.' } as const;
 const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const;
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const;
@@ -234,7 +236,7 @@ const terms = (revisedOffer: boolean) => ({
       ? 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal, cancelling a project, Pace and hosting.'
       : 'How agreements with Devantler Tech work: proposals, prices, payment, your right of withdrawal and ending hosting.',
     intro: 'These terms apply when you agree a project or hosting with Devantler Tech. Your written proposal gives the details of your project. Where the proposal and these terms differ, the proposal applies, but no proposal reduces your rights as a private customer.',
-    updated: revisedOffer ? revisedUpdated.en : 'Last updated 18 December 2026.',
+    updated: termsUpdated.en,
     sections: [
       { title: 'Who you agree with', blocks: [
         traderLine('en', company),
@@ -244,6 +246,7 @@ const terms = (revisedOffer: boolean) => ({
         'Get in touch and we’ll talk through your idea by email or phone. The first conversation is free and you don’t have to commit to a project. I’ll then invite you to the client portal.',
         'You can review and accept your written proposal there. It sets out what I’ll build or host, the total price, any monthly price, the schedule and the payment terms. Before ordering, you can read these terms and the withdrawal form in the portal.',
         'For paid work, the agreement is made when you place your order in the portal after accepting the proposal. I confirm the agreement by email before work starts. The confirmation includes these terms and the withdrawal form with my postal address.',
+        'I only take project orders where work can start right away. To order a project, you must accept these terms and ask for work to start before the withdrawal period ends. I do not take project orders that wait for the withdrawal period to end.',
         'You can follow your project’s progress and submit further requests in the portal.',
       ] },
       { title: 'Prices', blocks: [
@@ -265,8 +268,8 @@ const terms = (revisedOffer: boolean) => ({
         'As a private customer, you can withdraw from your agreement within 14 days, without giving a reason. The 14 days run from the day the agreement is made. If you receive these terms in writing only later, they run from that day instead. If the last day is a Saturday, Sunday, public holiday, 5 June, 24 December or 31 December, you have until the next working day.',
         'In the client portal, open the project request for your order, choose “Withdraw from contract”, enter your name and choose “Confirm withdrawal”. I’ll email you a receipt with your withdrawal and the date and time you submitted it.',
         `To withdraw, tell me clearly before the deadline, for example by email to ${company.email}. You can use the form below, but you do not have to. It is enough to send your message before the deadline.`,
-        'Project checkout is set up for work to begin within the withdrawal period. Before you order, I ask you to expressly request that start in a separate checkbox and acknowledge that your right to withdraw ends if I fully complete the work before the withdrawal period expires.',
-        'If you withdraw after work has started at your request, you pay only for the part of the service I have already delivered. The amount is proportionate to the full price of the agreement.',
+        'Before you order a project, you expressly request in a separate checkbox that work starts within the withdrawal period, and acknowledge that your right to withdraw ends if I fully complete the work before the withdrawal period expires.',
+        'If you withdraw after work has started at your request, your refund is based on the work done before I receive your withdrawal. You pay only for that part, with an amount proportionate to the full price of the agreement.',
         'If you withdraw, I refund what you have paid, minus any payment for work already done, without undue delay and no later than 14 days after I receive your message. I use the same payment method you used, unless you expressly agree to another, and the refund costs you nothing.',
       ] },
       { title: 'Withdrawal form', blocks: [
@@ -328,7 +331,7 @@ const terms = (revisedOffer: boolean) => ({
       ? 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret, afbestilling af et projekt, Pace og hosting.'
       : 'Sådan fungerer aftaler med Devantler Tech: tilbud, priser, betaling, din fortrydelsesret og opsigelse af hosting.',
     intro: 'Disse betingelser gælder, når du aftaler et projekt eller hosting med Devantler Tech. Dit skriftlige tilbud beskriver detaljerne i dit projekt. Er der uoverensstemmelse mellem tilbuddet og betingelserne, gælder tilbuddet, men intet tilbud forringer dine rettigheder som privatkunde.',
-    updated: revisedOffer ? revisedUpdated.da : 'Senest opdateret 18. december 2026.',
+    updated: termsUpdated.da,
     sections: [
       { title: 'Hvem du indgår aftale med', blocks: [
         traderLine('da', company),
@@ -338,6 +341,7 @@ const terms = (revisedOffer: boolean) => ({
         'Kontakt mig, så taler vi om din idé på e-mail eller telefon. Den første samtale er gratis og uforpligtende. Derefter inviterer jeg dig til kundeportalen.',
         'I portalen kan du læse og acceptere dit skriftlige tilbud. Det beskriver, hvad jeg skal bygge eller hoste, den samlede pris, en eventuel månedspris, tidsplanen og betalingsbetingelserne. Inden du bestiller, kan du læse disse betingelser og standardfortrydelsesformularen i portalen.',
         'Ved betalt arbejde indgår vi aftalen, når du afgiver din bestilling i portalen efter at have accepteret tilbuddet. Jeg bekræfter aftalen på e-mail, inden arbejdet begynder. E-mailen indeholder disse betingelser og fortrydelsesformularen med min postadresse.',
+        'Jeg tager kun imod projektbestillinger, hvor arbejdet kan begynde med det samme. For at bestille et projekt skal du acceptere disse betingelser og bede om, at arbejdet begynder inden fortrydelsesfristens udløb. Jeg tager ikke imod projektbestillinger, der venter, til fortrydelsesfristen er udløbet.',
         'Du kan følge med i dit projekt og sende nye forespørgsler i portalen.',
       ] },
       { title: 'Priser', blocks: [
@@ -359,8 +363,8 @@ const terms = (revisedOffer: boolean) => ({
         'Som privatkunde kan du fortryde din aftale inden for 14 dage uden at give en begrundelse. De 14 dage regnes fra den dag, aftalen indgås. Får du først disse betingelser på skrift senere, regnes de i stedet fra den dag. Falder den sidste dag på en lørdag, søndag, helligdag, grundlovsdag, juleaftensdag eller nytårsaftensdag, har du frist til den følgende hverdag.',
         'Åbn projektforespørgslen for din bestilling i kundeportalen, vælg »Fortryd aftale«, skriv dit navn, og vælg »Bekræft fortrydelse«. Jeg sender dig en kvittering på e-mail med din fortrydelse og dato og klokkeslæt for indsendelsen.',
         `Hvis du vil fortryde, skal du give mig en tydelig besked inden fristen, fx på e-mail til ${company.email}. Du kan bruge formularen nedenfor, men det er ikke et krav. Det er nok, at du sender beskeden inden fristens udløb.`,
-        'Projektbestillinger er tilrettelagt, så arbejdet kan begynde inden for fortrydelsesfristen. Før du bestiller, beder jeg dig i et særskilt afkrydsningsfelt om at anmode udtrykkeligt om, at arbejdet begynder inden fristens udløb. Samtidig anerkender du, at fortrydelsesretten ophører, hvis jeg har udført arbejdet helt inden da.',
-        'Fortryder du, efter at arbejdet er begyndt på din anmodning, betaler du kun for den del af ydelsen, jeg allerede har leveret. Beløbet står i forhold til den samlede pris for aftalen.',
+        'Før du bestiller et projekt, skal du i et særskilt afkrydsningsfelt anmode udtrykkeligt om, at arbejdet begynder inden fristens udløb. Samtidig anerkender du, at fortrydelsesretten ophører, hvis jeg har udført arbejdet helt inden da.',
+        'Fortryder du, efter at arbejdet er begyndt på din anmodning, afhænger tilbagebetalingen af det arbejde, der er udført, inden jeg modtager din fortrydelse. Du betaler kun for den del, og beløbet står i forhold til den samlede pris for aftalen.',
         'Fortryder du, tilbagebetaler jeg det, du har betalt, med fradrag af en eventuel betaling for udført arbejde, uden unødig forsinkelse og senest 14 dage efter, at jeg har modtaget din besked. Jeg bruger samme betalingsmiddel, som du brugte, medmindre du udtrykkeligt accepterer et andet, og tilbagebetalingen koster dig intet.',
       ] },
       { title: 'Standardfortrydelsesformular', blocks: [

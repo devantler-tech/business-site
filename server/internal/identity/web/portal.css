@@ -569,6 +569,13 @@ button:hover,
   filter: brightness(0.95);
 }
 
+[data-order-consent] button:disabled {
+  background: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+  filter: none;
+}
+
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 5px;
@@ -621,7 +628,7 @@ button:hover,
   margin-block: 0.9rem;
 }
 
-.project-start-confirmation label {
+.order-consent label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
@@ -767,7 +774,7 @@ form.pace-plan-choice label {
   padding-block-start: 1rem;
 }
 
-.project-start-confirmation input {
+.order-consent input {
   inline-size: 1.05rem;
   block-size: 1.05rem;
   margin: 0.27rem 0 0;

@@ -268,6 +268,9 @@ func checkoutFormFields(t *testing.T, status int, body, lang string) url.Values 
 	if strings.Contains(body, `name="early_start" value="yes" required`) {
 		fields.Set("early_start", "yes")
 	}
+	if strings.Contains(body, `name="terms_accepted" value="yes" required`) {
+		fields.Set("terms_accepted", "yes")
+	}
 	return fields
 }
 

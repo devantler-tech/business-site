@@ -200,12 +200,16 @@ func confirmedPaceOrder(r *http.Request, actionFields ...string) (string, bool) 
 }
 
 func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
-	order, confirmed := confirmedPaceOrder(r, "pace", "pace_review")
+	order, confirmed := confirmedPaceOrder(r, "pace", "pace_review", "terms_accepted")
 	addon, fingerprint := r.PostForm.Get("pace"), r.PostForm.Get("pace_review")
 	offer, valid := findAddon(addon)
 	if !confirmed || !billingEndFingerprint.MatchString(fingerprint) ||
 		(addon != endPaceID && (!valid || offer.Tier == "")) {
 		b.render(w, r, 400, "error", "", "")
+		return
+	}
+	if addon != endPaceID && r.PostForm.Get("terms_accepted") != "yes" {
+		b.clientOrderResult(w, r, errTermsNotAccepted)
 		return
 	}
 	ctx := r.Context()

@@ -150,10 +150,10 @@ test("the revised offer changes the privacy notice only where hosting needs it",
       const customerBlocks = current.sections[index].blocks;
       assert.equal(customerBlocks.at(-1), before, `${locale} current notice ends the customer section with the general agreement`);
       // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
-      // The hosting text goes live with the revised terms, so it carries their date.
+      // proposal-offerings.test.mjs checks the date: the day the revised offer went live.
       assert.deepEqual(revised, {
         ...current,
-        updated: legalPage("terms", locale, portal, true).updated,
+        updated: revised.updated,
         sections: [
           ...current.sections.slice(0, index),
           { title: customers, blocks: [...customerBlocks.slice(0, -1), after, { links: [link] }] },
@@ -198,19 +198,22 @@ test("the terms describe the portal agreement and follow-up in both languages", 
   const cases = [
     { locale: "en", title: "Proposal and agreement", initial: /by email or phone.*invite you to the client portal/s,
       acceptance: /review and accept.*proposal/, order: /place.*your order.*after accepting the proposal/,
-      confirmation: /confirm.*by email before work starts/, followUp: /progress and submit further requests in the portal/ },
+      confirmation: /confirm.*by email before work starts/, followUp: /progress and submit further requests in the portal/,
+      immediate: /must accept these terms and ask for work to start before the withdrawal period ends.*do not take project orders that wait/ },
     { locale: "da", title: "Tilbud og aftale", initial: /på e-mail eller telefon.*inviterer jeg dig til kundeportalen/s,
       acceptance: /læse og acceptere.*tilbud/, order: /afgiver din bestilling.*efter at have accepteret tilbuddet/,
-      confirmation: /bekræfter.*på e-mail, inden arbejdet begynder/, followUp: /følge med i dit projekt og sende nye forespørgsler i portalen/ },
+      confirmation: /bekræfter.*på e-mail, inden arbejdet begynder/, followUp: /følge med i dit projekt og sende nye forespørgsler i portalen/,
+      immediate: /skal du acceptere disse betingelser og bede om, at arbejdet begynder inden fortrydelsesfristens udløb.*tager ikke imod projektbestillinger, der venter/ },
   ] as const;
   for (const item of cases) {
     const agreement = legalPage("terms", item.locale, true).sections.find(section => section.title === item.title);
     assert.ok(agreement);
-    const [initial, proposal, order, followUp] = agreement.blocks.map(block => typeof block === "string" ? block : "");
+    const [initial, proposal, order, immediate, followUp] = agreement.blocks.map(block => typeof block === "string" ? block : "");
     assert.match(initial, item.initial);
     assert.match(proposal, item.acceptance);
     assert.match(order, item.order);
     assert.match(order, item.confirmation);
+    assert.match(immediate, item.immediate);
     assert.match(followUp, item.followUp);
     assert.doesNotMatch(followUp, /mail|phone|telefon/);
   }

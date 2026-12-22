@@ -372,8 +372,12 @@ the sale of paces (#891).
     receipt shows the time and asks them to keep it.
 - **Project start and withdrawal.** New project delivery windows run from the order date.
   The paid project checkout requires the client's express request to start within the
-  withdrawal period and acknowledgement that withdrawal ends at full performance. The control
-  starts unchecked, and checkout explains proportional payment on withdrawal after work begins
+  withdrawal period and acknowledgement that withdrawal ends at full performance. A separate
+  control requires acceptance of the agreement terms (`terms_accepted`); a new Pace order
+  requires that one too. No new project or appointment order waits for the withdrawal period to
+  end; a Pace change still starts after its own. The controls start unchecked. `portal.js` keeps
+  the order button disabled until every required control is checked, and the server refuses an
+  order without them. Checkout explains proportional payment on withdrawal after work begins
   (Consumer Contracts Act, sections 13(3), 18(2)(2), 21 and 25).
   - The request is dated with the order (`early_start_at`, migration v22) and retained with
     the agreement. Internal projects record the same start timing through the internal order

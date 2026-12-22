@@ -20,3 +20,29 @@ for (const [name, value, limit, lang, want] of [
     assert.equal(context.requestCharacterError(value, limit, lang), want);
   });
 }
+
+test('the order button stays disabled until every required consent is checked', () => {
+  const listeners = {};
+  const consents = [{ checked: false }, { checked: false }];
+  const button = { disabled: false };
+  const form = {
+    querySelector: () => button,
+    querySelectorAll: () => consents,
+    addEventListener: (type, listener) => { listeners[type] = listener; },
+  };
+  const page = vm.createContext({
+    document: { querySelector: () => null, querySelectorAll: (selector) => selector === '[data-order-consent]' ? [form] : [] },
+    window: { addEventListener: (type, listener) => { listeners[type] = listener; } },
+  });
+  vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
+  assert.equal(button.disabled, true, 'the button starts disabled');
+  consents[0].checked = true;
+  listeners.change();
+  assert.equal(button.disabled, true, 'one consent is not enough');
+  consents[1].checked = true;
+  listeners.change();
+  assert.equal(button.disabled, false, 'both consents enable the button');
+  consents[0].checked = false;
+  listeners.pageshow();
+  assert.equal(button.disabled, true, 'a restored page is checked again');
+});
