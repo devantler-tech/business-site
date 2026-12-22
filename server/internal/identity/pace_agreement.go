@@ -181,12 +181,12 @@ func paceConfirmationMail(quote paceChangeReview, accepted time.Time, lang, port
 	lastDay := lastWithdrawalDay(accepted)
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(
-			"%s starter i %s. Pace koster %d DKK om måneden inkl. moms. Din samlede månedspris er %d DKK inkl. moms.\n\n"+
+			"%s starter i %s. Pace koster %d DKK om måneden inkl. moms. Din samlede månedspris er %d DKK inkl. moms.\n%s\n\n"+
 				"Du kan fortryde ændringen i portalen til og med %s.\n%s\n\n%s",
-			quote.Selected.Title(lang), quote.StartsLabel(lang), quote.Selected.Price, quote.NewDKK(), lastDay, project, quote.Terms.body())
+			quote.Selected.Title(lang), quote.StartsLabel(lang), quote.Selected.Price, quote.NewDKK(), paceChangeTerm(lang, quote, true), lastDay, project, quote.Terms.body())
 	}
 	return "Pace change confirmation", fmt.Sprintf(
-		"%s starts in %s. Pace costs %d DKK a month including VAT. Your total is %d DKK a month including VAT.\n\n"+
+		"%s starts in %s. Pace costs %d DKK a month including VAT. Your total is %d DKK a month including VAT.\n%s\n\n"+
 			"You can withdraw from this change in the portal through %s.\n%s\n\n%s",
-		quote.Selected.Title(lang), quote.StartsLabel(lang), quote.Selected.Price, quote.NewDKK(), lastDay, project, quote.Terms.body())
+		quote.Selected.Title(lang), quote.StartsLabel(lang), quote.Selected.Price, quote.NewDKK(), paceChangeTerm(lang, quote, true), lastDay, project, quote.Terms.body())
 }

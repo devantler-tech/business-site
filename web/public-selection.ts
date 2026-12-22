@@ -5,7 +5,8 @@ import { frontendEntries } from "./src/public-routes.ts";
 
 /** Bind promotion to the same dotenv/process settings as the framework build. */
 export function publicEntries(directory = fileURLToPath(new URL("./",import.meta.url))) {
-  return frontendEntries(loadEnv("production",directory,"FEATURE_").FEATURE_COMPANY_IDENTITY);
+  const settings = loadEnv("production",directory,"FEATURE_");
+  return frontendEntries(settings.FEATURE_COMPANY_IDENTITY, settings.FEATURE_OFFER_COPY, settings.FEATURE_INTEGRATION_OFFER_PAGE, settings.FEATURE_WEB_APP_OFFER_PAGE, settings.FEATURE_INDEXNOW);
 }
 
 /** Reject presentation settings the public build cannot publish. */

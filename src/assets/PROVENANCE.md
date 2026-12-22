@@ -47,6 +47,11 @@ customer examples or product screenshots. The real founder photograph, KSail int
 and authored research/process diagrams retain their evidential role. Covers are compressed to
 1440-pixel-wide WebP. The site build generates responsive delivery assets.
 
+`editorial/journal-gitops-checks.webp` is the exception. It is a flat vector illustration drawn by
+hand in SVG on 2026-12-16 (Claude Code, #1462), in the series palette, and rendered to WebP with
+`sharp`. It contains no generated imagery, text or logos. An image-tool cover in the series style
+may replace it.
+
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),

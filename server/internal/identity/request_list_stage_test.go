@@ -109,3 +109,56 @@ func assertRequestListStage(t *testing.T, b *browserFixture, lang, label string)
 		t.Error("proposal content appeared in the request list")
 	}
 }
+
+func TestCustomerRequestStatusFollowsTheCurrentRevision(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		previousLabel string
+		previousEvent string
+	}{
+		{name: "declined", previousLabel: "Offer declined", previousEvent: "1"},
+		{name: "withdrawn", previousLabel: "Offer withdrawn", previousEvent: "2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := acceptanceFixture(t)
+			path := "/portal/requests/" + proposalRequestID
+			customer := b.client
+
+			triageSignIn(t, b, "request-revision-stage-operator", "operator-workspace", "operator")
+			operator := b.client
+			if tc.name == "withdrawn" {
+				saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+			}
+			b.client = customer
+			if tc.name == "declined" {
+				if status, _, _ := b.request(http.MethodPost, path+"/proposal-decline", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+					t.Fatalf("decline returned %d", status)
+				}
+			}
+			assertRequestListStage(t, b, "en", tc.previousLabel)
+
+			edit := path + "/edit"
+			if status, _, _ := b.request(http.MethodPost, edit, revisionForm(t, b, edit), b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("revision returned %d", status)
+			}
+			for _, translation := range []struct{ lang, label string }{
+				{"en", "Request updated"},
+				{"da", "Forespørgsel ændret"},
+			} {
+				assertRequestListStage(t, b, translation.lang, translation.label)
+				details := mustPage(t, b, path+"?lang="+translation.lang)
+				if !strings.Contains(details, "<h2>"+translation.label+"</h2>") {
+					t.Errorf("%s request details did not show %q", translation.lang, translation.label)
+				}
+			}
+
+			b.client = operator
+			draft := proposalForm(t, b)
+			draft.Set("request_revision", "1")
+			saveFixtureProposal(t, b, draft)
+			saveVisibility(t, b, visibilityForm(t, b, tc.previousEvent, "2", "2", "share"))
+			b.client = customer
+			assertRequestListStage(t, b, "en", "Proposal ready for review")
+		})
+	}
+}

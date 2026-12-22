@@ -1,7 +1,6 @@
-// Package mail sends the portal's emails through one SMTP
-// submission server, as the site's send-only SES sender (platform#5400)
-// expects: STARTTLS is required before SMTP AUTH, and every message comes from
-// one fixed address. Errors never carry an address, subject or body.
+// Package mail sends the portal's emails from one fixed address via SES or
+// authenticated SMTP with required STARTTLS. Errors omit message content and
+// addresses.
 package mail
 
 import (
@@ -31,11 +30,12 @@ const DefaultFrom = "no-reply@devantler.tech"
 // Callers that need to avoid duplicates should reconcile before resending.
 var ErrDeliveryUnconfirmed = errors.New("mail: delivery unconfirmed")
 
-// Sender submits messages to one server with one credential.
+// Sender submits messages from a fixed address using the configured transport.
 type Sender struct {
 	addr, host, username, password string
 	from                           mail.Address
 	roots                          *x509.CertPool // nil: the system roots
+	ses                            *sesSender
 }
 
 // New returns a sender. roots is nil outside tests.
@@ -54,7 +54,7 @@ type Message struct {
 }
 
 // Send submits one message and returns nil when the server confirms acceptance.
-// ErrDeliveryUnconfirmed means the final SMTP reply did not settle the outcome.
+// ErrDeliveryUnconfirmed means the provider's reply did not settle the outcome.
 func (s *Sender) Send(ctx context.Context, m Message) error {
 	return s.submit(ctx, m, "text/plain")
 }
@@ -66,6 +66,9 @@ func (s *Sender) submit(ctx context.Context, m Message, contentType string) erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	if s.ses != nil {
+		return s.ses.send(ctx, s.from.String(), to.Address, s.format(to.Address, m, contentType))
+	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", s.addr)
 	if err != nil {
