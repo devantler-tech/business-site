@@ -112,6 +112,8 @@ export function validateTenantPackage(input) {
       { key: "portal-company-stripe-key", path: "portal-company-stripe-key" },
       { key: "portal-company-stripe-webhook-secret", path: "portal-company-stripe-webhook-secret" },
       { key: "numina-api-key", path: "numina-api-key" },
+      { key: "stripe-api-key", path: "stripe-api-key" },
+      { key: "stripe-webhook-secret", path: "stripe-webhook-secret" },
     ],
   }]);
   // Both migration Jobs run this release's image. Each has one database login
