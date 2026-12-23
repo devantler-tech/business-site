@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/devantler-tech/business-site/server/internal/vies"
@@ -450,49 +452,116 @@ func TestCardEUInvoiceOrderLeavesNuminaAlone(t *testing.T) {
 	}
 }
 
-// The details behind the VAT treatment cannot change before the order commits.
+// savingReader saves other contact details while an order reads its Numina contact.
+type savingReader struct {
+	billingContactWriter
+	t     *testing.T
+	b     *browserFixture
+	save  func() error
+	saved chan error
+	once  sync.Once
+}
+
+func (r *savingReader) GetContact(ctx context.Context, id string) (numina.Contact, error) {
+	// Only the read inside the order's transaction has the details locked.
+	if _, err := r.b.pool.Exec(ctx, `SELECT 1 FROM portal_contacts WHERE client_id='private-client-key' FOR NO KEY UPDATE NOWAIT`); err != nil {
+		r.once.Do(func() {
+			go func() { r.saved <- r.save() }()
+			for range 200 {
+				var waiting bool
+				if err := r.b.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE 'UPDATE portal_contacts%')`).Scan(&waiting); err != nil {
+					r.t.Error(err)
+					return
+				}
+				if waiting {
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			r.t.Error("the other tab's save did not wait for the order")
+		})
+	}
+	return r.billingContactWriter.GetContact(ctx, id)
+}
+
+// Another tab that saves a new country waits until the order has committed.
 func TestCardEUBillingDetailsAreLockedDuringAnOrder(t *testing.T) {
 	b, _, _, _ := euOrderFixture(t)
 	mustSaveBilling(t, b, germanCompany)
-	order, err := b.pool.Begin(t.Context())
-	if err != nil {
+	form, _ := euOrderForm(t, b, "en")
+	client := authenticateExistingMember(t, b, "card-client")
+	var revision int64
+	if err := b.pool.QueryRow(t.Context(), `SELECT revision FROM portal_contacts WHERE client_id='private-client-key'`).Scan(&revision); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = order.Rollback(context.WithoutCancel(t.Context())) }()
-	country, number, err := lockBillingRegion(t.Context(), order, "private-client-key")
-	if err != nil || country != "DE" || number != "DE123456789" {
-		t.Fatalf("the saved details are %q %q %v", country, number, err)
+	api, ok := b.svc.billingContactReader().(billingContactWriter)
+	if !ok {
+		t.Fatal("the fixture cannot prepare Numina contacts")
 	}
-	other, err := b.pool.Begin(t.Context())
-	if err != nil {
+	reader := &savingReader{billingContactWriter: api, t: t, b: b, saved: make(chan error, 1), save: func() error {
+		return b.svc.saveContact(t.Context(), client, contactData{Name: "Fictional Client", Email: "client@example.invalid", Revision: revision, BillingGiven: true,
+			Billing: billingDetails{Country: "DK", Street: "Example Street 1", Zip: "1234", City: "Exampleby"}})
+	}}
+	b.svc.LinkBillingContactReader(reader)
+	postCardOrder(t, b, form)
+	select {
+	case err := <-reader.saved:
+		if err != nil {
+			t.Fatalf("the other tab could not save after the order: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the other tab never saved")
+	}
+	var treatment, number, country string
+	if err := b.pool.QueryRow(t.Context(), `SELECT o.vat_treatment,o.vat_number,c.billing_country FROM portal_orders o JOIN portal_contacts c ON c.client_id=o.client_id`).Scan(&treatment, &number, &country); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = other.Rollback(context.WithoutCancel(t.Context())) }()
-	if _, err = other.Exec(t.Context(), `SELECT 1 FROM portal_contacts WHERE client_id='private-client-key' FOR NO KEY UPDATE NOWAIT`); err == nil {
-		t.Fatal("another tab could change the details during the order")
+	if treatment != vatEUReverse || number != "DE123456789" || country != "DK" {
+		t.Fatalf("the order is %s for %q and the saved country is %s", treatment, number, country)
 	}
 }
 
-func TestCardTermsThatClaimVAT(t *testing.T) {
+func TestCardTermsThatMentionVAT(t *testing.T) {
 	for terms, claims := range map[string]bool{
-		"Price includes VAT.":                  true,
-		"All prices incl. Danish VAT":          true,
-		"VAT is included":                      true,
-		"DKK 500, of which 25% VAT":            true,
-		"Prisen er inkl. moms.":                true,
-		"Moms er inkluderet i prisen":          true,
-		"One iteration":                        false,
-		"Prices do not include VAT":            false,
-		"Hosting is included, excluding VAT":   false,
-		"Prisen er ekskl. moms":                false,
-		"Hosting er inkluderet, uden moms":     false,
-		"Includes hosting. VAT follows by law": false,
+		"Price includes VAT.":                    true,
+		"DKK 500, of which 25% VAT":              true,
+		"Prisen er inkl. moms.":                  true,
+		"Prisen er med moms.":                    true,
+		"Momsen er inkluderet i prisen":          true,
+		"Excluding VAT. Hosting with VAT":        true,
+		"One iteration":                          false,
+		"Prices do not include VAT":              false,
+		"Hosting is included, excl. VAT":         false,
+		"Prisen er ekskl. moms":                  false,
+		"Hosting er inkluderet, uden dansk moms": false,
+		"Prisen er ikke inkl. moms":              false,
 	} {
 		if claimsVAT(terms) != claims {
 			t.Errorf("%q claims VAT: %v", terms, !claims)
 		}
-		if _, ok := (projectProposal{OneTimeMinor: 500, MonthlyTerms: terms}).withoutVAT(); ok == claims {
-			t.Errorf("a quote with %q was accepted without VAT: %v", terms, ok)
+		for name, quote := range map[string]projectProposal{"one-time": {OneTimeMinor: 500, OneTimeTerms: terms}, "monthly": {MonthlyMinor: 500, MonthlyTerms: terms}} {
+			if _, ok := quote.withoutVAT(); ok == claims {
+				t.Errorf("a quote with the %s terms %q was accepted without VAT: %v", name, terms, ok)
+			}
 		}
+	}
+}
+
+// A quote that says VAT is included is neither offered nor ordered without VAT.
+func TestCardEUCompanyNeedsTermsWithoutVAT(t *testing.T) {
+	b, stripe, provider, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanCompany)
+	form, _ := euOrderForm(t, b, "da")
+	fixtureExec(t, migrationDB(t), `ALTER TABLE portal_proposals DISABLE TRIGGER USER`)
+	defer fixtureExec(t, migrationDB(t), `ALTER TABLE portal_proposals ENABLE TRIGGER USER`)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_proposals SET monthly_terms='Prisen er med moms.'`)
+	page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=da")
+	if strings.Contains(page, `name="collection" value="card"`) || !strings.Contains(page, "Du kan ikke bestille her lige nu.") {
+		t.Error("the page offers the order or does not say what to do")
+	}
+	postCardOrder(t, b, form)
+	assertNoOrderIntakeEffects(t, b)
+	if len(stripe.sessions()) != 0 || len(provider.contacts) > 1 {
+		t.Fatal("a refused order reached Stripe")
 	}
 }

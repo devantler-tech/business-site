@@ -643,8 +643,8 @@ order (`portal_orders.vat_treatment`, migration v109):
   (momsloven § 21 e). The portal stops at DKK 70,000 without VAT, counting a full year of every running
   subscription, and logs a warning from three quarters. To sell more, register for the EU One Stop
   Shop and build VAT for each country first. Sales outside the portal are not counted.
-- **Prices without VAT** must be whole kroner. A quote that does not divide, or whose terms say
-  that a price includes VAT, tells the customer to write instead.
+- **Prices without VAT** must be whole kroner. A quote that does not divide, or whose terms mention
+  VAT without excluding it, tells the customer to write instead.
 - **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the
   reverse charge statement, and no tax rate. All the order's payments use the same customer.
 - **Numina** gets a contact with the country and VAT number. A linked contact must agree with the

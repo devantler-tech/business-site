@@ -130,15 +130,16 @@ func (d projectProposal) withoutVAT() (projectProposal, bool) {
 	return d, ok && !claimsVAT(d.OneTimeTerms) && !claimsVAT(d.MonthlyTerms)
 }
 
+// deniedVAT is wording that agrees with a sale without VAT.
 var (
-	deniedVAT  = regexp.MustCompile(`(?i)\b(?:(?:not|ikke)\b[^.\n]{0,20}?\b(?:incl|inkl)\pL*|(?:excl|ekskl|excluding|without|uden)\pL*\.?\s+(?:(?:danish|dansk)\s+)?(?:VAT|moms))`)
-	claimedVAT = regexp.MustCompile(`(?i)\b(?:(?:incl|inkl)\pL*\.?[^.\n]{0,40}?\b(?:VAT|moms)|(?:VAT|moms)\b[^.\n]{0,20}?\b(?:incl|inkl)|25 ?%[^.\n]{0,20}?\b(?:VAT|moms))`)
+	deniedVAT = regexp.MustCompile(`(?i)\b(?:(?:not|ikke) (?:incl|inkl)\pL*|excl\pL*|ekskl\pL*|without|uden)\.? (?:(?:danish|dansk) )?(?:VAT|moms)\b`)
+	namedVAT  = regexp.MustCompile(`(?i)\b(?:VAT|moms\pL*)\b`)
 )
 
-// claimsVAT reports terms that say a price includes VAT. The operator wrote them and
-// the customer agreed to them, so a sale without VAT needs a corrected quote.
+// claimsVAT reports terms that may say a price includes VAT. The operator wrote them
+// and the customer agreed to them, so a sale without VAT needs a corrected quote.
 func claimsVAT(terms string) bool {
-	return claimedVAT.MatchString(deniedVAT.ReplaceAllString(terms, ""))
+	return namedVAT.MatchString(deniedVAT.ReplaceAllString(terms, ""))
 }
 
 func (l *launchPlace) withoutVAT() (*launchPlace, bool) {

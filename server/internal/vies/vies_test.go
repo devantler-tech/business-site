@@ -27,6 +27,8 @@ func TestCheckSeparatesAnswersFromSilence(t *testing.T) {
 		"error, no answer":  {503, `{"actionSucceed":false,"errorWrappers":[{"error":"INVALID_INPUT"}]}`, Result{}, true},
 		"not JSON":          {200, `<html>`, Result{}, true},
 		"redirect":          {302, ``, Result{}, true},
+		"redirect, answer":  {302, `{"actionSucceed":false,"errorWrappers":[{"error":"INVALID_INPUT"}]}`, Result{}, true},
+		"refused request":   {400, `{"actionSucceed":false,"errorWrappers":[{"error":"INVALID_INPUT"}]}`, Result{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var asked map[string]string
