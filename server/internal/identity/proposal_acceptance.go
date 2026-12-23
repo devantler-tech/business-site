@@ -425,7 +425,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
 	cardOption := b.foundation.cardBillingReady(r.Context())
 	cardCountryHold := cardOption && (review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0) &&
-		!b.foundation.customerCardCountryConfirmed(r.Context(), b.principal(r.Context()))
+		!b.foundation.cardCountryOffered(r.Context(), b.principal(r.Context()))
 	cardOption = cardOption && !cardCountryHold
 	_, deliveryErr := b.foundation.proposalDeliveryGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	_, updatesErr := b.foundation.proposalUpdateTermsGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)

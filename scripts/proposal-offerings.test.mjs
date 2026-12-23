@@ -219,7 +219,7 @@ test('the revised terms carry their publication date and name the cancellation s
   ]) {
     const revised = legalPage('terms', locale, true, true);
     const current = legalPage('terms', locale, true, false);
-    assert.equal(legalPage('privacy', locale, true, true).updated, `${label} ${date}.`, `${locale} the privacy notice's hosting text shows the offer's publication date`);
+    assert.equal(legalPage('privacy', locale, false, true).updated, `${label} ${date}.`, `${locale} the privacy notice's hosting text shows the offer's publication date`);
     assert.equal(revised.updated, termsUpdated[locale], `${locale} revised terms show their own date`);
     assert.equal(current.updated, termsUpdated[locale], `${locale} published terms show their own date`);
     assert.ok(revised.description.includes(cancelling), `${locale} revised description omits cancellation`);
