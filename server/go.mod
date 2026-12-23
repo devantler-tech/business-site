@@ -7,7 +7,7 @@ require (
 	github.com/alexedwards/scs/v2 v2.9.1-0.20250927102904-c45a9d145a22
 	github.com/aws/aws-sdk-go-v2 v1.51.0
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.1
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.0
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1
 	github.com/aws/aws-sdk-go-v2/service/sesv2 v1.82.1
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.1
 	github.com/aws/smithy-go v1.31.0
@@ -24,14 +24,14 @@ require (
 )
 
 require (
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.0 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.18 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.18 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.18 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.30 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.15 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.19 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.18 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.14 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.8 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
