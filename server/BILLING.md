@@ -621,7 +621,9 @@ Until a gate is switched on, the tables stay empty.
 ## Customers in other EU countries
 
 The false-default `portal-eu-sales` flag (`PORTAL_EU_SALES_FLAG`) lets customers in the other 26 EU
-countries order, by card only. It also needs the card path. The customer chooses the country in the
+countries order, by card only. It also needs the card path. Switch it on only when every pod runs a
+release with v109: an older one would settle an order without VAT as if VAT were included. While it is
+off, an order already placed gets no new payment either. The customer chooses the country in the
 contact details; the portal decides the VAT from those details and stores the decision with the
 order (`portal_orders.vat_treatment`, migration v109):
 
@@ -634,13 +636,15 @@ order (`portal_orders.vat_treatment`, migration v109):
 - **VAT numbers** are checked with the European Commission's VIES before the order page shows prices
   without VAT. A valid answer is reused for an hour. An invalid number, or no answer from VIES, stops
   the order. The company name, time and VIES reference are stored with the order as evidence, and
-  the operator sees them on the request.
+  the operator sees them on the request. VIES proves that a number is registered, not that the customer
+  may use it, and several countries do not return a name. So compare the name with the customer before
+  starting the work. Only invited customers can order, on a quote the operator has shared.
 - **Private customers** pay Danish VAT only while such sales stay under EUR 10,000 a year without VAT
   (momsloven § 21 e). The portal stops at DKK 70,000 without VAT, counting a full year of every running
   subscription, and logs a warning from three quarters. To sell more, register for the EU One Stop
   Shop and build VAT for each country first. Sales outside the portal are not counted.
-- **Prices without VAT** must be whole kroner. A quote that does not divide shows the customer to write
-  instead.
+- **Prices without VAT** must be whole kroner. A quote that does not divide, or whose terms say
+  that a price includes VAT, tells the customer to write instead.
 - **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the
   reverse charge statement, and no tax rate. All the order's payments use the same customer.
 - **Numina** gets a contact with the country and VAT number. A linked contact must agree with the

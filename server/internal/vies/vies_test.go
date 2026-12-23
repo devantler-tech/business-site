@@ -24,6 +24,7 @@ func TestCheckSeparatesAnswersFromSilence(t *testing.T) {
 		"another number":    {200, `{"countryCode":"DE","vatNumber":"101","valid":true}`, Result{}, true},
 		"no answer inside":  {200, `{"countryCode":"DE","vatNumber":"100"}`, Result{}, true},
 		"server error":      {500, `{"countryCode":"DE","vatNumber":"100","valid":true}`, Result{}, true},
+		"error, no answer":  {503, `{"actionSucceed":false,"errorWrappers":[{"error":"INVALID_INPUT"}]}`, Result{}, true},
 		"not JSON":          {200, `<html>`, Result{}, true},
 		"redirect":          {302, ``, Result{}, true},
 	} {

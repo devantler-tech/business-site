@@ -24,6 +24,11 @@ func (s *Foundation) cardCountryConfirmed(ctx context.Context, db queryRower, cl
 	if reader == nil {
 		return false
 	}
+	if outside, ok := reader.(outsideBillingContact); ok {
+		// Inside an order, a second connection could wait for this one.
+		outside.db = db
+		reader = outside
+	}
 	check, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var contact string

@@ -412,3 +412,89 @@ func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	left := int64(euPrivateLimitMinor*125/100 - 375000 - 3*12500)
 	assertEURoomLeft(t, b, left)
 }
+
+// Switching EU sales off also stops a new payment for an order already placed.
+func TestCardEUSwitchedOffStopsANewPayment(t *testing.T) {
+	b, stripe, _, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanCompany)
+	form, _ := euOrderForm(t, b, "en")
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
+		t.Fatalf("the order returned %d", status)
+	}
+	failed := map[string]any{"id": "cs_test_1", "mode": "payment", "payment_status": "unpaid", "amount_total": 300000, "currency": "dkk"}
+	if status := sendEvent(t, b, "evt_eu_failed", "checkout.session.async_payment_failed", failed, webhookSecret); status != http.StatusOK {
+		t.Fatalf("the failed payment event returned %d", status)
+	}
+	restart := cardCheckoutRetryForm(t, receipt(t, b, "en"))
+	before, updates := len(stripe.sessions()), len(stripe.updates)
+	euFlags(t, b, false)
+	b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL)
+	if len(stripe.sessions()) != before || len(stripe.updates) != updates {
+		t.Fatal("a new payment reached Stripe while EU sales were off")
+	}
+	euFlags(t, b, true)
+	b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL)
+	if len(stripe.sessions()) != before+1 {
+		t.Fatal("the payment did not restart when EU sales were on again")
+	}
+}
+
+// EU customers pay by card only, so a refused invoice order leaves nothing in Numina.
+func TestCardEUInvoiceOrderLeavesNuminaAlone(t *testing.T) {
+	b, _, provider, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanCompany)
+	form, _ := euOrderForm(t, b, "en")
+	form.Set("collection", "invoice")
+	b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL)
+	assertNoOrderIntakeEffects(t, b)
+	if len(provider.contacts) != 0 {
+		t.Fatal("a refused invoice order created a Numina contact")
+	}
+}
+
+// The details behind the VAT treatment cannot change before the order commits.
+func TestCardEUBillingDetailsAreLockedDuringAnOrder(t *testing.T) {
+	b, _, _, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanCompany)
+	order, err := b.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = order.Rollback(context.WithoutCancel(t.Context())) }()
+	country, number, err := lockBillingRegion(t.Context(), order, "private-client-key")
+	if err != nil || country != "DE" || number != "DE123456789" {
+		t.Fatalf("the saved details are %q %q %v", country, number, err)
+	}
+	other, err := b.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err = other.Exec(t.Context(), `SELECT 1 FROM portal_contacts WHERE client_id='private-client-key' FOR NO KEY UPDATE NOWAIT`); err == nil {
+		t.Fatal("another tab could change the details during the order")
+	}
+}
+
+func TestCardTermsThatClaimVAT(t *testing.T) {
+	for terms, claims := range map[string]bool{
+		"Price includes VAT.":                  true,
+		"All prices incl. Danish VAT":          true,
+		"VAT is included":                      true,
+		"DKK 500, of which 25% VAT":            true,
+		"Prisen er inkl. moms.":                true,
+		"Moms er inkluderet i prisen":          true,
+		"One iteration":                        false,
+		"Prices do not include VAT":            false,
+		"Hosting is included, excluding VAT":   false,
+		"Prisen er ekskl. moms":                false,
+		"Hosting er inkluderet, uden moms":     false,
+		"Includes hosting. VAT follows by law": false,
+	} {
+		if claimsVAT(terms) != claims {
+			t.Errorf("%q claims VAT: %v", terms, !claims)
+		}
+		if _, ok := (projectProposal{OneTimeMinor: 500, MonthlyTerms: terms}).withoutVAT(); ok == claims {
+			t.Errorf("a quote with %q was accepted without VAT: %v", terms, ok)
+		}
+	}
+}

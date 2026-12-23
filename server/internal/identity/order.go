@@ -212,7 +212,8 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 		sale, saleErr = s.saleFor(ctx, client)
 	}
-	if saleErr == nil {
+	// An order from abroad that cannot be placed must not leave details in Numina.
+	if saleErr == nil && (!sale.Abroad() || (collection == "card" && !appointment)) {
 		s.prepareBillingContact(ctx, p, collection)
 	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
@@ -304,7 +305,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if saleErr != nil {
 		return projectOrder{}, saleErr
 	}
-	if country, number, err := billingRegion(ctx, tx, client); err != nil {
+	if country, number, err := lockBillingRegion(ctx, tx, client); err != nil {
 		return projectOrder{}, errTriageStorage
 	} else if !internal && (!sale.matches(country, number) || sale.Key() != mc.VAT) {
 		return projectOrder{}, errVATChanged

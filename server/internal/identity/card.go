@@ -225,7 +225,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		if !latest.Replaceable() {
 			continue
 		}
-		if !s.cardCountryConfirmed(ctx, s.pool, client, o.VAT) {
+		if (o.VAT.Abroad() && !s.euSalesReady(ctx)) || !s.cardCountryConfirmed(ctx, s.pool, client, o.VAT) {
 			return ErrDenied
 		}
 		checkout := stripe.Checkout{Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: email, Locale: lang, SuccessURL: back, CancelURL: back,

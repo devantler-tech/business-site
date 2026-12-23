@@ -76,6 +76,9 @@ func (c *Client) Check(ctx context.Context, vat string) (Result, error) {
 		return Result{}, ErrUnavailable
 	}
 	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode >= http.StatusInternalServerError {
+		return Result{}, fmt.Errorf("%w: HTTP %d", ErrUnavailable, res.StatusCode)
+	}
 	var answer struct {
 		Country   string `json:"countryCode"`
 		Number    string `json:"vatNumber"`
