@@ -326,7 +326,8 @@ func TestApplyPaceChangeUndoesAnUnconfirmedChange(t *testing.T) {
 			f := newPaceSubscriptionFixture(t)
 			undo := f.change
 			undo.Before, undo.After = f.change.Before, f.change.Before[:2]
-			undo.Price, undo.Unconfirmed = "", true
+			undo.Price, undo.Undo = "", true
+			f.subscription["status"] = "past_due"
 			want := 1
 			if !applied {
 				f.items, want = f.items[:2], 0

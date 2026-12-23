@@ -72,9 +72,10 @@ type cardPaceCandidate struct {
 
 // Select the last agreement that applies by the next renewal, then bound its
 // effective month. An older end must keep superseding a later scheduled purchase
-// after the end falls outside the retry window.
+// after the end falls outside the retry window. A change agreed after a
+// withdrawal waits until Stripe no longer has the withdrawn one.
 const dueCardPace = `SELECT latest.order_id,o.request_id,o.client_id,latest.change_id FROM (
- SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,
+ SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,p.accepted_at,
         CASE WHEN p.early_start_at IS NULL THEN coalesce(n.withdrawal_ends_at,i.ready_at) ELSE i.ready_at END AS ready_at,CASE WHEN p.early_start_at IS NULL THEN coalesce(n.effective_month,p.effective_month) ELSE p.effective_month END AS effective_month
  FROM portal_card_pace_intents i JOIN portal_pace_agreements p ON p.id=i.change_id
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
@@ -86,6 +87,9 @@ const dueCardPace = `SELECT latest.order_id,o.request_id,o.client_id,latest.chan
 ) latest JOIN portal_orders o ON o.id=latest.order_id
 WHERE o.collection='card' AND NOT o.company_test_checkout AND latest.effective_month>=$1 AND latest.ready_at<=$4
 AND NOT EXISTS (SELECT 1 FROM portal_card_pace_applications a WHERE a.change_id=latest.change_id)
+AND NOT EXISTS (SELECT 1 FROM portal_card_pace_reversions r JOIN portal_pace_withdrawals w ON w.change_id=r.change_id
+ JOIN portal_pace_agreements e ON e.id=r.change_id WHERE e.order_id=latest.order_id AND w.withdrawn_at<=latest.accepted_at
+ AND NOT EXISTS (SELECT 1 FROM portal_card_pace_reversion_applications ra WHERE ra.change_id=r.change_id))
 ORDER BY latest.ready_at,latest.change_id`
 
 func cardPaceMonthArgs(now time.Time, order string) []any {
@@ -158,14 +162,7 @@ func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candid
 	if !ok {
 		return ErrDenied
 	}
-	// A withdrawn change that Stripe still has can already be the new bill.
-	same := len(job.Before) > 0 && job.Price != "" && slices.Equal(job.Before, job.After)
-	if same {
-		err = nil
-	} else {
-		err = api.ApplyPaceChange(ctx, job, cfg.Now)
-	}
-	if err != nil {
+	if err := api.ApplyPaceChange(ctx, job, cfg.Now); err != nil {
 		return errors.New("card billing: Pace renewal change is awaiting provider confirmation")
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_applications(change_id) VALUES($1)`, due.Change); err != nil {

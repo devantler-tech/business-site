@@ -152,7 +152,7 @@ func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(recorder.calls) != 1 || !recorder.calls[0].Unconfirmed || recorder.calls[0].Price != "" || len(recorder.calls[0].After) != 1 {
+	if len(recorder.calls) != 1 || !recorder.calls[0].Undo || recorder.calls[0].Price != "" || len(recorder.calls[0].After) != 1 {
 		t.Fatalf("a withdrawn agreement reached Stripe: %+v", recorder.calls)
 	}
 }

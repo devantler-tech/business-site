@@ -10,19 +10,19 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// dueCardPaceReversions are the withdrawn changes Stripe still charges. The
-// month bounds match dueCardPace: a missed renewal needs the operator.
+// dueCardPaceReversions are the withdrawn changes Stripe may still charge from
+// the renewal in $1. One that missed its own renewal stays due. The newest comes
+// first, since each earlier bill builds on the one before it.
 const dueCardPaceReversions = `SELECT o.id,o.request_id,o.client_id,r.change_id
  FROM portal_card_pace_reversions r JOIN portal_pace_agreements p ON p.id=r.change_id JOIN portal_orders o ON o.id=p.order_id
- WHERE r.renew_month BETWEEN $1 AND $2 AND ($3::text='' OR r.change_id=$3)
+ WHERE r.renew_month<=$1 AND ($2::text='' OR r.change_id=$2)
  AND NOT EXISTS (SELECT 1 FROM portal_card_pace_reversion_applications a WHERE a.change_id=r.change_id)
- AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<r.renew_month)
+ AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<$1)
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
- ORDER BY r.renew_month,r.change_id`
+ ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC`
 
 func (s *Foundation) syncCardPaceReversions(ctx context.Context, cfg *CardBilling) error {
-	month := billingMonth("card", cfg.Now())
-	rows, err := s.pool.Query(ctx, dueCardPaceReversions, month, month.AddDate(0, 1, 0), "")
+	rows, err := s.pool.Query(ctx, dueCardPaceReversions, billingMonth("card", cfg.Now()).AddDate(0, 1, 0), "")
 	if err != nil {
 		return errTriageStorage
 	}
@@ -31,12 +31,18 @@ func (s *Foundation) syncCardPaceReversions(ctx context.Context, cfg *CardBillin
 		return errTriageStorage
 	}
 	var result error
+	failed := map[string]bool{}
 	for _, entry := range due {
+		if failed[entry.Order] {
+			continue
+		}
 		if !s.cardPaceReady(ctx) {
 			return result
 		}
 		call, cancel := context.WithTimeout(ctx, 40*time.Second)
-		result = errors.Join(result, s.revertCardPace(call, cfg, entry))
+		err := s.revertCardPace(call, cfg, entry)
+		failed[entry.Order] = err != nil
+		result = errors.Join(result, err)
 		cancel()
 	}
 	return result
@@ -53,9 +59,9 @@ func (s *Foundation) revertCardPace(ctx context.Context, cfg *CardBilling, candi
 	if err := lockProposalRequest(ctx, tx, candidate.Request); err != nil {
 		return err
 	}
-	month := billingMonth("card", cfg.Now())
+	renewal := billingMonth("card", cfg.Now()).AddDate(0, 1, 0)
 	var due cardPaceCandidate
-	err = tx.QueryRow(ctx, dueCardPaceReversions, month, month.AddDate(0, 1, 0), candidate.Change).
+	err = tx.QueryRow(ctx, dueCardPaceReversions, renewal, candidate.Change).
 		Scan(&due.Order, &due.Request, &due.Workspace, &due.Change)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && due != candidate {
 		return nil
@@ -67,16 +73,13 @@ func (s *Foundation) revertCardPace(ctx context.Context, cfg *CardBilling, candi
 	if err != nil {
 		return err
 	}
-	job := stripe.PaceChange{Order: o.ID, TaxRate: cfg.TaxRate}
-	if err := tx.QueryRow(ctx, `SELECT i.subscription_id,w.id,w.withdrawn_at,r.renew_month
+	job := stripe.PaceChange{Order: o.ID, TaxRate: cfg.TaxRate, RenewAt: renewal, Undo: true}
+	if err := tx.QueryRow(ctx, `SELECT i.subscription_id,w.id,w.withdrawn_at
  FROM portal_card_pace_reversions r JOIN portal_card_pace_intents i ON i.change_id=r.change_id
  JOIN portal_pace_withdrawals w ON w.change_id=r.change_id WHERE r.change_id=$1`, due.Change).
-		Scan(&job.Subscription, &job.Agreement, &job.ReadyAt, &job.RenewAt); err != nil {
+		Scan(&job.Subscription, &job.Agreement, &job.ReadyAt); err != nil {
 		return errTriageStorage
 	}
-	job.Unconfirmed = slices.ContainsFunc(o.PaceChanges, func(entry orderPaceChange) bool {
-		return entry.ID == due.Change && entry.AwaitingCardUpdate
-	})
 	if o.End != nil && o.End.CancelAt != nil {
 		job.CancelAt = *o.End.CancelAt
 	}

@@ -325,9 +325,13 @@ the sale of paces (#891).
   records the renewal where Stripe must stop charging it, and the card worker restores the earlier
   plan there. It does so also when Stripe's reply to the change was lost, and until the last month of
   an order that ends later. A renewal already invoiced with the withdrawn Pace is still recorded as
-  paid. Refunding at most the withdrawn Pace of a card month leaves the rest of that month funded; a
-  larger refund reverses the month. The amount owed after a withdrawal is capped at the charges that
-  were not refunded, or the price of the order if that is higher.
+  paid. A removal that misses its renewal, for example while Stripe is unavailable, stays due until
+  Stripe has the earlier bill; the customer cannot order Pace again before that. Refunding at most
+  the withdrawn Pace of a card month leaves the rest of that month funded; a larger refund reverses
+  the month. The portal does not record such a partial refund, so subtract it by hand if the customer
+  later withdraws from the whole order. The amount owed after a withdrawal is capped at the charges
+  that were not reversed, or the price of the order if that is higher. On an invoice order, a month
+  already recorded with the withdrawn Pace but not yet invoiced is held for the operator to invoice.
 - **Withdrawing from Pace.** The project page has a separate withdrawal function for each Pace
   agreement: the customer confirms their name, and the emailed receipt states the agreement, the
   name and the time (section 20 a). The box for the start also asks the customer to acknowledge

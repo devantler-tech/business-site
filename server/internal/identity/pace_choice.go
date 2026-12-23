@@ -149,13 +149,7 @@ func (s *Foundation) startPaceChoice(ctx context.Context, ref paceChoiceRef, col
 	}
 	// The customer keeps the price shown at checkout.
 	offer.Price = o.PaceChoice.UnitMinor / 100
-	month := o.nextPaceRenewal(now)
-	// Cards renew at midnight UTC, but completion counts in the Danish month.
-	if o.Completed != nil {
-		if after := firstOfNextMonth(*o.Completed); after.After(month) {
-			month = after
-		}
-	}
+	month := o.paceStart(now)
 	base, _ := o.withoutPace(month)
 	quote := paceChangeReview{Selected: &addonChoice{addonOffer: offer, Selected: true, Quantity: 1},
 		EffectiveMonth: month, NewMinor: base + o.PaceChoice.UnitMinor, TermsHash: terms}

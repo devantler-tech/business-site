@@ -134,9 +134,10 @@ func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
 		return false
 	}
 	month := o.renewalMonth(now)
+	next := month.AddDate(0, 1, 0)
 	change := o.paceChangeAt(month)
 	return o.End == nil && change != nil && change.AwaitingCardUpdate || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
-		return c.RevertMonth != nil && !c.Reverted && !c.RevertMonth.After(month) && o.billsIn(*c.RevertMonth)
+		return c.RevertMonth != nil && !c.Reverted && !c.RevertMonth.After(next) && o.billsIn(next)
 	})
 }
 
@@ -176,7 +177,7 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 	next := o.nextPaceRenewal(now)
 	// The customer asks for Pace to start at the next renewal, inside the
 	// withdrawal period. Only an earlier agreement still waits for its own.
-	effective := next
+	effective := o.paceStart(now)
 	review := paceChangeReview{EffectiveMonth: effective, earliest: effective}
 	if pending := o.latestPaceChange(); pending != nil && pending.pendingAt(o, now) {
 		review.Pending = pending
@@ -242,6 +243,18 @@ func (o projectOrder) nextPaceRenewal(now time.Time) time.Time {
 	}
 	if o.Collection == "card" && !now.Before(next.Add(-cardPaceConfirmationLeadTime)) {
 		next = next.AddDate(0, 1, 0)
+	}
+	return next
+}
+
+// paceStart is the earliest month a new Pace can start: the next renewal, and
+// after the Danish month of completion. Cards renew at midnight UTC.
+func (o projectOrder) paceStart(now time.Time) time.Time {
+	next := o.nextPaceRenewal(now)
+	if o.Completed != nil {
+		if after := firstOfNextMonth(*o.Completed); after.After(next) {
+			return after
+		}
 	}
 	return next
 }

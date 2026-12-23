@@ -22,9 +22,9 @@ type PaceChange struct {
 	Before, After                           []Line
 	// CancelAt is the subscription's already agreed end, if any.
 	CancelAt time.Time
-	// Unconfirmed means Before was sent but never confirmed, so Stripe can
-	// already have the bill in After.
-	Unconfirmed bool
+	// Undo returns to the bill before a withdrawn change. Stripe can already
+	// have that bill, and an overdue payment does not keep the change.
+	Undo bool
 }
 
 func (c PaceChange) cancelAt() int64 {
@@ -115,7 +115,7 @@ type paceSubscription struct {
 
 func (s paceSubscription) matches(change PaceChange, live bool) bool {
 	return s.ID == change.Subscription && s.LiveMode != nil && *s.LiveMode == live &&
-		s.Metadata["portal_order"] == change.Order && s.Status == "active" && s.Currency == "dkk" &&
+		s.Metadata["portal_order"] == change.Order && (s.Status == "active" || change.Undo && s.Status == "past_due") && s.Currency == "dkk" &&
 		s.Collection == "charge_automatically" && s.Schedule == "" && invoiceID.MatchString(s.LatestInvoice) &&
 		s.Anchor > 0 && s.CancelAt == change.cancelAt() && !s.CancelAtPeriodEnd && s.TrialEnd == 0 && s.PendingUpdate == nil && s.Pause == nil &&
 		len(s.Discounts) == 0 && s.AutomaticTax != nil && !s.AutomaticTax.Enabled && !s.Items.HasMore
@@ -217,14 +217,12 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 		return nil
 	}
 	next := renewal.Unix()
-	if current.Metadata["portal_pace_change"] == change.Agreement {
-		return c.verifyPaceReceipt(ctx, current, change, after, newTier, clock(), live)
-	}
-	if change.Unconfirmed {
-		now := clock()
-		if _, done := current.matchLines(after, change.TaxRate, paceReceiptRenewal(renewal, now).Unix(), live); done {
+	if change.Undo {
+		if _, done := current.matchLines(after, change.TaxRate, paceReceiptRenewal(renewal, clock()).Unix(), live); done {
 			return nil
 		}
+	} else if current.Metadata["portal_pace_change"] == change.Agreement {
+		return c.verifyPaceReceipt(ctx, current, change, after, newTier, clock(), live)
 	}
 	lines, ok := current.matchLines(before, change.TaxRate, next, live)
 	if !ok || !inPaceWriteWindow(change, clock()) {

@@ -202,7 +202,7 @@ func TestCardPaceWithdrawnAfterALostReplyIsStillRemoved(t *testing.T) {
 				t.Fatalf("Stripe received %d changes, want the lost start and one removal", len(recorder.calls))
 			}
 			got := recorder.calls[1]
-			if !got.Unconfirmed || got.Price != "" || !got.RenewAt.Equal(renewal.AddDate(0, 1, 0)) || len(got.Before) != 2 || len(got.After) != 1 {
+			if !got.Undo || got.Price != "" || !got.RenewAt.Equal(renewal.AddDate(0, 1, 0)) || len(got.Before) != 2 || len(got.After) != 1 {
 				t.Fatalf("the withdrawn Pace was not removed: %+v", got)
 			}
 		})
@@ -300,5 +300,49 @@ func TestSettlementLimitCountsOnlyChargesStillPaid(t *testing.T) {
 	o.Charges = nil
 	if got := o.settlementLimitMinor(); got != 110_000 {
 		t.Fatalf("limit = %d, want the price of the order", got)
+	}
+}
+
+// A removal that missed its renewal must be tried until Stripe has the earlier
+// bill, and the month Stripe charged in between still funds the order.
+func TestMissedCardPaceRemovalIsRetriedAtTheNextRenewal(t *testing.T) {
+	b, recorder, clock, renewal := openCardPaceFixture(t)
+	order := orderID(t, b)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	if err := b.svc.SyncCardPace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	*clock = renewal.Add(time.Hour)
+	if status := cardPaceInvoice(t, b, order, renewal, *clock, 62500); status != http.StatusOK {
+		t.Fatalf("the first Pace month returned %d", status)
+	}
+	withdrawFixturePace(t, b)
+	recorder.err = errors.New("the card payment is overdue")
+	if err := b.svc.SyncCardPace(t.Context()); err == nil {
+		t.Fatal("a failed removal was not reported")
+	}
+	page := mustPage(t, b, invoicePacePath+"?lang=en&pace=pace-slow")
+	if !strings.Contains(page, "awaiting confirmation from Stripe") || strings.Contains(page, `name="pace_review"`) {
+		t.Fatal("Pace can be ordered again before Stripe dropped the withdrawn one")
+	}
+	missed := renewal.AddDate(0, 1, 0)
+	*clock = missed.Add(time.Hour)
+	if status := cardPaceInvoice(t, b, order, missed, *clock, 62500); status != http.StatusOK || chargeStates(t, b)[monthPeriod(missed)] != "settled" {
+		t.Fatalf("the month Stripe charged with Pace was not recorded: %d", status)
+	}
+	recorder.err = nil
+	calls := len(recorder.calls)
+	for range 2 {
+		if err := b.svc.SyncCardPace(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(recorder.calls) != calls+1 || !recorder.calls[calls].RenewAt.Equal(missed.AddDate(0, 1, 0)) || len(recorder.calls[calls].After) != 1 {
+		t.Fatalf("the missed removal was not sent for the next renewal: %+v", recorder.calls)
+	}
+	last := missed.AddDate(0, 1, 0)
+	*clock = last.Add(time.Hour)
+	if status := cardPaceInvoice(t, b, order, last, *clock, 12500); status != http.StatusOK || chargeStates(t, b)[monthPeriod(last)] != "settled" {
+		t.Fatalf("the month without Pace was not recorded: %d", status)
 	}
 }
