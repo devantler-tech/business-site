@@ -7,7 +7,7 @@ import (
 
 type cardCountryReader struct{ BillingContactReader }
 
-// LinkBillingContactReader supplies the read-only country lookup for card checkout.
+// LinkBillingContactReader supplies the Numina contacts for card checkout.
 func (s *Foundation) LinkBillingContactReader(reader BillingContactReader) {
 	if reader == nil {
 		s.billingContacts.Store(nil)
@@ -29,7 +29,7 @@ func (s *Foundation) cardCountryConfirmed(ctx context.Context, db queryRower, cl
 	if err := db.QueryRow(check, "SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1", client).Scan(&contact); err != nil {
 		return false
 	}
-	confirmed, err := danish(check, reader, contact)
+	confirmed, err := s.danishCustomer(check, db, reader, client, contact)
 	return err == nil && confirmed && check.Err() == nil
 }
 
