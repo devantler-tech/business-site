@@ -25,7 +25,7 @@ const snapshot = (repositories) => ({ observedAt: '2026-10-07', repositories });
 test('restricted-reuse products identify their own actual licence filename', () => {
   const licensed = catalogue.filter((product) => product.terms);
   assert.deepEqual(licensed.map(({ repository, licenseFile }) => [repository, licenseFile]), [
-    ['ksail', 'LICENSE'], ['world-at-ruin', 'LICENSE.md'],
+    ['ksail', 'LICENSE'], ['world-at-ruin', 'LICENSE.md'], ['agent-plugins', 'LICENSE'],
   ]);
 });
 const products = ['zeta', 'beta', 'alpha', 'zero'].map((repository) => ({ ...catalogue[0], repository }));

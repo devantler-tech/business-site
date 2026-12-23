@@ -42,6 +42,9 @@ type fakeStripe struct {
 	paid       map[string]string   // Checkout Session → the invoice Stripe made for it
 	files      map[string]string   // invoice files by name
 	failRemove bool                // answer the next item removal with 500
+	customers  []url.Values        // reverse charge customers created
+	onCustomer func()              // runs before a customer is saved
+	updates    []url.Values        // reverse charge customers updated, with "customer" added
 }
 
 func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +60,22 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "GET" || r.Method == "DELETE" || strings.HasPrefix(r.URL.Path, "/v1/subscriptions/") {
 		f.serveLookup(w, r)
+		return
+	}
+	if r.Method == "POST" && r.URL.Path == "/v1/customers" {
+		if f.onCustomer != nil {
+			f.onCustomer()
+		}
+		_ = r.ParseForm()
+		f.customers = append(f.customers, r.PostForm)
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": fmt.Sprintf("cus_test_%d", len(f.customers)), "tax_exempt": r.PostForm.Get("tax_exempt")})
+		return
+	}
+	if id, ok := strings.CutPrefix(r.URL.Path, "/v1/customers/"); ok && r.Method == "POST" {
+		_ = r.ParseForm()
+		r.PostForm.Set("customer", id)
+		f.updates = append(f.updates, r.PostForm)
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "tax_exempt": r.PostForm.Get("tax_exempt")})
 		return
 	}
 	if r.Method != "POST" || r.URL.Path != "/v1/checkout/sessions" {

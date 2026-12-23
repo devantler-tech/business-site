@@ -139,7 +139,7 @@ func TestWorkEligibilityCompletedOrderWithoutSelectedApproval(t *testing.T) {
 				saved = savedApproval(t, b, op)
 			}
 			order := orderID(t, b)
-			if err := b.svc.completeOrderWork(t.Context(), op, proposalRequestID, order); err != nil {
+			if err := b.svc.completeOrderWork(t.Context(), op, proposalRequestID, order, true); err != nil {
 				t.Fatal("ordinary completion path failed", err)
 			}
 			var generation int64

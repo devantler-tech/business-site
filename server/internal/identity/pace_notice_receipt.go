@@ -29,7 +29,8 @@ func (s *Foundation) acknowledgePaceNotice(ctx context.Context, p Principal, req
 		return s.commitClientProposal(ctx, p, tx, time.Time{})
 	}
 	current := o.latestPaceChange()
-	if !entry.ConfirmationSent || current == nil || current.ID != change || o.End != nil || o.Withdrawn != nil {
+	superseded := current == nil || current.ID != change && entry.EarlyStart == nil
+	if !entry.ConfirmationSent || entry.Withdrawn != nil || superseded || o.End != nil || o.Withdrawn != nil {
 		return errProposalConflict
 	}
 	now := s.orderBillingNow(o)
@@ -38,7 +39,7 @@ func (s *Foundation) acknowledgePaceNotice(ctx context.Context, p Principal, req
 	}
 	deadline := withdrawalDeadline(now)
 	renewal := o.paceRenewalAfter(now, deadline)
-	if entry.EffectiveMonth.After(renewal) {
+	if entry.EarlyStart != nil || entry.EffectiveMonth.After(renewal) {
 		renewal = entry.EffectiveMonth
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO portal_pace_notice_receipts

@@ -16,12 +16,25 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
+    # One PR instead of one each: the branch must be up to date to merge, so separate PRs merge one
+    # after another and each reruns CI. Major updates keep their own PRs.
+    groups:
+      web:
+        patterns:
+          - "*"
+        update-types: [minor, patch]
   - package-ecosystem: gomod
     directory: /server
     schedule:
       interval: daily
     cooldown:
       default-days: 7
+    # One AWS SDK release moves these modules together.
+    groups:
+      aws-sdk:
+        patterns:
+          - github.com/aws/*
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:

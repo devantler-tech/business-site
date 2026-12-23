@@ -18,8 +18,9 @@ import (
 )
 
 // billingDetails are what the customer enters for their Numina contact. Country
-// is empty until answered, "DK", or "other" for anywhere else.
-type billingDetails struct{ Country, CVR, Street, Zip, City string }
+// is empty until answered, "DK", another EU country, or "other" for anywhere else.
+// VATNumber is for a company in another EU country and starts with its prefix.
+type billingDetails struct{ Country, CVR, VATNumber, Street, Zip, City string }
 
 const (
 	countryDenmark = "DK"
@@ -32,6 +33,7 @@ var errBillingDetails = errors.New("billing details are not valid")
 var (
 	danishZip = regexp.MustCompile(`^[0-9]{4}$`)
 	danishCVR = regexp.MustCompile(`^[0-9]{8}$`)
+	euVAT     = regexp.MustCompile(`^[A-Z]{2}[0-9A-Z+*]{2,12}$`)
 )
 
 // billingFields are the optional fields of the contact form, in display order.
@@ -57,13 +59,32 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 		City:    strings.TrimSpace(form.Get("city")),
 	}
 	danish := b.Country == countryDenmark
-	if present != len(billingFields) || (!danish && b.Country != "" && b.Country != countryOther) ||
-		!contactText(b.Street, 160, danish) || !contactText(b.Zip, 16, danish) || !contactText(b.City, 80, danish) ||
+	abroad := euCountry(b.Country)
+	served := danish || abroad
+	if len(form["vat_number"]) == 1 {
+		b.VATNumber = euVATNumber(b.Country, form.Get("vat_number"))
+	}
+	if present != len(billingFields) || (!served && b.Country != "" && b.Country != countryOther) ||
+		!contactText(b.Street, 160, served) || !contactText(b.Zip, 16, served) || !contactText(b.City, 80, served) ||
 		(danish && !danishZip.MatchString(b.Zip)) ||
-		(b.CVR != "" && (!danish || company == "" || !danishCVR.MatchString(b.CVR))) {
+		(b.CVR != "" && (!danish || company == "" || !danishCVR.MatchString(b.CVR))) ||
+		(b.VATNumber != "" && (!abroad || company == "" || !euVAT.MatchString(b.VATNumber) || !strings.HasPrefix(b.VATNumber, vatPrefix(b.Country)))) {
 		return billingDetails{}, false, errBillingDetails
 	}
 	return b, true, nil
+}
+
+// euVATNumber tidies a typed VAT number and adds the country prefix if it is missing.
+// A number that starts with another EU country's prefix is left as it is, and refused.
+func euVATNumber(country, typed string) string {
+	number := strings.ToUpper(strings.NewReplacer(" ", "", ".", "", "-", "").Replace(typed))
+	if country == "GR" {
+		number = strings.TrimPrefix(number, "GR")
+	}
+	if number == "" || !euCountry(country) || slices.ContainsFunc(euCountries, func(c euCountryName) bool { return strings.HasPrefix(number, vatPrefix(c.Code)) }) {
+		return number
+	}
+	return vatPrefix(country) + number
 }
 
 // parseInvoiceDelivery reads whether and where card invoices are emailed. A form
@@ -84,8 +105,8 @@ func parseInvoiceDelivery(form url.Values) (off bool, to string, given bool, err
 }
 
 // numinaChange is what the portal writes to a contact: the customer's name, email
-// and address. Country and CVR only fill a gap, so the operator's own stay,
-// and a contact outside Denmark keeps its address.
+// and address. Country, CVR and VAT number only fill a gap, so the operator's own stay,
+// and a contact in a different country keeps its address.
 func (b billingDetails) numinaChange(current numina.Contact, name, email string) numina.Contact {
 	change := numina.Contact{Name: name}
 	// Numina lists all of a contact's recipients in one comma-separated value, and
@@ -93,15 +114,18 @@ func (b billingDetails) numinaChange(current numina.Contact, name, email string)
 	if !slices.ContainsFunc(strings.Split(current.Email, ","), func(known string) bool { return strings.EqualFold(strings.TrimSpace(known), email) }) {
 		change.Email = email
 	}
-	if b.Country != countryDenmark || (current.CountryCode != "" && current.CountryCode != countryDenmark) {
+	if (b.Country != countryDenmark && !euCountry(b.Country)) || (current.CountryCode != "" && current.CountryCode != b.Country) {
 		return change
 	}
 	change.Street, change.Zip, change.City = b.Street, b.Zip, b.City
 	if current.CountryCode == "" {
-		change.CountryCode = countryDenmark
+		change.CountryCode = b.Country
 	}
 	if current.CVR == 0 {
 		change.CVR = numina.CVR(b.CVR)
+	}
+	if current.VATNumber == "" {
+		change.VATNumber = b.VATNumber
 	}
 	return change
 }
@@ -127,24 +151,39 @@ func (s *Foundation) danishCustomer(ctx context.Context, db queryRower, api Bill
 	if err != nil {
 		return false, errTriageStorage
 	}
-	if country == countryOther {
+	if country != "" && country != countryDenmark {
 		return false, nil
 	}
 	return danish(ctx, api, contactID)
 }
 
-// cardCountryOffered decides whether checkout shows card payment: the country is
-// confirmed, or placing the order can confirm it from the customer's details. It
-// reads Numina with the rules the order uses, so it does not offer what the order
-// would refuse.
-func (s *Foundation) cardCountryOffered(ctx context.Context, p Principal) bool {
+// cardOffer decides whether checkout shows card payment, and the VAT treatment the
+// order would get. The hold is empty, or names what stands in the way. The billing
+// country is confirmed, or placing the order can confirm it from the customer's
+// details. It reads Numina with the rules the order uses, so it does not offer what
+// the order would refuse.
+func (s *Foundation) cardOffer(ctx context.Context, p Principal) (saleVAT, string) {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
-		return false
+		return saleVAT{Treatment: vatDanish}, "country"
 	}
-	if s.cardCountryConfirmed(ctx, s.pool, client) {
-		return true
+	sale, err := s.saleFor(ctx, client)
+	if err != nil {
+		return sale, saleHold(err)
 	}
+	if !s.cardBillingReady(ctx) {
+		return sale, "country"
+	}
+	if s.cardCountryConfirmed(ctx, s.pool, client, sale) || s.cardCountryPreparable(ctx, p, client, sale) {
+		return sale, ""
+	}
+	if s.euSalesReady(ctx) {
+		return sale, "details"
+	}
+	return sale, "country"
+}
+
+func (s *Foundation) cardCountryPreparable(ctx context.Context, p Principal, client string, sale saleVAT) bool {
 	api, writable := s.billingContactReader().(billingContactWriter)
 	if !writable {
 		return false
@@ -152,11 +191,15 @@ func (s *Foundation) cardCountryOffered(ctx context.Context, p Principal) bool {
 	check, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	profile, err := s.billingProfile(check, client)
-	if err != nil || profile.Billing.Country != countryDenmark {
+	if err != nil || profile.Billing.Country != sale.contactCountry() {
 		return false
 	}
 	contact, err := s.findNuminaContact(check, api, client, &profile, s.signInEmail(check, p))
-	return err == nil && check.Err() == nil && (contact.CountryCode == "" || contact.CountryCode == countryDenmark)
+	if err != nil || check.Err() != nil || (contact.CountryCode != "" && contact.CountryCode != sale.contactCountry()) {
+		return false
+	}
+	// A reverse charge contact must carry the verified number, or be able to get it.
+	return !sale.Reverse() || sale.sameNumber(contact.VATNumber) || (contact.VATNumber == "" && profile.Billing.VATNumber == sale.Number)
 }
 
 // prepareBillingContact creates or completes the customer's Numina contact when
@@ -164,7 +207,7 @@ func (s *Foundation) cardCountryOffered(ctx context.Context, p Principal) bool {
 // when the order is refused and no database connection waits for Numina. It
 // decides nothing: a card order still needs a confirmed country, and an invoice
 // waits for the operator when there is no usable contact.
-func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, collection string) {
+func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, collection string, sale saleVAT) {
 	api, writable := s.billingContactReader().(billingContactWriter)
 	if !writable || (collection != "card" && collection != "invoice") {
 		return
@@ -173,12 +216,13 @@ func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, col
 	if err != nil || client == operatorWorkspace {
 		return
 	}
-	if country, err := billingCountry(ctx, s.pool, client); err != nil || country != countryDenmark {
+	if country, err := billingCountry(ctx, s.pool, client); err != nil || (country != countryDenmark && !euCountry(country)) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	if _, err = s.numinaContact(ctx, api, client, s.pathReady(collection), s.signInEmail(ctx, p)); err != nil {
+	ready := func(ctx context.Context) bool { return s.pathReady(collection)(ctx) && s.saleOpen(ctx, sale) }
+	if _, err = s.numinaContact(ctx, api, client, func(b billingDetails) bool { return sale.matches(b.Country, b.VATNumber) }, ready, s.signInEmail(ctx, p)); err != nil {
 		log.Printf("portal: the billing contact for a new %s order is not ready in Numina: %v", collection, err)
 	}
 }
@@ -204,8 +248,8 @@ type billingProfile struct {
 func (s *Foundation) billingProfile(ctx context.Context, client string) (billingProfile, error) {
 	var p billingProfile
 	var company string
-	err := s.pool.QueryRow(ctx, `SELECT name,email,email_verified,company,billing_country,cvr,street,zip,city FROM portal_contacts WHERE client_id=$1`, client).
-		Scan(&p.Name, &p.Email, &p.EmailVerified, &company, &p.Billing.Country, &p.Billing.CVR, &p.Billing.Street, &p.Billing.Zip, &p.Billing.City)
+	err := s.pool.QueryRow(ctx, `SELECT name,email,email_verified,company,billing_country,cvr,vat_number,street,zip,city FROM portal_contacts WHERE client_id=$1`, client).
+		Scan(&p.Name, &p.Email, &p.EmailVerified, &company, &p.Billing.Country, &p.Billing.CVR, &p.Billing.VATNumber, &p.Billing.Street, &p.Billing.Zip, &p.Billing.City)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Without contact details there is nobody to invoice yet.
 		return p, errChargeHeld
@@ -223,7 +267,7 @@ func (s *Foundation) billingProfile(ctx context.Context, client string) (billing
 // created for them, an existing one with their email address, or none. It leaves
 // these to the operator: two contacts with the address, a contact of another
 // workspace, and one whose address the customer's sign-in has not verified,
-// because it can belong to someone else. A CVR number that a different contact has
+// because it can belong to someone else. A CVR or VAT number that a different contact has
 // also stops a new link. A contact already linked keeps working without it.
 func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWriter, client string, profile *billingProfile, signInEmail func() string) (numina.Contact, error) {
 	var none, found numina.Contact
@@ -232,7 +276,7 @@ func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWr
 	if err != nil {
 		return none, errTriageStorage
 	}
-	cvr := numina.CVR(profile.Billing.CVR)
+	cvr, vat := numina.CVR(profile.Billing.CVR), profile.Billing.VATNumber
 	if linked != "" {
 		if found, err = api.GetContact(ctx, linked); err != nil {
 			return none, err
@@ -240,7 +284,7 @@ func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWr
 		if found.ID != linked {
 			return none, errors.New("numina: another contact was returned")
 		}
-		if cvr == 0 || found.CVR != 0 {
+		if (cvr == 0 || found.CVR != 0) && (vat == "" || found.VATNumber != "") {
 			return found, nil
 		}
 	}
@@ -259,7 +303,19 @@ func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWr
 		}
 		profile.Billing.CVR = ""
 	}
+	if found.VATNumber == "" && vat != "" && slices.ContainsFunc(all, func(c numina.Contact) bool { return c.ID != found.ID && profile.Billing.sameVATNumber(c) }) {
+		if linked == "" {
+			return none, errChargeHeld
+		}
+		profile.Billing.VATNumber = ""
+	}
 	return found, nil
+}
+
+// sameVATNumber finds the number however the operator typed it. Without the prefix
+// it only counts for a contact in the same country, or in none.
+func (b billingDetails) sameVATNumber(c numina.Contact) bool {
+	return (saleVAT{Country: b.Country, Number: b.VATNumber}).sameNumber(c.VATNumber) && (c.CountryCode == "" || c.CountryCode == b.Country)
 }
 
 // matchNuminaContact picks a workspace's contact when none is linked yet.
@@ -283,12 +339,19 @@ func (s *Foundation) matchNuminaContact(ctx context.Context, all []numina.Contac
 	return all[slices.IndexFunc(all, func(c numina.Contact) bool { return c.ID == id })], nil
 }
 
+// errDetailsNotPermitted means the saved details are not the ones the caller decided on.
+var errDetailsNotPermitted = errors.New("the billing details may not be sent to Numina")
+
 // numinaContact returns the client's Numina contact, creating or completing it
-// from the saved contact profile.
-func (s *Foundation) numinaContact(ctx context.Context, api billingContactWriter, client string, ready func(context.Context) bool, signInEmail func() string) (string, error) {
+// from the saved contact profile. It writes nothing when permits refuses the very
+// details it would send, because the customer can change them at any time.
+func (s *Foundation) numinaContact(ctx context.Context, api billingContactWriter, client string, permits func(billingDetails) bool, ready func(context.Context) bool, signInEmail func() string) (string, error) {
 	profile, err := s.billingProfile(ctx, client)
 	if err != nil {
 		return "", err
+	}
+	if !permits(profile.Billing) {
+		return "", errDetailsNotPermitted
 	}
 	contact, err := s.findNuminaContact(ctx, api, client, &profile, signInEmail)
 	if err != nil {

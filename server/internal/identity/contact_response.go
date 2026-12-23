@@ -194,6 +194,8 @@ func (b *browser) renderContact(w http.ResponseWriter, r *http.Request, status i
 	}
 	page.ClientTasks = b.clientTasks(r.Context(), "contact")
 	page.ReviewPreferencesAvailable = !inCompanyWorkspace(r.Context()) && b.foundation.reviewInvitationPreferencesReady(r.Context())
+	page.EUSales = b.foundation.euSalesReady(r.Context())
+	page.EUCountries = offeredEUCountries(page.EUSales, page.Contact.Billing.Country)
 	var buffer bytes.Buffer
 	if b.templates().ExecuteTemplate(&buffer, "contact.html", page) != nil {
 		b.render(w, r, 503, "unavailable", "", "")
