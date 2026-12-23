@@ -28,10 +28,8 @@ func addonEndForm(t *testing.T, b *browserFixture, addon string) (url.Values, st
 func TestAddonEndOnTheInvoicePath(t *testing.T) {
 	b := billingFixture(t)
 	f := orderForm(t, b, "en")
-	f["addon"] = []string{"pace-fast:1:3000", "statistics:1:75"}
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
-		t.Fatalf("order=%d", status)
-	}
+	f["addon"] = []string{"statistics:1:75"}
+	orderPace(t, b, f, "pace-fast")
 	this := currentMonth(time.Now()).Format("2006-01")
 	end, body := addonEndForm(t, b, "statistics")
 	if !strings.Contains(body, ">End this add-on after "+this+"</button>") {

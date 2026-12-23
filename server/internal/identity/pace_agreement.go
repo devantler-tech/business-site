@@ -26,6 +26,9 @@ type orderPaceChange struct {
 	RenewalMonth             *time.Time
 	ConfirmationSent         bool
 	Issuer, Subject          string
+	EarlyStart               *time.Time // the customer's request to start within the withdrawal period
+	RevertMonth              *time.Time // the renewal where Stripe must stop charging a withdrawn change
+	Reverted                 bool
 }
 
 func (c orderPaceChange) Ending() bool             { return c.Addon == endPaceID }
@@ -42,7 +45,7 @@ func (c orderPaceChange) StartsLabel(lang string) string {
 }
 
 func (c orderPaceChange) billingMonth() time.Time {
-	if !c.NoticeRequired {
+	if !c.NoticeRequired || c.EarlyStart != nil {
 		return c.EffectiveMonth
 	}
 	if c.RenewalMonth == nil {
@@ -90,11 +93,14 @@ func readPaceChanges(ctx context.Context, db interface {
 	rows, err := db.Query(ctx, `SELECT p.id,p.addon_id,p.review_sha256,p.addon_minor,p.monthly_minor,p.effective_month,p.accepted_at,w.withdrawn_at,
  i.change_id IS NOT NULL AND a.change_id IS NULL,
  p.notice_required,n.acknowledged_at,n.withdrawal_ends_at,n.effective_month,
- EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation'),p.issuer,p.subject
+ EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation'),p.issuer,p.subject,
+ p.early_start_at,r.renew_month,ra.change_id IS NOT NULL
  FROM portal_pace_agreements p LEFT JOIN portal_pace_withdrawals w ON w.change_id=p.id
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
  LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
+ LEFT JOIN portal_card_pace_reversions r ON r.change_id=p.id
+ LEFT JOIN portal_card_pace_reversion_applications ra ON ra.change_id=p.id
  WHERE p.order_id=$1 ORDER BY p.accepted_at,p.id COLLATE "C"`, order)
 	if err != nil {
 		return nil, errTriageStorage
@@ -114,7 +120,7 @@ func (s *Foundation) pacePurchasesReady(ctx context.Context) bool {
 	return err == nil && enabled && ctx.Err() == nil
 }
 
-func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string, termsAccepted bool) error {
+func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string, termsAccepted, earlyStart bool) error {
 	tx, o, err := s.orderWrite(ctx, p, request, order, s.beginClientProposalWrite, false)
 	if err != nil {
 		return err
@@ -123,8 +129,12 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if (o.Collection != "invoice" && o.Collection != "card") || o.CompanyTestCheckout {
 		return ErrDenied
 	}
+	// A Pace from checkout that never started is no part of any bill yet.
+	waiting := addon == endPaceID && o.PendingPace() != nil
 	ready := s.invoiceBillingReady
-	if o.Collection == "card" {
+	if waiting {
+		ready = s.acceptanceReady
+	} else if o.Collection == "card" {
 		if !o.Subscribed {
 			return ErrDenied
 		}
@@ -140,6 +150,9 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if !ending && !termsAccepted {
 		return errTermsNotAccepted
 	}
+	if !ending && !earlyStart {
+		return errProjectStartRequired
+	}
 	if !ready(ctx) {
 		return ErrDenied
 	}
@@ -149,7 +162,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if !ending && !canPurchase {
 		return ErrDenied
 	}
-	if o.End != nil || o.Withdrawn != nil || o.MonthlyMinor == 0 || o.MonthlyFrom.After(o.renewalMonth(now)) {
+	if o.End != nil || o.Withdrawn != nil || !waiting && !o.paceChangeableAt(now) || !ending && o.Completed == nil {
 		return errProposalConflict
 	}
 	var product, recipient string
@@ -157,7 +170,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
  WHERE c.client_id=r.client_id FOR SHARE),'') FROM portal_requests r WHERE r.id=$1`, request).Scan(&product, &recipient); err != nil {
 		return errTriageStorage
 	}
-	quote := quotePaceChange(o, product, now, []string{addon}, canPurchase, canOrder || o.latestPaceChange() != nil)
+	quote := quotePaceChange(o, product, now, []string{addon}, canPurchase, canOrder || waiting || o.latestPaceChange() != nil)
 	quote.Terms, quote.TermsHash = s.termsForPace(lang, o)
 	if ending {
 		quote.TermsHash = endPaceTermsHash
@@ -171,13 +184,13 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	}
 	changeID := secret()
 	if _, err = tx.Exec(ctx, `INSERT INTO portal_pace_agreements (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
- accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required,early_start_at)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,CASE WHEN $16 THEN $7::timestamptz END)`,
 		changeID, order, addon, quote.Selected.Price*100, quote.NewMinor, quote.EffectiveMonth,
 		now, p.issuer, p.subject, lang, fingerprint, quote.TermsHash, recipient, subject, body, !ending); err != nil {
 		return errTriageStorage
 	}
-	if o.Collection == "card" {
+	if o.Collection == "card" && !waiting {
 		if err := s.recordCardPaceIntent(ctx, tx, order, changeID, quote, now); err != nil {
 			return err
 		}
@@ -204,7 +217,7 @@ func confirmedPaceOrder(r *http.Request, actionFields ...string) (string, bool) 
 }
 
 func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
-	order, confirmed := confirmedPaceOrder(r, "pace", "pace_review", "terms_accepted")
+	order, confirmed := confirmedPaceOrder(r, "pace", "pace_review", "terms_accepted", "early_start")
 	addon, fingerprint := r.PostForm.Get("pace"), r.PostForm.Get("pace_review")
 	offer, valid := findAddon(addon)
 	if !confirmed || !billingEndFingerprint.MatchString(fingerprint) ||
@@ -213,7 +226,7 @@ func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base(), r.PostForm.Get("terms_accepted") == "yes")
+	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base(), r.PostForm.Get("terms_accepted") == "yes", r.PostForm.Get("early_start") == "yes")
 	b.paceMutationResult(w, r, addon, err)
 }
 
@@ -231,7 +244,7 @@ func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, add
 	http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?"+query.Encode()+"#pace-review", http.StatusSeeOther)
 }
 
-// cspell:words fornyelse modtagelsen mulige
+// cspell:words fornyelse modtagelsen mulige bedt begyndt
 func paceConfirmationMail(quote paceChangeReview, lang, portal, request string) (string, string) {
 	project := strings.TrimRight(portal, "/") + "/requests/" + request + "?lang=" + lang + "#pace-review"
 	if quote.Ending() {
@@ -247,11 +260,11 @@ func paceConfirmationMail(quote paceChangeReview, lang, portal, request string) 
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(
 			"%s koster %d DKK om måneden inkl. moms. Med dine nuværende tilvalg er den samlede månedspris %d DKK inkl. moms.\n\n"+
-				"Bekræft modtagelsen i portalen. Den nye pris gælder fra den første mulige fornyelse efter fortrydelsesfristen, tidligst i %s. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen.\n\n%s\n%s\n\n%s",
+				"Aftalen begynder i %s. Du har bedt om, at den begynder, selv om fortrydelsesfristen ikke er udløbet. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage. Bekræft i portalen, at du har modtaget denne e-mail.\n\n%s\n%s\n\n%s",
 			quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, quote.Terms.body())
 	}
 	return "Pace change confirmation", fmt.Sprintf(
 		"%s costs %d DKK a month including VAT. With your current add-ons, the monthly total is %d DKK including VAT.\n\n"+
-			"Confirm receipt in the portal. The new price begins at the first available renewal after the withdrawal period, no earlier than %s. Your current plan continues until then. You can withdraw in the portal.\n\n%s\n%s\n\n%s",
+			"The agreement begins in %s. You asked for it to begin even if the withdrawal period has not ended. Your current plan continues until then. You can withdraw in the portal. If you withdraw after Pace has begun, you pay for the work done before then and get back the rest of what you paid for Pace. Confirm in the portal that you received this email.\n\n%s\n%s\n\n%s",
 		quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, quote.Terms.body())
 }

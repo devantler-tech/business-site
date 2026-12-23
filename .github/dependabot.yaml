@@ -22,8 +22,7 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
-    # One AWS SDK release moves these modules together, and each update edits the same rows of
-    # server/DEPENDENCIES.md, so separate pull requests conflict with each other.
+    # One AWS SDK release moves these modules together.
     groups:
       aws-sdk:
         patterns:
