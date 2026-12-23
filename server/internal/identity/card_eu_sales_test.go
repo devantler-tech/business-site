@@ -303,8 +303,9 @@ func TestCardVATAmountsMustStayWholeKroner(t *testing.T) {
 	}
 }
 
-// A new payment attempt uses the same Stripe customer with the current address.
-func TestCardEUCompanyRestartsAPayment(t *testing.T) {
+// euFailedPaymentFixture is a German company's order whose one-time payment failed.
+func euFailedPaymentFixture(t *testing.T) (*browserFixture, *fakeStripe) {
+	t.Helper()
 	b, stripe, _, _ := euOrderFixture(t)
 	mustSaveBilling(t, b, germanCompany)
 	form, _ := euOrderForm(t, b, "en")
@@ -315,6 +316,12 @@ func TestCardEUCompanyRestartsAPayment(t *testing.T) {
 	if status := sendEvent(t, b, "evt_eu_failed", "checkout.session.async_payment_failed", failed, webhookSecret); status != http.StatusOK {
 		t.Fatalf("the failed payment event returned %d", status)
 	}
+	return b, stripe
+}
+
+// A new payment attempt uses the same Stripe customer with the current address.
+func TestCardEUCompanyRestartsAPayment(t *testing.T) {
+	b, stripe := euFailedPaymentFixture(t)
 	moved := url.Values{}
 	for key, value := range germanCompany {
 		moved[key] = value
@@ -415,16 +422,7 @@ func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 
 // Switching EU sales off also stops a new payment for an order already placed.
 func TestCardEUSwitchedOffStopsANewPayment(t *testing.T) {
-	b, stripe, _, _ := euOrderFixture(t)
-	mustSaveBilling(t, b, germanCompany)
-	form, _ := euOrderForm(t, b, "en")
-	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
-		t.Fatalf("the order returned %d", status)
-	}
-	failed := map[string]any{"id": "cs_test_1", "mode": "payment", "payment_status": "unpaid", "amount_total": 300000, "currency": "dkk"}
-	if status := sendEvent(t, b, "evt_eu_failed", "checkout.session.async_payment_failed", failed, webhookSecret); status != http.StatusOK {
-		t.Fatalf("the failed payment event returned %d", status)
-	}
+	b, stripe := euFailedPaymentFixture(t)
 	restart := cardCheckoutRetryForm(t, receipt(t, b, "en"))
 	before, updates := len(stripe.sessions()), len(stripe.updates)
 	euFlags(t, b, false)
