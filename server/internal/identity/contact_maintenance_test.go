@@ -802,7 +802,11 @@ func maintenanceContactDigest(markup, lang string, task bool) (string, error) {
 	if err := checkMaintenanceContact(markup, lang, task); err != nil {
 		return "", err
 	}
-	doc, err := html.Parse(strings.NewReader(markup))
+	rest, err := checkContactBilling(markup, lang)
+	if err != nil {
+		return "", err
+	}
+	doc, err := html.Parse(strings.NewReader(rest))
 	if err != nil {
 		return "", err
 	}
@@ -1632,7 +1636,11 @@ func TestContactMaintenanceFormEnvelopeRejections(t *testing.T) {
 
 // checkMaintenanceState compares actual output with the expected native operations.
 func checkMaintenanceState(markup string, page contactPageData, task bool) error {
-	doc, err := html.Parse(strings.NewReader(markup))
+	rest, err := checkContactBilling(markup, page.Lang)
+	if err != nil {
+		return err
+	}
+	doc, err := html.Parse(strings.NewReader(rest))
 	if err != nil {
 		return errors.New("cannot parse contact state")
 	}
@@ -1984,7 +1992,11 @@ func maintenanceText(n *html.Node) string {
 
 // checkMaintenanceContact preserves field semantics and the task's accessible hint.
 func checkMaintenanceContact(markup, lang string, task bool) error {
-	doc, err := html.Parse(strings.NewReader(markup))
+	rest, err := checkContactBilling(markup, lang)
+	if err != nil {
+		return err
+	}
+	doc, err := html.Parse(strings.NewReader(rest))
 	if err != nil {
 		return errors.New("cannot parse contact body")
 	}

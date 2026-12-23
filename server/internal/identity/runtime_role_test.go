@@ -93,6 +93,7 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"delegated Pace pricing reader", "GRANT EXECUTE ON FUNCTION " + pacePricingFunction + " TO portal_runtime WITH GRANT OPTION; SET ROLE portal_runtime", false},
 		{"privileged Pace pricing reader", "ALTER FUNCTION " + pacePricingFunction + " SECURITY DEFINER; SET ROLE portal_runtime", false},
 		{"editable Pace receipt", "GRANT UPDATE(monthly_minor) ON portal_pace_changes TO portal_runtime; SET ROLE portal_runtime", false},
+		{"editable Pace notice date", "GRANT UPDATE(acknowledged_at) ON portal_pace_notice_receipts TO portal_runtime; SET ROLE portal_runtime", false},
 		{"missing order mail retry update", "REVOKE UPDATE(retry_at) ON portal_order_mail_retries FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"editable order mail retry source", "GRANT UPDATE(outbox_id) ON portal_order_mail_retries TO portal_runtime; SET ROLE portal_runtime", false},
 		{"deletable order mail retry", "GRANT DELETE ON portal_order_mail_retries TO portal_runtime; SET ROLE portal_runtime", false},

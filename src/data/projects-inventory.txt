@@ -12,6 +12,7 @@ action free-disk-space
 action login-to-ghcr
 action publish-app
 action run-dotnet-tests
+action setup-container-builder
 action setup-go-toolchain
 action setup-ksail-cli
 action triage-stale-issues
@@ -48,17 +49,18 @@ submodule applications/khoist section
 submodule applications/ksail section
 submodule applications/wedding-app grouped
 submodule applications/world-at-ruin section
-submodule github/devantler-tech/.github-public section
-submodule github/personal/.github-public infra
-submodule github/personal/profile infra
-submodule homebrew-tap omitted
 submodule infrastructure/anthropic infra
 submodule infrastructure/aws infra
 submodule infrastructure/cloudflare infra
 submodule infrastructure/fleetdm infra
+submodule infrastructure/github/devantler-tech/.github-public section
+submodule infrastructure/github/personal/.github-public infra
+submodule infrastructure/github/personal/profile infra
 submodule infrastructure/healthchecks infra
+submodule infrastructure/platform section
 submodule infrastructure/unifi omitted
 submodule libraries/agent-plugins section
+submodule libraries/homebrew-tap omitted
 submodule libraries/kyverno-policies section
 submodule libraries/provider-anthropic omitted
 submodule libraries/provider-cloudflare omitted
@@ -66,7 +68,6 @@ submodule libraries/provider-healthchecks omitted
 submodule libraries/provider-stalwart omitted
 submodule libraries/provider-umami omitted
 submodule libraries/provider-upjet-unifi section
-submodule platform section
 submodule templates/platform-template omitted
 submodule templates/platform-tenant-template omitted
 

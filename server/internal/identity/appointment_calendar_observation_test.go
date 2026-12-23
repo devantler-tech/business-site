@@ -320,7 +320,7 @@ func confirmedCalendarConsultation(t *testing.T) (*browserFixture, string, booki
 	selection := appointmentOrderSelection{Reservation: reservation, Revision: 1}
 	_, terms := b.svc.termsFor("en", false)
 	if _, err := b.svc.placeOrder(ctx, principal, ref.Request, acceptance, "invoice", true, false, false, nil,
-		mailContext{Lang: "en", TermsHash: terms}, selection); err != nil {
+		mailContext{Lang: "en", TermsHash: terms, TermsAccepted: true}, selection); err != nil {
 		t.Fatal(err)
 	}
 	provider, billing := newFakeNumina(t)

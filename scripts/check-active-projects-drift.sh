@@ -9,7 +9,7 @@ site="${SITE_ROOT:-$portfolio}"
 inventory="$site/src/data/projects-inventory.txt"
 catalogue="$site/src/data/public-products.json"
 gitmodules="$portfolio/.gitmodules"
-automation_path="github/devantler-tech/.github-public"
+automation_path="infrastructure/github/devantler-tech/.github-public"
 
 die() {
   printf '::error::%s\n' "$1" >&2

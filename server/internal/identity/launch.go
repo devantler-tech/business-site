@@ -3,8 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"fmt"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -94,23 +92,6 @@ func lockLaunchPlace(ctx context.Context, tx pgx.Tx, client string, oneTimeMinor
 		return nil, errTriageStorage
 	}
 	return openLaunchPlace(ctx, tx, client, oneTimeMinor, monthlyMinor)
-}
-
-// launchLine adds the full price and the launch discount to a one-time
-// invoice or payment line, keeping it at most 200 characters.
-func launchLine(line, lang string, l *launchPlace) string {
-	if l == nil {
-		return line
-	}
-	suffix := fmt.Sprintf(" — list price %d DKK, %d%% launch discount −%d DKK", l.ListDKK(), l.Percent, l.DiscountDKK())
-	if lang == "da" {
-		suffix = fmt.Sprintf(" — normalpris %d DKK, lanceringsrabat %d %% −%d DKK", l.ListDKK(), l.Percent, l.DiscountDKK())
-	}
-	for utf8.RuneCountInString(line)+utf8.RuneCountInString(suffix) > 200 {
-		_, size := utf8.DecodeLastRuneInString(line)
-		line = line[:len(line)-size]
-	}
-	return line + suffix
 }
 
 // readLaunchOffer returns the launch discount the client's order would get

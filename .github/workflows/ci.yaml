@@ -124,7 +124,7 @@ jobs:
           node --test scripts/theme.test.mjs scripts/visitor-privacy.test.mjs scripts/journal-navigation.test.mjs
           node --test scripts/customer-scope-rollout.test.mjs scripts/vat-prices-retirement.test.mjs scripts/proposal-offerings.test.mjs
           node --test scripts/vat-activation.test.mjs scripts/fresh-publication.test.mjs
-          node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs
+          node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs scripts/submit-indexnow.test.mjs
           bash scripts/journal-history.test.sh
       - name: Build
         working-directory: .
@@ -495,7 +495,11 @@ jobs:
       - name: Test work approval and review boundary
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
+        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+      - name: Test work leases
+        if: matrix.cohort == 'flows'
+        shell: bash
+        run: go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
       - name: Test private flows
         if: matrix.cohort == 'flows'
         shell: bash
@@ -510,7 +514,7 @@ jobs:
         run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
       - name: Verify every test assigned to the flows runner ran exactly once
         if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work private agreements retention
+        run: node ../scripts/identity-cohorts.mjs work leases private agreements retention
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
@@ -559,7 +563,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: b93c52741baf9140785bc7df26c5b682e06671a8 # Platform #7934
+          ref: 8490821fcd6c03ba90cf956754b3935a9e8bbcc7 # Platform #8263
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -783,7 +787,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@c1b899d8d7169adb849e3765f2722b7f19fec533 # v26.21.23
+        uses: devantler-tech/.github/actions/aggregate-job-checks@5c002b0f60794ffde5d1152422363c94801fb81c # v26.21.30
         with:
           check-workflow-startup: "true"
           job-results: >-
