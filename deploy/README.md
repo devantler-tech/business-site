@@ -52,7 +52,8 @@ half-core/256 MiB limit and the real `/healthz` probe, plus an application-owned
 disruption budget allowing one unavailable Pod.
 These are provisional bounds, not load, availability, actual drain or recovery evidence.
 Only gateway ingress to the application port is opened. The only outbound rule
-allows HTTPS (TCP 443) to exactly `api.numina.app` and `api.stripe.com`, for
+allows HTTPS (TCP 443) to exactly `api.numina.app`, `api.stripe.com` and Stripe's invoice file hosts
+`pay.stripe.com` and `files.stripe.com`, for
 the portal's default-off billing (below); its presence keeps every other egress
 default-denied. Cilium matches these names only after its DNS proxy has seen the
 lookup, which the platform's `business-site-dns-visibility` policy provides

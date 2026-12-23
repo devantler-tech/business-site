@@ -297,7 +297,7 @@ test("the rendered network policy allows only the two billing APIs on HTTPS", ()
   const network = yaml.loadAll(render()).find((d) => d?.kind === "CiliumNetworkPolicy" && d.metadata.name === "business-site");
   // One named-destination rule keeps egress default deny for every other peer.
   assert.deepEqual(network.spec.egress, [{
-    toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }],
+    toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }, { matchName: "pay.stripe.com" }, { matchName: "files.stripe.com" }],
     toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
   }]);
   assert.equal(network.spec.enableDefaultDeny, undefined);

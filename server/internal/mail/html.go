@@ -68,6 +68,24 @@ func brandedPart(m Message) []byte {
 	return append([]byte("Content-Type: multipart/alternative; boundary="+outer.Boundary()+"\r\n\r\n"), parts.Bytes()...)
 }
 
+// withAttachment adds the file after the message content, which starts with its
+// own Content-Type header.
+func withAttachment(file *Attachment, content []byte) []byte {
+	if file == nil {
+		return content
+	}
+	header, body, _ := bytes.Cut(content, []byte("\r\n\r\n"))
+	contentType, _ := bytes.CutPrefix(header, []byte("Content-Type: "))
+	var parts bytes.Buffer
+	w := multipart.NewWriter(&parts)
+	addPart(w, string(contentType), "", nil, body)
+	addPart(w, file.ContentType, "base64", textproto.MIMEHeader{
+		"Content-Disposition": {fmt.Sprintf("attachment; filename=%q", file.Name)},
+	}, wrapped(file.Data))
+	_ = w.Close()
+	return append([]byte("Content-Type: multipart/mixed; boundary="+w.Boundary()+"\r\n\r\n"), parts.Bytes()...)
+}
+
 // addPart writes to a buffer, which cannot fail.
 func addPart(w *multipart.Writer, contentType, encoding string, header textproto.MIMEHeader, body []byte) {
 	if header == nil {

@@ -64,7 +64,8 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
      portal reads that state by polling. This is #549.
    - **Card or MobilePay.** Stripe Checkout takes one-off payments; a Stripe
      subscription takes monthly card payments. MobilePay is single-use only, so
-     it is never offered for a subscription. Stripe sends the customer invoice.
+     it is never offered for a subscription. Stripe issues the customer invoice and
+     the portal emails it as the customer chooses (#1656).
      [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25) owns
      reconciliation from Stripe into Numina through the two APIs. The order is
      funded only by a signature-verified success event for its exact object: for
