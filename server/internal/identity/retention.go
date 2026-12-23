@@ -68,6 +68,7 @@ var purgeRecords = []string{
 	`DELETE FROM portal_card_checkouts WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	// A taken launch place is never reused; it keeps its number and amounts.
 	`UPDATE portal_launch_places SET client_id=NULL,order_id=NULL WHERE client_id=$1`,
+	`DELETE FROM portal_invoice_mails WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_order_charges WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_addon_removals WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_addon_ends WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,

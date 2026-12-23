@@ -69,6 +69,7 @@ var agentOpaqueTypes = map[reflect.Type]bool{
 // field that is missing here, and when an entry no longer names one.
 var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[customeridentity.Profile](): {"Name": agentName, "Email": agentEmail},
+	reflect.TypeFor[mail.Attachment]():          {"ContentType": agentSafe, "Name": agentSafe},
 	reflect.TypeFor[mail.Message](): {
 		"ID": agentSafe, "To": agentEmail, "Subject": agentFreeText, "Body": agentFreeText,
 	},
@@ -105,7 +106,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[billingDetails](): {
 		"CVR": agentIdentifier, "City": agentFreeText, "Country": agentSafe, "Street": agentFreeText, "Zip": agentFreeText,
 	},
-	reflect.TypeFor[contactData](): {"Company": agentName, "Email": agentEmail, "Name": agentName},
+	reflect.TypeFor[contactData](): {"Company": agentName, "Email": agentEmail, "InvoiceEmail": agentEmail, "Name": agentName},
 	reflect.TypeFor[contactPageData](): {
 		"CheckoutContactURL": agentSafe, "CheckoutReturnURL": agentSafe,
 		"CompanyLabel": agentSafe, "EmailLabel": agentSafe, "FormError": agentSafe, "NameLabel": agentSafe,
@@ -159,7 +160,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	// A checkout link is a live payment page for the customer.
 	reflect.TypeFor[orderCheckout]():  {"Purpose": agentSafe, "State": agentSafe, "URL": agentIdentifier},
 	reflect.TypeFor[orderEnd]():       {"Source": agentSafe},
-	reflect.TypeFor[orderMailState](): {"Kind": agentSafe},
+	reflect.TypeFor[orderMailState](): {"Kind": agentSafe, "Period": agentSafe},
 	reflect.TypeFor[orderPaceChange](): {
 		"Addon": agentSafe, "ID": agentSafe, "Issuer": agentIdentifier, "ReviewHash": agentSafe, "Subject": agentIdentifier,
 	},

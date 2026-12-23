@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +124,25 @@ func TestSESExchangeFailurePreventsSubmission(t *testing.T) {
 	err = sender.Send(t.Context(), Message{ID: "test-message", To: "recipient@example.invalid", Subject: "Test email", Body: "Fixture message"})
 	if err == nil || err.Error() != "mail: workload credentials unavailable" {
 		t.Fatalf("credential exchange failure did not return a sanitized retryable error: %v", err)
+	}
+}
+
+func TestSESRetriesOnlyWhatWasNeverSubmitted(t *testing.T) {
+	for operation, unconfirmed := range map[string]bool{"dial": false, "read": true} {
+		token := sesTestToken("fixture-projection")
+		sender, err := newSES("eu-central-1", "arn:aws:iam::123456789012:role/test-sender", DefaultFrom, &token, sesHTTPClient(func(r *http.Request) (*http.Response, error) {
+			if strings.HasPrefix(r.URL.Host, "sts.") {
+				return sesResponse(http.StatusOK, "text/xml", `<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>fixture-access-key</AccessKeyId><SecretAccessKey>fixture-signing-value</SecretAccessKey><SessionToken>fixture</SessionToken><Expiration>`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`</Expiration></Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`), nil
+			}
+			return nil, &url.Error{Op: "Post", URL: r.URL.String(), Err: &net.OpError{Op: operation, Net: "tcp", Err: errors.New("fixture")}}
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = sender.Send(t.Context(), Message{ID: "x", To: "recipient@example.invalid", Subject: "Test", Body: "Test\n"})
+		if err == nil || errors.Is(err, ErrDeliveryUnconfirmed) != unconfirmed {
+			t.Errorf("a failed %s became %v", operation, err)
+		}
 	}
 }
 

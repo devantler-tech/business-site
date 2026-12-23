@@ -87,13 +87,13 @@ func (s *Foundation) completeOrderWork(ctx context.Context, p Principal, id, ord
 
 // recordWithdrawalSettlement records once what the client owes for the work
 // done before withdrawing from an early-started order: an amount in proportion
-// to the whole agreement, at most its first one-time and monthly amounts
-// (section 25). The same amount again is a retry and another a conflict.
+// to the whole agreement, at most its first one-time and monthly amounts or
+// what the client has paid (section 25). The same amount again is a retry and another a conflict.
 // Without an early start the client owes nothing, so nothing is recorded.
 func (s *Foundation) recordWithdrawalSettlement(ctx context.Context, p Principal, id, orderID string, owed int64) error {
 	return s.recordOperatorOrderFact(ctx, p, id, orderID,
 		func(o projectOrder) bool {
-			return o.Collection != "internal" && o.Withdrawn != nil && o.EarlyStart != nil && owed <= o.OneTimeMinor+o.MonthlyMinor && (o.Owed == nil || *o.Owed == owed)
+			return o.Collection != "internal" && o.Withdrawn != nil && o.EarlyStart != nil && owed <= o.settlementLimitMinor() && (o.Owed == nil || *o.Owed == owed)
 		},
 		`INSERT INTO portal_withdrawal_settlements(order_id,operator_issuer,operator_subject,owed_minor) VALUES($1,$2,$3,$4) ON CONFLICT(order_id) DO NOTHING`, owed)
 }
@@ -135,4 +135,12 @@ func (o projectOrder) Completable() bool { return o.completableAt(time.Now()) }
 func (o projectOrder) NeedsFinalDecision() bool { return o.Collection != "internal" && !o.Approved }
 
 // SettlementLimitDKK is the most a withdrawal's amount owed may be, in DKK.
-func (o projectOrder) SettlementLimitDKK() int64 { return (o.OneTimeMinor + o.MonthlyMinor) / 100 }
+func (o projectOrder) SettlementLimitDKK() int64 { return o.settlementLimitMinor() / 100 }
+
+func (o projectOrder) settlementLimitMinor() int64 {
+	limit := o.OneTimeMinor + o.MonthlyMinor
+	if o.Paid != nil {
+		limit = max(limit, *o.Paid)
+	}
+	return limit
+}

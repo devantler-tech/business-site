@@ -793,12 +793,20 @@ func rewindPaceEarlyStartFixture(t *testing.T, owner *pgxpool.Pool) {
 	fixtureExec(t, owner, "CREATE OR REPLACE VIEW "+view)
 	fixtureExec(t, owner, `DROP TABLE public.portal_order_pace_choices,public.portal_card_pace_reversion_applications,public.portal_card_pace_reversions;
  ALTER TABLE public.portal_pace_agreements DROP COLUMN early_start_at;
+ DELETE FROM portal_schema_version WHERE version=109;`)
+}
+
+func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindPaceEarlyStartFixture(t, owner)
+	fixtureExec(t, owner, `DROP TABLE public.portal_invoice_mails;
+ ALTER TABLE public.portal_contacts DROP COLUMN invoice_emails, DROP COLUMN invoice_email;
  DELETE FROM portal_schema_version WHERE version=108;`)
 }
 
 func rewindContactBillingFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	rewindPaceEarlyStartFixture(t, owner)
+	rewindInvoiceMailFixture(t, owner)
 	fixtureExec(t, owner, `ALTER TABLE public.portal_contacts DROP CONSTRAINT portal_contact_danish_address,
  DROP COLUMN billing_country, DROP COLUMN cvr, DROP COLUMN street, DROP COLUMN zip, DROP COLUMN city;
  DELETE FROM portal_schema_version WHERE version=107;`)

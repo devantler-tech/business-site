@@ -229,8 +229,8 @@ func TestEarlyStartSettlementCoveringThePayment(t *testing.T) {
 }
 
 // TestEarlyStartCompletionEndsTheRight ends the right of withdrawal once the
-// early-started work is marked completely finished, and refuses a settlement
-// for a withdrawal without an early start.
+// early-started work is marked completely finished, unless the order also has
+// monthly services, which are not finished with the project.
 func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	b := billingFixture(t)
 	placeInvoiceOrder(t, b)
@@ -250,11 +250,19 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 		}
 	}
 	b.client = client
+	if body := receipt(t, b, "da"); strings.Contains(body, "Fortrydelsesretten ophørte den") || !strings.Contains(body, "Bekræft fortrydelse") {
+		t.Fatal("a finished project took away the right to withdraw from hosting")
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_minor=0`)
 	if body := receipt(t, b, "da"); !strings.Contains(body, "Fortrydelsesretten ophørte den") || strings.Contains(body, "Bekræft fortrydelse") {
 		t.Fatal("the receipt still offers the withdrawal")
 	}
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 409 {
 		t.Fatalf("a withdrawal after the work was finished was admitted: %d", status)
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_minor=9900`)
+	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 303 {
+		t.Fatalf("a withdrawal from hosting after the project was finished returned %d", status)
 	}
 }
 

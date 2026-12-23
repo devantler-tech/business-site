@@ -109,8 +109,11 @@ func (o projectOrder) WorkStartsFrom() string {
 }
 
 // RightEnded reports that early-started work is completely finished, which
-// ends the right of withdrawal (section 18(2)(2)).
-func (o projectOrder) RightEnded() bool { return o.EarlyStart != nil && o.Completed != nil }
+// ends the right of withdrawal (section 18(2)(2)). Hosting and the Pace ordered
+// with it are not finished with the project, so their order keeps the right.
+func (o projectOrder) RightEnded() bool {
+	return o.EarlyStart != nil && o.Completed != nil && o.MonthlyMinor == 0
+}
 
 // Withdrawable reports whether the client may still withdraw.
 func (o projectOrder) Withdrawable() bool { return o.withdrawableAt(time.Now()) }

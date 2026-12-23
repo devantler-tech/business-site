@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon
+// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
 
 import (
 	"context"
@@ -102,6 +102,8 @@ Priser
 {{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
 {{end}}{{with .Pace}}{{.Title "da"}}: {{.TotalDKK}} DKK om måneden, ud over beløbene ovenfor
   {{paceChoiceTerm "da" true}}
+  Samlet månedspris, når Pace er begyndt: {{$.MonthlyWithPaceDKK}} DKK
+  Du bad om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at fortrydelsesretten ophører, når ydelsen er helt udført.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
 {{end}}
@@ -173,6 +175,8 @@ Prices
 {{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
 {{end}}{{with .Pace}}{{.Title "en"}}: {{.TotalDKK}} DKK a month, on top of the amounts above
   {{paceChoiceTerm "en" true}}
+  Monthly total once Pace has started: {{$.MonthlyWithPaceDKK}} DKK
+  You asked for Pace to start on that date even if the withdrawal period has not ended. You understand that you pay for the work done if you withdraw, and that the right to withdraw ends once the service is fully performed.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
 {{end}}
@@ -292,7 +296,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	return nil
 }
 
-// SendQueuedMail processes workspace invitations, order email and hosting notices.
+// SendQueuedMail processes workspace invitations, order email, hosting notices and card invoices.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
 // Order email schedules its own retry after a failed submission.
 // The portal identity gate and a shared lock control the dispatchers.
@@ -306,7 +310,8 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	}
 	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
 		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m),
-			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m))
+			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m),
+			s.sendInvoiceMail(ctx, conn, m))
 	})
 }
 
@@ -404,16 +409,20 @@ func (s *Foundation) RunMail(ctx context.Context, every time.Duration) {
 
 // orderMailState is one queued email of an order, for the operator's page.
 type orderMailState struct {
-	Kind      string
-	Delivered *time.Time
-	Retrying  bool
+	Kind        string
+	Delivered   *time.Time
+	Retrying    bool
+	Period      string // of a card invoice that is not yet sent
+	Unconfirmed bool
 }
 
 // readOrderMail adds the order's queued emails to an order read in tx.
 func readOrderMail(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
-	rows, err := tx.Query(ctx, `SELECT o.kind,d.delivered_at,r.outbox_id IS NOT NULL AND d.delivered_at IS NULL
+	rows, err := tx.Query(ctx, `SELECT o.kind,d.delivered_at,r.outbox_id IS NOT NULL AND d.delivered_at IS NULL,'',false
  FROM portal_mail_outbox o LEFT JOIN portal_mail_deliveries d ON d.outbox_id=o.id
- LEFT JOIN portal_order_mail_retries r ON r.outbox_id=o.id WHERE o.order_id=$1 ORDER BY o.queued_at`, o.ID)
+ LEFT JOIN portal_order_mail_retries r ON r.outbox_id=o.id WHERE o.order_id=$1
+ UNION ALL SELECT 'invoice',NULL,failed_attempts>0,period,state='unconfirmed'
+ FROM portal_invoice_mails WHERE order_id=$1 AND state IN ('queued','unconfirmed') ORDER BY 1,4`, o.ID)
 	if err != nil {
 		return errTriageStorage
 	}

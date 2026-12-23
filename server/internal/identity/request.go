@@ -444,6 +444,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
 		}
 		if billing {
+			page.InvoiceLinks = cardOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
@@ -529,7 +530,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
-	if page.Order != nil && page.Order.Withdrawable() {
+	if page.Order != nil && (page.Order.Withdrawable() || page.PaceChange != nil && page.PaceChange.CanWithdraw) {
 		// A missing contact name must not prevent a customer from withdrawing.
 		if contact, scopedClient, err := b.foundation.readContactScoped(ctx, p); err == nil && scopedClient == client {
 			page.WithdrawalName = contact.Name
@@ -649,6 +650,7 @@ type requestPageData struct {
 	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool
+	InvoiceLinks      bool // card billing is on, so the invoices can be opened
 	CardCountryHold   bool
 	Order             *projectOrder
 	WithdrawalName    string
@@ -825,6 +827,14 @@ func (p requestPageData) OrderOneTimeDKK() int64 {
 
 func (p requestPageData) OrderMonthlyDKK() int64 {
 	return p.orderMonthlyMinor() / 100
+}
+
+// OrderMonthlyWithPaceDKK is the monthly total once the chosen Pace runs.
+func (p requestPageData) OrderMonthlyWithPaceDKK() int64 {
+	if pace := p.CheckoutPace(); pace != nil {
+		return p.OrderMonthlyDKK() + pace.TotalDKK()
+	}
+	return p.OrderMonthlyDKK()
 }
 
 func (p requestPageData) orderMonthlyMinor() int64 {

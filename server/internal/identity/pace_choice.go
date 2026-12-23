@@ -179,7 +179,7 @@ func (s *Foundation) startPaceChoice(ctx context.Context, ref paceChoiceRef, col
 	return nil
 }
 
-// cspell:words begyndt bestilte færdigt betaler
+// cspell:words begyndt bestilte færdigt betaler derfor
 func paceStartMail(quote paceChangeReview, lang, portal, request string) (string, string) {
 	project := strings.TrimRight(portal, "/") + "/requests/" + request + "?lang=" + lang + "#pace-review"
 	if lang == "da" {
@@ -204,6 +204,14 @@ func paceChoiceTerm(lang string, inMail bool) string {
 		starts = "Pace begynder og betales fra den 1. i måneden efter, at projektet er markeret som færdigt. Indtil da koster det ikke noget."
 	}
 	return starts + " " + paceChangeTerm(lang, inMail)
+}
+
+// MonthlyWithPaceDKK is the monthly total once the chosen Pace runs.
+func (m orderMail) MonthlyWithPaceDKK() int64 {
+	if m.Pace == nil {
+		return m.MonthlyDKK
+	}
+	return m.MonthlyDKK + m.Pace.TotalDKK()
 }
 
 // IncludedAddons are the chosen add-ons the order's totals include, and

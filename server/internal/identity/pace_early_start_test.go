@@ -81,7 +81,7 @@ func TestPaceStartedOnAnInvoiceCanBeWithdrawn(t *testing.T) {
 	}
 	withdrawFixturePace(t, b)
 	var body string
-	if err := b.pool.QueryRow(t.Context(), `SELECT mail_body FROM portal_pace_withdrawals`).Scan(&body); err != nil || !strings.Contains(body, "You pay for the Pace work done before you withdrew.") {
+	if err := b.pool.QueryRow(t.Context(), `SELECT mail_body FROM portal_pace_withdrawals`).Scan(&body); err != nil || !strings.Contains(body, "You pay for the Pace work done before you withdrew.") || !strings.Contains(body, "We received your withdrawal from ") || !strings.Contains(body, " (UTC).") {
 		t.Fatalf("the withdrawal receipt omits the payment for work done: %v", err)
 	}
 	b.signOut()

@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words begynder betales måneden færdigt
+// cspell:words begynder betales måneden færdigt månedspris ydelsen udført
 
 import (
 	"net/http"
@@ -16,8 +16,8 @@ func orderWithCheckoutPace(t *testing.T) (*browserFixture, url.Values) {
 	b := billingFixture(t)
 	path := "/portal/requests/" + proposalRequestID
 	for lang, facts := range map[string][]string{
-		"en": {"<dt>Medium Pace</dt><dd>1500 DKK a month once the project is complete</dd>", "Until then it costs nothing.", "174 DKK a month"},
-		"da": {"<dt>Medium Pace</dt><dd>1500 DKK om måneden, når projektet er færdigt</dd>", "Indtil da koster det ikke noget.", "174 DKK om måneden"},
+		"en": {"<dt>Medium Pace</dt><dd>1500 DKK a month once the project is complete</dd>", "Until then it costs nothing.", "174 DKK a month", `Monthly total with Pace</dt><dd class="checkout-total">1674 DKK a month`, "my right to withdraw ends once the service is fully performed"},
+		"da": {"<dt>Medium Pace</dt><dd>1500 DKK om måneden, når projektet er færdigt</dd>", "Indtil da koster det ikke noget.", "174 DKK om måneden", `Samlet månedspris med Pace</dt><dd class="checkout-total">1674 DKK om måneden`, "fortrydelsesretten ophører, når ydelsen er helt udført"},
 	} {
 		page := mustPage(t, b, path+"?lang="+lang+"&pace=pace-medium&addon=statistics")
 		for _, fact := range facts {
@@ -43,6 +43,11 @@ func orderWithCheckoutPace(t *testing.T) (*browserFixture, url.Values) {
 		if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
 			t.Fatalf("the order with Pace returned %d", status)
 		}
+	}
+	var mail string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE body LIKE '%Medium Pace%'`).Scan(&mail); err != nil ||
+		!strings.Contains(mail, "Monthly total once Pace has started: 1674 DKK") || !strings.Contains(mail, "You asked for Pace to start on that date") {
+		t.Fatalf("the confirmation omits the Pace agreement: %v", err)
 	}
 	return b, form
 }

@@ -1,4 +1,4 @@
-import type { businessFrame } from "./business.server";
+import type { businessFrame } from './business.server'
 
-export type BusinessFrame = ReturnType<typeof businessFrame>;
-export const businessFrameContext = Symbol("business-frame");
+export type BusinessFrame = ReturnType<typeof businessFrame>
+export const businessFrameContext = Symbol('business-frame')

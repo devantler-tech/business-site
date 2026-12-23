@@ -151,8 +151,8 @@ test('the add-on drift check notices a changed add-on price', () => {
 
 test('both versions of the terms state who decides that the agreed scope is delivered', () => {
   for (const [locale, clauses] of [
-    ['en', ['Your feedback covers the scope in your proposal.', 'If we disagree about whether it is, I make the final decision under our agreement. That does not limit your rights under the law']],
-    ['da', ['Din feedback gælder det omfang, der står i dit tilbud.', 'Er vi uenige om det, træffer jeg den endelige afgørelse efter vores aftale. Det begrænser ikke dine rettigheder efter loven']],
+    ['en', ['Your feedback covers the scope in your proposal.', 'If you are a private customer, it does not settle whether I delivered what we agreed. You keep all your rights under the law']],
+    ['da', ['Din feedback gælder det omfang, der står i dit tilbud.', 'Er du privatkunde, afgør den ikke, om jeg har leveret det aftalte. Du beholder alle dine rettigheder efter loven']],
   ]) for (const revised of [false, true]) {
     const text = JSON.stringify(legalPage('terms', locale, true, revised).sections);
     for (const clause of clauses) assert.ok(text.includes(clause), `${locale} revised=${revised} terms omit: ${clause}`);

@@ -2,13 +2,17 @@ package identity
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request, order, change, lang string) error {
+// withdrawOrderPace records a withdrawal from one Pace agreement and queues its
+// receipt, which states what was withdrawn, by whom and when (section 20 a).
+func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request, order, change, name, lang string) error {
 	tx, client, o, err := s.beginPaceOrderWrite(ctx, p, request, order)
 	if err != nil {
 		return err
@@ -33,10 +37,19 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	if !now.Before(deadline) || entry.EarlyStart == nil && !entry.pendingAt(o, now) {
 		return errProposalConflict
 	}
-	subject, body := "Pace withdrawal receipt", "We received your withdrawal from the Pace change. Your previous Pace agreement applies."
+	at := now.UTC().Format("2006-01-02 15:04")
+	subject, signed := "Pace withdrawal receipt", "Name: "
+	body := fmt.Sprintf("We received your withdrawal from %s on order %s on %s (UTC).", entry.Title(lang), order, at)
+	after := "\n\nYour previous Pace agreement applies."
 	if lang == "da" {
-		subject, body = "Kvittering for fortrydelse af Pace", "Vi har modtaget din fortrydelse af Pace-ændringen. Din tidligere Pace-aftale gælder."
+		subject, signed = "Kvittering for fortrydelse af Pace", "Navn: "
+		body = fmt.Sprintf("Vi har modtaget din fortrydelse af %s på ordre %s den %s (UTC).", entry.Title(lang), order, at)
+		after = "\n\nDin tidligere Pace-aftale gælder."
 	}
+	if name != "" {
+		body += "\n" + signed + name
+	}
+	body += after
 	if entry.startedBy(o, now) {
 		if lang == "da" {
 			body += " Du betaler for det arbejde i Pace, der er udført, inden du fortrød. Resten af det, du har betalt for Pace, får du tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel."
@@ -79,13 +92,13 @@ func (s *Foundation) beginPaceOrderWrite(ctx context.Context, p Principal, reque
 }
 
 func (b *browser) withdrawPaceChange(w http.ResponseWriter, r *http.Request) {
-	order, confirmed := confirmedPaceOrder(r, "change")
-	change := r.PostForm.Get("change")
-	if !confirmed || !opaqueRequestID.MatchString(change) {
+	order, confirmed := confirmedPaceOrder(r, "change", "name")
+	change, name := r.PostForm.Get("change"), r.PostForm.Get("name")
+	if !confirmed || r.PostForm.Has("name") && !contactText(name, 120, true) || !opaqueRequestID.MatchString(change) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
 	ctx := r.Context()
-	err := b.foundation.withdrawOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, change, language(r))
+	err := b.foundation.withdrawOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, change, strings.TrimSpace(name), language(r))
 	b.paceMutationResult(w, r, "", err)
 }

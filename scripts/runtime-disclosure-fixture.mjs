@@ -20,6 +20,8 @@ export const runtimeSecretFixture = {
   "portal-company-stripe-key": "",
   "portal-company-stripe-webhook-secret": "",
   "numina-api-key": "",
+  "stripe-api-key": "",
+  "stripe-webhook-secret": "",
 };
 
 /** Read-only numeric listing verifies the actual copied file, never an input-header assumption. */
