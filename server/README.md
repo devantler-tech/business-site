@@ -664,7 +664,7 @@ existing 90-second budget. Source CI requires both, with no conditional or error
 step. Separately, use Node 24 from the
 repository root to run `node --test scripts/portal-request-limits.test.mjs` against
 the actual served browser asset. The required source CI job explicitly sets up
-Node 24 and runs all six controls unconditionally; its runtime contract rejects
+Node 24 and runs all seven controls unconditionally; its runtime contract rejects
 a missing, conditional or error-tolerant browser check. Moving these controls to
 their own runtime does not make them optional.
 

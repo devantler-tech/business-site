@@ -42,7 +42,9 @@
     "description": {
       "en": "Installable bundles of agent skills, roles and integrations for coding assistants, including Claude Code and GitHub Copilot CLI.",
       "da": "Installér pakker med agentfærdigheder, roller og integrationer til kodeassistenter, herunder Claude Code og GitHub Copilot CLI."
-    }
+    },
+    "terms": { "en": "PolyForm Shield", "da": "PolyForm Shield" },
+    "licenseFile": "LICENSE"
   },
   {
     "repository": "provider-upjet-unifi",

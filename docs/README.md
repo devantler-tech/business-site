@@ -121,8 +121,8 @@ ordered by descending stars and repository-name ties. A smaller curated set is p
 filler; a read that leaves fewer than three eligible tools aborts publication. Games, templates,
 shared repository automation (`.github`), forks, archived and private repositories cannot enter
 this showcase. All twelve entries remain in the
-underlying inventory. KSail is labelled source-available with its PolyForm Shield terms, not
-unrestricted open source. Stars indicate popularity, not a quality guarantee.
+underlying inventory. KSail and Agent Plugins are labelled source-available with their PolyForm Shield
+terms, not unrestricted open source. Stars indicate popularity, not a quality guarantee.
 
 The production runtime package refreshes the complete metadata before its build with read-only
 GitHub authority; no GitHub API call or token is sent to a visitor's browser. The page shows the observation
