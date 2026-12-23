@@ -100,6 +100,14 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
 7. **Stripe Invoicing is not used.** Numina issues invoices and Stripe only
    collects cards. This replaces the Stripe Invoicing preference in #21.
 
+### Amendment: the portal prepares the contact for both paths (2026-12-23, #1651)
+
+Numina is the billing backend, so neither the operator nor an agent sets up a customer there.
+The customer gives a billing country, address and optional CVR number in the portal. The portal
+creates or completes the Numina contact for invoice orders and for card orders, and never
+overwrites a country or CVR number already set in Numina. Customers outside Denmark and contacts
+that cannot be matched safely still wait for the operator.
+
 ## Unchanged
 
 - **#21 gates:** the legal, consumer, privacy and VAT gates still apply to every

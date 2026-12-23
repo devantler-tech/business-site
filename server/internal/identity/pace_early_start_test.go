@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words bestille færdigt
+
 import (
 	"net/http"
 	"net/url"

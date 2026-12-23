@@ -834,11 +834,17 @@ withdrawal window closes. Receipt-aware workers apply new card changes.
 The agreement table retains its links to billing intents, withdrawals and
 mail. Apply v106 to both stores before deploying the runtime.
 
-## v107 starts Pace at the next renewal after a completed project
+## v107 adds the customer's billing details
+
+The migration adds billing country, address and CVR number to the contact profile.
+Existing profiles keep their details, and the new fields start empty. Apply v107 to
+both stores before deploying the runtime.
+
+## v108 starts Pace at the next renewal after a completed project
 
 The migration adds the buyer's request to start Pace within the withdrawal
 period. Those agreements count from their agreed month without a receipt.
 Existing agreements keep their recorded schedule. Two append-only tables record
 the renewal where Stripe must stop charging a withdrawn Pace, and that it has.
 A paid month still funds the earlier Pace when a change to it is withdrawn.
-Apply v107 to both stores before deploying the runtime.
+Apply v108 to both stores before deploying the runtime.
