@@ -563,7 +563,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: b93c52741baf9140785bc7df26c5b682e06671a8 # Platform #7934
+          ref: 8490821fcd6c03ba90cf956754b3935a9e8bbcc7 # Platform #8263
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler

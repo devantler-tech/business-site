@@ -51,12 +51,19 @@ func New(addr, username, password, from string, roots *x509.CertPool) (*Sender, 
 // Send adds the designed HTML view of the same text.
 type Message struct {
 	ID, To, Subject, Body string
+	Attachment            *Attachment
+}
+
+// Attachment is one file sent with a message. Name is a fixed ASCII file name.
+type Attachment struct {
+	Name, ContentType string
+	Data              []byte
 }
 
 // Send submits one message and returns nil when the server confirms acceptance.
 // ErrDeliveryUnconfirmed means the provider's reply did not settle the outcome.
 func (s *Sender) Send(ctx context.Context, m Message) error {
-	return s.submit(ctx, m, brandedPart(m))
+	return s.submit(ctx, m, withAttachment(m.Attachment, brandedPart(m)))
 }
 
 func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {

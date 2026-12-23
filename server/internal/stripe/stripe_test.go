@@ -154,3 +154,55 @@ func TestGetTaxRate(t *testing.T) {
 		t.Fatalf("an invalid ID was sent or the path differs: %v", paths)
 	}
 }
+
+func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" && !strings.HasPrefix(r.URL.Path, "/v1/") {
+			t.Error("the API key was sent with a file request")
+		}
+		switch r.URL.Path {
+		case "/v1/checkout/sessions/cs_test_paid":
+			_, _ = w.Write([]byte(`{"id":"cs_test_paid","invoice":"in_paid"}`))
+		case "/v1/checkout/sessions/cs_test_none":
+			_, _ = w.Write([]byte(`{"id":"cs_test_none","invoice":null}`))
+		case "/file":
+			_, _ = w.Write([]byte("%PDF-1.4 fictional"))
+		case "/moved":
+			http.Redirect(w, r, "/file", http.StatusFound)
+		case "/away":
+			http.Redirect(w, r, "https://files.example.invalid/file", http.StatusFound)
+		case "/page":
+			_, _ = w.Write([]byte("<html></html>"))
+		case "/large":
+			_, _ = w.Write([]byte("%PDF-" + strings.Repeat("x", maxInvoicePDF)))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	c, err := New(server.URL, "rk_test_fixture", server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, ok := range map[string]bool{"/file": true, "/moved": true, "/away": false, "/page": false, "/large": false, "/gone": false} {
+		if data, err := c.InvoicePDF(t.Context(), Invoice{PDF: server.URL + path}); (err == nil) != ok || (ok && string(data) != "%PDF-1.4 fictional") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	for _, link := range []string{"", "https://pay.stripe.com.example.invalid/x", "http://pay.stripe.com/x", "https://user@pay.stripe.com/x"} {
+		if _, err := c.InvoicePDF(t.Context(), Invoice{PDF: link}); err == nil || OwnURL(link) {
+			t.Errorf("%q was accepted", link)
+		}
+	}
+	if !OwnURL("https://pay.stripe.com/invoice/x/pdf") {
+		t.Error("Stripe's own link was refused")
+	}
+	if id, err := c.CheckoutInvoice(t.Context(), "cs_test_paid"); err != nil || id != "in_paid" {
+		t.Fatalf("the invoice was read as %q: %v", id, err)
+	}
+	for _, session := range []string{"cs_test_none", "../invoices"} {
+		if _, err := c.CheckoutInvoice(t.Context(), session); err == nil {
+			t.Errorf("%s has an invoice", session)
+		}
+	}
+}

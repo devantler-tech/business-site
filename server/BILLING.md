@@ -154,8 +154,10 @@ It refuses an ambiguous address or a contact linked to another workspace. Linkin
 with invoice collection off and changes no provider record. The portal rechecks the
 country on the linked contact when the customer checks out.
 
-The client can pay by card or MobilePay. Stripe issues and emails a full VAT invoice for each
-payment. The Stripe invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
+The client can pay by card or MobilePay. Stripe issues a full VAT invoice for each payment, and
+the portal emails it (see [Emails](#emails)). The receipt also links to the invoice of each paid
+charge. Stripe's links expire, so the portal asks Stripe for a new one each time.
+The Stripe invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
 owns reconciliation of Stripe sales, fees and payouts in Numina. The portal creates Numina
 invoices only for orders on the invoice collection path.
 
@@ -423,7 +425,7 @@ the sale of paces (#891).
 
 ## Emails
 
-The portal sends two emails itself, in the language the client used:
+The portal sends these emails about an order itself, in the language the client used:
 
 - an **order confirmation** when an order is placed (Consumer Contracts Act, section 13). It
   starts with the order number, payment instructions and a link to the portal, then lists prices,
@@ -455,6 +457,18 @@ worker continues with other mail. The delays increase from one minute to at most
 one hour and survive a restart. A retry preserves the original message ID. A message
 whose delivery record was lost may arrive twice. The operator sees whether an email
 is queued, scheduled for retry, or accepted by the relay.
+
+After each paid card charge the portal also emails **Stripe's invoice as a PDF**, in the language of
+the order confirmation. In the contact details, the customer switches these emails off or enters
+another address, such as the inbox of their accounting software. The choice applies when the email
+is sent.
+
+- The email is queued in the payment's own transaction (`portal_invoice_mails`, migration v108),
+  once per charge. The PDF is downloaded without the API key, only from Stripe's own hosts.
+  The egress rule admits those Stripe lists for invoices and files.
+- The attempt is saved as unconfirmed before it is made. A PDF that is not available and a definite
+  refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
+  repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
@@ -583,9 +597,13 @@ For the invoice, the maintainer also sets up the Stripe account; none of this is
 - the company's VAT number (DK46830385) as the account's default tax ID on invoices;
 - invoice numbers that run in one sequence across the account;
 - the default invoice template showing amounts without VAT, which subscription invoices use;
-- emailed receipts and invoices for successful payments.
+- the logo, icon and colors under Branding, which the invoice, Checkout and receipts use;
+- no emails to customers about successful payments and finalized invoices. Stripe can only switch
+  these for the whole account, so the portal sends the invoice and each customer decides. Switch
+  them off only when every pod runs a release with v108.
 
-Verify Bookkeeper's Stripe-to-Numina reconciliation before opening the portal card path.
+Until Bookkeeper books Stripe payments itself, the operator drafts each payout in Numina from
+Stripe's own records, split into sales, VAT and fees, and matches it with the bank line.
 
 ## Storage and privileges
 
@@ -594,8 +612,8 @@ Migration v16 adds `portal_orders` (SELECT/INSERT), `portal_order_charges`
 unchanged v1–v15. Migration v17 adds `portal_card_checkouts` (SELECT/INSERT/UPDATE, for state changes)
 and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these to the runtime
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
-`portal_charge_reversals` (SELECT/INSERT each). The runtime refuses to start if it can change
-orders, the contact map, Stripe events, order ends, cancellations or reversals,
+`portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
+state of each email). The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.
 
@@ -653,6 +671,8 @@ start early require the withdrawal period to end before approval. After a withdr
 followed an early start, the operator records the amount owed once. A completion record
 ends the right of withdrawal. v23 queues
 the order confirmation and withdrawal receipt with what causes them and sends them through the
-site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. The exclusive
+site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. v108 queues one invoice email per
+paid card charge, with UPDATE for its state. Send it only as the customer chose, record the attempt
+before making it, and never send the API key with the PDF download. The exclusive
 `--retention-purge` job deletes a former client's records 3 years after their last membership
 ended (`identity.RetentionYears`), as the migration role; never give the runtime DELETE for it.
