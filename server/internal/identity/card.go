@@ -23,6 +23,8 @@ type StripeAPI interface {
 	CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error)
 	CancelSubscriptionNow(ctx context.Context, subscription string) (time.Time, error)
 	GetInvoice(ctx context.Context, id string) (stripe.Invoice, error)
+	CheckoutInvoice(ctx context.Context, session string) (string, error)
+	InvoicePDF(ctx context.Context, invoice stripe.Invoice) ([]byte, error)
 	GetTaxRate(ctx context.Context, id string) (stripe.TaxRate, error)
 	RemoveSubscriptionAddon(ctx context.Context, subscription, addon string) error
 }
@@ -180,11 +182,14 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 	var ended, withdrawn bool
 	var place *int
 	var l launchPlace
+	var quote projectProposal
 	err := s.pool.QueryRow(ctx, `SELECT o.id,o.request_id,o.client_id,o.one_time_minor,o.monthly_minor,o.monthly_from,p.scope,coalesce(c.email,''),EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id),EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id),
- l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0)
+ l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
+ coalesce(p.catalogue_one_time_minor,0),p.one_time_minor,coalesce(p.catalogue_monthly_minor,0),p.monthly_minor
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id JOIN portal_proposals p ON p.request_id=a.request_id AND p.version=a.proposal_version
  LEFT JOIN portal_contacts c ON c.client_id=o.client_id LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.id=$1 AND o.collection='card'`, order).
-		Scan(&o.ID, &requestID, &client, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &scope, &email, &ended, &withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor)
+		Scan(&o.ID, &requestID, &client, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &scope, &email, &ended, &withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor,
+			&quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor)
 	if place != nil {
 		l.Place = *place
 		o.Launch = &l
@@ -225,13 +230,13 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 			return ErrDenied
 		}
 		checkout := stripe.Checkout{Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: email, Locale: lang, SuccessURL: back, CancelURL: back,
-			Metadata: map[string]string{"portal_order": o.ID}, Lines: checkoutLines(launchLine(name, lang, o.Launch), o.OneTimeMinor, periodAddons(addons, "acceptance"), lang, false)}
+			Metadata: map[string]string{"portal_order": o.ID}, Lines: checkoutLines(discountLine(name, lang, quote.OneTimeDiscount(), o.Launch), o.OneTimeMinor, periodAddons(addons, "acceptance"), lang, false)}
 		if purpose == "monthly" {
 			// Card only by Stripe's own rules: Vipps has no recurring use.
 			// Nothing is charged before the anchor; it then charges each month.
 			checkout.Mode = "subscription"
 			checkout.BillingCycleAnchor = firstAnchor(o.MonthlyFrom, cfg.Now())
-			checkout.Lines = checkoutLines(name, periodMonthly(o.MonthlyMinor, addons, "monthly"), periodAddons(addons, "monthly"), lang, true)
+			checkout.Lines = checkoutLines(discountLine(name, lang, quote.MonthlyDiscount(), nil), periodMonthly(o.MonthlyMinor, addons, "monthly"), periodAddons(addons, "monthly"), lang, true)
 		}
 		attempt++
 		// Each try has its own key: Stripe caches a failed reply, even a 500,
@@ -373,7 +378,7 @@ ON CONFLICT(order_id,period) DO UPDATE SET state='settled',provider_ref=excluded
 	if err != nil {
 		return errTriageStorage
 	}
-	return nil
+	return queueInvoiceMail(ctx, tx, order, period)
 }
 
 // applyCheckoutEvent moves one of the portal's sessions through its states.
@@ -454,12 +459,17 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	var expected int64
 	var pendingPace bool
+	// Match portal_pace_pricing at the invoice's creation time. A late or
+	// missing receipt leaves the existing agreement in effect for this month.
 	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
  SELECT i.change_id IS NOT NULL AND a.change_id IS NULL
- FROM portal_pace_changes p
+ FROM portal_pace_agreements p
+ LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
  LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
- WHERE p.order_id=$1 AND p.accepted_at<=$3 AND to_char(p.effective_month,'YYYY-MM')<=$2
+ WHERE p.order_id=$1 AND p.accepted_at<=$3
+ AND (NOT p.notice_required OR (n.acknowledged_at<=$3 AND n.withdrawal_ends_at<=$3))
+ AND to_char(coalesce(n.effective_month,p.effective_month),'YYYY-MM')<=$2
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
  ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
  ),false) FROM public.portal_pace_pricing($1,$2,$3)`,

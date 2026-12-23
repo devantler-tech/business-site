@@ -7,7 +7,7 @@ scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 base="$scratch/base"
 nested="$scratch/nested-source"
-automation_path="github/devantler-tech/.github-public"
+automation_path="infrastructure/github/devantler-tech/.github-public"
 inventory_path="src/data/projects-inventory.txt"
 
 commit() {
@@ -87,7 +87,7 @@ cat >"$root/.gitmodules" <<'GITMODULES'
     path = templates/demo
     url = https://example.invalid/template
 [submodule "automation"]
-    path = github/devantler-tech/.github-public
+    path = infrastructure/github/devantler-tech/.github-public
     url = https://example.invalid/automation
 GITMODULES
 git -C "$root" add -- .gitmodules
@@ -107,7 +107,7 @@ workflow cd-two
 workflow current-ci
 submodule apps/demo grouped
 submodule templates/demo omitted
-submodule github/devantler-tech/.github-public section
+submodule infrastructure/github/devantler-tech/.github-public section
 product .github
 product ksail
 INVENTORY

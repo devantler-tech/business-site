@@ -275,7 +275,7 @@
 {{- /* cspell:words planlagt */ -}}
 {{- if .Mail}}<ul class="order-mail">
 {{- range .Mail}}
-<li>{{if eq .Kind `withdrawal-receipt`}}{{if eq $.Lang `da`}}Kvittering for fortrydelse{{else}}Withdrawal receipt{{end}}{{else}}{{if eq $.Lang `da`}}Ordrebekræftelse{{else}}Order confirmation{{end}}{{end}}: {{if .Delivered}}{{if eq $.Lang `da`}}sendt{{else}}sent{{end}} {{.Delivered.UTC.Format `2006-01-02 15:04`}} (UTC){{else if .Retrying}}{{if eq $.Lang `da`}}nyt forsøg planlagt{{else}}retry scheduled{{end}}{{else}}{{if eq $.Lang `da`}}i kø{{else}}queued{{end}}{{end}}</li>
+<li>{{if eq .Kind `withdrawal-receipt`}}{{if eq $.Lang `da`}}Kvittering for fortrydelse{{else}}Withdrawal receipt{{end}}{{else if eq .Kind `invoice`}}{{if eq $.Lang `da`}}Faktura{{else}}Invoice{{end}} {{.Period}}{{else}}{{if eq $.Lang `da`}}Ordrebekræftelse{{else}}Order confirmation{{end}}{{end}}: {{if .Delivered}}{{if eq $.Lang `da`}}sendt{{else}}sent{{end}} {{.Delivered.UTC.Format `2006-01-02 15:04`}} (UTC){{else if .Unconfirmed}}{{if eq $.Lang `da`}}måske sendt, kontrollér med kunden{{else}}may have been sent, check with the client{{end}}{{else if .Retrying}}{{if eq $.Lang `da`}}nyt forsøg planlagt{{else}}retry scheduled{{end}}{{else}}{{if eq $.Lang `da`}}i kø{{else}}queued{{end}}{{end}}</li>
 {{- end}}</ul>
 {{- else}}<p class="order-mail">{{if eq $.Lang `da`}}Ingen e-mail er i kø for denne ordre.{{else}}No email is queued for this order.{{end}}</p>
 {{- end -}}

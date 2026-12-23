@@ -5,6 +5,7 @@
 package stripe
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -54,6 +55,7 @@ func New(baseURL, key string, transport http.RoundTripper) (*Client, error) {
 }
 
 var sandboxKey = regexp.MustCompile(`^rk_test_[A-Za-z0-9_]+$`)
+var checkoutSessionID = regexp.MustCompile(`^cs_(test|live)_[A-Za-z0-9_]{1,250}$`)
 var sandboxSessionID = regexp.MustCompile(`^cs_test_[A-Za-z0-9_]{1,250}$`)
 
 // NewSandbox fixes company checkout to Stripe's official API and restricted test keys.
@@ -279,6 +281,65 @@ func (c *Client) GetInvoice(ctx context.Context, id string) (Invoice, error) {
 		return Invoice{}, errors.New("stripe: response malformed")
 	}
 	return i, nil
+}
+
+// CheckoutInvoice returns the invoice Stripe made for a paid Checkout Session.
+func (c *Client) CheckoutInvoice(ctx context.Context, session string) (string, error) {
+	if !checkoutSessionID.MatchString(session) {
+		return "", errors.New("stripe: invalid session")
+	}
+	var s struct {
+		ID      string `json:"id"`
+		Invoice string `json:"invoice"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/v1/checkout/sessions/"+session, url.Values{}, "", &s); err != nil {
+		return "", err
+	}
+	if s.ID != session || !invoiceID.MatchString(s.Invoice) {
+		return "", errors.New("stripe: response malformed")
+	}
+	return s.Invoice, nil
+}
+
+// maxInvoicePDF is far above an invoice of a few lines and keeps an email small
+// enough for the sender.
+const maxInvoicePDF = 5 << 20
+
+// OwnURL reports whether an address is an HTTPS page of Stripe's own.
+func OwnURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(u.Hostname(), ".stripe.com")
+}
+
+// InvoicePDF downloads a finalized invoice. The link carries its own access, so
+// the API key is never sent with it, and only Stripe's own hosts are followed.
+func (c *Client) InvoicePDF(ctx context.Context, invoice Invoice) ([]byte, error) {
+	allowed := func(u *url.URL) bool { return OwnURL(u.String()) || strings.HasPrefix(u.String(), c.baseURL+"/") }
+	u, err := url.Parse(invoice.PDF)
+	if err != nil || !allowed(u) {
+		return nil, errors.New("stripe: invoice has no PDF")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, errors.New("stripe: invoice has no PDF")
+	}
+	files := *c.http
+	files.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) > 3 || !allowed(next.URL) {
+			return errors.New("stripe: redirect refused")
+		}
+		return nil
+	}
+	resp, err := files.Do(req)
+	if err != nil {
+		return nil, errors.New("stripe: invoice PDF unavailable")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxInvoicePDF+1))
+	if err != nil || resp.StatusCode != http.StatusOK || len(data) > maxInvoicePDF || !bytes.HasPrefix(data, []byte("%PDF-")) {
+		return nil, errors.New("stripe: invoice PDF unavailable")
+	}
+	return data, nil
 }
 
 // TaxRate is the subset of a tax rate the portal checks before using it.
@@ -532,6 +593,8 @@ type Invoice struct {
 	Currency      string `json:"currency"`
 	Created       int64  `json:"created"`
 	Subscription  string `json:"subscription"`
+	Number        string `json:"number"`
+	PDF           string `json:"invoice_pdf"`
 	Parent        struct {
 		SubscriptionDetails struct {
 			Subscription string            `json:"subscription"`

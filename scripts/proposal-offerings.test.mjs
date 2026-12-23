@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createBusinessCopy, launchDiscount, vatInclusiveOffers } from '../src/components/business/business-copy.ts';
 import { paceHostingCopy, standardAddons } from '../src/components/business/addons.ts';
-import { legalPage, revisedOfferPublished } from '../src/components/business/legal-copy.ts';
+import { legalPage, revisedOfferPublished, termsUpdated } from '../src/components/business/legal-copy.ts';
 
 // The portal generates proposals from server/internal/identity/offerings.json
 // (ADR 0030, #552). It must say exactly what the published site says, at the
@@ -219,8 +219,9 @@ test('the revised terms carry their publication date and name the cancellation s
   ]) {
     const revised = legalPage('terms', locale, true, true);
     const current = legalPage('terms', locale, true, false);
-    assert.equal(revised.updated, `${label} ${date}.`, `${locale} revised terms show their publication date`);
-    assert.equal(legalPage('privacy', locale, true, true).updated, revised.updated, `${locale} the privacy notice's hosting text shares the date`);
+    assert.equal(legalPage('privacy', locale, false, true).updated, `${label} ${date}.`, `${locale} the privacy notice's hosting text shows the offer's publication date`);
+    assert.equal(revised.updated, termsUpdated[locale], `${locale} revised terms show their own date`);
+    assert.equal(current.updated, termsUpdated[locale], `${locale} published terms show their own date`);
     assert.ok(revised.description.includes(cancelling), `${locale} revised description omits cancellation`);
     assert.ok(!current.description.includes(cancelling), `${locale} published description names cancellation`);
   }

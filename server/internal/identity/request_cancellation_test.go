@@ -556,7 +556,7 @@ func TestRequestCancellationRacesEndInOneOfTheTwo(t *testing.T) {
 				case "order":
 					form, _ := orderFormFields(t, b, "en")
 					act = func() error {
-						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, form.Get("acceptance"), "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: form.Get("terms_hash"), Portal: b.site.URL}, appointmentOrderSelection{})
+						_, err := b.svc.placeOrder(ctx, p, proposalRequestID, form.Get("acceptance"), "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: form.Get("terms_hash"), Portal: b.site.URL, TermsAccepted: true}, appointmentOrderSelection{})
 						return err
 					}
 				case "quote":

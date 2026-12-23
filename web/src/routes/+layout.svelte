@@ -8,3 +8,9 @@
 </script>
 
 {@render children()}
+
+<style>
+  :global([data-business-site-root]) {
+    display: contents;
+  }
+</style>

@@ -81,11 +81,14 @@ For each invoice-path order it:
    the current Copenhagen month. Each charge has a durable identity,
    `portal-<order>-<period>`, and exact net and VAT amounts inside the VAT-inclusive price.
 2. Finds or creates the client's **Numina contact** from the portal contact profile (company or
-   name, email, attention person). The portal profile has no country, so a new contact has
-   none: the operator confirms it in Numina, and only a contact whose country is `DK` is
-   invoiced automatically with Danish VAT. Numina does not protect contact creation against
-   retries, so a contact with the same email is reused. Later passes update only name and email,
-   so EAN, CVR and address details set in Numina are kept.
+   name, email, attention person, and the customer's billing country, address and CVR number).
+   Only a contact whose country is `DK` is invoiced automatically with Danish VAT. A contact
+   with the same email is reused only when the customer's sign-in has verified that address, and
+   creation carries an `Idempotency-Key`. A contact the portal creates gets a customer number
+   for the workspace, so it is found again when Numina's reply was lost. The portal already tries this when
+   the order is placed, and each pass tries again. Later passes update
+   name, email and a Danish address. They fill in the country and CVR number only where Numina
+   has none, so those details and an EAN number set in Numina are kept.
 3. Creates the **draft invoice** with the identity as `Idempotency-Key` and in the memo. Before
    creating, it lists the contact's invoices and reuses one whose memo carries the identity, so
    a lost reply never creates a second invoice. Issue date is today, due date 14 days later.
@@ -102,7 +105,9 @@ For each invoice-path order it:
    `covered_by_unmatched_payments`, waits until the payment is matched in Numina.
 
 A charge is **held** when the portal must not decide it alone: the client has no contact
-profile yet, two Numina contacts share the client's email, the Numina contact's country is not
+profile yet, two Numina contacts share the client's email, an existing contact has the client's
+unverified email or belongs to another workspace, another Numina contact has the client's CVR number
+and no contact is linked yet (a linked contact is invoiced without that number), the client has chosen another country or the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
 draft's total or currency differs from the charge. A charge is also held when
 Numina closed its invoice without that payment: credited, written off, reversed or closed with
@@ -125,24 +130,34 @@ and whether it was sent. Reminders (rykker) stay a Numina task.
 
 ## The card path (Stripe)
 
-Card payment requires a Numina contact already linked to the workspace with its country
-confirmed as `DK`. Without that confirmation, a new order offers invoice payment when
-enabled. The portal reads the same contact used by invoice billing when showing the choice,
-placing a card order and creating each Checkout Session. A missing contact or an unavailable
+Card payment requires a Numina contact linked to the workspace with its country confirmed as
+`DK`. The customer enters country, address and any CVR number once in their contact details, and
+the order page links there while card payment needs them. When they place a card order, the portal
+creates the Numina contact, or completes the existing one, and links it before the order's
+transaction starts. The link stays when the order itself is refused, so the customer can try
+again. Nobody has to prepare anything in Numina. Viewing pages never writes to Numina.
+
+An existing contact is taken over only when the customer's sign-in has verified the same email.
+Another customer's CVR number, two contacts with the same email, an unverified match, a contact
+of another workspace and a country outside Denmark are left to the operator, and checkout does
+not offer card payment for them. Without confirmation, a new
+order offers invoice payment when enabled. The portal reads the linked contact when showing the
+choice, placing a card order and creating each Checkout Session. A missing contact or an unavailable
 lookup blocks those actions. The portal hides payable links and the retry action on an
 existing order while confirmation is unavailable, and continues processing signed events
 for sessions already issued.
 
-For a first card order, confirm the customer's billing country in Numina. In the operator
+For those cases, correct the contact in Numina, including its billing country. In the operator
 portal, open the workspace, compare its saved contact email with Numina, and choose
 **Link Numina contact** under **Workspace settings**. The portal links one existing match.
 It refuses an ambiguous address or a contact linked to another workspace. Linking works
 with invoice collection off and changes no provider record. The portal rechecks the
 country on the linked contact when the customer checks out.
 
-The client can pay by card or Vipps (named MobilePay before 12 January 2027). Stripe issues
-and emails a full VAT invoice for each payment. The Stripe
-invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
+The client can pay by card or Vipps (named MobilePay before 12 January 2027). Stripe issues a full
+VAT invoice for each payment, and the portal emails it (see [Emails](#emails)). The receipt also links to the invoice of each paid
+charge. Stripe's links expire, so the portal asks Stripe for a new one each time.
+The Stripe invoice is the sale document. [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25)
 owns reconciliation of Stripe sales, fees and payouts in Numina. The portal creates Numina
 invoices only for orders on the invoice collection path.
 
@@ -197,6 +212,21 @@ invoices only for orders on the invoice collection path.
     close the session.
   - The paid amount and currency must equal the order's amount for that period exactly.
     A browser return to the receipt is never proof of payment.
+
+## Agreed discount
+
+An offer may be priced below the catalogue price it started from (`catalogue_one_time_minor`
+and `catalogue_monthly_minor`). `discount.go` derives the discount from those stored values and
+never changes an amount: the order still stores the offer's own prices.
+
+- The order form, receipt and order confirmation name the normal price and the discount.
+- The invoice and Stripe lines do too, for each period they bill.
+- An offer with a one-time price of 0 DKK creates no one-time charge for the offer itself and
+  takes no launch place. Without paid one-time add-ons, no one-time Checkout opens and the
+  customer pays only the monthly subscription. Paid one-time add-ons still have their own
+  one-time Checkout.
+- The launch discount comes off the offer's own one-time price, after an agreed discount. Each
+  is named once.
 
 ## Launch discount
 
@@ -266,20 +296,24 @@ the sale of paces (#891).
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
   that still bill. The operator's request page shows the current tier and confirmed funding.
   Settlement at an earlier tier cannot authorize work under a newly purchased tier.
+- **Rollout of paid Pace changes.** Leave `PORTAL_PACE_PURCHASES_FLAG` unset or false through
+  the release. In a separate reviewed activation, set it to true once every portal replica
+  serving customer requests can read v106 agreements and handle their withdrawals, and
+  connections to older replicas have drained. A pause of new purchases leaves receipt
+  acknowledgments, withdrawals and ordinary Pace endings available. After activation,
+  any rollback must use a version that can still serve those agreements and their withdrawals.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
-  monthly price and the first bill at that price. Below the new total the review states that
-  the chosen Pace level runs from that first month until the customer ends or changes it, and
-  that Pace is ended on the request, which shows the month Pace ends from before the customer
-  confirms (`paceChangeTerm`, from the same wording table as `monthlyAmountTerm`). The
-  confirmation repeats it, and the review fingerprint covers it. The end is offered only while
-  the billing path is open, like every other end on the request. A purchase starts at the first renewal after its
-  withdrawal window that has yet to be billed. The agreement keeps a copy of the terms the customer saw.
-  Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
+  monthly price and earliest renewal. The review and original written confirmation explain how
+  the plan continues until the customer ends or changes it and where to review an end. The
+  review fingerprint covers that wording. The buyer confirms receipt in the portal, and the
+  current price continues until the first eligible renewal after the withdrawal period. The
+  order then shows the resulting date. Withdrawing leaves the earlier plan in place.
+  Ending Pace takes effect at the
   next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
   other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
 - **Changing Pace on a card subscription.** Eligible card orders show the same price and terms
   review. The portal records the exact recurring Stripe price and existing subscription when the
-  customer agrees. The card worker waits for the withdrawal window to close and changes only the
+  customer agrees. The card worker needs the buyer's receipt and a closed withdrawal window before changing only the
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that
@@ -354,8 +388,12 @@ the sale of paces (#891).
     receipt shows the time and asks them to keep it.
 - **Project start and withdrawal.** New project delivery windows run from the order date.
   The paid project checkout requires the client's express request to start within the
-  withdrawal period and acknowledgement that withdrawal ends at full performance. The control
-  starts unchecked, and checkout explains proportional payment on withdrawal after work begins
+  withdrawal period and acknowledgement that withdrawal ends at full performance. A separate
+  control requires acceptance of the agreement terms (`terms_accepted`); a new Pace order
+  requires that one too. No new project or appointment order waits for the withdrawal period to
+  end; a Pace change still starts after its own. The controls start unchecked. `portal.js` keeps
+  the order button disabled until every required control is checked, and the server refuses an
+  order without them. Checkout explains proportional payment on withdrawal after work begins
   (Consumer Contracts Act, sections 13(3), 18(2)(2), 21 and 25).
   - The request is dated with the order (`early_start_at`, migration v22) and retained with
     the agreement. Internal projects record the same start timing through the internal order
@@ -391,7 +429,7 @@ the sale of paces (#891).
 
 ## Emails
 
-The portal sends two emails itself, in the language the client used:
+The portal sends these emails about an order itself, in the language the client used:
 
 - an **order confirmation** when an order is placed (Consumer Contracts Act, section 13). It
   starts with the order number, payment instructions and a link to the portal, then lists prices,
@@ -424,6 +462,18 @@ one hour and survive a restart. A retry preserves the original message ID. A mes
 whose delivery record was lost may arrive twice. The operator sees whether an email
 is queued, scheduled for retry, or accepted by the relay.
 
+After each paid card charge the portal also emails **Stripe's invoice as a PDF**, in the language of
+the order confirmation. In the contact details, the customer switches these emails off or enters
+another address, such as the inbox of their accounting software. The choice applies when the email
+is sent.
+
+- The email is queued in the payment's own transaction (`portal_invoice_mails`, migration v108),
+  once per charge. The PDF is downloaded without the API key, only from Stripe's own hosts.
+  The egress rule admits those Stripe lists for invoices and files.
+- The attempt is saved as unconfirmed before it is made. A PDF that is not available and a definite
+  refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
+  repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
+
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
 terms and complete body have separate SHA256 references. The shared
@@ -433,6 +483,17 @@ evidence with its opaque outbox reference, digests and timestamps. It returns no
 recipient or email body and grants no authorization or service execution power.
 Legacy or unknown formats remain unproven even with a sender receipt; storage
 failure returns a sanitized error rather than usable or missing evidence.
+
+Every email has two versions of the same message: the stored plain text, and an HTML version in
+the Devantler Tech design (`internal/mail/html.go`). The HTML is made from the stored text when
+the email is sent, so the outbox, its digests and its retries hold only the text, and mail that
+was queued earlier gets the design too. Text from customers is escaped, the logo travels inside
+the email, and nothing is loaded from the internet.
+
+Numina sends its own emails for the invoice path. It attaches the PDF to every
+[invoice, credit note and offer it sends](https://developers.numina.app/api/invoices/send-invoice)
+and to every [reminder](https://developers.numina.app/api/invoices/send-invoice-reminder). Its API
+has no setting for the invoice design or the email text: both belong to Numina's own app.
 
 The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
 select the SES API using workload identity or SMTP submission with STARTTLS. Both transports
@@ -481,7 +542,8 @@ its flag decides as before.
 - **Definite refusal:** the company setting is missing or malformed, the key belongs to another
   company, a scope is missing, or Numina answers 401 (for example a revoked key) or 403 (an
   archived company). The path stays withheld until the next pod start. A key of the right
-  company with `contacts:read` still serves the card path's country check.
+  company with `contacts:read` still serves the card path's country check, but creating or completing a
+  contact for a card order also needs `contacts:write`. Without it, placing the order is refused.
 - **Inconclusive check:** no answer within ten seconds, a network error, a malformed answer or
   any other status, such as 429 or 5xx. The path stays withheld and the portal asks again after
   15 seconds, doubling the wait up to 15 minutes, until Numina confirms or refuses the key.
@@ -539,9 +601,13 @@ For the invoice, the maintainer also sets up the Stripe account; none of this is
 - the company's VAT number (DK46830385) as the account's default tax ID on invoices;
 - invoice numbers that run in one sequence across the account;
 - the default invoice template showing amounts without VAT, which subscription invoices use;
-- emailed receipts and invoices for successful payments.
+- the logo, icon and colors under Branding, which the invoice, Checkout and receipts use;
+- no emails to customers about successful payments and finalized invoices. Stripe can only switch
+  these for the whole account, so the portal sends the invoice and each customer decides. Switch
+  them off only when every pod runs a release with v108.
 
-Verify Bookkeeper's Stripe-to-Numina reconciliation before opening the portal card path.
+Until Bookkeeper books Stripe payments itself, the operator drafts each payout in Numina from
+Stripe's own records, split into sales, VAT and fees, and matches it with the bank line.
 
 ## Storage and privileges
 
@@ -550,8 +616,8 @@ Migration v16 adds `portal_orders` (SELECT/INSERT), `portal_order_charges`
 unchanged v1–v15. Migration v17 adds `portal_card_checkouts` (SELECT/INSERT/UPDATE, for state changes)
 and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these to the runtime
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
-`portal_charge_reversals` (SELECT/INSERT each). The runtime refuses to start if it can change
-orders, the contact map, Stripe events, order ends, cancellations or reversals,
+`portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
+state of each email). The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.
 
@@ -563,7 +629,8 @@ refused second path, creation, booking and sending once, an unmatched payment th
 settle, a matched one that does, the next month's invoice, a lost create reply found by its
 memo, a foreign customer held even with a Danish draft, an operator's replacement invoice
 followed, a sandbox that cannot email, and the closed gate.
-`TestPrivateCard*` send genuinely signed events to the real HTTPS handler and a fake Stripe
+The tests in `contact_billing_test.go` place first card and invoice orders with no operator step,
+and refuse the contacts the portal must not use. `TestPrivateCard*` send genuinely signed events to the real HTTPS handler and a fake Stripe
 API: one-off and subscription Checkout shapes, a forged signature, an unpaid then
 asynchronously paid session, a replayed event, an early subscription invoice retried after
 completion, a foreign subscription ignored, a monthly invoice, a wrong amount, a session past
@@ -608,6 +675,8 @@ start early require the withdrawal period to end before approval. After a withdr
 followed an early start, the operator records the amount owed once. A completion record
 ends the right of withdrawal. v23 queues
 the order confirmation and withdrawal receipt with what causes them and sends them through the
-site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. The exclusive
+site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. v108 queues one invoice email per
+paid card charge, with UPDATE for its state. Send it only as the customer chose, record the attempt
+before making it, and never send the API key with the PDF download. The exclusive
 `--retention-purge` job deletes a former client's records 3 years after their last membership
 ended (`identity.RetentionYears`), as the migration role; never give the runtime DELETE for it.

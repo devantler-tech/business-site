@@ -3,33 +3,33 @@ export const professionalWork = {
     heading: 'Selected work',
     intro: 'A public website you can visit, and tools you can explore.',
     kind: 'A public website',
-    text: 'A website for AS Coaching og Vaner that brings coaching programmes, prices and contact options together in a calm, clear design.',
+    text: 'A website for AS Coaching og Vaner that brings coaching programmes, prices and contact options together in a calm, clear design.'
   },
   da: {
     heading: 'Udvalgt arbejde',
     intro: 'En offentlig hjemmeside, du kan besøge, og værktøjer, du kan udforske.',
     kind: 'En offentlig hjemmeside',
-    text: 'En hjemmeside for AS Coaching og Vaner, der præsenterer coachingforløb, priser og kontaktmuligheder i et roligt og overskueligt design.',
-  },
-} as const;
+    text: 'En hjemmeside for AS Coaching og Vaner, der præsenterer coachingforløb, priser og kontaktmuligheder i et roligt og overskueligt design.'
+  }
+} as const
 
-export const coachingCaseId = 'as-coaching-og-vaner';
+export const coachingCaseId = 'as-coaching-og-vaner'
 
 export const coachingCase = {
   en: {
     link: 'Read the case study',
     detail: 'A new client can compare coaching programmes and prices on one page, then book a free introductory conversation from the programme they are considering.',
     inquiryLabel: 'Email me about your website',
-    subject: 'Website enquiry from the AS Coaching case study',
+    subject: 'Website enquiry from the AS Coaching case study'
   },
   da: {
     link: 'Læs om projektet',
     detail: 'En ny klient kan sammenligne coachingforløb og priser på én side og booke en gratis startsamtale direkte fra det forløb, de overvejer.',
     inquiryLabel: 'Skriv om din hjemmeside',
     subject: 'Hjemmeside på Fyn',
-    projectInquirySubject: 'Hjemmeside – AS Coaching og Vaner',
-  },
-} as const;
+    projectInquirySubject: 'Hjemmeside – AS Coaching og Vaner'
+  }
+} as const
 
 export const bookkeeperCase = {
   url: 'https://github.com/devantler-tech/bookkeeper',
@@ -44,8 +44,8 @@ export const bookkeeperCase = {
     inquiryQuestions: [
       'What would you like to automate?',
       'Which systems are involved?',
-      'When would you like it ready? (Optional)',
-    ],
+      'When would you like it ready? (Optional)'
+    ]
   },
   da: {
     kind: 'Integration med åben kildekode',
@@ -58,7 +58,7 @@ export const bookkeeperCase = {
     inquiryQuestions: [
       'Hvad vil du gerne automatisere?',
       'Hvilke systemer drejer det sig om?',
-      'Hvornår skal det være klar? (Valgfrit)',
-    ],
-  },
-} as const;
+      'Hvornår skal det være klar? (Valgfrit)'
+    ]
+  }
+} as const

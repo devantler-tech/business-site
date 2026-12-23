@@ -146,6 +146,14 @@ func (outsideStripe) GetInvoice(context.Context, string) (stripe.Invoice, error)
 	return stripe.Invoice{}, errOutside
 }
 
+func (outsideStripe) CheckoutInvoice(context.Context, string) (string, error) {
+	return "", errOutside
+}
+
+func (outsideStripe) InvoicePDF(context.Context, stripe.Invoice) ([]byte, error) {
+	return nil, errOutside
+}
+
 func (outsideStripe) GetTaxRate(context.Context, string) (stripe.TaxRate, error) {
 	return stripe.TaxRate{Active: true, Inclusive: true, Percentage: 25}, nil
 }
