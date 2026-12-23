@@ -356,3 +356,15 @@ func TestApplyPaceChangeAcceptsOnlyTheAgreedEnd(t *testing.T) {
 		t.Fatalf("the agreed end was refused: %v", err)
 	}
 }
+
+func TestApplyPaceChangeOnlyVerifiesAPlanStripeAlreadyHas(t *testing.T) {
+	f := newPaceSubscriptionFixture(t)
+	f.change.After, f.change.Price = f.change.Before, "price_slow"
+	if err := f.client.ApplyPaceChange(t.Context(), f.change, f.clock); err != nil || f.updates != 0 {
+		t.Fatalf("the plan Stripe has was not confirmed as is: %v, %d updates", err, f.updates)
+	}
+	f.items = f.items[:2]
+	if err := f.client.ApplyPaceChange(t.Context(), f.change, f.clock); !errors.Is(err, ErrPaceSubscriptionChanged) {
+		t.Fatalf("a missing plan was confirmed: %v", err)
+	}
+}

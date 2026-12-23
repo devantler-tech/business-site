@@ -346,3 +346,31 @@ func TestMissedCardPaceRemovalIsRetriedAtTheNextRenewal(t *testing.T) {
 		t.Fatalf("the month without Pace was not recorded: %d", status)
 	}
 }
+
+func TestOperatorRefundsPaceChargedAfterAWithdrawalBeforeItsStart(t *testing.T) {
+	b, recorder, clock, renewal := openCardPaceFixture(t)
+	order := orderID(t, b)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	if err := b.svc.SyncCardPace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	*clock = clock.Add(time.Hour)
+	withdrawFixturePace(t, b)
+	recorder.err = errors.New("Stripe is unavailable")
+	if err := b.svc.SyncCardPace(t.Context()); err == nil {
+		t.Fatal("a failed removal was not reported")
+	}
+	*clock = renewal.Add(time.Hour)
+	if status := cardPaceInvoice(t, b, order, renewal, *clock, 62500); status != http.StatusOK {
+		t.Fatalf("the charged month returned %d", status)
+	}
+	recorder.err = nil
+	if err := b.svc.SyncCardPace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	b.signOut()
+	configureOperatorBrowser(t, b)
+	if page := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en"); !strings.Contains(page, "Refund what was paid for Pace beyond the work done") {
+		t.Fatal("the operator is not told to refund Pace charged after the withdrawal")
+	}
+}

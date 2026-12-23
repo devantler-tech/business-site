@@ -141,6 +141,19 @@ func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
 	})
 }
 
+// overchargedFrom reports that a month from first was paid at more than its
+// price today, for example because Stripe still charged withdrawn Pace.
+func (o projectOrder) overchargedFrom(first time.Time) bool {
+	return slices.ContainsFunc(o.Charges, func(c orderCharge) bool {
+		month, err := time.Parse("2006-01", c.Period)
+		if err != nil || month.Before(first) || c.State != "settled" || c.Reversal != "" {
+			return false
+		}
+		price, _ := o.monthlyPricing(c.Period)
+		return c.GrossMinor > price
+	})
+}
+
 // billsIn reports whether the order still bills in month.
 func (o projectOrder) billsIn(month time.Time) bool {
 	return o.Withdrawn == nil && (o.End == nil || !o.End.LastMonth.Before(month))
@@ -274,7 +287,7 @@ func (o projectOrder) withdrawableStartedPace(now time.Time) *orderPaceChange {
 // PaceRefunds are the withdrawn Pace changes the customer already paid for.
 func (o projectOrder) PaceRefunds() []orderPaceChange {
 	return slices.DeleteFunc(slices.Clone(o.PaceChanges), func(c orderPaceChange) bool {
-		return c.Withdrawn == nil || !c.startedBy(o, *c.Withdrawn) && (c.RevertMonth == nil || !c.RevertMonth.After(c.EffectiveMonth))
+		return c.Withdrawn == nil || !c.startedBy(o, *c.Withdrawn) && (c.RevertMonth == nil || !c.RevertMonth.After(c.EffectiveMonth)) && !o.overchargedFrom(c.EffectiveMonth)
 	})
 }
 

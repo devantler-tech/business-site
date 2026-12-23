@@ -192,7 +192,7 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 	renewal := change.RenewAt.UTC()
 	if !beforeOK || !afterOK || !knownMode || clock == nil || !subscriptionID.MatchString(change.Subscription) ||
 		!taxRateID.MatchString(change.TaxRate) || change.Order == "" || change.Agreement == "" || len(change.Agreement) > 100 ||
-		(oldTier == newTier && oldTier != "") || !samePaceBase(before, after, oldTier, newTier) || !validPacePriceID(newTier, change.Price) ||
+		before[oldTier] != after[newTier] && oldTier == newTier || !samePaceBase(before, after, oldTier, newTier) || !validPacePriceID(newTier, change.Price) ||
 		change.ReadyAt.IsZero() || !change.ReadyAt.Before(renewal.Add(-PaceRenewalLeadTime)) ||
 		!renewal.Equal(time.Date(renewal.Year(), renewal.Month(), 1, 0, 0, 0, 0, time.UTC)) {
 		return ErrPaceSubscriptionChanged
@@ -207,8 +207,9 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 		return ErrPaceSubscriptionChanged
 	}
 	if oldTier == newTier {
-		// An ending can supersede an agreement whose Pace line never started.
-		// Verify the hosting bill without changing the subscription.
+		// An ending can supersede an agreement whose Pace line never started, and
+		// undoing a later change can already have restored the agreed plan.
+		// Verify the bill without changing the subscription.
 		now := clock()
 		_, ok := current.matchLines(after, change.TaxRate, paceReceiptRenewal(renewal, now).Unix(), live)
 		if now.Before(change.ReadyAt) || !ok {
