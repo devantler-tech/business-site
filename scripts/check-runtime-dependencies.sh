@@ -2,7 +2,8 @@
 # Compare the reviewed license inventory with the modules in the actual packaged executable.
 # A new module version passes while its license files are unchanged.
 set -euo pipefail
-export LC_ALL=C GOTOOLCHAIN=local
+# A local workspace or Go flag must not replace the versions in server/go.mod.
+export LC_ALL=C GOTOOLCHAIN=local GOWORK=off GOFLAGS=-mod=readonly
 [[ "$#" -eq 2 ]] || {
   echo 'Supply the compiled business-site binary and dependency inventory.' >&2
   exit 2
@@ -43,11 +44,13 @@ awk -F '|' '
 modules=()
 while IFS=$'\t' read -r module _; do modules+=("$module"); done <"$scratch/compiled"
 if ! (cd "$(dirname "${BASH_SOURCE[0]}")/../server" &&
-  go list -mod=readonly -m -f '{{.Path}}{{"\t"}}{{.Version}}{{"\t"}}{{.Dir}}' "${modules[@]}") >"$scratch/sources" 2>"$scratch/error"; then
+  go list -m -f '{{.Path}}{{"\t"}}{{.Version}}{{"\t"}}{{.Dir}}' "${modules[@]}") >"$scratch/sources" 2>"$scratch/error"; then
   echo 'The source of the compiled modules could not be located.' >&2
   exit 2
 fi
-if ! diff -u <(sort "$scratch/compiled") <(cut -f 1,2 "$scratch/sources" | sort); then
+sort "$scratch/compiled" >"$scratch/compiled-sorted"
+cut -f 1,2 "$scratch/sources" | sort >"$scratch/sources-sorted"
+if ! diff -u "$scratch/compiled-sorted" "$scratch/sources-sorted"; then
   echo 'The executable was not built from the module versions in server/go.mod; rebuild it.' >&2
   exit 2
 fi

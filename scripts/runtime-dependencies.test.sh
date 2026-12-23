@@ -9,6 +9,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 checker="$root/scripts/check-runtime-dependencies.sh"
 inventory="$root/server/DEPENDENCIES.md"
 bash "$checker" "$scratch/business-site" "$inventory"
+# Local overrides cannot select other versions than server/go.mod.
+GOWORK="$scratch/absent.work" GOFLAGS="-modfile=$scratch/absent.mod" bash "$checker" "$scratch/business-site" "$inventory"
 reject() {
   local expected="$1"
   shift
