@@ -114,7 +114,8 @@ func (c *Client) exchange(ctx context.Context, method, path string, body, result
 	return res.StatusCode, nil
 }
 
-func (c *Client) find(ctx context.Context, email string) (string, error) {
+// find returns the account with this address, or an empty one if there is none.
+func (c *Client) find(ctx context.Context, email string) (user, error) {
 	query := map[string]any{"query": map[string]string{"limit": "2"}, "queries": []any{
 		map[string]any{"organizationIdQuery": map[string]string{"organizationId": c.org}},
 		map[string]any{"emailQuery": map[string]string{"emailAddress": email, "method": "TEXT_QUERY_METHOD_EQUALS_IGNORE_CASE"}},
@@ -123,32 +124,37 @@ func (c *Client) find(ctx context.Context, email string) (string, error) {
 		Result []user `json:"result"`
 	}
 	if _, err := c.call(ctx, "POST", "/v2/users", query, &found, nil); err != nil {
-		return "", err
+		return user{}, err
 	}
 	if len(found.Result) == 0 {
-		return "", nil
+		return user{}, nil
 	}
 	if len(found.Result) != 1 {
-		return "", ErrUnavailable
+		return user{}, ErrUnavailable
 	}
 	u := found.Result[0]
 	if !identifier.MatchString(u.ID) || u.Details.Owner != c.org || u.Human == nil || !strings.EqualFold(u.Human.Email.Address, email) {
-		return "", ErrUnavailable
+		return user{}, ErrUnavailable
 	}
-	return u.ID, nil
+	return u, nil
 }
 
-// EnsureUser creates or reuses one human in the configured organization. A
-// newly created account gets ZITADEL's native setup email.
+// EnsureUser creates or reuses one human in the configured organization. It
+// reports whether ZITADEL's native setup email was sent: a new account gets it, and
+// so does an account whose owner has not chosen a password yet. That owner cannot
+// sign in without the code in the email, which lasts 72 hours.
 func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed func() bool) (string, bool, error) {
 	address, err := mail.ParseAddress(email)
 	parts := strings.Fields(name)
 	if allowed == nil || err != nil || address.Address != email || address.Name != "" || len(email) > 254 || len(parts) < 2 || len(name) > 200 || strings.ContainsAny(name, "\r\n\x00") {
 		return "", false, ErrUnavailable
 	}
-	id, err := c.find(ctx, email)
-	if err != nil || id != "" {
-		return id, false, err
+	existing, err := c.find(ctx, email)
+	if err != nil {
+		return "", false, err
+	}
+	if existing.ID != "" {
+		return c.reuse(ctx, existing, allowed)
 	}
 	body := map[string]any{"userName": email, "profile": map[string]string{"firstName": parts[0], "lastName": strings.Join(parts[1:], " "), "displayName": name}, "email": map[string]any{"email": email, "isEmailVerified": false}}
 	var created struct {
@@ -159,8 +165,10 @@ func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed fun
 	}
 	status, err := c.call(ctx, "POST", "/management/v1/users/human", body, &created, allowed)
 	if status == http.StatusConflict {
-		id, err = c.findExisting(ctx, email)
-		return id, false, err
+		if existing, err = c.find(ctx, email); err != nil || existing.ID == "" {
+			return "", false, ErrUnavailable
+		}
+		return c.reuse(ctx, existing, allowed)
 	}
 	if err != nil || !identifier.MatchString(created.ID) || created.Details.Owner != c.org {
 		return "", false, ErrUnavailable
@@ -168,12 +176,16 @@ func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed fun
 	return created.ID, true, nil
 }
 
-func (c *Client) findExisting(ctx context.Context, email string) (string, error) {
-	id, err := c.find(ctx, email)
-	if err != nil || id == "" {
-		return "", ErrUnavailable
+// reuse sends the setup email again to an account that was never activated.
+func (c *Client) reuse(ctx context.Context, existing user, allowed func() bool) (string, bool, error) {
+	if existing.State != "USER_STATE_INITIAL" {
+		return existing.ID, false, nil
 	}
-	return id, nil
+	var sent map[string]json.RawMessage
+	if _, err := c.call(ctx, http.MethodPost, "/management/v1/users/"+existing.ID+"/_resend_initialization", struct{}{}, &sent, allowed); err != nil {
+		return "", false, ErrUnavailable
+	}
+	return existing.ID, true, nil
 }
 
 func (c *Client) readUser(ctx context.Context, id string) (user, error) {
