@@ -293,11 +293,11 @@ test("the signed tenant package migrates practice with its own isolated inputs",
   assert.ok(app.spec.secretProjections.every((projection) => projection.secretName !== "business-site-practice-migration"));
 });
 
-test("the rendered network policy allows only the two billing APIs on HTTPS", () => {
+test("the rendered network policy allows only the billing APIs and Stripe's invoice files on HTTPS", () => {
   const network = yaml.loadAll(render()).find((d) => d?.kind === "CiliumNetworkPolicy" && d.metadata.name === "business-site");
   // One named-destination rule keeps egress default deny for every other peer.
   assert.deepEqual(network.spec.egress, [{
-    toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }],
+    toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }, { matchName: "pay.stripe.com" }, { matchName: "files.stripe.com" }, { matchName: "invoice.stripe.com" }, { matchName: "invoicedata.stripe.com" }],
     toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
   }]);
   assert.equal(network.spec.enableDefaultDeny, undefined);
@@ -322,6 +322,7 @@ test("the rendered package projects the platform's runtime Secret with portal se
       "disclosure", "portal-settings", "portal-client-secret", "portal-database-ca",
       "smtp-username", "smtp-password", "portal-zitadel-token", "portal-stalwart-booking",
       "portal-company-stripe-key", "portal-company-stripe-webhook-secret", "numina-api-key",
+      "stripe-api-key", "stripe-webhook-secret",
     ].map((path) => ({ key: path === "disclosure" ? "company-disclosure" : path, path })),
   }]);
   // Each projected file the runtime reads is a path the projection actually supplies.
@@ -421,6 +422,14 @@ for (const [name, mutate] of [
   ["a Numina invoice key at a different path", (d) => {
     const items = d[0].spec.secretProjections[0].items;
     items.find((item) => item.key === "numina-api-key").path = "numina-token";
+  }],
+  ["a missing live Stripe key item", (d) => {
+    const projection = d[0].spec.secretProjections[0];
+    projection.items = projection.items.filter((item) => item.key !== "stripe-api-key");
+  }],
+  ["the test signing secret in the live file", (d) => {
+    const items = d[0].spec.secretProjections[0].items;
+    items.find((item) => item.path === "stripe-webhook-secret").key = "portal-company-stripe-webhook-secret";
   }],
   ["a migration credential item", (d) => { d[0].spec.secretProjections[0].items.push({ key: "migration-database", path: "migration-database" }); }],
   ["a renamed settings path", (d) => { d[0].spec.secretProjections[0].items[1].path = "settings"; }],

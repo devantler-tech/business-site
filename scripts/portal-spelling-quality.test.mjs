@@ -75,6 +75,12 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/contact_billing_reference_test.go',
     words: ['inputmode'],
   }, {
+    filename: 'server/internal/identity/{contact_billing_reference_test.go,web/contact.html}',
+    words: ['adressen', 'hente', 'regnskabsprogram'],
+  }, {
+    filename: 'server/internal/identity/invoice_mail.go',
+    words: ['februar', 'juli', 'juni', 'oktober', 'vedhæftet', 'vælge'],
+  }, {
     filename: 'server/internal/identity/contact_billing_test.go',
     words: ['Exampleby'],
   }, {
@@ -88,7 +94,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Vurderingen'],
   }, {
     filename: 'server/internal/identity/web/triage.html',
-    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi', 'bilagene', 'krøllede', 'parenteser'],
+    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi', 'bilagene', 'krøllede', 'måske', 'parenteser'],
   }, {
     filename: 'server/internal/identity/{project_handoff_test.go,web/triage.html}',
     words: ['delvis'],

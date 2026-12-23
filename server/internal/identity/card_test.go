@@ -25,6 +25,7 @@ const webhookSecret = "whsec_fixture"
 // idempotency key, and records every request for inspection.
 type fakeStripe struct {
 	mu         sync.Mutex
+	address    string // the server's own, for invoice file links
 	requests   []url.Values
 	keys       map[string]string
 	bodies     map[string]string         // a key's request, so a changed reuse is refused like Stripe does
@@ -38,12 +39,18 @@ type fakeStripe struct {
 	taxReads   int
 	items      map[string][]string // a subscription's portal add-ons, one item each
 	removed    []string            // subscription items removed
+	paid       map[string]string   // Checkout Session → the invoice Stripe made for it
+	files      map[string]string   // invoice files by name
 	failRemove bool                // answer the next item removal with 500
 }
 
 func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if name, ok := strings.CutPrefix(r.URL.Path, "/invoice/"); ok {
+		f.servePDF(w, r, name)
+		return
+	}
 	if r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -84,6 +91,15 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "url": "https://checkout.stripe.invalid/c/pay/" + id, "mode": r.PostForm.Get("mode"), "status": "open", "expires_at": time.Now().Add(24 * time.Hour).Unix()})
 }
 
+// servePDF answers like Stripe's file links, which need no key.
+func (f *fakeStripe) servePDF(w http.ResponseWriter, r *http.Request, name string) {
+	if r.Header.Get("Authorization") != "" || f.files[name] == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	_, _ = w.Write([]byte(f.files[name]))
+}
+
 // serveLookup answers the PaymentIntent lookups and subscription ends.
 func (f *fakeStripe) serveLookup(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -94,6 +110,9 @@ func (f *fakeStripe) serveLookup(w http.ResponseWriter, r *http.Request) {
 			data = append(data, map[string]string{"id": ref})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
+		session := strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": session, "invoice": f.paid[session]})
 	case r.Method == "GET" && r.URL.Path == "/v1/invoice_payments" && q.Get("payment[type]") == "payment_intent":
 		data := []map[string]string{}
 		if ref := f.intents[q.Get("payment[payment_intent]")]; strings.HasPrefix(ref, "in_") {
@@ -206,10 +225,11 @@ func cardOrderWithoutCountryFixture(t *testing.T, oneTime, monthly int64) (*brow
 // cardBillingFixture enables the card path against a synthetic Stripe.
 func cardBillingFixture(t *testing.T, b *browserFixture) *fakeStripe {
 	t.Helper()
-	fake := &fakeStripe{keys: map[string]string{}, bodies: map[string]string{}, intents: map[string]string{}, invoices: map[string]map[string]any{},
+	fake := &fakeStripe{keys: map[string]string{}, bodies: map[string]string{}, intents: map[string]string{}, invoices: map[string]map[string]any{}, paid: map[string]string{}, files: map[string]string{},
 		taxRate: map[string]any{"id": "txr_moms25", "active": true, "inclusive": true, "percentage": 25.0}}
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
+	fake.address = server.URL
 	api, err := stripe.New(server.URL, "rk_test_fixture", server.Client().Transport)
 	if err != nil {
 		t.Fatal(err)

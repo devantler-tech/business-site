@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/mail"
 	"time"
@@ -62,6 +63,11 @@ func (s *sesSender) send(ctx context.Context, from, to string, data []byte) erro
 		})
 	})
 	if err != nil {
+		// Without a connection nothing was submitted, so a retry is safe.
+		var network *net.OpError
+		if errors.As(err, &network) && network.Op == "dial" {
+			return errors.New("mail: service unreachable")
+		}
 		var response *smithyhttp.ResponseError
 		if errors.As(err, &response) {
 			status := response.HTTPStatusCode()

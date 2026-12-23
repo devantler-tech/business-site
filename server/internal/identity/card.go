@@ -23,6 +23,8 @@ type StripeAPI interface {
 	CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error)
 	CancelSubscriptionNow(ctx context.Context, subscription string) (time.Time, error)
 	GetInvoice(ctx context.Context, id string) (stripe.Invoice, error)
+	CheckoutInvoice(ctx context.Context, session string) (string, error)
+	InvoicePDF(ctx context.Context, invoice stripe.Invoice) ([]byte, error)
 	GetTaxRate(ctx context.Context, id string) (stripe.TaxRate, error)
 	RemoveSubscriptionAddon(ctx context.Context, subscription, addon string) error
 }
@@ -376,7 +378,7 @@ ON CONFLICT(order_id,period) DO UPDATE SET state='settled',provider_ref=excluded
 	if err != nil {
 		return errTriageStorage
 	}
-	return nil
+	return queueInvoiceMail(ctx, tx, order, period)
 }
 
 // applyCheckoutEvent moves one of the portal's sessions through its states.
