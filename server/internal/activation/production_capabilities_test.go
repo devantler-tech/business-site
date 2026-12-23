@@ -26,6 +26,7 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-update-terms", "PORTAL_UPDATE_TERMS_FLAG"},
 	{"portal-card-billing", "PORTAL_CARD_BILLING_FLAG"},
 	{"portal-card-pace", "PORTAL_CARD_PACE_FLAG"},
+	{"portal-pace-purchases", "PORTAL_PACE_PURCHASES_FLAG"},
 	{"portal-order-intake-paused", "PORTAL_ORDER_INTAKE_PAUSED_FLAG"},
 	{"portal-support", "PORTAL_SUPPORT_FLAG"},
 	{"portal-work-approvals", "PORTAL_WORK_APPROVALS_FLAG"},

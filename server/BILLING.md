@@ -197,6 +197,21 @@ invoices only for orders on the invoice collection path.
   - The paid amount and currency must equal the order's amount for that period exactly.
     A browser return to the receipt is never proof of payment.
 
+## Agreed discount
+
+An offer may be priced below the catalogue price it started from (`catalogue_one_time_minor`
+and `catalogue_monthly_minor`). `discount.go` derives the discount from those stored values and
+never changes an amount: the order still stores the offer's own prices.
+
+- The order form, receipt and order confirmation name the normal price and the discount.
+- The invoice and Stripe lines do too, for each period they bill.
+- An offer with a one-time price of 0 DKK creates no one-time charge for the offer itself and
+  takes no launch place. Without paid one-time add-ons, no one-time Checkout opens and the
+  customer pays only the monthly subscription. Paid one-time add-ons still have their own
+  one-time Checkout.
+- The launch discount comes off the offer's own one-time price, after an agreed discount. Each
+  is named once.
+
 ## Launch discount
 
 The published launch offer (`launchDiscount` in `internal/identity/offerings.json`, which
@@ -265,20 +280,24 @@ the sale of paces (#891).
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
   that still bill. The operator's request page shows the current tier and confirmed funding.
   Settlement at an earlier tier cannot authorize work under a newly purchased tier.
+- **Rollout of paid Pace changes.** Leave `PORTAL_PACE_PURCHASES_FLAG` unset or false through
+  the release. In a separate reviewed activation, set it to true once every portal replica
+  serving customer requests can read v106 agreements and handle their withdrawals, and
+  connections to older replicas have drained. A pause of new purchases leaves receipt
+  acknowledgments, withdrawals and ordinary Pace endings available. After activation,
+  any rollback must use a version that can still serve those agreements and their withdrawals.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
-  monthly price and the first bill at that price. Below the new total the review states that
-  the chosen Pace level runs from that first month until the customer ends or changes it, and
-  that Pace is ended on the request, which shows the month Pace ends from before the customer
-  confirms (`paceChangeTerm`, from the same wording table as `monthlyAmountTerm`). The
-  confirmation repeats it, and the review fingerprint covers it. The end is offered only while
-  the billing path is open, like every other end on the request. A purchase starts at the first renewal after its
-  withdrawal window that has yet to be billed. The agreement keeps a copy of the terms the customer saw.
-  Withdrawing before the change starts restores the earlier plan. Ending Pace takes effect at the
+  monthly price and earliest renewal. The review and original written confirmation explain how
+  the plan continues until the customer ends or changes it and where to review an end. The
+  review fingerprint covers that wording. The buyer confirms receipt in the portal, and the
+  current price continues until the first eligible renewal after the withdrawal period. The
+  order then shows the resulting date. Withdrawing leaves the earlier plan in place.
+  Ending Pace takes effect at the
   next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
   other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
 - **Changing Pace on a card subscription.** Eligible card orders show the same price and terms
   review. The portal records the exact recurring Stripe price and existing subscription when the
-  customer agrees. The card worker waits for the withdrawal window to close and changes only the
+  customer agrees. The card worker needs the buyer's receipt and a closed withdrawal window before changing only the
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that
@@ -432,6 +451,17 @@ evidence with its opaque outbox reference, digests and timestamps. It returns no
 recipient or email body and grants no authorization or service execution power.
 Legacy or unknown formats remain unproven even with a sender receipt; storage
 failure returns a sanitized error rather than usable or missing evidence.
+
+Every email has two versions of the same message: the stored plain text, and an HTML version in
+the Devantler Tech design (`internal/mail/html.go`). The HTML is made from the stored text when
+the email is sent, so the outbox, its digests and its retries hold only the text, and mail that
+was queued earlier gets the design too. Text from customers is escaped, the logo travels inside
+the email, and nothing is loaded from the internet.
+
+Numina sends its own emails for the invoice path. It attaches the PDF to every
+[invoice, credit note and offer it sends](https://developers.numina.app/api/invoices/send-invoice)
+and to every [reminder](https://developers.numina.app/api/invoices/send-invoice-reminder). Its API
+has no setting for the invoice design or the email text: both belong to Numina's own app.
 
 The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
 select the SES API using workload identity or SMTP submission with STARTTLS. Both transports

@@ -59,7 +59,9 @@ type billingOrder struct {
 	ID, Client, Scope          string
 	OneTimeMinor, MonthlyMinor int64
 	MonthlyFrom, Placed        time.Time
-	Launch                     *launchPlace // the launch discount the one-time price includes
+	Launch                     *launchPlace   // the launch discount the one-time price includes
+	OneTimeDiscount            *priceDiscount // the agreed discount in the one-time price
+	MonthlyDiscount            *priceDiscount // the agreed discount in the monthly price
 }
 
 type invoiceOrderRef struct {
@@ -271,7 +273,7 @@ func (s *Foundation) invoiceOrders(ctx context.Context) ([]invoiceOrderRef, erro
 }
 
 func (s *Foundation) openCharges(ctx context.Context) ([]billingCharge, error) {
-	rows, err := s.pool.Query(ctx, `SELECT o.id,o.client_id,p.scope,o.one_time_minor,o.monthly_minor,o.monthly_from,o.placed_at,c.period,c.identity,c.state,coalesce(c.provider_ref,''),c.gross_minor,c.net_minor,c.sent,EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0) FROM portal_order_charges c JOIN portal_orders o ON o.id=c.order_id JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id JOIN portal_proposals p ON p.request_id=a.request_id AND p.version=a.proposal_version LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.collection='invoice' AND c.state<>'settled' ORDER BY c.state='held',o.placed_at,o.id,c.period`)
+	rows, err := s.pool.Query(ctx, `SELECT o.id,o.client_id,p.scope,o.one_time_minor,o.monthly_minor,o.monthly_from,o.placed_at,c.period,c.identity,c.state,coalesce(c.provider_ref,''),c.gross_minor,c.net_minor,c.sent,EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),coalesce(p.catalogue_one_time_minor,0),p.one_time_minor,coalesce(p.catalogue_monthly_minor,0),p.monthly_minor FROM portal_order_charges c JOIN portal_orders o ON o.id=c.order_id JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id JOIN portal_proposals p ON p.request_id=a.request_id AND p.version=a.proposal_version LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.collection='invoice' AND c.state<>'settled' ORDER BY c.state='held',o.placed_at,o.id,c.period`)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -282,13 +284,15 @@ func (s *Foundation) openCharges(ctx context.Context) ([]billingCharge, error) {
 		o := &c.Order
 		var place *int
 		var l launchPlace
-		if err = rows.Scan(&o.ID, &o.Client, &o.Scope, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &c.Period, &c.Identity, &c.State, &c.Reference, &c.GrossMinor, &c.NetMinor, &c.Sent, &c.Withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor); err != nil {
+		var quote projectProposal
+		if err = rows.Scan(&o.ID, &o.Client, &o.Scope, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &c.Period, &c.Identity, &c.State, &c.Reference, &c.GrossMinor, &c.NetMinor, &c.Sent, &c.Withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor); err != nil {
 			return nil, errTriageStorage
 		}
 		if place != nil {
 			l.Place = *place
 			o.Launch = &l
 		}
+		o.OneTimeDiscount, o.MonthlyDiscount = quote.OneTimeDiscount(), quote.MonthlyDiscount()
 		result = append(result, c)
 	}
 	if rows.Err() != nil {
@@ -606,7 +610,7 @@ func (s *Foundation) invoiceItems(ctx context.Context, cfg InvoiceBilling, c bil
 	description := invoiceLine(c.Order.Scope)
 	items := periodAddons(addons, c.Period)
 	if c.Period != "acceptance" {
-		description += " — " + c.Period
+		description = periodDiscountLine(description, " — "+c.Period, "da", c.Order.MonthlyDiscount, nil)
 		changes, err := readPaceChanges(ctx, s.pool, c.Order.ID)
 		if err != nil {
 			return nil, err
@@ -621,7 +625,7 @@ func (s *Foundation) invoiceItems(ctx context.Context, cfg InvoiceBilling, c bil
 		}
 	} else {
 		// The unit price already includes the discount; the line names it.
-		description = launchLine(description, "da", c.Order.Launch)
+		description = discountLine(description, "da", c.Order.OneTimeDiscount, c.Order.Launch)
 	}
 	base := c.GrossMinor
 	var lines []numina.Line

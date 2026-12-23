@@ -88,16 +88,16 @@
     {{with $launch}}
     <dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt>
     <dd>{{.PriceDKK}} DKK</dd>
-    <dd class="offer-price-note">{{if eq $.Lang `da`}}Normalpris{{else}}Original price{{end}}: {{$offer.OneTimeDKK}} DKK</dd>
+    <dd class="offer-price-note">{{with $offer.OneTimeDiscount}}{{.Note $.Lang}}{{else}}{{if eq $.Lang `da`}}Normalpris{{else}}Original price{{end}}: {{$offer.OneTimeDKK}} DKK{{end}}</dd>
     <dd class="offer-price-note">{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}: −{{.DiscountDKK}} DKK ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd>
     {{else}}
     <dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt>
-    <dd>{{.OneTimeDKK}} DKK</dd>
+    <dd>{{.OneTimeDKK}} DKK</dd>{{with .OneTimeDiscount}}<dd class="offer-price-note">{{.Note $.Lang}}</dd>{{end}}
     {{end}}
   </div>
   <div>
     <dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt>
-    <dd>{{.MonthlyDKK}} DKK</dd>
+    <dd>{{.MonthlyDKK}} DKK</dd>{{with .MonthlyDiscount}}<dd class="offer-price-note">{{.Note $.Lang}}</dd>{{end}}
   </div>
 </dl>
 {{with $launch}}<p class="request-brief">{{.LaunchText $.Lang}}</p>{{end}}
@@ -172,7 +172,7 @@
   <section class="project-panel checkout-decision" aria-labelledby="checkout-decision-title">
     <h3 id="checkout-decision-title">{{if eq .Lang "da"}}Ordreoversigt{{else}}Order summary{{end}}</h3>
 {{if .OrderTerms}}<p id="order-boundary">{{if and .InternalOption .CompanyTestMode}}{{if eq .Lang `da`}}Afgiv ordren, og brug derefter et testkort i Stripe.{{else}}Place the order, then complete checkout with a Stripe test card.{{end}}{{else if .InternalOption}}{{template "internal-order-price" .Lang}}{{else if eq .Lang `da`}}Når du bestiller, forpligter du dig til at betale beløbene herunder.{{else}}Placing the order obliges you to pay the amounts below.{{end}}</p>{{end}}
-{{with .OrderProposal}}<dl class="checkout-prices">{{if .OneTimeMinor}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd>{{with .OneTimeTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.Launch}}<dt>{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}</dt><dd>−{{.DiscountDKK}} DKK ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd><dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt><dd>{{.PriceDKK}} DKK</dd><dd class="checkout-price-note">{{.LaunchText $.Lang}}</dd>{{end}}{{end}}{{if .MonthlyMinor}}<dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd>{{with .MonthlyTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.MonthlyAmountTerm false}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{range $.OrderAddons}}<dt>{{.Title $.Lang}}</dt><dd>{{.TotalDKK}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</dd>{{with .Description $.Lang}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{if .Monthly}}{{with $.MonthlyAmountTerm true}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{end}}{{if $.OrderAddons}}<dt class="checkout-total">{{if eq $.Lang `da`}}I alt{{else}}Total{{end}}</dt><dd class="checkout-total">{{$.OrderOneTimeDKK}} DKK{{if eq $.Lang `da`}} engang og {{else}} once and {{end}}{{$.OrderMonthlyDKK}} DKK{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}</dd>{{end}}</dl>{{end}}
+{{with .OrderProposal}}<dl class="checkout-prices">{{if or .OneTimeMinor .OneTimeDiscount}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd>{{with .OneTimeDiscount}}<dd class="checkout-price-note">{{.Note $.Lang}}</dd>{{end}}{{with .OneTimeTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.Launch}}<dt>{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}</dt><dd>−{{.DiscountDKK}} DKK ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd><dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt><dd>{{.PriceDKK}} DKK</dd><dd class="checkout-price-note">{{.LaunchText $.Lang}}</dd>{{end}}{{end}}{{if .MonthlyMinor}}<dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd>{{with .MonthlyDiscount}}<dd class="checkout-price-note">{{.Note $.Lang}}</dd>{{end}}{{with .MonthlyTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.MonthlyAmountTerm false}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{range $.OrderAddons}}<dt>{{.Title $.Lang}}</dt><dd>{{.TotalDKK}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</dd>{{with .Description $.Lang}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{if .Monthly}}{{with $.MonthlyAmountTerm true}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{end}}{{if $.OrderAddons}}<dt class="checkout-total">{{if eq $.Lang `da`}}I alt{{else}}Total{{end}}</dt><dd class="checkout-total">{{$.OrderOneTimeDKK}} DKK{{if eq $.Lang `da`}} engang og {{else}} once and {{end}}{{$.OrderMonthlyDKK}} DKK{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}</dd>{{end}}</dl>{{end}}
 {{with .MonthlyBillingCutoffs}}<p id="monthly-billing-terms">{{.}}</p>{{end -}}
 {{if and (not .AddonsInvalid) .OrderTerms $paymentOffered}}
 <form class="project-order-form" method="post" action="{{root}}/requests/{{.Request.ID}}/orders">
@@ -287,7 +287,7 @@
 {{if and .CompanyTestCheckout (not .Withdrawn)}}{{template "company-test-checkouts" $}}
 {{end -}}
 {{if $showCardCheckouts}}{{$acceptance := .Acceptance}}{{$early := .EarlyStart}}{{$launch := .Launch}}{{$addons := .Addons}}{{$updateAck := .UpdatesAcknowledged}}{{if $.Checkouts}}{{template "recorded-card-checkouts" $}}{{end}}{{if $.CheckoutRestart}}<form method="post" action="{{root}}/requests/{{$.Request.ID}}/orders"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="acceptance" value="{{$acceptance}}"><input type="hidden" name="collection" value="card">{{if $early}}<input type="hidden" name="early_start" value="yes">{{end}}{{if $launch}}<input type="hidden" name="launch" value="yes">{{end}}{{if $updateAck}}<input type="hidden" name="update_acknowledged" value="yes">{{end}}{{range $addons}}<input type="hidden" name="addon" value="{{.Value}}">{{end}}<button type="submit">{{if eq $.Lang `da`}}Start kortbetaling{{else}}Start card payment{{end}}</button></form>{{end}}{{end}}
-<dl class="request-receipt"><dt>{{if eq $.Lang `da`}}Ordre{{else}}Order{{end}}</dt><dd><code>{{.ID}}</code> · {{if eq $.Lang `da`}}tilbudsversion{{else}}proposal version{{end}} {{.Version}}</dd>{{if and .OneTimeMinor (not $oneTimeInCheckout)}}<dt>{{if eq .Collection `internal`}}{{if eq $.Lang `da`}}Listepris for engangsydelsen{{else}}One-time list price{{end}}{{else if eq $.Lang `da`}}Engangsbeløb{{else}}One-time amount{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd>{{end}}{{with .Launch}}<dt>{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}</dt><dd>{{if eq $.Lang `da`}}inkl. lanceringsrabat {{.Percent}} %: −{{.DiscountDKK}} DKK af {{.ListDKK}} DKK{{else}}including the {{.Percent}}% launch discount: −{{.DiscountDKK}} DKK off {{.ListDKK}} DKK{{end}}</dd>{{end}}{{if and .MonthlyMinor (not $monthlyInCheckout)}}<dt>{{if eq .Collection `internal`}}{{if eq $.Lang `da`}}Listepris pr. måned{{else}}Monthly list price{{end}}{{else if eq $.Lang `da`}}Månedsbeløb{{else}}Monthly amount{{end}}</dt><dd>{{.MonthlyDKK}} DKK{{if and (eq .Collection `card`) (not .End) (not .Withdrawn)}}, {{template "monthly-card-timing" $.Lang}}{{else if and (eq .Collection `invoice`) (not .Withdrawn)}}, {{if eq $.Lang `da`}}faktureres forud den 1. i hver måned fra{{else}}invoiced in advance on the 1st of each month from{{end}} {{.MonthlyStart}}{{end}}</dd>{{end}}{{range .Addons}}<dt>{{if eq $.Lang `da`}}Tilvalg{{else}}Add-on{{end}}</dt><dd>{{.Title $.Lang}}: {{.TotalDKK}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}, {{if eq $.Lang `da`}}indeholdt i beløbet ovenfor{{else}}included above{{end}}{{with .LastMonth}}{{if eq $.Lang `da`}}, opsagt efter {{.Format `2006-01`}}{{else}}, ended after {{.Format `2006-01`}}{{end}}{{end}}</dd>{{end}}{{$order := .}}{{with .End}}<dt>{{if eq $order.Collection `internal`}}{{if eq $.Lang `da`}}Månedlige ydelser slutter{{else}}Monthly services end{{end}}{{else if eq $.Lang `da`}}Månedlig betaling slutter{{else}}Monthly billing ends{{end}}</dt><dd>{{if eq $.Lang `da`}}efter{{else}}after{{end}} {{.Last}}</dd>{{end}}</dl>
+<dl class="request-receipt"><dt>{{if eq $.Lang `da`}}Ordre{{else}}Order{{end}}</dt><dd><code>{{.ID}}</code> · {{if eq $.Lang `da`}}tilbudsversion{{else}}proposal version{{end}} {{.Version}}</dd>{{if and .OneTimeMinor (not $oneTimeInCheckout)}}<dt>{{if eq .Collection `internal`}}{{if eq $.Lang `da`}}Listepris for engangsydelsen{{else}}One-time list price{{end}}{{else if eq $.Lang `da`}}Engangsbeløb{{else}}One-time amount{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd>{{end}}{{with .Launch}}<dt>{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}</dt><dd>{{if eq $.Lang `da`}}inkl. lanceringsrabat {{.Percent}} %: −{{.DiscountDKK}} DKK af {{.ListDKK}} DKK{{else}}including the {{.Percent}}% launch discount: −{{.DiscountDKK}} DKK off {{.ListDKK}} DKK{{end}}</dd>{{end}}{{with .OneTimeDiscount}}<dt>{{if eq $.Lang `da`}}Rabat på engangsprisen{{else}}One-time discount{{end}}</dt><dd>{{.Note $.Lang}}</dd>{{end}}{{with .MonthlyDiscount}}<dt>{{if eq $.Lang `da`}}Rabat på månedsprisen{{else}}Monthly discount{{end}}</dt><dd>{{.Note $.Lang}}</dd>{{end}}{{if and .MonthlyMinor (not $monthlyInCheckout)}}<dt>{{if eq .Collection `internal`}}{{if eq $.Lang `da`}}Listepris pr. måned{{else}}Monthly list price{{end}}{{else if eq $.Lang `da`}}Månedsbeløb{{else}}Monthly amount{{end}}</dt><dd>{{.MonthlyDKK}} DKK{{if and (eq .Collection `card`) (not .End) (not .Withdrawn)}}, {{template "monthly-card-timing" $.Lang}}{{else if and (eq .Collection `invoice`) (not .Withdrawn)}}, {{if eq $.Lang `da`}}faktureres forud den 1. i hver måned fra{{else}}invoiced in advance on the 1st of each month from{{end}} {{.MonthlyStart}}{{end}}</dd>{{end}}{{range .Addons}}<dt>{{if eq $.Lang `da`}}Tilvalg{{else}}Add-on{{end}}</dt><dd>{{.Title $.Lang}}: {{.TotalDKK}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}, {{if eq $.Lang `da`}}indeholdt i beløbet ovenfor{{else}}included above{{end}}{{with .LastMonth}}{{if eq $.Lang `da`}}, opsagt efter {{.Format `2006-01`}}{{else}}, ended after {{.Format `2006-01`}}{{end}}{{end}}</dd>{{end}}{{$order := .}}{{with .End}}<dt>{{if eq $order.Collection `internal`}}{{if eq $.Lang `da`}}Månedlige ydelser slutter{{else}}Monthly services end{{end}}{{else if eq $.Lang `da`}}Månedlig betaling slutter{{else}}Monthly billing ends{{end}}</dt><dd>{{if eq $.Lang `da`}}efter{{else}}after{{end}} {{.Last}}</dd>{{end}}</dl>
 
 {{if .Charges}}<ul class="order-charges">{{range .Charges}}<li>{{if eq .Period `acceptance`}}{{if eq $.Lang `da`}}Accepteret tilbud{{else}}Accepted proposal{{end}}{{else}}{{.Period}}{{end}}: {{.GrossDKK}} DKK — {{if eq .Reversal `refunded`}}{{if eq $.Lang `da`}}refunderet{{else}}refunded{{end}}{{else if eq .Reversal `disputed`}}{{if eq $.Lang `da`}}bestridt{{else}}disputed{{end}}{{else if eq .State `settled`}}{{if eq $.Lang `da`}}betalt{{else}}paid{{end}}{{else if eq .State `booked`}}{{if eq $.Lang `da`}}faktureret, afventer betaling{{else}}invoiced, awaiting payment{{end}}{{else}}{{if eq $.Lang `da`}}under forberedelse{{else}}being prepared{{end}}{{end}}</li>{{end}}</ul>{{end}}
 {{$o := .}}{{with .EarlyStart}}<p class="order-early-start">{{if eq $o.Collection "internal"}}{{if eq $.Lang "da"}}Arbejdet kan begynde efter godkendelse.{{else}}Work can begin after approval.{{end}}{{else}}{{if eq $.Lang "da"}}Du bad om, at arbejdet begynder inden fortrydelsesfristens udløb{{else}}You asked for work to begin within the withdrawal period{{end}} (<time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC).{{end}}</p>{{else}}{{if .Withdrawable}}<p class="order-early-start">{{if eq $.Lang `da`}}{{if $o.WorkStartsFrom}}Arbejdet begynder tidligst {{$o.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{else}}Arbejdet begynder, når fortrydelsesfristen er udløbet.{{end}}{{else}}{{if $o.WorkStartsFrom}}Work begins on {{$o.WorkStartsFrom}} at the earliest, after the withdrawal period.{{else}}Work begins after the withdrawal period ends.{{end}}{{end}}</p>{{end}}{{end}}
@@ -667,7 +667,7 @@
   <dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Proposal.Deliverables}}</dd>
   {{end}}{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.Proposal.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.Proposal.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl></section>{{end}}{{end -}}
 
-{{define "pace-change-review" -}}
+{{define "pace-change-review" -}}{{/* cspell:words fornyelse mailen modtagelsen Tidligste */}}
 {{with .PaceChange}}
 <section id="pace-review" class="pace-plan-review" aria-labelledby="pace-plan-review-title" tabindex="-1">
   <h3 id="pace-plan-review-title">Pace</h3>
@@ -676,6 +676,21 @@
   {{if .Pending}}
   {{if .Pending.Ending}}
   <p>{{if eq $.Lang "da"}}Pace ophører fra {{.Pending.StartsLabel $.Lang}}. Den samlede månedspris fra da af er {{.Pending.MonthlyDKK}} DKK inkl. moms.{{else}}Pace ends from {{.Pending.StartsLabel $.Lang}}. Your monthly total from then is {{.Pending.MonthlyDKK}} DKK including VAT.{{end}}</p>
+  {{else if .Pending.AwaitingReceipt}}
+  <p>{{if eq $.Lang "da"}}Din nuværende plan fortsætter. {{.Pending.Title $.Lang}} starter tidligst i {{.EarliestLabel $.Lang}}.{{else}}Your current plan continues. {{.Pending.Title $.Lang}} starts in {{.EarliestLabel $.Lang}} at the earliest.{{end}}</p>
+  {{if .CanAcknowledge}}
+  <form method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change/{{.Pending.ID}}/receipt">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="order" value="{{$.Order.ID}}">
+    <input type="hidden" name="confirmation" value="yes">
+    <button type="submit">{{if eq $.Lang "da"}}Bekræft, at du har modtaget e-mailen{{else}}Confirm you received the email{{end}}</button>
+  </form>
+  {{else}}
+  <p>{{if eq $.Lang "da"}}Når e-mailen er sendt, kan den, der bestilte, bekræfte modtagelsen her.{{else}}Once the email has been sent, the person who ordered can confirm receipt here.{{end}}</p>
+  {{end}}
+  {{else if .Pending.NoticeRequired}}
+  <p>{{if eq $.Lang "da"}}{{.Pending.Title $.Lang}} starter i {{.Pending.StartsLabel $.Lang}} og koster {{.Pending.PaceDKK}} DKK om måneden inkl. moms.{{else}}{{.Pending.Title $.Lang}} starts in {{.Pending.StartsLabel $.Lang}} at {{.Pending.PaceDKK}} DKK a month including VAT.{{end}}</p>
   {{else}}
   <p>{{if eq $.Lang "da"}}{{.Pending.Title $.Lang}} starter i {{.Pending.StartsLabel $.Lang}}. Den aftalte månedspris fra da af er {{.Pending.MonthlyDKK}} DKK inkl. moms.{{else}}{{.Pending.Title $.Lang}} starts in {{.Pending.StartsLabel $.Lang}}. The agreed monthly total from then is {{.Pending.MonthlyDKK}} DKK including VAT.{{end}}</p>
   {{end}}
@@ -686,7 +701,9 @@
     <input type="hidden" name="order" value="{{$.Order.ID}}">
     <input type="hidden" name="change" value="{{.Pending.ID}}">
     <input type="hidden" name="confirmation" value="yes">
-    <p>{{if eq $.Lang "da"}}Du kan fortryde ændringen til og med {{.Pending.WithdrawBy}}.{{else}}You can withdraw from this change through {{.Pending.WithdrawBy}}.{{end}}</p>
+    {{$change := .Pending}}{{with .Pending.WithdrawBy}}
+    <p>{{if eq $.Lang "da"}}Du kan fortryde ændringen til og med{{else}}You can withdraw from this change through{{end}} <time datetime="{{.Format `2006-01-02`}}">{{$change.WithdrawByLabel $.Lang}}</time>.</p>
+    {{end}}
     <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Fortryd ændringen af Pace{{else}}Withdraw from this Pace change{{end}}</button>
   </form>
   {{end}}
@@ -725,12 +742,14 @@
       <dd>{{.NewDKK}} DKK</dd>
     </div>
     <div>
-      <dt>{{if .Ending}}{{if eq $.Lang "da"}}Pace ophører fra{{else}}Pace ends from{{end}}{{else if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
+      <dt>{{if .Ending}}{{if eq $.Lang "da"}}Pace ophører fra{{else}}Pace ends from{{end}}{{else if eq $.Lang "da"}}Tidligste måned med ny pris{{else}}Earliest month at the new price{{end}}</dt>
       <dd><time datetime="{{.Starts}}">{{.StartsLabel $.Lang}}</time></dd>
     </div>
   </dl>
-  {{if not .Ending}}<p class="pace-plan-term">{{.Term $.Lang}}</p>{{end}}
-  {{if not .Ending}}<details class="order-terms">
+  {{if not .Ending}}
+  <p>{{if eq $.Lang "da"}}Bekræft modtagelsen af e-mailen her. Din nuværende plan fortsætter indtil første fornyelse efter fortrydelsesfristen.{{else}}After the email arrives, confirm receipt here. Your current plan continues until the first eligible renewal after your withdrawal window.{{end}}</p>
+  <p class="pace-plan-term">{{.Term $.Lang}}</p>
+  <details class="order-terms">
     <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>
     <p class="request-brief">{{.Terms.Primary}}</p>
     {{with .Terms.Danish}}<div lang="da">
