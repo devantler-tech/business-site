@@ -535,6 +535,10 @@ func TestCardTermsThatMentionVAT(t *testing.T) {
 		"Prisen er ekskl. moms":                  false,
 		"Hosting er inkluderet, uden dansk moms": false,
 		"Prisen er ikke inkl. moms":              false,
+		"Prices are not excluding VAT.":          true,
+		"Prisen er ikke ekskl. moms":             true,
+		"VAT is not included.":                   false,
+		"Moms er ikke inkluderet":                false,
 	} {
 		if claimsVAT(terms) != claims {
 			t.Errorf("%q claims VAT: %v", terms, !claims)

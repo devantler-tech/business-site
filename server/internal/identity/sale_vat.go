@@ -130,16 +130,18 @@ func (d projectProposal) withoutVAT() (projectProposal, bool) {
 	return d, ok && !claimsVAT(d.OneTimeTerms) && !claimsVAT(d.MonthlyTerms)
 }
 
-// deniedVAT is wording that agrees with a sale without VAT.
 var (
-	deniedVAT = regexp.MustCompile(`(?i)\b(?:(?:not|ikke) (?:incl|inkl)\pL*|excl\pL*|ekskl\pL*|without|uden)\.? (?:(?:danish|dansk) )?(?:VAT|moms)\b`)
-	namedVAT  = regexp.MustCompile(`(?i)\b(?:VAT|moms\pL*)\b`)
+	// deniedVAT is wording that agrees with a sale without VAT.
+	deniedVAT = regexp.MustCompile(`(?i)\b(?:(?:(?:not|ikke) (?:incl|inkl)\pL*|excl\pL*|ekskl\pL*|without|uden)\.? (?:(?:danish|dansk) )?(?:VAT|moms)|(?:VAT|moms\pL*) (?:is|er) (?:not|ikke) (?:incl|inkl)\pL*)\b`)
+	// deniedTwice turns such wording into a claim that VAT is included.
+	deniedTwice = regexp.MustCompile(`(?i)\b(?:not|ikke) (?:excl|ekskl|without|uden)`)
+	namedVAT    = regexp.MustCompile(`(?i)\b(?:VAT|moms\pL*)\b`)
 )
 
 // claimsVAT reports terms that may say a price includes VAT. The operator wrote them
 // and the customer agreed to them, so a sale without VAT needs a corrected quote.
 func claimsVAT(terms string) bool {
-	return namedVAT.MatchString(deniedVAT.ReplaceAllString(terms, ""))
+	return namedVAT.MatchString(terms) && (deniedTwice.MatchString(terms) || namedVAT.MatchString(deniedVAT.ReplaceAllString(terms, "")))
 }
 
 func (l *launchPlace) withoutVAT() (*launchPlace, bool) {
