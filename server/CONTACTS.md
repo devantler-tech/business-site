@@ -39,6 +39,14 @@ See [OpenID Connect standard claims](https://openid.net/specs/openid-connect-cor
 An address different from the provider-confirmed email remains unverified; another
 verification method requires a separate delivery/data-processing decision.
 
+## Billing details
+
+The same profile holds an optional billing country, address and CVR number for the
+customer's Numina contact. Denmark needs a street, a four-digit postal code and a city.
+A CVR number needs Denmark and a company name. A form without these fields keeps the
+saved ones. It also holds whether card invoices are emailed and an optional address for them.
+[BILLING.md](BILLING.md) describes how orders use them.
+
 ## Persistence and authority
 
 The separate migration role applies checksummed v8 after unchanged v1–v7.

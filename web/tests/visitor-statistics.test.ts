@@ -26,8 +26,8 @@ test("the question offers two equal answers in both languages", () => {
 });
 
 test("the controller remembers only the answer, under the declared name and period", () => {
-  assert.match(controller, new RegExp(`const key = '${consentStorageKey}';`));
-  assert.match(controller, new RegExp(`const months = ${statisticsRetentionMonths};`));
+  assert.match(controller, new RegExp(`^  const key = '${consentStorageKey}'$`, "m"));
+  assert.match(controller, new RegExp(`^  const months = ${statisticsRetentionMonths}$`, "m"));
   assert.doesNotMatch(controller, /fetch\(|sendBeacon|XMLHttpRequest|document\.cookie|https?:\/\//, "the controller itself sends nothing and names no host");
 });
 

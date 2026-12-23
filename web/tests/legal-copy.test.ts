@@ -23,11 +23,11 @@ test("the privacy notice describes the available customer portal features", () =
     { locale: "en", title: "The customer portal", access: /by invitation/,
       features: /update your contact details, send project requests and respond to proposals/,
       invoice: /order by invoice in the portal, I use Numina to issue the invoice and track payment/,
-      invoiceData: /Numina receives your contact name and email address, any company name you provide, and invoice details such as the services, charges, due date and order reference/ },
+      invoiceData: /If you order by card, I use Numina to keep your billing contact. Numina receives your contact name and email address, any company name, country, address and CVR number you provide, and for invoices also details such as the services, charges, due date and order reference\. After each card payment, the portal emails you the invoice/ },
     { locale: "da", title: "Kundeportalen", access: /efter invitation/,
       features: /opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud/,
       invoice: /Bestiller du med faktura i portalen, bruger jeg Numina til at udstede fakturaen og følge betalingen/,
-      invoiceData: /Numina modtager navn og e-mailadresse fra dine kontaktoplysninger, dit firmanavn, hvis du har angivet det, samt fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference/ },
+      invoiceData: /Bestiller du med kort, bruger jeg Numina til at gemme din fakturakontakt. Numina modtager navn og e-mailadresse fra dine kontaktoplysninger og det firmanavn, land, den adresse og det CVR-nummer, du eventuelt har angivet. Ved faktura modtager Numina også fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference\. Efter hver kortbetaling sender portalen dig fakturaen på e-mail/ },
   ] as const;
   for (const { locale, title, access, features, invoice, invoiceData } of cases) {
     const notice = legalPage("privacy", locale, true);
@@ -118,7 +118,7 @@ test("the revised offer aligns the hosting and Pace terms in both languages", ()
 test("the revised offer changes the privacy notice only where hosting needs it", () => {
   const cases = [
     {
-      locale: "en", customers: "Customers", updated: "Last updated 17 December 2026.",
+      locale: "en", customers: "Customers", updated: "Last updated 17 December 2026.", portalUpdated: "Last updated 23 December 2026.",
       before: "When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.",
       after: "When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.",
       link: { href: "/processing-agreement/", label: "Data processing agreement for hosting" },
@@ -130,7 +130,7 @@ test("the revised offer changes the privacy notice only where hosting needs it",
       ] },
     },
     {
-      locale: "da", customers: "Kunder", updated: "Senest opdateret 17. december 2026.",
+      locale: "da", customers: "Kunder", updated: "Senest opdateret 17. december 2026.", portalUpdated: "Senest opdateret 23. december 2026.",
       before: "Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.",
       after: "Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.",
       link: { href: "/da/processing-agreement/", label: "Databehandleraftale for hosting" },
@@ -142,7 +142,7 @@ test("the revised offer changes the privacy notice only where hosting needs it",
       ] },
     },
   ] as const;
-  for (const { locale, customers, updated, before, after, link, hosted } of cases) {
+  for (const { locale, customers, updated, portalUpdated, before, after, link, hosted } of cases) {
     for (const portal of [false, true]) {
       const current = legalPage("privacy", locale, portal, false), revised = legalPage("privacy", locale, portal, true);
       const index = current.sections.findIndex(section => section.title === customers);
@@ -151,9 +151,10 @@ test("the revised offer changes the privacy notice only where hosting needs it",
       assert.equal(customerBlocks.at(-1), before, `${locale} current notice ends the customer section with the general agreement`);
       // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
       // The hosting text goes live with the revised terms, so it carries their date.
+      // The portal section changed later (#1651), so a notice with it carries that date.
       assert.deepEqual(revised, {
         ...current,
-        updated: legalPage("terms", locale, portal, true).updated,
+        updated: portal ? portalUpdated : legalPage("terms", locale, portal, true).updated,
         sections: [
           ...current.sections.slice(0, index),
           { title: customers, blocks: [...customerBlocks.slice(0, -1), after, { links: [link] }] },
@@ -162,7 +163,7 @@ test("the revised offer changes the privacy notice only where hosting needs it",
         ],
       }, `${locale} privacy notice (portal ${portal}) changes only where hosting needs it`);
       // The AI services that read technical logs changed the current notice the same day (#912).
-      assert.equal(current.updated, updated, `${locale} current notice carries the date of its last change`);
+      assert.equal(current.updated, portal ? portalUpdated : updated, `${locale} current notice carries the date of its last change`);
     }
   }
 });

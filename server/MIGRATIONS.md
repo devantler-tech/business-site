@@ -833,3 +833,16 @@ The legacy view gives invoice workers the recorded renewal month after the
 withdrawal window closes. Receipt-aware workers apply new card changes.
 The agreement table retains its links to billing intents, withdrawals and
 mail. Apply v106 to both stores before deploying the runtime.
+
+## v107 adds the customer's billing details
+
+The migration adds billing country, address and CVR number to the contact profile.
+Existing profiles keep their details, and the new fields start empty. Apply v107 to
+both stores before deploying the runtime.
+
+## v108 emails card invoices as the customer chooses
+
+The migration adds the customer's choice and optional address for invoice emails,
+and a queue with one email per paid card charge. Existing customers receive the
+emails at their contact address until they choose otherwise. Charges recorded
+before every pod runs the new runtime are not queued. Apply v108 to both stores before deploying the runtime.

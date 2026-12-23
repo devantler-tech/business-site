@@ -218,6 +218,15 @@ the original request in English and Danish. Each new expectation moves the
 complete proposal section in an existing baseline document. The comparison
 covers all 38 ordinary request states.
 
+### Billing details on the contact page (2026-12-23, #1651)
+
+The contact form has a billing section directly before its save button. An
+independently written English and Danish reference in
+`contact_billing_reference_test.go` checks its exact fields, labels, help and
+placement. The rest of each contact page is then compared with its frozen
+reference, which did not change. Controls reject a hidden, disabled, renamed or
+unlabelled field.
+
 ## Historical comparison boundary
 
 The test-only `-contact-maintenance-task` option selects the frozen original
