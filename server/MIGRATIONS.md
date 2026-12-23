@@ -822,3 +822,20 @@ The migration adds a retry schedule for failed order and Pace email submissions.
 The original messages and successful submissions keep their existing records.
 Removing a message also removes its retry schedule. Apply v105 to both stores
 before deploying the runtime.
+
+## v106 records when a customer receives a Pace confirmation
+
+The migration adds append-only confirmation receipts for new paid Pace
+agreements. The receipt records the buyer's acknowledgement, withdrawal
+deadline and first eligible renewal. Existing amendments keep their recorded
+schedule. New paid changes require a notice while older pods are still serving.
+The legacy view gives invoice workers the recorded renewal month after the
+withdrawal window closes. Receipt-aware workers apply new card changes.
+The agreement table retains its links to billing intents, withdrawals and
+mail. Apply v106 to both stores before deploying the runtime.
+
+## v107 adds the customer's billing details
+
+The migration adds billing country, address and CVR number to the contact profile.
+Existing profiles keep their details, and the new fields start empty. Apply v107 to
+both stores before deploying the runtime.

@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 105
+const migrationFixtureVersionCount = 107
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -587,7 +587,7 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 	// dependent function before constructing either missing-table control.
 	const dropWorkApprovalTables = `DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
 DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals`
-	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events", "portal_hosting_notice_receipts", "portal_hosting_notice_decisions", "portal_hosting_notice_outcomes", "portal_hosting_notice_statements"} {
+	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "renamed Pace receipts", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events", "portal_hosting_notice_receipts", "portal_hosting_notice_decisions", "portal_hosting_notice_outcomes", "portal_hosting_notice_statements", "portal_pace_notice_receipts"} {
 		t.Run(relation, func(t *testing.T) {
 			file, pool, database := migrationCommandFixture(t)
 			if output, err := runMigrationCommand(t, binary, "--migrate", "--migration-database-file", file); err != nil || output != "portal schema migration completed\n" {
@@ -626,6 +626,10 @@ DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal
 			case "missing orders":
 				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_charge_reversals,portal_card_cancellations,portal_order_ends,portal_card_checkouts,portal_order_charges,portal_orders CASCADE`); err != nil {
 					t.Fatal("owned missing-order fixture failed", err)
+				}
+			case "renamed Pace receipts":
+				if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_pace_notice_receipts RENAME TO portal_pace_notice_receipts_old`); err != nil {
+					t.Fatal("owned renamed-receipts fixture failed", err)
 				}
 			case "disabled membership recorder":
 				if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_memberships DISABLE TRIGGER portal_membership_transition`); err != nil {

@@ -61,13 +61,13 @@ func TestLaunchDiscountArithmetic(t *testing.T) {
 		}
 	}
 	l := &launchPlace{Percent: 25, ListMinor: 600000, DiscountMinor: 150000}
-	if got := launchLine("Website", "da", l); got != "Website — normalpris 6000 DKK, lanceringsrabat 25 % −1500 DKK" {
+	if got := discountLine("Website", "da", nil, l); got != "Website — normalpris 6000 DKK, lanceringsrabat 25 % −1500 DKK" {
 		t.Fatal(got)
 	}
-	if got := launchLine(strings.Repeat("x", 200), "en", l); utf8.RuneCountInString(got) != 200 || !strings.HasSuffix(got, " — list price 6000 DKK, 25% launch discount −1500 DKK") {
+	if got := discountLine(strings.Repeat("x", 200), "en", nil, l); utf8.RuneCountInString(got) != 200 || !strings.HasSuffix(got, " — list price 6000 DKK, 25% launch discount −1500 DKK") {
 		t.Fatal("a long line lost its discount or grew past 200 characters:", got)
 	}
-	if launchLine("Website", "en", nil) != "Website" {
+	if discountLine("Website", "en", nil, nil) != "Website" {
 		t.Fatal("a line without a discount changed")
 	}
 	for _, bad := range []string{`"appliesTo": "monthly"`, `"requiresHosting": false`, `"percent": 100`, `"limit": 0`} {

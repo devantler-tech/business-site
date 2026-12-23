@@ -149,6 +149,8 @@ test('GitHub records are authenticated once and ordinary links still use Lychee'
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const trace = join(directory, 'trace');
   const record = 'https://api.github.com/repos/devantler-tech/business-site/issues/659';
+  const pull = 'https://api.github.com/repos/devantler-tech/business-site/pulls/665';
+  const pullLookup = 'https://api.github.com/repos/devantler-tech/business-site/issues/665';
   const credential = 'fixture-read-token';
   writeFileSync(join(directory, 'lychee'), `#!/bin/bash
 set -euo pipefail
@@ -167,7 +169,7 @@ esac
 set -euo pipefail
 test "$1 $2 $3" = "--disable --config -"
 test -z "\${GITHUB_TOKEN:-}"
-test "\${@: -1}" = "${record}"
+test "\${@: -1}" = "$LINK_TEST_API_ROUTE"
 case "$*" in
   *" --proto =https "*) ;;
   *) exit 70 ;;
@@ -181,6 +183,8 @@ case "$*" in
 esac
 IFS= read -r config
 test "$config" = 'header = "Authorization: Bearer ${credential}"'
+while [[ "$1" != --output ]]; do shift; done
+printf '%s' "$LINK_TEST_RESPONSE" > "$2"
 printf 'github\\n' >> "$LINK_TEST_TRACE"
 printf '%s' "$LINK_TEST_HTTP_STATUS"
 `, { mode: 0o700 });
@@ -195,6 +199,8 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
         GITHUB_TOKEN: credential,
         LINK_TEST_TRACE: trace,
         LINK_TEST_RECORD: `${record}\nfile:///fixture/related.md\nhttps://example.invalid/issue/659\n${record}`,
+        LINK_TEST_API_ROUTE: record,
+        LINK_TEST_RESPONSE: '',
         LINK_TEST_DISCOVERY_WARNING: '',
         LINK_TEST_HTTP_STATUS: '200',
         LINK_TEST_ORDINARY_STATUS: '0',
@@ -209,6 +215,21 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
   assert.deepEqual(run(), { status: 0, trace: ['discover', 'github'] });
   assert.deepEqual(run({ LINK_TEST_DISCOVERY_WARNING: 'preprocess: skipped fixture input' }), { status: 1, trace: ['discover'] });
   assert.deepEqual(run({ LINK_TEST_HTTP_STATUS: '404' }), { status: 1, trace: ['discover', 'github'] });
+  const pullRecord = { url: pullLookup, pull_request: { url: pull } };
+  const pullInput = {
+    LINK_TEST_RECORD: pull, LINK_TEST_API_ROUTE: pullLookup, LINK_TEST_RESPONSE: JSON.stringify(pullRecord),
+  };
+  assert.deepEqual(run(pullInput), { status: 0, trace: ['discover', 'github'] });
+  assert.deepEqual(run({ ...pullInput, LINK_TEST_HTTP_STATUS: '503' }), { status: 1, trace: ['discover', 'github'] });
+  for (const response of [
+    { url: pullLookup },
+    { url: pullLookup, pull_request: { url: pull.replace('/665', '/664') } },
+    { ...pullRecord, url: record },
+  ]) {
+    assert.deepEqual(run({ ...pullInput, LINK_TEST_RESPONSE: JSON.stringify(response) }),
+      { status: 1, trace: ['discover', 'github'] });
+  }
+  assert.deepEqual(run({ ...pullInput, LINK_TEST_RESPONSE: 'unavailable' }), { status: 1, trace: ['discover', 'github'] });
   assert.deepEqual(run({ LINK_TEST_RECORD: 'https://example.invalid/issue/659' }), { status: 0, trace: ['discover'] });
   assert.deepEqual(run({ GITHUB_TOKEN: '' }), { status: 1, trace: [] });
   assert.deepEqual(run({ GITHUB_TOKEN: 'HIDDEN_BY_MEGALINTER' }), { status: 1, trace: [] });

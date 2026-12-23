@@ -356,7 +356,7 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 	if stateErr != nil && !errors.Is(stateErr, errProposalConflict) {
 		return nil, false, stateErr
 	}
-	rows, err := tx.Query(ctx, `SELECT a.id,a.proposal_version,a.visibility_event,a.recorded_at,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,`+proposalServiceColumns+` FROM portal_proposal_acceptances a JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version WHERE a.request_id=$1 AND a.client_id=$2 ORDER BY a.proposal_version DESC LIMIT 50`, id, client)
+	rows, err := tx.Query(ctx, `SELECT a.id,a.proposal_version,a.visibility_event,a.recorded_at,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,COALESCE(p.catalogue_one_time_minor,0),COALESCE(p.catalogue_monthly_minor,0),`+proposalServiceColumns+` FROM portal_proposal_acceptances a JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version WHERE a.request_id=$1 AND a.client_id=$2 ORDER BY a.proposal_version DESC LIMIT 50`, id, client)
 	if err != nil {
 		return nil, false, errTriageStorage
 	}
@@ -365,7 +365,7 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 	for rows.Next() {
 		var d proposalAcceptance
 		q := &d.Proposal
-		targets := []any{&d.ID, &q.Version, &d.Event, &d.Recorded, &q.Scope, &q.Deliverables, &q.Currency, &q.OneTimeMinor, &q.MonthlyMinor, &q.OneTimeTerms, &q.MonthlyTerms}
+		targets := []any{&d.ID, &q.Version, &d.Event, &d.Recorded, &q.Scope, &q.Deliverables, &q.Currency, &q.OneTimeMinor, &q.MonthlyMinor, &q.OneTimeTerms, &q.MonthlyTerms, &q.CatalogueOneTimeMinor, &q.CatalogueMonthlyMinor}
 		if err = rows.Scan(append(targets, proposalServiceScanTargets(q)...)...); err != nil {
 			rows.Close()
 			return nil, false, errTriageStorage
@@ -425,7 +425,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
 	cardOption := b.foundation.cardBillingReady(r.Context())
 	cardCountryHold := cardOption && (review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0) &&
-		!b.foundation.customerCardCountryConfirmed(r.Context(), b.principal(r.Context()))
+		!b.foundation.cardCountryOffered(r.Context(), b.principal(r.Context()))
 	cardOption = cardOption && !cardCountryHold
 	_, deliveryErr := b.foundation.proposalDeliveryGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	_, updatesErr := b.foundation.proposalUpdateTermsGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)

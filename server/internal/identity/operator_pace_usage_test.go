@@ -105,11 +105,17 @@ func TestOperatorPaceUsageShowsSettledChanges(t *testing.T) {
 		{"pace-medium", "2026-04-01", "2026-03-10T12:00:00Z", "a", 150_000, 159_900},
 		{"pace-none", "2026-06-01", "2026-05-10T12:00:00Z", "c", 0, 9_900},
 	} {
-		fixtureExec(t, owner, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
- accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+		id := secret()
+		paid := change.addon != endPaceID
+		fixtureExec(t, owner, `INSERT INTO portal_pace_agreements (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
  VALUES ($1,$2,$3,$4,$5,$6,$7,'https://fixture.invalid','fixture-customer','en',
- repeat($8,64),repeat('b',64),'customer@example.invalid','Fixture','Fixture')`,
-			secret(), order, change.addon, change.price, change.monthly, change.effective, change.accepted, change.review)
+ repeat($8,64),repeat('b',64),'customer@example.invalid','Fixture','Fixture',$9)`,
+			id, order, change.addon, change.price, change.monthly, change.effective, change.accepted, change.review, paid)
+		if paid {
+			fixtureExec(t, owner, `INSERT INTO portal_pace_notice_receipts(change_id,acknowledged_at,withdrawal_ends_at,effective_month)
+ VALUES($1,$2::timestamptz+interval '1 hour',$2::timestamptz+interval '15 days',$3)`, id, change.accepted, change.effective)
+		}
 	}
 
 	paid := time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC)

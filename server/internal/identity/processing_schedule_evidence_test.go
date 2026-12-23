@@ -135,6 +135,7 @@ func TestHostedOrderWithABracedScheduleSavedBeforeTheRuleKeepsVerifying(t *testi
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
+	setPacePurchaseFixture(t, b, false, true)
 	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, currentMonth(time.Now()), proposalRequestID); err != nil {
 		t.Fatal(err)
 	}

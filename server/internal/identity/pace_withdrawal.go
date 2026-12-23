@@ -9,16 +9,12 @@ import (
 )
 
 func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request, order, change, lang string) error {
-	tx, client, err := s.beginClientProposalWrite(ctx, p, request)
+	tx, client, o, err := s.beginPaceOrderWrite(ctx, p, request, order)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	o, err := readOrderTx(ctx, tx, request, client)
-	if err != nil {
-		return err
-	}
-	if o.ID != order || (o.Collection != "invoice" && o.Collection != "card") || o.CompanyTestCheckout {
+	if o.Collection != "invoice" && o.Collection != "card" {
 		return pgx.ErrNoRows
 	}
 	index := slices.IndexFunc(o.PaceChanges, func(entry orderPaceChange) bool { return entry.ID == change })
@@ -33,8 +29,8 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 		return s.commitOrder(ctx, p, tx, s.acceptanceReady)
 	}
 	now := s.orderBillingNow(o)
-	deadline := withdrawalDeadline(entry.Accepted)
-	if !now.Before(deadline) || !entry.EffectiveMonth.After(o.renewalMonth(now)) {
+	deadline := entry.withdrawalDeadline(o.Collection)
+	if !now.Before(deadline) || !entry.pendingAt(o, now) {
 		return errProposalConflict
 	}
 	subject, body := "Pace withdrawal receipt", "We received your withdrawal from the Pace change. Your previous Pace agreement applies."
@@ -43,12 +39,30 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	}
 	result, err := tx.Exec(ctx, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  SELECT $1,id,$3,$4,$5,coalesce((SELECT nullif(email,'') FROM portal_contacts WHERE client_id=$6 FOR SHARE),recipient),$7,$8
- FROM portal_pace_changes WHERE id=$2 AND order_id=$9`,
+ FROM portal_pace_agreements WHERE id=$2 AND order_id=$9`,
 		secret(), change, now, p.issuer, p.subject, client, subject, body, order)
 	if err != nil || result.RowsAffected() != 1 {
 		return errTriageStorage
 	}
 	return s.commitClientProposalGuarded(ctx, p, tx, deadline, nil)
+}
+
+// beginPaceOrderWrite locks the client's request and loads the matching order.
+// The caller owns the transaction only after this function succeeds.
+func (s *Foundation) beginPaceOrderWrite(ctx context.Context, p Principal, request, order string) (pgx.Tx, string, projectOrder, error) {
+	tx, client, err := s.beginClientProposalWrite(ctx, p, request)
+	if err != nil {
+		return nil, "", projectOrder{}, err
+	}
+	o, err := readOrderTx(ctx, tx, request, client)
+	if err == nil && (o.ID != order || o.CompanyTestCheckout) {
+		err = pgx.ErrNoRows
+	}
+	if err != nil {
+		rollbackProposalWrite(ctx, tx)
+		return nil, "", projectOrder{}, err
+	}
+	return tx, client, o, nil
 }
 
 func (b *browser) withdrawPaceChange(w http.ResponseWriter, r *http.Request) {
