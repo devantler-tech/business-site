@@ -207,8 +207,8 @@
     <p id="project-start-withdrawal" class="request-brief">{{if eq .Lang "da"}}Hvis du fortryder, efter at arbejdet er begyndt, betaler du for det arbejde, der er udført, inden jeg modtager din fortrydelse. Resten får du tilbage.{{else}}If you withdraw after work has started, you pay for the work done before I receive your withdrawal. I refund the rest.{{end}}</p>
     {{with .CheckoutPace}}
     <p class="order-consent">
-      <label for="pace-early-start">
-        <input id="pace-early-start" type="checkbox" name="pace_early_start" value="yes" required>
+      <label for="checkout-pace-early-start">
+        <input id="checkout-pace-early-start" type="checkbox" name="pace_early_start" value="yes" required>
         {{if eq $.Lang "da"}}Jeg anmoder om, at {{.Title $.Lang}} begynder den 1. i måneden efter, at projektet er markeret som færdigt, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder jeg derefter, betaler jeg for det arbejde, der er udført inden da. Jeg forstår, at fortrydelsesretten ophører, når ydelsen er helt udført.{{else}}I ask for {{.Title $.Lang}} to start on the 1st of the month after the project is marked complete, even if the 14-day withdrawal period has not ended. If I then withdraw, I pay for the work done before that. I understand that my right to withdraw ends once the service is fully performed.{{end}}
       </label>
     </p>
