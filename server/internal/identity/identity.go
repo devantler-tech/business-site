@@ -130,6 +130,8 @@ type Foundation struct {
 	vatRate atomic.Pointer[string]
 	// mail is the site's mail sender for the portal's own emails.
 	mail atomic.Pointer[mailer]
+	// portal is the portal's public address, linked from email that no request causes.
+	portal atomic.Pointer[string]
 	// orderTerms is the immutable serving snapshot used by binding orders.
 	orderTerms atomic.Pointer[webapp.TermsSnapshot]
 	// site is the public website's origin, linked from a portal at the root of

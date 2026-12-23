@@ -1,56 +1,73 @@
-import { journalPaths } from "../../src/data/journal.mjs";
-import { readingPaths } from "../../src/data/journal-reading.mjs";
-import { retiredGuidePaths } from "./retired-guides.ts";
+import { journalPaths } from '../../src/data/journal.mjs'
+import { readingPaths } from '../../src/data/journal-reading.mjs'
+import { retiredGuidePaths } from './retired-guides.ts'
 
 /** Independent, default-off business release settings remain strict. */
-export function parseBooleanRelease(value: string | undefined): boolean {
-  if (value === undefined || value === "false") return false;
-  if (value === "true") return true;
-  throw new Error("Business release setting must be true or false");
+export function parseBooleanRelease (value: string | undefined): boolean {
+  if (value === undefined || value === 'false') return false
+  if (value === 'true') return true
+  throw new Error('Business release setting must be true or false')
 }
 
 /** Pages that name the registered business follow the company-identity release. */
-export const identityEntries = ["/company/", "/da/company/", "/privacy/", "/da/privacy/", "/terms/", "/da/terms/"] as const;
-const identityRoutes = ["/[[locale]]/company", "/[[locale]]/privacy", "/[[locale]]/terms"];
+export const identityEntries = ['/company/', '/da/company/', '/privacy/', '/da/privacy/', '/terms/', '/da/terms/'] as const
+const identityRoutes = ['/[[locale]]/company', '/[[locale]]/privacy', '/[[locale]]/terms']
 
 /** The data processing agreement for hosting names the business and goes out with the revised offer (#912). */
-export const processingAgreementEntries = ["/processing-agreement/", "/da/processing-agreement/"] as const;
-const processingAgreementRoute = "/[[locale]]/processing-agreement";
+export const processingAgreementEntries = ['/processing-agreement/', '/da/processing-agreement/'] as const
+const processingAgreementRoute = '/[[locale]]/processing-agreement'
 
 /** Both release settings must be on before the processing agreement exists. Both are parsed first, so an invalid value fails the build whatever the other one says. */
-export function processingAgreementReleased(identity?: string, offer?: string): boolean {
-  const identityReleased = parseBooleanRelease(identity), offerReleased = parseBooleanRelease(offer);
-  return identityReleased && offerReleased;
+export function processingAgreementReleased (identity?: string, offer?: string): boolean {
+  const identityReleased = parseBooleanRelease(identity); const offerReleased = parseBooleanRelease(offer)
+  return identityReleased && offerReleased
 }
 
-export const integrationOfferEntries = ["/integrations/", "/da/integrations/"] as const;
-const integrationOfferRoute = "/[[locale]]/integrations";
+export const integrationOfferEntries = ['/integrations/', '/da/integrations/'] as const
+const integrationOfferRoute = '/[[locale]]/integrations'
 
-export function integrationOfferReleased(identity?: string, integration?: string): boolean {
-  const identityReleased = parseBooleanRelease(identity);
-  const integrationReleased = parseBooleanRelease(integration);
-  return identityReleased && integrationReleased;
+export function integrationOfferReleased (identity?: string, integration?: string): boolean {
+  const identityReleased = parseBooleanRelease(identity)
+  const integrationReleased = parseBooleanRelease(integration)
+  return identityReleased && integrationReleased
 }
+
+export const webAppOfferEntries = ['/web-apps/', '/da/web-apps/'] as const
+const webAppOfferRoute = '/[[locale]]/web-apps'
+
+export function webAppOfferReleased (identity?: string, webApp?: string): boolean {
+  const identityReleased = parseBooleanRelease(identity)
+  const webAppReleased = parseBooleanRelease(webApp)
+  return identityReleased && webAppReleased
+}
+
+/** Public proof of site ownership for IndexNow, never a secret. */
+export const indexNowKey = 'devantler-tech-indexnow'
+const indexNowRoute = `/${indexNowKey}.txt` as const
 
 /** Svelte owns every public route in every build. */
-export function frontendEntries(identity?: string, offer?: string, integration?: string): `/${string}`[] {
+export function frontendEntries (identity?: string, offer?: string, integration?: string, webApp?: string, indexNow?: string): Array<`/${string}`> {
   return [
-    "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/",
+    '/', '/da/', '/about/', '/da/about/', '/projects/', '/da/projects/',
     ...(parseBooleanRelease(identity) ? identityEntries : []),
     ...(processingAgreementReleased(identity, offer) ? processingAgreementEntries : []),
     ...(integrationOfferReleased(identity, integration) ? integrationOfferEntries : []),
-    "/projects/active/", "/projects/completed/", ...retiredGuidePaths, "/blog/rss.xml",
-    "/pdfs/nikolai-emil-damm-cv.pdf", "/pdfs/thesis.pdf", "/favicon.png", "/robots.txt",
-    ...journalPaths() as `/${string}`[], ...readingPaths() as `/${string}`[],
-  ];
+    ...(webAppOfferReleased(identity, webApp) ? webAppOfferEntries : []),
+    ...(parseBooleanRelease(indexNow) ? [indexNowRoute] : []),
+    '/projects/active/', '/projects/completed/', ...retiredGuidePaths, '/blog/rss.xml',
+    '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt',
+    ...journalPaths() as Array<`/${string}`>, ...readingPaths() as Array<`/${string}`>
+  ]
 }
 
 /** Every public handler must have an emitted route; only unreleased business pages may be absent. */
-export function checkUnseenRoutes(routes: string[], identity?: string, offer?: string, integration?: string): void {
+export function checkUnseenRoutes (routes: string[], identity?: string, offer?: string, integration?: string, webApp?: string, indexNow?: string): void {
   const remaining = routes.filter(route => {
-    if (route === processingAgreementRoute) return processingAgreementReleased(identity, offer);
-    if (route === integrationOfferRoute) return integrationOfferReleased(identity, integration);
-    return !identityRoutes.includes(route) || parseBooleanRelease(identity);
-  });
-  if (remaining.length) throw new Error(`Unexpected unrendered Svelte routes: ${routes.join(", ")}`);
+    if (route === processingAgreementRoute) return processingAgreementReleased(identity, offer)
+    if (route === integrationOfferRoute) return integrationOfferReleased(identity, integration)
+    if (route === webAppOfferRoute) return webAppOfferReleased(identity, webApp)
+    if (route === indexNowRoute) return parseBooleanRelease(indexNow)
+    return !identityRoutes.includes(route) || parseBooleanRelease(identity)
+  })
+  if (remaining.length > 0) throw new Error(`Unexpected unrendered Svelte routes: ${routes.join(', ')}`)
 }

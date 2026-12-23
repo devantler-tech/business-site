@@ -12,5 +12,9 @@ if (!enabled) {
   const baseline = artifact(".generated/content");
   test("actual candidate independently retains the authoritative downloads", () => assertDownloads(candidate,baseline));
   test("actual candidate discovers exactly its admitted canonical pages", () => { assertSitemap(candidate,baseline); });
+  test("actual candidate publishes the IndexNow ownership file only when enabled", () => {
+    const published = candidate.get("devantler-tech-indexnow.txt")?.toString();
+    assert.equal(published, process.env.FEATURE_INDEXNOW === "true" ? "devantler-tech-indexnow" : undefined);
+  });
   test("actual candidate retains complete bilingual business sharing", () => assertSharing(candidate,baseline));
 }

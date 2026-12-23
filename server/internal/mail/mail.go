@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"mime"
-	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -48,18 +47,26 @@ func New(addr, username, password, from string, roots *x509.CertPool) (*Sender, 
 	return &Sender{addr: addr, host: host, username: username, password: password, from: mail.Address{Name: "Devantler Tech", Address: sender.Address}, roots: roots}, nil
 }
 
-// Message is one plain-text email. ID makes its Message-ID unique.
+// Message is one email, written as plain text. ID makes its Message-ID unique.
+// Send adds the designed HTML view of the same text.
 type Message struct {
 	ID, To, Subject, Body string
+	Attachment            *Attachment
+}
+
+// Attachment is one file sent with a message. Name is a fixed ASCII file name.
+type Attachment struct {
+	Name, ContentType string
+	Data              []byte
 }
 
 // Send submits one message and returns nil when the server confirms acceptance.
 // ErrDeliveryUnconfirmed means the provider's reply did not settle the outcome.
 func (s *Sender) Send(ctx context.Context, m Message) error {
-	return s.submit(ctx, m, "text/plain")
+	return s.submit(ctx, m, withAttachment(m.Attachment, brandedPart(m)))
 }
 
-func (s *Sender) submit(ctx context.Context, m Message, contentType string) error {
+func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
 	to, err := mail.ParseAddress(m.To)
 	if err != nil || to.Name != "" || m.ID == "" || strings.ContainsAny(m.ID+m.Subject, "\r\n<>") || m.Subject == "" || m.Body == "" {
 		return errors.New("mail: invalid message")
@@ -67,7 +74,7 @@ func (s *Sender) submit(ctx context.Context, m Message, contentType string) erro
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if s.ses != nil {
-		return s.ses.send(ctx, s.from.String(), to.Address, s.format(to.Address, m, contentType))
+		return s.ses.send(ctx, s.from.String(), to.Address, s.format(to.Address, m, content))
 	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", s.addr)
@@ -104,7 +111,7 @@ func (s *Sender) submit(ctx context.Context, m Message, contentType string) erro
 	if err != nil {
 		return errors.New("mail: message refused")
 	}
-	if _, err = w.Write(s.format(to.Address, m, contentType)); err != nil {
+	if _, err = w.Write(s.format(to.Address, m, content)); err != nil {
 		return errors.New("mail: message not sent")
 	}
 	if err = w.Close(); err != nil {
@@ -119,16 +126,11 @@ func (s *Sender) submit(ctx context.Context, m Message, contentType string) erro
 	return nil
 }
 
-// format renders the headers and a quoted-printable UTF-8 body.
-func (s *Sender) format(to string, m Message, contentType string) []byte {
-	var body bytes.Buffer
-	qp := quotedprintable.NewWriter(&body)
-	_, _ = qp.Write([]byte(strings.ReplaceAll(m.Body, "\n", "\r\n")))
-	_ = qp.Close()
+// format renders the headers before the message content, which starts with its own.
+func (s *Sender) format(to string, m Message, content []byte) []byte {
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "From: %s\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@devantler.tech>\r\nMIME-Version: 1.0\r\nContent-Type: %s; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
-		s.from.String(), to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), m.ID, contentType)
-	b.Write(body.Bytes())
-	b.WriteString("\r\n")
+	fmt.Fprintf(&b, "From: %s\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@devantler.tech>\r\nMIME-Version: 1.0\r\n",
+		s.from.String(), to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), m.ID)
+	b.Write(content)
 	return b.Bytes()
 }

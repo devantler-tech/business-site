@@ -7,6 +7,7 @@
 
 <svelte:head>
   <title>This page has moved | Devantler Tech</title>
+  <meta name="description" content={`This page has moved. Continue to ${guide.name} for the current information.`} />
   <meta name="robots" content="noindex" />
   <link rel="canonical" href={retiredGuideCanonical(path)} />
   <script src={redirectScript} data-destination={guide.destination} data-fallback={guide.fallback}></script>
