@@ -316,7 +316,7 @@ func TestCardEUOrderFollowsTheShownTreatment(t *testing.T) {
 func TestCardEUOrderTakesNoPace(t *testing.T) {
 	offer, _ := findAddon("pace-slow")
 	pace := orderAddon{ID: offer.ID, Quantity: 1, UnitMinor: offer.Price * 100}.Value()
-	b, stripe, _, _ := euOrderFixture(t)
+	b, stripe, provider, _ := euOrderFixture(t)
 	path := "/portal/requests/" + proposalRequestID + "?lang=en&addon=pace-slow"
 	mustSaveBilling(t, b, nil)
 	if page := mustPage(t, b, path); !strings.Contains(page, `value="`+pace) {
@@ -330,13 +330,13 @@ func TestCardEUOrderTakesNoPace(t *testing.T) {
 		form, _ := euOrderForm(t, b, "en")
 		form.Set("addon", pace)
 		form.Set("pace_early_start", "yes")
-		if status := postCardOrder(t, b, form); status != http.StatusConflict {
+		if status := postCardOrder(t, b, form); status != http.StatusForbidden {
 			t.Errorf("an order from abroad with Pace returned %d", status)
 		}
 		assertNoOrderIntakeEffects(t, b)
 	}
-	if len(stripe.sessions()) != 0 {
-		t.Fatal("a refused order reached Stripe")
+	if len(stripe.sessions()) != 0 || len(provider.contacts) != 0 {
+		t.Fatal("a refused order reached Stripe or Numina")
 	}
 }
 
@@ -507,6 +507,36 @@ func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_from=(date_trunc('month',now())-interval '3 months')::date`)
 	fixtureExec(t, migrationDB(t), `UPDATE portal_order_ends SET last_month=(date_trunc('month',now())-interval '1 month')::date`)
 	assertEURoomLeft(t, b, left-12500)
+	// A year of recent payments does not hide the last month, which is still unpaid.
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_from=(date_trunc('month',now())-interval '13 months')::date`)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at)
+ SELECT o.id,to_char(m,'YYYY-MM'),'portal-'||o.id||'-'||to_char(m,'YYYY-MM'),12500,10000,2500,'settled','fixture',now()-interval '1 month'
+ FROM portal_orders o, generate_series(date_trunc('month',now()::timestamp)-interval '13 months',date_trunc('month',now()::timestamp)-interval '2 months',interval '1 month') m`)
+	assertEURoomLeft(t, b, int64(euPrivateLimitMinor*125/100-375000-13*12500))
+}
+
+// EU sales can be switched off while Numina or Stripe answers. Nothing more starts then.
+func TestCardEUSwitchedOffDuringAnOrder(t *testing.T) {
+	t.Run("Numina", func(t *testing.T) {
+		b, stripe, provider, _ := euOrderFixture(t)
+		mustSaveBilling(t, b, germanCompany)
+		form, _ := euOrderForm(t, b, "en")
+		provider.onRequest = func() { euFlags(t, b, false) }
+		postCardOrder(t, b, form)
+		if len(provider.contacts) != 0 || len(stripe.customers) != 0 || len(stripe.sessions()) != 0 {
+			t.Fatal("the order went on after EU sales were switched off")
+		}
+	})
+	t.Run("Stripe", func(t *testing.T) {
+		b, stripe, _, _ := euOrderFixture(t)
+		mustSaveBilling(t, b, germanCompany)
+		form, _ := euOrderForm(t, b, "en")
+		stripe.onCustomer = func() { euFlags(t, b, false) }
+		postCardOrder(t, b, form)
+		if len(stripe.customers) != 1 || len(stripe.sessions()) != 0 {
+			t.Fatalf("%d customers and %d payments started", len(stripe.customers), len(stripe.sessions()))
+		}
+	})
 }
 
 // Switching EU sales off also stops a new payment for an order already placed.

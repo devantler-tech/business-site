@@ -225,7 +225,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		if !latest.Replaceable() {
 			continue
 		}
-		if (o.VAT.Abroad() && !s.euSalesReady(ctx)) || !s.cardCountryConfirmed(ctx, s.pool, client, o.VAT) {
+		if !s.cardCountryConfirmed(ctx, s.pool, client, o.VAT) || !s.saleOpen(ctx, o.VAT) {
 			return ErrDenied
 		}
 		checkout := stripe.Checkout{Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: email, Locale: lang, SuccessURL: back, CancelURL: back,
@@ -239,6 +239,10 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		}
 		if err := s.chargeVAT(ctx, cfg, client, o, lang, &checkout); err != nil {
 			return err
+		}
+		// EU sales can be switched off while Numina or Stripe answers.
+		if !s.saleOpen(ctx, o.VAT) {
+			return ErrDenied
 		}
 		attempt++
 		// Each try has its own key: Stripe caches a failed reply, even a 500,

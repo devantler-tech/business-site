@@ -290,6 +290,11 @@ func (v saleVAT) sameNumber(other string) bool {
 	return v.Number != "" && (other == v.Number || other == strings.TrimPrefix(v.Number, vatPrefix(v.Country)))
 }
 
+// saleOpen reports whether new payments and records for the sale may still start.
+func (s *Foundation) saleOpen(ctx context.Context, v saleVAT) bool {
+	return !v.Abroad() || s.euSalesReady(ctx)
+}
+
 // Key names the treatment in the order form. It is empty for Denmark. The order only
 // compares it, so the customer never orders at prices other than those shown.
 func (v saleVAT) Key() string {
@@ -319,11 +324,10 @@ func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) e
     OR NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
     THEN o.one_time_minor ELSE 0 END
   + CASE WHEN EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
-    THEN greatest(
-      coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0),
-      CASE WHEN EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) THEN 0
-        ELSE o.monthly_minor * least(12, coalesce((SELECT count(*) FROM portal_order_ends e, generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',now()::timestamp)-interval '1 year'),e.last_month::timestamp,interval '1 month')
-          WHERE e.order_id=o.id),0)) END)
+    THEN coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)
+      + CASE WHEN EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) THEN 0
+        ELSE o.monthly_minor * coalesce((SELECT count(*) FROM portal_order_ends e, generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',now()::timestamp)-interval '1 year'),e.last_month::timestamp,interval '1 month') AS m(month)
+          WHERE e.order_id=o.id AND NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period=to_char(m.month,'YYYY-MM') AND c.settled_at IS NOT NULL)),0) END
     ELSE 12*o.monthly_minor END),0)::bigint
  FROM portal_orders o WHERE o.vat_treatment='eu-private'`).Scan(&committed); err != nil {
 		return errTriageStorage

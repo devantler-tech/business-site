@@ -696,6 +696,7 @@ order (`portal_orders.vat_treatment`, migration v110):
   (momsloven § 21 e). The portal stops at DKK 70,000 without VAT, counting a full year of every running
   subscription, and logs a warning from three quarters. To sell more, register for the EU One Stop
   Shop and build VAT for each country first. Sales outside the portal are not counted.
+  An unpaid one-time price holds its room until it is paid or withdrawn, because the customer can still pay it.
 - **Prices without VAT** must be whole kroner. A quote that does not divide, or whose terms mention
   VAT without excluding it, tells the customer to write instead.
 - **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the

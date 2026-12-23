@@ -31,6 +31,7 @@ type fakeNumina struct {
 	forbidSend       bool  // a sandbox company cannot send email
 	totalOffset      int64 // added to a created invoice's total, as a wrong VAT code would
 	onCreate         func()
+	onRequest        func()
 	next             int
 }
 
@@ -65,6 +66,9 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") != "Bearer fixture-token" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
+	}
+	if f.onRequest != nil {
+		f.onRequest()
 	}
 	reply := func(status int, v any) {
 		w.WriteHeader(status)

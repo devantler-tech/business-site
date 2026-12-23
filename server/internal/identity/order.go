@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -194,6 +195,14 @@ func firstOfNextMonth(t time.Time) time.Time {
 	return time.Date(local.Year(), local.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 }
 
+// namesPace reports whether an order form chooses Pace.
+func namesPace(addonValues []string) bool {
+	return slices.ContainsFunc(addonValues, func(value string) bool {
+		id, _, _ := strings.Cut(value, ":")
+		return isPaceAddon(orderAddon{ID: id})
+	})
+}
+
 // acceptedQuote reports that this acceptance of the customer's own request is current:
 // the quote is still shared and the request is not cancelled.
 func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) bool {
@@ -235,7 +244,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		sale, saleErr = s.saleFor(ctx, client)
 	}
 	// An order from abroad that cannot be placed must not leave details in Numina.
-	if saleErr == nil && sale.Key() == mc.VAT && (!sale.Abroad() || (collection == "card" && !appointment && s.acceptedQuote(ctx, p, id, acceptance))) {
+	if saleErr == nil && sale.Key() == mc.VAT && (!sale.Abroad() || (collection == "card" && !appointment && !namesPace(addonValues) && s.acceptedQuote(ctx, p, id, acceptance))) {
 		s.prepareBillingContact(ctx, p, collection, sale)
 	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)

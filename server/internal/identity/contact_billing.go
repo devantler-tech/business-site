@@ -221,7 +221,8 @@ func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, col
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	if _, err = s.numinaContact(ctx, api, client, func(b billingDetails) bool { return sale.matches(b.Country, b.VATNumber) }, s.pathReady(collection), s.signInEmail(ctx, p)); err != nil {
+	ready := func(ctx context.Context) bool { return s.pathReady(collection)(ctx) && s.saleOpen(ctx, sale) }
+	if _, err = s.numinaContact(ctx, api, client, func(b billingDetails) bool { return sale.matches(b.Country, b.VATNumber) }, ready, s.signInEmail(ctx, p)); err != nil {
 		log.Printf("portal: the billing contact for a new %s order is not ready in Numina: %v", collection, err)
 	}
 }
