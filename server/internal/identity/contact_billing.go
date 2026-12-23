@@ -68,19 +68,20 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 		!contactText(b.Street, 160, served) || !contactText(b.Zip, 16, served) || !contactText(b.City, 80, served) ||
 		(danish && !danishZip.MatchString(b.Zip)) ||
 		(b.CVR != "" && (!danish || company == "" || !danishCVR.MatchString(b.CVR))) ||
-		(b.VATNumber != "" && (!abroad || company == "" || !euVAT.MatchString(b.VATNumber))) {
+		(b.VATNumber != "" && (!abroad || company == "" || !euVAT.MatchString(b.VATNumber) || !strings.HasPrefix(b.VATNumber, vatPrefix(b.Country)))) {
 		return billingDetails{}, false, errBillingDetails
 	}
 	return b, true, nil
 }
 
 // euVATNumber tidies a typed VAT number and adds the country prefix if it is missing.
+// A number that starts with another EU country's prefix is left as it is, and refused.
 func euVATNumber(country, typed string) string {
 	number := strings.ToUpper(strings.NewReplacer(" ", "", ".", "", "-", "").Replace(typed))
 	if country == "GR" {
 		number = strings.TrimPrefix(number, "GR")
 	}
-	if number == "" || !euCountry(country) || strings.HasPrefix(number, vatPrefix(country)) {
+	if number == "" || !euCountry(country) || slices.ContainsFunc(euCountries, func(c euCountryName) bool { return strings.HasPrefix(number, vatPrefix(c.Code)) }) {
 		return number
 	}
 	return vatPrefix(country) + number
@@ -194,8 +195,11 @@ func (s *Foundation) cardCountryPreparable(ctx context.Context, p Principal, cli
 		return false
 	}
 	contact, err := s.findNuminaContact(check, api, client, &profile, s.signInEmail(check, p))
-	return err == nil && check.Err() == nil && (contact.CountryCode == "" || contact.CountryCode == sale.contactCountry()) &&
-		(contact.VATNumber == "" || sale.sameNumber(contact.VATNumber))
+	if err != nil || check.Err() != nil || (contact.CountryCode != "" && contact.CountryCode != sale.contactCountry()) {
+		return false
+	}
+	// A reverse charge contact must carry the verified number, or be able to get it.
+	return !sale.Reverse() || sale.sameNumber(contact.VATNumber) || (contact.VATNumber == "" && profile.Billing.VATNumber == sale.Number)
 }
 
 // prepareBillingContact creates or completes the customer's Numina contact when
@@ -298,13 +302,19 @@ func (s *Foundation) findNuminaContact(ctx context.Context, api billingContactWr
 		}
 		profile.Billing.CVR = ""
 	}
-	if found.VATNumber == "" && vat != "" && slices.ContainsFunc(all, func(c numina.Contact) bool { return c.VATNumber == vat && c.ID != found.ID }) {
+	if found.VATNumber == "" && vat != "" && slices.ContainsFunc(all, func(c numina.Contact) bool { return c.ID != found.ID && profile.Billing.sameVATNumber(c) }) {
 		if linked == "" {
 			return none, errChargeHeld
 		}
 		profile.Billing.VATNumber = ""
 	}
 	return found, nil
+}
+
+// sameVATNumber finds the number however the operator typed it. Without the prefix
+// it only counts for a contact in the same country, or in none.
+func (b billingDetails) sameVATNumber(c numina.Contact) bool {
+	return (saleVAT{Country: b.Country, Number: b.VATNumber}).sameNumber(c.VATNumber) && (c.CountryCode == "" || c.CountryCode == b.Country)
 }
 
 // matchNuminaContact picks a workspace's contact when none is linked yet.

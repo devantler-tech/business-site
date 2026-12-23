@@ -120,17 +120,12 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 	if len(provider.contacts) != 1 {
 		t.Fatalf("%d Numina contacts", len(provider.contacts))
 	}
-	// The payment is booked without VAT.
-	tx, err := b.pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	if err := settleCardCharge(t.Context(), tx, saleVAT{Treatment: vatEUReverse}, order, "acceptance", "cs_test_1", 300000, 300000, "dkk"); err != nil {
-		t.Fatal(err)
+	// The signed payment is booked without VAT.
+	if status := sendEvent(t, b, "evt_eu", "checkout.session.completed", map[string]any{"id": "cs_test_1", "mode": "payment", "payment_status": "paid", "amount_total": 300000, "currency": "dkk"}, webhookSecret); status != http.StatusOK {
+		t.Fatalf("the payment event returned %d", status)
 	}
 	var net, vat int64
-	if err := tx.QueryRow(t.Context(), `SELECT net_minor,vat_minor FROM portal_order_charges WHERE order_id=$1`, order).Scan(&net, &vat); err != nil || net != 300000 || vat != 0 {
+	if err := b.pool.QueryRow(t.Context(), `SELECT net_minor,vat_minor FROM portal_order_charges WHERE order_id=$1`, order).Scan(&net, &vat); err != nil || net != 300000 || vat != 0 {
 		t.Fatalf("the charge has net %d and VAT %d: %v", net, vat, err)
 	}
 }
@@ -265,7 +260,7 @@ func TestContactEUBillingDetails(t *testing.T) {
 	}
 	for name, change := range map[string]url.Values{
 		"no street":                  {"street": {""}},
-		"number of another country":  {"vat_number": {"FR12345678901!"}},
+		"number of another country":  {"vat_number": {"ATU12345678"}},
 		"number without company":     {"company": {""}},
 		"CVR number outside Denmark": {"cvr": {"12345678"}},
 		"country outside the list":   {"country": {"GB"}},
@@ -299,5 +294,120 @@ func TestCardVATAmountsMustStayWholeKroner(t *testing.T) {
 	}
 	if len(euCountries) != 26 {
 		t.Errorf("%d other EU countries", len(euCountries))
+	}
+}
+
+// A new payment attempt uses the same Stripe customer with the current address.
+func TestCardEUCompanyRestartsAPayment(t *testing.T) {
+	b, stripe, _, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanCompany)
+	form, _ := euOrderForm(t, b, "en")
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
+		t.Fatalf("the order returned %d", status)
+	}
+	failed := map[string]any{"id": "cs_test_1", "mode": "payment", "payment_status": "unpaid", "amount_total": 300000, "currency": "dkk"}
+	if status := sendEvent(t, b, "evt_eu_failed", "checkout.session.async_payment_failed", failed, webhookSecret); status != http.StatusOK {
+		t.Fatalf("the failed payment event returned %d", status)
+	}
+	moved := url.Values{}
+	for key, value := range germanCompany {
+		moved[key] = value
+	}
+	moved.Set("street", "Beispielweg 2")
+	mustSaveBilling(t, b, moved)
+	restart := cardCheckoutRetryForm(t, receipt(t, b, "en"))
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the restart returned %d", status)
+	}
+	sessions := stripe.sessions()
+	if len(sessions) != 3 || sessions[2].Get("customer") != "cus_test_1" || sessions[2].Get("line_items[0][price_data][unit_amount]") != "300000" || len(stripe.customers) != 1 {
+		t.Fatalf("the restart made %d checkouts and %d customers", len(sessions), len(stripe.customers))
+	}
+	last := stripe.updates[len(stripe.updates)-1]
+	if last.Get("customer") != "cus_test_1" || last.Get("address[line1]") != "Beispielweg 2" || last.Has("tax_id_data[0][value]") {
+		t.Fatalf("the Stripe customer was updated with %v", last)
+	}
+	// An open payment is held, not lost, while the number differs from the order's.
+	moved.Set("vat_number", "DE987654321")
+	mustSaveBilling(t, b, moved)
+	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || strings.Contains(page, "requires Denmark") || !strings.Contains(page, "complete and confirmed billing details") {
+		t.Error("the order page offers the payment or asks a German company for Denmark")
+	}
+}
+
+// The page offers card payment exactly when an existing Numina contact allows it.
+func TestCardEUOfferFollowsTheNuminaContact(t *testing.T) {
+	company := numina.Contact{ID: "own", Name: "Fictional GmbH", Email: "client@example.invalid", CountryCode: "DE"}
+	numbered := company
+	numbered.VATNumber = "123 456 789"
+	danish := numina.Contact{ID: "own", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK", CVR: 12345678, VATNumber: "DK12345678"}
+	other := numina.Contact{ID: "other", Name: "Other", Email: "other@example.invalid", CountryCode: "DE", VATNumber: "123456789"}
+	for name, trial := range map[string]struct {
+		billing  url.Values
+		linked   bool
+		contacts []numina.Contact
+		offered  bool
+	}{
+		"Danish contact with a VAT number":           {offered: true, linked: true, contacts: []numina.Contact{danish}},
+		"contact gets the number":                    {billing: germanCompany, linked: true, contacts: []numina.Contact{company}, offered: true},
+		"contact has the number in another notation": {billing: germanCompany, linked: true, contacts: []numina.Contact{numbered}, offered: true},
+		"number belongs to another contact":          {billing: germanCompany, linked: true, contacts: []numina.Contact{company, other}},
+		"number belongs to a stranger's contact":     {billing: germanCompany, contacts: []numina.Contact{other}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _, provider, _ := euOrderFixture(t)
+			for _, contact := range trial.contacts {
+				provider.contacts[contact.ID] = contact
+			}
+			if trial.linked {
+				fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','own')`)
+			}
+			mustSaveBilling(t, b, trial.billing)
+			page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en")
+			if offered := strings.Contains(page, `name="collection" value="card"`); offered != trial.offered {
+				t.Fatalf("card payment offered: %v", offered)
+			}
+			if !trial.offered {
+				return
+			}
+			form, _ := euOrderForm(t, b, "en")
+			if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
+				t.Fatalf("the order returned %d", status)
+			}
+		})
+	}
+}
+
+// A Danish contact with a VAT number that is not linked yet still gets card payment.
+func TestCardDanishContactWithVATNumberIsOffered(t *testing.T) {
+	b, _, provider, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, nil)
+	number := customerNumber("private-client-key")
+	provider.contacts["own"] = numina.Contact{ID: "own", Name: "Fictional Bakery ApS", Email: "client@example.invalid", CountryCode: "DK", CVR: 12345678, VATNumber: "DK12345678", CustomerNumber: number}
+	form, page := euOrderForm(t, b, "en")
+	if !strings.Contains(page, `name="collection" value="card"`) {
+		t.Fatal("card payment is not offered")
+	}
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
+		t.Fatalf("the order returned %d", status)
+	}
+}
+
+// An ended order counts the months it still has left.
+func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
+	b, _, _, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanPrivate)
+	form, _ := euOrderForm(t, b, "en")
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
+		t.Fatalf("the order returned %d", status)
+	}
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,(date_trunc('month',now())+interval '2 months')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
+	left := int64(euPrivateLimitMinor*125/100 - 375000 - 3*12500)
+	if err := euPrivateRoom(t.Context(), b.pool, left, 0); err != nil {
+		t.Errorf("the exact room left is refused: %v", err)
+	}
+	if err := euPrivateRoom(t.Context(), b.pool, left+200, 0); !errors.Is(err, errVATLimit) {
+		t.Errorf("the last months do not count: %v", err)
 	}
 }

@@ -106,7 +106,7 @@ type Checkout struct {
 	Lines              []Line
 	ClientReference    string
 	CustomerEmail      string
-	Customer           string // a reverse charge customer from CreateReverseChargeCustomer, instead of TaxRate and CustomerEmail
+	Customer           string // a reverse charge customer from SaveReverseChargeCustomer, instead of TaxRate and CustomerEmail
 	InvoiceFooter      string // payment only: printed on the invoice
 	Private            bool   // do not ask for a VAT number
 	SuccessURL         string
@@ -143,16 +143,17 @@ func (c Checkout) form() (url.Values, error) {
 		"locale": {c.Locale}, "integration_identifier": {integrationIdentifier},
 		"billing_address_collection": {"required"},
 	}
-	if c.Customer != "" {
+	switch {
+	case c.Customer != "":
 		// The address, VAT number and tax status are already on the customer.
 		if !customerID.MatchString(c.Customer) || c.TaxRate != "" || c.CustomerEmail != "" {
 			return nil, errors.New("stripe: a reverse charge checkout carries no tax rate")
 		}
 		f.Set("customer", c.Customer)
 		f.Set("billing_address_collection", "auto")
-	} else if !taxRateID.MatchString(c.TaxRate) {
+	case !taxRateID.MatchString(c.TaxRate):
 		return nil, errors.New("stripe: checkout needs a tax rate")
-	} else if !c.Private {
+	case !c.Private:
 		f.Set("tax_id_collection[enabled]", "true")
 	}
 	if c.Mode == "payment" {

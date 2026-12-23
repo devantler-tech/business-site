@@ -286,24 +286,24 @@ func (v saleVAT) matches(country, number string) bool {
 
 // euPrivateRoom reports whether one more order keeps private EU sales under the
 // limit. It counts more than a year can hold: every one-time price of the last
-// twelve months and a full year of every running monthly price.
+// twelve months, a full year of every running monthly price and the months an ended
+// order still has left.
 func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) error {
 	var committed int64
 	if err := db.QueryRow(ctx, `SELECT coalesce(sum(
   CASE WHEN o.placed_at > now()-interval '1 year' THEN o.one_time_minor ELSE 0 END
   + CASE WHEN EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
     THEN coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)
+      + CASE WHEN EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) THEN 0
+        ELSE o.monthly_minor * least(12, greatest(0, coalesce((SELECT 1+12*extract(year FROM age(e.last_month,date_trunc('month',now())::date))+extract(month FROM age(e.last_month,date_trunc('month',now())::date))
+          FROM portal_order_ends e WHERE e.order_id=o.id),0))) END
     ELSE 12*o.monthly_minor END),0)::bigint
  FROM portal_orders o WHERE o.vat_treatment='eu-private'`).Scan(&committed); err != nil {
 		return errTriageStorage
 	}
 	total := (committed + oneTime + 12*monthly) * 100 / (100 + vatPercent)
 	if total > euPrivateLimitMinor {
-		log.Printf("portal: private EU sales have reached the yearly limit; register for the EU One Stop Shop to take more")
 		return errVATLimit
-	}
-	if total > euPrivateLimitMinor*3/4 {
-		log.Printf("portal: private EU sales are above three quarters of the yearly limit")
 	}
 	return nil
 }
@@ -313,7 +313,13 @@ func lockEUPrivateRoom(ctx context.Context, tx pgx.Tx, oneTime, monthly int64) e
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(euPrivateLock)); err != nil {
 		return errTriageStorage
 	}
-	return euPrivateRoom(ctx, tx, oneTime, monthly)
+	err := euPrivateRoom(ctx, tx, oneTime, monthly)
+	if errors.Is(err, errVATLimit) {
+		log.Printf("portal: private EU sales have reached the yearly limit; register for the EU One Stop Shop to take more")
+	} else if err == nil && errors.Is(euPrivateRoom(ctx, tx, oneTime+euPrivateLimitMinor*(100+vatPercent)/400, monthly), errVATLimit) {
+		log.Printf("portal: private EU sales are above three quarters of the yearly limit")
+	}
+	return err
 }
 
 // saleHold names why a customer cannot pay by card, for the order page.
@@ -385,14 +391,6 @@ func (s *Foundation) chargeVAT(ctx context.Context, cfg *CardBilling, client str
 	}
 	checkout.TaxRate, checkout.CustomerEmail = "", ""
 	checkout.InvoiceFooter = o.VAT.invoiceFooter(lang)
-	// The order's payments share one customer.
-	err := s.pool.QueryRow(ctx, `SELECT customer_id FROM portal_card_checkouts WHERE order_id=$1 AND customer_id<>'' ORDER BY updated_at DESC LIMIT 1`, o.ID).Scan(&checkout.Customer)
-	if err == nil {
-		return nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return errTriageStorage
-	}
 	profile, err := s.billingProfile(ctx, client)
 	if err != nil {
 		return err
@@ -400,7 +398,12 @@ func (s *Foundation) chargeVAT(ctx context.Context, cfg *CardBilling, client str
 	if !o.VAT.matches(profile.Billing.Country, profile.Billing.VATNumber) {
 		return ErrDenied
 	}
-	checkout.Customer, err = cfg.Stripe.CreateReverseChargeCustomer(ctx, "portal-"+o.ID+"-customer-"+secret(), stripe.ReverseChargeCustomer{
+	// The order's payments share one customer, brought up to date for a new attempt.
+	err = s.pool.QueryRow(ctx, `SELECT coalesce((SELECT customer_id FROM portal_card_checkouts WHERE order_id=$1 AND customer_id<>'' ORDER BY updated_at DESC LIMIT 1),'')`, o.ID).Scan(&checkout.Customer)
+	if err != nil {
+		return errTriageStorage
+	}
+	checkout.Customer, err = cfg.Stripe.SaveReverseChargeCustomer(ctx, "portal-"+o.ID+"-customer-"+secret(), checkout.Customer, stripe.ReverseChargeCustomer{
 		Name: profile.Name, Email: profile.Email, Street: profile.Billing.Street, Zip: profile.Billing.Zip, City: profile.Billing.City,
 		Country: o.VAT.Country, VATNumber: o.VAT.Number, Footer: checkout.InvoiceFooter, Locale: lang,
 		Metadata: map[string]string{"portal_order": o.ID},

@@ -22,7 +22,7 @@ func TestReverseChargeCustomerAndCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	customer := ReverseChargeCustomer{Name: "Fictional GmbH", Country: "DE", VATNumber: "DE123456789", Footer: "Reverse charge", Locale: "en"}
-	id, err := c.CreateReverseChargeCustomer(t.Context(), "k", customer)
+	id, err := c.SaveReverseChargeCustomer(t.Context(), "k", "", customer)
 	if err != nil || id != "cus_1" || path != "/v1/customers" {
 		t.Fatalf("created %q at %s: %v", id, path, err)
 	}
@@ -32,12 +32,21 @@ func TestReverseChargeCustomerAndCheckout(t *testing.T) {
 		}
 	}
 	for _, answer = range []string{`{"id":"cus_1","tax_exempt":"none"}`, `{"id":"other","tax_exempt":"reverse"}`} {
-		if _, err := c.CreateReverseChargeCustomer(t.Context(), "k", customer); err == nil {
+		if _, err := c.SaveReverseChargeCustomer(t.Context(), "k", "", customer); err == nil {
 			t.Errorf("%s was accepted", answer)
 		}
 	}
-	if _, err := c.CreateReverseChargeCustomer(t.Context(), "k", ReverseChargeCustomer{Name: "x", Country: "DE"}); err == nil {
+	if _, err := c.SaveReverseChargeCustomer(t.Context(), "k", "", ReverseChargeCustomer{Name: "x", Country: "DE"}); err == nil {
 		t.Error("a customer without a VAT number was accepted")
+	}
+	answer = `{"id":"cus_1","tax_exempt":"reverse"}`
+	if id, err := c.SaveReverseChargeCustomer(t.Context(), "k", "cus_1", customer); err != nil || id != "cus_1" || path != "/v1/customers/cus_1" || form.Has("tax_id_data[0][value]") {
+		t.Errorf("updated %q at %s: %v", id, path, err)
+	}
+	for _, id := range []string{"cus_2", "../other"} {
+		if _, err := c.SaveReverseChargeCustomer(t.Context(), "k", id, customer); err == nil {
+			t.Errorf("customer %q was accepted", id)
+		}
 	}
 	lines := []Line{{Name: "Website", AmountMinor: 300000}}
 	answer = `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1","mode":"payment","status":"open","expires_at":1}`

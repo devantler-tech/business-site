@@ -348,7 +348,7 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 		page.FormError = "Check your name, contact email and optional company. Use a valid email address and keep each field within its displayed limit."
 	}
 	if problem == "billing" {
-		page.FormError = "Check your billing details. Denmark needs a street, a four-digit postal code and a city. A CVR number has eight digits and needs Denmark and a company name. Other EU countries need a street, a postal code and a city, and a VAT number needs a company name. An email for invoices must be a valid address."
+		page.FormError = "Check your billing details. Denmark needs a street, a four-digit postal code and a city. A CVR number has eight digits and needs Denmark and a company name. Other EU countries need a street, a postal code and a city, and a VAT number needs a company name and must be from the chosen country. For Denmark, leave the VAT number empty and use the CVR number. An email for invoices must be a valid address."
 	}
 	if problem == "conflict" {
 		page.FormError = "Your profile has changed since this form was opened. Reload your contact details before saving again."
@@ -374,7 +374,7 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 			page.FormError = "Kontrollér dit navn, din kontakt-e-mail og eventuelle virksomhed. Brug en gyldig e-mailadresse, og overhold felternes viste grænser."
 		}
 		if problem == "billing" {
-			page.FormError = "Kontrollér dine fakturaoplysninger. Danmark kræver vej, et postnummer på fire cifre og by. Et CVR-nummer har otte cifre og kræver Danmark og et virksomhedsnavn. Andre EU-lande kræver vej, postnummer og by, og et momsnummer kræver et virksomhedsnavn. En e-mail til fakturaer skal være en gyldig adresse."
+			page.FormError = "Kontrollér dine fakturaoplysninger. Danmark kræver vej, et postnummer på fire cifre og by. Et CVR-nummer har otte cifre og kræver Danmark og et virksomhedsnavn. Andre EU-lande kræver vej, postnummer og by, og et momsnummer kræver et virksomhedsnavn og skal være fra det valgte land. For Danmark skal feltet til momsnummer være tomt; brug CVR-nummeret. En e-mail til fakturaer skal være en gyldig adresse."
 		}
 		if problem == "conflict" {
 			page.FormError = "Din profil er ændret, siden formularen blev åbnet. Genindlæs dine kontaktoplysninger, før du gemmer igen."

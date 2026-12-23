@@ -453,6 +453,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
 				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p, page.Order.VAT) {
 					page.CardCountryHold = true
+					if page.Order.VAT.Abroad() {
+						page.CardHold = "details"
+					}
 					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
 				}
 				for _, c := range page.Checkouts {
