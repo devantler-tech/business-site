@@ -73,7 +73,7 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 		"da": "Jeg beder om, at arbejdet begynder med det samme, inden fortrydelsesfristens udløb",
 	} {
 		_, body, _ := b.request("GET", path+"?lang="+lang, nil, "")
-		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">`) || !strings.Contains(body, `<form class="project-order-form" data-order-consent `) || !strings.Contains(body, label) {
+		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">`) || !strings.Contains(body, `<form class="project-order-form" data-order-consent `) || !strings.Contains(body, `<p data-order-hint hidden>`) || !strings.Contains(body, label) {
 			t.Fatalf("the %s order form lacks a required, unchecked request to start", lang)
 		}
 		reason := map[string]string{

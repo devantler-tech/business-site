@@ -143,7 +143,11 @@ if (bookingForm) {
 for (const form of document.querySelectorAll('[data-order-consent]')) {
   const order = form.querySelector('button[type="submit"]')
   const consents = [...form.querySelectorAll('input[type="checkbox"][required]')]
-  const refreshOrder = () => { order.disabled = !consents.every((consent) => consent.checked) }
+  const hint = form.querySelector('[data-order-hint]')
+  const refreshOrder = () => {
+    order.disabled = !consents.every((consent) => consent.checked)
+    hint.hidden = !order.disabled
+  }
   form.addEventListener('change', refreshOrder)
   window.addEventListener('pageshow', refreshOrder)
   refreshOrder()

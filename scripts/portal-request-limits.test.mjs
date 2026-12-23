@@ -25,8 +25,10 @@ test('the order button stays disabled until every required consent is checked', 
   const listeners = {};
   const consents = [{ checked: false }, { checked: false }];
   const button = { disabled: false };
+  const hint = { hidden: true };
+  const parts = { 'button[type="submit"]': button, '[data-order-hint]': hint };
   const form = {
-    querySelector: (selector) => selector === 'button[type="submit"]' ? button : null,
+    querySelector: (selector) => parts[selector] ?? null,
     querySelectorAll: (selector) => selector === 'input[type="checkbox"][required]' ? consents : [],
     addEventListener: (type, listener) => { listeners[type] = listener; },
   };
@@ -36,12 +38,14 @@ test('the order button stays disabled until every required consent is checked', 
   });
   vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
   assert.equal(button.disabled, true, 'the button starts disabled');
+  assert.equal(hint.hidden, false, 'the page says why the button is disabled');
   consents[0].checked = true;
   listeners.change();
   assert.equal(button.disabled, true, 'one consent is not enough');
   consents[1].checked = true;
   listeners.change();
   assert.equal(button.disabled, false, 'both consents enable the button');
+  assert.equal(hint.hidden, true, 'the reason goes away');
   consents[0].checked = false;
   listeners.pageshow();
   assert.equal(button.disabled, true, 'a restored page is checked again');
