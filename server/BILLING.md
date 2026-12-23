@@ -625,11 +625,11 @@ countries order, by card only. It also needs the card path. The customer chooses
 contact details; the portal decides the VAT from those details and stores the decision with the
 order (`portal_orders.vat_treatment`, migration v109):
 
-| Customer                        | Treatment    | Amounts                                              |
-|---------------------------------|--------------|------------------------------------------------------|
-| Denmark                         | `danish`     | the quote's prices, 25% Danish VAT included          |
-| EU, without a VAT number        | `eu-private` | the same as Denmark, up to a yearly limit            |
-| EU company, valid VAT number    | `eu-reverse` | the quote's prices without VAT; the buyer accounts for it |
+| Customer                     | Treatment    | Amounts                                                   |
+|------------------------------|--------------|-----------------------------------------------------------|
+| Denmark                      | `danish`     | the quote's prices, 25% Danish VAT included               |
+| EU, without a VAT number     | `eu-private` | the same as Denmark, up to a yearly limit                 |
+| EU company, valid VAT number | `eu-reverse` | the quote's prices without VAT; the buyer accounts for it |
 
 - **VAT numbers** are checked with the European Commission's VIES before the order page shows prices
   without VAT. A valid answer is reused for an hour. An invalid number, or no answer from VIES, stops
