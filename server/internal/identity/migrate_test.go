@@ -780,9 +780,26 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
-func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
+func rewindPaceEarlyStartFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	rewindEUSalesFixture(t, owner)
+	for name, source := range map[string]string{"public.portal_pace_pricing": paceNoticeReceiptsSchema, "public.portal_pace_funding": paceChangesSchema} {
+		restoreFixtureFunction(t, owner, strings.Replace(source, "CREATE OR REPLACE FUNCTION "+name, "CREATE FUNCTION "+name, 1), name)
+	}
+	_, view, found := strings.Cut(paceNoticeReceiptsSchema, "CREATE VIEW ")
+	view, _, terminated := strings.Cut(view, ";")
+	if !found || !terminated {
+		t.Fatal("could not find the v106 Pace view")
+	}
+	fixtureExec(t, owner, "CREATE OR REPLACE VIEW "+view)
+	fixtureExec(t, owner, `DROP TABLE public.portal_order_pace_choices,public.portal_card_pace_reversion_applications,public.portal_card_pace_reversions;
+ ALTER TABLE public.portal_pace_agreements DROP COLUMN early_start_at;
+ DELETE FROM portal_schema_version WHERE version=109;`)
+}
+
+func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindPaceEarlyStartFixture(t, owner)
 	fixtureExec(t, owner, `DROP TABLE public.portal_invoice_mails;
  ALTER TABLE public.portal_contacts DROP COLUMN invoice_emails, DROP COLUMN invoice_email;
  DELETE FROM portal_schema_version WHERE version=108;`)
@@ -796,7 +813,7 @@ func rewindEUSalesFixture(t *testing.T, owner *pgxpool.Pool) {
  ALTER TABLE public.portal_contacts DROP CONSTRAINT portal_contact_vat_country, DROP CONSTRAINT portal_contact_eu_address, DROP COLUMN vat_number,
   DROP CONSTRAINT portal_contacts_billing_country_check,
   ADD CONSTRAINT portal_contacts_billing_country_check CHECK (billing_country IN ('','DK','other'));
- DELETE FROM portal_schema_version WHERE version=109;`)
+ DELETE FROM portal_schema_version WHERE version=110;`)
 }
 
 func rewindContactBillingFixture(t *testing.T, owner *pgxpool.Pool) {

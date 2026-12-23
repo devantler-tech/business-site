@@ -267,7 +267,10 @@ refuses to start with an add-on it cannot sell.
   proposal includes hosting. The client ticks them and shows the price again: the summary
   before the order button then lists each add-on and the total. The order form carries the
   choice, and a retry with another choice is a conflict.
-- At most one pace (`tier`: slow, medium or fast) per order.
+- At most one pace (`tier`: slow, medium or fast) per order. A customer's pace is stored apart
+  from the order's add-ons and price (`portal_order_pace_choices`), because it waits for the
+  completed project; see *Pace and fair use*. Internal orders and orders placed before that rule
+  include it in the monthly price.
 - The order stores each add-on with its unit price at the time (`portal_order_addons`,
   migration v25), and its one-time and monthly prices include them. Invoices, card payments,
   funding and withdrawals therefore use the totals unchanged.
@@ -302,18 +305,50 @@ the sale of paces (#891).
   connections to older replicas have drained. A pause of new purchases leaves receipt
   acknowledgments, withdrawals and ordinary Pace endings available. After activation,
   any rollback must use a version that can still serve those agreements and their withdrawals.
+- **Pace ordered at checkout.** It costs nothing and starts nothing until the operator marks the
+  project complete. That creates its agreement at the price shown at checkout, starting at the next
+  renewal, and emails the customer the month. The billing workers retry a start that failed. A card
+  subscription can take Pace only after its first renewal, so a card project completed in the
+  month it was ordered starts Pace a month later. On a card, completion counts in
+  the Danish month although cards renew at midnight UTC. The customer sees the choice and can end it
+  at any time before it starts, also before the first card renewal. Ending or withdrawing from the
+  order drops it.
+- **Pace ordered later.** The customer can order Pace in the portal once the operator has marked the project
+  complete (`portal_order_completions`). It starts at the next renewal, the 1st of the following
+  month. A card order inside the worker's lead time before a renewal starts a month later. The order
+  requires a separate, unticked request to start within the withdrawal period (`early_start`),
+  stored as `early_start_at` (migration v109). Ending Pace needs neither.
+- **Withdrawing from started Pace.** The customer can withdraw until the withdrawal period ends,
+  counted from the confirmed receipt of the confirmation email. The customer pays for the work done
+  until then. The operator's page asks for the refund of the rest within 14 days; the operator
+  decides the amount and makes the refund by hand. On a card order, `portal_card_pace_reversions`
+  records the renewal where Stripe must stop charging it, and the card worker restores the earlier
+  plan there. It does so also when Stripe's reply to the change was lost, and until the last month of
+  an order that ends later. A renewal already invoiced with the withdrawn Pace is still recorded as
+  paid. A removal that misses its renewal, for example while Stripe is unavailable, stays due until
+  Stripe has the earlier bill; the customer cannot order Pace again before that. Refunding at most
+  the withdrawn Pace of a card month leaves the rest of that month funded; a larger refund reverses
+  the month. The portal does not record such a partial refund, so subtract it by hand if the customer
+  later withdraws from the whole order. The amount owed after a withdrawal is capped at the charges
+  that were not reversed, or the price of the order if that is higher. On an invoice order, a month
+  already recorded with the withdrawn Pace but not yet invoiced is held for the operator to invoice.
+- **Withdrawing from Pace.** The project page has a separate withdrawal function for each Pace
+  agreement: the customer confirms their name, and the emailed receipt states the agreement, the
+  name and the time (section 20 a). The box for the start also asks the customer to acknowledge
+  when the right ends (section 13(3)). Checkout shows the monthly total with Pace before ordering.
+- **Pace agreed before v109.** Its start still waits for the buyer's receipt and the end of the
+  withdrawal period, and the order shows the resulting date.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
-  monthly price and earliest renewal. The review and original written confirmation explain how
+  monthly price and first month. The review and original written confirmation explain how
   the plan continues until the customer ends or changes it and where to review an end. The
-  review fingerprint covers that wording. The buyer confirms receipt in the portal, and the
-  current price continues until the first eligible renewal after the withdrawal period. The
-  order then shows the resulting date. Withdrawing leaves the earlier plan in place.
+  review fingerprint covers that wording. The current price continues until the change starts.
+  Withdrawing brings the earlier plan back.
   Ending Pace takes effect at the
   next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
   other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
 - **Changing Pace on a card subscription.** Eligible card orders show the same price and terms
   review. The portal records the exact recurring Stripe price and existing subscription when the
-  customer agrees. The card worker needs the buyer's receipt and a closed withdrawal window before changing only the
+  customer agrees. The card worker changes only the
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that
@@ -390,8 +425,8 @@ the sale of paces (#891).
   The paid project checkout requires the client's express request to start within the
   withdrawal period and acknowledgement that withdrawal ends at full performance. A separate
   control requires acceptance of the agreement terms (`terms_accepted`); a new Pace order
-  requires that one too. No new project or appointment order waits for the withdrawal period to
-  end; a Pace change still starts after its own. The controls start unchecked. `portal.js` keeps
+  requires that one too. No new project, appointment or Pace order waits for the withdrawal
+  period to end. The controls start unchecked. `portal.js` keeps
   the order button disabled until every required control is checked, and the server refuses an
   order without them. Checkout explains proportional payment on withdrawal after work begins
   (Consumer Contracts Act, sections 13(3), 18(2)(2), 21 and 25).
@@ -402,11 +437,20 @@ the sale of paces (#891).
     start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
     Customer receipts explain that rule without inferring the date from the order timestamp.
   - With it, the operator marks the work **completely finished** once it is
-    (`portal_order_completions`). That ends the right of withdrawal: the receipt says so,
-    and a withdrawal is refused.
+    (`portal_order_completions`). That ends the right of withdrawal for an order without
+    monthly services: the receipt says so, and a withdrawal is refused. Hosting and Pace are
+    not finished with the project (section 18(2)(2)), so an order with them keeps the right. An order without it can be marked finished once its withdrawal
+    period has ended.
+  - The operator's page shows whether the customer answered that the delivery works. That answer
+    collects feedback on the agreed scope and never blocks completion: without it, the operator
+    ticks a separate final decision (`final_decision`) that the agreed scope is delivered. The
+    terms make that decision final for a business only: a term that lets the trader alone decide
+    whether a service conforms is on the EU list of terms that may be unfair to consumers
+    (Directive 93/13/EEC, annex 1(m)).
   - A client who withdraws after an early start pays for the work done until then, in
     proportion to the whole agreement. The operator records that amount once, in whole DKK
-    and at most the order's one-time and monthly amounts (`portal_withdrawal_settlements`).
+    and at most the order's one-time and monthly amounts, or what the client has paid if that
+    is more (`portal_withdrawal_settlements`).
     The receipt then shows it, and says that the rest is refunded only when the client paid
     more. Without an early start the client owes nothing, so no amount can be recorded.
 - **Stripe ending a subscription on its own.** `customer.subscription.deleted`, for example
@@ -618,7 +662,7 @@ unchanged v1–v15. Migration v17 adds `portal_card_checkouts` (SELECT/INSERT/UP
 and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these to the runtime
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
 `portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
-state of each email). Migration v109 adds columns only. The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
+state of each email). Migration v110 adds columns only. The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.
 
@@ -626,13 +670,13 @@ Until a gate is switched on, the tables stay empty.
 
 The false-default `portal-eu-sales` flag (`PORTAL_EU_SALES_FLAG`) lets customers in the other 26 EU
 countries order, by card only. It also needs the card path. Switch it on only when every pod runs a
-release with v109: an older one would settle an order without VAT as if VAT were included. While it is
+release with v110: an older one would settle an order without VAT as if VAT were included. While it is
 off, the portal starts no new payment, also not for an order already placed. It does not stop payments
 that Stripe already has: an open payment page can still be completed, and running subscriptions keep
 charging. End those in the portal or in Stripe. A country already saved
 stays, but nobody can choose another EU country. The customer chooses the country in the
 contact details; the portal decides the VAT from those details and stores the decision with the
-order (`portal_orders.vat_treatment`, migration v109):
+order (`portal_orders.vat_treatment`, migration v110):
 
 | Customer                     | Treatment    | Amounts                                                   |
 |------------------------------|--------------|-----------------------------------------------------------|
@@ -658,7 +702,7 @@ order (`portal_orders.vat_treatment`, migration v109):
   order's country, and for a company with its VAT number.
 - **The form** carries the treatment the customer saw. If it changed since, nothing is ordered and the
   page shows the new prices.
-- Appointments, invoices and buying Pace after the order stay for customers in Denmark. Ending Pace
+- Appointments, invoices and buying Pace stay for customers in Denmark. Ending Pace
   works for everyone.
 
 A sale to an EU company is reported each month in *EU-salg uden moms*, as a service (rubrik B), with
@@ -720,7 +764,7 @@ ends the right of withdrawal. v23 queues
 the order confirmation and withdrawal receipt with what causes them and sends them through the
 site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. v108 queues one invoice email per
 paid card charge, with UPDATE for its state. Send it only as the customer chose, record the attempt
-before making it, and never send the API key with the PDF download. v109 records each order's VAT
+before making it, and never send the API key with the PDF download. v110 records each order's VAT
 treatment. Decide it only from the saved billing details, take 25% VAT out only after VIES confirmed
 the exact VAT number, keep that check with the order, refuse the order when VIES does not answer, and
 never let an order use a treatment the customer was not shown. The exclusive

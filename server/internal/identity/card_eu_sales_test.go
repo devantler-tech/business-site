@@ -267,6 +267,34 @@ func TestCardEUOrderFollowsTheShownTreatment(t *testing.T) {
 	}
 }
 
+// Pace is sold to customers in Denmark only, also with an order.
+func TestCardEUOrderTakesNoPace(t *testing.T) {
+	offer, _ := findAddon("pace-slow")
+	pace := orderAddon{ID: offer.ID, Quantity: 1, UnitMinor: offer.Price * 100}.Value()
+	b, stripe, _, _ := euOrderFixture(t)
+	path := "/portal/requests/" + proposalRequestID + "?lang=en&addon=pace-slow"
+	mustSaveBilling(t, b, nil)
+	if page := mustPage(t, b, path); !strings.Contains(page, `value="`+pace) {
+		t.Fatal("the page does not offer Pace to a Danish customer")
+	}
+	for _, details := range []url.Values{germanCompany, germanPrivate} {
+		mustSaveBilling(t, b, details)
+		if page := mustPage(t, b, path); strings.Contains(page, `value="pace-slow`) || strings.Contains(page, "pace_early_start") {
+			t.Error("the page offers Pace to a customer abroad")
+		}
+		form, _ := euOrderForm(t, b, "en")
+		form.Set("addon", pace)
+		form.Set("pace_early_start", "yes")
+		if status := postCardOrder(t, b, form); status != http.StatusConflict {
+			t.Errorf("an order from abroad with Pace returned %d", status)
+		}
+		assertNoOrderIntakeEffects(t, b)
+	}
+	if len(stripe.sessions()) != 0 {
+		t.Fatal("a refused order reached Stripe")
+	}
+}
+
 func TestContactEUBillingDetails(t *testing.T) {
 	b, _, _, _ := euOrderFixture(t)
 	changed := func(change url.Values) url.Values {

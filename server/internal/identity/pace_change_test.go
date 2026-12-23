@@ -10,10 +10,9 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	b := billingFixture(t)
 	path := "/portal/requests/" + proposalRequestID
 	f := orderForm(t, b, "en")
-	f["addon"] = []string{"pace-slow:1:500", "statistics:1:75"}
-	if status, _, _ := b.request("POST", path+"/orders", f, b.site.URL); status != 303 {
-		t.Fatalf("order returned %d", status)
-	}
+	f["addon"] = []string{"statistics:1:75"}
+	orderPace(t, b, f, "pace-slow")
+	completeFixtureOrder(t)
 	addonEnd := func(id string) string { return `name="addon" value="` + id + `"` }
 	if _, body, _ := b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
 		t.Fatal("the receipt does not offer to end each add-on before Pace can be changed")
@@ -174,19 +173,19 @@ func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
 		if mail != w.paceUntil+" "+w.paceEndInMail {
 			t.Errorf("%s: the confirmation term is %q", lang, mail)
 		}
-		earliest := "no earlier than "
+		start := "The agreement begins in "
 		if lang == "da" {
-			earliest = "tidligst i "
+			start = "Aftalen begynder i "
 		}
 		_, body := paceConfirmationMail(quote, saleVAT{Treatment: vatDanish}, lang, "https://portal.example", "r1")
-		if !strings.Contains(body, mail) || !strings.Contains(body, earliest+quote.StartsLabel(lang)) ||
+		if !strings.Contains(body, mail) || !strings.Contains(body, start+quote.StartsLabel(lang)) ||
 			strings.Count(body, quote.StartsLabel(lang)) != 1 {
-			t.Errorf("%s: the confirmation must state the earliest month once and how the new Pace runs and ends", lang)
+			t.Errorf("%s: the confirmation must state the start month once and how the new Pace runs and ends", lang)
 		}
 		other := quote
 		other.EffectiveMonth = quote.EffectiveMonth.AddDate(0, 1, 0)
 		if quote.Fingerprint("o1", lang) == other.Fingerprint("o1", lang) {
-			t.Errorf("%s: the review fingerprint ignores the earliest month", lang)
+			t.Errorf("%s: the review fingerprint ignores the start month", lang)
 		}
 	}
 	// The accepted change is now the plan in force for February.

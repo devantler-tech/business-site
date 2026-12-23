@@ -551,7 +551,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
-	if page.Order != nil && page.Order.Withdrawable() {
+	if page.Order != nil && (page.Order.Withdrawable() || page.PaceChange != nil && page.PaceChange.CanWithdraw) {
 		// A missing contact name must not prevent a customer from withdrawing.
 		if contact, scopedClient, err := b.foundation.readContactScoped(ctx, p); err == nil && scopedClient == client {
 			page.WithdrawalName = contact.Name
@@ -855,8 +855,16 @@ func (p requestPageData) OrderMonthlyDKK() int64 {
 	return p.orderMonthlyMinor() / 100
 }
 
+// OrderMonthlyWithPaceDKK is the monthly total once the chosen Pace runs.
+func (p requestPageData) OrderMonthlyWithPaceDKK() int64 {
+	if pace := p.CheckoutPace(); pace != nil {
+		return p.OrderMonthlyDKK() + pace.TotalDKK()
+	}
+	return p.OrderMonthlyDKK()
+}
+
 func (p requestPageData) orderMonthlyMinor() int64 {
-	_, monthly := addonTotals(p.PricedAddons)
+	_, monthly := addonTotals(p.IncludedAddons())
 	if p.OrderProposal != nil {
 		monthly += p.OrderProposal.MonthlyMinor
 	}

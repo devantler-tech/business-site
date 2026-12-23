@@ -447,7 +447,7 @@ func (v saleVAT) invoiceFooter(lang string) string {
 // namedBy reports whether an order form names exactly the order's add-ons, at
 // their stored prices or, for a reverse charge order, at the catalogue's.
 func (o projectOrder) namedBy(values []string) bool {
-	if sameAddons(o.Addons, values) {
+	if sameAddons(o.OrderedAddons(), values) {
 		return true
 	}
 	if !o.VAT.Reverse() {
@@ -460,8 +460,19 @@ func (o projectOrder) namedBy(values []string) bool {
 	return sameAddons(listed, values)
 }
 
+// withoutPace drops Pace from the order form. It serves customers in Denmark.
+func (p *requestPageData) withoutPace() {
+	p.AddonChoices = slices.DeleteFunc(slices.Clone(p.AddonChoices), func(c addonChoice) bool { return c.Tier != "" })
+	p.OrderAddons, _ = splitPaceChoice(p.OrderAddons)
+	p.PricedAddons, _ = splitPaceChoice(p.PricedAddons)
+	p.ReviewedAddons, _ = splitPaceChoice(p.ReviewedAddons)
+}
+
 // applyVAT shows the order at the prices the VAT treatment gives it.
 func (p *requestPageData) applyVAT(ctx context.Context, s *Foundation, sale saleVAT) error {
+	if sale.Abroad() {
+		p.withoutPace()
+	}
 	switch {
 	case sale.Treatment == vatEUPrivate:
 		p.VAT = sale
