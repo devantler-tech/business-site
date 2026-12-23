@@ -30,8 +30,8 @@ comparison, so form-encoded CRLF does not consume an extra character.
 A new website, web app or service request can include a hosting preference and
 an optional Pace with managed hosting. Standard one-time add-ons use the public
 catalogue and its product compatibility rules. The receipt and operator brief
-show the requested options. A Pace is a preference only: it can be ordered once the project is
-complete. The resulting quote and checkout decide what the
+show the requested options. A Pace starts, and costs money, only
+after the project is complete. The resulting quote and checkout decide what the
 customer can order. Existing-project and other requests have no catalogue options.
 The browser's native constraint message uses the same count; its UTF-16 hard
 bound leaves room for supplementary characters rather than cutting emoji in half.

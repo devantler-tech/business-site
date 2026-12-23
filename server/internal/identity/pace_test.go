@@ -31,7 +31,7 @@ func newRequest(t *testing.T, b *browserFixture, title string) (int, string) {
 }
 
 // orderPace places the form's order and gives it one pace, as an order placed
-// while checkout still sold Pace.
+// while Pace started with the order.
 func orderPace(t *testing.T, b *browserFixture, f url.Values, pace string) {
 	t.Helper()
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
@@ -100,8 +100,8 @@ func TestFairUseOneRequestInProgress(t *testing.T) {
 
 // TestInvoiceAndCardPaces keeps an order that already includes Pace at its
 // decided price: both payment paths charge exactly it, a retry keeps it, a
-// withdrawal ends it, and the operator sees it in both languages. A new customer
-// order cannot include it.
+// withdrawal ends it, and the operator sees it in both languages. New customer
+// orders keep Pace out of their price; see TestCheckoutPace.
 func TestInvoiceAndCardPaces(t *testing.T) {
 	for _, pace := range []struct {
 		tier, title string
@@ -117,7 +117,7 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 			}
 			f.Set("addon", value)
 			if status := place(); status != 409 {
-				t.Fatalf("a customer order with Pace returned %d", status)
+				t.Fatalf("Pace without the request to start it returned %d", status)
 			}
 			f.Del("addon")
 			orderPace(t, b, f, "pace-"+pace.tier)

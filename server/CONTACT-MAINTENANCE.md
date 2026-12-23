@@ -229,8 +229,8 @@ unlabelled field.
 
 ### Pace on the request form (2026-12-23)
 
-The independent bilingual form reference records that Pace is ordered once the
-project is complete. No other part of the request form changed.
+The independent bilingual form reference records that Pace starts, and costs
+money, only from the 1st of the month after the project is complete. No other part of the request form changed.
 
 ## Historical comparison boundary
 

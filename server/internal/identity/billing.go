@@ -84,7 +84,9 @@ func (s *Foundation) SyncInvoiceBilling(ctx context.Context, cfg InvoiceBilling)
 	if !s.invoiceBillingReady(ctx) {
 		return nil
 	}
-	return s.withRunLock(ctx, invoiceBillingLock, func(*pgx.Conn) error { return s.syncInvoiceCharges(ctx, cfg) })
+	return s.withRunLock(ctx, invoiceBillingLock, func(*pgx.Conn) error {
+		return errors.Join(s.syncPaceChoices(ctx, "invoice", ""), s.syncInvoiceCharges(ctx, cfg))
+	})
 }
 
 // withRunLock gives fn the connection holding the advisory lock, and skips fn

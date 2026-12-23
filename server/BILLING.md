@@ -265,9 +265,10 @@ refuses to start with an add-on it cannot sell.
   proposal includes hosting. The client ticks them and shows the price again: the summary
   before the order button then lists each add-on and the total. The order form carries the
   choice, and a retry with another choice is a conflict.
-- Checkout offers no pace (`tier`: slow, medium or fast). The customer orders one once the project
-  is complete; see *Pace and fair use*. Internal orders and orders placed before that rule can
-  include at most one.
+- At most one pace (`tier`: slow, medium or fast) per order. A customer's pace is stored apart
+  from the order's add-ons and price (`portal_order_pace_choices`), because it waits for the
+  completed project; see *Pace and fair use*. Internal orders and orders placed before that rule
+  include it in the monthly price.
 - The order stores each add-on with its unit price at the time (`portal_order_addons`,
   migration v25), and its one-time and monthly prices include them. Invoices, card payments,
   funding and withdrawals therefore use the totals unchanged.
@@ -302,7 +303,13 @@ the sale of paces (#891).
   connections to older replicas have drained. A pause of new purchases leaves receipt
   acknowledgments, withdrawals and ordinary Pace endings available. After activation,
   any rollback must use a version that can still serve those agreements and their withdrawals.
-- **When Pace can start.** The customer can order Pace once the operator has marked the project
+- **Pace ordered at checkout.** It costs nothing and starts nothing until the operator marks the
+  project complete. That creates its agreement at the price shown at checkout, starting at the next
+  renewal, and emails the customer the month. The billing workers retry a start that failed. A card
+  subscription can take Pace only after its first renewal, so a card project completed in the
+  month it was ordered starts Pace a month later. The customer can end the choice earlier, and
+  ending or withdrawing from the order drops it.
+- **Pace ordered later.** The customer can order Pace in the portal once the operator has marked the project
   complete (`portal_order_completions`). It starts at the next renewal, the 1st of the following
   month. A card order inside the worker's lead time before a renewal starts a month later. The order
   requires a separate, unticked request to start within the withdrawal period (`early_start`),

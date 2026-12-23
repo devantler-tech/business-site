@@ -27,7 +27,9 @@ type paceChangeReview struct {
 	Started *orderPaceChange
 	// AwaitingCompletion explains why Pace cannot be ordered yet.
 	AwaitingCompletion bool
-	Previous           string
+	// Chosen is the Pace from checkout that waits for the completed project.
+	Chosen   *orderAddon
+	Previous string
 	// earliest stays put when the customer selects an ending, which moves EffectiveMonth.
 	earliest time.Time
 }
@@ -96,8 +98,9 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 	open := o.End == nil && ready && terms != nil && !cardAttention
 	canEnd := o.End == nil && ready && (open || o.latestPaceChange() != nil)
 	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], open && purchasesReady && o.Completed != nil, canEnd)
-	review.AwaitingCompletion = open && purchasesReady && o.Completed == nil
-	if review.Pending == nil && review.Started == nil && len(review.Options) == 0 && !cardAttention && !review.AwaitingCompletion {
+	review.Chosen = o.PendingPace()
+	review.AwaitingCompletion = review.Chosen == nil && open && purchasesReady && o.Completed == nil
+	if review.Pending == nil && review.Started == nil && len(review.Options) == 0 && !cardAttention && !review.AwaitingCompletion && review.Chosen == nil {
 		return
 	}
 	review.Terms, review.TermsHash = terms, termsHash
@@ -190,6 +193,9 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 	}
 	if canOrder {
 		base, existing := o.withoutPace(effective)
+		if chosen := o.PendingPace(); chosen != nil {
+			existing = chosen.ID
+		}
 		for _, a := range availableAddons(product, true) {
 			if a.Tier == "" || a.ID == existing {
 				continue
@@ -204,6 +210,9 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 				return review
 			}
 			existing = review.Pending.Addon
+		} else if chosen := o.PendingPace(); chosen != nil {
+			// Ending a Pace that never started keeps it from starting.
+			existing = chosen.ID
 		}
 		if existing != "" {
 			review.offer(endPace, choice, base, next)

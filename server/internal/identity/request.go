@@ -682,14 +682,14 @@ type requestPageData struct {
 // the last valid selection restored by Back. The order form uses only OrderAddons.
 func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 	var valid bool
-	p.AddonChoices, p.OrderAddons, valid = selectedAddons(query, p.Request.Product, hosting, p.InternalOption)
+	p.AddonChoices, p.OrderAddons, valid = selectedAddons(query, p.Request.Product, hosting)
 	p.AddonsInvalid = !valid
 	p.EditingAddons = !valid || (len(p.AddonChoices) > 0 && query.Get("edit-addons") == "1")
 	p.ReviewedAddons = p.OrderAddons
 	if p.EditingAddons && query.Has("reviewed-addons") {
 		p.ReviewedAddons = nil
 		if prior := query.Get("reviewed-addons"); prior != "" {
-			p.ReviewedAddons, _ = parseAddons(strings.Split(prior, ","), p.Request.Product, hosting, p.InternalOption)
+			p.ReviewedAddons, _ = parseAddons(strings.Split(prior, ","), p.Request.Product, hosting)
 		}
 	}
 
@@ -828,7 +828,7 @@ func (p requestPageData) OrderMonthlyDKK() int64 {
 }
 
 func (p requestPageData) orderMonthlyMinor() int64 {
-	_, monthly := addonTotals(p.OrderAddons)
+	_, monthly := addonTotals(p.IncludedAddons())
 	if p.OrderProposal != nil {
 		monthly += p.OrderProposal.MonthlyMinor
 	}

@@ -74,11 +74,15 @@ func (b *browser) settleWithdrawal(w http.ResponseWriter, r *http.Request) {
 // and lets the client order Pace. A client who has not approved the delivery is
 // not overruled by accident: the operator then confirms a final decision.
 func (s *Foundation) completeOrderWork(ctx context.Context, p Principal, id, orderID string, finalDecision bool) error {
-	return s.recordOperatorOrderFact(ctx, p, id, orderID,
+	err := s.recordOperatorOrderFact(ctx, p, id, orderID,
 		func(o projectOrder) bool {
 			return o.completableAt(time.Now()) && (finalDecision || o.Completed != nil || !o.NeedsFinalDecision())
 		},
 		`INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject) VALUES($1,$2,$3) ON CONFLICT(order_id) DO NOTHING`)
+	if err == nil {
+		s.startCompletedPace(ctx, orderID)
+	}
+	return err
 }
 
 // recordWithdrawalSettlement records once what the client owes for the work

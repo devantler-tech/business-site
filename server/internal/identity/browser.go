@@ -45,7 +45,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 			return site + "/da/"
 		}
 		return site + "/"
-	}, "cardPaymentMethods": cardPaymentMethods, "releaseVersion": func() webapp.ReleaseVersion { return version },
+	}, "cardPaymentMethods": cardPaymentMethods, "paceChoiceTerm": paceChoiceTerm, "releaseVersion": func() webapp.ReleaseVersion { return version },
 		"copenhagenTime": func(stamp time.Time) time.Time { return stamp.In(copenhagen) },
 	}
 }

@@ -100,6 +100,7 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 		return nil
 	}
 	cfg := s.cardBilling()
+	started := s.syncPaceChoices(ctx, "card", "")
 	rows, err := s.pool.Query(ctx, dueCardPace, cardPaceMonthArgs(cfg.Now(), "")...)
 	if err != nil {
 		return errTriageStorage
@@ -108,7 +109,7 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 	if err != nil {
 		return errTriageStorage
 	}
-	var result error
+	result := started
 	for _, entry := range due {
 		if !s.cardPaceReady(ctx) {
 			return result

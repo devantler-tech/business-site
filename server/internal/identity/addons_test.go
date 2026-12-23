@@ -12,7 +12,7 @@ import (
 )
 
 func TestAddonChoicesAreValidated(t *testing.T) {
-	got, ok := parseAddons([]string{"statistics:1:75", "language:2:1500", "contact-form:1:1500"}, "app", true, true)
+	got, ok := parseAddons([]string{"statistics:1:75", "language:2:1500", "contact-form:1:1500"}, "app", true)
 	want := []orderAddon{{"statistics", "monthly", 1, 7500, nil, nil}, {"language", "one-time", 2, 150000, nil, nil}, {"contact-form", "one-time", 1, 150000, nil, nil}}
 	if !ok || !slices.Equal(got, want) {
 		t.Fatalf("valid add-ons were not read in catalogue order: %v %v", got, ok)
@@ -31,11 +31,11 @@ func TestAddonChoicesAreValidated(t *testing.T) {
 		"a pace without hosting":            {"pace-fast:1:3000"},
 	} {
 		hosting := name != "a monthly add-on without hosting" && name != "a pace without hosting"
-		if _, ok := parseAddons(values, "app", hosting, true); ok {
+		if _, ok := parseAddons(values, "app", hosting); ok {
 			t.Errorf("%s was accepted", name)
 		}
 	}
-	if _, ok := parseAddons([]string{"news:1:2500", "migration:1:1500"}, "website", false, false); !ok {
+	if _, ok := parseAddons([]string{"news:1:2500", "migration:1:1500"}, "website", false); !ok {
 		t.Fatal("one-time website add-ons need no hosting")
 	}
 	for _, query := range []url.Values{
@@ -43,16 +43,9 @@ func TestAddonChoicesAreValidated(t *testing.T) {
 		{"pace": {"seo"}},
 		{"pace": {"pace-slow"}, "addon": {"pace-fast"}},
 	} {
-		if _, selected, valid := selectedAddons(query, "website", true, true); valid || len(selected) != 0 {
+		if _, selected, valid := selectedAddons(query, "website", true); valid || len(selected) != 0 {
 			t.Errorf("an invalid Pace selection produced a payable order: %v", query)
 		}
-	}
-	if _, ok := parseAddons([]string{"pace-slow:1:500"}, "app", true, false); ok {
-		t.Error("a customer order accepted Pace at checkout")
-	}
-	choices, selected, valid := selectedAddons(url.Values{"pace": {"pace-slow"}, "addon": {"pace-fast", "seo"}}, "website", true, false)
-	if !valid || len(selected) != 1 || selected[0].ID != "seo" || slices.ContainsFunc(choices, func(c addonChoice) bool { return c.Tier != "" }) {
-		t.Errorf("an older Pace link must keep only the other choices: %v %v", selected, valid)
 	}
 	for bad, replacement := range map[string]string{`"kind": "monthly"`: `"kind": "weekly"`, `"tier": "slow"`: `"tier": "gold"`} {
 		raw := strings.Replace(string(offeringsJSON), bad, replacement, 1)
@@ -210,10 +203,10 @@ func TestAddonsCardPaymentAndLaunchDiscount(t *testing.T) {
 }
 
 // TestAddonInvalidChoiceIsKept preserves valid independent choices while the
-// customer resolves an impossible choice before ordering.
+// customer resolves an ambiguous Pace selection before ordering.
 func TestAddonInvalidChoiceIsKept(t *testing.T) {
 	b := billingFixture(t)
-	query := url.Values{"lang": {"en"}, "addon": {"language", "seo"}, "units-language": {"9"}}
+	query := url.Values{"lang": {"en"}, "addon": {"pace-slow", "pace-fast", "seo"}}
 	path := "/portal/requests/" + proposalRequestID
 	status, body, _ := b.request("GET", path+"?"+query.Encode(), nil, "")
 	doc, err := xhtml.Parse(strings.NewReader(body))
@@ -235,8 +228,10 @@ func TestAddonInvalidChoiceIsKept(t *testing.T) {
 	if !strings.Contains(body, `value="seo" checked`) {
 		t.Error("the independent search-engine setup choice was cleared")
 	}
-	if strings.Contains(body, "pace-slow") || strings.Contains(body, `name="pace"`) {
-		t.Error("checkout offers Pace before the project is complete")
+	for _, pace := range []string{"pace-slow", "pace-fast"} {
+		if !strings.Contains(body, `<option value="`+pace+`">`) {
+			t.Errorf("the customer could not choose %s again", pace)
+		}
 	}
 }
 
@@ -269,9 +264,19 @@ func TestCheckoutReviewsAddonChangesBeforeOrdering(t *testing.T) {
 				!strings.Contains(body, tt.review) || !strings.Contains(body, tt.back) {
 				t.Error("the add-on editor offers no way back or lets the customer order without reviewing the price")
 			}
-			if body := page(url.Values{"pace": {"pace-medium"}, "addon": {"seo"}}); strings.Contains(body, "pace-medium:1:1500") ||
+			pace := url.Values{"pace": {"pace-medium"}, "addon": {"seo"}}
+			if body := page(pace); !strings.Contains(body, `name="addon" value="pace-medium:1:1500"`) ||
 				!strings.Contains(body, `name="addon" value="seo:1:1000"`) || !strings.Contains(body, pay) {
-				t.Error("an older link with Pace must review the other add-on alone")
+				t.Error("the Pace selector and independent add-on must reach the reviewed order together")
+			}
+			pace.Set("edit-addons", "1")
+			if body := page(pace); !strings.Contains(body, `id="checkout-pace" name="pace"`) ||
+				!strings.Contains(body, `<option value="pace-medium" selected>`) || strings.Contains(body, pay) {
+				t.Error("reopening the editor must preserve the selected Pace without offering to order")
+			}
+			if body := page(url.Values{"pace": {""}, "addon": {"seo"}}); !strings.Contains(body, pay) ||
+				!strings.Contains(body, `name="addon" value="seo:1:1000"`) || strings.Contains(body, `name="addon" value="pace-medium:1:1500"`) {
+				t.Error("choosing no Pace must leave independent add-ons available")
 			}
 
 			selected := url.Values{"addon": {"language"}, "units-language": {"2"}}

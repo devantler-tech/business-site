@@ -844,7 +844,8 @@ both stores before deploying the runtime.
 
 The migration adds the buyer's request to start Pace within the withdrawal
 period. Those agreements count from their agreed month without a receipt.
-Existing agreements keep their recorded schedule. Two append-only tables record
+Existing agreements keep their recorded schedule. An append-only table keeps the Pace a customer
+chose at checkout until the project is complete. Two append-only tables record
 the renewal where Stripe must stop charging a withdrawn Pace, and that it has.
 A paid month still funds the earlier Pace when a change to it is withdrawn.
 Apply v108 to both stores before deploying the runtime.

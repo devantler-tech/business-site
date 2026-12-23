@@ -55,7 +55,7 @@ func (b *browser) resolveCheckoutContact(r *http.Request, p Principal) (checkout
 	// Contact carries catalogue choices. The request page decides whether each
 	// choice still applies to the current accepted offer, including its hosting.
 	// A selection that no longer parses is dropped, never the binding.
-	_, addons, valid := selectedAddons(query, rows[0].Product, true, false)
+	_, addons, valid := selectedAddons(query, rows[0].Product, true)
 	if !valid {
 		addons = nil
 	}

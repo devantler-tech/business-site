@@ -464,7 +464,7 @@ func TestOrderTermsPhoneMustMatchTheTerms(t *testing.T) {
 // page offers (e-commerce act, section 10). Internal orders are the company's
 // own and get no consumer guidance.
 func TestOrderStepsFollowTheOrderForm(t *testing.T) {
-	choices, _, _ := selectedAddons(url.Values{}, "website", false, false)
+	choices, _, _ := selectedAddons(url.Values{}, "website", false)
 	if len(choices) == 0 {
 		t.Fatal("the fixture product offers no add-ons")
 	}

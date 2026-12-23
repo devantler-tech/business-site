@@ -51,6 +51,7 @@ type projectOrder struct {
 	OneTimeDiscount            *priceDiscount // the agreed discount in the one-time price
 	MonthlyDiscount            *priceDiscount // the agreed discount in the monthly price
 	Addons                     []orderAddon   // the standard add-ons the prices include
+	PaceChoice                 *orderAddon    // the Pace chosen at checkout, which starts after completion
 	PaceChanges                []orderPaceChange
 	appointment                appointmentOrderSelection
 	processing                 processingSchedule
@@ -240,7 +241,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		// whatever the catalogue says now. Internal orders keep their stored
 		// timing independently of any old checkbox value on a retry.
 		if existing.Acceptance != acceptance || existing.Collection != collection || existing.appointment != selection ||
-			(!internal && (existing.EarlyStart != nil) != earlyStart) || (existing.Launch != nil) != launch || existing.UpdatesAcknowledged != updateAcknowledged || !sameAddons(existing.Addons, addonValues) {
+			(!internal && (existing.EarlyStart != nil) != earlyStart) || (existing.Launch != nil) != launch || existing.UpdatesAcknowledged != updateAcknowledged || !sameAddons(existing.OrderedAddons(), addonValues) {
 			return projectOrder{}, errProposalConflict
 		}
 		return existing, s.commitOrder(ctx, p, tx, ready)
@@ -330,9 +331,17 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
  WHERE (q.id,q.client_id)=($1,$2)`, id, client).Scan(&product); err != nil {
 		return projectOrder{}, errTriageStorage
 	}
-	addons, valid := parseAddons(addonValues, product, current.Proposal.MonthlyMinor > 0, internal)
+	addons, valid := parseAddons(addonValues, product, current.Proposal.MonthlyMinor > 0)
 	if !valid {
 		return projectOrder{}, errProposalConflict
+	}
+	// A customer's Pace waits for the completed project, outside this price.
+	var pace *orderAddon
+	if !internal {
+		addons, pace = splitPaceChoice(addons)
+	}
+	if pace != nil && !mc.PaceEarlyStart {
+		return projectOrder{}, errProjectStartRequired
 	}
 	// The order takes the client's launch place, if one is open, at the price
 	// the client was shown; if the last place went in between, the client
@@ -383,6 +392,11 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return projectOrder{}, errTriageStorage
 		}
 	}
+	if pace != nil {
+		if err = recordPaceChoice(ctx, tx, orderID, *pace, mc, placed); err != nil {
+			return projectOrder{}, err
+		}
+	}
 	if place != nil {
 		if _, err = tx.Exec(ctx, `INSERT INTO portal_launch_places(place,client_id,order_id,percent,list_minor,discount_minor) VALUES($1,$2,$3,$4,$5,$6)`, place.Place, client, orderID, place.Percent, place.ListMinor, place.DiscountMinor); err != nil {
 			return projectOrder{}, errTriageStorage
@@ -424,7 +438,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		OneTimeTerms:           current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
 		CardPaymentMethods: cardPaymentMethods(mc.Lang, oneTime, monthly), OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place,
 		OneTimeDiscount: current.Proposal.OneTimeDiscount(), MonthlyDiscount: current.Proposal.MonthlyDiscount(),
-		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
+		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, Pace: pace, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: true,
 		MonthlyBillingNotice: monthlyNotice, CompanyTestCheckout: companyTestCheckout,
 		MonthlyAmountTerm: monthlyTerm, AddonMonthlyTerm: addonMonthlyTerm, Phone: terms.Phone,
@@ -466,6 +480,9 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	}
 	if err == nil {
 		o.PaceChanges, err = readPaceChanges(ctx, tx, o.ID)
+	}
+	if err == nil {
+		o.PaceChoice, err = readPaceChoice(ctx, tx, o.ID)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return projectOrder{}, err
@@ -610,7 +627,7 @@ func parseOrderForm(r *http.Request) (acceptance, collection string, earlyStart,
 		}
 		switch name {
 		case "csrf_token", "lang", "acceptance", "collection", "addon", "terms_hash":
-		case "early_start", "terms_accepted", "launch", "update_acknowledged":
+		case "early_start", "pace_early_start", "terms_accepted", "launch", "update_acknowledged":
 			// Accept only the explicit affirmative value of these controls.
 			if values[0] != "yes" {
 				return "", "", false, false, false
@@ -634,7 +651,7 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
-	order, err := b.foundation.placeOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), acceptance, collection, earlyStart, launch, r.PostForm.Has("update_acknowledged"), r.PostForm["addon"], mailContext{Lang: language(r), Portal: b.origin + b.base(), TermsHash: r.PostForm.Get("terms_hash"), TermsAccepted: r.PostForm.Has("terms_accepted")}, appointmentOrderSelection{})
+	order, err := b.foundation.placeOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), acceptance, collection, earlyStart, launch, r.PostForm.Has("update_acknowledged"), r.PostForm["addon"], mailContext{Lang: language(r), Portal: b.origin + b.base(), TermsHash: r.PostForm.Get("terms_hash"), TermsAccepted: r.PostForm.Has("terms_accepted"), PaceEarlyStart: r.PostForm.Has("pace_early_start")}, appointmentOrderSelection{})
 	if err == nil && order.Collection == "card" {
 		// The receipt offers to start the payment again if this fails.
 		if checkoutErr := b.foundation.ensureCheckouts(r.Context(), order.ID, b.origin+b.base(), language(r)); checkoutErr != nil {
