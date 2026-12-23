@@ -23,6 +23,8 @@ const examples = [
   [postgresExample('portal_runtime:fixture-only@127.0.0.1:%d/%s?sslmode=disable",'), 'server/internal/identity/contact_trial_host_test.go'],
   [postgresExample('portal_runtime:fixture-only@127.0.0.1:55444,remote.example.invalid:5432/portal_identity_test?sslmode=disable",'), 'server/internal/identity/contact_trial_host_test.go'],
   [postgresExample('portal_runtime:fixture-only@127.0.0.1:55444/portal_identity_test?sslmode=disable&options=-c+role=portal_runtime",'), 'server/internal/identity/contact_trial_host_test.go'],
+  [postgresExample('portal_runtime:fixture-only@localhost:5432/portal_identity_test?sslmode=disable'), '.github/workflows/ci.yaml'],
+  [postgresExample('portal_migrator:fixture-only@localhost:5432/portal_identity_test?sslmode=disable'), '.github/workflows/ci.yaml'],
 ];
 const exactPattern = value => `/^${value.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$/u`;
 const expected = {
@@ -66,7 +68,7 @@ function fixture(content, callback) {
   }
 }
 
-test('only nine complete fictional strings are recognized; the full preset is retained', () => {
+test('only eleven complete fictional strings are recognized; the full preset is retained', () => {
   assert.deepEqual(config, expected);
   for (const [value, file] of examples) assert.ok(readFileSync(join(root, file), 'utf8').includes(value));
 });
