@@ -188,6 +188,9 @@ func (s *Foundation) changeDueCardPace(ctx context.Context, candidate cardPaceCa
 }
 
 func readCardPaceJob(ctx context.Context, tx pgx.Tx, o projectOrder, change, tax string) (stripe.PaceChange, error) {
+	if o.VAT.Reverse() {
+		tax = ""
+	}
 	job := stripe.PaceChange{Order: o.ID, Agreement: change, TaxRate: tax}
 	err := tx.QueryRow(ctx, `SELECT i.subscription_id,i.price_id,CASE WHEN p.early_start_at IS NULL THEN coalesce(n.withdrawal_ends_at,i.ready_at) ELSE i.ready_at END
  FROM portal_card_pace_intents i JOIN portal_pace_agreements p ON p.id=i.change_id

@@ -48,8 +48,9 @@ func (s *Foundation) EnableMail(m Mailer) error {
 // mailContext is what an email needs from the request that causes it.
 type mailContext struct {
 	Lang, Portal, TermsHash string
-	TermsAccepted           bool // the customer accepted the terms TermsHash names
-	PaceEarlyStart          bool // the customer asked for Pace to start inside its withdrawal period
+	VAT                     string // the VAT treatment the customer was shown, from saleVAT.Key
+	TermsAccepted           bool   // the customer accepted the terms TermsHash names
+	PaceEarlyStart          bool   // the customer asked for Pace to start inside its withdrawal period
 }
 
 // orderMail is the data of an order confirmation or withdrawal receipt.
@@ -59,6 +60,7 @@ type orderMail struct {
 	OneTimeDKK, MonthlyDKK                                               int64
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
 	MonthlyBillingNotice                                                 string
+	VATNote                                                              string // explains a reverse charge order's prices
 	MonthlyAmountTerm, AddonMonthlyTerm, Phone                           string
 	Placed, Withdrawn, WithdrawalName                                    string
 	EarlyStart, CompanyTestCheckout                                      bool
@@ -94,7 +96,9 @@ Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen pen
 
 Priser
 ------
-{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{with .VATNote}}{{.}}
+
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
 {{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
 {{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
@@ -167,7 +171,9 @@ Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
 
 Prices
 ------
-{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{with .VATNote}}{{.}}
+
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
 {{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
 {{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}

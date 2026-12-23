@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -53,6 +55,7 @@ type projectOrder struct {
 	Addons                     []orderAddon   // the standard add-ons the prices include
 	PaceChoice                 *orderAddon    // the Pace chosen at checkout, which starts after completion
 	PaceChanges                []orderPaceChange
+	VAT                        saleVAT
 	appointment                appointmentOrderSelection
 	processing                 processingSchedule
 	companyAddonRemovalPending bool
@@ -192,6 +195,30 @@ func firstOfNextMonth(t time.Time) time.Time {
 	return time.Date(local.Year(), local.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 }
 
+// namesPace reports whether an order form chooses Pace.
+func namesPace(addonValues []string) bool {
+	return slices.ContainsFunc(addonValues, func(value string) bool {
+		id, _, _ := strings.Cut(value, ":")
+		return isPaceAddon(orderAddon{ID: id})
+	})
+}
+
+// acceptedQuote reports that this acceptance of the customer's own request is current:
+// the quote is still shared and the request is not cancelled.
+func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) bool {
+	client, err := s.requestClient(ctx, p)
+	if err != nil {
+		return false
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	history, _, err := proposalAcceptanceHistory(ctx, tx, request, client)
+	return err == nil && slices.ContainsFunc(history, func(a proposalAcceptance) bool { return a.ID == acceptance && a.Current })
+}
+
 // placeOrder binds the client's current acceptance to one collection path. An
 // identical retry returns the existing order; a different path conflicts.
 func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance, collection string, earlyStart, launch, updateAcknowledged bool, addonValues []string, mc mailContext, selection appointmentOrderSelection) (projectOrder, error) {
@@ -208,7 +235,18 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return s.collectionReady(ctx, collection) && s.paidAppointmentsReady(ctx)
 		}
 	}
-	s.prepareBillingContact(ctx, p, collection)
+	sale, saleErr := saleVAT{Treatment: vatDanish}, error(nil)
+	if collection != "internal" {
+		client, err := s.requestClient(ctx, p)
+		if err != nil {
+			return projectOrder{}, err
+		}
+		sale, saleErr = s.saleFor(ctx, client)
+	}
+	// An order from abroad that cannot be placed must not leave details in Numina.
+	if saleErr == nil && sale.Key() == mc.VAT && (!sale.Abroad() || (collection == "card" && !appointment && !namesPace(addonValues) && s.acceptedQuote(ctx, p, id, acceptance))) {
+		s.prepareBillingContact(ctx, p, collection, sale)
+	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {
 		return projectOrder{}, err
@@ -241,7 +279,8 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		// whatever the catalogue says now. Internal orders keep their stored
 		// timing independently of any old checkbox value on a retry.
 		if existing.Acceptance != acceptance || existing.Collection != collection || existing.appointment != selection ||
-			(!internal && (existing.EarlyStart != nil) != earlyStart) || (existing.Launch != nil) != launch || existing.UpdatesAcknowledged != updateAcknowledged || !sameAddons(existing.OrderedAddons(), addonValues) {
+			(!internal && (existing.EarlyStart != nil) != earlyStart) || (existing.Launch != nil) != launch || existing.UpdatesAcknowledged != updateAcknowledged ||
+			existing.VAT.Key() != mc.VAT || !existing.namedBy(addonValues) {
 			return projectOrder{}, errProposalConflict
 		}
 		return existing, s.commitOrder(ctx, p, tx, ready)
@@ -297,7 +336,22 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if mc.TermsHash != termsHash {
 		return projectOrder{}, errProposalConflict
 	}
-	if collection == "card" && !s.cardCountryConfirmed(ctx, tx, client) {
+	if saleErr != nil {
+		return projectOrder{}, saleErr
+	}
+	if country, number, err := lockBillingRegion(ctx, tx, client); err != nil {
+		return projectOrder{}, errTriageStorage
+	} else if !internal && (!sale.matches(country, number) || sale.Key() != mc.VAT) {
+		return projectOrder{}, errVATChanged
+	}
+	if sale.Abroad() {
+		if collection != "card" || appointment {
+			return projectOrder{}, ErrDenied
+		}
+		baseReady := ready
+		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.euSalesReady(ctx) }
+	}
+	if collection == "card" && !s.cardCountryConfirmed(ctx, tx, client, sale) {
 		return projectOrder{}, ErrDenied
 	}
 	proposalHash, err := proposalContentHash(current.Proposal)
@@ -340,6 +394,9 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if !internal {
 		addons, pace = splitPaceChoice(addons)
 	}
+	if pace != nil && sale.Abroad() {
+		return projectOrder{}, errProposalConflict
+	}
 	if pace != nil && !mc.PaceEarlyStart {
 		return projectOrder{}, errProjectStartRequired
 	}
@@ -356,12 +413,29 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if (place != nil) != launch {
 		return projectOrder{}, errLaunchChanged
 	}
+	// The accepted quote, launch offer and catalogue include VAT. A reverse charge
+	// order records and charges the same prices without it.
+	quote := current.Proposal
+	if sale.Reverse() {
+		var pricesOK, placeOK, addonsOK bool
+		quote, pricesOK = quote.withoutVAT()
+		place, placeOK = place.withoutVAT()
+		addons, addonsOK = addonsWithoutVAT(addons)
+		if !pricesOK || !placeOK || !addonsOK {
+			return projectOrder{}, errVATAmount
+		}
+	}
 	// The launch discount takes off only the proposal's own one-time price.
 	oneTime, monthly := addonTotals(addons)
-	oneTime += current.Proposal.OneTimeMinor
-	monthly += current.Proposal.MonthlyMinor
+	oneTime += quote.OneTimeMinor
+	monthly += quote.MonthlyMinor
 	if place != nil {
 		oneTime -= place.DiscountMinor
+	}
+	if sale.Treatment == vatEUPrivate {
+		if err = lockEUPrivateRoom(ctx, tx, oneTime, monthly); err != nil {
+			return projectOrder{}, err
+		}
 	}
 	// One timestamp dates the order and its first billed month.
 	if placed.IsZero() {
@@ -378,10 +452,11 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if current.Proposal.ContentFormat == 2 {
 		serviceFormat = 2
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,placed_at,early_start_at,service_content_format,appointment_reservation_id,appointment_revision,update_terms_acknowledged_at,company_test_checkout)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),NULLIF($15,0),$16,$17)`,
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,placed_at,early_start_at,service_content_format,appointment_reservation_id,appointment_revision,update_terms_acknowledged_at,company_test_checkout,vat_treatment,vat_country,vat_number,vat_name,vat_checked_at,vat_check_reference)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),NULLIF($15,0),$16,$17,$18,$19,$20,$21,$22,$23)`,
 		orderID, id, client, current.ID, p.issuer, p.subject, collection, oneTime, monthly, firstOfNextMonth(placed), placed, placed, serviceFormat,
-		selection.Reservation, selection.Revision, updateAcknowledgedAt, companyTestCheckout); err != nil {
+		selection.Reservation, selection.Revision, updateAcknowledgedAt, companyTestCheckout,
+		sale.Treatment, sale.Country, sale.Number, sale.Name, sale.Checked, sale.Reference); err != nil {
 		if appointment {
 			return projectOrder{}, classifyWriteError(err)
 		}
@@ -435,9 +510,9 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
 		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms.body(), TermsHash: termsHash,
 		ProcessingSectionRunes: utf8.RuneCountInString(terms.processingSection()),
-		OneTimeTerms:           current.Proposal.OneTimeTerms, MonthlyTerms: current.Proposal.MonthlyTerms, Collection: collection,
+		OneTimeTerms:           quote.OneTimeTerms, MonthlyTerms: quote.MonthlyTerms, VATNote: sale.Note(mc.Lang), Collection: collection,
 		CardPaymentMethods: cardPaymentMethods(mc.Lang, oneTime, monthly), OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place,
-		OneTimeDiscount: current.Proposal.OneTimeDiscount(), MonthlyDiscount: current.Proposal.MonthlyDiscount(),
+		OneTimeDiscount: quote.OneTimeDiscount(), MonthlyDiscount: quote.MonthlyDiscount(),
 		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, Pace: pace, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
 		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: true,
 		MonthlyBillingNotice: monthlyNotice, CompanyTestCheckout: companyTestCheckout,
@@ -464,13 +539,15 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
  coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout,
  EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=o.id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL),
  COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,''),
- COALESCE(p.catalogue_one_time_minor,0),p.one_time_minor,COALESCE(p.catalogue_monthly_minor,0),p.monthly_minor
+ COALESCE(p.catalogue_one_time_minor,0),p.one_time_minor,COALESCE(p.catalogue_monthly_minor,0),p.monthly_minor,
+ o.vat_treatment,o.vat_country,o.vat_number,o.vat_name,o.vat_checked_at,o.vat_check_reference
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id AND a.request_id=o.request_id AND a.client_id=o.client_id
  JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version
  LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
 		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &o.Approved, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.processing.English, &o.processing.Danish,
-			&quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor)
-	o.OneTimeDiscount, o.MonthlyDiscount = quote.OneTimeDiscount(), quote.MonthlyDiscount()
+			&quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
+			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number, &o.VAT.Name, &o.VAT.Checked, &o.VAT.Reference)
+	o.OneTimeDiscount, o.MonthlyDiscount = o.agreedDiscount(quote.OneTimeDiscount()), o.agreedDiscount(quote.MonthlyDiscount())
 	if place != nil {
 		l.Place = *place
 		o.Launch = &l
@@ -626,7 +703,7 @@ func parseOrderForm(r *http.Request) (acceptance, collection string, earlyStart,
 			return "", "", false, false, false
 		}
 		switch name {
-		case "csrf_token", "lang", "acceptance", "collection", "addon", "terms_hash":
+		case "csrf_token", "lang", "acceptance", "collection", "addon", "terms_hash", "vat":
 		case "early_start", "pace_early_start", "terms_accepted", "launch", "update_acknowledged":
 			// Accept only the explicit affirmative value of these controls.
 			if values[0] != "yes" {
@@ -651,7 +728,7 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
-	order, err := b.foundation.placeOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), acceptance, collection, earlyStart, launch, r.PostForm.Has("update_acknowledged"), r.PostForm["addon"], mailContext{Lang: language(r), Portal: b.origin + b.base(), TermsHash: r.PostForm.Get("terms_hash"), TermsAccepted: r.PostForm.Has("terms_accepted"), PaceEarlyStart: r.PostForm.Has("pace_early_start")}, appointmentOrderSelection{})
+	order, err := b.foundation.placeOrder(r.Context(), b.principal(r.Context()), r.PathValue("id"), acceptance, collection, earlyStart, launch, r.PostForm.Has("update_acknowledged"), r.PostForm["addon"], mailContext{Lang: language(r), Portal: b.origin + b.base(), TermsHash: r.PostForm.Get("terms_hash"), VAT: r.PostForm.Get("vat"), TermsAccepted: r.PostForm.Has("terms_accepted"), PaceEarlyStart: r.PostForm.Has("pace_early_start")}, appointmentOrderSelection{})
 	if err == nil && order.Collection == "card" {
 		// The receipt offers to start the payment again if this fails.
 		if checkoutErr := b.foundation.ensureCheckouts(r.Context(), order.ID, b.origin+b.base(), language(r)); checkoutErr != nil {
@@ -682,6 +759,9 @@ func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err 
 	case errors.Is(err, errLaunchChanged):
 		// The receipt shows the order form again at the new price.
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&launch=ended", http.StatusSeeOther)
+	case errors.Is(err, errVATChanged), errors.Is(err, errVATNumber), errors.Is(err, errVATUnavailable), errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry):
+		// The receipt shows the current prices, or what stands in the way of ordering.
+		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&vat=changed", http.StatusSeeOther)
 	case errors.Is(err, errBillingEndChanged):
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&billing-end=changed#billing-end", http.StatusSeeOther)
 	case errors.Is(err, errProposalConflict):

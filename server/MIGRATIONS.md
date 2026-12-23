@@ -856,3 +856,13 @@ chose at checkout until the project is complete. Two append-only tables record
 the renewal where Stripe must stop charging a withdrawn Pace, and that it has.
 A paid month still funds the earlier Pace when a change to it is withdrawn.
 Apply v109 to both stores before deploying the runtime.
+
+## v110 records how an order is taxed
+
+The migration lets a contact profile name another EU country and that country's VAT
+number, and records each order's VAT treatment with the VAT number check behind it.
+Checkout Sessions gain the Stripe customer of an order without VAT. Existing orders
+are Danish and existing profiles keep their details. The runtime's table privileges
+do not change. Apply v110 to both stores before deploying the runtime. Once an EU
+order exists, recovery must use a release that understands its treatment: an older one
+would read the amounts as VAT-inclusive.

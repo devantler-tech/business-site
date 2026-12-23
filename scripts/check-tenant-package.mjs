@@ -205,7 +205,7 @@ export function validateTenantPackage(input) {
     ingress: [{ fromEntities: ["ingress"], toPorts: [{ ports: [{ port: "8080", protocol: "TCP" }] }] }],
     // Exact HTTPS names for the two billing APIs and Stripe's invoice files; nothing else leaves the pod.
     egress: [{
-      toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }, { matchName: "pay.stripe.com" }, { matchName: "files.stripe.com" }, { matchName: "invoice.stripe.com" }, { matchName: "invoicedata.stripe.com" }],
+      toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }, { matchName: "pay.stripe.com" }, { matchName: "files.stripe.com" }, { matchName: "invoice.stripe.com" }, { matchName: "invoicedata.stripe.com" }, { matchName: "ec.europa.eu" }],
       toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
     }],
   });

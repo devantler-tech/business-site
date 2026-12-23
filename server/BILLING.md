@@ -627,8 +627,9 @@ orders and answers the webhook with `404`, so Stripe retries until it is on agai
 
 Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site/stripe`:
 
-- property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions
-  and Subscriptions and read access to Invoices and Tax Rates. Card Pace also needs Prices read
+- property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions,
+  Subscriptions and, for companies in other EU countries, Customers, and read access to Invoices and
+  Tax Rates. Card Pace also needs Prices read
   access. Use an `rk_test_…` key from a Stripe sandbox for development;
 - property `webhook-secret`: the `whsec_…` signing secret of a webhook endpoint at
   `https://portal.devantler.tech/stripe/webhook`, created with API version
@@ -661,9 +662,54 @@ unchanged v1–v15. Migration v17 adds `portal_card_checkouts` (SELECT/INSERT/UP
 and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these to the runtime
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
 `portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
-state of each email). The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
+state of each email). Migration v110 adds columns only. The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.
+
+## Customers in other EU countries
+
+The false-default `portal-eu-sales` flag (`PORTAL_EU_SALES_FLAG`) lets customers in the other 26 EU
+countries order, by card only. It also needs the card path. Switch it on only when every pod runs a
+release with v110: an older one would settle an order without VAT as if VAT were included. While it is
+off, the portal starts no new payment, also not for an order already placed. It does not stop payments
+that Stripe already has: an open payment page can still be completed, and running subscriptions keep
+charging. End those in the portal or in Stripe. A country already saved
+stays, but nobody can choose another EU country. From the first saved EU country on, also without an
+order, go back only to a release with v110: an older contact form cannot keep the country and the VAT
+number together. The customer chooses the country in the
+contact details; the portal decides the VAT from those details and stores the decision with the
+order (`portal_orders.vat_treatment`, migration v110):
+
+| Customer                     | Treatment    | Amounts                                                   |
+|------------------------------|--------------|-----------------------------------------------------------|
+| Denmark                      | `danish`     | the quote's prices, 25% Danish VAT included               |
+| EU, without a VAT number     | `eu-private` | the same as Denmark, up to a yearly limit                 |
+| EU company, valid VAT number | `eu-reverse` | the quote's prices without VAT; the buyer accounts for it |
+
+- **VAT numbers** are checked with the European Commission's VIES before the order page shows prices
+  without VAT. A valid answer is reused for an hour. An invalid number, or no answer from VIES, stops
+  the order. The company name, time and VIES reference are stored with the order as evidence, and
+  the operator sees them on the request. VIES proves that a number is registered, not that the customer
+  may use it, and several countries do not return a name. So compare the name with the customer before
+  starting the work. Only invited customers can order, on a quote the operator has shared.
+- **Private customers** pay Danish VAT only while such sales stay under EUR 10,000 a year without VAT
+  (momsloven § 21 e). The portal stops at DKK 70,000 without VAT, counting a full year of every running
+  subscription, and logs a warning from three quarters. To sell more, register for the EU One Stop
+  Shop and build VAT for each country first. Sales outside the portal are not counted.
+  An unpaid one-time price holds its room until it is paid or withdrawn, because the customer can still pay it.
+- **Prices without VAT** must be whole kroner. A quote that does not divide, or whose terms mention
+  VAT without excluding it, tells the customer to write instead.
+- **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the
+  reverse charge statement, and no tax rate. All the order's payments use the same customer.
+- **Numina** gets a contact with the country and VAT number. A linked contact must agree with the
+  order's country, and for a company with its VAT number.
+- **The form** carries the treatment the customer saw. If it changed since, nothing is ordered and the
+  page shows the new prices.
+- Appointments, invoices and buying Pace stay for customers in Denmark. Ending Pace
+  works for everyone.
+
+A sale to an EU company is reported each month in *EU-salg uden moms*, as a service (rubrik B), with
+Numina's VAT code `UEUY`. The bookkeeping of card payments does this, not the portal.
 
 ## Tests
 
@@ -697,7 +743,7 @@ add UPDATE for their state. Every step requires the acceptance gates plus false-
 `PORTAL_INVOICE_BILLING_FLAG`. Record a charge's identity
 before any Numina call, find a lost creation by its memo before retrying, settle only on
 `paid` with nothing outstanding, and hold what the path must not decide (no contact
-profile, a customer outside Denmark). The Numina key never reaches logs or diagnostics.
+profile, a customer outside Denmark; other EU countries order by card). The Numina key never reaches logs or diagnostics.
 v17 appends the card path's Checkout Sessions and applied Stripe events. The false-default
 `portal-card-billing` gate has the independent production setting
 `PORTAL_CARD_BILLING_FLAG`. Fund a card order only from a
@@ -721,6 +767,9 @@ ends the right of withdrawal. v23 queues
 the order confirmation and withdrawal receipt with what causes them and sends them through the
 site's SES sender (`BILLING.md`, *Emails*), SELECT/INSERT only. v108 queues one invoice email per
 paid card charge, with UPDATE for its state. Send it only as the customer chose, record the attempt
-before making it, and never send the API key with the PDF download. The exclusive
+before making it, and never send the API key with the PDF download. v110 records each order's VAT
+treatment. Decide it only from the saved billing details, take 25% VAT out only after VIES confirmed
+the exact VAT number, keep that check with the order, refuse the order when VIES does not answer, and
+never let an order use a treatment the customer was not shown. The exclusive
 `--retention-purge` job deletes a former client's records 3 years after their last membership
 ended (`identity.RetentionYears`), as the migration role; never give the runtime DELETE for it.

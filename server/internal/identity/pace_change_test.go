@@ -177,7 +177,7 @@ func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
 		if lang == "da" {
 			start = "Aftalen begynder i "
 		}
-		_, body := paceConfirmationMail(quote, lang, "https://portal.example", "r1")
+		_, body := paceConfirmationMail(quote, saleVAT{Treatment: vatDanish}, lang, "https://portal.example", "r1")
 		if !strings.Contains(body, mail) || !strings.Contains(body, start+quote.StartsLabel(lang)) ||
 			strings.Count(body, quote.StartsLabel(lang)) != 1 {
 			t.Errorf("%s: the confirmation must state the start month once and how the new Pace runs and ends", lang)
@@ -194,7 +194,7 @@ func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
 	if later.Selected == nil || !later.Ending() || later.Starts() != "2027-03" || later.NewMinor != 9900 {
 		t.Fatalf("the term promises an end on the request, quote = %+v", later)
 	}
-	if _, body := paceConfirmationMail(later, "en", "https://portal.example", "r1"); strings.Contains(body, monthlyWordingFor("en").paceUntil) {
+	if _, body := paceConfirmationMail(later, saleVAT{Treatment: vatDanish}, "en", "https://portal.example", "r1"); strings.Contains(body, monthlyWordingFor("en").paceUntil) {
 		t.Error("ending Pace should not describe a new running Pace")
 	}
 }

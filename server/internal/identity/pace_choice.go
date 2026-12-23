@@ -218,9 +218,9 @@ func (m orderMail) MonthlyWithPaceDKK() int64 {
 // CheckoutPace the chosen Pace, which waits for the completed project.
 func (p requestPageData) IncludedAddons() []orderAddon {
 	if p.InternalOption {
-		return p.OrderAddons
+		return p.PricedAddons
 	}
-	addons, _ := splitPaceChoice(p.OrderAddons)
+	addons, _ := splitPaceChoice(p.PricedAddons)
 	return addons
 }
 

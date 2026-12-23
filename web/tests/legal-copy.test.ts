@@ -26,7 +26,7 @@ void test('the privacy notice describes the available customer portal features',
       access: /by invitation/,
       features: /update your contact details, send project requests and respond to proposals/,
       invoice: /order by invoice in the portal, I use Numina to issue the invoice and track payment/,
-      invoiceData: /If you order by card, I use Numina to keep your billing contact. Numina receives your contact name and email address, any company name, country, address and CVR number you provide, and for invoices also details such as the services, charges, due date and order reference\. After each card payment, the portal emails you the invoice/
+      invoiceData: /If you order by card, I use Numina to keep your billing contact. Numina receives your contact name and email address, any company name, country, address and CVR or VAT number you provide, and for invoices also details such as the services, charges, due date and order reference\. After each card payment, the portal emails you the invoice/
     },
     {
       locale: 'da',
@@ -34,7 +34,7 @@ void test('the privacy notice describes the available customer portal features',
       access: /efter invitation/,
       features: /opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud/,
       invoice: /Bestiller du med faktura i portalen, bruger jeg Numina til at udstede fakturaen og følge betalingen/,
-      invoiceData: /Bestiller du med kort, bruger jeg Numina til at gemme din fakturakontakt. Numina modtager navn og e-mailadresse fra dine kontaktoplysninger og det firmanavn, land, den adresse og det CVR-nummer, du eventuelt har angivet. Ved faktura modtager Numina også fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference\. Efter hver kortbetaling sender portalen dig fakturaen på e-mail/
+      invoiceData: /Bestiller du med kort, bruger jeg Numina til at gemme din fakturakontakt. Numina modtager navn og e-mailadresse fra dine kontaktoplysninger og det firmanavn, land, den adresse og det CVR- eller momsnummer, du eventuelt har angivet. Ved faktura modtager Numina også fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference\. Efter hver kortbetaling sender portalen dig fakturaen på e-mail/
     }
   ] as const
   for (const { locale, title, access, features, invoice, invoiceData } of cases) {

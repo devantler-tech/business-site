@@ -451,9 +451,17 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					return
 				}
 				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
-				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p) {
+				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p, page.Order.VAT) {
 					page.CardCountryHold = true
+					if page.Order.VAT.Abroad() {
+						page.CardHold = "details"
+					}
 					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
+				}
+				// An open payment can still be completed when EU sales are off, but no new one starts.
+				if slices.ContainsFunc(page.Checkouts, orderCheckout.Replaceable) && !b.foundation.saleOpen(ctx, page.Order.VAT) {
+					page.CardCountryHold, page.CardHold = true, "contact-us"
+					page.Checkouts = slices.DeleteFunc(page.Checkouts, orderCheckout.Replaceable)
 				}
 				for _, c := range page.Checkouts {
 					page.CheckoutRestart = page.CheckoutRestart || c.Replaceable()
@@ -494,9 +502,18 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(*page.Order))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
-			if cardOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
-				page.CardOption = b.foundation.cardCountryOffered(ctx, p)
-				page.CardCountryHold = !page.CardOption
+			sale, saleShown := saleVAT{Treatment: vatDanish}, false
+			if !internalOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
+				var hold string
+				sale, hold = b.foundation.cardOffer(ctx, p)
+				saleShown = true
+				if sale.Abroad() {
+					page.InvoiceOption = false
+				}
+				if cardOption || sale.Abroad() {
+					page.CardOption, page.CardHold = cardOption && hold == "", hold
+					page.CardCountryHold = hold != ""
+				}
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsForOrder(language(r), hostedOrder, proposal)
@@ -504,6 +521,15 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
+				if saleShown && page.OrderProposal != nil {
+					page.VATChanged = r.URL.Query().Get("vat") == "changed"
+				}
+				if saleShown && page.OrderProposal != nil && page.CardHold == "" {
+					if err := page.applyVAT(ctx, b.foundation, sale); err != nil {
+						page.CardOption, page.CardHold = false, saleHold(err)
+					}
+				}
+				page.CardCountryHold = page.CardHold != ""
 				if page.OrderAcceptance != "" && !page.EditingAddons {
 					checkout := checkoutContact{request: id, addons: page.OrderAddons}
 					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
@@ -652,6 +678,10 @@ type requestPageData struct {
 	CardOption        bool
 	InvoiceLinks      bool // card billing is on, so the invoices can be opened
 	CardCountryHold   bool
+	CardHold          string       // why the customer cannot pay by card: see cardOffer and saleHold
+	VAT               saleVAT      // how the order would be taxed
+	VATChanged        bool         // the prices or VAT changed after the customer saw them
+	PricedAddons      []orderAddon // OrderAddons at the prices the order would have
 	Order             *projectOrder
 	WithdrawalName    string
 	OriginalAgreement bool
@@ -685,6 +715,7 @@ type requestPageData struct {
 func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 	var valid bool
 	p.AddonChoices, p.OrderAddons, valid = selectedAddons(query, p.Request.Product, hosting)
+	p.PricedAddons = p.OrderAddons
 	p.AddonsInvalid = !valid
 	p.EditingAddons = !valid || (len(p.AddonChoices) > 0 && query.Get("edit-addons") == "1")
 	p.ReviewedAddons = p.OrderAddons
@@ -815,7 +846,7 @@ func (p requestPageData) ListStage(d projectRequest) string {
 // OrderOneTimeDKK and OrderMonthlyDKK are what the order form's order costs:
 // the proposal less any launch discount, plus the chosen add-ons.
 func (p requestPageData) OrderOneTimeDKK() int64 {
-	one, _ := addonTotals(p.OrderAddons)
+	one, _ := addonTotals(p.PricedAddons)
 	if p.OrderProposal != nil {
 		one += p.OrderProposal.OneTimeMinor
 	}
