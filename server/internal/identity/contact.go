@@ -288,6 +288,12 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := parseContact(r)
+	if err == nil && euCountry(d.Billing.Country) && !b.foundation.euSalesReady(ctx) {
+		// The form offers another EU country only while EU sales are on or it is saved.
+		if saved, readErr := billingCountry(ctx, b.foundation.pool, client); readErr != nil || saved != d.Billing.Country {
+			err = errBillingDetails
+		}
+	}
 	if err != nil {
 		current, scopedClient, readErr := b.foundation.readContactScoped(r.Context(), authority.principal)
 		if readErr != nil || scopedClient != client {

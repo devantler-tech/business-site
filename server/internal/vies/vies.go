@@ -83,6 +83,7 @@ func (c *Client) Check(ctx context.Context, vat string) (Result, error) {
 		Country   string `json:"countryCode"`
 		Number    string `json:"vatNumber"`
 		Valid     *bool  `json:"valid"`
+		Success   *bool  `json:"actionSucceed"`
 		Reference string `json:"requestIdentifier"`
 		Name      string `json:"name"`
 		Errors    []struct {
@@ -99,7 +100,7 @@ func (c *Client) Check(ctx context.Context, vat string) (Result, error) {
 		}
 		return Result{}, fmt.Errorf("%w: %.40q", ErrUnavailable, answer.Errors[0].Code)
 	}
-	if res.StatusCode != http.StatusOK || answer.Valid == nil || answer.Country+answer.Number != vat {
+	if res.StatusCode != http.StatusOK || (answer.Success != nil && !*answer.Success) || answer.Valid == nil || answer.Country+answer.Number != vat {
 		return Result{}, ErrUnavailable
 	}
 	name := strings.TrimSpace(answer.Name)

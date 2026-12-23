@@ -629,7 +629,8 @@ countries order, by card only. It also needs the card path. Switch it on only wh
 release with v109: an older one would settle an order without VAT as if VAT were included. While it is
 off, the portal starts no new payment, also not for an order already placed. It does not stop payments
 that Stripe already has: an open payment page can still be completed, and running subscriptions keep
-charging. End those in the portal or in Stripe. The customer chooses the country in the
+charging. End those in the portal or in Stripe. A country already saved
+stays, but nobody can choose another EU country. The customer chooses the country in the
 contact details; the portal decides the VAT from those details and stores the decision with the
 order (`portal_orders.vat_treatment`, migration v109):
 

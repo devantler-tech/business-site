@@ -191,6 +191,17 @@ func firstOfNextMonth(t time.Time) time.Time {
 	return time.Date(local.Year(), local.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 }
 
+// acceptedQuote reports that the customer accepted this quote for their own request.
+func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) bool {
+	client, err := s.requestClient(ctx, p)
+	if err != nil {
+		return false
+	}
+	var accepted bool
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_acceptances WHERE id::text=$1 AND request_id::text=$2 AND client_id=$3)`, acceptance, request, client).Scan(&accepted)
+	return err == nil && accepted
+}
+
 // placeOrder binds the client's current acceptance to one collection path. An
 // identical retry returns the existing order; a different path conflicts.
 func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance, collection string, earlyStart, launch, updateAcknowledged bool, addonValues []string, mc mailContext, selection appointmentOrderSelection) (projectOrder, error) {
@@ -216,8 +227,8 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		sale, saleErr = s.saleFor(ctx, client)
 	}
 	// An order from abroad that cannot be placed must not leave details in Numina.
-	if saleErr == nil && (!sale.Abroad() || (collection == "card" && !appointment)) {
-		s.prepareBillingContact(ctx, p, collection)
+	if saleErr == nil && sale.Key() == mc.VAT && (!sale.Abroad() || (collection == "card" && !appointment && s.acceptedQuote(ctx, p, id, acceptance))) {
+		s.prepareBillingContact(ctx, p, collection, sale)
 	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {

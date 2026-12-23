@@ -207,7 +207,7 @@ func (s *Foundation) cardCountryPreparable(ctx context.Context, p Principal, cli
 // when the order is refused and no database connection waits for Numina. It
 // decides nothing: a card order still needs a confirmed country, and an invoice
 // waits for the operator when there is no usable contact.
-func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, collection string) {
+func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, collection string, sale saleVAT) {
 	api, writable := s.billingContactReader().(billingContactWriter)
 	if !writable || (collection != "card" && collection != "invoice") {
 		return
@@ -221,7 +221,7 @@ func (s *Foundation) prepareBillingContact(ctx context.Context, p Principal, col
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	if _, err = s.numinaContact(ctx, api, client, s.pathReady(collection), s.signInEmail(ctx, p)); err != nil {
+	if _, err = s.numinaContact(ctx, api, client, func(b billingDetails) bool { return sale.matches(b.Country, b.VATNumber) }, s.pathReady(collection), s.signInEmail(ctx, p)); err != nil {
 		log.Printf("portal: the billing contact for a new %s order is not ready in Numina: %v", collection, err)
 	}
 }
@@ -338,12 +338,19 @@ func (s *Foundation) matchNuminaContact(ctx context.Context, all []numina.Contac
 	return all[slices.IndexFunc(all, func(c numina.Contact) bool { return c.ID == id })], nil
 }
 
+// errDetailsNotPermitted means the saved details are not the ones the caller decided on.
+var errDetailsNotPermitted = errors.New("the billing details may not be sent to Numina")
+
 // numinaContact returns the client's Numina contact, creating or completing it
-// from the saved contact profile.
-func (s *Foundation) numinaContact(ctx context.Context, api billingContactWriter, client string, ready func(context.Context) bool, signInEmail func() string) (string, error) {
+// from the saved contact profile. It writes nothing when permits refuses the very
+// details it would send, because the customer can change them at any time.
+func (s *Foundation) numinaContact(ctx context.Context, api billingContactWriter, client string, permits func(billingDetails) bool, ready func(context.Context) bool, signInEmail func() string) (string, error) {
 	profile, err := s.billingProfile(ctx, client)
 	if err != nil {
 		return "", err
+	}
+	if !permits(profile.Billing) {
+		return "", errDetailsNotPermitted
 	}
 	contact, err := s.findNuminaContact(ctx, api, client, &profile, signInEmail)
 	if err != nil {

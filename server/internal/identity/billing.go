@@ -476,19 +476,15 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 // invoiceContact is the customer's Numina contact. Customers abroad pay by card only,
 // so an invoice never sends their details there: it uses a linked contact or is held.
 func (s *Foundation) invoiceContact(ctx context.Context, api NuminaAPI, client string) (string, error) {
-	country, err := billingCountry(ctx, s.pool, client)
-	if err != nil {
-		return "", errTriageStorage
+	id, err := s.numinaContact(ctx, api, client, func(b billingDetails) bool { return !euCountry(b.Country) }, s.invoiceBillingReady, nil)
+	if !errors.Is(err, errDetailsNotPermitted) {
+		return id, err
 	}
-	if !euCountry(country) {
-		return s.numinaContact(ctx, api, client, s.invoiceBillingReady, nil)
-	}
-	var linked string
-	err = s.pool.QueryRow(ctx, `SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1`, client).Scan(&linked)
+	err = s.pool.QueryRow(ctx, `SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1`, client).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", errChargeHeld
 	}
-	return linked, err
+	return id, err
 }
 
 // memoInvoice returns the newest invoice other than skip whose memo carries

@@ -226,9 +226,21 @@ func TestCardEUSalesAreRefusedWithoutEveryCondition(t *testing.T) {
 	}
 }
 
+// While EU sales are off, a saved country stays, but nobody can choose a new one.
+func TestContactEUCountryNeedsEUSales(t *testing.T) {
+	b, _, _, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanCompany)
+	euFlags(t, b, false)
+	mustSaveBilling(t, b, germanCompany)
+	mustSaveBilling(t, b, nil)
+	if status := saveBilling(t, b, germanCompany); status != http.StatusBadRequest {
+		t.Fatalf("a new country was saved while EU sales were off: %d", status)
+	}
+}
+
 // The customer orders only at the VAT treatment and prices they were shown.
 func TestCardEUOrderFollowsTheShownTreatment(t *testing.T) {
-	b, stripe, _, _ := euOrderFixture(t)
+	b, stripe, provider, _ := euOrderFixture(t)
 	mustSaveBilling(t, b, nil)
 	danish, _ := euOrderForm(t, b, "en")
 	mustSaveBilling(t, b, germanCompany)
@@ -247,8 +259,8 @@ func TestCardEUOrderFollowsTheShownTreatment(t *testing.T) {
 	refuse("a company's form for a private customer", company)
 	mustSaveBilling(t, b, nil)
 	refuse("a German company's form for a Danish customer", company)
-	if len(stripe.sessions()) != 0 {
-		t.Fatal("a refused order reached Stripe")
+	if len(stripe.sessions()) != 0 || len(provider.contacts) != 0 {
+		t.Fatal("a refused order reached Stripe or Numina")
 	}
 	if page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en&vat=changed"); !strings.Contains(page, "Your order was not placed.") {
 		t.Error("the page does not say that the order was not placed")
