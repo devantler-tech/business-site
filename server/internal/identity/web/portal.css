@@ -621,6 +621,37 @@ button:hover,
   margin-block: 0.9rem;
 }
 
+.contact-billing {
+  min-inline-size: 0;
+  margin: 1.5rem 0 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.contact-billing legend {
+  padding-inline: 0.4rem;
+  font-weight: 650;
+}
+
+.contact-billing p {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.contact-billing label {
+  display: block;
+  margin-bottom: 0.65rem;
+  font-weight: 600;
+}
+
+.contact-billing select {
+  width: 100%;
+  max-width: 34rem;
+  min-height: 3rem;
+  padding-inline: 0.9rem;
+}
+
 .project-start-confirmation label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

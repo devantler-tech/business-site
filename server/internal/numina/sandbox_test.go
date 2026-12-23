@@ -90,7 +90,7 @@ func TestSandboxInvoicePath(t *testing.T) {
 	today := time.Now().UTC().Format(time.DateOnly)
 
 	// 2. One synthetic contact, read back.
-	contact, err := c.CreateContact(ctx, Contact{Name: "Acceptance " + run, Email: "acceptance-" + strings.ToLower(run) + "@example.com", CountryCode: "DK"})
+	contact, err := c.CreateContact(ctx, "acceptance-contact-"+run, Contact{Name: "Acceptance " + run, Email: "acceptance-" + strings.ToLower(run) + "@example.com", CountryCode: "DK"})
 	if err != nil {
 		t.Fatalf("create contact: %v", err)
 	}

@@ -780,8 +780,16 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
+func rewindContactBillingFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `ALTER TABLE public.portal_contacts DROP CONSTRAINT portal_contact_danish_address,
+ DROP COLUMN billing_country, DROP COLUMN cvr, DROP COLUMN street, DROP COLUMN zip, DROP COLUMN city;
+ DELETE FROM portal_schema_version WHERE version=107;`)
+}
+
 func rewindPaceNoticeReceiptsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindContactBillingFixture(t, owner)
 	restoreFixtureFunction(t, owner, paceChangesSchema, "public.portal_pace_pricing")
 	fixtureExec(t, owner, `DROP VIEW public.portal_pace_changes;
  DROP FUNCTION public.portal_insert_legacy_pace_change();
