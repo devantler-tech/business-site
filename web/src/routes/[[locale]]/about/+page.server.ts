@@ -1,10 +1,10 @@
-import { error } from "@sveltejs/kit";
-import { business } from "#lib/business.server.ts";
+import { error } from '@sveltejs/kit'
+import { business } from '#lib/business.server.ts'
 
 export const load = ({ params }: { params: { locale?: string } }) => {
-  if ((params.locale !== undefined && params.locale !== "da")) error(404);
-  const locale: "en" | "da" = params.locale === "da" ? "da" : "en";
-  const t = business.supporting[locale];
+  if ((params.locale !== undefined && params.locale !== 'da')) error(404)
+  const locale: 'en' | 'da' = params.locale === 'da' ? 'da' : 'en'
+  const t = business.supporting[locale]
   return {
     locale,
     about: {
@@ -19,7 +19,7 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       backgroundTitle: t.backgroundTitle,
       backgroundText: t.backgroundText,
       cv: t.cv,
-      contact: t.contact,
-    },
-  };
-};
+      contact: t.contact
+    }
+  }
+}

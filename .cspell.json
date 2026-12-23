@@ -1338,7 +1338,17 @@
     },
     {
       "filename": "server/internal/identity/web/triage.html",
-      "words": ["Genoptag", "hostingprisen", "mellem", "milepæle", "teknologi", "bilagene", "krøllede", "måske", "parenteser"]
+      "words": [
+        "Genoptag",
+        "hostingprisen",
+        "mellem",
+        "milepæle",
+        "teknologi",
+        "bilagene",
+        "krøllede",
+        "måske",
+        "parenteser"
+      ]
     },
     {
       "filename": "server/internal/identity/{project_handoff_test.go,web/triage.html}",
