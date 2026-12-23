@@ -408,7 +408,7 @@ func TestCardDanishContactWithVATNumberIsOffered(t *testing.T) {
 	}
 }
 
-// An ended order counts the months it still has left.
+// An ended order counts every month it is billed, also one that is not paid yet.
 func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	b, _, _, _ := euOrderFixture(t)
 	mustSaveBilling(t, b, germanPrivate)
@@ -418,8 +418,15 @@ func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	}
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
  SELECT id,(date_trunc('month',now())+interval '2 months')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
-	left := int64(euPrivateLimitMinor*125/100 - 375000 - 3*12500)
+	left := int64(euPrivateLimitMinor*125/100 - 375000 - 2*12500)
 	assertEURoomLeft(t, b, left)
+	fixtureExec(t, migrationDB(t), `ALTER TABLE portal_orders DISABLE TRIGGER USER`)
+	defer fixtureExec(t, migrationDB(t), `ALTER TABLE portal_orders ENABLE TRIGGER USER`)
+	fixtureExec(t, migrationDB(t), `ALTER TABLE portal_order_ends DISABLE TRIGGER USER`)
+	defer fixtureExec(t, migrationDB(t), `ALTER TABLE portal_order_ends ENABLE TRIGGER USER`)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_from=(date_trunc('month',now())-interval '3 months')::date`)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_order_ends SET last_month=(date_trunc('month',now())-interval '1 month')::date`)
+	assertEURoomLeft(t, b, left-12500)
 }
 
 // Switching EU sales off also stops a new payment for an order already placed.
@@ -523,22 +530,23 @@ func TestCardEUBillingDetailsAreLockedDuringAnOrder(t *testing.T) {
 
 func TestCardTermsThatMentionVAT(t *testing.T) {
 	for terms, claims := range map[string]bool{
-		"Price includes VAT.":                    true,
-		"DKK 500, of which 25% VAT":              true,
-		"Prisen er inkl. moms.":                  true,
-		"Prisen er med moms.":                    true,
-		"Momsen er inkluderet i prisen":          true,
-		"Excluding VAT. Hosting with VAT":        true,
-		"One iteration":                          false,
-		"Prices do not include VAT":              false,
-		"Hosting is included, excl. VAT":         false,
-		"Prisen er ekskl. moms":                  false,
-		"Hosting er inkluderet, uden dansk moms": false,
-		"Prisen er ikke inkl. moms":              false,
-		"Prices are not excluding VAT.":          true,
-		"Prisen er ikke ekskl. moms":             true,
-		"VAT is not included.":                   false,
-		"Moms er ikke inkluderet":                false,
+		"Price includes VAT.":                      true,
+		"DKK 500, of which 25% VAT":                true,
+		"Prisen er inkl. moms.":                    true,
+		"Prisen er med moms.":                      true,
+		"Momsen er inkluderet i prisen":            true,
+		"Excluding VAT. Hosting with VAT":          true,
+		"One iteration":                            false,
+		"Prices do not include VAT":                false,
+		"Hosting is included, excl. VAT":           false,
+		"Prisen er ekskl. moms":                    false,
+		"Hosting er inkluderet, uden dansk moms":   false,
+		"Prisen er ikke inkl. moms":                false,
+		"Prices are not excluding VAT.":            true,
+		"The price is not actually excluding VAT.": true,
+		"Prisen er ikke ekskl. moms":               true,
+		"VAT is not included.":                     false,
+		"Moms er ikke inkluderet":                  false,
 	} {
 		if claimsVAT(terms) != claims {
 			t.Errorf("%q claims VAT: %v", terms, !claims)

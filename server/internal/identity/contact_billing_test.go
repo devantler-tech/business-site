@@ -164,6 +164,27 @@ func TestInvoiceBillingNeedsNoOperatorStepInNumina(t *testing.T) {
 	}
 }
 
+// Customers abroad pay by card, so an older invoice order never sends their details to Numina.
+func TestInvoiceBillingKeepsDetailsFromAbroadOutOfNumina(t *testing.T) {
+	b := billingFixture(t)
+	provider, billing := newFakeNumina(t)
+	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
+		t.Fatalf("saving billing details returned %d", status)
+	}
+	form, _ := orderFormFields(t, b, "en")
+	form.Set("collection", "invoice")
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the invoice order returned %d", status)
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_contacts SET billing_country='DE',cvr='',vat_number='DE123456789'`)
+	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil {
+		t.Fatal(err)
+	}
+	if len(provider.contacts) != 0 || len(provider.invoices) != 0 {
+		t.Fatalf("Numina has %d contacts and %d invoices", len(provider.contacts), len(provider.invoices))
+	}
+}
+
 func TestContactBillingDetailsAreValidated(t *testing.T) {
 	b, _, _ := cardWithNumina(t)
 	for name, change := range map[string]url.Values{

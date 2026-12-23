@@ -418,7 +418,7 @@ func (s *Foundation) holdCharge(ctx context.Context, c billingCharge) error {
 // invoice until the operator books one; otherwise a new invoice is created,
 // but only for a customer whose Numina contact is in Denmark.
 func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now time.Time, c *billingCharge) error {
-	contactID, err := s.numinaContact(ctx, cfg.Numina, c.Order.Client, s.invoiceBillingReady, nil)
+	contactID, err := s.invoiceContact(ctx, cfg.Numina, c.Order.Client)
 	if err != nil {
 		return err
 	}
@@ -471,6 +471,24 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 	}
 	c.Reference, c.State = created.ID, "created"
 	return s.setCharge(ctx, *c, `state='created',provider_ref=$3`, created.ID)
+}
+
+// invoiceContact is the customer's Numina contact. Customers abroad pay by card only,
+// so an invoice never sends their details there: it uses a linked contact or is held.
+func (s *Foundation) invoiceContact(ctx context.Context, api NuminaAPI, client string) (string, error) {
+	country, err := billingCountry(ctx, s.pool, client)
+	if err != nil {
+		return "", errTriageStorage
+	}
+	if !euCountry(country) {
+		return s.numinaContact(ctx, api, client, s.invoiceBillingReady, nil)
+	}
+	var linked string
+	err = s.pool.QueryRow(ctx, `SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1`, client).Scan(&linked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errChargeHeld
+	}
+	return linked, err
 }
 
 // memoInvoice returns the newest invoice other than skip whose memo carries
