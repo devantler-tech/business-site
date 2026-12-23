@@ -309,13 +309,15 @@ func (v saleVAT) matches(country, number string) bool {
 }
 
 // euPrivateRoom reports whether one more order keeps private EU sales under the
-// limit. It counts more than a year can hold: every one-time price of the last
-// twelve months, a full year of every running monthly price and every month an ended
+// limit. It counts more than a year can hold: every one-time price ordered or paid in
+// the last twelve months or still payable, a full year of every running monthly price and every month an ended
 // order was billed or still will be, paid or not.
 func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) error {
 	var committed int64
 	if err := db.QueryRow(ctx, `SELECT coalesce(sum(
-  CASE WHEN o.placed_at > now()-interval '1 year' THEN o.one_time_minor ELSE 0 END
+  CASE WHEN o.placed_at > now()-interval '1 year' OR EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at > now()-interval '1 year')
+    OR NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+    THEN o.one_time_minor ELSE 0 END
   + CASE WHEN EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
     THEN greatest(
       coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0),

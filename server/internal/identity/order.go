@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -193,15 +194,20 @@ func firstOfNextMonth(t time.Time) time.Time {
 	return time.Date(local.Year(), local.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 }
 
-// acceptedQuote reports that the customer accepted this quote for their own request.
+// acceptedQuote reports that this acceptance of the customer's own request is current:
+// the quote is still shared and the request is not cancelled.
 func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) bool {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
 		return false
 	}
-	var accepted bool
-	err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_acceptances WHERE id::text=$1 AND request_id::text=$2 AND client_id=$3)`, acceptance, request, client).Scan(&accepted)
-	return err == nil && accepted
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	history, _, err := proposalAcceptanceHistory(ctx, tx, request, client)
+	return err == nil && slices.ContainsFunc(history, func(a proposalAcceptance) bool { return a.ID == acceptance && a.Current })
 }
 
 // placeOrder binds the client's current acceptance to one collection path. An

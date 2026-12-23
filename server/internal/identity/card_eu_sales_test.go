@@ -226,6 +226,45 @@ func TestCardEUSalesAreRefusedWithoutEveryCondition(t *testing.T) {
 	}
 }
 
+// An old one-time price counts while it can still be paid and for a year after its payment.
+func TestCardEUPrivateSalesCountLateOneTimePayments(t *testing.T) {
+	b, _, _, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanPrivate)
+	form, _ := euOrderForm(t, b, "en")
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
+		t.Fatalf("the order returned %d", status)
+	}
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=now()-interval '3 years',early_start_at=now()-interval '3 years'`)
+	free := int64(euPrivateLimitMinor*125/100 - 12*12500)
+	assertEURoomLeft(t, b, free-375000)
+	for _, trial := range []struct {
+		settled string
+		left    int64
+	}{{"1 month", free - 375000}, {"2 years", free}} {
+		fixtureExec(t, owner, `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at)
+ SELECT id,'acceptance','portal-'||id||'-acceptance',375000,300000,75000,'settled','fixture',now()-interval '`+trial.settled+`' FROM portal_orders
+ ON CONFLICT (order_id,period) DO UPDATE SET state='settled',provider_ref='fixture',settled_at=excluded.settled_at`)
+		assertEURoomLeft(t, b, trial.left)
+	}
+}
+
+// A quote withdrawn after the form was opened leaves nothing in Numina.
+func TestCardEUOrderOfAWithdrawnQuote(t *testing.T) {
+	b, stripe, provider, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanCompany)
+	form, _ := euOrderForm(t, b, "en")
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject)
+ SELECT request_id,client_id,event+1,event,proposal_version,expected_proposal,'withdraw',translate(submission_key,'ABCDEFGH','HGFEDCBA')::text,operator_issuer,operator_subject
+ FROM portal_proposal_visibility ORDER BY event DESC LIMIT 1`)
+	if status := postCardOrder(t, b, form); status != http.StatusConflict {
+		t.Fatalf("the order returned %d", status)
+	}
+	if len(provider.contacts) != 0 || len(stripe.sessions()) != 0 {
+		t.Fatal("an order of a withdrawn quote reached Numina or Stripe")
+	}
+}
+
 // While EU sales are off, a saved country stays, but nobody can choose a new one.
 func TestContactEUCountryNeedsEUSales(t *testing.T) {
 	b, _, _, _ := euOrderFixture(t)

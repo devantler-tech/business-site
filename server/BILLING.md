@@ -674,7 +674,9 @@ release with v110: an older one would settle an order without VAT as if VAT were
 off, the portal starts no new payment, also not for an order already placed. It does not stop payments
 that Stripe already has: an open payment page can still be completed, and running subscriptions keep
 charging. End those in the portal or in Stripe. A country already saved
-stays, but nobody can choose another EU country. The customer chooses the country in the
+stays, but nobody can choose another EU country. From the first saved EU country on, also without an
+order, go back only to a release with v110: an older contact form cannot keep the country and the VAT
+number together. The customer chooses the country in the
 contact details; the portal decides the VAT from those details and stores the decision with the
 order (`portal_orders.vat_treatment`, migration v110):
 
