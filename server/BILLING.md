@@ -602,7 +602,8 @@ For the invoice, the maintainer also sets up the Stripe account; none of this is
   these for the whole account, so the portal sends the invoice and each customer decides. Switch
   them off only when every pod runs a release with v108.
 
-Verify Bookkeeper's Stripe-to-Numina reconciliation before opening the portal card path.
+Until Bookkeeper books Stripe payments itself, the operator drafts each payout in Numina from
+Stripe's own records, split into sales, VAT and fees, and matches it with the bank line.
 
 ## Storage and privileges
 

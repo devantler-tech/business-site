@@ -134,8 +134,9 @@ that cannot be matched safely still wait for the operator.
   - The portal sends invoices by email. For a customer who arranges EAN delivery
     before ordering, the operator sends the existing invoice through Numina and
     checks delivery there. [Numina invoice delivery contract](https://developers.numina.app/api/invoices/send-invoice)
-- **Before opening the portal card path:** verify Bookkeeper's Stripe-to-Numina
-  reconciliation and store the credentials above.
+- **Before opening the portal card path:** store the credentials above. Until
+  Bookkeeper's Stripe-to-Numina reconciliation is in use, the operator drafts each
+  payout in Numina from Stripe's records and matches it with the bank line.
 
 ## Alternatives
 

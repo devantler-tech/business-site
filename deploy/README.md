@@ -67,11 +67,11 @@ needs an image built from current source, as CI supplies.
 
 The WebApp projects the one Secret the platform composes in this namespace,
 `business-site-runtime`, read-only at `/run/webapp-inputs` with mode 0440 and the
-application's primary group. It admits exactly eleven items: `company-disclosure` as
+application's primary group. It admits exactly thirteen items: `company-disclosure` as
 `disclosure`, and `portal-settings`, `portal-client-secret`, `portal-database-ca`,
 `smtp-username`, `smtp-password`, `portal-zitadel-token`, `portal-stalwart-booking`,
-`portal-company-stripe-key`, `portal-company-stripe-webhook-secret` and `numina-api-key`
-at their own names. While sign-in is off,
+`portal-company-stripe-key`, `portal-company-stripe-webhook-secret`, `numina-api-key`,
+`stripe-api-key` and `stripe-webhook-secret` at their own names. While sign-in is off,
 `portal-settings` holds only a `#` comment line, so the portal reads none of the other
 portal items. Serving needs both the disclosure and the settings file: without that
 Secret or any projected item the Pods do not start, so the Secret must exist before
@@ -82,8 +82,9 @@ The Platform supplies empty company Stripe files before this package applies.
 The production overlay mounts both files. The development overlay retains its
 own four inputs. Company checkout stays paused until the separate Test mode
 activation configures the projected key, signing secret and tax rate. Platform also
-supplies `numina-api-key`, empty until the key is stored, and the production overlay
-mounts it (see [Portal billing inputs](#portal-billing-inputs)).
+supplies `numina-api-key`, `stripe-api-key` and `stripe-webhook-secret`, each empty until
+its record is stored, and the production overlay mounts them
+(see [Portal billing inputs](#portal-billing-inputs)).
 
 The application declares the namespaced `openbao` SecretStore. Platform's runtime
 ExternalSecret uses it to read the company disclosure and company Stripe inputs
@@ -292,13 +293,14 @@ false-default `portal-invoice-billing` and `portal-card-billing` flags, which
 have no environment mapping. Enabling these paths requires Platform to supply
 their OpenBao-backed inputs through `business-site-runtime` before the WebApp
 projects them. This is separate from the company Stripe files it already
-projects for Test mode. The production overlay already mounts `numina-api-key`:
-Platform reserves it, empty while no key is stored, and names it in the portal
-settings only when a well-formed key is present.
+projects for Test mode. The production overlay already mounts `numina-api-key`,
+`stripe-api-key` and `stripe-webhook-secret`: Platform reserves them, empty while
+nothing is stored, and names them in the portal settings only when the stored
+record is well formed.
 
-The WebApp mounts one required Secret projection. Before adding the following
-files to it, verify that Platform supplies each corresponding key. A missing
-key keeps every new Pod from starting, including the public pages.
+The WebApp mounts one required Secret projection. Before adding a file to it,
+verify that Platform supplies the corresponding key. A missing key keeps every
+new Pod from starting, including the public pages.
 
 | Credential            | File under `/run/webapp-inputs/` |
 |-----------------------|----------------------------------|
@@ -306,8 +308,8 @@ key keeps every new Pod from starting, including the public pages.
 | Stripe webhook secret | `stripe-webhook-secret`          |
 
 The runtime reads a key file only when the portal settings name it, so until
-then nothing reads these keys, and `numina-api-key` may be empty until
-`PORTAL_NUMINA_TOKEN_FILE` names it. A named file uses the disclosure
+then nothing reads these keys, and each may be empty until its setting names it.
+A named file uses the disclosure
 projection's confinement: a nonempty regular file, root- or process-owned,
 mode 0440 with the application's primary group, at most 16 KiB. One trailing
 LF or CRLF is removed.
