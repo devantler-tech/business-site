@@ -226,14 +226,20 @@ func TestCardEUSalesAreRefusedWithoutEveryCondition(t *testing.T) {
 	}
 }
 
-// An old one-time price counts while it can still be paid and for a year after its payment.
-func TestCardEUPrivateSalesCountLateOneTimePayments(t *testing.T) {
+func placedPrivateOrder(t *testing.T) *browserFixture {
+	t.Helper()
 	b, _, _, _ := euOrderFixture(t)
 	mustSaveBilling(t, b, germanPrivate)
 	form, _ := euOrderForm(t, b, "en")
 	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
 		t.Fatalf("the order returned %d", status)
 	}
+	return b
+}
+
+// An old one-time price counts while it can still be paid and for a year after its payment.
+func TestCardEUPrivateSalesCountLateOneTimePayments(t *testing.T) {
+	b := placedPrivateOrder(t)
 	owner := migrationDB(t)
 	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=now()-interval '3 years',early_start_at=now()-interval '3 years'`)
 	free := int64(euPrivateLimitMinor*125/100 - 12*12500)
@@ -255,7 +261,7 @@ func TestCardEUOrderOfAWithdrawnQuote(t *testing.T) {
 	mustSaveBilling(t, b, germanCompany)
 	form, _ := euOrderForm(t, b, "en")
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject)
- SELECT request_id,client_id,event+1,event,proposal_version,expected_proposal,'withdraw',translate(submission_key,'ABCDEFGH','HGFEDCBA')::text,operator_issuer,operator_subject
+ SELECT request_id,client_id,event+1,event,proposal_version,expected_proposal,'withdraw',repeat('W',26),operator_issuer,operator_subject
  FROM portal_proposal_visibility ORDER BY event DESC LIMIT 1`)
 	if status := postCardOrder(t, b, form); status != http.StatusConflict {
 		t.Fatalf("the order returned %d", status)
@@ -489,12 +495,7 @@ func TestCardDanishContactWithVATNumberIsOffered(t *testing.T) {
 
 // An ended order counts every month it is billed, also one that is not paid yet.
 func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
-	b, _, _, _ := euOrderFixture(t)
-	mustSaveBilling(t, b, germanPrivate)
-	form, _ := euOrderForm(t, b, "en")
-	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
-		t.Fatalf("the order returned %d", status)
-	}
+	b := placedPrivateOrder(t)
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
  SELECT id,(date_trunc('month',now())+interval '2 months')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
 	left := int64(euPrivateLimitMinor*125/100 - 375000 - 2*12500)
