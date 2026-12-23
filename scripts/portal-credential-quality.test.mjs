@@ -12,16 +12,17 @@ const path = join(root, '.secretlintrc.json');
 const config = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {
   rules: [{ id: '@secretlint/secretlint-rule-preset-recommend' }],
 };
+const postgresExample = suffix => `postgres://${suffix}`;
 const examples = [
-  ["postgres://portal_fixture_owner:fixture-only@localhost:5432/postgres?sslmode=disable'", 'server/README.md'],
-  ["postgres://portal_migrator:fixture-only@localhost:5432/portal_identity_test?sslmode=disable'", 'server/README.md'],
-  ["postgres://portal_runtime:fixture-only@localhost:5432/portal_identity_test?sslmode=disable'", 'server/README.md'],
-  ['postgres://runtime:private@db.example.invalid/app?sslmode=verify-full",', 'server/internal/runtimeapp/config_test.go'],
-  ['postgres://runtime:private@db.example.invalid/app?sslmode=disable",', 'server/internal/runtimeapp/config_test.go'],
-  ['postgres://portal_runtime:fixture-only@127.0.0.1:55444/portal_trial_0123456789abcdef0123456789abcdef?sslmode=disable",', 'server/internal/contacttrialhost/config_test.go'],
-  ['postgres://portal_runtime:fixture-only@127.0.0.1:%d/%s?sslmode=disable",', 'server/internal/identity/contact_trial_host_test.go'],
-  ['postgres://portal_runtime:fixture-only@127.0.0.1:55444,remote.example.invalid:5432/portal_identity_test?sslmode=disable",', 'server/internal/identity/contact_trial_host_test.go'],
-  ['postgres://portal_runtime:fixture-only@127.0.0.1:55444/portal_identity_test?sslmode=disable&options=-c+role=portal_runtime",', 'server/internal/identity/contact_trial_host_test.go'],
+  [postgresExample("portal_fixture_owner:fixture-only@localhost:5432/postgres?sslmode=disable'"), 'server/README.md'],
+  [postgresExample("portal_migrator:fixture-only@localhost:5432/portal_identity_test?sslmode=disable'"), 'server/README.md'],
+  [postgresExample("portal_runtime:fixture-only@localhost:5432/portal_identity_test?sslmode=disable'"), 'server/README.md'],
+  [postgresExample('runtime:private@db.example.invalid/app?sslmode=verify-full",'), 'server/internal/runtimeapp/config_test.go'],
+  [postgresExample('runtime:private@db.example.invalid/app?sslmode=disable",'), 'server/internal/runtimeapp/config_test.go'],
+  [postgresExample('portal_runtime:fixture-only@127.0.0.1:55444/portal_trial_0123456789abcdef0123456789abcdef?sslmode=disable",'), 'server/internal/contacttrialhost/config_test.go'],
+  [postgresExample('portal_runtime:fixture-only@127.0.0.1:%d/%s?sslmode=disable",'), 'server/internal/identity/contact_trial_host_test.go'],
+  [postgresExample('portal_runtime:fixture-only@127.0.0.1:55444,remote.example.invalid:5432/portal_identity_test?sslmode=disable",'), 'server/internal/identity/contact_trial_host_test.go'],
+  [postgresExample('portal_runtime:fixture-only@127.0.0.1:55444/portal_identity_test?sslmode=disable&options=-c+role=portal_runtime",'), 'server/internal/identity/contact_trial_host_test.go'],
 ];
 const exactPattern = value => `/^${value.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$/u`;
 const expected = {
