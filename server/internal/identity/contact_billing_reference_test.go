@@ -14,11 +14,11 @@ var contactBillingReference = map[string]string{
 	"en": contactBillingMarkup("Billing details", "Fill these in before you order. We use them for your invoice and card payment. If you choose Denmark, we also need your address.",
 		"Country", "Choose a country", "Denmark", "Another country", "Street and number", "Postal code", "City", "CVR number (Danish companies only)") +
 		contactInvoiceMarkup("Email the invoice after each card payment", "Yes", "No", "Different email for invoices (optional)",
-			"For example, the address of your accounting software. If it is empty, we use your contact email. You can always get your invoices from your order."),
+			"For example, the address of your accounting software. If it is empty, we use your contact email. You can also get your invoices from your order."),
 	"da": contactBillingMarkup("Fakturaoplysninger", "Udfyld dem, før du bestiller. Vi bruger dem til din faktura og kortbetaling. Vælger du Danmark, skal vi også bruge din adresse.",
 		"Land", "Vælg land", "Danmark", "Et andet land", "Vej og nummer", "Postnummer", "By", "CVR-nummer (kun danske virksomheder)") +
 		contactInvoiceMarkup("Send fakturaen på e-mail efter hver kortbetaling", "Ja", "Nej", "Anden e-mail til fakturaer (valgfri)",
-			"Skriv fx adressen til dit regnskabsprogram. Er feltet tomt, bruger vi din kontakt-e-mail. Du kan altid hente dine fakturaer under din ordre."),
+			"Skriv fx adressen til dit regnskabsprogram. Er feltet tomt, bruger vi din kontakt-e-mail. Du kan også hente dine fakturaer under din ordre."),
 }
 
 func contactBillingMarkup(legend, help, country, choose, denmark, other, street, zip, city, cvr string) string {

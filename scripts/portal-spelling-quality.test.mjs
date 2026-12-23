@@ -76,7 +76,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['inputmode'],
   }, {
     filename: 'server/internal/identity/{contact_billing_reference_test.go,web/contact.html}',
-    words: ['adressen', 'altid', 'hente', 'regnskabsprogram'],
+    words: ['adressen', 'hente', 'regnskabsprogram'],
   }, {
     filename: 'server/internal/identity/invoice_mail.go',
     words: ['februar', 'juli', 'juni', 'oktober', 'vedhæftet', 'vælge'],

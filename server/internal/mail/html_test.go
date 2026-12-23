@@ -148,13 +148,9 @@ func TestSendCarriesTextDesignAndLogoTogether(t *testing.T) {
 }
 
 func TestSendAttachesAFileAfterTheDesignedMessage(t *testing.T) {
-	receiver := fixture.Start(t, true, "250 queued")
-	sender, err := New(receiver.Addr, fixture.Username, fixture.Password, DefaultFrom, receiver.Roots)
-	if err != nil {
-		t.Fatal(err)
-	}
+	receiver, sender := receiverAndSender(t)
 	file := []byte("%PDF-1.4 " + strings.Repeat("fictional ", 40))
-	if err = sender.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "Din faktura fra Devantler Tech", Body: designedBody,
+	if err := sender.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "Din faktura fra Devantler Tech", Body: designedBody,
 		Attachment: &Attachment{Name: "faktura.pdf", ContentType: "application/pdf", Data: file}}); err != nil {
 		t.Fatal(err)
 	}

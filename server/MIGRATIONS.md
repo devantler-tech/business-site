@@ -844,5 +844,5 @@ both stores before deploying the runtime.
 
 The migration adds the customer's choice and optional address for invoice emails,
 and a queue with one email per paid card charge. Existing customers receive the
-emails at their contact address until they choose otherwise. Charges paid before
-the migration are not queued. Apply v108 to both stores before deploying the runtime.
+emails at their contact address until they choose otherwise. Charges recorded
+before every pod runs the new runtime are not queued. Apply v108 to both stores before deploying the runtime.

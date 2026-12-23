@@ -444,6 +444,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
 		}
 		if billing {
+			page.InvoiceLinks = cardOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
@@ -649,6 +650,7 @@ type requestPageData struct {
 	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool
+	InvoiceLinks      bool // card billing is on, so the invoices can be opened
 	CardCountryHold   bool
 	Order             *projectOrder
 	WithdrawalName    string

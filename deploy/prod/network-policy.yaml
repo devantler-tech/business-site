@@ -25,6 +25,8 @@ spec:
         - matchName: api.stripe.com
         - matchName: pay.stripe.com
         - matchName: files.stripe.com
+        - matchName: invoice.stripe.com
+        - matchName: invoicedata.stripe.com
       toPorts:
         - ports:
             - port: "443"

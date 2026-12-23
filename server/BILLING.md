@@ -464,8 +464,8 @@ another address, such as the inbox of their accounting software. The choice appl
 is sent.
 
 - The email is queued in the payment's own transaction (`portal_invoice_mails`, migration v108),
-  once per charge. The PDF is downloaded from Stripe's own hosts, `pay.stripe.com` and
-  `files.stripe.com`, without the API key, so the egress rule must admit both.
+  once per charge. The PDF is downloaded without the API key, only from Stripe's own hosts.
+  The egress rule admits those Stripe lists for invoices and files.
 - The attempt is saved as unconfirmed before it is made. A PDF that is not available and a definite
   refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
   repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
@@ -599,7 +599,8 @@ For the invoice, the maintainer also sets up the Stripe account; none of this is
 - the default invoice template showing amounts without VAT, which subscription invoices use;
 - the logo, icon and colors under Branding, which the invoice, Checkout and receipts use;
 - no emails to customers about successful payments and finalized invoices. Stripe can only switch
-  these for the whole account, so the portal sends the invoice and each customer decides.
+  these for the whole account, so the portal sends the invoice and each customer decides. Switch
+  them off only when every pod runs a release with v108.
 
 Verify Bookkeeper's Stripe-to-Numina reconciliation before opening the portal card path.
 
@@ -610,8 +611,8 @@ Migration v16 adds `portal_orders` (SELECT/INSERT), `portal_order_charges`
 unchanged v1–v15. Migration v17 adds `portal_card_checkouts` (SELECT/INSERT/UPDATE, for state changes)
 and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these to the runtime
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
-`portal_charge_reversals` (SELECT/INSERT each). The runtime refuses to start if it can change
-orders, the contact map, Stripe events, order ends, cancellations or reversals,
+`portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
+state of each email). The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.
 

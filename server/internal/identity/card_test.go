@@ -91,7 +91,6 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "url": "https://checkout.stripe.invalid/c/pay/" + id, "mode": r.PostForm.Get("mode"), "status": "open", "expires_at": time.Now().Add(24 * time.Hour).Unix()})
 }
 
-// serveLookup answers the PaymentIntent lookups and subscription ends.
 // servePDF answers like Stripe's file links, which need no key.
 func (f *fakeStripe) servePDF(w http.ResponseWriter, r *http.Request, name string) {
 	if r.Header.Get("Authorization") != "" || f.files[name] == "" {
@@ -101,6 +100,7 @@ func (f *fakeStripe) servePDF(w http.ResponseWriter, r *http.Request, name strin
 	_, _ = w.Write([]byte(f.files[name]))
 }
 
+// serveLookup answers the PaymentIntent lookups and subscription ends.
 func (f *fakeStripe) serveLookup(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	switch {
