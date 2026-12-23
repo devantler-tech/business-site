@@ -1,166 +1,168 @@
-const theme = document.querySelector('#theme');
+/* global localStorage */
+
+const theme = document.querySelector('#theme')
 if (theme) {
   const apply = (value) => {
-    document.documentElement.dataset.theme = value;
-  };
-  let value = 'auto';
-  try { value = localStorage.getItem('starlight-theme') || 'auto'; } catch {}
-  if (!['auto', 'light', 'dark'].includes(value)) value = 'auto';
-  theme.value = value;
-  apply(value);
+    document.documentElement.dataset.theme = value
+  }
+  let value = 'auto'
+  try { value = localStorage.getItem('starlight-theme') || 'auto' } catch {}
+  if (!['auto', 'light', 'dark'].includes(value)) value = 'auto'
+  theme.value = value
+  apply(value)
   theme.addEventListener('change', () => {
-    apply(theme.value);
-    try { localStorage.setItem('starlight-theme', theme.value); } catch {}
-  });
+    apply(theme.value)
+    try { localStorage.setItem('starlight-theme', theme.value) } catch {}
+  })
 }
 
-const operatorMenu = document.querySelector('.operator-menu-toggle');
+const operatorMenu = document.querySelector('.operator-menu-toggle')
 if (operatorMenu) {
   operatorMenu.addEventListener('click', () => {
-    const expanded = operatorMenu.getAttribute('aria-expanded') === 'true';
-    operatorMenu.setAttribute('aria-expanded', String(!expanded));
-  });
+    const expanded = operatorMenu.getAttribute('aria-expanded') === 'true'
+    operatorMenu.setAttribute('aria-expanded', String(!expanded))
+  })
   operatorMenu.closest('nav').addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || operatorMenu.getAttribute('aria-expanded') !== 'true' || !operatorMenu.getClientRects().length) return;
-    event.preventDefault();
-    operatorMenu.setAttribute('aria-expanded', 'false');
-    operatorMenu.focus();
-  });
-  operatorMenu.hidden = false;
+    if (event.key !== 'Escape' || operatorMenu.getAttribute('aria-expanded') !== 'true' || !operatorMenu.getClientRects().length) return
+    event.preventDefault()
+    operatorMenu.setAttribute('aria-expanded', 'false')
+    operatorMenu.focus()
+  })
+  operatorMenu.hidden = false
 }
 
 // Count Unicode code points like Go and PostgreSQL, not UTF-16 storage units.
 // The server remains authoritative, including when JavaScript is unavailable.
-function requestCharacterError(value, limit, lang) {
-  if (Array.from(value).length <= limit) return '';
-  return lang === 'da' ? `Brug højst ${limit} tegn.` : `Use up to ${limit} characters.`;
+function requestCharacterError (value, limit, lang) {
+  if (Array.from(value).length <= limit) return ''
+  return lang === 'da' ? `Brug højst ${limit} tegn.` : `Use up to ${limit} characters.`
 }
 
 for (const field of document.querySelectorAll('[data-character-limit]')) {
-  const check = () => field.setCustomValidity(requestCharacterError(field.value, Number(field.dataset.characterLimit), document.documentElement.lang));
-  field.addEventListener('input', check);
-  check();
+  const check = () => field.setCustomValidity(requestCharacterError(field.value, Number(field.dataset.characterLimit), document.documentElement.lang))
+  field.addEventListener('input', check)
+  check()
 }
 
-document.querySelector('#request-corrections')?.focus();
+document.querySelector('#request-corrections')?.focus()
 
-const requestOptions = document.querySelector('[data-request-options]');
+const requestOptions = document.querySelector('[data-request-options]')
 if (requestOptions) {
-  const form = requestOptions.closest('form');
-  const { product, project_order: project, request_hosting: hosting, request_pace: pace } = form.elements;
-  const features = requestOptions.querySelector('.request-features');
-  const choices = [...features.querySelectorAll('[data-request-products]')];
-  const assessment = form.querySelector('#request-assessment');
-  const productError = document.getElementById('request-product-error');
+  const form = requestOptions.closest('form')
+  const { product, project_order: project, request_hosting: hosting, request_pace: pace } = form.elements
+  const features = requestOptions.querySelector('.request-features')
+  const choices = [...features.querySelectorAll('[data-request-products]')]
+  const assessment = form.querySelector('#request-assessment')
+  const productError = document.getElementById('request-product-error')
   const refreshOptions = () => {
-    const showAssessment = product.value === 'other';
-    const forNewProject = !project?.value && !showAssessment;
-    assessment.hidden = !showAssessment;
-    const description = [showAssessment ? assessment.id : '', productError?.id].filter(Boolean).join(' ');
-    if (description) product.setAttribute('aria-describedby', description);
-    else product.removeAttribute('aria-describedby');
-    requestOptions.hidden = !forNewProject;
-    hosting.disabled = !forNewProject;
-    pace.disabled = !forNewProject || hosting.value !== 'include';
-    pace.closest('.request-pace').hidden = pace.disabled;
+    const showAssessment = product.value === 'other'
+    const forNewProject = !project?.value && !showAssessment
+    assessment.hidden = !showAssessment
+    const description = [showAssessment ? assessment.id : '', productError?.id].filter(Boolean).join(' ')
+    if (description) product.setAttribute('aria-describedby', description)
+    else product.removeAttribute('aria-describedby')
+    requestOptions.hidden = !forNewProject
+    hosting.disabled = !forNewProject
+    pace.disabled = !forNewProject || hosting.value !== 'include'
+    pace.closest('.request-pace').hidden = pace.disabled
     for (const choice of choices) {
-      choice.hidden = !forNewProject || !choice.dataset.requestProducts.split(' ').includes(product.value);
-      choice.querySelector('input').disabled = choice.hidden;
+      choice.hidden = !forNewProject || !choice.dataset.requestProducts.split(' ').includes(product.value)
+      choice.querySelector('input').disabled = choice.hidden
     }
-    features.hidden = choices.every((choice) => choice.hidden);
-  };
-  for (const field of [product, project, hosting]) field?.addEventListener('change', refreshOptions);
-  window.addEventListener('pageshow', refreshOptions);
-  refreshOptions();
+    features.hidden = choices.every((choice) => choice.hidden)
+  }
+  for (const field of [product, project, hosting]) field?.addEventListener('change', refreshOptions)
+  window.addEventListener('pageshow', refreshOptions)
+  refreshOptions()
 }
 
-const offerEditor = document.querySelector('.offer-editor');
+const offerEditor = document.querySelector('.offer-editor')
 if (offerEditor) {
-  const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms } = offerEditor.elements;
-  const appointment = offerEditor.querySelector('[data-offer-appointment]');
-  const updates = offerEditor.querySelector('[data-offer-updates]');
-  const processing = offerEditor.querySelector('#processing-schedule');
+  const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms } = offerEditor.elements
+  const appointment = offerEditor.querySelector('[data-offer-appointment]')
+  const updates = offerEditor.querySelector('[data-offer-updates]')
+  const processing = offerEditor.querySelector('#processing-schedule')
   const refreshOffer = () => {
-    const paidConsultation = service.value === 'appointment';
-    delivery.closest('[data-offer-delivery]').hidden = paidConsultation;
-    delivery.disabled = paidConsultation;
-    appointment.hidden = !paidConsultation;
-    appointment.disabled = !paidConsultation;
+    const paidConsultation = service.value === 'appointment'
+    delivery.closest('[data-offer-delivery]').hidden = paidConsultation
+    delivery.disabled = paidConsultation
+    appointment.hidden = !paidConsultation
+    appointment.disabled = !paidConsultation
     for (const field of appointment.querySelectorAll('input, textarea')) {
-      field.required = paidConsultation;
+      field.required = paidConsultation
     }
-    hostingTerms.required = monthly.valueAsNumber > 0;
+    hostingTerms.required = monthly.valueAsNumber > 0
     if (processing) {
-      const hideProcessing = paidConsultation || !(monthly.valueAsNumber > 0);
-      processing.hidden = hideProcessing && !processing.querySelector('[aria-invalid="true"]');
-      processing.disabled = processing.hidden;
+      const hideProcessing = paidConsultation || !(monthly.valueAsNumber > 0)
+      processing.hidden = hideProcessing && !processing.querySelector('[aria-invalid="true"]')
+      processing.disabled = processing.hidden
     }
     if (updates) {
-      updates.hidden = paidConsultation || !(setup.valueAsNumber > 0 && monthly.valueAsNumber === 0);
+      updates.hidden = paidConsultation || !(setup.valueAsNumber > 0 && monthly.valueAsNumber === 0)
       for (const field of updates.querySelectorAll('input, select, textarea')) {
-        field.disabled = updates.hidden;
+        field.disabled = updates.hidden
       }
     }
-  };
-  service.addEventListener('change', refreshOffer);
-  setup.addEventListener('input', refreshOffer);
-  monthly.addEventListener('input', refreshOffer);
-  window.addEventListener('pageshow', refreshOffer);
+  }
+  service.addEventListener('change', refreshOffer)
+  setup.addEventListener('input', refreshOffer)
+  monthly.addEventListener('input', refreshOffer)
+  window.addEventListener('pageshow', refreshOffer)
   offerEditor.addEventListener('invalid', (event) => {
-    const field = event.target;
-    const terms = field.closest('details:not([open])');
-    if (!terms) return;
-    terms.open = true;
-    const firstInvalid = [...offerEditor.elements].find((input) => input.willValidate && !input.validity.valid);
-    if (field !== firstInvalid) return;
+    const field = event.target
+    const terms = field.closest('details:not([open])')
+    if (!terms) return
+    terms.open = true
+    const firstInvalid = [...offerEditor.elements].find((input) => input.willValidate && !input.validity.valid)
+    if (field !== firstInvalid) return
     // WebKit can skip focus during native validation when the field was hidden.
     requestAnimationFrame(() => {
-      if (field.validity.valid || document.activeElement === field) return;
-      field.focus();
-      field.reportValidity();
-    });
-  }, true);
-  refreshOffer();
+      if (field.validity.valid || document.activeElement === field) return
+      field.focus()
+      field.reportValidity()
+    })
+  }, true)
+  refreshOffer()
 }
 
-const bookingForm = document.querySelector('.booking-action')?.closest('form');
+const bookingForm = document.querySelector('.booking-action')?.closest('form')
 if (bookingForm) {
-  const selection = bookingForm.querySelector('#booking-selected-time');
+  const selection = bookingForm.querySelector('#booking-selected-time')
   const refreshSelection = () => {
-    const time = bookingForm.querySelector('input[name="start"]:checked');
-    selection.textContent = time?.getAttribute('aria-label') ?? '';
-    selection.hidden = selection.textContent === '';
-  };
-  bookingForm.addEventListener('change', refreshSelection);
-  window.addEventListener('pageshow', refreshSelection);
-  refreshSelection();
+    const time = bookingForm.querySelector('input[name="start"]:checked')
+    selection.textContent = time?.getAttribute('aria-label') ?? ''
+    selection.hidden = selection.textContent === ''
+  }
+  bookingForm.addEventListener('change', refreshSelection)
+  window.addEventListener('pageshow', refreshSelection)
+  refreshSelection()
 }
 
-const hostingRestriction = document.querySelector('[data-hosting-restriction]');
+const hostingRestriction = document.querySelector('[data-hosting-restriction]')
 if (hostingRestriction) {
-  const outcome = hostingRestriction.form.elements.namedItem('outcome');
+  const outcome = hostingRestriction.form.elements.namedItem('outcome')
   const refreshRestriction = () => {
-    const restrict = outcome.value === 'restriction';
-    hostingRestriction.hidden = !restrict;
-    hostingRestriction.disabled = !restrict;
+    const restrict = outcome.value === 'restriction'
+    hostingRestriction.hidden = !restrict
+    hostingRestriction.disabled = !restrict
     for (const field of hostingRestriction.querySelectorAll('textarea')) {
-      field.required = restrict;
+      field.required = restrict
     }
-  };
-  outcome.addEventListener('change', refreshRestriction);
-  window.addEventListener('pageshow', refreshRestriction);
-  refreshRestriction();
+  }
+  outcome.addEventListener('change', refreshRestriction)
+  window.addEventListener('pageshow', refreshRestriction)
+  refreshRestriction()
 }
 
-const workspaceCreate = document.querySelector('[data-workspace-create]');
-const workspaceDialog = document.querySelector('#create-workspace-dialog');
+const workspaceCreate = document.querySelector('[data-workspace-create]')
+const workspaceDialog = document.querySelector('#create-workspace-dialog')
 if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
-  workspaceCreate.setAttribute('aria-haspopup', 'dialog');
+  workspaceCreate.setAttribute('aria-haspopup', 'dialog')
   workspaceCreate.form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    workspaceDialog.showModal();
-    workspaceDialog.querySelector('[name="display_name"]').focus();
-  });
-  workspaceDialog.querySelector('[data-workspace-cancel]').addEventListener('click', () => workspaceDialog.close());
-  workspaceDialog.addEventListener('close', () => workspaceCreate.focus());
+    event.preventDefault()
+    workspaceDialog.showModal()
+    workspaceDialog.querySelector('[name="display_name"]').focus()
+  })
+  workspaceDialog.querySelector('[data-workspace-cancel]').addEventListener('click', () => workspaceDialog.close())
+  workspaceDialog.addEventListener('close', () => workspaceCreate.focus())
 }
