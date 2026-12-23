@@ -15,11 +15,9 @@ func invoicePaceFixture(t *testing.T) (*browserFixture, time.Time) {
 	t.Helper()
 	b := billingFixture(t)
 	order := orderForm(t, b, "en")
-	order.Set("addon", "pace-slow:1:500")
-	order.Add("addon", "statistics:1:75")
-	if status, _, _ := b.request("POST", invoicePacePath+"/orders", order, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("order returned %d", status)
-	}
+	order.Set("addon", "statistics:1:75")
+	orderPace(t, b, order, "pace-slow")
+	completeFixtureOrder(t)
 	now := time.Now()
 	current := currentMonth(now)
 	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, current, proposalRequestID); err != nil {
@@ -54,6 +52,9 @@ func paceInvoiceForm(t *testing.T, b *browserFixture, pace string) url.Values {
 	fields.Set("confirmation", "yes")
 	if strings.Contains(form, `type="checkbox" name="terms_accepted" value="yes" required`) {
 		fields.Set("terms_accepted", "yes")
+	}
+	if strings.Contains(form, `type="checkbox" name="early_start" value="yes" required`) {
+		fields.Set("early_start", "yes")
 	}
 	return fields
 }
@@ -153,10 +154,10 @@ func TestInvoicePaceWithdrawalRestoresTheEarlierPlan(t *testing.T) {
 	status, body, _ := b.request("GET", invoicePacePath+"?lang=en", nil, "")
 	_, form, ok := strings.Cut(body, `action="`+invoicePacePath+`/pace-change/withdrawal"`)
 	form, _, _ = strings.Cut(form, "</form>")
-	if status != http.StatusOK || !ok || !strings.Contains(form, "Withdraw from this Pace change") {
+	if status != http.StatusOK || !ok || !strings.Contains(form, "Confirm withdrawal") {
 		t.Fatalf("the receipt doesn't let the customer withdraw: %d", status)
 	}
-	withdraw := url.Values{"lang": {"en"}, "confirmation": {"yes"}}
+	withdraw := url.Values{"lang": {"en"}, "confirmation": {"yes"}, "name": {"Fictional Buyer"}}
 	for _, field := range []string{"csrf_token", "order", "change"} {
 		withdraw.Set(field, hostingFormField(t, form, field))
 	}
@@ -187,6 +188,9 @@ func TestInvoicePaceWithdrawalRestoresTheEarlierPlan(t *testing.T) {
 	var receipts int
 	for _, msg := range deliverFixtureMail(t, b, mailFixture(t, b)) {
 		if msg.Subject == "Pace withdrawal receipt" {
+			if !strings.Contains(msg.Body, "Name: Fictional Buyer") || !strings.Contains(msg.Body, withdraw.Get("order")) || !strings.Contains(msg.Body, "(UTC)") {
+				t.Fatal("the receipt does not state who withdrew from what and when")
+			}
 			receipts++
 		}
 	}

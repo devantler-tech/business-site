@@ -61,7 +61,7 @@ changes agreed before work begins; the site does not invent a fee amount or roun
 production-template package publishes. The initial project still goes through a quote.
 Fixed-price hosting includes bug fixes, security updates and routine maintenance. Optional
 Slow Pace, Medium Pace and Fast Pace subscriptions provide different amounts of capacity for
-ongoing feature development. Customers approve any increase to their hosting price before work
+ongoing feature development, which starts and costs money only after the initial project is complete. Customers approve any increase to their hosting price before work
 or charging starts. Pace prices are VAT-inclusive; Pace hours are never published.
 
 Home, About and Projects use the previous English and Danish copy when the flag is false or

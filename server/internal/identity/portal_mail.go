@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon
+// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
 
 import (
 	"context"
@@ -49,6 +49,7 @@ func (s *Foundation) EnableMail(m Mailer) error {
 type mailContext struct {
 	Lang, Portal, TermsHash string
 	TermsAccepted           bool // the customer accepted the terms TermsHash names
+	PaceEarlyStart          bool // the customer asked for Pace to start inside its withdrawal period
 }
 
 // orderMail is the data of an order confirmation or withdrawal receipt.
@@ -63,6 +64,7 @@ type orderMail struct {
 	EarlyStart, CompanyTestCheckout                                      bool
 	BaseOneTimeDKK, BaseMonthlyDKK                                       int64
 	Addons                                                               []orderAddon
+	Pace                                                                 *orderAddon // starts after completion, outside the totals
 	Launch                                                               *launchPlace
 	OneTimeDiscount                                                      *priceDiscount // the agreed discount in the one-time price
 	MonthlyDiscount                                                      *priceDiscount // the agreed discount in the monthly price
@@ -73,7 +75,7 @@ type orderMail struct {
 	AppointmentStart, AppointmentEnd, AppointmentTerms                   string
 }
 
-var mailTemplates = template.Must(template.New("mail").Parse(`
+var mailTemplates = template.Must(template.New("mail").Funcs(template.FuncMap{"paceChoiceTerm": paceChoiceTerm}).Parse(`
 {{define "order-confirmation-da"}}Din ordre er bekræftet
 
 Ordre: {{.OrderID}}
@@ -98,6 +100,10 @@ Priser
 {{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
 {{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
+{{end}}{{with .Pace}}{{.Title "da"}}: {{.TotalDKK}} DKK om måneden, ud over beløbene ovenfor
+  {{paceChoiceTerm "da" true}}
+  Samlet månedspris, når Pace er begyndt: {{$.MonthlyWithPaceDKK}} DKK
+  Du bad om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at fortrydelsesretten ophører, når ydelsen er helt udført.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
 {{end}}
@@ -167,6 +173,10 @@ Prices
 {{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
 {{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
+{{end}}{{with .Pace}}{{.Title "en"}}: {{.TotalDKK}} DKK a month, on top of the amounts above
+  {{paceChoiceTerm "en" true}}
+  Monthly total once Pace has started: {{$.MonthlyWithPaceDKK}} DKK
+  You asked for Pace to start on that date even if the withdrawal period has not ended. You understand that you pay for the work done if you withdraw, and that the right to withdraw ends once the service is fully performed.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
 {{end}}
