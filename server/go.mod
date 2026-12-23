@@ -8,9 +8,9 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.51.0
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1
-	github.com/aws/aws-sdk-go-v2/service/sesv2 v1.82.1
+	github.com/aws/aws-sdk-go-v2/service/sesv2 v1.83.0
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.1
-	github.com/aws/smithy-go v1.31.0
+	github.com/aws/smithy-go v1.31.1
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723
 	github.com/emersion/go-webdav v0.8.1
