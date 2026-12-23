@@ -172,11 +172,17 @@ func TestCardEUPrivateSalesStopAtTheYearlyLimit(t *testing.T) {
 	}
 	// The placed order counts: 3750 once and twelve times 125, including VAT.
 	left := int64(euPrivateLimitMinor*125/100 - 375000 - 12*12500)
+	assertEURoomLeft(t, b, left)
+}
+
+// assertEURoomLeft checks that one more one-time price fits exactly when it is at most left.
+func assertEURoomLeft(t *testing.T, b *browserFixture, left int64) {
+	t.Helper()
 	if err := euPrivateRoom(t.Context(), b.pool, left, 0); err != nil {
 		t.Errorf("the exact room left is refused: %v", err)
 	}
 	if err := euPrivateRoom(t.Context(), b.pool, left+200, 0); !errors.Is(err, errVATLimit) {
-		t.Errorf("a placed order does not count: %v", err)
+		t.Errorf("more than the room left is accepted: %v", err)
 	}
 }
 
@@ -404,10 +410,5 @@ func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
  SELECT id,(date_trunc('month',now())+interval '2 months')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
 	left := int64(euPrivateLimitMinor*125/100 - 375000 - 3*12500)
-	if err := euPrivateRoom(t.Context(), b.pool, left, 0); err != nil {
-		t.Errorf("the exact room left is refused: %v", err)
-	}
-	if err := euPrivateRoom(t.Context(), b.pool, left+200, 0); !errors.Is(err, errVATLimit) {
-		t.Errorf("the last months do not count: %v", err)
-	}
+	assertEURoomLeft(t, b, left)
 }
