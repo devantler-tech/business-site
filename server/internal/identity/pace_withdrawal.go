@@ -30,12 +30,19 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	}
 	now := s.orderBillingNow(o)
 	deadline := entry.withdrawalDeadline(o.Collection)
-	if !now.Before(deadline) || !entry.pendingAt(o, now) {
+	if !now.Before(deadline) || entry.EarlyStart == nil && !entry.pendingAt(o, now) {
 		return errProposalConflict
 	}
 	subject, body := "Pace withdrawal receipt", "We received your withdrawal from the Pace change. Your previous Pace agreement applies."
 	if lang == "da" {
 		subject, body = "Kvittering for fortrydelse af Pace", "Vi har modtaget din fortrydelse af Pace-ændringen. Din tidligere Pace-aftale gælder."
+	}
+	if entry.startedBy(o, now) {
+		if lang == "da" {
+			body += " Du betaler for det arbejde i Pace, der er udført, inden du fortrød. Resten af det, du har betalt for Pace, får du tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel."
+		} else {
+			body += " You pay for the Pace work done before you withdrew. You get back the rest of what you paid for Pace without undue delay and within 14 days, by the same payment method."
+		}
 	}
 	result, err := tx.Exec(ctx, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  SELECT $1,id,$3,$4,$5,coalesce((SELECT nullif(email,'') FROM portal_contacts WHERE client_id=$6 FOR SHARE),recipient),$7,$8
@@ -43,6 +50,12 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 		secret(), change, now, p.issuer, p.subject, client, subject, body, order)
 	if err != nil || result.RowsAffected() != 1 {
 		return errTriageStorage
+	}
+	// Stripe already has the change, so the card worker must undo it there.
+	if o.Collection == "card" && !entry.AwaitingCardUpdate && o.End == nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_reversions(change_id,renew_month) VALUES($1,$2)`, change, o.nextPaceRenewal(now)); err != nil {
+			return errTriageStorage
+		}
 	}
 	return s.commitClientProposalGuarded(ctx, p, tx, deadline, nil)
 }

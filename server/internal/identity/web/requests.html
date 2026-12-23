@@ -447,7 +447,7 @@
 <option value="">{{if eq .Lang `da`}}Vælg senere{{else}}Decide later{{end}}</option>
 {{range .RequestPaceOptions}}{{if .Selected}}<option value="{{.ID}}" selected>{{.Title}}</option>{{else}}<option value="{{.ID}}">{{.Title}}</option>{{end}}{{end}}
 </select>
-<p id="request-pace-hint">{{if eq .Lang `da`}}Valgfri kapacitet til videreudvikling med administreret hosting.{{else}}Optional capacity for ongoing development with managed hosting.{{end}}</p>
+<p id="request-pace-hint">{{if eq .Lang `da`}}Valgfri kapacitet til videreudvikling med administreret hosting. Du bestiller Pace, når projektet er færdigt.{{else}}Optional capacity for ongoing development with managed hosting. You order Pace once the project is complete.{{end}}</p>
 </div>
 <fieldset class="request-features">
 <legend>{{if eq .Lang `da`}}Tilvalg{{else}}Common add-ons{{end}}</legend>
@@ -631,6 +631,7 @@
     {{template "recorded-project-feedback" $}}
     {{else}}
     <h3>{{if eq .Lang `da`}}Giv feedback på leveringen{{else}}Give feedback on the delivery{{end}}</h3>
+    <p>{{if eq .Lang `da`}}Dit svar bruges til den sidste finpudsning af det, vi har aftalt. Nye ønsker ud over det kræver et nyt tilbud eller Pace.{{else}}Your answer guides the final polish of what we agreed. New wishes beyond that need a new offer or Pace.{{end}}</p>
     <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request.ID}}/feedback">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
@@ -676,7 +677,7 @@
   <dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Proposal.Deliverables}}</dd>
   {{end}}{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.Proposal.OneTimeDKK}} DKK</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.Proposal.MonthlyDKK}} DKK</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl></section>{{end}}{{end -}}
 
-{{define "pace-change-review" -}}{{/* cspell:words fornyelse mailen modtagelsen Tidligste */}}
+{{define "pace-change-review" -}}{{/* cspell:words fornyelse mailen modtagelsen finpudsning færdigt begyndte anmoder */}}
 {{with .PaceChange}}
 <section id="pace-review" class="pace-plan-review" aria-labelledby="pace-plan-review-title" tabindex="-1">
   <h3 id="pace-plan-review-title">Pace</h3>
@@ -685,17 +686,11 @@
   {{if .Pending}}
   {{if .Pending.Ending}}
   <p>{{if eq $.Lang "da"}}Pace ophører fra {{.Pending.StartsLabel $.Lang}}. Den samlede månedspris fra da af er {{.Pending.MonthlyDKK}} DKK inkl. moms.{{else}}Pace ends from {{.Pending.StartsLabel $.Lang}}. Your monthly total from then is {{.Pending.MonthlyDKK}} DKK including VAT.{{end}}</p>
+  {{else if .Pending.EarlyStart}}
+  <p>{{if eq $.Lang "da"}}{{.Pending.Title $.Lang}} starter i {{.Pending.StartsLabel $.Lang}} og koster {{.Pending.PaceDKK}} DKK om måneden inkl. moms.{{else}}{{.Pending.Title $.Lang}} starts in {{.Pending.StartsLabel $.Lang}} at {{.Pending.PaceDKK}} DKK a month including VAT.{{end}}</p>
   {{else if .Pending.AwaitingReceipt}}
   <p>{{if eq $.Lang "da"}}Din nuværende plan fortsætter. {{.Pending.Title $.Lang}} starter tidligst i {{.EarliestLabel $.Lang}}.{{else}}Your current plan continues. {{.Pending.Title $.Lang}} starts in {{.EarliestLabel $.Lang}} at the earliest.{{end}}</p>
-  {{if .CanAcknowledge}}
-  <form method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change/{{.Pending.ID}}/receipt">
-    <input type="hidden" name="lang" value="{{$.Lang}}">
-    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-    <input type="hidden" name="order" value="{{$.Order.ID}}">
-    <input type="hidden" name="confirmation" value="yes">
-    <button type="submit">{{if eq $.Lang "da"}}Bekræft, at du har modtaget e-mailen{{else}}Confirm you received the email{{end}}</button>
-  </form>
-  {{else}}
+  {{if not .CanAcknowledge}}
   <p>{{if eq $.Lang "da"}}Når e-mailen er sendt, kan den, der bestilte, bekræfte modtagelsen her.{{else}}Once the email has been sent, the person who ordered can confirm receipt here.{{end}}</p>
   {{end}}
   {{else if .Pending.NoticeRequired}}
@@ -703,19 +698,37 @@
   {{else}}
   <p>{{if eq $.Lang "da"}}{{.Pending.Title $.Lang}} starter i {{.Pending.StartsLabel $.Lang}}. Den aftalte månedspris fra da af er {{.Pending.MonthlyDKK}} DKK inkl. moms.{{else}}{{.Pending.Title $.Lang}} starts in {{.Pending.StartsLabel $.Lang}}. The agreed monthly total from then is {{.Pending.MonthlyDKK}} DKK including VAT.{{end}}</p>
   {{end}}
-  {{if .CanWithdraw}}
+  {{end}}
+  {{with .Notice}}
+  {{if $.PaceChange.NoticeStarted}}
+  <p>{{if eq $.Lang "da"}}{{.Title $.Lang}} begyndte i {{.StartsLabel $.Lang}}.{{else}}{{.Title $.Lang}} started in {{.StartsLabel $.Lang}}.{{end}}</p>
+  {{end}}
+  {{if $.PaceChange.CanAcknowledge}}
+  <form method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change/{{.ID}}/receipt">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="order" value="{{$.Order.ID}}">
+    <input type="hidden" name="confirmation" value="yes">
+    <button type="submit">{{if eq $.Lang "da"}}Bekræft, at du har modtaget e-mailen{{else}}Confirm you received the email{{end}}</button>
+  </form>
+  {{end}}
+  {{if $.PaceChange.CanWithdraw}}
   <form method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change/withdrawal">
     <input type="hidden" name="lang" value="{{$.Lang}}">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="order" value="{{$.Order.ID}}">
-    <input type="hidden" name="change" value="{{.Pending.ID}}">
+    <input type="hidden" name="change" value="{{.ID}}">
     <input type="hidden" name="confirmation" value="yes">
-    {{$change := .Pending}}{{with .Pending.WithdrawBy}}
+    {{if .EarlyStart}}<p>{{if eq $.Lang "da"}}Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da. Resten af det, du har betalt for Pace, får du tilbage.{{else}}If you withdraw after Pace has started, you pay for the work done before then. You get back the rest of what you paid for Pace.{{end}}</p>{{end}}
+    {{$change := .}}{{with .WithdrawBy}}
     <p>{{if eq $.Lang "da"}}Du kan fortryde ændringen til og med{{else}}You can withdraw from this change through{{end}} <time datetime="{{.Format `2006-01-02`}}">{{$change.WithdrawByLabel $.Lang}}</time>.</p>
     {{end}}
     <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Fortryd ændringen af Pace{{else}}Withdraw from this Pace change{{end}}</button>
   </form>
   {{end}}
+  {{end}}
+  {{if .AwaitingCompletion}}
+  <p>{{if eq $.Lang "da"}}Du kan bestille Pace, når projektet er markeret som færdigt. Pace begynder derefter den 1. i måneden efter din bestilling.{{else}}You can order Pace once the project is marked complete. It then starts on the 1st of the month after you order it.{{end}}</p>
   {{end}}
   {{if .Options}}
   {{if .Withdrawn}}<p role="status">{{if eq $.Lang "da"}}Din seneste ændring af Pace er fortrudt.{{else}}Your latest Pace change was withdrawn.{{end}}</p>{{end}}
@@ -751,12 +764,12 @@
       <dd>{{.NewDKK}} DKK</dd>
     </div>
     <div>
-      <dt>{{if .Ending}}{{if eq $.Lang "da"}}Pace ophører fra{{else}}Pace ends from{{end}}{{else if eq $.Lang "da"}}Tidligste måned med ny pris{{else}}Earliest month at the new price{{end}}</dt>
+      <dt>{{if .Ending}}{{if eq $.Lang "da"}}Pace ophører fra{{else}}Pace ends from{{end}}{{else if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
       <dd><time datetime="{{.Starts}}">{{.StartsLabel $.Lang}}</time></dd>
     </div>
   </dl>
   {{if not .Ending}}
-  <p>{{if eq $.Lang "da"}}Bekræft modtagelsen af e-mailen her. Din nuværende plan fortsætter indtil første fornyelse efter fortrydelsesfristen.{{else}}After the email arrives, confirm receipt here. Your current plan continues until the first eligible renewal after your withdrawal window.{{end}}</p>
+  <p>{{if eq $.Lang "da"}}Din nuværende plan fortsætter indtil da. Pace dækker nye ønsker ud over det aftalte projekt.{{else}}Your current plan continues until then. Pace covers new wishes beyond the agreed project.{{end}}</p>
   <p class="pace-plan-term">{{.Term $.Lang}}</p>
   <details class="order-terms">
     <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>
@@ -782,6 +795,12 @@
       <label for="pace-terms-accepted">
         <input id="pace-terms-accepted" type="checkbox" name="terms_accepted" value="yes" required>
         {{if eq $.Lang "da"}}Jeg accepterer vilkårene og databehandleraftalen.{{else}}I accept the terms and the data processing agreement.{{end}}
+      </label>
+    </p>
+    <p class="order-consent">
+      <label for="pace-early-start">
+        <input id="pace-early-start" type="checkbox" name="early_start" value="yes" required>
+        {{if eq $.Lang "da"}}Jeg anmoder om, at Pace begynder den 1. {{.StartsLabel $.Lang}}, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder jeg derefter, betaler jeg for det arbejde, der er udført inden da.{{else}}I ask for Pace to start on 1 {{.StartsLabel $.Lang}}, even if the 14-day withdrawal period has not ended. If I then withdraw, I pay for the work done before that.{{end}}
       </label>
     </p>{{end}}
     <button type="submit">{{if .Ending}}{{if eq $.Lang "da"}}Opsig Pace{{else}}End Pace{{end}}{{else if eq $.Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>

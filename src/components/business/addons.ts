@@ -103,13 +103,13 @@ export const standardAddons: readonly AddOn[] = [
 export const addonsCopy = {
   en: {
     title: 'Add-ons',
-    intro: 'Choose standard add-ons at fixed prices when you order. Monthly add-ons require hosting, and the launch discount applies only to the project price. For ongoing feature development, choose one Pace tier.',
+    intro: 'Choose standard add-ons at fixed prices when you order. Monthly add-ons require hosting, and the launch discount applies only to the project price. Once the project is complete, you can order one Pace tier for ongoing feature development.',
     perMonth: 'a month',
     each: 'each',
   },
   da: {
     title: 'Tilvalg',
-    intro: 'Vælg standardtilvalg til faste priser, når du bestiller. Månedlige tilvalg kræver hosting, og introduktionsrabatten gælder kun projektprisen. Til løbende udvikling af nye funktioner kan du vælge ét Pace-niveau.',
+    intro: 'Vælg standardtilvalg til faste priser, når du bestiller. Månedlige tilvalg kræver hosting, og introduktionsrabatten gælder kun projektprisen. Når projektet er færdigt, kan du bestille ét Pace-niveau til løbende udvikling af nye funktioner.',
     perMonth: 'om måneden',
     each: 'pr. stk.',
   },

@@ -251,7 +251,9 @@ refuses to start with an add-on it cannot sell.
   proposal includes hosting. The client ticks them and shows the price again: the summary
   before the order button then lists each add-on and the total. The order form carries the
   choice, and a retry with another choice is a conflict.
-- At most one pace (`tier`: slow, medium or fast) per order.
+- Checkout offers no pace (`tier`: slow, medium or fast). The customer orders one once the project
+  is complete; see *Pace and fair use*. Internal orders and orders placed before that rule can
+  include at most one.
 - The order stores each add-on with its unit price at the time (`portal_order_addons`,
   migration v25), and its one-time and monthly prices include them. Invoices, card payments,
   funding and withdrawals therefore use the totals unchanged.
@@ -286,18 +288,30 @@ the sale of paces (#891).
   connections to older replicas have drained. A pause of new purchases leaves receipt
   acknowledgments, withdrawals and ordinary Pace endings available. After activation,
   any rollback must use a version that can still serve those agreements and their withdrawals.
+- **When Pace can start.** The customer can order Pace once the operator has marked the project
+  complete (`portal_order_completions`). It starts at the next renewal, the 1st of the following
+  month. A card order inside the worker's lead time before a renewal starts a month later. The order
+  requires a separate, unticked request to start within the withdrawal period (`early_start`),
+  stored as `early_start_at` (migration v107). Ending Pace needs neither.
+- **Withdrawing from started Pace.** The customer can withdraw until the withdrawal period ends,
+  counted from the confirmed receipt of the confirmation email. The customer pays for the work done
+  until then. The operator's page asks for the refund of the rest within 14 days; the operator
+  decides the amount and makes the refund by hand. On a card order, `portal_card_pace_reversions`
+  records the renewal where Stripe must stop charging it, and the card worker restores the earlier
+  plan there. A renewal already invoiced with the withdrawn Pace is still recorded as paid.
+- **Pace agreed before v107.** Its start still waits for the buyer's receipt and the end of the
+  withdrawal period, and the order shows the resulting date.
 - **Changing Pace on an invoice.** On an eligible hosting project, the customer reviews the full
-  monthly price and earliest renewal. The review and original written confirmation explain how
+  monthly price and first month. The review and original written confirmation explain how
   the plan continues until the customer ends or changes it and where to review an end. The
-  review fingerprint covers that wording. The buyer confirms receipt in the portal, and the
-  current price continues until the first eligible renewal after the withdrawal period. The
-  order then shows the resulting date. Withdrawing leaves the earlier plan in place.
+  review fingerprint covers that wording. The current price continues until the change starts.
+  Withdrawing brings the earlier plan back.
   Ending Pace takes effect at the
   next renewal that has yet to be billed, cancels any future Pace change, and keeps hosting and
   other add-ons running. Confirmations and withdrawal receipts go through the portal's mail sender.
 - **Changing Pace on a card subscription.** Eligible card orders show the same price and terms
   review. The portal records the exact recurring Stripe price and existing subscription when the
-  customer agrees. The card worker needs the buyer's receipt and a closed withdrawal window before changing only the
+  customer agrees. The card worker changes only the
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that
@@ -374,8 +388,8 @@ the sale of paces (#891).
   The paid project checkout requires the client's express request to start within the
   withdrawal period and acknowledgement that withdrawal ends at full performance. A separate
   control requires acceptance of the agreement terms (`terms_accepted`); a new Pace order
-  requires that one too. No new project or appointment order waits for the withdrawal period to
-  end; a Pace change still starts after its own. The controls start unchecked. `portal.js` keeps
+  requires that one too. No new project, appointment or Pace order waits for the withdrawal
+  period to end. The controls start unchecked. `portal.js` keeps
   the order button disabled until every required control is checked, and the server refuses an
   order without them. Checkout explains proportional payment on withdrawal after work begins
   (Consumer Contracts Act, sections 13(3), 18(2)(2), 21 and 25).
@@ -387,7 +401,11 @@ the sale of paces (#891).
     Customer receipts explain that rule without inferring the date from the order timestamp.
   - With it, the operator marks the work **completely finished** once it is
     (`portal_order_completions`). That ends the right of withdrawal: the receipt says so,
-    and a withdrawal is refused.
+    and a withdrawal is refused. An order without it can be marked finished once its withdrawal
+    period has ended.
+  - The operator's page shows whether the customer answered that the delivery works. That answer
+    collects feedback on the agreed scope and never blocks completion: without it, the operator
+    ticks a separate final decision (`final_decision`) that the agreed scope is delivered.
   - A client who withdraws after an early start pays for the work done until then, in
     proportion to the whole agreement. The operator records that amount once, in whole DKK
     and at most the order's one-time and monthly amounts (`portal_withdrawal_settlements`).

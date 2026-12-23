@@ -56,6 +56,7 @@ func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *tim
 		t.Fatal(err)
 	}
 	setPacePurchaseFixture(t, b, true, true)
+	completeFixtureOrder(t)
 	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +85,7 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 	b, recorder, tierClock, renewal := openCardPaceFixture(t)
 	order := orderID(t, b)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	awaitReceiptFixture(t, order)
 	acknowledgeFixturePace(t, b, order)
 	var change string
 	if err := b.pool.QueryRow(t.Context(), `SELECT change_id FROM portal_card_pace_intents WHERE order_id=$1`, order).Scan(&change); err != nil {

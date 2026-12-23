@@ -30,20 +30,34 @@ func newRequest(t *testing.T, b *browserFixture, title string) (int, string) {
 	return status, body
 }
 
-// orderPace places the form's order with one pace.
+// orderPace places the form's order and gives it one pace, as an order placed
+// while checkout still sold Pace.
 func orderPace(t *testing.T, b *browserFixture, f url.Values, pace string) {
 	t.Helper()
-	f["addon"] = []string{pace}
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
-		t.Fatalf("the order with %s returned %d", pace, status)
+		t.Fatalf("the order returned %d", status)
 	}
+	offer, ok := findAddon(pace)
+	if !ok || offer.Tier == "" {
+		t.Fatalf("%s is no Pace add-on", pace)
+	}
+	fixtureExec(t, migrationDB(t), `WITH paid AS (UPDATE portal_orders SET monthly_minor=monthly_minor+$3 WHERE request_id=$1 RETURNING id)
+ INSERT INTO portal_order_addons(order_id,addon_id,kind,quantity,unit_minor) SELECT id,$2,'monthly',1,$3 FROM paid`,
+		proposalRequestID, pace, offer.Price*100)
+}
+
+// completeFixtureOrder records the operator's completion of the fixture project.
+func completeFixtureOrder(t *testing.T) {
+	t.Helper()
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
+ SELECT id,'https://fixture.invalid','completing-operator' FROM portal_orders WHERE request_id=$1`, proposalRequestID)
 }
 
 // paceClient is a hosting client whose order includes Fast Pace.
 func paceClient(t *testing.T) *browserFixture {
 	t.Helper()
 	b := billingFixture(t)
-	orderPace(t, b, orderForm(t, b, "en"), "pace-fast:1:3000")
+	orderPace(t, b, orderForm(t, b, "en"), "pace-fast")
 	return b
 }
 
@@ -84,9 +98,10 @@ func TestFairUseOneRequestInProgress(t *testing.T) {
 	}
 }
 
-// TestInvoiceAndCardPaces sells each pace at its decided price: the order page
-// names it, both payment paths charge exactly it, a withdrawal ends it, and the
-// operator sees it in both languages.
+// TestInvoiceAndCardPaces keeps an order that already includes Pace at its
+// decided price: both payment paths charge exactly it, a retry keeps it, a
+// withdrawal ends it, and the operator sees it in both languages. A new customer
+// order cannot include it.
 func TestInvoiceAndCardPaces(t *testing.T) {
 	for _, pace := range []struct {
 		tier, title string
@@ -95,20 +110,21 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 		value := fmt.Sprintf("pace-%s:1:%d", pace.tier, pace.price)
 		t.Run("invoice "+pace.tier, func(t *testing.T) {
 			b := billingFixture(t)
-			for _, wording := range []struct{ lang, month, timing string }{
-				{"en", "a month", "No delivery time is promised."},
-				{"da", "om måneden", "Der loves ingen leveringstid."},
-			} {
-				query := url.Values{"lang": {wording.lang}, "addon": {"pace-" + pace.tier}}
-				price := fmt.Sprintf("<dt>%s</dt><dd>%d DKK %s</dd>", pace.title, pace.price, wording.month)
-				status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?"+query.Encode(), nil, "")
-				if status != 200 || !strings.Contains(body, price) || !strings.Contains(body, wording.timing) {
-					t.Fatalf("the %s order summary omits the selected pace, its price or its delivery terms", wording.lang)
-				}
-			}
 			f := orderForm(t, b, "en")
-			orderPace(t, b, f, value)
-			orderPace(t, b, f, value) // a retry keeps the order
+			place := func() int {
+				status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL)
+				return status
+			}
+			f.Set("addon", value)
+			if status := place(); status != 409 {
+				t.Fatalf("a customer order with Pace returned %d", status)
+			}
+			f.Del("addon")
+			orderPace(t, b, f, "pace-"+pace.tier)
+			f.Set("addon", value)
+			if status := place(); status != 303 {
+				t.Fatalf("a retry of an order with Pace returned %d", status)
+			}
 			var order string
 			var monthly int64
 			if err := b.pool.QueryRow(b.f.ctx, `SELECT id,monthly_minor FROM portal_orders`).Scan(&order, &monthly); err != nil || monthly != 9900+pace.price*100 {
@@ -143,7 +159,13 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 		t.Run("card "+pace.tier, func(t *testing.T) {
 			b, fake := cardOrderFixture(t, 600000, 30000)
 			f, _ := launchOrderForm(t, b, "en", "card")
-			orderPace(t, b, f, value)
+			orderPace(t, b, f, "pace-"+pace.tier)
+			// A replacement payment page for the order charges its Pace.
+			fixtureExec(t, migrationDB(t), `DELETE FROM portal_card_checkouts`)
+			f.Set("addon", value)
+			if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
+				t.Fatalf("restarting the card payment returned %d", status)
+			}
 			charged := false
 			for _, s := range fake.sessions() {
 				if s.Get("mode") == "payment" && s.Has("line_items[1][quantity]") {
@@ -164,7 +186,7 @@ func TestInvoiceAndCardPaces(t *testing.T) {
 // hold several, and none when there is none.
 func TestInvoicePaceServedFirst(t *testing.T) {
 	b := billingFixture(t)
-	orderPace(t, b, orderForm(t, b, "en"), "pace-slow:1:500")
+	orderPace(t, b, orderForm(t, b, "en"), "pace-slow")
 	db := migrationDB(t)
 	for _, add := range []struct{ id, want string }{{"", "slow"}, {"pace-fast", "fast"}, {"pace-medium", "fast"}} {
 		if add.id != "" {
@@ -256,7 +278,7 @@ func TestPaceUsesTheOrderRenewalCutoff(t *testing.T) {
 				b = billingFixture(t)
 				form = orderForm(t, b, "en")
 			}
-			orderPace(t, b, form, "pace-slow:1:500")
+			orderPace(t, b, form, "pace-slow")
 			if _, err := migrationDB(t).Exec(t.Context(), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
  SELECT id,$1,'operator','https://fixture.invalid','cutoff-operator' FROM portal_orders`, last); err != nil {
 				t.Fatal(err)

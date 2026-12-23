@@ -109,7 +109,7 @@ func TestHostedOrderWithABracedScheduleSavedBeforeTheRuleKeepsVerifying(t *testi
 	billingFlags(t, b, true)
 	prepareServiceOrderConfirmation(t, b)
 	order := orderForm(t, b, "en")
-	order["addon"] = []string{"pace-slow:1:500"}
+	order["addon"] = []string{"statistics:1:75"}
 	if status, _, _ := b.request(http.MethodPost, requestPath+"/orders", order, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("the first order from the recorded acceptance was refused: %d", status)
 	}
@@ -136,6 +136,7 @@ func TestHostedOrderWithABracedScheduleSavedBeforeTheRuleKeepsVerifying(t *testi
 		t.Fatal(err)
 	}
 	setPacePurchaseFixture(t, b, false, true)
+	completeFixtureOrder(t)
 	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, currentMonth(time.Now()), proposalRequestID); err != nil {
 		t.Fatal(err)
 	}

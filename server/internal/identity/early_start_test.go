@@ -240,6 +240,10 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark the work completely finished") {
 		t.Fatal("the operator page does not offer to mark the work finished")
 	}
+	if status, _, _ := b.request("POST", completionPath, g, b.site.URL); status != 409 || !strings.Contains(body, `name="final_decision" value="yes" required`) {
+		t.Fatalf("the work was completed without the client's approval or a final decision: %d", status)
+	}
+	g.Set("final_decision", "yes")
 	for range 2 {
 		if status, _, _ := b.request("POST", completionPath, g, b.site.URL); status != 303 {
 			t.Fatalf("completion or retry refused: %d", status)

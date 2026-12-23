@@ -94,8 +94,8 @@ var orderFactsCases = []orderFactsCase{
 	{name: "one-time with additional updates", monthly: "0", updates: updateTermsIncluded},
 	{name: "one-time with statutory updates only", monthly: "0", updates: updateTermsStatutory},
 	{name: "monthly hosting", monthly: "99"},
-	{name: "monthly hosting with add-ons", monthly: "99", addons: url.Values{"addon": {"statistics", "seo"}, "pace": {"pace-slow"}},
-		monthlyAddons: []string{"statistics", "pace-slow"}, oneTimeAddons: []string{"seo"}},
+	{name: "monthly hosting with add-ons", monthly: "99", addons: url.Values{"addon": {"statistics", "email", "seo"}},
+		monthlyAddons: []string{"statistics", "email"}, oneTimeAddons: []string{"seo"}},
 	{name: "one-time without add-on choices", monthly: "0", updates: updateTermsIncluded, service: true},
 	{name: "monthly hosting with add-ons and both payment methods", monthly: "99", addons: url.Values{"addon": {"statistics", "seo"}},
 		monthlyAddons: []string{"statistics"}, oneTimeAddons: []string{"seo"}, card: true},
@@ -464,7 +464,7 @@ func TestOrderTermsPhoneMustMatchTheTerms(t *testing.T) {
 // page offers (e-commerce act, section 10). Internal orders are the company's
 // own and get no consumer guidance.
 func TestOrderStepsFollowTheOrderForm(t *testing.T) {
-	choices, _, _ := selectedAddons(url.Values{}, "website", false)
+	choices, _, _ := selectedAddons(url.Values{}, "website", false, false)
 	if len(choices) == 0 {
 		t.Fatal("the fixture product offers no add-ons")
 	}

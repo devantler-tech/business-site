@@ -780,8 +780,25 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 	}
 }
 
+func rewindPaceEarlyStartFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	for name, source := range map[string]string{"public.portal_pace_pricing": paceNoticeReceiptsSchema, "public.portal_pace_funding": paceChangesSchema} {
+		restoreFixtureFunction(t, owner, strings.Replace(source, "CREATE OR REPLACE FUNCTION "+name, "CREATE FUNCTION "+name, 1), name)
+	}
+	_, view, found := strings.Cut(paceNoticeReceiptsSchema, "CREATE VIEW ")
+	view, _, terminated := strings.Cut(view, ";")
+	if !found || !terminated {
+		t.Fatal("could not find the v106 Pace view")
+	}
+	fixtureExec(t, owner, "CREATE OR REPLACE VIEW "+view)
+	fixtureExec(t, owner, `DROP TABLE public.portal_card_pace_reversion_applications,public.portal_card_pace_reversions;
+ ALTER TABLE public.portal_pace_agreements DROP COLUMN early_start_at;
+ DELETE FROM portal_schema_version WHERE version=107;`)
+}
+
 func rewindPaceNoticeReceiptsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindPaceEarlyStartFixture(t, owner)
 	restoreFixtureFunction(t, owner, paceChangesSchema, "public.portal_pace_pricing")
 	fixtureExec(t, owner, `DROP VIEW public.portal_pace_changes;
  DROP FUNCTION public.portal_insert_legacy_pace_change();

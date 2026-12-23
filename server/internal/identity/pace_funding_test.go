@@ -227,10 +227,7 @@ func placePaceOrder(t *testing.T, b *browserFixture, collection string) (string,
 	t.Helper()
 	form, _ := orderFormFields(t, b, "en")
 	form.Set("collection", collection)
-	form.Set("addon", "pace-slow:1:500")
-	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("fictional Pace order returned %d", status)
-	}
+	orderPace(t, b, form, "pace-slow")
 	var order string
 	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, proposalRequestID).Scan(&order); err != nil {
 		t.Fatal("read the fictional order", err)

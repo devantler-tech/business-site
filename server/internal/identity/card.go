@@ -457,8 +457,20 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	var expected int64
 	var pendingPace bool
-	// Match portal_pace_pricing at the invoice's creation time. A late or
-	// missing receipt leaves the existing agreement in effect for this month.
+	// Pace withdrawn too late for this renewal is still on its invoice. Price
+	// the month as agreed just before that withdrawal; the operator refunds it.
+	observed := created
+	var withdrawn *time.Time
+	if err := tx.QueryRow(ctx, `SELECT min(w.withdrawn_at) FROM portal_card_pace_reversions r
+ JOIN portal_pace_withdrawals w ON w.change_id=r.change_id JOIN portal_pace_agreements p ON p.id=r.change_id
+ WHERE p.order_id=$1 AND to_char(r.renew_month,'YYYY-MM')>$2 AND w.withdrawn_at<=$3`, o.ID, period, created).Scan(&withdrawn); err != nil {
+		return errTriageStorage
+	}
+	if withdrawn != nil {
+		observed = withdrawn.Add(-time.Microsecond)
+	}
+	// Match portal_pace_pricing at the invoice's creation time. An agreement
+	// without an early start also needs its receipt by then.
 	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
  SELECT i.change_id IS NOT NULL AND a.change_id IS NULL
  FROM portal_pace_agreements p
@@ -466,12 +478,12 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
  LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
  WHERE p.order_id=$1 AND p.accepted_at<=$3
- AND (NOT p.notice_required OR (n.acknowledged_at<=$3 AND n.withdrawal_ends_at<=$3))
+ AND (NOT p.notice_required OR p.early_start_at IS NOT NULL OR (n.acknowledged_at<=$3 AND n.withdrawal_ends_at<=$3))
  AND to_char(coalesce(n.effective_month,p.effective_month),'YYYY-MM')<=$2
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
  ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
  ),false) FROM public.portal_pace_pricing($1,$2,$3)`,
-		o.ID, period, created).Scan(&expected, &pendingPace); err != nil {
+		o.ID, period, observed).Scan(&expected, &pendingPace); err != nil {
 		return errTriageStorage
 	}
 	if pendingPace {

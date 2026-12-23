@@ -15,11 +15,9 @@ func invoicePaceFixture(t *testing.T) (*browserFixture, time.Time) {
 	t.Helper()
 	b := billingFixture(t)
 	order := orderForm(t, b, "en")
-	order.Set("addon", "pace-slow:1:500")
-	order.Add("addon", "statistics:1:75")
-	if status, _, _ := b.request("POST", invoicePacePath+"/orders", order, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("order returned %d", status)
-	}
+	order.Set("addon", "statistics:1:75")
+	orderPace(t, b, order, "pace-slow")
+	completeFixtureOrder(t)
 	now := time.Now()
 	current := currentMonth(now)
 	if _, err := migrationDB(t).Exec(t.Context(), `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, current, proposalRequestID); err != nil {
@@ -54,6 +52,9 @@ func paceInvoiceForm(t *testing.T, b *browserFixture, pace string) url.Values {
 	fields.Set("confirmation", "yes")
 	if strings.Contains(form, `type="checkbox" name="terms_accepted" value="yes" required`) {
 		fields.Set("terms_accepted", "yes")
+	}
+	if strings.Contains(form, `type="checkbox" name="early_start" value="yes" required`) {
+		fields.Set("early_start", "yes")
 	}
 	return fields
 }

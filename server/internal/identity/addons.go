@@ -103,11 +103,17 @@ func availableAddons(product string, hosting bool) []addonOffer {
 	return result
 }
 
+// checkoutAddons are the add-ons an order can include. Customers order Pace once
+// the project is complete (reviewPaceChange); only an internal order takes it here.
+func checkoutAddons(product string, hosting, pace bool) []addonOffer {
+	return slices.DeleteFunc(availableAddons(product, hosting), func(a addonOffer) bool { return a.Tier != "" && !pace })
+}
+
 // parseAddons reads the order form's "id:units:price" values, in catalogue
 // order. It refuses an unknown, unavailable or repeated add-on, units outside
 // the add-on's limit, a second pace and a price the catalogue no
 // longer has, so an order never costs more than the client was shown.
-func parseAddons(values []string, product string, hosting bool) ([]orderAddon, bool) {
+func parseAddons(values []string, product string, hosting, pace bool) ([]orderAddon, bool) {
 	chosen, shown := map[string]int{}, map[string]int64{}
 	for _, value := range values {
 		parts := strings.Split(value, ":")
@@ -123,7 +129,7 @@ func parseAddons(values []string, product string, hosting bool) ([]orderAddon, b
 	}
 	var result []orderAddon
 	tiers := 0
-	for _, a := range availableAddons(product, hosting) {
+	for _, a := range checkoutAddons(product, hosting, pace) {
 		n, ok := chosen[a.ID]
 		if !ok {
 			continue
@@ -144,8 +150,9 @@ func parseAddons(values []string, product string, hosting bool) ([]orderAddon, b
 }
 
 // selectedAddons reads the checkout choices. Ordinary add-ons and older links
-// use "addon" values. The editor uses a separate, optional "pace" value.
-func selectedAddons(query url.Values, product string, hosting bool) ([]addonChoice, []orderAddon, bool) {
+// use "addon" values. The editor uses a separate, optional "pace" value. A Pace
+// from an older link is dropped where the order cannot include it.
+func selectedAddons(query url.Values, product string, hosting, pace bool) ([]addonChoice, []orderAddon, bool) {
 	ids := query["addon"]
 	validPace := len(query["pace"]) <= 1
 	if id := query.Get("pace"); id != "" {
@@ -154,6 +161,14 @@ func selectedAddons(query url.Values, product string, hosting bool) ([]addonChoi
 		if validPace {
 			ids = append(slices.Clone(ids), id)
 		}
+	}
+
+	if !pace {
+		ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+			offer, known := findAddon(id)
+			return known && offer.Tier != ""
+		})
+		validPace = true
 	}
 
 	values := make([]string, 0, len(ids))
@@ -168,14 +183,14 @@ func selectedAddons(query url.Values, product string, hosting bool) ([]addonChoi
 		}
 		values = append(values, id+":"+units+":"+price)
 	}
-	chosen, valid := parseAddons(values, product, hosting)
+	chosen, valid := parseAddons(values, product, hosting, pace)
 	valid = valid && validPace
 	if !valid {
 		chosen = nil
 	}
 	// An invalid choice stays ticked, so the client can correct it.
 	var choices []addonChoice
-	for _, a := range availableAddons(product, hosting) {
+	for _, a := range checkoutAddons(product, hosting, pace) {
 		c := addonChoice{addonOffer: a, Quantity: 1, Selected: slices.Contains(ids, a.ID)}
 		if n, err := strconv.Atoi(query.Get("units-" + a.ID)); err == nil && n >= 1 && n <= a.units() {
 			c.Quantity = n

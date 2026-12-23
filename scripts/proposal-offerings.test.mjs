@@ -149,6 +149,16 @@ test('the add-on drift check notices a changed add-on price', () => {
   assert.notDeepEqual(changed.addons, JSON.parse(JSON.stringify(standardAddons)));
 });
 
+test('both versions of the terms state who decides that the agreed scope is delivered', () => {
+  for (const [locale, clauses] of [
+    ['en', ['Your feedback covers the scope in your proposal.', 'If we disagree about whether it is, I make the final decision under our agreement. That does not limit your rights under the law']],
+    ['da', ['Din feedback gælder det omfang, der står i dit tilbud.', 'Er vi uenige om det, træffer jeg den endelige afgørelse efter vores aftale. Det begrænser ikke dine rettigheder efter loven']],
+  ]) for (const revised of [false, true]) {
+    const text = JSON.stringify(legalPage('terms', locale, true, revised).sections);
+    for (const clause of clauses) assert.ok(text.includes(clause), `${locale} revised=${revised} terms omit: ${clause}`);
+  }
+});
+
 // The decisions of 16 December 2026 on business-site#891: Pace priority and its
 // monthly share, billing and tier changes, and fixed-stage project cancellation.
 // They stay in the revised offer until its publication is approved.
@@ -164,9 +174,11 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'Hosting is free until then, and Pace work starts in the first paid month.',
       'Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
       'from the 1st of the month after you order',
-      // A new pace waits out its withdrawal period (quotePaceChange); an ending does not.
-      'The new pace starts on the 1st of the first month that begins after the 14-day withdrawal period for the change has ended.',
-      'If you buy as a business, the change waits for the same period, even though you have no right of withdrawal.',
+      // Pace follows a completed project and starts at the next renewal (quotePaceChange).
+      'You can order Pace once your initial project is marked complete.',
+      'Pace, and any change to it, starts on the 1st of the month after you order it.',
+      'If you withdraw after it has started, you pay only for the work done before I receive your withdrawal',
+      'New wishes need a new agreement, or can be handled through Pace if you have chosen it.',
       'Ending hosting ends Pace on the same date, and features not yet started are cancelled.',
       'Work not started: you pay nothing.',
       '25% of the project price in your proposal, or less if less of the work has been done.',
@@ -181,8 +193,10 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'Hosting er gratis indtil da, og arbejdet i Pace begynder i den første betalte måned.',
       'Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
       'fra den 1. i måneden efter din bestilling',
-      'Det nye tempo begynder den 1. i den første måned, der begynder, efter at fortrydelsesfristen på 14 dage for skiftet er udløbet.',
-      'Køber du som virksomhed, venter skiftet i den samme periode, selvom du ikke har fortrydelsesret.',
+      'Du kan bestille Pace, når dit første projekt er markeret som færdigt.',
+      'Pace og ethvert skifte begynder den 1. i måneden efter din bestilling.',
+      'Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, inden jeg modtager din fortrydelse',
+      'Nye ønsker kræver en ny aftale eller kan løses gennem Pace, hvis du har valgt det.',
       'Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres.',
       'Arbejdet er ikke begyndt: Du betaler intet.',
       '25 % af projektprisen i dit tilbud, eller mindre, hvis en mindre del af arbejdet er udført.',

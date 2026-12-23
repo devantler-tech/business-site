@@ -43,6 +43,7 @@ type projectOrder struct {
 	Withdrawn                  *time.Time // when the client withdrew from the order
 	EarlyStart                 *time.Time // the client's request to start within the withdrawal period
 	Completed                  *time.Time // the operator's record that the work is completely finished
+	Approved                   bool       // the client answered that the delivery works
 	Owed, Paid                 *int64     // a withdrawal's amount owed for work done, and what was paid
 	Mail                       []orderMailState
 	WithdrawalEnd              *time.Time     // when Stripe ends a withdrawn order's subscription
@@ -328,7 +329,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
  WHERE (q.id,q.client_id)=($1,$2)`, id, client).Scan(&product); err != nil {
 		return projectOrder{}, errTriageStorage
 	}
-	addons, valid := parseAddons(addonValues, product, current.Proposal.MonthlyMinor > 0)
+	addons, valid := parseAddons(addonValues, product, current.Proposal.MonthlyMinor > 0, internal)
 	if !valid {
 		return projectOrder{}, errProposalConflict
 	}
@@ -443,7 +444,8 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 	var place *int
 	var l launchPlace
 	var quote projectProposal
-	err := tx.QueryRow(ctx, `SELECT o.id,o.acceptance_id,o.collection,a.proposal_version,o.one_time_minor,o.monthly_minor,o.monthly_from,o.placed_at,o.early_start_at,(SELECT x.completed_at FROM portal_order_completions x WHERE x.order_id=o.id),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
+	err := tx.QueryRow(ctx, `SELECT o.id,o.acceptance_id,o.collection,a.proposal_version,o.one_time_minor,o.monthly_minor,o.monthly_from,o.placed_at,o.early_start_at,(SELECT x.completed_at FROM portal_order_completions x WHERE x.order_id=o.id),
+ EXISTS (SELECT 1 FROM portal_project_feedback f WHERE (f.request_id,f.client_id)=(o.request_id,o.client_id) AND f.outcome='works'),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
  coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout,
  EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=o.id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL),
  COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,''),
@@ -451,7 +453,7 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id AND a.request_id=o.request_id AND a.client_id=o.client_id
  JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version
  LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
-		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.processing.English, &o.processing.Danish,
+		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &o.Approved, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.processing.English, &o.processing.Danish,
 			&quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor)
 	o.OneTimeDiscount, o.MonthlyDiscount = quote.OneTimeDiscount(), quote.MonthlyDiscount()
 	if place != nil {
