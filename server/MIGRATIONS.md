@@ -846,3 +846,13 @@ The migration adds the customer's choice and optional address for invoice emails
 and a queue with one email per paid card charge. Existing customers receive the
 emails at their contact address until they choose otherwise. Charges recorded
 before every pod runs the new runtime are not queued. Apply v108 to both stores before deploying the runtime.
+
+## v109 starts Pace at the next renewal after a completed project
+
+The migration adds the buyer's request to start Pace within the withdrawal
+period. Those agreements count from their agreed month without a receipt.
+Existing agreements keep their recorded schedule. An append-only table keeps the Pace a customer
+chose at checkout until the project is complete. Two append-only tables record
+the renewal where Stripe must stop charging a withdrawn Pace, and that it has.
+A paid month still funds the earlier Pace when a change to it is withdrawn.
+Apply v109 to both stores before deploying the runtime.
