@@ -585,7 +585,8 @@ For the invoice, the maintainer also sets up the Stripe account; none of this is
 - the default invoice template showing amounts without VAT, which subscription invoices use;
 - emailed receipts and invoices for successful payments.
 
-Verify Bookkeeper's Stripe-to-Numina reconciliation before opening the portal card path.
+Until Bookkeeper books Stripe payments itself, the operator drafts each payout in Numina from
+Stripe's own records, split into sales, VAT and fees, and matches it with the bank line.
 
 ## Storage and privileges
 
