@@ -87,18 +87,24 @@ func (r paceChangeReview) Fingerprint(order, lang string) string {
 
 func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, terms *orderTermsCopy, termsHash string, cardReady, purchasesReady bool, buyer Principal) {
 	o := p.Order
-	if (o.Collection != "invoice" && o.Collection != "card") || !o.paceChangeableAt(now) || o.Withdrawn != nil || o.CompanyTestCheckout {
+	if (o.Collection != "invoice" && o.Collection != "card") || o.Withdrawn != nil || o.CompanyTestCheckout {
 		return
 	}
-	ready := o.Collection == "invoice" && p.InvoiceOption || o.Collection == "card" && o.Subscribed && cardReady
-	if !ready && o.latestPaceChange() == nil {
+	// The Pace from checkout can be seen and ended before the first bill.
+	chosen := o.PendingPace()
+	changeable := o.paceChangeableAt(now)
+	if !changeable && chosen == nil {
+		return
+	}
+	ready := changeable && (o.Collection == "invoice" && p.InvoiceOption || o.Collection == "card" && o.Subscribed && cardReady)
+	if !ready && o.latestPaceChange() == nil && chosen == nil {
 		return
 	}
 	cardAttention := o.cardPaceNeedsConfirmation(now)
 	open := o.End == nil && ready && terms != nil && !cardAttention
-	canEnd := o.End == nil && ready && (open || o.latestPaceChange() != nil)
+	canEnd := o.End == nil && (chosen != nil || ready && (open || o.latestPaceChange() != nil))
 	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], open && purchasesReady && o.Completed != nil, canEnd)
-	review.Chosen = o.PendingPace()
+	review.Chosen = chosen
 	review.AwaitingCompletion = review.Chosen == nil && open && purchasesReady && o.Completed == nil
 	if review.Pending == nil && review.Started == nil && len(review.Options) == 0 && !cardAttention && !review.AwaitingCompletion && review.Chosen == nil {
 		return
@@ -124,14 +130,19 @@ func (o projectOrder) CardPaceNeedsAttention() bool {
 }
 
 func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
-	if o.End != nil || o.Withdrawn != nil {
+	if o.Withdrawn != nil {
 		return false
 	}
 	month := o.renewalMonth(now)
 	change := o.paceChangeAt(month)
-	return change != nil && change.AwaitingCardUpdate || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
-		return c.RevertMonth != nil && !c.Reverted && !c.RevertMonth.After(month)
+	return o.End == nil && change != nil && change.AwaitingCardUpdate || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
+		return c.RevertMonth != nil && !c.Reverted && !c.RevertMonth.After(month) && o.billsIn(*c.RevertMonth)
 	})
+}
+
+// billsIn reports whether the order still bills in month.
+func (o projectOrder) billsIn(month time.Time) bool {
+	return o.Withdrawn == nil && (o.End == nil || !o.End.LastMonth.Before(month))
 }
 
 // paceChangeableAt reports whether the order bills monthly by now. An invoice

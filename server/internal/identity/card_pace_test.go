@@ -15,6 +15,7 @@ type cardPaceRecorder struct {
 	calls      []stripe.PaceChange
 	err        error
 	afterPrice func()
+	server     *fakeStripe
 }
 
 func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, tier string, amount int64) (string, error) {
@@ -34,7 +35,7 @@ func (s *cardPaceRecorder) ApplyPaceChange(_ context.Context, change stripe.Pace
 
 func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *time.Time, time.Time) {
 	t.Helper()
-	b, _ := cardOrderFixture(t, 0, 12500)
+	b, server := cardOrderFixture(t, 0, 12500)
 	placeCardOrder(t, b)
 	order := orderID(t, b)
 	if status := sendEvent(t, b, "evt_plan_checkout", "checkout.session.completed",
@@ -50,7 +51,7 @@ func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *tim
 
 	tierClock := accepted
 	cfg := *b.svc.cardBilling()
-	recorder := &cardPaceRecorder{StripeAPI: cfg.Stripe}
+	recorder := &cardPaceRecorder{StripeAPI: cfg.Stripe, server: server}
 	cfg.Stripe, cfg.Now = recorder, func() time.Time { return tierClock }
 	if err := b.svc.EnableCardBilling(cfg); err != nil {
 		t.Fatal(err)
@@ -145,8 +146,14 @@ func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 		t.Fatal("the card Pace withdrawal was not saved", err)
 	}
 	*tierClock = start.Add(-time.Hour)
-	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 0 {
-		t.Fatalf("a withdrawn agreement reached Stripe: %v, %d calls", err, len(recorder.calls))
+	// The worker only makes sure that Stripe does not have the change.
+	for range 2 {
+		if err := b.svc.SyncCardPace(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(recorder.calls) != 1 || !recorder.calls[0].Unconfirmed || recorder.calls[0].Price != "" || len(recorder.calls[0].After) != 1 {
+		t.Fatalf("a withdrawn agreement reached Stripe: %+v", recorder.calls)
 	}
 }
 

@@ -458,7 +458,7 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 		return nil
 	}
 	var expected int64
-	var pendingPace bool
+	var pendingPace string
 	// Pace withdrawn too late for this renewal is still on its invoice. Price
 	// the month as agreed just before that withdrawal; the operator refunds it.
 	observed := created
@@ -474,22 +474,34 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	// Match portal_pace_pricing at the invoice's creation time. An agreement
 	// without an early start also needs its receipt by then.
 	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
- SELECT i.change_id IS NOT NULL AND a.change_id IS NULL
+ SELECT CASE WHEN a.change_id IS NULL THEN i.change_id END
  FROM portal_pace_agreements p
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
  LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
  WHERE p.order_id=$1 AND p.accepted_at<=$3
  AND (NOT p.notice_required OR p.early_start_at IS NOT NULL OR (n.acknowledged_at<=$3 AND n.withdrawal_ends_at<=$3))
- AND to_char(coalesce(n.effective_month,p.effective_month),'YYYY-MM')<=$2
+ AND to_char(CASE WHEN p.early_start_at IS NULL THEN coalesce(n.effective_month,p.effective_month) ELSE p.effective_month END,'YYYY-MM')<=$2
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
  ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
- ),false) FROM public.portal_pace_pricing($1,$2,$3)`,
+ ),'') FROM public.portal_pace_pricing($1,$2,$3)`,
 		o.ID, period, observed).Scan(&expected, &pendingPace); err != nil {
 		return errTriageStorage
 	}
-	if pendingPace {
-		return errors.New("card billing: the accepted Pace change is awaiting provider confirmation")
+	if pendingPace != "" {
+		// A withdrawn change is never confirmed. Stripe charged the month either
+		// with it or without it.
+		var without int64
+		if err := tx.QueryRow(ctx, `SELECT q.gross_minor FROM portal_card_pace_reversions r
+ JOIN portal_pace_withdrawals w ON w.change_id=r.change_id, LATERAL public.portal_pace_pricing($1,$2,w.withdrawn_at) q
+ WHERE r.change_id=$3`, o.ID, period, pendingPace).Scan(&without); errors.Is(err, pgx.ErrNoRows) {
+			return errors.New("card billing: the accepted Pace change is awaiting provider confirmation")
+		} else if err != nil {
+			return errTriageStorage
+		}
+		if invoice.AmountPaid == without {
+			expected = without
+		}
 	}
 	return settleCardCharge(ctx, tx, o.ID, period, invoice.ID, invoice.AmountPaid, expected, invoice.Currency)
 }

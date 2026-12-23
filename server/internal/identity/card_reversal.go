@@ -24,6 +24,7 @@ type cardReversal struct {
 // own sessions that is not funded yet fails, so Stripe retries the event.
 func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*cardReversal, error) {
 	var reason, reference, intent string
+	var refunded int64
 	switch event.Type {
 	case "charge.refunded":
 		var c stripe.Charge
@@ -33,7 +34,7 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 		if c.AmountRefunded <= 0 {
 			return nil, nil
 		}
-		reason, reference, intent = "refunded", c.ID, c.PaymentIntent
+		reason, reference, intent, refunded = "refunded", c.ID, c.PaymentIntent, c.AmountRefunded
 	case "charge.dispute.created":
 		var d stripe.Dispute
 		if json.Unmarshal(event.Data.Object, &d) != nil || d.ID == "" {
@@ -49,8 +50,14 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 		return nil, err
 	}
 	r := cardReversal{Reason: reason, Reference: reference}
-	err = s.pool.QueryRow(ctx, `SELECT c.order_id,c.period FROM portal_order_charges c JOIN portal_orders o ON o.id=c.order_id
- WHERE o.collection='card' AND c.state='settled' AND c.provider_ref=ANY($1) ORDER BY c.period LIMIT 1`, refs).Scan(&r.Order, &r.Period)
+	// Refunding withdrawn Pace leaves the rest of its month paid.
+	var paceOnly bool
+	err = s.pool.QueryRow(ctx, `SELECT c.order_id,c.period,$2::bigint>0 AND EXISTS (
+ SELECT 1 FROM portal_pace_agreements p JOIN portal_pace_withdrawals w ON w.change_id=p.id
+ WHERE p.order_id=c.order_id AND p.early_start_at IS NOT NULL AND c.period<>'acceptance' AND to_char(p.effective_month,'YYYY-MM')<=c.period)
+ AND $2<=c.gross_minor-(SELECT gross_minor FROM public.portal_pace_pricing(c.order_id,c.period,clock_timestamp()))
+ FROM portal_order_charges c JOIN portal_orders o ON o.id=c.order_id
+ WHERE o.collection='card' AND c.state='settled' AND c.provider_ref=ANY($1) ORDER BY c.period LIMIT 1`, refs, refunded).Scan(&r.Order, &r.Period, &paceOnly)
 	if errors.Is(err, pgx.ErrNoRows) {
 		ours, err := s.ownsUnfundedPayment(ctx, refs)
 		if err != nil {
@@ -63,6 +70,9 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 	}
 	if err != nil {
 		return nil, errTriageStorage
+	}
+	if paceOnly {
+		return nil, nil
 	}
 	return &r, nil
 }

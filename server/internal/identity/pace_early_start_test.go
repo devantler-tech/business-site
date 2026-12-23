@@ -3,6 +3,7 @@ package identity
 // cspell:words bestille færdigt
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -170,4 +171,134 @@ func TestPaceUpgradeWithdrawnKeepsThePaidEarlierPace(t *testing.T) {
 	fixtureExec(t, owner, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  VALUES($1,$2,$3,'https://fixture.invalid','fixture-customer','customer@example.invalid','Fixture','Fixture')`, secret(), change, withdrawn)
 	assertPaceFunding(t, b, request, "private-client-key", withdrawn.Add(time.Hour), "slow", "2026-03")
+}
+
+// Stripe can have applied a change whose reply was lost. Withdrawing from it
+// must still remove it, and either bill Stripe then sends is recorded.
+func TestCardPaceWithdrawnAfterALostReplyIsStillRemoved(t *testing.T) {
+	for name, paid := range map[string]int64{"Stripe had the change": 62500, "Stripe never got the change": 12500} {
+		t.Run(name, func(t *testing.T) {
+			b, recorder, clock, renewal := openCardPaceFixture(t)
+			order := orderID(t, b)
+			*clock = renewal.AddDate(0, 0, -10)
+			submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+			recorder.err = errors.New("the provider reply was lost")
+			if err := b.svc.SyncCardPace(t.Context()); err == nil || len(recorder.calls) != 1 {
+				t.Fatalf("the lost reply was not reported: %v", err)
+			}
+			*clock = renewal.Add(-time.Minute)
+			withdrawFixturePace(t, b)
+			*clock = renewal.Add(time.Hour)
+			if status := cardPaceInvoice(t, b, order, renewal, *clock, paid); status != http.StatusOK || chargeStates(t, b)[monthPeriod(renewal)] != "settled" {
+				t.Fatalf("the month Stripe charged was not recorded: %d", status)
+			}
+			recorder.err = nil
+			for range 2 {
+				if err := b.svc.SyncCardPace(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(recorder.calls) != 2 {
+				t.Fatalf("Stripe received %d changes, want the lost start and one removal", len(recorder.calls))
+			}
+			got := recorder.calls[1]
+			if !got.Unconfirmed || got.Price != "" || !got.RenewAt.Equal(renewal.AddDate(0, 1, 0)) || len(got.Before) != 2 || len(got.After) != 1 {
+				t.Fatalf("the withdrawn Pace was not removed: %+v", got)
+			}
+		})
+	}
+}
+
+func TestCardPaceWithdrawalIsUndoneBeforeALaterOrderEnd(t *testing.T) {
+	for name, months := range map[string]int{"still bills": 3, "ends first": 0} {
+		t.Run(name, func(t *testing.T) {
+			b, recorder, clock, renewal := openCardPaceFixture(t)
+			order := orderID(t, b)
+			submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+			if err := b.svc.SyncCardPace(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			*clock = renewal.Add(time.Hour)
+			last := renewal.AddDate(0, months, 0)
+			cancelAt := last.AddDate(0, 1, 0)
+			owner := migrationDB(t)
+			fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ VALUES($1,$2,'operator','https://fixture.invalid','ending-operator')`, order, last)
+			fixtureExec(t, owner, `INSERT INTO portal_card_cancellations(order_id,subscription_id,cancel_at) VALUES($1,'sub_pace_fixture',$2)`, order, cancelAt)
+			withdrawFixturePace(t, b)
+			if err := b.svc.SyncCardPace(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if months == 0 {
+				if len(recorder.calls) != 1 {
+					t.Fatal("a subscription that is ending was changed")
+				}
+				return
+			}
+			if len(recorder.calls) != 2 || !recorder.calls[1].CancelAt.Equal(cancelAt) || len(recorder.calls[1].After) != 1 {
+				t.Fatalf("the withdrawn Pace is still billed until the order ends: %+v", recorder.calls)
+			}
+		})
+	}
+}
+
+// A receipt that an earlier release stored cannot move an agreed early start.
+func TestPaceEarlyStartIgnoresALaterReceiptMonth(t *testing.T) {
+	b, current := invoicePaceFixture(t)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-medium"))
+	next := current.AddDate(0, 1, 0)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_pace_notice_receipts(change_id,acknowledged_at,withdrawal_ends_at,effective_month)
+ SELECT id,accepted_at,accepted_at+interval '15 days',$1 FROM portal_pace_agreements`, next.AddDate(0, 1, 0))
+	if gross := monthCharge(t, b, next); gross != 167400 {
+		t.Fatalf("the agreed first month charged %d", gross)
+	}
+}
+
+func TestRefundingWithdrawnPaceKeepsTheRestOfTheMonth(t *testing.T) {
+	for name, c := range map[string]struct {
+		refund    int64
+		reversals int
+	}{"only Pace": {50000, 0}, "the whole month": {62500, 1}} {
+		t.Run(name, func(t *testing.T) {
+			b, recorder, clock, renewal := openCardPaceFixture(t)
+			order := orderID(t, b)
+			submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+			if err := b.svc.SyncCardPace(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			*clock = renewal.Add(time.Hour)
+			if status := cardPaceInvoice(t, b, order, renewal, *clock, 62500); status != http.StatusOK {
+				t.Fatalf("the first Pace month returned %d", status)
+			}
+			withdrawFixturePace(t, b)
+			// Make the withdrawal effective on the database clock too.
+			fixtureExec(t, migrationDB(t), `UPDATE portal_pace_withdrawals SET withdrawn_at=clock_timestamp()-interval '1 second'
+ WHERE withdrawn_at>clock_timestamp()`)
+			fake := recorder.server
+			fake.mu.Lock()
+			fake.intents["pi_pace"] = "in_plan_renewal_" + renewal.Format("200601")
+			fake.mu.Unlock()
+			if status := sendEventAt(t, b, "/portal/stripe/webhook", "evt_pace_refund", "charge.refunded",
+				map[string]any{"id": "ch_pace", "payment_intent": "pi_pace", "amount_refunded": c.refund}, webhookSecret, *clock); status != http.StatusOK {
+				t.Fatalf("the refund returned %d", status)
+			}
+			var reversals int
+			if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_charge_reversals`).Scan(&reversals); err != nil || reversals != c.reversals {
+				t.Fatalf("a refund of %d recorded %d reversed months: %v", c.refund, reversals, err)
+			}
+		})
+	}
+}
+
+func TestSettlementLimitCountsOnlyChargesStillPaid(t *testing.T) {
+	o := projectOrder{OneTimeMinor: 100_000, MonthlyMinor: 10_000, Charges: []orderCharge{
+		{GrossMinor: 100_000}, {GrossMinor: 160_000}, {GrossMinor: 160_000, Reversal: "refunded"},
+	}}
+	if got := o.settlementLimitMinor(); got != 260_000 {
+		t.Fatalf("limit = %d, want the charges that were not refunded", got)
+	}
+	o.Charges = nil
+	if got := o.settlementLimitMinor(); got != 110_000 {
+		t.Fatalf("limit = %d, want the price of the order", got)
+	}
 }

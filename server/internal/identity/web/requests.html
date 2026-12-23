@@ -198,14 +198,14 @@
         {{if eq .Lang "da"}}Jeg accepterer aftalebetingelserne{{if .OrderTerms.ProcessingAgreement}} og databehandleraftalen{{end}}.{{else}}I accept the agreement terms{{if .OrderTerms.ProcessingAgreement}} and the data processing agreement{{end}}.{{end}}
       </label>
     </p>
-    <p class="request-brief">{{if eq .Lang "da"}}Jeg tager kun projekter, hvor arbejdet kan begynde med det samme, fordi hvert projekt er specialarbejde, som jeg afsætter tid til, når du bestiller. Du kan stadig fortryde inden for 14 dage, og så betaler du kun for det arbejde, der er udført.{{else}}I only take projects where work can start right away, because each one is custom work that I plan time for when you order. You can still withdraw within 14 days, and then you only pay for the work done.{{end}}</p>
+    <p id="project-start-reason" class="request-brief">{{if eq .Lang "da"}}Jeg tager kun projekter, hvor arbejdet kan begynde med det samme, fordi hvert projekt er specialarbejde, som jeg afsætter tid til, når du bestiller. Du kan stadig fortryde inden for 14 dage, og så betaler du kun for det arbejde, der er udført.{{else}}I only take projects where work can start right away, because each one is custom work that I plan time for when you order. You can still withdraw within 14 days, and then you only pay for the work done.{{end}}</p>
     <p id="project-start" class="order-consent">
       <label for="early-start">
-        <input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-withdrawal">
+        <input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">
         {{if eq .Lang "da"}}Jeg beder om, at arbejdet begynder med det samme, inden fortrydelsesfristens udløb, og jeg forstår, at fortrydelsesretten ophører, når arbejdet er helt udført.{{else}}I ask for work to begin right away, before the withdrawal period ends, and understand that my right to withdraw ends once the work is fully completed.{{end}}
       </label>
     </p>
-    <p id="project-start-withdrawal" class="request-brief">{{if eq .Lang "da"}}Hvis du fortryder, efter at arbejdet er begyndt, betaler du for det arbejde, der er udført, inden jeg modtager din fortrydelse. Resten får du tilbage.{{else}}If you withdraw after work has started, you pay for the work done before I receive your withdrawal. I refund the rest.{{end}}</p>
+    <p id="project-start-withdrawal" class="request-brief">{{if eq .Lang "da"}}Hvis du fortryder, efter at arbejdet er begyndt, betaler du for det arbejde, der er udført, indtil du fortryder. Resten får du tilbage.{{else}}If you withdraw after work has started, you pay for the work done until you withdraw. I refund the rest.{{end}}</p>
     {{with .CheckoutPace}}
     <p class="order-consent">
       <label for="checkout-pace-early-start">

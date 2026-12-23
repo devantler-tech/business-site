@@ -178,3 +178,42 @@ func TestCheckoutPaceOnACardWaitsForTheFirstRenewal(t *testing.T) {
 		t.Fatalf("agreements=%d %s from %s at %d", count, addon, month, monthly)
 	}
 }
+
+// Cards renew at midnight UTC. A project completed just after midnight in
+// Denmark belongs to the new month, so its Pace waits for the month after.
+func TestCheckoutPaceOnACardCountsCompletionInTheDanishMonth(t *testing.T) {
+	b, recorder, clock, renewal := openCardPaceFixture(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_order_pace_choices(order_id,addon_id,addon_minor,early_start_at,lang,portal,terms_sha256)
+ SELECT id,'pace-slow',50000,placed_at,'en','https://portal.invalid/portal',repeat('a',64) FROM portal_orders`)
+	*clock = renewal.Add(-30 * time.Minute)
+	fixtureExec(t, owner, `UPDATE portal_order_completions SET completed_at=$1`, *clock)
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 0 {
+		t.Fatalf("Pace reached Stripe in the month of completion: %v, %d calls", err, len(recorder.calls))
+	}
+	if count, _, month, _ := paceAgreements(t, b); count != 1 || month != monthPeriod(renewal.AddDate(0, 1, 0)) {
+		t.Fatalf("agreements=%d from %s", count, month)
+	}
+}
+
+func TestCheckoutPaceOnACardCanBeEndedBeforeTheFirstRenewal(t *testing.T) {
+	b, recorder, clock, renewal := openCardPaceFixture(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_order_pace_choices(order_id,addon_id,addon_minor,early_start_at,lang,portal,terms_sha256)
+ SELECT id,'pace-slow',50000,placed_at,'en','https://portal.invalid/portal',repeat('a',64) FROM portal_orders`)
+	fixtureExec(t, owner, `UPDATE portal_orders SET monthly_from=$1`, renewal)
+	if page := mustPage(t, b, invoicePacePath+"?lang=en"); !strings.Contains(page, "You ordered Slow Pace at 500 DKK a month") {
+		t.Fatal("the customer cannot see the Pace ordered at checkout")
+	}
+	submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
+	*clock = renewal.Add(time.Hour)
+	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 0 {
+		t.Fatalf("Pace that never started reached Stripe: %v, %d calls", err, len(recorder.calls))
+	}
+	if count, addon, _, monthly := paceAgreements(t, b); count != 1 || addon != endPaceID || monthly != 12500 {
+		t.Fatalf("agreements=%d %s at %d", count, addon, monthly)
+	}
+	if status := cardPaceInvoice(t, b, orderID(t, b), renewal, *clock, 12500); status != http.StatusOK || chargeStates(t, b)[monthPeriod(renewal)] != "settled" {
+		t.Fatalf("the hosting month was not recorded: %d", status)
+	}
+}

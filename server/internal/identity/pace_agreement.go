@@ -120,7 +120,7 @@ func (s *Foundation) pacePurchasesReady(ctx context.Context) bool {
 	return err == nil && enabled && ctx.Err() == nil
 }
 
-func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string) error {
+func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string, termsAccepted, earlyStart bool) error {
 	tx, o, err := s.orderWrite(ctx, p, request, order, s.beginClientProposalWrite, false)
 	if err != nil {
 		return err
@@ -129,8 +129,12 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if (o.Collection != "invoice" && o.Collection != "card") || o.CompanyTestCheckout {
 		return ErrDenied
 	}
+	// A Pace from checkout that never started is no part of any bill yet.
+	waiting := addon == endPaceID && o.PendingPace() != nil
 	ready := s.invoiceBillingReady
-	if o.Collection == "card" {
+	if waiting {
+		ready = s.acceptanceReady
+	} else if o.Collection == "card" {
 		if !o.Subscribed {
 			return ErrDenied
 		}
@@ -142,6 +146,13 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		}
 	}
 	ending := addon == endPaceID
+	// After the replay above: a recorded change keeps its own consent.
+	if !ending && !termsAccepted {
+		return errTermsNotAccepted
+	}
+	if !ending && !earlyStart {
+		return errProjectStartRequired
+	}
 	if !ready(ctx) {
 		return ErrDenied
 	}
@@ -151,7 +162,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if !ending && !canPurchase {
 		return ErrDenied
 	}
-	if o.End != nil || o.Withdrawn != nil || !o.paceChangeableAt(now) || !ending && o.Completed == nil {
+	if o.End != nil || o.Withdrawn != nil || !waiting && !o.paceChangeableAt(now) || !ending && o.Completed == nil {
 		return errProposalConflict
 	}
 	var product, recipient string
@@ -159,7 +170,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
  WHERE c.client_id=r.client_id FOR SHARE),'') FROM portal_requests r WHERE r.id=$1`, request).Scan(&product, &recipient); err != nil {
 		return errTriageStorage
 	}
-	quote := quotePaceChange(o, product, now, []string{addon}, canPurchase, canOrder || o.latestPaceChange() != nil)
+	quote := quotePaceChange(o, product, now, []string{addon}, canPurchase, canOrder || waiting || o.latestPaceChange() != nil)
 	quote.Terms, quote.TermsHash = s.termsForPace(lang, o)
 	if ending {
 		quote.TermsHash = endPaceTermsHash
@@ -179,7 +190,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		now, p.issuer, p.subject, lang, fingerprint, quote.TermsHash, recipient, subject, body, !ending); err != nil {
 		return errTriageStorage
 	}
-	if o.Collection == "card" {
+	if o.Collection == "card" && !waiting {
 		if err := s.recordCardPaceIntent(ctx, tx, order, changeID, quote, now); err != nil {
 			return err
 		}
@@ -214,16 +225,8 @@ func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
-	if addon != endPaceID && r.PostForm.Get("terms_accepted") != "yes" {
-		b.clientOrderResult(w, r, errTermsNotAccepted)
-		return
-	}
-	if addon != endPaceID && r.PostForm.Get("early_start") != "yes" {
-		b.clientOrderResult(w, r, errProjectStartRequired)
-		return
-	}
 	ctx := r.Context()
-	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base())
+	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base(), r.PostForm.Get("terms_accepted") == "yes", r.PostForm.Get("early_start") == "yes")
 	b.paceMutationResult(w, r, addon, err)
 }
 

@@ -88,7 +88,7 @@ func (s *Foundation) completeOrderWork(ctx context.Context, p Principal, id, ord
 // recordWithdrawalSettlement records once what the client owes for the work
 // done before withdrawing from an early-started order: an amount in proportion
 // to the whole agreement, at most its first one-time and monthly amounts or
-// what the client has paid (section 25). The same amount again is a retry and another a conflict.
+// what the client has been charged and not refunded (section 25). The same amount again is a retry and another a conflict.
 // Without an early start the client owes nothing, so nothing is recorded.
 func (s *Foundation) recordWithdrawalSettlement(ctx context.Context, p Principal, id, orderID string, owed int64) error {
 	return s.recordOperatorOrderFact(ctx, p, id, orderID,
@@ -138,9 +138,11 @@ func (o projectOrder) NeedsFinalDecision() bool { return o.Collection != "intern
 func (o projectOrder) SettlementLimitDKK() int64 { return o.settlementLimitMinor() / 100 }
 
 func (o projectOrder) settlementLimitMinor() int64 {
-	limit := o.OneTimeMinor + o.MonthlyMinor
-	if o.Paid != nil {
-		limit = max(limit, *o.Paid)
+	var charged int64
+	for _, charge := range o.Charges {
+		if charge.Reversal == "" {
+			charged += charge.GrossMinor
+		}
 	}
-	return limit
+	return max(o.OneTimeMinor+o.MonthlyMinor, charged)
 }

@@ -177,7 +177,7 @@ test('the revised terms state the decided Pace, billing and project cancellation
       // Pace follows a completed project and starts at the next renewal (quotePaceChange).
       'Pace ordered with your project starts on the 1st of the month after the project is marked complete, and costs nothing until then.',
       'That starts on the 1st of the month after you order it, and the portal shows the month before you confirm.',
-      'If you withdraw after it has started, you pay only for the work done before I receive your withdrawal',
+      'If you withdraw after it has started, you pay only for the work done until you withdraw',
       'New wishes need a new agreement, or can be handled through Pace if you have chosen it.',
       'Ending hosting ends Pace on the same date, and features not yet started are cancelled.',
       'Work not started: you pay nothing.',
@@ -195,7 +195,7 @@ test('the revised terms state the decided Pace, billing and project cancellation
       'fra den 1. i måneden efter din bestilling',
       'Pace, du bestiller sammen med projektet, begynder den 1. i måneden efter, at projektet er markeret som færdigt, og koster ikke noget indtil da.',
       'Det begynder den 1. i måneden efter din bestilling, og portalen viser måneden, før du bekræfter.',
-      'Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, inden jeg modtager din fortrydelse',
+      'Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, indtil du fortryder',
       'Nye ønsker kræver en ny aftale eller kan løses gennem Pace, hvis du har valgt det.',
       'Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres.',
       'Arbejdet er ikke begyndt: Du betaler intet.',

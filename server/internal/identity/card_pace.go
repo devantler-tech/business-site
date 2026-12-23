@@ -75,11 +75,11 @@ type cardPaceCandidate struct {
 // after the end falls outside the retry window.
 const dueCardPace = `SELECT latest.order_id,o.request_id,o.client_id,latest.change_id FROM (
  SELECT DISTINCT ON (p.order_id) p.order_id,i.change_id,
-        CASE WHEN p.early_start_at IS NULL THEN coalesce(n.withdrawal_ends_at,i.ready_at) ELSE i.ready_at END AS ready_at,coalesce(n.effective_month,p.effective_month) AS effective_month
+        CASE WHEN p.early_start_at IS NULL THEN coalesce(n.withdrawal_ends_at,i.ready_at) ELSE i.ready_at END AS ready_at,CASE WHEN p.early_start_at IS NULL THEN coalesce(n.effective_month,p.effective_month) ELSE p.effective_month END AS effective_month
  FROM portal_card_pace_intents i JOIN portal_pace_agreements p ON p.id=i.change_id
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  WHERE (NOT p.notice_required OR p.early_start_at IS NOT NULL OR n.change_id IS NOT NULL)
- AND coalesce(n.effective_month,p.effective_month)<=$2
+ AND CASE WHEN p.early_start_at IS NULL THEN coalesce(n.effective_month,p.effective_month) ELSE p.effective_month END<=$2
  AND ($3::text='' OR p.order_id=$3)
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id)
  ORDER BY p.order_id,p.accepted_at DESC,p.id COLLATE "C" DESC
@@ -197,7 +197,7 @@ func readCardPaceJob(ctx context.Context, tx pgx.Tx, o projectOrder, change, tax
 	if job.RenewAt.IsZero() || (!agreement.Ending() && agreement.EarlyStart == nil && job.ReadyAt.Before(agreement.withdrawalDeadline("card"))) {
 		return stripe.PaceChange{}, errTriageStorage
 	}
-	if o.PaceChanges, err = stripePaceChanges(ctx, tx, o); err != nil {
+	if o.PaceChanges, err = stripePaceChanges(ctx, tx, o, ""); err != nil {
 		return stripe.PaceChange{}, err
 	}
 	period := monthPeriod(job.RenewAt)
@@ -213,8 +213,9 @@ func readCardPaceJob(ctx context.Context, tx pgx.Tx, o projectOrder, change, tax
 }
 
 // stripePaceChanges are the changes Stripe has now: every applied one, also a
-// withdrawn one until it is undone there.
-func stripePaceChanges(ctx context.Context, tx pgx.Tx, o projectOrder) ([]orderPaceChange, error) {
+// withdrawn one until it is undone there. An unconfirmed change named in also
+// counts as applied.
+func stripePaceChanges(ctx context.Context, tx pgx.Tx, o projectOrder, also string) ([]orderPaceChange, error) {
 	rows, err := tx.Query(ctx, `SELECT a.change_id FROM portal_card_pace_applications a
  JOIN portal_card_pace_intents i ON i.change_id=a.change_id WHERE i.order_id=$1
  AND NOT EXISTS (SELECT 1 FROM portal_card_pace_reversion_applications r WHERE r.change_id=a.change_id)`, o.ID)
@@ -227,7 +228,7 @@ func stripePaceChanges(ctx context.Context, tx pgx.Tx, o projectOrder) ([]orderP
 	}
 	var changes []orderPaceChange
 	for _, entry := range o.PaceChanges {
-		if slices.Contains(applied, entry.ID) {
+		if entry.ID == also || slices.Contains(applied, entry.ID) {
 			entry.Withdrawn = nil
 			changes = append(changes, entry)
 		}

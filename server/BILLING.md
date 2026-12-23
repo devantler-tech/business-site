@@ -309,8 +309,10 @@ the sale of paces (#891).
   project complete. That creates its agreement at the price shown at checkout, starting at the next
   renewal, and emails the customer the month. The billing workers retry a start that failed. A card
   subscription can take Pace only after its first renewal, so a card project completed in the
-  month it was ordered starts Pace a month later. The customer can end the choice earlier, and
-  ending or withdrawing from the order drops it.
+  month it was ordered starts Pace a month later. On a card, completion counts in
+  the Danish month although cards renew at midnight UTC. The customer sees the choice and can end it
+  at any time before it starts, also before the first card renewal. Ending or withdrawing from the
+  order drops it.
 - **Pace ordered later.** The customer can order Pace in the portal once the operator has marked the project
   complete (`portal_order_completions`). It starts at the next renewal, the 1st of the following
   month. A card order inside the worker's lead time before a renewal starts a month later. The order
@@ -321,7 +323,11 @@ the sale of paces (#891).
   until then. The operator's page asks for the refund of the rest within 14 days; the operator
   decides the amount and makes the refund by hand. On a card order, `portal_card_pace_reversions`
   records the renewal where Stripe must stop charging it, and the card worker restores the earlier
-  plan there. A renewal already invoiced with the withdrawn Pace is still recorded as paid.
+  plan there. It does so also when Stripe's reply to the change was lost, and until the last month of
+  an order that ends later. A renewal already invoiced with the withdrawn Pace is still recorded as
+  paid. Refunding at most the withdrawn Pace of a card month leaves the rest of that month funded; a
+  larger refund reverses the month. The amount owed after a withdrawal is capped at the charges that
+  were not refunded, or the price of the order if that is higher.
 - **Withdrawing from Pace.** The project page has a separate withdrawal function for each Pace
   agreement: the customer confirms their name, and the emailed receipt states the agreement, the
   name and the time (section 20 a). The box for the start also asks the customer to acknowledge

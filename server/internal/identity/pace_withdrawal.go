@@ -64,9 +64,11 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	if err != nil || result.RowsAffected() != 1 {
 		return errTriageStorage
 	}
-	// Stripe already has the change, so the card worker must undo it there.
-	if o.Collection == "card" && !entry.AwaitingCardUpdate && o.End == nil {
-		if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_reversions(change_id,renew_month) VALUES($1,$2)`, change, o.nextPaceRenewal(now)); err != nil {
+	// Stripe can have the change even when its confirmation was lost, so the
+	// card worker always checks and undoes it there.
+	renew := o.nextPaceRenewal(now)
+	if o.Collection == "card" && (entry.EarlyStart != nil || !entry.AwaitingCardUpdate) && o.billsIn(renew) {
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_reversions(change_id,renew_month) VALUES($1,$2)`, change, renew); err != nil {
 			return errTriageStorage
 		}
 	}

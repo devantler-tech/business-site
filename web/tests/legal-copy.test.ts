@@ -196,7 +196,6 @@ void test('the revised offer changes the privacy notice only where hosting needs
       // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
       // The portal section changed later (#1651), so a notice with it carries that date.
       // proposal-offerings.test.mjs checks the other date: the day the revised offer went live.
-      // proposal-offerings.test.mjs checks the other date: the day the revised offer went live.
       assert.deepEqual(revised, {
         ...current,
         updated: portal ? portalUpdated : revised.updated,
