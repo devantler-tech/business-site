@@ -430,8 +430,21 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
 		}
+		page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
+		// A Pace change stays manageable while billing is paused. reviewBillingEnds
+		// reads the result, so a customer is not offered two ways to end Pace.
+		if page.Order != nil {
+			var terms *orderTermsCopy
+			var termsHash string
+			if intakeOpen && b.foundation.usesPaceOffer() {
+				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
+			}
+			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
+			purchasesReady := b.foundation.pacePurchasesReady(ctx)
+			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
+		}
 		if billing {
-			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
+			page.InvoiceLinks = cardOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
@@ -478,18 +491,11 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
 				page.BillingEndChanged = r.URL.Query().Get("billing-end") == "changed"
-				var terms *orderTermsCopy
-				var termsHash string
-				if intakeOpen && b.foundation.usesPaceOffer() {
-					terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
-				}
-				cardPace := page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-				page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace)
 				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(*page.Order))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
 			if cardOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
-				page.CardOption = b.foundation.customerCardCountryConfirmed(ctx, p)
+				page.CardOption = b.foundation.cardCountryOffered(ctx, p)
 				page.CardCountryHold = !page.CardOption
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
@@ -644,6 +650,7 @@ type requestPageData struct {
 	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool
+	InvoiceLinks      bool // card billing is on, so the invoices can be opened
 	CardCountryHold   bool
 	Order             *projectOrder
 	WithdrawalName    string
@@ -764,6 +771,10 @@ func (p requestPageData) ReceiptStage() string {
 
 func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
+}
+
+func (p requestPageData) LeadWithDecline() bool {
+	return p.View == "receipt" && p.receiptStage() == "proposal-declined"
 }
 
 func (p requestPageData) receiptStage() requestStage {

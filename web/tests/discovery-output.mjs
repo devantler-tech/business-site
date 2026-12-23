@@ -5,7 +5,7 @@ import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { journalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
-import { identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased } from "../src/public-routes.ts";
+import { identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased } from "../src/public-routes.ts";
 
 /** Read the complete actual artifact, not a success-shaped subset. @param {string} root @returns {Map<string,Buffer>} */
 export function artifact(root) {
@@ -69,6 +69,7 @@ export function assertSitemap(candidate, baseline) {
     ...(process.env.FEATURE_COMPANY_IDENTITY === "true" ? identityEntries : []),
     ...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),
     ...(integrationOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE) ? integrationOfferEntries : []),
+    ...(webAppOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_WEB_APP_OFFER_PAGE) ? webAppOfferEntries : []),
     ...journalPaths(), ...readingPaths(),
   ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");

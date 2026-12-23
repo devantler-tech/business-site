@@ -11,7 +11,7 @@ func placePaceAgreementForDownload(t *testing.T) (*browserFixture, string, strin
 	b, _ := invoicePaceFixture(t)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-medium"))
 	var change, buyer, body string
-	if err := b.pool.QueryRow(t.Context(), `SELECT id, subject, mail_body FROM portal_pace_changes WHERE order_id=$1`,
+	if err := b.pool.QueryRow(t.Context(), `SELECT id, subject, mail_body FROM portal_pace_agreements WHERE order_id=$1`,
 		orderID(t, b)).Scan(&change, &buyer, &body); err != nil {
 		t.Fatal(err)
 	}

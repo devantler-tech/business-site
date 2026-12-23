@@ -16,7 +16,7 @@ interface JournalAsset { filename: string, source: string }
 
 function releaseSettings (mode: string): readonly [string | undefined, string | undefined, string | undefined] {
   const features = loadEnv(mode, process.cwd(), 'FEATURE_')
-  return [features.FEATURE_COMPANY_IDENTITY, features.FEATURE_OFFER_COPY, features.FEATURE_INTEGRATION_OFFER_PAGE] as const
+  return [features.FEATURE_COMPANY_IDENTITY, features.FEATURE_OFFER_COPY, features.FEATURE_INTEGRATION_OFFER_PAGE, features.FEATURE_WEB_APP_OFFER_PAGE, features.FEATURE_INDEXNOW] as const
 }
 
 export default defineConfig(({ mode }) => ({

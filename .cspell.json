@@ -88,6 +88,7 @@
     "nyeste",
     "aftaler",
     "aflyst",
+    "indexnow",
     "indledende",
     "kundeportalen",
     "samtaler",
@@ -1261,11 +1262,7 @@
   "overrides": [
     {
       "filename": "server/internal/webapp/app_test.go",
-      "ignoreRegExpList": [
-        "/%70ortal/sign-in",
-        "/portal%2fsign-in",
-        "/%2fportal"
-      ]
+      "ignoreRegExpList": ["/%70ortal/sign-in", "/portal%2fsign-in", "/%2fportal"]
     },
     {
       "filename": "server/internal/booking/caldav/*.go",
@@ -1300,6 +1297,34 @@
       "words": ["JMAP"]
     },
     {
+      "filename": "server/internal/identity/{contact.go,contact_billing_reference_test.go,web/contact.html,web/operator-workspaces.html,web/requests.html}",
+      "words": ["fakturaoplysninger"]
+    },
+    {
+      "filename": "server/internal/identity/{contact.go,contact_billing_reference_test.go,web/contact.html}",
+      "words": ["nummer", "postnummer"]
+    },
+    {
+      "filename": "server/internal/identity/contact.go",
+      "words": ["cifre", "otte", "virksomhedsnavn"]
+    },
+    {
+      "filename": "server/internal/identity/contact_billing_reference_test.go",
+      "words": ["inputmode"]
+    },
+    {
+      "filename": "server/internal/identity/{contact_billing_reference_test.go,web/contact.html}",
+      "words": ["adressen", "hente", "regnskabsprogram"]
+    },
+    {
+      "filename": "server/internal/identity/invoice_mail.go",
+      "words": ["februar", "juli", "juni", "oktober", "vedhæftet", "vælge"]
+    },
+    {
+      "filename": "server/internal/identity/contact_billing_test.go",
+      "words": ["Exampleby"]
+    },
+    {
       "filename": "server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}",
       "words": ["Ændringsønske"]
     },
@@ -1313,7 +1338,7 @@
     },
     {
       "filename": "server/internal/identity/web/triage.html",
-      "words": ["Genoptag", "hostingprisen", "mellem", "milepæle", "teknologi", "bilagene", "krøllede", "parenteser"]
+      "words": ["Genoptag", "hostingprisen", "mellem", "milepæle", "teknologi", "bilagene", "krøllede", "måske", "parenteser"]
     },
     {
       "filename": "server/internal/identity/{project_handoff_test.go,web/triage.html}",
@@ -1329,7 +1354,7 @@
     },
     {
       "filename": "server/internal/identity/web/operator-workspaces.html",
-      "words": ["Agenttid", "arbejdstime"]
+      "words": ["Agenttid", "arbejdstime", "rettes", "retter", "står"]
     },
     {
       "filename": "server/internal/identity/web/portal.css",
@@ -1337,11 +1362,52 @@
     },
     {
       "filename": "server/internal/identity/offerings.json",
-      "words": ["almindelig", "applikation", "arbejdsgange", "beskriver", "betydning", "databehandling", "enkelte", "fejlrettelser", "hostet", "hostingpris", "højere", "leveringsdato", "omfanget", "opkræver", "oplyser", "oplyst", "prioriteringen", "større", "størrelser", "udgifter", "udvikling"]
+      "words": [
+        "almindelig",
+        "applikation",
+        "arbejdsgange",
+        "beskriver",
+        "betydning",
+        "databehandling",
+        "enkelte",
+        "fejlrettelser",
+        "hostet",
+        "hostingpris",
+        "højere",
+        "leveringsdato",
+        "omfanget",
+        "opkræver",
+        "oplyser",
+        "oplyst",
+        "prioriteringen",
+        "større",
+        "størrelser",
+        "udgifter",
+        "udvikling"
+      ]
     },
     {
       "filename": "server/internal/identity/web/requests.html",
-      "words": ["Betalingsmåder", "derefter", "færre", "hente", "midlertidigt", "modtage", "omfanget", "Opgavetype", "rette", "Tjek", "utilgængelig", "bestille", "fristen", "kalenderdag", "kalenderdage", "Leveringsfrist", "Leveringsfristen", "regnes"]
+      "words": [
+        "Betalingsmåder",
+        "derefter",
+        "færre",
+        "hente",
+        "midlertidigt",
+        "modtage",
+        "omfanget",
+        "Opgavetype",
+        "rette",
+        "Tjek",
+        "utilgængelig",
+        "bestille",
+        "fristen",
+        "kalenderdag",
+        "kalenderdage",
+        "Leveringsfrist",
+        "Leveringsfristen",
+        "regnes"
+      ]
     },
     {
       "filename": "server/internal/identity/{pace_request_test.go,web/requests.html}",
@@ -1362,6 +1428,14 @@
     {
       "filename": "server/DEPENDENCIES.md",
       "words": ["configsources", "eventstream", "ical", "rrule", "sesv", "teambition"]
+    },
+    {
+      "filename": "server/internal/mail/html.go",
+      "words": ["bgcolor", "cellspacing", "Roboto", "Segoe"]
+    },
+    {
+      "filename": "server/internal/mail/html_test.go",
+      "words": ["afsnit", "Betingelser", "trin"]
     },
     {
       "filename": "server/internal/mail/ses.go",
@@ -1396,8 +1470,25 @@
       "words": ["Kundelisten", "midlertidigt", "utilgængelig"]
     },
     {
+      "filename": "server/internal/identity/{operator_customer_accounts_test.go,operator_directory.go}",
+      "words": ["kontoens"]
+    },
+    {
       "filename": "server/internal/identity/web/requests.html",
-      "words": ["afklare", "engangsydelsen", "fortsætter", "listepris", "lovbestemte", "lovpligtige", "omfatter", "opdateringer", "opsigelsen", "opsiger", "rettigheder", "ydelserne"]
+      "words": [
+        "afklare",
+        "engangsydelsen",
+        "fortsætter",
+        "listepris",
+        "lovbestemte",
+        "lovpligtige",
+        "omfatter",
+        "opdateringer",
+        "opsigelsen",
+        "opsiger",
+        "rettigheder",
+        "ydelserne"
+      ]
     },
     {
       "filename": "server/internal/identity/web/work-review.html",
@@ -1413,7 +1504,26 @@
     },
     {
       "filename": "server/internal/identity/web/triage.html",
-      "words": ["dækning", "engangsydelsen", "forslag", "hvilke", "katalogets", "konsultation", "Konsultationsvilkår", "lovpligtige", "løses", "omfatter", "opdateringer", "Rediger", "softwareopdateringer", "tager", "Tilpas", "udfyldt", "udgangspunkt", "yderligere"]
+      "words": [
+        "dækning",
+        "engangsydelsen",
+        "forslag",
+        "hvilke",
+        "katalogets",
+        "konsultation",
+        "Konsultationsvilkår",
+        "lovpligtige",
+        "løses",
+        "omfatter",
+        "opdateringer",
+        "Rediger",
+        "softwareopdateringer",
+        "tager",
+        "Tilpas",
+        "udfyldt",
+        "udgangspunkt",
+        "yderligere"
+      ]
     },
     {
       "filename": "server/internal/identity/{checkout_guidance_test.go,order_end.go}",
@@ -1453,7 +1563,18 @@
     },
     {
       "filename": "server/internal/identity/{operator_audit_labels.go,operator_api_test.go}",
-      "words": ["aktivitet", "beskrivelse", "Gendan", "invitationsformular", "kundekonti", "kundekonto", "Omdøb", "revisionshændelser", "supportanmodning", "tilgængeligt"]
+      "words": [
+        "aktivitet",
+        "beskrivelse",
+        "Gendan",
+        "invitationsformular",
+        "kundekonti",
+        "kundekonto",
+        "Omdøb",
+        "revisionshændelser",
+        "supportanmodning",
+        "tilgængeligt"
+      ]
     },
     {
       "filename": "server/internal/identity/operator_audit_search_test.go",
@@ -1509,7 +1630,20 @@
     },
     {
       "filename": "server/internal/identity/{pace_agreement.go,pace_change.go,pace_change_test.go,web/requests.html}",
-      "words": ["februar", "fortsætter", "fortrudt", "fortrydelsesformular", "januar", "juli", "juni", "oktober", "opsigelse", "startdatoen", "valg", "ændring"]
+      "words": [
+        "februar",
+        "fortsætter",
+        "fortrudt",
+        "fortrydelsesformular",
+        "januar",
+        "juli",
+        "juni",
+        "oktober",
+        "opsigelse",
+        "startdatoen",
+        "valg",
+        "ændring"
+      ]
     },
     {
       "filename": "server/internal/stripe/pace{,_test}.go",
@@ -1517,7 +1651,88 @@
     },
     {
       "filename": "server/processing-schedules/*.da.txt",
-      "words": ["adgangsnøgler", "ansatte", "administratorer", "afsenderens", "appen", "appens", "artikel", "behandler", "behandlingsbilag", "besked", "besøgende", "bookingappen", "bookinger", "brugerne", "brugerroller", "bygning", "certificeret", "daglig", "dataansvarlig", "databasen", "databehandler", "databeskyttelsesforordningens", "domæne", "foran", "foranstaltninger", "forbinder", "frisør", "globalt", "hashet", "hemmeligheder", "hjælper", "hoste", "hvem", "indtaster", "irland", "kontaktformularen", "kopi", "ligge", "logfiler", "loginoplysninger", "loglageret", "løber", "mellem", "navne", "netværk", "numre", "offentliggør", "ophør", "ophøret", "ordrelinjer", "personer", "punkt", "påmindelser", "roteres", "salonen", "salonens", "samt", "servere", "serverne", "servicen", "servicens", "sidens", "sikkerhed", "skriftlig", "skriver", "slettet", "standardkontraktbestemmelser", "systemerne", "tekniske", "tjeneste", "totrinslogin", "tyskland", "udleveret", "underdatabehandlere", "undtagen", "vedligeholde", "vegne", "vokser", "webappen", "webservicen"]
+      "words": [
+        "adgangsnøgler",
+        "ansatte",
+        "administratorer",
+        "afsenderens",
+        "appen",
+        "appens",
+        "artikel",
+        "behandler",
+        "behandlingsbilag",
+        "besked",
+        "besøgende",
+        "bookingappen",
+        "bookinger",
+        "brugerne",
+        "brugerroller",
+        "bygning",
+        "certificeret",
+        "daglig",
+        "dataansvarlig",
+        "databasen",
+        "databehandler",
+        "databeskyttelsesforordningens",
+        "domæne",
+        "foran",
+        "foranstaltninger",
+        "forbinder",
+        "frisør",
+        "globalt",
+        "hashet",
+        "hemmeligheder",
+        "hjælper",
+        "hoste",
+        "hvem",
+        "indtaster",
+        "irland",
+        "kontaktformularen",
+        "kopi",
+        "ligge",
+        "logfiler",
+        "loginoplysninger",
+        "loglageret",
+        "løber",
+        "mellem",
+        "navne",
+        "netværk",
+        "numre",
+        "offentliggør",
+        "ophør",
+        "ophøret",
+        "ordrelinjer",
+        "personer",
+        "punkt",
+        "påmindelser",
+        "roteres",
+        "salonen",
+        "salonens",
+        "samt",
+        "servere",
+        "serverne",
+        "servicen",
+        "servicens",
+        "sidens",
+        "sikkerhed",
+        "skriftlig",
+        "skriver",
+        "slettet",
+        "standardkontraktbestemmelser",
+        "systemerne",
+        "tekniske",
+        "tjeneste",
+        "totrinslogin",
+        "tyskland",
+        "udleveret",
+        "underdatabehandlere",
+        "undtagen",
+        "vedligeholde",
+        "vegne",
+        "vokser",
+        "webappen",
+        "webservicen"
+      ]
     },
     {
       "filename": "server/processing-schedules/sample-web-app.{en,da}.txt",

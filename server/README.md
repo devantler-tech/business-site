@@ -378,6 +378,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-update-terms`         | `PORTAL_UPDATE_TERMS_FLAG`         |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
 | `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
+| `portal-pace-purchases`       | `PORTAL_PACE_PURCHASES_FLAG`       |
 | `portal-order-intake-paused`  | `PORTAL_ORDER_INTAKE_PAUSED_FLAG`  |
 | `portal-work-approvals`       | `PORTAL_WORK_APPROVALS_FLAG`       |
 | `portal-work-eligibility`     | `PORTAL_WORK_ELIGIBILITY_FLAG`     |
@@ -623,7 +624,8 @@ commerce_tests='^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
 requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl

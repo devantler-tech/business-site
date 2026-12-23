@@ -60,6 +60,12 @@ func TestProposalGenerationUsesPublishedPrices(t *testing.T) {
 
 func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 	b := proposalFixture(t)
+	// cspell:words Forslaget valg åbent
+	hostingAssumption := map[string]string{
+		"en": "The catalogue suggestion includes hosting while the customer’s choice is open.",
+		"da": "Forslaget omfatter hosting, mens kundens valg er åbent.",
+	}
+	monthlyDescription := regexp.MustCompile(`<input id="monthly"[^>]*aria-describedby="monthly-hosting-assumption"`)
 	approval := map[string]string{
 		"en": "I’ll wait for your approval before starting work on the change or charging the higher price.",
 		"da": "Jeg venter på din godkendelse, før jeg går i gang med ændringen",
@@ -78,6 +84,9 @@ func TestGeneratedProposalFollowsTheAdmittedOffer(t *testing.T) {
 				!strings.Contains(body, `value="15000"`) || !strings.Contains(body, `value="800"`) {
 				t.Fatalf("%s generated proposal does not match the admitted offer (Pace=%t)", lang, pace)
 			}
+			if !monthlyDescription.MatchString(body) || !strings.Contains(body, hostingAssumption[lang]) {
+				t.Fatalf("%s monthly field lacks its explanation of the hosting suggestion", lang)
+			}
 		}
 	}
 }
@@ -95,6 +104,9 @@ func TestProposalEditorStartsWithEditableCatalogueOrSavedDraft(t *testing.T) {
 		if lang == "da" {
 			if !strings.Contains(body, "Adjusted deliverables for the first iteration") {
 				t.Fatal("the latest draft's edited deliverables were lost")
+			}
+			if strings.Contains(body, "monthly-hosting-assumption") {
+				t.Fatal("the saved draft presents its price as an initial hosting suggestion")
 			}
 			break
 		}
@@ -122,18 +134,30 @@ func TestProposalEditorStartsWithEditableCatalogueOrSavedDraft(t *testing.T) {
 	}
 }
 
-func TestProposalEditorOmitsHostingWhenCustomerRequestsStandalone(t *testing.T) {
+func TestProposalEditorFollowsExplicitHostingChoice(t *testing.T) {
 	b := proposalFixture(t)
-	const requestID = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
-	if _, err := b.pool.Exec(t.Context(), `
+	for _, choice := range []struct {
+		id, hosting, monthly string
+		includesHosting      bool
+	}{
+		{"BBBBBBBBBBBBBBBBBBBBBBBBBB", "standalone", "0", false},
+		{"CCCCCCCCCCCCCCCCCCCCCCCCCC", "include", "800", true},
+	} {
+		t.Run(choice.hosting, func(t *testing.T) {
+			if _, err := b.pool.Exec(t.Context(), `
  INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,request_hosting)
- VALUES($1,'private-client-key',$1,'app','Fictional standalone project','Synthetic brief','standalone')`, requestID); err != nil {
-		t.Fatal(err)
-	}
-	status, body, _ := b.request("GET", "/portal/operator/requests/"+requestID+"?lang=en", nil, "")
-	monthly := regexp.MustCompile(`<input[^>]*name="monthly_dkk"[^>]*value="0"[^>]*>`)
-	if status != http.StatusOK || !monthly.MatchString(body) || strings.Contains(body, html.EscapeString(offerings.Hosting["en"])) {
-		t.Fatalf("standalone offer included hosted pricing or terms: %d", status)
+	VALUES($1,'private-client-key',$1,'app','Fictional project','Synthetic brief',$2)`, choice.id, choice.hosting); err != nil {
+				t.Fatal(err)
+			}
+			status, body, _ := b.request("GET", "/portal/operator/requests/"+choice.id+"?lang=en", nil, "")
+			monthly := regexp.MustCompile(`<input[^>]*name="monthly_dkk"[^>]*value="` + choice.monthly + `"[^>]*>`)
+			if status != http.StatusOK || !monthly.MatchString(body) || strings.Contains(body, html.EscapeString(offerings.Hosting["en"])) != choice.includesHosting {
+				t.Fatalf("starting price or terms did not follow the hosting choice: %d", status)
+			}
+			if strings.Contains(body, "monthly-hosting-assumption") {
+				t.Fatal("the offer presents an explicit hosting choice as open")
+			}
+		})
 	}
 }
 

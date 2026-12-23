@@ -36,6 +36,7 @@ const revisedUpdated = {
   en: `Last updated ${+published[3]} ${months.en[+published[2] - 1]} ${published[1]}.`,
   da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`
 } as const
+const portalUpdated = { en: 'Last updated 23 December 2026.', da: 'Senest opdateret 23. december 2026.' } as const
 const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const
@@ -59,7 +60,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
     intro: `This page explains which personal data Devantler Tech handles, why, for how long, and what your rights are. It covers this website, email enquiries${portal ? ', customer agreements and the customer portal' : ' and customer agreements'}.`,
-    updated: statistics ? statisticsUpdated.en : hosting ? revisedUpdated.en : updated.en,
+    updated: portal ? portalUpdated.en : statistics ? statisticsUpdated.en : hosting ? revisedUpdated.en : updated.en,
     sections: [
       {
         title: 'Who is responsible',
@@ -135,8 +136,9 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
             title: 'The customer portal',
             blocks: [
               'Access to the customer portal at portal.devantler.tech is by invitation. In your workspace you can update your contact details, send project requests and respond to proposals.',
-              'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
+              'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. If you add billing details, I also keep your country, address and CVR number. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
               'If you send a project request or respond to a proposal, I keep what you send, the proposals I make and your responses. I use these records to discuss and prepare the work you request and record which proposals you accepted or declined.',
+              'If you order by invoice in the portal, I use Numina to issue the invoice and track payment. If you order by card, I use Numina to keep your billing contact. Numina receives your contact name and email address, any company name, country, address and CVR number you provide, and for invoices also details such as the services, charges, due date and order reference. After each card payment, the portal emails you the invoice. In your contact details, you can switch these emails off or choose another address for them.',
               'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails about signing in and portal access are sent through Amazon Web Services (Amazon SES) in Frankfurt.',
               'You can sign in with GitHub after linking it to your invited portal account. To set up the link, choose Link when asked and sign in to your existing portal account to confirm it.',
               'When you use GitHub sign-in, GitHub shares your user ID, username, public profile and email information with ZITADEL. ZITADEL uses this information to connect your accounts and sign you in. It keeps the link to your GitHub account. GitHub only receives information about your portal sign-in when you sign in through GitHub. To remove the link, use your account settings or contact me.',
@@ -186,7 +188,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
     title: 'Privatliv og cookies',
     description: 'Sådan behandler Devantler Tech personoplysninger, hvad hjemmesiden gemmer på din enhed, og dine rettigheder.',
     intro: `Her kan du læse, hvilke personoplysninger Devantler Tech behandler, hvorfor, hvor længe, og hvilke rettigheder du har. Det gælder hjemmesiden, henvendelser på e-mail${portal ? ', kundeaftaler og kundeportalen' : ' og kundeaftaler'}.`,
-    updated: statistics ? statisticsUpdated.da : hosting ? revisedUpdated.da : updated.da,
+    updated: portal ? portalUpdated.da : statistics ? statisticsUpdated.da : hosting ? revisedUpdated.da : updated.da,
     sections: [
       {
         title: 'Hvem er ansvarlig',
@@ -262,8 +264,9 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
             title: 'Kundeportalen',
             blocks: [
               'Du får adgang til kundeportalen på portal.devantler.tech efter invitation. I dit arbejdsområde kan du opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud.',
-              'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
+              'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Hvis du tilføjer fakturaoplysninger, gemmer jeg også dit land, din adresse og dit CVR-nummer. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
               'Hvis du sender en projektforespørgsel eller svarer på et tilbud, gemmer jeg det, du sender, de tilbud, jeg giver dig, og dine svar. Jeg bruger oplysningerne til at drøfte og forberede det arbejde, du beder om, og til at dokumentere, hvilke tilbud du har accepteret eller afslået.',
+              'Bestiller du med faktura i portalen, bruger jeg Numina til at udstede fakturaen og følge betalingen. Bestiller du med kort, bruger jeg Numina til at gemme din fakturakontakt. Numina modtager navn og e-mailadresse fra dine kontaktoplysninger og det firmanavn, land, den adresse og det CVR-nummer, du eventuelt har angivet. Ved faktura modtager Numina også fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference. Efter hver kortbetaling sender portalen dig fakturaen på e-mail. Under dine kontaktoplysninger kan du slå disse e-mails fra eller vælge en anden adresse til dem.',
               'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails om login og adgang til portalen sendes gennem Amazon Web Services (Amazon SES) i Frankfurt.',
               'Du kan logge ind med GitHub, når din GitHub-konto er knyttet til den portalkonto, du er inviteret til. Vælg at tilknytte kontoen, når du bliver spurgt, og log ind på din eksisterende portalkonto for at bekræfte tilknytningen.',
               'Når du bruger GitHub til at logge ind, deler GitHub dit bruger-id, brugernavn, din offentlige profil og dine e-mailoplysninger med ZITADEL. ZITADEL bruger oplysningerne til at knytte kontiene sammen og logge dig ind. ZITADEL gemmer tilknytningen til din GitHub-konto. GitHub får kun oplysninger om dit login i portalen, når du logger ind via GitHub. Du kan fjerne tilknytningen i dine kontoindstillinger eller kontakte mig.',

@@ -77,15 +77,25 @@ checked=0
 while IFS= read -r record || [[ -n "$record" ]]; do
   # A dump includes ordinary links even when an include filter is supplied.
   [[ "$record" =~ $github_record ]] || continue
+  # GitHub's issue endpoint identifies pull requests through the pull_request field.
+  # Bash 3.2 keeps escaped slashes in a quoted replacement, so name both parts.
+  pull_path=/pulls/ issue_path=/issues/
+  request_url="${record/$pull_path/$issue_path}"
   # Use a regular output file so curl can truncate a failed response before retrying.
   # A 404 or 410 still fails immediately.
   status="$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" |
     env -u GITHUB_TOKEN curl --disable --config - --proto '=https' --max-redirs 0 \
       --silent --show-error --connect-timeout 5 --max-time 15 \
       --retry 3 --retry-delay 2 --retry-max-time 30 \
-      --output "$work/response" --write-out '%{http_code}' -- "$record")"
+      --output "$work/response" --write-out '%{http_code}' -- "$request_url")"
   if [[ "$status" != 200 ]]; then
     printf 'GitHub reference check failed (%s): %s\n' "$status" "$record" >&2
+    exit 1
+  fi
+  if [[ "$request_url" != "$record" ]] &&
+    ! env -u GITHUB_TOKEN jq -es --arg issue "$request_url" --arg pull "$record" \
+      "length == 1 and (.[0].url == \$issue and .[0].pull_request.url == \$pull)" "$work/response" >/dev/null 2>&1; then
+    printf 'GitHub issue record does not confirm the pull request: %s\n' "$record" >&2
     exit 1
   fi
   ((checked += 1))

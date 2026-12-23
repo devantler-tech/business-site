@@ -28,8 +28,10 @@ function page (load: () => Promise<unknown>, count = 2, sanitize = (value: strin
     const status = { textContent: '' }
     return { attributes, canvas, status, image, getAttribute: (name: string) => attributes.get(name), setAttribute: (name: string, value: string) => attributes.set(name, value), querySelector: (selector: string) => selector === '.diagram-canvas' ? canvas : selector === '.diagram-status' ? status : { textContent: selector === 'details pre' ? `flowchart LR\n A${index}-->B${index}` : `Diagram ${index + 1}` } }
   })
-  const actual = script.replace('import DOMPurify from "dompurify";', '').replace('import("mermaid")', 'loadMermaid()')
-  assert.notEqual(actual, script, 'external renderer and sanitizer imports are replaced; the real controller runs')
+  const withTestSanitizer = script.replace(/^import DOMPurify from (['"])dompurify\1;?$/m, '')
+  const actual = withTestSanitizer.replace(/\bimport\((['"])mermaid\1\)/, 'loadMermaid()')
+  assert.notEqual(withTestSanitizer, script, 'the real controller receives the test sanitizer')
+  assert.notEqual(actual, withTestSanitizer, 'the real controller receives the test renderer')
   runInNewContext(actual, { document, DOMPurify: { sanitize }, loadMermaid: load, MutationObserver: class {constructor (callback: () => void) { themeChanged = callback } observe () {}} })
   return { figures, theme (value: string) { document.documentElement.dataset.theme = value; themeChanged() } }
 }

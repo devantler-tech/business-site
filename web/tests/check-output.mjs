@@ -2,10 +2,14 @@ import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
-import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
+import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
+
+/** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
+const attributeOf = (element, name) => element.attrs.find(value => value.name === name)?.value;
 
 const enabled = outputEnabled(process.argv[2]);
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
 if (danishNotFound !== null) {
   assert.match(danishNotFound, /<html lang="da">/);
@@ -61,6 +65,8 @@ for (const [path, locale, title] of pages) {
     const integrationPath = locale === "da" ? "/da/integrations/" : "/integrations/";
     assert.equal(services.includes(`href="${integrationPath}"`), integrationOffer, "Home links to the localized integration offer only when enabled");
     assert.equal(services.includes('id="offer-service"'), integrationOffer, "the integration offer links back to the exact price card");
+    assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}web-apps/"`), webAppOffer, "Home links to the localized web-app offer only when enabled");
+    assert.equal(/<article\b[^>]*id="offer-web-app"[^>]*data-offer="app"/.test(services), webAppOffer, "the web-app price card has a stable anchor");
     const location = services.match(/<p\b[^>]*data-hosting-location[^>]*>([\s\S]*?)<\/p>/)?.[1];
     assert.ok(location, "the verified hosting location sits with the hosting offer");
     assert.match(location, locale === "da" ? /i EU på servere hos Hetzner/ : /in the EU, on Hetzner servers/);
@@ -124,6 +130,44 @@ for (const locale of ["en", "da"]) {
   ]);
 }
 
+for (const locale of ["en", "da"]) {
+  const home = locale === "da" ? "/da/" : "/";
+  const path = `${home}web-apps/`;
+  const html = await readOutputPage(`${path.slice(1)}index.html`, webAppOffer, `missing localized offer: ${path}`);
+  if (html === null) continue;
+
+  const title = locale === "da" ? "Få lavet en webapp til fast pris" : "Fixed-price web app development";
+  assert.ok(html.includes(`<html lang="${locale}">`));
+  assert.equal(html.match(/<h1\b[^>]*>([^<]+)<\/h1>/)?.[1], title, "the web-app offer has its own localized heading");
+  assert.ok(html.includes(`<title>${title} | Devantler Tech</title>`));
+  assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${path}"`));
+  assert.ok(html.includes('hreflang="en" href="https://devantler.tech/web-apps/"'));
+  assert.ok(html.includes('hreflang="da" href="https://devantler.tech/da/web-apps/"'));
+  assert.ok(html.includes(`href="${home}#offer-web-app"`), "the offer opens the local price card");
+  assert.equal(html.includes(`href="${home}projects/#workshop-web-app"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
+  assert.match(html, /CSV/);
+
+  // The amounts must be the ones on the homepage card a buyer compares them with.
+  const homePage = await readOutputPage(`${home.slice(1)}index.html`, true, "missing homepage");
+  const card = homePage?.match(/<article\b[^>]*data-offer="app"[^>]*>[\s\S]*?<\/article>/)?.[0] ?? "";
+  const amounts = [/data-setup="(\d+)"/, /data-launch-setup="(\d+)"/, /data-monthly="(\d+)"/].map(pattern => Number(card.match(pattern)?.[1]));
+  assert.ok(amounts.every(amount => amount > 0), "the homepage card states all three amounts");
+  const pricing = html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
+  for (const amount of amounts) {
+    const grouped = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amount);
+    assert.ok(pricing.includes(locale === "da" ? `${grouped} kr.` : `DKK ${grouped}`), `the page shows the homepage amount ${grouped}`);
+  }
+  assert.match(pricing, locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/, "launch eligibility sits with the price");
+  assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, 3, "every amount carries its VAT marker");
+
+  const href = html.match(/href="(mailto:[^"]+\?subject=[^"]+)"/)?.[1];
+  assert.ok(href, "the offer has a native email inquiry");
+  const inquiry = new URL(href.replaceAll("&amp;", "&"));
+  assert.equal(inquiry.pathname, "ned@devantler.tech");
+  assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om webapp til fast pris" : "Fixed-price web app enquiry");
+  assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+}
+
 /**
  * Check Home's schema.org data against the prices and questions the page itself shows.
  * @param {string} html @param {string} locale @param {import("parse5").DefaultTreeAdapterTypes.Element} script
@@ -184,6 +228,68 @@ function checkHomeStructuredData(html, locale, script) {
     : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), "the launch price is the one-time project price, with hosting on top");
 }
 
+/** The error documents are standalone files, not pages the app renders. */
+const errorDocuments = ["404.html", "da/404.html"].map(path => new URL(path, root).href);
+/**
+ * True only when the wrapper's one effective rule is `display: contents`: comments and strings are
+ * ignored, and a rule inside an at-rule, or a second rule for the wrapper, is refused.
+ * @param {string} css
+ */
+function stylesWrapper(css) {
+  const source = css.replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, match => match.startsWith("/*") ? "" : '""');
+  /** @type {{ nested: boolean, selector: string, body: string }[]} */
+  const rules = [];
+  let depth = 0;
+  let end = 0;
+  for (const { 0: brace, index } of source.matchAll(/[{}]/g)) {
+    if (brace === "}") depth -= 1;
+    else {
+      const selector = source.slice(end, index).split(";").at(-1)?.trim() ?? "";
+      if (selector.includes("[data-business-site-root]")) {
+        rules.push({ nested: depth > 0, selector, body: source.slice(index + 1).split("}", 1)[0] });
+      }
+      depth += 1;
+    }
+    end = index + 1;
+  }
+  return rules.length === 1 && !rules[0].nested && rules[0].selector === "[data-business-site-root]"
+    && /^\s*display\s*:\s*contents\s*;?\s*$/.test(rules[0].body);
+}
+const wrapperRule = "[data-business-site-root]{display:contents}";
+for (const css of [wrapperRule, `a{color:red}/* note */${wrapperRule}@media print{a{color:blue}}`, `@import "x.css";a::before{content:"}"}${wrapperRule}`]) {
+  assert.ok(stylesWrapper(css), `accept the wrapper rule in: ${css}`);
+}
+for (const css of ["", `/*${wrapperRule}*/`, `@media print{${wrapperRule}}`, `${wrapperRule}[data-business-site-root]{display:block}`,
+  `${wrapperRule}@media print{[data-business-site-root]{display:block}}`, "[data-business-site-root]{display:contents;display:block}",
+  "main [data-business-site-root]{display:contents}"]) {
+  assert.ok(!stylesWrapper(css), `refuse the wrapper rule in: ${css}`);
+}
+
+/** @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {URL} file */
+async function checkPageWrapper(document, file) {
+  const [body] = elementsIn(document, "body");
+  assert.ok(body, "the rendered page must have a body");
+  const wrappers = body.childNodes.flatMap(node =>
+    "tagName" in node && node.tagName === "div" && attributeOf(node, "data-business-site-root") !== undefined ? [node] : []
+  );
+  assert.equal(wrappers.length, 1, "the rendered page must keep one SvelteKit wrapper");
+  assert.equal(attributeOf(wrappers[0], "style"), undefined, "the SvelteKit wrapper must use its stylesheet");
+  const [head] = elementsIn(document, "head");
+  assert.ok(head, "the rendered page must have a head");
+  const inline = elementsIn(head, "style").flatMap(style =>
+    style.childNodes.flatMap(node => "value" in node ? [node.value] : [])
+  );
+  const route = new URL(file.href.slice(root.href.length), "https://build.invalid/");
+  const links = elementsIn(head, "link").flatMap(link => {
+    const href = attributeOf(link, "href");
+    if (attributeOf(link, "rel") !== "stylesheet" || !href) return [];
+    const url = new URL(href, route);
+    return url.origin === route.origin && url.pathname.startsWith("/_app/immutable/") ? [url.pathname] : [];
+  });
+  const stylesheets = await Promise.all(links.map(href => readFile(new URL(href.slice(1), root), "utf8")));
+  assert.ok(stylesWrapper([...inline, ...stylesheets].join("\n")),
+    "the page head must style the wrapper before rendering");
+}
 /** @param {URL} dir @returns {Promise<URL[]>} */
 async function walk(dir) {
   const files = [];
@@ -199,6 +305,25 @@ for (const file of await walk(root)) {
   if (file.pathname.endsWith(".html")) {
     const html = await readFile(file, "utf8");
     assert.ok(!/fixture-only|PORTAL_|portal_identity_test|COMPANY_POSTAL_ADDRESS/.test(html));
+    if (enabled && !errorDocuments.includes(file.href)) {
+      const document = parse(html);
+      await checkPageWrapper(document, file);
+      if (file.href === new URL("index.html", root).href) {
+        const wrapper = elementsIn(document, "div").find(element => attributeOf(element, "data-business-site-root") !== undefined);
+        assert.ok(wrapper);
+        const attributes = wrapper.attrs;
+        wrapper.attrs = attributes.filter(value => value.name !== "data-business-site-root");
+        await assert.rejects(checkPageWrapper(document, file), /must keep one SvelteKit wrapper/);
+        wrapper.attrs = attributes;
+
+        const [head] = elementsIn(document, "head");
+        assert.ok(head);
+        head.childNodes = head.childNodes.filter(node =>
+          !("tagName" in node && (node.tagName === "style" || (node.tagName === "link" && attributeOf(node, "rel") === "stylesheet")))
+        );
+        await assert.rejects(checkPageWrapper(document, file), /must style the wrapper/);
+      }
+    }
     if (html.includes("data-business-footer")) {
       assert.match(html, /<a\b[^>]*\shref="#main"[^>]*>/, `missing skip link on ${file.pathname}`);
       assert.match(html, /<main\b(?=[^>]*\sid="main")(?=[^>]*\stabindex="-1")[^>]*>/,

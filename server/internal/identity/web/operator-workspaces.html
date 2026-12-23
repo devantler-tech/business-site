@@ -218,7 +218,8 @@
       <span class="operator-status">{{if eq .Role "operator"}}{{$.Operator}}{{else if .Revoked}}{{if eq $.Lang "da"}}Ingen adgang{{else}}No access{{end}}{{else}}{{if eq $.Lang "da"}}Aktiv{{else}}Active{{end}}{{end}}</span>
       {{if eq .Role "client"}}
       <div class="operator-actions">
-        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}">{{template "customer-remove-label" $.Lang}}</a>
+        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}"
+          aria-label="{{template `customer-remove-label` $.Lang}} – {{.RemovalTarget}}">{{template "customer-remove-label" $.Lang}}</a>
       </div>
       {{end}}
     </li>
@@ -276,7 +277,7 @@
   {{if .BillingContactsAvailable}}
   <h3>{{if eq .Lang "da"}}Fakturakontakt{{else}}Billing contact{{end}}</h3>
   {{if .BillingContactLinked}}
-  <p>{{if eq .Lang "da"}}Kontakten er tilknyttet. Ret faktureringslandet i Numina.{{else}}Contact linked. Update the billing country in Numina.{{end}}</p>
+  <p>{{if eq .Lang "da"}}Kontakten er tilknyttet. Kunden retter selv sine fakturaoplysninger. Et land, der allerede står i Numina, rettes i Numina.{{else}}Contact linked. The customer updates their own billing details. Change a country already set in Numina there.{{end}}</p>
   {{else if .BillingContactEmail}}
   <form class="operator-form" method="post" action="{{root}}/operator/customers/billing-contact?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">

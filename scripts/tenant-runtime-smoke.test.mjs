@@ -52,12 +52,17 @@ const publicArgs = spec.args.filter((argument, index) => !portalFlags.has(argume
 /** Mount one synthetic projection at the package's fixed input directory. */
 const atInputs = (fixture) => [fixture.mount[0], fixture.mount[1].replace(",target=/projection,", ",target=/run/webapp-inputs,")];
 
+function expectRuntimeRefusal(args, mounts = []) {
+  const result = spawnSync("docker", ["run", "--rm", "--network=none", ...restrictions,
+    ...mounts, image, ...args], { encoding: "utf8", timeout: 30000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  return result;
+}
+
 test("rendered package arguments fail closed without the required disclosure", () => {
   for (const args of [spec.args, [...publicArgs, "--check-serving-public"]]) {
-    const result = spawnSync("docker", ["run", "--rm", "--network=none", ...restrictions,
-      image, ...args], { encoding: "utf8", timeout: 30000 });
-    assert.ifError(result.error);
-    assert.equal(result.status, 1);
+    const result = expectRuntimeRefusal(args);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "company disclosure projection is unavailable\n");
   }
@@ -70,9 +75,7 @@ test("the image accepts both migration jobs and the retention job arguments", ()
     .map((job) => [job.spec.template.spec.containers[0].args, "portal schema migration failed\n"]);
   const cron = docs.find((d) => d?.kind === "CronJob" && d.metadata.name === "business-site-portal-retention").spec.jobTemplate.spec.template.spec.containers[0].args;
   for (const [args, failure] of [...migrations, [cron, "portal retention purge failed\n"]]) {
-    const result = spawnSync("docker", ["run", "--rm", "--network=none", ...restrictions, image, ...args], { encoding: "utf8", timeout: 30000 });
-    assert.ifError(result.error);
-    assert.equal(result.status, 1);
+    const result = expectRuntimeRefusal(args);
     assert.equal(result.stdout + result.stderr, failure, args.join(" "));
   }
 });
@@ -81,10 +84,7 @@ test("the image accepts both migration jobs and the retention job arguments", ()
 test("rendered package arguments fail closed without the portal settings item", () => {
   const fixture = containerGroupDisclosureFixture(image, docker);
   try {
-    const result = spawnSync("docker", ["run", "--rm", "--network=none", ...restrictions,
-      ...atInputs(fixture), image, ...spec.args], { encoding: "utf8", timeout: 30000 });
-    assert.ifError(result.error);
-    assert.equal(result.status, 1);
+    const result = expectRuntimeRefusal(spec.args, atInputs(fixture));
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "portal settings projection is unavailable\n");
   } finally {

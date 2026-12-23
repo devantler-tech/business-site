@@ -582,12 +582,12 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	const inbox = "/portal/operator/requests"
 	operator := b.client
-	expect := func(needsOffer, waiting bool) {
+	expect := func(needsOffer, waiting, missingDeliveryWindow bool) {
 		t.Helper()
 		for _, filter := range []struct {
 			value string
 			found bool
-		}{{"needs-offer", needsOffer}, {"waiting", waiting}} {
+		}{{"needs-offer", needsOffer}, {"waiting", waiting}, {"missing-delivery-window", missingDeliveryWindow}} {
 			page := mustPage(t, b, inbox+"?offer="+filter.value)
 			if strings.Count(page, `<option value="`+filter.value+`"`) != 1 ||
 				!strings.Contains(page, `<option value="`+filter.value+`" selected>`) {
@@ -598,11 +598,11 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 			}
 		}
 	}
-	expect(true, false)
+	expect(true, false, false)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	expect(false, true)
+	expect(false, true, true)
 	acceptanceFlags(t, b, true, true, true, true, true, false)
-	expect(false, false)
+	expect(false, false, false)
 	acceptanceFlags(t, b, true, true, true, true, true, true)
 	customer := triageSignIn(t, b, "offer-filter-respondent", "private-client-key", "client")
 	for _, decision := range []string{"proposal-decline", "proposal-acceptance"} {
@@ -614,17 +614,93 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 		}
 		b.client = operator
 		if decision == "proposal-decline" {
-			expect(true, false)
+			expect(true, false, false)
 			draft := proposalForm(t, b)
 			draft.Set("scope", "Revised scope for the fictional customer")
 			saveFixtureProposal(t, b, draft)
-			expect(true, false)
+			expect(true, false, false)
 			saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
-			expect(false, true)
+			expect(false, true, true)
 		} else {
-			expect(false, false)
+			expect(false, false, true)
 		}
 	}
+	saveVisibility(t, b, visibilityForm(t, b, "2", "2", "2", "withdraw"))
+	expect(true, false, false)
+}
+
+// cspell:words leveringsfrist
+func TestOperatorInboxFindsOffersMissingDeliveryWindows(t *testing.T) {
+	const inbox = "/portal/operator/requests"
+	const filter = inbox + "?offer=missing-delivery-window"
+	for _, trial := range []struct {
+		name   string
+		kind   proposalServiceKind
+		setup  string
+		window string
+		want   bool
+	}{
+		{name: "free software", kind: proposalServiceSoftware, setup: "0"},
+		{name: "paid consultation", kind: proposalServiceAppointment, setup: "500"},
+		{name: "software with delivery window", kind: proposalServiceSoftware, setup: "6000", window: "21"},
+		{name: "paid software without delivery window", kind: proposalServiceSoftware, setup: "6000", want: true},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			b := proposalFixture(t)
+			acceptanceFlags(t, b, true, true, true, true, true, true)
+			if trial.kind == proposalServiceAppointment {
+				setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-paid-appointments"),
+					[]any{true, true, true, true, true, true, true, true})
+			}
+			if trial.window != "" {
+				enableRequiredDeliveryWindows(t, b)
+			}
+			draft := serviceProposalForm(t, b, trial.kind)
+			draft.Set("one_time_dkk", trial.setup)
+			draft.Set("monthly_dkk", "0")
+			if trial.window != "" {
+				draft.Set("delivery_days", trial.window)
+			}
+			saveFixtureProposal(t, b, draft)
+			saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+
+			for _, locale := range []struct{ lang, label string }{
+				{"en", "Missing delivery window"},
+				{"da", "Mangler leveringsfrist"},
+			} {
+				body := mustPage(t, b, filter+"&lang="+locale.lang)
+				if !strings.Contains(body, locale.label) ||
+					strings.Contains(body, inbox+"/"+proposalRequestID) != trial.want {
+					t.Fatalf("%s filter did not show the expected offers", locale.lang)
+				}
+			}
+			saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
+			if body := mustPage(t, b, filter); strings.Contains(body, inbox+"/"+proposalRequestID) {
+				t.Fatal("withdrawn offer still needs a delivery window")
+			}
+			triageSignIn(t, b, "delivery-filter-customer", "private-client-key", "client")
+			if status, body, _ := b.request(http.MethodGet, filter, nil, ""); status != http.StatusForbidden ||
+				strings.Contains(body, inbox+"/"+proposalRequestID) {
+				t.Fatalf("customer could open the operator delivery filter: %d", status)
+			}
+		})
+	}
+	t.Run("accepted offer leaves the filter after ordering", func(t *testing.T) {
+		b := billingFixture(t)
+		customer := b.client
+		operator := triageSignIn(t, b, "delivery-filter-operator", "operator-workspace", "operator")
+		if body := mustPage(t, b, filter); !strings.Contains(body, inbox+"/"+proposalRequestID) {
+			t.Fatal("an accepted offer still needed a delivery window and an order")
+		}
+		b.client = customer
+		if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", orderForm(t, b, "en"), b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("fictional order returned %d", status)
+		}
+		b.client = operator
+		if body := mustPage(t, b, filter); strings.Contains(body, inbox+"/"+proposalRequestID) {
+			t.Fatal("an existing order appeared in the delivery window filter")
+		}
+	})
 }
 
 func TestOperatorInboxInvalidPageOffersNativeRecovery(t *testing.T) {

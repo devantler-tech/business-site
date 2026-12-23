@@ -129,7 +129,10 @@ func (s *Foundation) readAppointmentHistory(ctx context.Context, client, lang st
  )
  SELECT starts_at,ends_at,consultation,cancelled,NOT cancelled AND ends_at>statement_timestamp(),h.reservation_id,h.revision,
  CASE WHEN $3::boolean AND NOT cancelled AND statement_timestamp()<=cancellable_until THEN cancellable_until END,
- CASE WHEN i.reservation_id IS NULL THEN '' ELSE COALESCE(o.outcome,'pending') END
+ CASE WHEN i.reservation_id IS NULL THEN ''
+      WHEN o.outcome IS NOT NULL THEN o.outcome
+      WHEN starts_at>statement_timestamp() THEN 'pending'
+      ELSE 'expired' END
  FROM history h
  LEFT JOIN portal_appointment_calendar_intents i ON i.reservation_id=h.reservation_id
  LEFT JOIN portal_appointment_calendar_observations o ON o.reservation_id=i.reservation_id
@@ -149,15 +152,23 @@ func (s *Foundation) readAppointmentHistory(ctx context.Context, client, lang st
 		}
 		item := appointmentHistoryLabel(start.In(copenhagen), end.In(copenhagen), consultation, cancelled, lang)
 		item.Upcoming = upcoming
-		if !consultation && !cancelled && observation == "pending" {
-			item.Status = "Calendar confirmation pending"
-			if lang == "da" {
-				item.Status = "Afventer bekræftelse i kalenderen"
-			}
-		} else if !consultation && !cancelled && observation == "conflict" {
-			item.Status = "Devantler Tech is checking this time"
-			if lang == "da" {
-				item.Status = "Devantler Tech kontrollerer tidspunktet"
+		if !consultation && !cancelled {
+			switch observation {
+			case "pending":
+				item.Status = "Calendar confirmation pending"
+				if lang == "da" {
+					item.Status = "Afventer bekræftelse i kalenderen"
+				}
+			case "expired":
+				item.Status = "Booking was never confirmed"
+				if lang == "da" {
+					item.Status = "Samtalen blev ikke bekræftet"
+				}
+			case "conflict":
+				item.Status = "Devantler Tech is checking this time"
+				if lang == "da" {
+					item.Status = "Devantler Tech kontrollerer tidspunktet"
+				}
 			}
 		}
 		if deadline != nil && revision != nil {

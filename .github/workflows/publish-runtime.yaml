@@ -94,7 +94,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Publish and sign the release as this repository
-        uses: devantler-tech/.github/actions/publish-app@ee4117a3442b9374d5ca257c5ff2fb065e98e847 # v26.13.1
+        uses: devantler-tech/.github/actions/publish-app@5c002b0f60794ffde5d1152422363c94801fb81c # v26.21.30
         with:
           mode: prebuilt-webapp
           app-name: business-site
@@ -126,7 +126,7 @@ jobs:
       - name: Setup Flux artifact reader
         uses: fluxcd/flux2/action@efb8df68d7ecc2ad693d86f8472d27f6b65236ac # v2.10.2
         with:
-          version: '2.10.1'
+          version: "2.10.1"
       - name: Authenticate only for registry reads
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

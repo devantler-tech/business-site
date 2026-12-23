@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit'
 import type { PageServerLoad } from './$types'
-import { FEATURE_ADDONS, FEATURE_OFFER_COPY, FEATURE_PROJECT_INQUIRY, FEATURE_PROJECT_PRICE_CLARITY } from '$app/env/private'
+import { FEATURE_ADDONS, FEATURE_OFFER_COPY, FEATURE_PROJECT_INQUIRY } from '$app/env/private'
 import { business } from '#lib/business.server.ts'
 import { launchSetupOf } from '../../../../src/components/business/business-copy'
 import { coachingCase, coachingCaseId, professionalWork } from '../../../../src/components/business/professional-work'
@@ -8,6 +8,7 @@ import { addonsCopy, standardAddons } from '../../../../src/components/business/
 import { companyFacts } from '../../../../src/components/business/company-copy'
 import { publishedFaq } from '../../../../src/components/business/faq-copy'
 import { integrationCopy } from '../../../../src/components/business/integration-copy'
+import { webAppCopy } from '../../../../src/components/business/web-app-copy'
 
 export const load = (({ params }) => {
   if ((params.locale !== undefined && params.locale !== 'da')) error(404)
@@ -39,9 +40,10 @@ export const load = (({ params }) => {
       currency: t.currency,
       offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), ...t.offerCopy[i] })),
       integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
-      normalLabel: FEATURE_PROJECT_PRICE_CLARITY ? t.regularPriceLabel : t.normalLabel,
+      webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
+      normalLabel: business.normalPriceLabel(locale),
       launchLabel: t.launchLabel,
-      launchNote: FEATURE_PROJECT_PRICE_CLARITY ? `${t.noHostingPriceNote} ${t.launchNote}` : t.launchNote,
+      launchNote: business.launchNote(locale),
       hostingExcluded: t.hostingExcluded,
       // Listed only once they can be ordered: the portal sells them (#21).
       addons: !FEATURE_ADDONS ? undefined : { ...addonsCopy[locale], items: standardAddons.map((a) => ({ id: a.id, price: a.price, monthly: a.kind === 'monthly', each: (a.max ?? 1) > 1, ...a.text[locale] })) },

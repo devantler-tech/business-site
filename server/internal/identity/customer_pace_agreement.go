@@ -16,7 +16,7 @@ func (s *Foundation) readCustomerPaceAgreement(ctx context.Context, p Principal,
 		return "", "", nil
 	}
 	err = s.pool.QueryRow(ctx, `SELECT p.id,CASE WHEN $5='' THEN '' ELSE p.mail_body END
- FROM portal_pace_changes p JOIN portal_orders o ON o.id=p.order_id
+ FROM portal_pace_agreements p JOIN portal_orders o ON o.id=p.order_id
  WHERE o.request_id=$1 AND o.client_id=$2 AND p.issuer=$3 AND p.subject=$4
    AND ($5='' OR p.id=$5) AND NOT o.company_test_checkout
  ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1`,

@@ -23,6 +23,11 @@ type contactData struct {
 	Name, Email, Company string
 	Revision             int64
 	EmailVerified        bool
+	Billing              billingDetails
+	BillingGiven         bool   // the submitted form had the billing fields
+	InvoiceMailOff       bool   // do not email card invoices
+	InvoiceEmail         string // instead of Email, when set
+	InvoiceGiven         bool   // the submitted form had the invoice fields
 }
 
 // contactText bounds UTF-8 display fields and excludes control characters
@@ -53,7 +58,8 @@ func parseContact(r *http.Request) (contactData, error) {
 	if r.ParseForm() != nil {
 		return contactData{}, ErrDenied
 	}
-	allowed := map[string]bool{"name": true, "email": true, "company": true, "revision": true, "csrf_token": true, "lang": true}
+	allowed := map[string]bool{"name": true, "email": true, "company": true, "revision": true, "csrf_token": true, "lang": true,
+		"country": true, "cvr": true, "street": true, "zip": true, "city": true, "invoice_emails": true, "invoice_email": true}
 	for key, values := range r.PostForm {
 		if !allowed[key] || len(values) != 1 {
 			return contactData{}, ErrDenied
@@ -70,6 +76,14 @@ func parseContact(r *http.Request) (contactData, error) {
 	}
 	d.Name = strings.TrimSpace(d.Name)
 	d.Company = strings.TrimSpace(d.Company)
+	billing, given, err := parseBilling(r.PostForm, d.Company)
+	if err != nil {
+		return contactData{}, err
+	}
+	d.Billing, d.BillingGiven = billing, given
+	if d.InvoiceMailOff, d.InvoiceEmail, d.InvoiceGiven, err = parseInvoiceDelivery(r.PostForm); err != nil {
+		return contactData{}, err
+	}
 	revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
 	if err != nil || revision < 0 || revision == int64(^uint64(0)>>1) {
 		return contactData{}, ErrDenied
@@ -86,9 +100,12 @@ func (s *Foundation) readContactScoped(ctx context.Context, p Principal) (contac
 		return contactData{}, "", ErrDenied
 	}
 	var d contactData
-	err = s.pool.QueryRow(ctx, `SELECT coalesce(c.name,''),coalesce(c.email,''),coalesce(c.company,''),coalesce(c.revision,0),coalesce(c.email_verified,false)
+	err = s.pool.QueryRow(ctx, `SELECT coalesce(c.name,''),coalesce(c.email,''),coalesce(c.company,''),coalesce(c.revision,0),coalesce(c.email_verified,false),
+ coalesce(c.billing_country,''),coalesce(c.cvr,''),coalesce(c.street,''),coalesce(c.zip,''),coalesce(c.city,''),
+ NOT coalesce(c.invoice_emails,true),coalesce(c.invoice_email,'')
  FROM portal_memberships m LEFT JOIN portal_contacts c ON c.client_id=m.client_id
- WHERE m.issuer=$1 AND m.subject=$2 AND m.client_id=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)`, p.issuer, p.subject, client, p.membershipIncarnation).Scan(&d.Name, &d.Email, &d.Company, &d.Revision, &d.EmailVerified)
+ WHERE m.issuer=$1 AND m.subject=$2 AND m.client_id=$3 AND m.role='client' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)`, p.issuer, p.subject, client, p.membershipIncarnation).Scan(&d.Name, &d.Email, &d.Company, &d.Revision, &d.EmailVerified,
+		&d.Billing.Country, &d.Billing.CVR, &d.Billing.Street, &d.Billing.Zip, &d.Billing.City, &d.InvoiceMailOff, &d.InvoiceEmail)
 	if err != nil {
 		return contactData{}, "", ErrDenied
 	}
@@ -123,9 +140,15 @@ func (s *Foundation) saveContact(ctx context.Context, p Principal, d contactData
 	}
 	var revision int64
 	if d.Revision == 0 {
-		err = tx.QueryRow(ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision) VALUES($1,$2,$3,$4,1) ON CONFLICT(client_id) DO NOTHING RETURNING revision`, client, d.Name, d.Email, d.Company).Scan(&revision)
+		err = tx.QueryRow(ctx, `INSERT INTO portal_contacts(client_id,name,email,company,billing_country,cvr,street,zip,city,invoice_emails,invoice_email,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1) ON CONFLICT(client_id) DO NOTHING RETURNING revision`, client, d.Name, d.Email, d.Company,
+			d.Billing.Country, d.Billing.CVR, d.Billing.Street, d.Billing.Zip, d.Billing.City, !d.InvoiceMailOff, d.InvoiceEmail).Scan(&revision)
 	} else {
-		err = tx.QueryRow(ctx, `UPDATE portal_contacts SET name=$2,email=$3,company=$4,email_verified=false,email_verified_at=NULL,revision=revision+1,updated_at=now() WHERE client_id=$1 AND revision=$5 RETURNING revision`, client, d.Name, d.Email, d.Company, d.Revision).Scan(&revision)
+		err = tx.QueryRow(ctx, `UPDATE portal_contacts SET name=$2,email=$3,company=$4,email_verified=false,email_verified_at=NULL,revision=revision+1,updated_at=now(),
+ billing_country=CASE WHEN $6 THEN $7 ELSE billing_country END,cvr=CASE WHEN $6 THEN $8 ELSE cvr END,street=CASE WHEN $6 THEN $9 ELSE street END,
+ zip=CASE WHEN $6 THEN $10 ELSE zip END,city=CASE WHEN $6 THEN $11 ELSE city END,
+ invoice_emails=CASE WHEN $12 THEN $13 ELSE invoice_emails END,invoice_email=CASE WHEN $12 THEN $14 ELSE invoice_email END WHERE client_id=$1 AND revision=$5 RETURNING revision`, client, d.Name, d.Email, d.Company, d.Revision,
+			d.BillingGiven, d.Billing.Country, d.Billing.CVR, d.Billing.Street, d.Billing.Zip, d.Billing.City,
+			d.InvoiceGiven, !d.InvoiceMailOff, d.InvoiceEmail).Scan(&revision)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errContactConflict
@@ -221,13 +244,18 @@ func recoverContact(r *http.Request, current contactData) (contactData, bool) {
 		key string
 		max int
 		to  *string
-	}{{"name", 120, &current.Name}, {"email", 254, &current.Email}, {"company", 160, &current.Company}} {
+	}{{"name", 120, &current.Name}, {"email", 254, &current.Email}, {"company", 160, &current.Company},
+		{"country", 5, &current.Billing.Country}, {"cvr", 16, &current.Billing.CVR}, {"street", 160, &current.Billing.Street},
+		{"zip", 16, &current.Billing.Zip}, {"city", 80, &current.Billing.City}, {"invoice_email", 254, &current.InvoiceEmail}} {
 		if values := r.PostForm[field.key]; len(values) == 1 && contactText(values[0], field.max, false) {
 			if *field.to != values[0] {
 				current.EmailVerified = false
 			}
 			*field.to = values[0]
 		}
+	}
+	if choice := r.PostForm["invoice_emails"]; len(choice) == 1 && (choice[0] == "yes" || choice[0] == "no") {
+		current.InvoiceMailOff = choice[0] == "no"
 	}
 	return current, false
 }
@@ -267,9 +295,12 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		recovered, conflict := recoverContact(r, current)
-		if conflict {
+		switch {
+		case conflict:
 			b.renderContact(w, r, 409, recovered, "conflict", false, authority)
-		} else {
+		case errors.Is(err, errBillingDetails):
+			b.renderContact(w, r, 400, recovered, "billing", false, authority)
+		default:
 			b.renderContact(w, r, 400, recovered, "invalid", false, authority)
 		}
 		return
@@ -314,6 +345,9 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 	if problem == "invalid" {
 		page.FormError = "Check your name, contact email and optional company. Use a valid email address and keep each field within its displayed limit."
 	}
+	if problem == "billing" {
+		page.FormError = "Check your billing details. Denmark needs a street, a four-digit postal code and a city. A CVR number has eight digits and needs Denmark and a company name. An email for invoices must be a valid address."
+	}
 	if problem == "conflict" {
 		page.FormError = "Your profile has changed since this form was opened. Reload your contact details before saving again."
 	}
@@ -336,6 +370,9 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 		}
 		if problem == "invalid" {
 			page.FormError = "Kontrollér dit navn, din kontakt-e-mail og eventuelle virksomhed. Brug en gyldig e-mailadresse, og overhold felternes viste grænser."
+		}
+		if problem == "billing" {
+			page.FormError = "Kontrollér dine fakturaoplysninger. Danmark kræver vej, et postnummer på fire cifre og by. Et CVR-nummer har otte cifre og kræver Danmark og et virksomhedsnavn. En e-mail til fakturaer skal være en gyldig adresse."
 		}
 		if problem == "conflict" {
 			page.FormError = "Din profil er ændret, siden formularen blev åbnet. Genindlæs dine kontaktoplysninger, før du gemmer igen."

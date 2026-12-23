@@ -15,13 +15,24 @@ and the one-time and monthly catalogue totals if the customer selects them all.
 These reference totals include VAT and exclude discounts. Only the editable
 prices are saved as the offer's base prices.
 
-The operator can adjust the draft for the request, choose **Save private draft**, then
-share that exact version for review. The request header links back to a shareable
+When the hosting choice is open, the monthly price explains that the catalogue
+suggestion includes hosting. The operator can adjust the draft, choose **Save private
+draft**, then share that exact version for review. The request header links back to a shareable
 private draft when an operator returns. Use **Edit offer** once a version has been saved.
 The form can start from an available agent draft or a saved version. For custom work
 outside the catalogue, the maintainer reviews
 and approves the agent's draft before it reaches the customer. See [Billing](BILLING.md#launch-discount)
 for how the checkout applies the launch discount.
+
+A price below the offer's catalogue starting price is an agreed discount. The customer sees
+the normal price and the discount on the shared offer, before ordering and on the receipt.
+The one-time and monthly prices are compared separately. A one-time price of 0 DKK is a
+full discount; a monthly price of 0 DKK means a quote without hosting, so it shows no
+discount. A consultation shows none either. A price at or above the catalogue price shows
+no comparison. An offer without a catalogue
+reference never claims a discount. The editor cannot remove the reference once a request for a
+catalogue product has it. If the work is smaller than the product, start from an agent draft,
+which has no reference, so a smaller scope is not called a discount.
 
 The server copy of the offerings is `internal/identity/offerings.json`.
 `scripts/proposal-offerings.test.mjs` checks it against the public site's offer copy

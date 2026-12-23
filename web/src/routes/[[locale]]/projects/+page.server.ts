@@ -5,6 +5,7 @@ import { business } from '#lib/business.server.ts'
 import { clientProducts } from '../../../../../src/components/business/client-products'
 import { bookkeeperCase, coachingCase, coachingCaseId, professionalWork } from '../../../../../src/components/business/professional-work'
 import { workshopCase } from '../../../../../src/components/business/workshop-case'
+import { webAppCopy } from '../../../../../src/components/business/web-app-copy'
 import { portfolioText, ksailStories, legacyAnchors } from '../../../../../src/components/business/portfolio-content'
 import catalogue from '../../../../../src/data/public-products.json'
 import { publicStarSnapshot, publicProducts, selectPublicTools } from '../../../../../src/data/public-products.ts'
@@ -85,6 +86,7 @@ export const load = (({ params }) => {
     workshop: business.workshopCaseEnabled
       ? {
           copy: workshop,
+          price: business.webAppOfferEnabled ? { href: `${locale === 'da' ? '/da/' : '/'}#offer-web-app`, label: webAppCopy[locale].casePriceLink } : null,
           inquiryUrl: `${business.inquiryUrl}?subject=${encodeURIComponent(workshopSubject)}&body=${encodeURIComponent(inquiryPrompt)}`
         }
       : null,
