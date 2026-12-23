@@ -503,7 +503,8 @@ Invitations need the web pod's portal settings with the production identity
 profile and an enabled flag (see [the settings file](../deploy/README.md#portal-settings-and-invitations)).
 
 Open the customer's workspace in the operator portal and send the invitation there.
-ZITADEL sends account setup to new users. For an existing user, the portal queues
+ZITADEL sends account setup to new users. A user who never activated the account
+gets that email again with a new code. For any other existing user, the portal queues
 an email with the portal link in the invitation’s language. The message includes
 the current workspace display name when one is available. The portal uses a valid
 customer session or opens the shared sign-in. Customers who already have a

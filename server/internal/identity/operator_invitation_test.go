@@ -35,6 +35,51 @@ func TestOperatorWritesStopBeforeUnrecordedProviderEffects(t *testing.T) {
 	}
 }
 
+// Until the account is activated, a new invitation sends ZITADEL's setup email with
+// a new code. The portal's own email is for customers who can already sign in.
+func TestInvitingAnNotYetActiveCustomerSendsOnlyTheSetupEmail(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	var setups atomic.Int32
+	linkDirectory(t, b, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const account = `"userId":"customer-42","state":"USER_STATE_INITIAL","details":{"resourceOwner":"customers"},"human":{"email":{"email":"ada@example.test"}}`
+		switch r.URL.Path {
+		case "/v2/users":
+			_, _ = fmt.Fprint(w, `{"result":[{`+account+`}]}`)
+		case "/v2/users/customer-42":
+			_, _ = fmt.Fprint(w, `{"user":{`+account+`}}`)
+		case "/management/v1/users/customer-42/_resend_initialization":
+			setups.Add(1)
+			_, _ = fmt.Fprint(w, `{"details":{}}`)
+		default:
+			t.Error("unexpected provider route")
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	if status, _, _ := b.request("POST", operatorAPIRoot+"/invitations", invitationForm(b), b.site.URL); status != 200 {
+		t.Fatalf("invitation returned %d", status)
+	}
+	var portalMails int
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT count(*) FROM portal_workspace_invitation_notices WHERE NOT native_setup`).Scan(&portalMails); err != nil {
+		t.Fatal(err)
+	}
+	if setups.Load() != 1 || portalMails != 0 {
+		t.Fatalf("%d setup emails and %d portal emails, want 1 and 0", setups.Load(), portalMails)
+	}
+}
+
+func linkDirectory(t *testing.T, b *browserFixture, provider http.HandlerFunc) {
+	t.Helper()
+	s := httptest.NewTLSServer(provider)
+	t.Cleanup(s.Close)
+	c, err := zitadel.New(s.URL, "customers", func() (string, error) { return "fixture-token", nil }, s.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.LinkCustomerDirectory(c); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func inviteDirectory(t *testing.T, b *browserFixture, existing, fail bool, wait func(), removed ...bool) *atomic.Int32 {
 	t.Helper()
 	creates := new(atomic.Int32)
@@ -42,7 +87,7 @@ func inviteDirectory(t *testing.T, b *browserFixture, existing, fail bool, wait 
 	if existing {
 		matches = append(matches, map[string]any{"userId": "customer-42", "details": map[string]string{"resourceOwner": "customers"}, "human": map[string]any{"email": map[string]string{"email": "ada@example.test"}}})
 	}
-	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	linkDirectory(t, b, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("x-zitadel-orgid") != "customers" {
 			t.Error("provider organization missing")
 			w.WriteHeader(403)
@@ -74,14 +119,6 @@ func inviteDirectory(t *testing.T, b *browserFixture, existing, fail bool, wait 
 			w.WriteHeader(404)
 		}
 	}))
-	t.Cleanup(s.Close)
-	c, err := zitadel.New(s.URL, "customers", func() (string, error) { return "fixture-token", nil }, s.Client())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.LinkCustomerDirectory(c); err != nil {
-		t.Fatal(err)
-	}
 	return creates
 }
 
