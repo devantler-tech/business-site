@@ -1,7 +1,13 @@
 package mail
 
 import (
+	"bytes"
+	"encoding/base64"
 	"html"
+	"io"
+	"mime"
+	"mime/multipart"
+	letter "net/mail"
 	"regexp"
 	"slices"
 	"strings"
@@ -104,13 +110,19 @@ func TestLongTermsStayBelowTheClippingLimit(t *testing.T) {
 	}
 }
 
-func TestSendCarriesTextDesignAndLogoTogether(t *testing.T) {
+func receiverAndSender(t *testing.T) (*fixture.Server, *Sender) {
+	t.Helper()
 	receiver := fixture.Start(t, true, "250 queued")
 	sender, err := New(receiver.Addr, fixture.Username, fixture.Password, DefaultFrom, receiver.Roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = sender.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "Kvittering for din fortrydelse", Body: designedBody + ".\n"}); err != nil {
+	return receiver, sender
+}
+
+func TestSendCarriesTextDesignAndLogoTogether(t *testing.T) {
+	receiver, sender := receiverAndSender(t)
+	if err := sender.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "Kvittering for din fortrydelse", Body: designedBody + ".\n"}); err != nil {
 		t.Fatal(err)
 	}
 	message := receiver.Messages()[0]
@@ -132,5 +144,35 @@ func TestSendCarriesTextDesignAndLogoTogether(t *testing.T) {
 		if len(line) > 998 {
 			t.Fatal("a line exceeds the SMTP limit")
 		}
+	}
+}
+
+func TestSendAttachesAFileAfterTheDesignedMessage(t *testing.T) {
+	receiver, sender := receiverAndSender(t)
+	file := []byte("%PDF-1.4 " + strings.Repeat("fictional ", 40))
+	if err := sender.Send(t.Context(), Message{ID: "x", To: "client@example.invalid", Subject: "Din faktura fra Devantler Tech", Body: designedBody,
+		Attachment: &Attachment{Name: "faktura.pdf", ContentType: "application/pdf", Data: file}}); err != nil {
+		t.Fatal(err)
+	}
+	message, err := letter.ReadMessage(strings.NewReader(receiver.Messages()[0].Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kind, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))
+	if err != nil || kind != "multipart/mixed" {
+		t.Fatalf("the message is %q: %v", kind, err)
+	}
+	parts := multipart.NewReader(message.Body, params["boundary"])
+	first, err := parts.NextPart()
+	if err != nil || !strings.HasPrefix(first.Header.Get("Content-Type"), "multipart/alternative; boundary=") {
+		t.Fatalf("the designed message does not come first: %v", err)
+	}
+	second, err := parts.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, second))
+	if err != nil || !bytes.Equal(data, file) || second.FileName() != "faktura.pdf" || second.Header.Get("Content-Type") != "application/pdf" {
+		t.Fatalf("the attachment is %q with %d bytes: %v", second.FileName(), len(data), err)
 	}
 }

@@ -7,8 +7,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": [
-    "src/data/**/*.ts",
-    "src/lib/**/*.ts"
-  ]
+  "include": ["src/data/**/*.ts", "src/lib/**/*.ts"]
 }

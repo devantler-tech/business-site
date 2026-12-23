@@ -66,6 +66,23 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 	return b, true, nil
 }
 
+// parseInvoiceDelivery reads whether and where card invoices are emailed. A form
+// without the choice keeps the saved one.
+func parseInvoiceDelivery(form url.Values) (off bool, to string, given bool, err error) {
+	choice, address := form["invoice_emails"], form["invoice_email"]
+	if len(choice) == 0 && len(address) == 0 {
+		return false, "", false, nil
+	}
+	if len(choice) != 1 || len(address) != 1 || (choice[0] != "yes" && choice[0] != "no") {
+		return false, "", false, ErrDenied
+	}
+	to = strings.TrimSpace(address[0])
+	if to != "" && !contactEmail(to) {
+		return false, "", false, errBillingDetails
+	}
+	return choice[0] == "no", to, true, nil
+}
+
 // numinaChange is what the portal writes to a contact: the customer's name, email
 // and address. Country and CVR only fill a gap, so the operator's own stay,
 // and a contact outside Denmark keeps its address.
