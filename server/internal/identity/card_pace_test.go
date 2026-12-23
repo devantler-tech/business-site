@@ -147,11 +147,7 @@ func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 	}
 	*tierClock = start.Add(-time.Hour)
 	// The worker only makes sure that Stripe does not have the change.
-	for range 2 {
-		if err := b.svc.SyncCardPace(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	syncCardPaceTwice(t, b)
 	if len(recorder.calls) != 1 || !recorder.calls[0].Undo || recorder.calls[0].Price != "" || len(recorder.calls[0].After) != 1 {
 		t.Fatalf("a withdrawn agreement reached Stripe: %+v", recorder.calls)
 	}

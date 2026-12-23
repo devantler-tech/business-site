@@ -51,68 +51,49 @@ func (s *Foundation) syncCardPaceReversions(ctx context.Context, cfg *CardBillin
 // revertCardPace returns the subscription to the bill without the withdrawn
 // change. The withdrawal is the provider's marker, so a retry changes nothing.
 func (s *Foundation) revertCardPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return errTriageStorage
+	var renewal time.Time
+	args := func() []any {
+		renewal = billingMonth("card", cfg.Now()).AddDate(0, 1, 0)
+		return []any{renewal, candidate.Change}
 	}
-	defer rollbackProposalWrite(ctx, tx)
-	if err := lockProposalRequest(ctx, tx, candidate.Request); err != nil {
-		return err
-	}
-	renewal := billingMonth("card", cfg.Now()).AddDate(0, 1, 0)
-	var due cardPaceCandidate
-	err = tx.QueryRow(ctx, dueCardPaceReversions, renewal, candidate.Change).
-		Scan(&due.Order, &due.Request, &due.Workspace, &due.Change)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && due != candidate {
-		return nil
-	}
-	if err != nil {
-		return errTriageStorage
-	}
-	o, err := readOrderTx(ctx, tx, due.Request, due.Workspace)
-	if err != nil {
-		return err
-	}
-	job := stripe.PaceChange{Order: o.ID, TaxRate: cfg.TaxRate, RenewAt: renewal, Undo: true}
-	if err := tx.QueryRow(ctx, `SELECT i.subscription_id,w.id,w.withdrawn_at
+	return s.changeDueCardPace(ctx, candidate, dueCardPaceReversions, args, "portal_card_pace_reversion_applications", func(tx pgx.Tx, o projectOrder) (bool, error) {
+		job := stripe.PaceChange{Order: o.ID, TaxRate: cfg.TaxRate, RenewAt: renewal, Undo: true}
+		err := tx.QueryRow(ctx, `SELECT i.subscription_id,w.id,w.withdrawn_at
  FROM portal_card_pace_reversions r JOIN portal_card_pace_intents i ON i.change_id=r.change_id
- JOIN portal_pace_withdrawals w ON w.change_id=r.change_id WHERE r.change_id=$1`, due.Change).
-		Scan(&job.Subscription, &job.Agreement, &job.ReadyAt); err != nil {
-		return errTriageStorage
-	}
-	if o.End != nil && o.End.CancelAt != nil {
-		job.CancelAt = *o.End.CancelAt
-	}
-	if o.PaceChanges, err = stripePaceChanges(ctx, tx, o, due.Change); err != nil {
-		return err
-	}
-	period := monthPeriod(job.RenewAt)
-	before, beforeAddons := o.monthlyPricing(period)
-	o.PaceChanges = slices.DeleteFunc(o.PaceChanges, func(entry orderPaceChange) bool { return entry.ID == due.Change })
-	after, afterAddons := o.monthlyPricing(period)
-	job.Before = checkoutLines("", before, beforeAddons, "da", true)
-	job.After = checkoutLines("", after, afterAddons, "da", true)
-	// A later change can already have replaced the withdrawn one.
-	if !slices.Equal(job.Before, job.After) {
+ JOIN portal_pace_withdrawals w ON w.change_id=r.change_id WHERE r.change_id=$1`, candidate.Change).
+			Scan(&job.Subscription, &job.Agreement, &job.ReadyAt)
+		if err != nil {
+			return false, errTriageStorage
+		}
+		if o.End != nil && o.End.CancelAt != nil {
+			job.CancelAt = *o.End.CancelAt
+		}
+		if o.PaceChanges, err = stripePaceChanges(ctx, tx, o, candidate.Change); err != nil {
+			return false, err
+		}
+		period := monthPeriod(job.RenewAt)
+		before, beforeAddons := o.monthlyPricing(period)
+		o.PaceChanges = slices.DeleteFunc(o.PaceChanges, func(entry orderPaceChange) bool { return entry.ID == candidate.Change })
+		after, afterAddons := o.monthlyPricing(period)
+		job.Before = checkoutLines("", before, beforeAddons, "da", true)
+		job.After = checkoutLines("", after, afterAddons, "da", true)
+		// A later change can already have replaced the withdrawn one.
+		if slices.Equal(job.Before, job.After) {
+			return true, nil
+		}
 		api, ok := cfg.Stripe.(cardPaceAPI)
 		if !ok || !s.cardPaceReady(ctx) || s.cardBilling() != cfg {
-			return ErrDenied
+			return false, ErrDenied
 		}
 		if index := slices.IndexFunc(afterAddons, isPaceAddon); index >= 0 {
 			earlier := afterAddons[index]
 			if job.Price, err = api.ResolvePacePrice(ctx, earlier.ID, earlier.UnitMinor); err != nil {
-				return errors.New("card billing: the price before the withdrawn Pace is unavailable")
+				return false, errors.New("card billing: the price before the withdrawn Pace is unavailable")
 			}
 		}
 		if err := api.ApplyPaceChange(ctx, job, cfg.Now); err != nil {
-			return errors.New("card billing: the withdrawn Pace is awaiting removal from the subscription")
+			return false, errors.New("card billing: the withdrawn Pace is awaiting removal from the subscription")
 		}
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_reversion_applications(change_id) VALUES($1)`, due.Change); err != nil {
-		return errTriageStorage
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return errTriageStorage
-	}
-	return nil
+		return true, nil
+	})
 }

@@ -456,7 +456,37 @@ var paceNoticeReceiptsSchema string
 //go:embed pace-early-start.sql
 var paceEarlyStartTables string
 
-var paceEarlyStartSchema = paceEarlyStartTables + "\n" + buildPaceEarlyStartFunding()
+var paceEarlyStartSchema = paceEarlyStartTables + "\n" + buildPaceEarlyStartPricing() + "\n" + buildPaceEarlyStartFunding()
+
+// An early start needs no receipt: it counts from its agreed month, whatever
+// month a receipt stored by an earlier release names. Other new purchases still
+// count only once the acknowledged withdrawal period has ended.
+func buildPaceEarlyStartPricing() string {
+	const month = "coalesce(n.effective_month,p.effective_month)"
+	const agreedMonth = "CASE WHEN p.early_start_at IS NULL THEN " + month + " ELSE p.effective_month END"
+	const pricingSignature = "CREATE OR REPLACE FUNCTION public.portal_pace_pricing("
+	_, view, foundView := strings.Cut(paceNoticeReceiptsSchema, "CREATE VIEW ")
+	view, _, terminated := strings.Cut(view, ";")
+	_, pricing, foundPricing := strings.Cut(paceNoticeReceiptsSchema, pricingSignature)
+	if !foundView || !terminated || !foundPricing {
+		panic("Pace notice receipt migration source changed")
+	}
+	schema := "CREATE OR REPLACE VIEW " + view + ";\n\n" + pricingSignature + pricing
+	for _, change := range []struct {
+		old, new string
+		count    int
+	}{
+		{month, agreedMonth, 2},
+		{"n.withdrawal_ends_at<=statement_timestamp()", "(p.early_start_at IS NOT NULL OR n.withdrawal_ends_at<=statement_timestamp())", 1},
+		{"AND (NOT p.notice_required OR", "AND (NOT p.notice_required OR p.early_start_at IS NOT NULL OR", 1},
+	} {
+		if strings.Count(schema, change.old) != change.count {
+			panic("Pace notice receipt migration source changed")
+		}
+		schema = strings.ReplaceAll(schema, change.old, change.new)
+	}
+	return schema
+}
 
 // A withdrawal can lower the agreed price of a month that is already paid. The
 // higher payment then still funds the earlier Pace for that month.

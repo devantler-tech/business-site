@@ -61,6 +61,16 @@ func paceAgreements(t *testing.T, b *browserFixture) (count int, addon, month st
 	return count, addon, month, monthly
 }
 
+// startedPaceChoices runs the invoice worker and counts the agreements after it.
+func startedPaceChoices(t *testing.T, b *browserFixture) int {
+	t.Helper()
+	if err := b.svc.syncPaceChoices(t.Context(), "invoice", ""); err != nil {
+		t.Fatal(err)
+	}
+	count, _, _, _ := paceAgreements(t, b)
+	return count
+}
+
 func monthCharge(t *testing.T, b *browserFixture, month time.Time) int64 {
 	t.Helper()
 	if err := b.svc.recordDueCharges(t.Context(), month.Add(time.Hour)); err != nil {
@@ -75,10 +85,7 @@ func monthCharge(t *testing.T, b *browserFixture, month time.Time) int64 {
 
 func TestCheckoutPaceCostsNothingBeforeCompletion(t *testing.T) {
 	b, _ := orderWithCheckoutPace(t)
-	if err := b.svc.syncPaceChoices(t.Context(), "invoice", ""); err != nil {
-		t.Fatal(err)
-	}
-	if count, _, _, _ := paceAgreements(t, b); count != 0 {
+	if count := startedPaceChoices(t, b); count != 0 {
 		t.Fatal("Pace started before the project was complete")
 	}
 	next := currentMonth(time.Now()).AddDate(0, 1, 0)
@@ -148,10 +155,7 @@ func TestCheckoutPaceEndsWithTheOrder(t *testing.T) {
 	completeFixtureOrder(t)
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject)
  SELECT id,client_issuer,client_subject FROM portal_orders`)
-	if err := b.svc.syncPaceChoices(t.Context(), "invoice", ""); err != nil {
-		t.Fatal(err)
-	}
-	if count, _, _, _ := paceAgreements(t, b); count != 0 {
+	if count := startedPaceChoices(t, b); count != 0 {
 		t.Fatal("a withdrawn order started Pace")
 	}
 }
@@ -166,11 +170,7 @@ func TestCheckoutPaceOnACardWaitsForTheFirstRenewal(t *testing.T) {
 		t.Fatalf("Pace reached a subscription that has not renewed: %v, %d calls", err, len(recorder.calls))
 	}
 	fixtureExec(t, owner, `UPDATE portal_orders SET monthly_from=$1`, renewal.AddDate(0, -1, 0))
-	for range 2 {
-		if err := b.svc.SyncCardPace(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	syncCardPaceTwice(t, b)
 	if len(recorder.calls) != 1 || !recorder.calls[0].RenewAt.Equal(renewal) {
 		t.Fatalf("the completed project's Pace reached Stripe %d times", len(recorder.calls))
 	}

@@ -126,6 +126,35 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 }
 
 func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
+	args := func() []any { return cardPaceMonthArgs(cfg.Now(), candidate.Order) }
+	return s.changeDueCardPace(ctx, candidate, dueCardPace, args, "portal_card_pace_applications", func(tx pgx.Tx, o projectOrder) (bool, error) {
+		if o.ID != candidate.Order || o.Withdrawn != nil || o.End != nil {
+			return false, nil
+		}
+		job, err := readCardPaceJob(ctx, tx, o, candidate.Change, cfg.TaxRate)
+		if err != nil {
+			return false, err
+		}
+		if !s.cardPaceReady(ctx) || s.cardBilling() != cfg {
+			return false, nil
+		}
+		api, ok := cfg.Stripe.(cardPaceAPI)
+		if !ok {
+			return false, ErrDenied
+		}
+		if err := api.ApplyPaceChange(ctx, job, cfg.Now); err != nil {
+			return false, errors.New("card billing: Pace renewal change is awaiting provider confirmation")
+		}
+		return true, nil
+	})
+}
+
+// changeDueCardPace locks the candidate's request and, if the query still finds
+// the candidate due, runs change. A change that reports true is recorded in the
+// applied table. The arguments are read under the lock, after any wait for it.
+func (s *Foundation) changeDueCardPace(ctx context.Context, candidate cardPaceCandidate, query string, args func() []any, applied string,
+	change func(pgx.Tx, projectOrder) (bool, error),
+) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return errTriageStorage
@@ -134,10 +163,8 @@ func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candid
 	if err := lockProposalRequest(ctx, tx, candidate.Request); err != nil {
 		return err
 	}
-	now := cfg.Now()
 	var due cardPaceCandidate
-	err = tx.QueryRow(ctx, dueCardPace, cardPaceMonthArgs(now, candidate.Order)...).
-		Scan(&due.Order, &due.Request, &due.Workspace, &due.Change)
+	err = tx.QueryRow(ctx, query, args()...).Scan(&due.Order, &due.Request, &due.Workspace, &due.Change)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && due != candidate {
 		return nil
 	}
@@ -148,24 +175,10 @@ func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candid
 	if err != nil {
 		return err
 	}
-	if o.ID != due.Order || o.Withdrawn != nil || o.End != nil {
-		return nil
-	}
-	job, err := readCardPaceJob(ctx, tx, o, due.Change, cfg.TaxRate)
-	if err != nil {
+	if changed, err := change(tx, o); err != nil || !changed {
 		return err
 	}
-	if !s.cardPaceReady(ctx) || s.cardBilling() != cfg {
-		return nil
-	}
-	api, ok := cfg.Stripe.(cardPaceAPI)
-	if !ok {
-		return ErrDenied
-	}
-	if err := api.ApplyPaceChange(ctx, job, cfg.Now); err != nil {
-		return errors.New("card billing: Pace renewal change is awaiting provider confirmation")
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_applications(change_id) VALUES($1)`, due.Change); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO `+pgx.Identifier{applied}.Sanitize()+`(change_id) VALUES($1)`, due.Change); err != nil {
 		return errTriageStorage
 	}
 	if err := tx.Commit(ctx); err != nil {

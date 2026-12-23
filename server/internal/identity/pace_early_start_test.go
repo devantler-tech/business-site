@@ -19,6 +19,53 @@ func withdrawFixturePace(t *testing.T, b *browserFixture) {
 	}
 }
 
+// orderedCardPaceFixture has a slow Pace, ordered ten days before the renewal,
+// that has not reached Stripe.
+func orderedCardPaceFixture(t *testing.T) (b *browserFixture, recorder *cardPaceRecorder, clock *time.Time, renewal time.Time, order string) {
+	t.Helper()
+	b, recorder, clock, renewal = openCardPaceFixture(t)
+	*clock = renewal.AddDate(0, 0, -10)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	return b, recorder, clock, renewal, orderID(t, b)
+}
+
+// startedCardPaceFixture has a slow Pace that Stripe already confirmed.
+func startedCardPaceFixture(t *testing.T) (b *browserFixture, recorder *cardPaceRecorder, clock *time.Time, renewal time.Time, order string) {
+	t.Helper()
+	b, recorder, clock, renewal = openCardPaceFixture(t)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	if err := b.svc.SyncCardPace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return b, recorder, clock, renewal, orderID(t, b)
+}
+
+// syncCardPaceTwice also shows that a repeated run changes nothing.
+func syncCardPaceTwice(t *testing.T, b *browserFixture) {
+	t.Helper()
+	for range 2 {
+		if err := b.svc.SyncCardPace(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// payFixtureMonth moves the clock into the month and sends Stripe's paid bill.
+func payFixtureMonth(t *testing.T, b *browserFixture, clock *time.Time, order string, month time.Time, gross int64) {
+	t.Helper()
+	*clock = month.Add(time.Hour)
+	if status := cardPaceInvoice(t, b, order, month, *clock, gross); status != http.StatusOK || chargeStates(t, b)[monthPeriod(month)] != "settled" {
+		t.Fatalf("%s charged at %d was not recorded as paid: %d", monthPeriod(month), gross, status)
+	}
+}
+
+func operatorFixturePage(t *testing.T, b *browserFixture) string {
+	t.Helper()
+	b.signOut()
+	configureOperatorBrowser(t, b)
+	return mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en")
+}
+
 func TestPaceWaitsUntilTheProjectIsComplete(t *testing.T) {
 	b, _ := invoicePaceFixture(t)
 	fields := paceInvoiceForm(t, b, "pace-medium")
@@ -85,9 +132,7 @@ func TestPaceStartedOnAnInvoiceCanBeWithdrawn(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), `SELECT mail_body FROM portal_pace_withdrawals`).Scan(&body); err != nil || !strings.Contains(body, "You pay for the Pace work done before you withdrew.") || !strings.Contains(body, "We received your withdrawal from ") || !strings.Contains(body, " (UTC).") {
 		t.Fatalf("the withdrawal receipt omits the payment for work done: %v", err)
 	}
-	b.signOut()
-	configureOperatorBrowser(t, b)
-	if page := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en"); !strings.Contains(page, "Refund what was paid for Pace beyond the work done, within 14 days") {
+	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done, within 14 days") {
 		t.Fatal("the operator is not told to refund the rest")
 	}
 }
@@ -96,31 +141,20 @@ func TestPaceWithdrawnBeforeItsStartOwesNoRefund(t *testing.T) {
 	b, _ := invoicePaceFixture(t)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-medium"))
 	withdrawFixturePace(t, b)
-	b.signOut()
-	configureOperatorBrowser(t, b)
-	if page := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en"); strings.Contains(page, "Refund what was paid for Pace") {
+	if strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace") {
 		t.Fatal("the operator is asked to refund Pace that never started")
 	}
 }
 
 func TestCardPaceWithdrawalIsUndoneAtStripe(t *testing.T) {
-	b, recorder, clock, renewal := openCardPaceFixture(t)
-	order := orderID(t, b)
-	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
-	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 1 || !recorder.calls[0].RenewAt.Equal(renewal) {
-		t.Fatalf("the agreed start did not reach Stripe without a receipt: %v, %d calls", err, len(recorder.calls))
+	b, recorder, clock, renewal, order := startedCardPaceFixture(t)
+	if len(recorder.calls) != 1 || !recorder.calls[0].RenewAt.Equal(renewal) {
+		t.Fatalf("the agreed start did not reach Stripe without a receipt: %d calls", len(recorder.calls))
 	}
-	*clock = renewal.Add(time.Hour)
-	if status := cardPaceInvoice(t, b, order, renewal, *clock, 62500); status != http.StatusOK {
-		t.Fatalf("the first Pace month returned %d", status)
-	}
+	payFixtureMonth(t, b, clock, order, renewal, 62500)
 	withdrawFixturePace(t, b)
 	*clock = clock.Add(time.Hour)
-	for range 2 {
-		if err := b.svc.SyncCardPace(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	syncCardPaceTwice(t, b)
 	if len(recorder.calls) != 2 {
 		t.Fatalf("Stripe received %d changes, want the start and its removal once", len(recorder.calls))
 	}
@@ -130,29 +164,18 @@ func TestCardPaceWithdrawalIsUndoneAtStripe(t *testing.T) {
 		len(got.Before) != 2 || len(got.After) != 1 || got.After[0].AmountMinor != 12500 {
 		t.Fatalf("the withdrawn Pace was not removed from the next renewal: %+v", got)
 	}
-	*clock = next.Add(time.Hour)
-	if status := cardPaceInvoice(t, b, order, next, *clock, 12500); status != http.StatusOK || chargeStates(t, b)[monthPeriod(next)] != "settled" {
-		t.Fatalf("the renewal without Pace was not recorded: %d", status)
-	}
+	payFixtureMonth(t, b, clock, order, next, 12500)
 }
 
 func TestCardPaceWithdrawnTooLateForTheRenewalRecordsThePaidMonth(t *testing.T) {
-	b, recorder, clock, renewal := openCardPaceFixture(t)
-	order := orderID(t, b)
-	*clock = renewal.AddDate(0, 0, -10)
-	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	b, recorder, clock, renewal, order := orderedCardPaceFixture(t)
 	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 1 {
 		t.Fatalf("the agreed start did not reach Stripe: %v", err)
 	}
 	*clock = renewal.Add(-time.Minute)
 	withdrawFixturePace(t, b)
-	*clock = renewal.Add(time.Hour)
-	if status := cardPaceInvoice(t, b, order, renewal, *clock, 62500); status != http.StatusOK || chargeStates(t, b)[monthPeriod(renewal)] != "settled" {
-		t.Fatalf("the paid month was not recorded after a late withdrawal: %d", status)
-	}
-	b.signOut()
-	configureOperatorBrowser(t, b)
-	if page := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en"); !strings.Contains(page, "Refund what was paid for Pace beyond the work done") {
+	payFixtureMonth(t, b, clock, order, renewal, 62500)
+	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done") {
 		t.Fatal("the operator is not told to refund the month charged after the withdrawal")
 	}
 }
@@ -178,26 +201,16 @@ func TestPaceUpgradeWithdrawnKeepsThePaidEarlierPace(t *testing.T) {
 func TestCardPaceWithdrawnAfterALostReplyIsStillRemoved(t *testing.T) {
 	for name, paid := range map[string]int64{"Stripe had the change": 62500, "Stripe never got the change": 12500} {
 		t.Run(name, func(t *testing.T) {
-			b, recorder, clock, renewal := openCardPaceFixture(t)
-			order := orderID(t, b)
-			*clock = renewal.AddDate(0, 0, -10)
-			submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+			b, recorder, clock, renewal, order := orderedCardPaceFixture(t)
 			recorder.err = errors.New("the provider reply was lost")
 			if err := b.svc.SyncCardPace(t.Context()); err == nil || len(recorder.calls) != 1 {
 				t.Fatalf("the lost reply was not reported: %v", err)
 			}
 			*clock = renewal.Add(-time.Minute)
 			withdrawFixturePace(t, b)
-			*clock = renewal.Add(time.Hour)
-			if status := cardPaceInvoice(t, b, order, renewal, *clock, paid); status != http.StatusOK || chargeStates(t, b)[monthPeriod(renewal)] != "settled" {
-				t.Fatalf("the month Stripe charged was not recorded: %d", status)
-			}
+			payFixtureMonth(t, b, clock, order, renewal, paid)
 			recorder.err = nil
-			for range 2 {
-				if err := b.svc.SyncCardPace(t.Context()); err != nil {
-					t.Fatal(err)
-				}
-			}
+			syncCardPaceTwice(t, b)
 			if len(recorder.calls) != 2 {
 				t.Fatalf("Stripe received %d changes, want the lost start and one removal", len(recorder.calls))
 			}
@@ -212,12 +225,7 @@ func TestCardPaceWithdrawnAfterALostReplyIsStillRemoved(t *testing.T) {
 func TestCardPaceWithdrawalIsUndoneBeforeALaterOrderEnd(t *testing.T) {
 	for name, months := range map[string]int{"still bills": 3, "ends first": 0} {
 		t.Run(name, func(t *testing.T) {
-			b, recorder, clock, renewal := openCardPaceFixture(t)
-			order := orderID(t, b)
-			submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
-			if err := b.svc.SyncCardPace(t.Context()); err != nil {
-				t.Fatal(err)
-			}
+			b, recorder, clock, renewal, order := startedCardPaceFixture(t)
 			*clock = renewal.Add(time.Hour)
 			last := renewal.AddDate(0, months, 0)
 			cancelAt := last.AddDate(0, 1, 0)
@@ -260,16 +268,8 @@ func TestRefundingWithdrawnPaceKeepsTheRestOfTheMonth(t *testing.T) {
 		reversals int
 	}{"only Pace": {50000, 0}, "the whole month": {62500, 1}} {
 		t.Run(name, func(t *testing.T) {
-			b, recorder, clock, renewal := openCardPaceFixture(t)
-			order := orderID(t, b)
-			submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
-			if err := b.svc.SyncCardPace(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			*clock = renewal.Add(time.Hour)
-			if status := cardPaceInvoice(t, b, order, renewal, *clock, 62500); status != http.StatusOK {
-				t.Fatalf("the first Pace month returned %d", status)
-			}
+			b, recorder, clock, renewal, order := startedCardPaceFixture(t)
+			payFixtureMonth(t, b, clock, order, renewal, 62500)
 			withdrawFixturePace(t, b)
 			// Make the withdrawal effective on the database clock too.
 			fixtureExec(t, migrationDB(t), `UPDATE portal_pace_withdrawals SET withdrawn_at=clock_timestamp()-interval '1 second'
@@ -306,16 +306,8 @@ func TestSettlementLimitCountsOnlyChargesStillPaid(t *testing.T) {
 // A removal that missed its renewal must be tried until Stripe has the earlier
 // bill, and the month Stripe charged in between still funds the order.
 func TestMissedCardPaceRemovalIsRetriedAtTheNextRenewal(t *testing.T) {
-	b, recorder, clock, renewal := openCardPaceFixture(t)
-	order := orderID(t, b)
-	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
-	if err := b.svc.SyncCardPace(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	*clock = renewal.Add(time.Hour)
-	if status := cardPaceInvoice(t, b, order, renewal, *clock, 62500); status != http.StatusOK {
-		t.Fatalf("the first Pace month returned %d", status)
-	}
+	b, recorder, clock, renewal, order := startedCardPaceFixture(t)
+	payFixtureMonth(t, b, clock, order, renewal, 62500)
 	withdrawFixturePace(t, b)
 	recorder.err = errors.New("the card payment is overdue")
 	if err := b.svc.SyncCardPace(t.Context()); err == nil {
@@ -326,51 +318,31 @@ func TestMissedCardPaceRemovalIsRetriedAtTheNextRenewal(t *testing.T) {
 		t.Fatal("Pace can be ordered again before Stripe dropped the withdrawn one")
 	}
 	missed := renewal.AddDate(0, 1, 0)
-	*clock = missed.Add(time.Hour)
-	if status := cardPaceInvoice(t, b, order, missed, *clock, 62500); status != http.StatusOK || chargeStates(t, b)[monthPeriod(missed)] != "settled" {
-		t.Fatalf("the month Stripe charged with Pace was not recorded: %d", status)
-	}
+	payFixtureMonth(t, b, clock, order, missed, 62500)
 	recorder.err = nil
 	calls := len(recorder.calls)
-	for range 2 {
-		if err := b.svc.SyncCardPace(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	syncCardPaceTwice(t, b)
 	if len(recorder.calls) != calls+1 || !recorder.calls[calls].RenewAt.Equal(missed.AddDate(0, 1, 0)) || len(recorder.calls[calls].After) != 1 {
 		t.Fatalf("the missed removal was not sent for the next renewal: %+v", recorder.calls)
 	}
 	last := missed.AddDate(0, 1, 0)
-	*clock = last.Add(time.Hour)
-	if status := cardPaceInvoice(t, b, order, last, *clock, 12500); status != http.StatusOK || chargeStates(t, b)[monthPeriod(last)] != "settled" {
-		t.Fatalf("the month without Pace was not recorded: %d", status)
-	}
+	payFixtureMonth(t, b, clock, order, last, 12500)
 }
 
 func TestOperatorRefundsPaceChargedAfterAWithdrawalBeforeItsStart(t *testing.T) {
-	b, recorder, clock, renewal := openCardPaceFixture(t)
-	order := orderID(t, b)
-	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
-	if err := b.svc.SyncCardPace(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	b, recorder, clock, renewal, order := startedCardPaceFixture(t)
 	*clock = clock.Add(time.Hour)
 	withdrawFixturePace(t, b)
 	recorder.err = errors.New("Stripe is unavailable")
 	if err := b.svc.SyncCardPace(t.Context()); err == nil {
 		t.Fatal("a failed removal was not reported")
 	}
-	*clock = renewal.Add(time.Hour)
-	if status := cardPaceInvoice(t, b, order, renewal, *clock, 62500); status != http.StatusOK {
-		t.Fatalf("the charged month returned %d", status)
-	}
+	payFixtureMonth(t, b, clock, order, renewal, 62500)
 	recorder.err = nil
 	if err := b.svc.SyncCardPace(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	b.signOut()
-	configureOperatorBrowser(t, b)
-	if page := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en"); !strings.Contains(page, "Refund what was paid for Pace beyond the work done") {
+	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done") {
 		t.Fatal("the operator is not told to refund Pace charged after the withdrawal")
 	}
 }
