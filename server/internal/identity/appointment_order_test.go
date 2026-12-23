@@ -234,6 +234,15 @@ func TestPaidAppointmentOrderKeepsItsSelectedSlot(t *testing.T) {
 				t.Fatalf("superseded hold was accepted: %v", err)
 			}
 			slot := appointmentOrderSelection{Reservation: reservation, Revision: 2}
+			for want, consent := range map[error]struct{ early, terms bool }{
+				errTermsNotAccepted: {early: true}, errProjectStartRequired: {terms: true},
+			} {
+				_, err := b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", consent.early, false, false, nil, mailContext{Lang: tt.lang, TermsHash: hash, TermsAccepted: consent.terms}, slot)
+				var stored int
+				if scan := b.pool.QueryRow(ctx, `SELECT count(*) FROM portal_orders`).Scan(&stored); scan != nil || !errors.Is(err, want) || stored != 0 {
+					t.Fatalf("appointment order without full consent: %v, %d stored, want %v: %v", err, stored, want, scan)
+				}
+			}
 			first, err := place(slot)
 			if err != nil || first.appointment != slot || first.MonthlyMinor != 0 {
 				t.Fatalf("exact held appointment could not be ordered: %v", err)

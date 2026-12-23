@@ -373,7 +373,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'In the client portal, open the project request for your order, choose “Withdraw from contract”, enter your name and choose “Confirm withdrawal”. I’ll email you a receipt with your withdrawal and the date and time you submitted it.',
         `To withdraw, tell me clearly before the deadline, for example by email to ${company.email}. You can use the form below, but you do not have to. It is enough to send your message before the deadline.`,
         'Before you order a project, you expressly request in a separate checkbox that work starts within the withdrawal period, and acknowledge that your right to withdraw ends if I fully complete the work before the withdrawal period expires.',
-        'If you withdraw after work has started at your request, your refund is based on the work done before I receive your withdrawal. You pay only for that part, with an amount proportionate to the full price of the agreement.',
+        'If you withdraw after work has started at your request, your refund is based on the work done until you withdraw. You pay only for that part, with an amount proportionate to the full price of the agreement.',
         'If you withdraw, I refund what you have paid, minus any payment for work already done, without undue delay and no later than 14 days after I receive your message. I use the same payment method you used, unless you expressly agree to another, and the refund costs you nothing.'
         ]
       },
@@ -509,7 +509,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Åbn projektforespørgslen for din bestilling i kundeportalen, vælg »Fortryd aftale«, skriv dit navn, og vælg »Bekræft fortrydelse«. Jeg sender dig en kvittering på e-mail med din fortrydelse og dato og klokkeslæt for indsendelsen.',
         `Hvis du vil fortryde, skal du give mig en tydelig besked inden fristen, fx på e-mail til ${company.email}. Du kan bruge formularen nedenfor, men det er ikke et krav. Det er nok, at du sender beskeden inden fristens udløb.`,
         'Før du bestiller et projekt, skal du i et særskilt afkrydsningsfelt anmode udtrykkeligt om, at arbejdet begynder inden fristens udløb. Samtidig anerkender du, at fortrydelsesretten ophører, hvis jeg har udført arbejdet helt inden da.',
-        'Fortryder du, efter at arbejdet er begyndt på din anmodning, afhænger tilbagebetalingen af det arbejde, der er udført, inden jeg modtager din fortrydelse. Du betaler kun for den del, og beløbet står i forhold til den samlede pris for aftalen.',
+        'Fortryder du, efter at arbejdet er begyndt på din anmodning, afhænger tilbagebetalingen af det arbejde, der er udført, indtil du fortryder. Du betaler kun for den del, og beløbet står i forhold til den samlede pris for aftalen.',
         'Fortryder du, tilbagebetaler jeg det, du har betalt, med fradrag af en eventuel betaling for udført arbejde, uden unødig forsinkelse og senest 14 dage efter, at jeg har modtaget din besked. Jeg bruger samme betalingsmiddel, som du brugte, medmindre du udtrykkeligt accepterer et andet, og tilbagebetalingen koster dig intet.'
         ]
       },

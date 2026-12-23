@@ -26,8 +26,8 @@ test('the order button stays disabled until every required consent is checked', 
   const consents = [{ checked: false }, { checked: false }];
   const button = { disabled: false };
   const form = {
-    querySelector: () => button,
-    querySelectorAll: () => consents,
+    querySelector: (selector) => selector === 'button[type="submit"]' ? button : null,
+    querySelectorAll: (selector) => selector === 'input[type="checkbox"][required]' ? consents : [],
     addEventListener: (type, listener) => { listeners[type] = listener; },
   };
   const page = vm.createContext({

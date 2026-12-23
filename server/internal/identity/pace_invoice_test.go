@@ -70,6 +70,9 @@ func submitPaceChange(t *testing.T, b *browserFixture, fields url.Values) {
 func TestPaceOrderRequiresAcceptedTerms(t *testing.T) {
 	b, _ := invoicePaceFixture(t)
 	fields := paceInvoiceForm(t, b, "pace-medium")
+	if _, page, _ := b.request("GET", invoicePacePath+"?lang=en&pace=pace-medium", nil, ""); !strings.Contains(page, `<form data-order-consent method="post" action="`+invoicePacePath+`/pace-change"`) {
+		t.Fatal("the Pace order form does not wait for its consent")
+	}
 	if fields.Get("terms_accepted") != "yes" {
 		t.Fatal("the Pace order form lacks a required consent to the terms")
 	}
@@ -88,9 +91,10 @@ func TestPaceOrderRequiresAcceptedTerms(t *testing.T) {
 func TestInvoicePaceConfirmationPreservesPaidMonthAndReplays(t *testing.T) {
 	b, current := invoicePaceFixture(t)
 	fields := paceInvoiceForm(t, b, "pace-medium")
-	for i := 0; i < 2; i++ {
-		submitPaceChange(t, b, fields)
-	}
+	submitPaceChange(t, b, fields)
+	// A form opened before the terms box existed can still be retried.
+	fields.Del("terms_accepted")
+	submitPaceChange(t, b, fields)
 
 	acknowledgeFixturePace(t, b, fields.Get("order"))
 	var count int
