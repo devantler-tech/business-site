@@ -458,6 +458,11 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					}
 					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
 				}
+				// An open payment can still be completed when EU sales are off, but no new one starts.
+				if slices.ContainsFunc(page.Checkouts, orderCheckout.Replaceable) && !b.foundation.saleOpen(ctx, page.Order.VAT) {
+					page.CardCountryHold, page.CardHold = true, "contact-us"
+					page.Checkouts = slices.DeleteFunc(page.Checkouts, orderCheckout.Replaceable)
+				}
 				for _, c := range page.Checkouts {
 					page.CheckoutRestart = page.CheckoutRestart || c.Replaceable()
 				}

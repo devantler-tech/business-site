@@ -315,8 +315,9 @@ func (v saleVAT) matches(country, number string) bool {
 
 // euPrivateRoom reports whether one more order keeps private EU sales under the
 // limit. It counts more than a year can hold: every one-time price ordered or paid in
-// the last twelve months or still payable, a full year of every running monthly price and every month an ended
-// order was billed or still will be, paid or not.
+// the last twelve months or still payable, a full year of every running monthly price,
+// or what was paid if that is more, and every month an ended order was billed or still
+// will be, paid or not.
 func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) error {
 	var committed int64
 	if err := db.QueryRow(ctx, `SELECT coalesce(sum(
@@ -328,7 +329,8 @@ func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) e
       + CASE WHEN EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) THEN 0
         ELSE o.monthly_minor * coalesce((SELECT count(*) FROM portal_order_ends e, generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',now()::timestamp)-interval '1 year'),e.last_month::timestamp,interval '1 month') AS m(month)
           WHERE e.order_id=o.id AND NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period=to_char(m.month,'YYYY-MM') AND c.settled_at IS NOT NULL)),0) END
-    ELSE 12*o.monthly_minor END),0)::bigint
+    ELSE greatest(12*o.monthly_minor,
+      coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)) END),0)::bigint
  FROM portal_orders o WHERE o.vat_treatment='eu-private'`).Scan(&committed); err != nil {
 		return errTriageStorage
 	}

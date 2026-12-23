@@ -493,6 +493,25 @@ func TestCardDanishContactWithVATNumberIsOffered(t *testing.T) {
 	}
 }
 
+// settleMonths records recent payments for every month from first to last, counted back from now.
+func settleMonths(t *testing.T, first, last int) {
+	t.Helper()
+	if _, err := migrationDB(t).Exec(t.Context(), `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at)
+ SELECT o.id,to_char(m,'YYYY-MM'),'portal-'||o.id||'-'||to_char(m,'YYYY-MM'),12500,10000,2500,'settled','fixture',now()-interval '1 month'
+ FROM portal_orders o, generate_series(date_trunc('month',now()::timestamp)-make_interval(months=>$1),date_trunc('month',now()::timestamp)-make_interval(months=>$2),interval '1 month') m`, first, last); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A month paid late can put thirteen payments of a running subscription in one year.
+func TestCardEUPrivateLimitCountsARunningOrdersLatePayments(t *testing.T) {
+	b := placedPrivateOrder(t)
+	settleMonths(t, 11, 0)
+	assertEURoomLeft(t, b, int64(euPrivateLimitMinor*125/100-375000-12*12500))
+	settleMonths(t, 12, 12)
+	assertEURoomLeft(t, b, int64(euPrivateLimitMinor*125/100-375000-13*12500))
+}
+
 // An ended order counts every month it is billed, also one that is not paid yet.
 func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	b := placedPrivateOrder(t)
@@ -509,9 +528,7 @@ func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	assertEURoomLeft(t, b, left-12500)
 	// A year of recent payments does not hide the last month, which is still unpaid.
 	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_from=(date_trunc('month',now())-interval '13 months')::date`)
-	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at)
- SELECT o.id,to_char(m,'YYYY-MM'),'portal-'||o.id||'-'||to_char(m,'YYYY-MM'),12500,10000,2500,'settled','fixture',now()-interval '1 month'
- FROM portal_orders o, generate_series(date_trunc('month',now()::timestamp)-interval '13 months',date_trunc('month',now()::timestamp)-interval '2 months',interval '1 month') m`)
+	settleMonths(t, 13, 2)
 	assertEURoomLeft(t, b, int64(euPrivateLimitMinor*125/100-375000-13*12500))
 }
 
@@ -545,6 +562,9 @@ func TestCardEUSwitchedOffStopsANewPayment(t *testing.T) {
 	restart := cardCheckoutRetryForm(t, receipt(t, b, "en"))
 	before, updates := len(stripe.sessions()), len(stripe.updates)
 	euFlags(t, b, false)
+	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "You cannot order here right now.") {
+		t.Error("the receipt offers a payment that cannot start")
+	}
 	b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL)
 	if len(stripe.sessions()) != before || len(stripe.updates) != updates {
 		t.Fatal("a new payment reached Stripe while EU sales were off")
