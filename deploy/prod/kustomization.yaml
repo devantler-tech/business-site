@@ -64,6 +64,12 @@ patches:
       - op: add
         path: /spec/secretProjections/0/items/-
         value: {key: numina-api-key, path: numina-api-key}
+      - op: add
+        path: /spec/secretProjections/0/items/-
+        value: {key: stripe-api-key, path: stripe-api-key}
+      - op: add
+        path: /spec/secretProjections/0/items/-
+        value: {key: stripe-webhook-secret, path: stripe-webhook-secret}
 # Both migrations and the retention CronJob run the image the publisher pins
 # for the WebApp.
 replacements:

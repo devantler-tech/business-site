@@ -12,9 +12,13 @@ import (
 // written independently of the template.
 var contactBillingReference = map[string]string{
 	"en": contactBillingMarkup("Billing details", "Fill these in before you order. We use them for your invoice and card payment. If you choose Denmark, we also need your address.",
-		"Country", "Choose a country", "Denmark", "Another country", "Street and number", "Postal code", "City", "CVR number (Danish companies only)"),
+		"Country", "Choose a country", "Denmark", "Another country", "Street and number", "Postal code", "City", "CVR number (Danish companies only)") +
+		contactInvoiceMarkup("Email the invoice after each card payment", "Yes", "No", "Different email for invoices (optional)",
+			"For example, the address of your accounting software. If it is empty, we use your contact email. You can also get your invoices from your order."),
 	"da": contactBillingMarkup("Fakturaoplysninger", "Udfyld dem, før du bestiller. Vi bruger dem til din faktura og kortbetaling. Vælger du Danmark, skal vi også bruge din adresse.",
-		"Land", "Vælg land", "Danmark", "Et andet land", "Vej og nummer", "Postnummer", "By", "CVR-nummer (kun danske virksomheder)"),
+		"Land", "Vælg land", "Danmark", "Et andet land", "Vej og nummer", "Postnummer", "By", "CVR-nummer (kun danske virksomheder)") +
+		contactInvoiceMarkup("Send fakturaen på e-mail efter hver kortbetaling", "Ja", "Nej", "Anden e-mail til fakturaer (valgfri)",
+			"Skriv fx adressen til dit regnskabsprogram. Er feltet tomt, bruger vi din kontakt-e-mail. Du kan også hente dine fakturaer under din ordre."),
 }
 
 func contactBillingMarkup(legend, help, country, choose, denmark, other, street, zip, city, cvr string) string {
@@ -25,7 +29,14 @@ func contactBillingMarkup(legend, help, country, choose, denmark, other, street,
 		`<label for="contact-street">` + street + `</label><input id="contact-street" name="street" value="" autocomplete="address-line1" maxlength="160"/>` +
 		`<label for="contact-zip">` + zip + `</label><input id="contact-zip" name="zip" value="" autocomplete="postal-code" maxlength="16"/>` +
 		`<label for="contact-city">` + city + `</label><input id="contact-city" name="city" value="" autocomplete="address-level2" maxlength="80"/>` +
-		`<label for="contact-cvr">` + cvr + `</label><input id="contact-cvr" name="cvr" value="" inputmode="numeric" maxlength="16"/></fieldset>`
+		`<label for="contact-cvr">` + cvr + `</label><input id="contact-cvr" name="cvr" value="" inputmode="numeric" maxlength="16"/>`
+}
+
+func contactInvoiceMarkup(send, yes, no, other, help string) string {
+	return `<label for="contact-invoice-emails">` + send + `</label><select id="contact-invoice-emails" name="invoice_emails" aria-describedby="contact-invoice-help">` +
+		`<option value="yes" selected="">` + yes + `</option><option value="no">` + no + `</option></select>` +
+		`<label for="contact-invoice-email">` + other + `</label><input id="contact-invoice-email" type="email" name="invoice_email" value="" maxlength="254" aria-describedby="contact-invoice-help"/>` +
+		`<p id="contact-invoice-help">` + help + `</p></fieldset>`
 }
 
 // checkContactBilling requires the exact billing section directly before the save

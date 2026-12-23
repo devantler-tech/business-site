@@ -1,0 +1,203 @@
+package identity
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/mail"
+)
+
+const fixturePDF = "%PDF-1.4 fictional invoice"
+
+// renewal pays the month after the subscription started and returns its period.
+func renewal(t *testing.T, b *browserFixture, fake *fakeStripe, invoice string, month time.Time) string {
+	t.Helper()
+	fake.mu.Lock()
+	fake.files[invoice] = fixturePDF
+	fake.invoices[invoice] = map[string]any{"id": invoice, "number": "DT-0007", "invoice_pdf": fake.address + "/invoice/" + invoice}
+	fake.mu.Unlock()
+	if status := sendEvent(t, b, "evt_"+invoice, "invoice.paid", map[string]any{"id": invoice, "status": "paid", "billing_reason": "subscription_cycle",
+		"amount_paid": 12500, "currency": "dkk", "created": month.Unix(), "parent": map[string]any{"subscription_details": map[string]any{"subscription": "sub_1"}}}, webhookSecret); status != http.StatusOK {
+		t.Fatalf("the renewal event returned %d", status)
+	}
+	return month.Format("2006-01")
+}
+
+func nextMonth() time.Time {
+	now := time.Now().UTC()
+	return time.Date(now.Year(), now.Month()+1, 1, 0, 0, 5, 0, time.UTC)
+}
+
+func invoiceMessages(m *fakeMailer) (found []mail.Message) {
+	for _, message := range m.messages() {
+		if message.Attachment != nil {
+			found = append(found, message)
+		}
+	}
+	return found
+}
+
+func invoiceMailState(t *testing.T, b *browserFixture, period string) string {
+	t.Helper()
+	var state string
+	if err := b.pool.QueryRow(t.Context(), `SELECT state FROM portal_invoice_mails WHERE period=$1`, period).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+func retryInvoicesNow(t *testing.T) {
+	t.Helper()
+	fixtureExec(t, migrationDB(t), `UPDATE portal_invoice_mails SET retry_at=clock_timestamp()-interval '1 second'`)
+}
+
+func TestInvoiceMailFollowsEachCardPayment(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	m := mailFixture(t, b)
+	fake.mu.Lock()
+	fake.paid["cs_test_1"], fake.files["in_once"] = "in_once", fixturePDF
+	fake.invoices["in_once"] = map[string]any{"id": "in_once", "number": "DT-0006", "invoice_pdf": fake.address + "/invoice/in_once"}
+	fake.mu.Unlock()
+	if status := sendEvent(t, b, "evt_once", "checkout.session.completed", map[string]any{"id": "cs_test_1", "mode": "payment", "payment_status": "paid", "amount_total": 375000, "currency": "dkk"}, webhookSecret); status != http.StatusOK {
+		t.Fatalf("the payment event returned %d", status)
+	}
+	month := nextMonth()
+	renewal(t, b, fake, "in_month", month)
+	for range 2 { // The second run finds nothing left to send.
+		if err := b.svc.SendQueuedMail(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sent := invoiceMessages(m)
+	if len(sent) != 2 {
+		t.Fatalf("%d invoices were emailed", len(sent))
+	}
+	bodies := sent[0].Body + sent[1].Body
+	for _, want := range []string{"DT-0006", "3750 DKK", "one-time amount", "DT-0007", "125 DKK", month.Format("January 2006"), "/requests/" + proposalRequestID + "?lang=en"} {
+		if !strings.Contains(bodies, want) {
+			t.Errorf("the invoice emails lack %q", want)
+		}
+	}
+	for _, message := range sent {
+		if message.To != "client@example.invalid" || string(message.Attachment.Data) != fixturePDF {
+			t.Fatalf("unexpected invoice email to %q", message.To)
+		}
+	}
+}
+
+func TestInvoiceMailFollowsTheCustomersChoice(t *testing.T) {
+	for name, trial := range map[string]struct {
+		emails, address, state string
+		to                     []string
+	}{
+		"off":             {"no", "", "declined", nil},
+		"another address": {"yes", "books@example.invalid", "sent", []string{"books@example.invalid"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, fake := subscribedCardOrder(t)
+			m := mailFixture(t, b)
+			if status := saveBilling(t, b, url.Values{"invoice_emails": {trial.emails}, "invoice_email": {trial.address}}); status != http.StatusSeeOther {
+				t.Fatalf("saving the choice returned %d", status)
+			}
+			if page := mustPage(t, b, "/portal/contact?lang=en"); !strings.Contains(page, `value="`+trial.emails+`" selected`) || !strings.Contains(page, `name="invoice_email" value="`+trial.address+`"`) {
+				t.Fatal("the saved choice is not shown again")
+			}
+			// A form from before the choice existed keeps it.
+			if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
+				t.Fatalf("saving without the choice returned %d", status)
+			}
+			period := renewal(t, b, fake, "in_choice", nextMonth())
+			if err := b.svc.SendQueuedMail(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			var to []string
+			for _, message := range invoiceMessages(m) {
+				to = append(to, message.To)
+			}
+			if strings.Join(to, ",") != strings.Join(trial.to, ",") || invoiceMailState(t, b, period) != trial.state {
+				t.Fatalf("the invoice went to %q in state %q", to, invoiceMailState(t, b, period))
+			}
+		})
+	}
+}
+
+func TestInvoiceMailRefusesAnInvalidChoice(t *testing.T) {
+	b, _ := subscribedCardOrder(t)
+	for name, form := range map[string]url.Values{
+		"address":        {"invoice_emails": {"yes"}, "invoice_email": {"not an address"}},
+		"choice":         {"invoice_emails": {"maybe"}, "invoice_email": {""}},
+		"missing choice": {"invoice_email": {"books@example.invalid"}},
+	} {
+		if status := saveBilling(t, b, form); status != http.StatusBadRequest {
+			t.Errorf("%s returned %d", name, status)
+		}
+	}
+}
+
+func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	m := mailFixture(t, b)
+	period := renewal(t, b, fake, "in_retry", nextMonth())
+	fake.mu.Lock()
+	fake.files["in_retry"] = "<html>not ready</html>"
+	fake.mu.Unlock()
+	if err := b.svc.SendQueuedMail(t.Context()); err == nil || len(invoiceMessages(m)) != 0 || invoiceMailState(t, b, period) != "queued" {
+		t.Fatalf("a missing PDF was not kept for later: %v", err)
+	}
+	fake.mu.Lock()
+	fake.files["in_retry"] = fixturePDF
+	fake.mu.Unlock()
+	if err := b.svc.SendQueuedMail(t.Context()); err != nil || len(invoiceMessages(m)) != 0 {
+		t.Fatalf("the retry did not wait: %v", err)
+	}
+	// An unsettled outcome is never repeated.
+	var attempts int
+	if err := b.svc.EnableMail(mailerFunc(func(_ context.Context, message mail.Message) error {
+		if message.Attachment != nil {
+			attempts++
+			return mail.ErrDeliveryUnconfirmed
+		}
+		return nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		retryInvoicesNow(t)
+		_ = b.svc.SendQueuedMail(t.Context())
+	}
+	if attempts != 1 || invoiceMailState(t, b, period) != "unconfirmed" {
+		t.Fatalf("%d attempts left the state %q", attempts, invoiceMailState(t, b, period))
+	}
+}
+
+func TestInvoiceOpensFromTheOrder(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	period := renewal(t, b, fake, "in_open", nextMonth())
+	path := "/requests/" + proposalRequestID + "/invoices/" + period
+	if body := receipt(t, b, "en"); !strings.Contains(body, path+`">Get invoice (PDF)`) {
+		t.Fatal("the paid month has no invoice link")
+	}
+	const pdf = "https://pay.stripe.com/invoice/fictional/pdf"
+	for link, want := range map[string]int{pdf: http.StatusSeeOther, "https://stripe.com.example.invalid/pdf": http.StatusServiceUnavailable} {
+		fake.mu.Lock()
+		fake.invoices["in_open"]["invoice_pdf"] = link
+		fake.mu.Unlock()
+		status, _, header := b.request(http.MethodGet, "/portal"+path, nil, "")
+		if status != want || (want == http.StatusSeeOther && header.Get("Location") != pdf) {
+			t.Errorf("%s returned %d", link, status)
+		}
+	}
+	for _, other := range []string{"acceptance", "2001-01", "nonsense"} {
+		if status, _, _ := b.request(http.MethodGet, "/portal/requests/"+proposalRequestID+"/invoices/"+other, nil, ""); status != http.StatusNotFound {
+			t.Errorf("%s returned %d", other, status)
+		}
+	}
+	triageSignIn(t, b, "another-client", "another-client-key", "client")
+	if status, _, _ := b.request(http.MethodGet, "/portal"+path, nil, ""); status != http.StatusNotFound {
+		t.Fatalf("another customer's invoice returned %d", status)
+	}
+}
