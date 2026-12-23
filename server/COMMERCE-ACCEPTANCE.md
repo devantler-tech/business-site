@@ -80,9 +80,10 @@ delivery path; never copy them into test fixtures or acceptance notes.
 4. **Binding order.** Read the complete terms and withdrawal form before the
    payment-obligation button. Exercise new-order refusal for missing contact,
    sender or terms and a stale/forged terms reference. Check that no order,
-   launch place, invoice or checkout survives refusal. Confirm the express
-   request to start work is unchecked on first render. Submitting a paid project
-   order without it must leave no order or billing effects. With it checked,
+   launch place, invoice or checkout survives refusal. Confirm that acceptance of
+   the terms and the express request to start work are unchecked on first render,
+   and that the order button stays grey until both are checked. Submitting a paid
+   project order without either must leave no order or billing effects. With both checked,
    verify that the request and withdrawal acknowledgment are recorded.
 5. **Durable confirmation.** Receive the actual order email in the chosen
    language. It must contain the original acceptance/version, scope, deliverables,

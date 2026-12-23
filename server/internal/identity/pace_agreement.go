@@ -114,7 +114,7 @@ func (s *Foundation) pacePurchasesReady(ctx context.Context) bool {
 	return err == nil && enabled && ctx.Err() == nil
 }
 
-func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string) error {
+func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string, termsAccepted bool) error {
 	tx, o, err := s.orderWrite(ctx, p, request, order, s.beginClientProposalWrite, false)
 	if err != nil {
 		return err
@@ -136,6 +136,10 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		}
 	}
 	ending := addon == endPaceID
+	// After the replay above: a recorded change keeps its own consent.
+	if !ending && !termsAccepted {
+		return errTermsNotAccepted
+	}
 	if !ready(ctx) {
 		return ErrDenied
 	}
@@ -200,7 +204,7 @@ func confirmedPaceOrder(r *http.Request, actionFields ...string) (string, bool) 
 }
 
 func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
-	order, confirmed := confirmedPaceOrder(r, "pace", "pace_review")
+	order, confirmed := confirmedPaceOrder(r, "pace", "pace_review", "terms_accepted")
 	addon, fingerprint := r.PostForm.Get("pace"), r.PostForm.Get("pace_review")
 	offer, valid := findAddon(addon)
 	if !confirmed || !billingEndFingerprint.MatchString(fingerprint) ||
@@ -209,7 +213,7 @@ func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base())
+	err := b.foundation.confirmOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, addon, fingerprint, language(r), b.origin+b.base(), r.PostForm.Get("terms_accepted") == "yes")
 	b.paceMutationResult(w, r, addon, err)
 }
 

@@ -49,6 +49,7 @@ func (s *Foundation) EnableMail(m Mailer) error {
 type mailContext struct {
 	Lang, Portal, TermsHash string
 	VAT                     string // the VAT treatment the customer was shown, from saleVAT.Key
+	TermsAccepted           bool   // the customer accepted the terms TermsHash names
 }
 
 // orderMail is the data of an order confirmation or withdrawal receipt.

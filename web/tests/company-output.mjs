@@ -176,6 +176,10 @@ export function assertCompanyOutput(candidate, {identity, projectInquiry = false
           walk(main).some(node => node.tagName === "p" && earlyStartTerms.every(phrase => text(node).includes(phrase))),
           `${locale} terms explain the separate express request and when withdrawal ends`,
         );
+        assert.ok(
+          text(main).includes(locale === "da" ? "Jeg tager ikke imod projektbestillinger, der venter, til fortrydelsesfristen er udløbet." : "I do not take project orders that wait for the withdrawal period to end."),
+          `${locale} terms refuse orders that wait for the withdrawal period to end`,
+        );
         const [publishedNotice, paceNotice] = locale === "da"
           ? ["en måneds varsel", "Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger."]
           : ["one month’s notice", "Monthly billing ends after the billing month in which you cancel."];

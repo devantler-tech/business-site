@@ -500,7 +500,7 @@ func TestCardEUBillingDetailsAreLockedDuringAnOrder(t *testing.T) {
 	}
 	reader := &savingReader{billingContactWriter: api, t: t, b: b, saved: make(chan error, 1), save: func() error {
 		return b.svc.saveContact(t.Context(), client, contactData{Name: "Fictional Client", Email: "client@example.invalid", Revision: revision, BillingGiven: true,
-			Billing: billingDetails{Country: "DK", Street: "Example Street 1", Zip: "1234", City: "Exampleby"}})
+			Billing: billingDetails{Country: "DK", Street: "Example Street 1", Zip: "1234", City: "Berlin"}})
 	}}
 	b.svc.LinkBillingContactReader(reader)
 	postCardOrder(t, b, form)
@@ -556,7 +556,7 @@ func TestCardEUCompanyNeedsTermsWithoutVAT(t *testing.T) {
 	defer fixtureExec(t, migrationDB(t), `ALTER TABLE portal_proposals ENABLE TRIGGER USER`)
 	fixtureExec(t, migrationDB(t), `UPDATE portal_proposals SET monthly_terms='Prisen er med moms.'`)
 	page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=da")
-	if strings.Contains(page, `name="collection" value="card"`) || !strings.Contains(page, "Du kan ikke bestille her lige nu.") {
+	if strings.Contains(page, `name="collection" value="card"`) || !strings.Contains(page, "ned@devantler.tech, så finder vi") {
 		t.Error("the page offers the order or does not say what to do")
 	}
 	postCardOrder(t, b, form)

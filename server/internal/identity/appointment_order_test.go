@@ -148,7 +148,7 @@ func TestPaidAppointmentOrderRollsBackWhenHoldExpiresDuringFinalEvaluation(t *te
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := b.svc.placeOrder(ctx, principal, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: hash}, selection)
+		_, err := b.svc.placeOrder(ctx, principal, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: "en", TermsHash: hash, TermsAccepted: true}, selection)
 		result <- err
 	}()
 	defer func() {
@@ -225,7 +225,7 @@ func TestPaidAppointmentOrderKeepsItsSelectedSlot(t *testing.T) {
 			hold(selectedStart, 1)
 			_, hash := b.svc.termsFor(tt.lang, false)
 			place := func(slot appointmentOrderSelection) (projectOrder, error) {
-				return b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: tt.lang, TermsHash: hash}, slot)
+				return b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", true, false, false, nil, mailContext{Lang: tt.lang, TermsHash: hash, TermsAccepted: true}, slot)
 			}
 			if _, err := place(appointmentOrderSelection{}); !errors.Is(err, ErrDenied) {
 				t.Fatalf("generic checkout placed an appointment order: %v", err)
@@ -234,6 +234,15 @@ func TestPaidAppointmentOrderKeepsItsSelectedSlot(t *testing.T) {
 				t.Fatalf("superseded hold was accepted: %v", err)
 			}
 			slot := appointmentOrderSelection{Reservation: reservation, Revision: 2}
+			for want, consent := range map[error]struct{ early, terms bool }{
+				errTermsNotAccepted: {early: true}, errProjectStartRequired: {terms: true},
+			} {
+				_, err := b.svc.placeOrder(ctx, p, proposalRequestID, acceptance, "invoice", consent.early, false, false, nil, mailContext{Lang: tt.lang, TermsHash: hash, TermsAccepted: consent.terms}, slot)
+				var stored int
+				if scan := b.pool.QueryRow(ctx, `SELECT count(*) FROM portal_orders`).Scan(&stored); scan != nil || !errors.Is(err, want) || stored != 0 {
+					t.Fatalf("appointment order without full consent: %v, %d stored, want %v: %v", err, stored, want, scan)
+				}
+			}
 			first, err := place(slot)
 			if err != nil || first.appointment != slot || first.MonthlyMinor != 0 {
 				t.Fatalf("exact held appointment could not be ordered: %v", err)

@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words afviser almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden */}}
+<!doctype html>{{/* cspell:words afviser almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter */}}
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
@@ -178,7 +178,7 @@
 {{with .OrderProposal}}<dl class="checkout-prices">{{if or .OneTimeMinor .OneTimeDiscount}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd>{{with .OneTimeDiscount}}<dd class="checkout-price-note">{{.Note $.Lang}}</dd>{{end}}{{with .OneTimeTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.Launch}}<dt>{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}</dt><dd>−{{.DiscountDKK}} DKK ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd><dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt><dd>{{.PriceDKK}} DKK</dd><dd class="checkout-price-note">{{.LaunchText $.Lang}}</dd>{{end}}{{end}}{{if .MonthlyMinor}}<dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd>{{with .MonthlyDiscount}}<dd class="checkout-price-note">{{.Note $.Lang}}</dd>{{end}}{{with .MonthlyTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.MonthlyAmountTerm false}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{range $.PricedAddons}}<dt>{{.Title $.Lang}}</dt><dd>{{.TotalDKK}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</dd>{{with .Description $.Lang}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{if .Monthly}}{{with $.MonthlyAmountTerm true}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{end}}{{if $.OrderAddons}}<dt class="checkout-total">{{if eq $.Lang `da`}}I alt{{else}}Total{{end}}</dt><dd class="checkout-total">{{$.OrderOneTimeDKK}} DKK{{if eq $.Lang `da`}} engang og {{else}} once and {{end}}{{$.OrderMonthlyDKK}} DKK{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}</dd>{{end}}</dl>{{end}}
 {{with .MonthlyBillingCutoffs}}<p id="monthly-billing-terms">{{.}}</p>{{end -}}
 {{if and (not .AddonsInvalid) .OrderTerms $paymentOffered}}
-<form class="project-order-form" method="post" action="{{root}}/requests/{{.Request.ID}}/orders">
+<form class="project-order-form" data-order-consent method="post" action="{{root}}/requests/{{.Request.ID}}/orders">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="acceptance" value="{{.OrderAcceptance}}">
@@ -196,14 +196,22 @@
   {{if .InternalOption}}
     <p>{{if eq .Lang "da"}}Arbejdet kan begynde, når ordren er godkendt{{if .CompanyTestMode}}, og testbetalingen er gennemført{{end}}.{{else}}Work can begin once the order is approved{{if .CompanyTestMode}} and the test payment is confirmed{{end}}.{{end}}</p>
   {{else}}
-    <p id="project-start" class="project-start-confirmation">
-      <label for="early-start">
-        <input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-withdrawal">
-        {{if eq .Lang "da"}}Jeg beder om, at arbejdet begynder inden fortrydelsesfristens udløb, og jeg forstår, at fortrydelsesretten ophører, når arbejdet er helt udført.{{else}}I ask for work to begin before the withdrawal period ends and understand that my right to withdraw ends once the work is fully completed.{{end}}
+    <p class="order-consent">
+      <label for="terms-accepted">
+        <input id="terms-accepted" type="checkbox" name="terms_accepted" value="yes" required>
+        {{if eq .Lang "da"}}Jeg accepterer aftalebetingelserne{{if .OrderTerms.ProcessingAgreement}} og databehandleraftalen{{end}}.{{else}}I accept the agreement terms{{if .OrderTerms.ProcessingAgreement}} and the data processing agreement{{end}}.{{end}}
       </label>
     </p>
-    <p id="project-start-withdrawal" class="request-brief">{{if eq .Lang "da"}}Hvis du fortryder, efter at arbejdet er begyndt, betaler du kun for den del af ydelsen, jeg allerede har leveret.{{else}}If you withdraw after work has started, you pay only for the part of the service already delivered.{{end}}</p>
+    <p id="project-start-reason" class="request-brief">{{if eq .Lang "da"}}Jeg tager kun projekter, hvor arbejdet kan begynde med det samme, fordi hvert projekt er specialarbejde, som jeg afsætter tid til, når du bestiller. Indtil arbejdet er helt udført, kan du stadig fortryde inden for 14 dage, og så betaler du kun for det arbejde, der er udført.{{else}}I only take projects where work can start right away, because each one is custom work that I plan time for when you order. Until the work is fully completed, you can still withdraw within 14 days, and then you only pay for the work done.{{end}}</p>
+    <p id="project-start" class="order-consent">
+      <label for="early-start">
+        <input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">
+        {{if eq .Lang "da"}}Jeg beder om, at arbejdet begynder med det samme, inden fortrydelsesfristens udløb, og jeg forstår, at fortrydelsesretten ophører, når arbejdet er helt udført.{{else}}I ask for work to begin right away, before the withdrawal period ends, and understand that my right to withdraw ends once the work is fully completed.{{end}}
+      </label>
+    </p>
+    <p id="project-start-withdrawal" class="request-brief">{{if eq .Lang "da"}}Hvis du fortryder, efter at arbejdet er begyndt, betaler du for det arbejde, der er udført, indtil du fortryder. Resten får du tilbage.{{else}}If you withdraw after work has started, you pay for the work done until you withdraw. I refund the rest.{{end}}</p>
   {{end}}
+  <p data-order-hint hidden>{{if eq .Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
   <button type="submit">{{if .InternalOption}}{{if eq .Lang "da"}}Afgiv intern bestilling{{else}}Place internal order{{end}}{{else if eq .Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>
 </form>
 {{else if and .OrderTerms (not $paymentOffered)}}
@@ -233,8 +241,11 @@
 {{else if or (eq .View `update-terms-missing`) (eq .View `update-terms-acknowledgement`)}}
 <p role="alert">{{if eq .View `update-terms-missing`}}{{template "update-terms-order-notice" .}}{{else if eq .Lang `da`}}Bekræft vilkårene for opdateringer, før du bestiller.{{else}}Acknowledge the update coverage before placing your order.{{end}}</p>
 <a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgsel{{else}}Open request{{end}}</a>
+{{else if eq .View "terms-not-accepted"}}
+<p role="alert">{{if eq .Lang "da"}}Accepter aftalebetingelserne, før du bestiller.{{else}}Accept the agreement terms before placing your order.{{end}}</p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til bestillingen{{else}}Back to your order{{end}}</a>
 {{else if eq .View "project-start-required"}}
-<p role="alert">{{if eq .Lang "da"}}Bekræft, at du ønsker arbejdet påbegyndt inden fortrydelsesfristens udløb, før du bestiller.{{else}}Confirm that you want work to begin before the withdrawal period ends.{{end}}</p>
+<p role="alert">{{if eq .Lang "da"}}Bekræft, at du ønsker arbejdet påbegyndt med det samme, inden fortrydelsesfristens udløb, før du bestiller.{{else}}Confirm that you want work to begin right away, before the withdrawal period ends.{{end}}</p>
 <a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}#project-start">{{if eq .Lang "da"}}Tilbage til bestillingen{{else}}Back to your order{{end}}</a>
 {{else if eq .View `acceptance-conflict`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Accept blev ikke registreret. Tilbuddet kan være ændret, trukket tilbage eller allerede accepteret, eller gennemgangen kan være udløbet. Åbn din forespørgsel og gennemgå det aktuelle tilbud.{{else}}Acceptance was not recorded. The proposal may have changed, been withdrawn or already accepted, or the review may have expired. Open your request and review the current proposal.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
@@ -774,13 +785,20 @@
     <p class="request-brief">{{.Terms.ProcessingAgreement}}</p>
   </details>
   {{end}}
-  <form method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change">
+  <form data-order-consent method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change">
     <input type="hidden" name="lang" value="{{$.Lang}}">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="order" value="{{$.Order.ID}}">
     <input type="hidden" name="pace" value="{{.Selected.ID}}">
     <input type="hidden" name="pace_review" value="{{.Fingerprint $.Order.ID $.Lang}}">
     <input type="hidden" name="confirmation" value="yes">
+    {{if not .Ending}}<p class="order-consent">
+      <label for="pace-terms-accepted">
+        <input id="pace-terms-accepted" type="checkbox" name="terms_accepted" value="yes" required>
+        {{if eq $.Lang "da"}}Jeg accepterer vilkårene og databehandleraftalen.{{else}}I accept the terms and the data processing agreement.{{end}}
+      </label>
+    </p>{{end}}
+    <p data-order-hint hidden>{{if eq $.Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
     <button type="submit">{{if .Ending}}{{if eq $.Lang "da"}}Opsig Pace{{else}}End Pace{{end}}{{else if eq $.Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>
   </form>
   {{end}}
