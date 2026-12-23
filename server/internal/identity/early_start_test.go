@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words projekter
+
 import (
 	"html"
 	"net/http"
@@ -73,6 +75,13 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 		_, body, _ := b.request("GET", path+"?lang="+lang, nil, "")
 		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-withdrawal">`) || !strings.Contains(body, label) {
 			t.Fatalf("the %s order form lacks a required, unchecked request to start", lang)
+		}
+		reason := map[string]string{
+			"en": "I only take projects where work can start right away",
+			"da": "Jeg tager kun projekter, hvor arbejdet kan begynde med det samme",
+		}[lang]
+		if at := strings.Index(body, reason); at < 0 || at > strings.Index(body, `<input id="early-start"`) {
+			t.Fatalf("the %s order form does not explain the immediate start before asking for it", lang)
 		}
 	}
 	bad := orderForm(t, b, "en")
