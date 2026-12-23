@@ -15,6 +15,7 @@ import (
 // PaceChange is the accepted before-and-after bill. ReadyAt is the first time
 // the portal may change Stripe, after any withdrawal period. RenewAt is the
 // first renewal at the changed price. Price is empty when ending Pace.
+// TaxRate is empty for a reverse charge subscription, whose lines carry none.
 type PaceChange struct {
 	Subscription, Order, Agreement, TaxRate string
 	ReadyAt, RenewAt                        time.Time
@@ -131,6 +132,9 @@ func (s paceSubscription) matchLines(amounts map[string]int64, rate string, next
 }
 
 func matchesPaceTax(rates []TaxRate, id string) bool {
+	if id == "" {
+		return len(rates) == 0
+	}
 	return len(rates) == 1 && rates[0].ID == id && rates[0].Active && rates[0].Inclusive && rates[0].Percentage == 25
 }
 
@@ -179,7 +183,7 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 	live, knownMode := c.paceLiveMode()
 	renewal := change.RenewAt.UTC()
 	if !beforeOK || !afterOK || !knownMode || clock == nil || !subscriptionID.MatchString(change.Subscription) ||
-		!taxRateID.MatchString(change.TaxRate) || change.Order == "" || change.Agreement == "" || len(change.Agreement) > 100 ||
+		(change.TaxRate != "" && !taxRateID.MatchString(change.TaxRate)) || change.Order == "" || change.Agreement == "" || len(change.Agreement) > 100 ||
 		(oldTier == newTier && oldTier != "") || !samePaceBase(before, after, oldTier, newTier) || !validPacePriceID(newTier, change.Price) ||
 		change.ReadyAt.IsZero() || !change.ReadyAt.Before(renewal.Add(-PaceRenewalLeadTime)) ||
 		!renewal.Equal(time.Date(renewal.Year(), renewal.Month(), 1, 0, 0, 0, 0, time.UTC)) {
@@ -314,7 +318,9 @@ func paceUpdateForm(change PaceChange, previous paceSubscription, itemID string)
 	} else {
 		form.Set("items[0][price]", change.Price)
 		form.Set("items[0][quantity]", "1")
-		form.Set("items[0][tax_rates][0]", change.TaxRate)
+		if change.TaxRate != "" {
+			form.Set("items[0][tax_rates][0]", change.TaxRate)
+		}
 	}
 	return form
 }

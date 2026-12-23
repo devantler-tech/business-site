@@ -67,6 +67,7 @@ type Contact struct {
 	AttnPerson  string `json:"attn_person,omitempty"`
 	CountryCode string `json:"country_code,omitempty"`
 	CVR         int    `json:"cvr,omitempty"`
+	VATNumber   string `json:"vat_number,omitempty"` // with its country prefix, for a company outside Denmark
 	Street      string `json:"address_street,omitempty"`
 	Zip         string `json:"address_zip,omitempty"`
 	City        string `json:"address_city,omitempty"`

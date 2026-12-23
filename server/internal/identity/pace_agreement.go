@@ -161,7 +161,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if (!ending && quote.Terms == nil) || quote.Selected == nil || quote.Fingerprint(order, lang) != fingerprint {
 		return errPaceReviewChanged
 	}
-	subject, body := paceConfirmationMail(quote, lang, portal, request)
+	subject, body := paceConfirmationMail(quote, o.VAT, lang, portal, request)
 	if (!ending && s.sender() == nil) || recipient == "" || portal == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
 		return errOrderConfirmation
 	}
@@ -228,17 +228,17 @@ func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, add
 }
 
 // cspell:words fornyelse modtagelsen mulige
-func paceConfirmationMail(quote paceChangeReview, lang, portal, request string) (string, string) {
+func paceConfirmationMail(quote paceChangeReview, sale saleVAT, lang, portal, request string) (string, string) {
 	project := strings.TrimRight(portal, "/") + "/requests/" + request + "?lang=" + lang + "#pace-review"
 	if quote.Ending() {
 		if lang == "da" {
 			return "Bekræftelse af opsigelse af Pace", fmt.Sprintf(
-				"Pace ophører fra %s. Hosting og dine øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %d DKK inkl. moms.\n\n%s",
-				quote.StartsLabel(lang), quote.NewDKK(), project)
+				"Pace ophører fra %s. Hosting og dine øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %d DKK %s.\n\n%s",
+				quote.StartsLabel(lang), quote.NewDKK(), sale.AmountVAT(lang), project)
 		}
 		return "Pace cancellation confirmation", fmt.Sprintf(
-			"Pace ends from %s. Hosting and your other add-ons continue. Your monthly total from then is %d DKK including VAT.\n\n%s",
-			quote.StartsLabel(lang), quote.NewDKK(), project)
+			"Pace ends from %s. Hosting and your other add-ons continue. Your monthly total from then is %d DKK %s.\n\n%s",
+			quote.StartsLabel(lang), quote.NewDKK(), sale.AmountVAT(lang), project)
 	}
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(

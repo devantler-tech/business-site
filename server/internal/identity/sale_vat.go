@@ -1,0 +1,499 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/stripe"
+	"github.com/devantler-tech/business-site/server/internal/vies"
+	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
+)
+
+// How an order is taxed. A customer in Denmark pays Danish VAT. A customer in
+// another EU country without a VAT number does too, while those sales stay under
+// the yearly EU limit (momsloven §21 e). A company with a valid VAT number accounts
+// for the VAT itself: its order's amounts are without VAT.
+const (
+	vatDanish    = "danish"
+	vatEUPrivate = "eu-private"
+	vatEUReverse = "eu-reverse"
+)
+
+// euPrivateLimitMinor stops new orders from private EU customers before the
+// EUR 10,000 a year, without VAT, above which their own country's VAT applies.
+// It leaves room for the exchange rate and for sales made outside the portal.
+const euPrivateLimitMinor = 70_000 * 100
+
+// euPrivateLock serializes orders that count towards the limit.
+const euPrivateLock = 1869820523
+
+var (
+	errVATNumber      = errors.New("the VAT number is not valid")
+	errVATUnavailable = errors.New("the VAT number could not be checked")
+	errVATLimit       = errors.New("the yearly limit for private EU sales is reached")
+	errVATAmount      = errors.New("the price without VAT is not a whole amount")
+	errVATCountry     = errors.New("the billing country is not served")
+	errVATChanged     = errors.New("the VAT treatment changed")
+)
+
+// saleVAT is the VAT treatment of a sale, with the evidence for reverse charge.
+type saleVAT struct {
+	Treatment, Country, Number string
+	Name, Reference            string
+	Checked                    *time.Time
+}
+
+// Reverse reports that the amounts are without VAT.
+func (v saleVAT) Reverse() bool { return v.Treatment == vatEUReverse }
+
+// Abroad reports a customer in another EU country.
+func (v saleVAT) Abroad() bool { return v.Treatment == vatEUPrivate || v.Reverse() }
+
+func (v saleVAT) contactCountry() string {
+	if v.Abroad() {
+		return v.Country
+	}
+	return countryDenmark
+}
+
+// Note explains a reverse charge sale to the customer.
+func (v saleVAT) Note(lang string) string {
+	if !v.Reverse() {
+		return ""
+	}
+	if lang == "da" {
+		return fmt.Sprintf("Priserne her er uden moms. Omvendt betalingspligt: Din virksomhed (momsnummer %s) afregner selv momsen i sit eget land.", v.Number)
+	}
+	return fmt.Sprintf("These prices exclude VAT. Reverse charge: your company (VAT number %s) accounts for the VAT in its own country.", v.Number)
+}
+
+// AmountVAT says what an amount includes, for a sentence about it.
+func (v saleVAT) AmountVAT(lang string) string {
+	switch {
+	case v.Reverse() && lang == "da":
+		return "uden moms (omvendt betalingspligt)"
+	case v.Reverse():
+		return "excluding VAT (reverse charge)"
+	case lang == "da":
+		return "inkl. moms"
+	}
+	return "including VAT"
+}
+
+// split divides a charged amount into its net amount and VAT.
+func (v saleVAT) split(gross int64) (int64, int64, bool) {
+	if v.Reverse() {
+		return gross, 0, gross > 0
+	}
+	return splitVAT(gross)
+}
+
+// withoutVAT takes the VAT out of prices that must stay whole kroner.
+func withoutVAT(amounts ...*int64) bool {
+	for _, amount := range amounts {
+		if *amount == 0 {
+			continue
+		}
+		net, _, ok := splitVAT(*amount)
+		if !ok || net%100 != 0 {
+			return false
+		}
+		*amount = net
+	}
+	return true
+}
+
+func (d *priceDiscount) withoutVAT() *priceDiscount {
+	if d == nil {
+		return nil
+	}
+	return &priceDiscount{ListMinor: d.ListMinor * 100 / (100 + vatPercent), PriceMinor: d.PriceMinor * 100 / (100 + vatPercent)}
+}
+
+func (d projectProposal) withoutVAT() (projectProposal, bool) {
+	ok := withoutVAT(&d.OneTimeMinor, &d.MonthlyMinor)
+	d.CatalogueOneTimeMinor = d.CatalogueOneTimeMinor * 100 / (100 + vatPercent)
+	d.CatalogueMonthlyMinor = d.CatalogueMonthlyMinor * 100 / (100 + vatPercent)
+	// A generated quote ends its terms with a sentence about Danish VAT.
+	for _, sentence := range offerings.VAT {
+		d.OneTimeTerms = strings.TrimSpace(strings.TrimSuffix(d.OneTimeTerms, sentence))
+		d.MonthlyTerms = strings.TrimSpace(strings.TrimSuffix(d.MonthlyTerms, sentence))
+	}
+	return d, ok
+}
+
+func (l *launchPlace) withoutVAT() (*launchPlace, bool) {
+	if l == nil {
+		return nil, true
+	}
+	net := *l
+	return &net, withoutVAT(&net.ListMinor, &net.DiscountMinor)
+}
+
+func addonsWithoutVAT(addons []orderAddon) ([]orderAddon, bool) {
+	result, ok := make([]orderAddon, len(addons)), true
+	for i, a := range addons {
+		ok = withoutVAT(&a.UnitMinor) && ok
+		result[i] = a
+	}
+	return result, ok
+}
+
+// VATChecker answers whether an EU VAT number is valid. An error is no answer.
+type VATChecker interface {
+	Check(ctx context.Context, vat string) (vies.Result, error)
+}
+
+// vatChecks remembers answers for a while, so opening the order page again does
+// not ask VIES each time.
+type vatChecks struct {
+	api   VATChecker
+	mu    sync.Mutex
+	known map[string]vatAnswer
+}
+
+type vatAnswer struct {
+	vies.Result
+	at time.Time
+}
+
+const (
+	vatValidFor   = time.Hour
+	vatInvalidFor = time.Minute
+)
+
+func (c *vatChecks) check(ctx context.Context, vat string) (vatAnswer, error) {
+	c.mu.Lock()
+	known, ok := c.known[vat]
+	c.mu.Unlock()
+	keep := vatInvalidFor
+	if known.Valid {
+		keep = vatValidFor
+	}
+	if ok && time.Since(known.at) < keep {
+		return known, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	result, err := c.api.Check(ctx, vat)
+	if err != nil {
+		log.Printf("portal: a VAT number could not be checked: %v", err)
+		return vatAnswer{}, errVATUnavailable
+	}
+	answer := vatAnswer{Result: result, at: time.Now()}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.known) >= 1000 {
+		clear(c.known)
+	}
+	c.known[vat] = answer
+	return answer, nil
+}
+
+// EnableEUSales supplies the VAT number check. The false-default portal-eu-sales
+// gate still decides whether customers in other EU countries can order.
+func (s *Foundation) EnableEUSales(api VATChecker) error {
+	if api == nil {
+		return errors.New("EU sales are not configured")
+	}
+	s.vatChecks.Store(&vatChecks{api: api, known: map[string]vatAnswer{}})
+	return nil
+}
+
+func (s *Foundation) euSalesReady(ctx context.Context) bool {
+	if s.vatChecker() == nil || !s.cardBillingReady(ctx) {
+		return false
+	}
+	enabled, err := s.flags.BooleanValue(ctx, "portal-eu-sales", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled && s.ready(ctx)
+}
+
+// saleFor decides the VAT treatment from the customer's saved billing details.
+// It may wait for VIES, so never call it inside a transaction. For Denmark the
+// country still has to be confirmed in Numina.
+func (s *Foundation) saleFor(ctx context.Context, client string) (saleVAT, error) {
+	country, number, err := billingRegion(ctx, s.pool, client)
+	if err != nil {
+		return saleVAT{}, errTriageStorage
+	}
+	if !euCountry(country) {
+		return saleVAT{Treatment: vatDanish}, nil
+	}
+	sale := saleVAT{Treatment: vatEUPrivate, Country: country}
+	if !s.euSalesReady(ctx) {
+		return sale, errVATCountry
+	}
+	if number == "" {
+		return sale, nil
+	}
+	sale.Number = number
+	answer, err := s.vatChecker().check(ctx, number)
+	if err != nil {
+		return sale, err
+	}
+	if !answer.Valid {
+		return sale, errVATNumber
+	}
+	sale.Treatment, sale.Checked = vatEUReverse, &answer.at
+	sale.Name, sale.Reference = boundedText(answer.Name, 300), boundedText(answer.Reference, 100)
+	return sale, nil
+}
+
+func boundedText(text string, limit int) string {
+	runes := []rune(strings.ToValidUTF8(strings.ReplaceAll(text, "\x00", ""), ""))
+	return string(runes[:min(len(runes), limit)])
+}
+
+// billingRegion reads the saved country and VAT number behind a treatment.
+func billingRegion(ctx context.Context, db queryRower, client string) (country, number string, err error) {
+	err = db.QueryRow(ctx, `SELECT billing_country,vat_number FROM portal_contacts WHERE client_id=$1`, client).Scan(&country, &number)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	return country, number, err
+}
+
+// sameNumber compares with a contact's VAT number, which may lack the prefix.
+func (v saleVAT) sameNumber(other string) bool {
+	other = strings.ToUpper(strings.NewReplacer(" ", "", ".", "", "-", "").Replace(other))
+	return v.Number != "" && (other == v.Number || other == strings.TrimPrefix(v.Number, vatPrefix(v.Country)))
+}
+
+// Key names the treatment in the order form. It is empty for Denmark. The order only
+// compares it, so the customer never orders at prices other than those shown.
+func (v saleVAT) Key() string {
+	if !v.Abroad() {
+		return ""
+	}
+	return strings.TrimSuffix(v.Treatment+":"+v.Country+":"+v.Number, ":")
+}
+
+// matches reports that the saved details still are those the treatment was
+// decided from.
+func (v saleVAT) matches(country, number string) bool {
+	if !v.Abroad() {
+		return !euCountry(country)
+	}
+	return v.Country == country && v.Number == number
+}
+
+// euPrivateRoom reports whether one more order keeps private EU sales under the
+// limit. It counts more than a year can hold: every one-time price of the last
+// twelve months and a full year of every running monthly price.
+func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) error {
+	var committed int64
+	if err := db.QueryRow(ctx, `SELECT coalesce(sum(
+  CASE WHEN o.placed_at > now()-interval '1 year' THEN o.one_time_minor ELSE 0 END
+  + CASE WHEN EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+    THEN coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)
+    ELSE 12*o.monthly_minor END),0)::bigint
+ FROM portal_orders o WHERE o.vat_treatment='eu-private'`).Scan(&committed); err != nil {
+		return errTriageStorage
+	}
+	total := (committed + oneTime + 12*monthly) * 100 / (100 + vatPercent)
+	if total > euPrivateLimitMinor {
+		log.Printf("portal: private EU sales have reached the yearly limit; register for the EU One Stop Shop to take more")
+		return errVATLimit
+	}
+	if total > euPrivateLimitMinor*3/4 {
+		log.Printf("portal: private EU sales are above three quarters of the yearly limit")
+	}
+	return nil
+}
+
+// lockEUPrivateRoom checks the limit so that two orders never share the last room.
+func lockEUPrivateRoom(ctx context.Context, tx pgx.Tx, oneTime, monthly int64) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(euPrivateLock)); err != nil {
+		return errTriageStorage
+	}
+	return euPrivateRoom(ctx, tx, oneTime, monthly)
+}
+
+// saleHold names why a customer cannot pay by card, for the order page.
+func saleHold(err error) string {
+	switch {
+	case errors.Is(err, errVATNumber):
+		return "vat-number"
+	case errors.Is(err, errVATUnavailable):
+		return "vat-unavailable"
+	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount):
+		return "contact-us"
+	}
+	return "country"
+}
+
+// euCountryName is a country in both portal languages.
+type euCountryName struct{ Code, English, Danish string }
+
+// Name is the country's name in lang.
+func (c euCountryName) Name(lang string) string {
+	if lang == "da" {
+		return c.Danish
+	}
+	return c.English
+}
+
+// euCountries are the other EU countries in the order of their English names.
+var euCountries = []euCountryName{
+	{"AT", "Austria", "Østrig"}, {"BE", "Belgium", "Belgien"}, {"BG", "Bulgaria", "Bulgarien"}, {"HR", "Croatia", "Kroatien"},
+	{"CY", "Cyprus", "Cypern"}, {"CZ", "Czechia", "Tjekkiet"}, {"EE", "Estonia", "Estland"}, {"FI", "Finland", "Finland"},
+	{"FR", "France", "Frankrig"}, {"DE", "Germany", "Tyskland"}, {"GR", "Greece", "Grækenland"}, {"HU", "Hungary", "Ungarn"},
+	{"IE", "Ireland", "Irland"}, {"IT", "Italy", "Italien"}, {"LV", "Latvia", "Letland"}, {"LT", "Lithuania", "Litauen"},
+	{"LU", "Luxembourg", "Luxembourg"}, {"MT", "Malta", "Malta"}, {"NL", "Netherlands", "Holland"}, {"PL", "Poland", "Polen"},
+	{"PT", "Portugal", "Portugal"}, {"RO", "Romania", "Rumænien"}, {"SK", "Slovakia", "Slovakiet"}, {"SI", "Slovenia", "Slovenien"},
+	{"ES", "Spain", "Spanien"}, {"SE", "Sweden", "Sverige"},
+}
+
+func euCountry(code string) bool {
+	for _, c := range euCountries {
+		if c.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+// vatPrefix is how a country's VAT numbers start.
+func vatPrefix(country string) string {
+	if country == "GR" {
+		return "EL"
+	}
+	return country
+}
+
+// agreedDiscount is a quote's discount at the order's own prices.
+func (o projectOrder) agreedDiscount(d *priceDiscount) *priceDiscount {
+	if o.VAT.Reverse() {
+		return d.withoutVAT()
+	}
+	return d
+}
+
+// chargeVAT completes a Checkout with the order's VAT treatment: Danish VAT
+// through the confirmed tax rate, or for reverse charge a Stripe customer whose
+// invoices carry both VAT numbers and no VAT.
+func (s *Foundation) chargeVAT(ctx context.Context, cfg *CardBilling, client string, o projectOrder, lang string, checkout *stripe.Checkout) error {
+	if !o.VAT.Reverse() {
+		return s.confirmVATRate(ctx, cfg)
+	}
+	checkout.TaxRate, checkout.CustomerEmail = "", ""
+	checkout.InvoiceFooter = o.VAT.invoiceFooter(lang)
+	// The order's payments share one customer.
+	err := s.pool.QueryRow(ctx, `SELECT customer_id FROM portal_card_checkouts WHERE order_id=$1 AND customer_id<>'' ORDER BY updated_at DESC LIMIT 1`, o.ID).Scan(&checkout.Customer)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return errTriageStorage
+	}
+	profile, err := s.billingProfile(ctx, client)
+	if err != nil {
+		return err
+	}
+	if !o.VAT.matches(profile.Billing.Country, profile.Billing.VATNumber) {
+		return ErrDenied
+	}
+	checkout.Customer, err = cfg.Stripe.CreateReverseChargeCustomer(ctx, "portal-"+o.ID+"-customer-"+secret(), stripe.ReverseChargeCustomer{
+		Name: profile.Name, Email: profile.Email, Street: profile.Billing.Street, Zip: profile.Billing.Zip, City: profile.Billing.City,
+		Country: o.VAT.Country, VATNumber: o.VAT.Number, Footer: checkout.InvoiceFooter, Locale: lang,
+		Metadata: map[string]string{"portal_order": o.ID},
+	})
+	return err
+}
+
+// invoiceFooter is the reverse charge statement an invoice must carry.
+func (v saleVAT) invoiceFooter(lang string) string {
+	if lang == "da" {
+		return "Omvendt betalingspligt (reverse charge): Køberen afregner momsen, jf. artikel 196 i direktiv 2006/112/EF. Købers momsnummer: " + v.Number
+	}
+	return "Reverse charge: the buyer accounts for the VAT, Article 196 of Directive 2006/112/EC. Buyer's VAT number: " + v.Number
+}
+
+// namedBy reports whether an order form names exactly the order's add-ons, at
+// their stored prices or, for a reverse charge order, at the catalogue's.
+func (o projectOrder) namedBy(values []string) bool {
+	if sameAddons(o.Addons, values) {
+		return true
+	}
+	if !o.VAT.Reverse() {
+		return false
+	}
+	listed := slices.Clone(o.Addons)
+	for i := range listed {
+		listed[i].UnitMinor = listed[i].UnitMinor * (100 + vatPercent) / 100
+	}
+	return sameAddons(listed, values)
+}
+
+// applyVAT shows the order at the prices the VAT treatment gives it.
+func (p *requestPageData) applyVAT(ctx context.Context, s *Foundation, sale saleVAT) error {
+	switch {
+	case sale.Treatment == vatEUPrivate:
+		p.VAT = sale
+		var launch int64
+		if p.Launch != nil {
+			launch = p.Launch.DiscountMinor
+		}
+		one, monthly := addonTotals(p.OrderAddons)
+		return euPrivateRoom(ctx, s.pool, one+p.OrderProposal.OneTimeMinor-launch, monthly+p.OrderProposal.MonthlyMinor)
+	case !sale.Reverse():
+		return nil
+	}
+	quote, quoteOK := p.OrderProposal.withoutVAT()
+	launch, launchOK := p.Launch.withoutVAT()
+	addons, addonsOK := addonsWithoutVAT(p.OrderAddons)
+	if !quoteOK || !launchOK || !addonsOK {
+		return errVATAmount
+	}
+	p.VAT, p.OrderProposal, p.Launch, p.PricedAddons = sale, &quote, launch, addons
+	for i := range p.AddonChoices {
+		p.AddonChoices[i].Price = p.AddonChoices[i].Price * 100 / (100 + vatPercent)
+	}
+	return nil
+}
+
+// offeredEUCountries are the choices of the contact form. While EU sales are off
+// it still lists the customer's saved country, so an unrelated edit keeps it.
+func offeredEUCountries(open bool, saved string) []euCountryName {
+	if open {
+		return euCountries
+	}
+	for _, c := range euCountries {
+		if c.Code == saved {
+			return []euCountryName{c}
+		}
+	}
+	return nil
+}
+
+// OperatorNote is the evidence behind an order's treatment, for the operator.
+func (v saleVAT) OperatorNote(lang string) string {
+	da := lang == "da"
+	switch {
+	case v.Treatment == vatEUPrivate && da:
+		return "EU-kunde uden momsnummer (" + v.Country + "): dansk moms."
+	case v.Treatment == vatEUPrivate:
+		return "EU customer without a VAT number (" + v.Country + "): Danish VAT."
+	case !v.Reverse() || v.Checked == nil:
+		return ""
+	}
+	company, day := v.Number, v.Checked.In(copenhagen).Format(time.DateOnly)
+	if v.Name != "" {
+		company += ", " + v.Name
+	}
+	note := fmt.Sprintf("Reverse charge without VAT: %s. Confirmed in VIES %s", company, day)
+	if da {
+		note = fmt.Sprintf("Omvendt betalingspligt uden moms: %s. Bekræftet i VIES %s", company, day)
+	}
+	if v.Reference != "" {
+		note += " (" + v.Reference + ")"
+	}
+	return note + "."
+}

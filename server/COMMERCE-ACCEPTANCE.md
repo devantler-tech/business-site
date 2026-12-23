@@ -56,6 +56,7 @@ The maintained provider's typed values are:
 | Exact-version customer review | `PORTAL_PROPOSAL_SHARING_FLAG`, `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`                                      |
 | Default invoice order         | `PORTAL_INVOICE_BILLING_FLAG`; validated Numina configuration, complete terms, contact and SMTP sender |
 | Card/MobilePay order          | `PORTAL_CARD_BILLING_FLAG`; validated Stripe configuration, invoice tax rate and verified webhook      |
+| Order from another EU country | `PORTAL_EU_SALES_FLAG` on top of card orders; a Stripe key that can write Customers; egress to VIES    |
 
 These are preparation facts, not instructions to enable production. Preserve
 independent work approval and worker execution gates. The work settings (#889) are off

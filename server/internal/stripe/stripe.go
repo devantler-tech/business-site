@@ -106,6 +106,9 @@ type Checkout struct {
 	Lines              []Line
 	ClientReference    string
 	CustomerEmail      string
+	Customer           string // a reverse charge customer from CreateReverseChargeCustomer, instead of TaxRate and CustomerEmail
+	InvoiceFooter      string // payment only: printed on the invoice
+	Private            bool   // do not ask for a VAT number
 	SuccessURL         string
 	CancelURL          string
 	Locale             string
@@ -138,14 +141,26 @@ func (c Checkout) form() (url.Values, error) {
 		"mode": {c.Mode}, "client_reference_id": {c.ClientReference},
 		"success_url": {c.SuccessURL}, "cancel_url": {c.CancelURL},
 		"locale": {c.Locale}, "integration_identifier": {integrationIdentifier},
-		"billing_address_collection": {"required"}, "tax_id_collection[enabled]": {"true"},
+		"billing_address_collection": {"required"},
 	}
-	if !taxRateID.MatchString(c.TaxRate) {
+	if c.Customer != "" {
+		// The address, VAT number and tax status are already on the customer.
+		if !customerID.MatchString(c.Customer) || c.TaxRate != "" || c.CustomerEmail != "" {
+			return nil, errors.New("stripe: a reverse charge checkout carries no tax rate")
+		}
+		f.Set("customer", c.Customer)
+		f.Set("billing_address_collection", "auto")
+	} else if !taxRateID.MatchString(c.TaxRate) {
 		return nil, errors.New("stripe: checkout needs a tax rate")
+	} else if !c.Private {
+		f.Set("tax_id_collection[enabled]", "true")
 	}
 	if c.Mode == "payment" {
 		f.Set("invoice_creation[enabled]", "true")
 		f.Set("invoice_creation[invoice_data][rendering_options][amount_tax_display]", "exclude_tax")
+	}
+	if c.Mode == "payment" && c.InvoiceFooter != "" {
+		f.Set("invoice_creation[invoice_data][footer]", c.InvoiceFooter)
 	}
 	if c.CustomerEmail != "" {
 		f.Set("customer_email", c.CustomerEmail)
@@ -167,7 +182,9 @@ func (c Checkout) form() (url.Values, error) {
 		} else {
 			f.Set(p+"[price_data][product_data][metadata][portal_line]", "order")
 		}
-		f.Set(p+"[tax_rates][0]", c.TaxRate)
+		if c.TaxRate != "" {
+			f.Set(p+"[tax_rates][0]", c.TaxRate)
+		}
 		if line.Monthly {
 			monthly = true
 			f.Set(p+"[price_data][recurring][interval]", "month")
@@ -265,6 +282,7 @@ var (
 	subscriptionID  = regexp.MustCompile(`^sub_[A-Za-z0-9_]{1,250}$`)
 	invoiceID       = regexp.MustCompile(`^in_[A-Za-z0-9_]{1,250}$`)
 	taxRateID       = regexp.MustCompile(`^txr_[A-Za-z0-9_]{1,250}$`)
+	customerID      = regexp.MustCompile(`^cus_[A-Za-z0-9_]{1,250}$`)
 )
 
 // GetInvoice reads one invoice, for example to learn whose subscription a

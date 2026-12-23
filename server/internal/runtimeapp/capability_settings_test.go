@@ -19,7 +19,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 		"PORTAL_REVIEW_PREFERENCES_FLAG", "PORTAL_REVIEW_INVITATIONS_FLAG", "PORTAL_REVIEW_INVITATION_DISPATCH_FLAG",
 		"PORTAL_ISSUE_REPORTS_FLAG",
 		"PORTAL_PROPOSALS_FLAG", "PORTAL_PROPOSAL_SHARING_FLAG", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
-		"PORTAL_INVOICE_BILLING_FLAG", "PORTAL_CARD_BILLING_FLAG", "PORTAL_ORDER_INTAKE_PAUSED_FLAG", "PORTAL_DELIVERY_WINDOW_FLAG", "PORTAL_UPDATE_TERMS_FLAG",
+		"PORTAL_INVOICE_BILLING_FLAG", "PORTAL_CARD_BILLING_FLAG", "PORTAL_EU_SALES_FLAG", "PORTAL_ORDER_INTAKE_PAUSED_FLAG", "PORTAL_DELIVERY_WINDOW_FLAG", "PORTAL_UPDATE_TERMS_FLAG",
 		"PORTAL_CARD_PACE_FLAG", "PORTAL_PACE_PURCHASES_FLAG",
 		"PORTAL_INTERNAL_ORDERING_FLAG",
 		"PORTAL_WORK_APPROVALS_FLAG", "PORTAL_WORK_ELIGIBILITY_FLAG", "PORTAL_HOSTING_PERIODS_FLAG", "PORTAL_INCLUDED_TASKS_FLAG",
@@ -43,7 +43,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 	t.Cleanup(provider.(interface{ Shutdown() }).Shutdown)
 	for _, capability := range []string{
 		"portal-contact-verification", "portal-requests", "portal-triage", "portal-support", "portal-proposals",
-		"portal-proposal-sharing", "portal-proposal-acceptance", "portal-invoice-billing", "portal-card-billing", "portal-order-intake-paused",
+		"portal-proposal-sharing", "portal-proposal-acceptance", "portal-invoice-billing", "portal-card-billing", "portal-eu-sales", "portal-order-intake-paused",
 		"portal-card-pace", "portal-pace-purchases",
 		"portal-internal-ordering",
 		"portal-work-approvals", "portal-work-eligibility", "portal-hosting-periods", "portal-included-tasks",

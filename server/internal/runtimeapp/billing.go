@@ -18,11 +18,15 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/identity"
 	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/devantler-tech/business-site/server/internal/stripe"
+	"github.com/devantler-tech/business-site/server/internal/vies"
 )
 
 var numinaVATCode = regexp.MustCompile(`^[A-Z0-9]{1,10}$`)
 
 var numinaCompanyID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// companyVATNumber is Devantler Tech's, so that VIES documents each check.
+const companyVATNumber = "DK46830385"
 
 var stripeTaxRate = regexp.MustCompile(`^txr_[A-Za-z0-9_]{1,250}$`)
 
@@ -261,7 +265,15 @@ func enableCardBilling(f *identity.Foundation, c cardConfig) error {
 	if err != nil {
 		return ErrConfig
 	}
-	return f.EnableCardBilling(identity.CardBilling{Stripe: client, WebhookSecret: secret, TaxRate: c.taxRate, Now: time.Now})
+	if err := f.EnableCardBilling(identity.CardBilling{Stripe: client, WebhookSecret: secret, TaxRate: c.taxRate, Now: time.Now}); err != nil {
+		return err
+	}
+	// Customers in other EU countries pay by card only.
+	checker, err := vies.New(vies.DefaultBaseURL, companyVATNumber, nil)
+	if err != nil {
+		return ErrConfig
+	}
+	return f.EnableEUSales(checker)
 }
 
 func startCardPace(ctx context.Context, f *identity.Foundation, c cardConfig) func() {

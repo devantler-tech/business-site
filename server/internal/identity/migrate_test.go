@@ -782,9 +782,21 @@ func TestPaceFundingCutoffMigrationPreservesTheFunctionAndGrant(t *testing.T) {
 
 func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindEUSalesFixture(t, owner)
 	fixtureExec(t, owner, `DROP TABLE public.portal_invoice_mails;
  ALTER TABLE public.portal_contacts DROP COLUMN invoice_emails, DROP COLUMN invoice_email;
  DELETE FROM portal_schema_version WHERE version=108;`)
+}
+
+func rewindEUSalesFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `ALTER TABLE public.portal_card_checkouts DROP COLUMN customer_id;
+ ALTER TABLE public.portal_orders DROP CONSTRAINT portal_order_vat, DROP COLUMN vat_treatment, DROP COLUMN vat_country,
+  DROP COLUMN vat_number, DROP COLUMN vat_name, DROP COLUMN vat_checked_at, DROP COLUMN vat_check_reference;
+ ALTER TABLE public.portal_contacts DROP CONSTRAINT portal_contact_vat_country, DROP CONSTRAINT portal_contact_eu_address, DROP COLUMN vat_number,
+  DROP CONSTRAINT portal_contacts_billing_country_check,
+  ADD CONSTRAINT portal_contacts_billing_country_check CHECK (billing_country IN ('','DK','other'));
+ DELETE FROM portal_schema_version WHERE version=109;`)
 }
 
 func rewindContactBillingFixture(t *testing.T, owner *pgxpool.Pool) {

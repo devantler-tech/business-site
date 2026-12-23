@@ -146,6 +146,8 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 		previous := o.PaceChanges[len(o.PaceChanges)-1]
 		review.Previous, review.Withdrawn = previous.ID, previous.Withdrawn != nil
 	}
+	// Buying Pace later serves Danish customers. Ending it serves everyone.
+	canOrder = canOrder && !o.VAT.Abroad()
 	if canOrder {
 		base, existing := o.withoutPace(effective)
 		for _, a := range availableAddons(product, true) {

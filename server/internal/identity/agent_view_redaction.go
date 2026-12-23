@@ -104,7 +104,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[cleanupPage]():             {"CleanupFingerprint": agentSafe},
 	reflect.TypeFor[closedCustomerWorkspace](): {"ID": agentSafe, "Name": agentName, "PurgeState": agentSafe},
 	reflect.TypeFor[billingDetails](): {
-		"CVR": agentIdentifier, "City": agentFreeText, "Country": agentSafe, "Street": agentFreeText, "Zip": agentFreeText,
+		"CVR": agentIdentifier, "City": agentFreeText, "Country": agentSafe, "Street": agentFreeText, "VATNumber": agentIdentifier, "Zip": agentFreeText,
 	},
 	reflect.TypeFor[contactData](): {"Company": agentName, "Email": agentEmail, "InvoiceEmail": agentEmail, "Name": agentName},
 	reflect.TypeFor[contactPageData](): {
@@ -218,13 +218,17 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[requestCancellation](): {"Key": agentSafe, "Notice": agentSafe},
 	reflect.TypeFor[requestInputErrors]():  {"Brief": agentSafe, "Title": agentSafe},
 	reflect.TypeFor[requestPageData](): {
-		"ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
+		"CardHold": agentSafe, "ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
 		"OrderTermsHash": agentSafe, "PaceAgreementID": agentSafe, "View": agentSafe, "WithdrawalName": agentName,
 	},
 	reflect.TypeFor[requestPreferences]():        {"Addons": agentSafe, "Hosting": agentSafe, "Pace": agentSafe},
 	reflect.TypeFor[staleWorkspaceInvitations](): {"Name": agentName, "Workspace": agentSafe},
 	reflect.TypeFor[triageCursor]():              {"ID": agentSafe},
 	reflect.TypeFor[triageListQuery]():           {"Cursor": agentSafe, "OfferFilter": agentSafe, "Search": agentFreeText},
+	reflect.TypeFor[euCountryName]():             {"Code": agentSafe, "Danish": agentSafe, "English": agentSafe},
+	reflect.TypeFor[saleVAT](): {
+		"Country": agentSafe, "Name": agentName, "Number": agentIdentifier, "Reference": agentIdentifier, "Treatment": agentSafe,
+	},
 	reflect.TypeFor[triagePageData](): {
 		"HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
 		"ProposalKey": agentSafe, "SharingKey": agentSafe,

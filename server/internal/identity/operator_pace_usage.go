@@ -93,10 +93,12 @@ func paceAmount(amount *big.Rat, lang string) string {
 
 // Count Pace only when the settled charge matches the agreement for that
 // billing period. The difference from the bill without Pace is the agreed
-// Pace price, including any change from the original order.
+// Pace price, including any change from the original order. A reverse charge order is
+// stored without VAT, so its price is raised to compare with the others.
 const paceUsageTotals = `WITH billing_month AS (SELECT ($1::text||'-01')::date AS starts),
  eligible AS (
- SELECT c.order_id, pricing.addon_id, c.gross_minor - base.gross_minor AS pace
+ SELECT c.order_id, pricing.addon_id,
+   (c.gross_minor - base.gross_minor) * CASE o.vat_treatment WHEN 'eu-reverse' THEN $3 ELSE 100 END / 100 AS pace
  FROM portal_order_charges c
  JOIN portal_orders o ON o.id=c.order_id
  CROSS JOIN billing_month m
@@ -112,7 +114,7 @@ const paceUsageTotals = `WITH billing_month AS (SELECT ($1::text||'-01')::date A
    AND c.period=$1 AND c.state='settled' AND o.monthly_from <= m.starts
    AND c.settled_at<=statement_timestamp() AND nullif(btrim(c.provider_ref),'') IS NOT NULL
    AND pricing.addon_id IS NOT NULL AND c.gross_minor=pricing.gross_minor
-   AND c.gross_minor>base.gross_minor AND c.gross_minor*100=c.net_minor*$3
+   AND c.gross_minor>base.gross_minor AND CASE o.vat_treatment WHEN 'eu-reverse' THEN c.vat_minor=0 ELSE c.gross_minor*100=c.net_minor*$3 END
    AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals r WHERE (r.order_id,r.period)=(c.order_id,c.period))
  ), feature_period AS (
  SELECT starts::timestamp AT TIME ZONE 'Europe/Copenhagen' AS starts_at,

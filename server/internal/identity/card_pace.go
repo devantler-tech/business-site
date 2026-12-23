@@ -171,6 +171,9 @@ func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candid
 }
 
 func readCardPaceJob(ctx context.Context, tx pgx.Tx, o projectOrder, change, tax string) (stripe.PaceChange, error) {
+	if o.VAT.Reverse() {
+		tax = ""
+	}
 	job := stripe.PaceChange{Order: o.ID, Agreement: change, TaxRate: tax}
 	err := tx.QueryRow(ctx, `SELECT i.subscription_id,i.price_id,coalesce(n.withdrawal_ends_at,i.ready_at)
  FROM portal_card_pace_intents i

@@ -81,7 +81,7 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var c numina.Contact
 		_ = json.NewDecoder(r.Body).Decode(&c)
 		for _, other := range f.contacts {
-			if c.CVR != 0 && other.CVR == c.CVR {
+			if (c.CVR != 0 && other.CVR == c.CVR) || (c.VATNumber != "" && other.VATNumber == c.VATNumber) {
 				reply(409, map[string]string{"error": "conflict"})
 				return
 			}
