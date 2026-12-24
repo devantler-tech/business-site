@@ -138,8 +138,8 @@ test("the agreement, the privacy notice and every schedule use one list of proce
 test("visitor statistics are a removable project field with their own delivery and retention details", () => {
   const statistics = /visitor statistics|besøgsstatistik/i;
   const content = {
-    en: "Visitor statistics: page views, referrers, visit IDs, approximate location and device. Script via Cloudflare. Data older than 12 months is deleted.",
-    da: "Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script via Cloudflare. Data ældre end 12 måneder slettes.",
+    en: "Visitor statistics: page views, referrers, visit IDs, approximate location and device. Script and data via Cloudflare. Data older than 12 months is deleted.",
+    da: "Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script og data via Cloudflare. Data ældre end 12 måneder slettes.",
   };
   for (const { offer, locale, text } of templates) {
     const instruction = locale === "da" ? "Slet, hvis ingen." : "Delete if none.";
