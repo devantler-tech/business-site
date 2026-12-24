@@ -135,6 +135,13 @@ for (const locale of ['en', 'da']) {
     const visibleAddress = contactNodes.find(node => node.tagName === 'p' && text(node) === company.email);
     assert.equal(Boolean(inquiryLink), companyEnabled, `${path}: the homepage email action follows the company identity setting`);
     assert.equal(Boolean(visibleAddress), projectInquiryEnabled, `${path}: the visible address follows the project inquiry setting`);
+    const copyControl = contactNodes.find(node => attr(node, 'data-copy-address') !== undefined);
+    assert.equal(Boolean(copyControl), projectInquiryEnabled, `${path}: visitors without an email app can copy the visible address`);
+    if (copyControl) {
+      assert.notEqual(attr(copyControl, 'hidden'), undefined, `${path}: the copy control stays hidden until its script runs`);
+      assert.equal(attr(all(copyControl).find(node => node.tagName === 'button'), 'data-address'), company.email);
+      assert.ok(nodes.some(node => node.tagName === 'script' && /\/copy-address\.[^/]+\.js$/.test(attr(node, 'src') ?? '')), `${path}: the copy script is loaded`);
+    }
     if (inquiryLink) {
       const href = attr(inquiryLink, 'href');
       assert.equal(href.split('?')[0], companyContact);
