@@ -12,25 +12,22 @@ const glossary = JSON.parse(readFileSync(config, 'utf8'));
 const scopedFile = join(root, 'server/internal/webapp/app_test.go');
 const calendarFile = join(root, 'server/internal/booking/caldav/busy_test.go');
 
-function check(text, file = scopedFile) {
+function runSpellingCheck(args, input) {
   const result = spawnSync('cspell', ['lint', '--config', config,
-    '--no-config-search', '--no-progress', '--no-color', '--no-cache', `stdin://${file}`], {
-    cwd: root, input: text, encoding: 'utf8', timeout: 30000,
+    '--no-config-search', '--no-progress', '--no-color', '--no-cache', ...args], {
+    cwd: root, input, encoding: 'utf8', timeout: 30000,
   });
   assert.ifError(result.error);
   assert.equal(result.signal, null);
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
+function check(text, file = scopedFile) {
+  return runSpellingCheck([`stdin://${file}`], text);
+}
+
 function checkFiles(files, options = []) {
-  const result = spawnSync('cspell', ['lint', '--config', config, '--no-config-search',
-    '--no-progress', '--no-color', '--no-cache', '--no-glob-symlinks', '--no-follow-symlinks',
-    ...options, ...files], {
-    cwd: root, encoding: 'utf8', timeout: 30000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  return { status: result.status, output: result.stdout + result.stderr };
+  return runSpellingCheck(['--no-glob-symlinks', '--no-follow-symlinks', ...options, ...files]);
 }
 
 function assertCompleteScan(result, count) {
@@ -66,6 +63,27 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/{BOOKINGS.md,internal/booking/caldav/stalwart{,_test}.go}',
     words: ['JMAP'],
   }, {
+    filename: 'server/internal/identity/{contact.go,contact_billing_reference_test.go,web/contact.html,web/operator-workspaces.html,web/requests.html}',
+    words: ['fakturaoplysninger'],
+  }, {
+    filename: 'server/internal/identity/{contact.go,contact_billing_reference_test.go,web/contact.html}',
+    words: ['nummer', 'postnummer'],
+  }, {
+    filename: 'server/internal/identity/contact.go',
+    words: ['cifre', 'otte', 'virksomhedsnavn'],
+  }, {
+    filename: 'server/internal/identity/contact_billing_reference_test.go',
+    words: ['inputmode'],
+  }, {
+    filename: 'server/internal/identity/{contact_billing_reference_test.go,web/contact.html}',
+    words: ['adressen', 'hente', 'regnskabsprogram'],
+  }, {
+    filename: 'server/internal/identity/invoice_mail.go',
+    words: ['februar', 'juli', 'juni', 'oktober', 'vedhæftet', 'vælge'],
+  }, {
+    filename: 'server/internal/identity/contact_billing_test.go',
+    words: ['Exampleby'],
+  }, {
     filename: 'server/internal/identity/{request_list_stage.go,pace_request_test.go,web/triage.html}',
     words: ['Ændringsønske'],
   }, {
@@ -76,7 +94,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Vurderingen'],
   }, {
     filename: 'server/internal/identity/web/triage.html',
-    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi', 'bilagene', 'krøllede', 'parenteser'],
+    words: ['Genoptag', 'hostingprisen', 'mellem', 'milepæle', 'teknologi', 'bilagene', 'krøllede', 'måske', 'parenteser'],
   }, {
     filename: 'server/internal/identity/{project_handoff_test.go,web/triage.html}',
     words: ['delvis'],
@@ -88,7 +106,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['månedens', 'udgang'],
   }, {
     filename: 'server/internal/identity/web/operator-workspaces.html',
-    words: ['Agenttid', 'arbejdstime'],
+    words: ['Agenttid', 'arbejdstime', 'rettes', 'retter', 'står'],
   }, {
     filename: 'server/internal/identity/web/portal.css',
     words: ['tabular-nums'],
@@ -112,7 +130,16 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['ciliumnetworkpolicies'],
   }, {
     filename: 'server/DEPENDENCIES.md',
-    words: ['configsources', 'eventstream', 'ical', 'rrule', 'teambition'],
+    words: ['configsources', 'eventstream', 'ical', 'rrule', 'sesv', 'teambition'],
+  }, {
+    filename: 'server/internal/mail/html.go',
+    words: ['bgcolor', 'cellspacing', 'Roboto', 'Segoe'],
+  }, {
+    filename: 'server/internal/mail/html_test.go',
+    words: ['afsnit', 'Betingelser', 'trin'],
+  }, {
+    filename: 'server/internal/mail/ses.go',
+    words: ['sesv', 'smithyhttp', 'stscreds'],
   }, {
     filename: 'server/internal/identity/{checkout_service_area_test.go,web/requests.html}',
     words: ['Projekter', 'tilbyder', 'vurdering'],
@@ -134,6 +161,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/{operator_customer_accounts_test.go,web/operator-customers.html}',
     words: ['Kundelisten', 'midlertidigt', 'utilgængelig'],
+  }, {
+    filename: 'server/internal/identity/{operator_customer_accounts_test.go,operator_directory.go}',
+    words: ['kontoens'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['afklare', 'engangsydelsen', 'fortsætter', 'listepris', 'lovbestemte', 'lovpligtige', 'omfatter', 'opdateringer', 'opsigelsen', 'opsiger', 'rettigheder', 'ydelserne'],

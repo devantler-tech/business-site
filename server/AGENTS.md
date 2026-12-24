@@ -49,7 +49,7 @@ Every area shares these rules:
 ## Toolchain and tests
 
 Use the exact Go version in `go.mod` with `GOTOOLCHAIN=local`; run `gofmt`,
-`go mod verify`, `go vet ./...`, all three complementary ordinary race/coverage cohorts
+`go mod verify`, `go vet ./...`, all ordinary race/coverage cohorts
 and the pinned `govulncheck` command in CI. Follow README.md's exact inventory,
 `-skip`/`-run` commands and complete result check; preserve `-p=1`, `-count=1`,
 every test and each existing 90-second package/cohort bound. Database tests require BOTH fixture URLs
@@ -61,8 +61,9 @@ The tracked module-local `.go-test-fixture.json` also opts input-free organizati
 validation into its closed disposable PostgreSQL fixture. Keep its namespace and
 database aligned with these test-only roles; never add endpoints or credentials.
 Run `bash scripts/runtime-dependencies.test.sh` from the repository root. Packaging
-compares `DEPENDENCIES.md` with the actual executable's module metadata before
-copying upstream notices. Missing/stale/extra entries and incomplete reads fail;
+compares `DEPENDENCIES.md` with the actual executable's modules and their license files
+before copying upstream notices. A new version passes while its license files are
+unchanged. Missing/extra modules, changed license files and incomplete reads fail;
 test-only dependencies are not linked runtime modules. License links use verified
 immutable raw files, not HTML presentation pages. This is not legal clearance.
 Run the actual browser-script controls separately from the repository root with

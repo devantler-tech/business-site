@@ -104,14 +104,14 @@ amendment can produce a non-overlapping set.
 One domain reader returns exactly one state, judged at database time, by taking
 the first rule in this order that matches:
 
-| Order | State | Matches when | New included-task authorization |
-|---|---|---|---|
-| 1 | unavailable | facts are missing, unreadable, overflowed or inconsistent, or no revision governs and all later revisions are cancelled or disputed | paused |
-| 2 | cancelled | the governing revision records a cancellation | paused |
-| 3 | disputed | the governing revision records a dispute | paused |
-| 4 | active | a governing revision exists | permitted while that revision's authorization history is below its bound |
-| 5 | future | no revision governs and an agreed current period revision starts later, including before the first period or in a gap | paused |
-| 6 | ended | no revision governs and no current period revision starts later | paused |
+| Order | State       | Matches when                                                                                                                        | New included-task authorization                                          |
+|-------|-------------|-------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
+| 1     | unavailable | facts are missing, unreadable, overflowed or inconsistent, or no revision governs and all later revisions are cancelled or disputed | paused                                                                   |
+| 2     | cancelled   | the governing revision records a cancellation                                                                                       | paused                                                                   |
+| 3     | disputed    | the governing revision records a dispute                                                                                            | paused                                                                   |
+| 4     | active      | a governing revision exists                                                                                                         | permitted while that revision's authorization history is below its bound |
+| 5     | future      | no revision governs and an agreed current period revision starts later, including before the first period or in a gap               | paused                                                                   |
+| 6     | ended       | no revision governs and no current period revision starts later                                                                     | paused                                                                   |
 
 These rules cover every readable entitlement.
 

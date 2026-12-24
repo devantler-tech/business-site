@@ -45,7 +45,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 			return site + "/da/"
 		}
 		return site + "/"
-	}, "cardPaymentMethods": cardPaymentMethods, "releaseVersion": func() webapp.ReleaseVersion { return version },
+	}, "cardPaymentMethods": cardPaymentMethods, "paceChoiceTerm": paceChoiceTerm, "releaseVersion": func() webapp.ReleaseVersion { return version },
 		"copenhagenTime": func(stamp time.Time) time.Time { return stamp.In(copenhagen) },
 	}
 }
@@ -127,6 +127,8 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 	}
 	b := &browser{foundation: s, sessions: sm, origin: "https://" + u.Host, oauth: oauth2.Config{ClientID: s.broker.clientID, ClientSecret: clientSecret, Endpoint: s.broker.endpoint, RedirectURL: callbackURL, Scopes: []string{oidcScope}}}
 	b.atRoot = atRoot
+	root := b.origin + b.base()
+	s.portal.Store(&root)
 	site := ""
 	if atRoot {
 		site = s.site
@@ -486,8 +488,10 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
+	routes.handle(customerAudience, "GET /portal/requests/{id}/invoices/{period}", b.openInvoice)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change", b.confirmPaceChange)
 	routes.handle(customerAudience, "GET /portal/requests/{id}/pace-change/{change}/agreement", b.downloadPaceAgreement)
+	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change/{change}/receipt", b.acknowledgePaceReceipt)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change/withdrawal", b.withdrawPaceChange)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/order-end", b.confirmBillingEnd(false))
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/withdrawal", b.withdrawClientOrder)
@@ -1083,8 +1087,14 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if kind == "operator-invitation-error" {
 		path = "/portal/operator/invitations/new"
+		if workspaces := r.PostForm["workspace"]; len(workspaces) == 1 && validCustomerWorkspace(workspaces[0]) {
+			d.InviteWorkspace = workspaces[0]
+		}
 	}
 	d.LanguageURL = b.visible(path) + "?lang=" + other
+	if d.InviteWorkspace != "" {
+		d.LanguageURL += "&workspace=" + url.QueryEscape(d.InviteWorkspace)
+	}
 	d.RequestsEnabled = kind == "home" && b.foundation.requestsReady(r.Context())
 	d.AppointmentsEnabled = kind == "home" && !d.CompanyClient && b.foundation.appointmentHistoryReady(r.Context())
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())

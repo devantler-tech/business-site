@@ -430,17 +430,38 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.BillingEnabled = intakeOpen || page.Order != nil
 		}
+		page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
+		// A Pace change stays manageable while billing is paused. reviewBillingEnds
+		// reads the result, so a customer is not offered two ways to end Pace.
+		if page.Order != nil {
+			var terms *orderTermsCopy
+			var termsHash string
+			if intakeOpen && b.foundation.usesPaceOffer() {
+				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
+			}
+			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
+			purchasesReady := b.foundation.pacePurchasesReady(ctx)
+			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
+		}
 		if billing {
-			page.InvoiceOption, page.CardOption, page.InternalOption = invoiceOption, cardOption, internalOption
+			page.InvoiceLinks = cardOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
 					return
 				}
 				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
-				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p) {
+				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p, page.Order.VAT) {
 					page.CardCountryHold = true
+					if page.Order.VAT.Abroad() {
+						page.CardHold = "details"
+					}
 					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
+				}
+				// An open payment can still be completed when EU sales are off, but no new one starts.
+				if slices.ContainsFunc(page.Checkouts, orderCheckout.Replaceable) && !b.foundation.saleOpen(ctx, page.Order.VAT) {
+					page.CardCountryHold, page.CardHold = true, "contact-us"
+					page.Checkouts = slices.DeleteFunc(page.Checkouts, orderCheckout.Replaceable)
 				}
 				for _, c := range page.Checkouts {
 					page.CheckoutRestart = page.CheckoutRestart || c.Replaceable()
@@ -478,19 +499,21 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.LaunchEnded = r.URL.Query().Get("launch") == "ended"
 			if page.Order != nil {
 				page.BillingEndChanged = r.URL.Query().Get("billing-end") == "changed"
-				var terms *orderTermsCopy
-				var termsHash string
-				if intakeOpen && b.foundation.usesPaceOffer() {
-					terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
-				}
-				cardPace := page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-				page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace)
 				page.reviewBillingEnds(b.foundation.clientLastBilledMonth(*page.Order))
 			}
 			proposal := cmp.Or(page.OrderProposal, page.SharedProposal)
-			if cardOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
-				page.CardOption = b.foundation.customerCardCountryConfirmed(ctx, p)
-				page.CardCountryHold = !page.CardOption
+			sale, saleShown := saleVAT{Treatment: vatDanish}, false
+			if !internalOption && intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
+				var hold string
+				sale, hold = b.foundation.cardOffer(ctx, p)
+				saleShown = true
+				if sale.Abroad() {
+					page.InvoiceOption = false
+				}
+				if cardOption || sale.Abroad() {
+					page.CardOption, page.CardHold = cardOption && hold == "", hold
+					page.CardCountryHold = hold != ""
+				}
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsForOrder(language(r), hostedOrder, proposal)
@@ -498,6 +521,15 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
+				if saleShown && page.OrderProposal != nil {
+					page.VATChanged = r.URL.Query().Get("vat") == "changed"
+				}
+				if saleShown && page.OrderProposal != nil && page.CardHold == "" {
+					if err := page.applyVAT(ctx, b.foundation, sale); err != nil {
+						page.CardOption, page.CardHold = false, saleHold(err)
+					}
+				}
+				page.CardCountryHold = page.CardHold != ""
 				if page.OrderAcceptance != "" && !page.EditingAddons {
 					checkout := checkoutContact{request: id, addons: page.OrderAddons}
 					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
@@ -524,7 +556,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
-	if page.Order != nil && page.Order.Withdrawable() {
+	if page.Order != nil && (page.Order.Withdrawable() || page.PaceChange != nil && page.PaceChange.CanWithdraw) {
 		// A missing contact name must not prevent a customer from withdrawing.
 		if contact, scopedClient, err := b.foundation.readContactScoped(ctx, p); err == nil && scopedClient == client {
 			page.WithdrawalName = contact.Name
@@ -644,7 +676,12 @@ type requestPageData struct {
 	OrderIntakePaused bool
 	InvoiceOption     bool
 	CardOption        bool
+	InvoiceLinks      bool // card billing is on, so the invoices can be opened
 	CardCountryHold   bool
+	CardHold          string       // why the customer cannot pay by card: see cardOffer and saleHold
+	VAT               saleVAT      // how the order would be taxed
+	VATChanged        bool         // the prices or VAT changed after the customer saw them
+	PricedAddons      []orderAddon // OrderAddons at the prices the order would have
 	Order             *projectOrder
 	WithdrawalName    string
 	OriginalAgreement bool
@@ -678,6 +715,7 @@ type requestPageData struct {
 func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 	var valid bool
 	p.AddonChoices, p.OrderAddons, valid = selectedAddons(query, p.Request.Product, hosting)
+	p.PricedAddons = p.OrderAddons
 	p.AddonsInvalid = !valid
 	p.EditingAddons = !valid || (len(p.AddonChoices) > 0 && query.Get("edit-addons") == "1")
 	p.ReviewedAddons = p.OrderAddons
@@ -766,6 +804,10 @@ func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
 }
 
+func (p requestPageData) LeadWithDecline() bool {
+	return p.View == "receipt" && p.receiptStage() == "proposal-declined"
+}
+
 func (p requestPageData) receiptStage() requestStage {
 	switch {
 	case p.Request.Cancelled() != nil:
@@ -804,7 +846,7 @@ func (p requestPageData) ListStage(d projectRequest) string {
 // OrderOneTimeDKK and OrderMonthlyDKK are what the order form's order costs:
 // the proposal less any launch discount, plus the chosen add-ons.
 func (p requestPageData) OrderOneTimeDKK() int64 {
-	one, _ := addonTotals(p.OrderAddons)
+	one, _ := addonTotals(p.PricedAddons)
 	if p.OrderProposal != nil {
 		one += p.OrderProposal.OneTimeMinor
 	}
@@ -818,20 +860,29 @@ func (p requestPageData) OrderMonthlyDKK() int64 {
 	return p.orderMonthlyMinor() / 100
 }
 
+// OrderMonthlyWithPaceDKK is the monthly total once the chosen Pace runs.
+func (p requestPageData) OrderMonthlyWithPaceDKK() int64 {
+	if pace := p.CheckoutPace(); pace != nil {
+		return p.OrderMonthlyDKK() + pace.TotalDKK()
+	}
+	return p.OrderMonthlyDKK()
+}
+
 func (p requestPageData) orderMonthlyMinor() int64 {
-	_, monthly := addonTotals(p.OrderAddons)
+	_, monthly := addonTotals(p.IncludedAddons())
 	if p.OrderProposal != nil {
 		monthly += p.OrderProposal.MonthlyMinor
 	}
 	return monthly
 }
 
-// MonthlyBillingNotice is shown beside the monthly amounts in the checkout.
-func (p requestPageData) MonthlyBillingNotice() string {
+// MonthlyBillingCutoffs explains the billing months for the payment methods
+// on offer. Each recurring price carries its own duration and cancellation terms.
+func (p requestPageData) MonthlyBillingCutoffs() string {
 	if p.orderMonthlyMinor() == 0 || (!p.InvoiceOption && !p.CardOption) {
 		return ""
 	}
-	return monthlyBillingNotice(p.Lang, p.InvoiceOption, p.CardOption, p.OrderAddons)
+	return monthlyBillingCutoffs(p.Lang, p.InvoiceOption, p.CardOption)
 }
 
 // MonthlyAmountTerm is shown beside each monthly amount in the checkout. The

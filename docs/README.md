@@ -61,7 +61,7 @@ changes agreed before work begins; the site does not invent a fee amount or roun
 production-template package publishes. The initial project still goes through a quote.
 Fixed-price hosting includes bug fixes, security updates and routine maintenance. Optional
 Slow Pace, Medium Pace and Fast Pace subscriptions provide different amounts of capacity for
-ongoing feature development. Customers approve any increase to their hosting price before work
+ongoing feature development, which starts and costs money only after the initial project is complete. Customers approve any increase to their hosting price before work
 or charging starts. Pace prices are VAT-inclusive; Pace hours are never published.
 
 Home, About and Projects use the previous English and Danish copy when the flag is false or
@@ -121,8 +121,8 @@ ordered by descending stars and repository-name ties. A smaller curated set is p
 filler; a read that leaves fewer than three eligible tools aborts publication. Games, templates,
 shared repository automation (`.github`), forks, archived and private repositories cannot enter
 this showcase. All twelve entries remain in the
-underlying inventory. KSail is labelled source-available with its PolyForm Shield terms, not
-unrestricted open source. Stars indicate popularity, not a quality guarantee.
+underlying inventory. KSail and Agent Plugins are labelled source-available with their PolyForm Shield
+terms, not unrestricted open source. Stars indicate popularity, not a quality guarantee.
 
 The production runtime package refreshes the complete metadata before its build with read-only
 GitHub authority; no GitHub API call or token is sent to a visitor's browser. The page shows the observation
@@ -243,27 +243,30 @@ and the runtime keeps it off with no production provider wiring. See its [runtim
 validation guide](../server/README.md); deploying and enabling the real portal
 requires the remaining provider, operational and legal release gates.
 
-Public pages do not load a visitor-statistics client or tag outbound links for analytics.
 Both the business layout and supporting Journal/documentation layout serve their scripts locally.
 Every production build checks all emitted HTML for automatic external scripts and statistics
-attributes, including explicit rollback builds. Links to other websites remain ordinary links;
+attributes against the rules for its selected profile. Links to other websites remain ordinary links;
 public repository metadata is refreshed by the runtime packager, not by visitors' browsers.
 
-Visitor statistics through the platform's self-hosted Umami are counted only after a visitor
-says yes. They are prepared behind the default-off `FEATURE_VISITOR_STATISTICS`, which
-`scripts/package-runtime.sh` pins `false` in every profile until the maintainer switches them on
-(`scripts/package-profile-contract.test.mjs`). They run only together with
+Use Cloudflare's edge traffic totals for basic counts. The public HTML responses prevent Cloudflare
+from injecting its Web Analytics browser script. Label HTTP request totals as requests because
+they can include assets and automated traffic. Extended website statistics through the
+platform's self-hosted Umami run only after a visitor says yes.
+`scripts/package-runtime.sh` enables the default-off `FEATURE_VISITOR_STATISTICS`
+only in the production template (`scripts/package-profile-contract.test.mjs`). Statistics run only with
 `FEATURE_COMPANY_IDENTITY`, whose privacy notice describes them.
 
-Released, every business-layout page loads one local controller,
+With statistics enabled, every business-layout page loads one local controller,
 `src/components/business/statistics-consent.js`, which sends nothing itself. The reviewed tracker
 element (`src/components/business/visitor-statistics.ts`: devantler.tech only, Do Not Track honoured,
 no query strings or fragments) waits inert in a `<template data-statistics-tracker>`; the controller
-copies it into the page only after a yes. Until there is an answer, a banner asks with equal Yes and
-No buttons; the privacy page asks in its own statistics section instead, and a footer link reopens
-the question. The only stored value is `devantler-statistics-consent` in `localStorage`: the answer
-and the day it was given, asked again after 12 months. A no, or withdrawing later, reloads the page
-so a running tracker stops at once. Contact and sign-in links carry the click events named in
+copies it into the page only after a yes. The footer opens the settings panel with equal Yes and
+No buttons, and the privacy notice includes the same choices. The only value this controller stores
+is `devantler-statistics-consent` in `localStorage`: the answer and its date, expiring after 12 months.
+The tracker rechecks consent before each event. Saving a withdrawal reloads the page when the
+tracker was running. If the browser rejects the save, the controller stops sending on the current
+page and tries to clear the old answer. If that also fails, the tab can remember the refusal until
+it can replace the old answer. Contact and sign-in links carry the click events named in
 `visitor-statistics.ts`; they are plain links, and the tracker sends their events only after a yes.
 
 `scripts/visitor-privacy.mjs` admits exactly that tracker, only inside its template, and those events,
@@ -271,12 +274,12 @@ and only in a released build; it also inspects template content. `web/tests/chec
 and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
 `web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
 `web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium: no
-tracker request before a yes, a yes loads it, a no and a withdrawal stop it, the banner is reachable
-by keyboard and its answers look the same. That check needs Playwright, which the site does not
+automatic prompt or tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
+stop it. The settings panel opens and closes by keyboard and its answers look the same. That check needs Playwright, which the site does not
 install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
 
-The privacy notice states 12-month retention; switching statistics on needs the matching deletion
-job on the Umami side.
+The Umami deletion job runs daily and removes statistics older than 12 months from the live
+database. The privacy notice also describes the database's 30-day recovery backup policy.
 
 The appearance selector uses the local `starlight-theme` preference only to remember System,
 Light or Dark. Removing the statistics client does not eliminate requests needed to serve the

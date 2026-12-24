@@ -1,11 +1,100 @@
 [
-  { "repository": "ksail", "showcaseTool": true, "name": "KSail", "kind": { "en": "Kubernetes toolkit", "da": "Kubernetes-værktøj" }, "description": { "en": "Create clusters, deploy applications and operate Kubernetes from one CLI, with an AI chat interface and MCP server.", "da": "Opret klynger, udrul applikationer og arbejd med Kubernetes fra én CLI med AI-chat og MCP-server." }, "terms": { "en": "PolyForm Shield", "da": "PolyForm Shield" }, "licenseFile": "LICENSE", "documentation": "https://ksail.devantler.tech" },
-  { "repository": "world-at-ruin", "showcaseTool": false, "name": "World at Ruin", "kind": { "en": "Game · pre-alpha", "da": "Spil · pre-alpha" }, "description": { "en": "An online fantasy game in development. Explore its Godot code and design as inspiration; reuse and hosting are restricted by its licence.", "da": "Et online fantasyspil under udvikling. Studér Godot-koden og designet som inspiration; licensen begrænser genbrug og hosting." }, "terms": { "en": "Source-available", "da": "Kildekode tilgængelig" }, "licenseFile": "LICENSE.md" },
-  { "repository": "khoist", "showcaseTool": true, "name": "KHoist", "kind": { "en": "Data tooling", "da": "Dataværktøj" }, "description": { "en": "Describe, compose and publish reusable data products through Kubernetes and APIs for your applications.", "da": "Beskriv, sammensæt og udgiv genbrugelige dataprodukter gennem Kubernetes og API'er til dine applikationer." } },
-  { "repository": "agent-plugins", "showcaseTool": true, "name": "Agent Plugins", "kind": { "en": "AI tooling", "da": "AI-værktøjer" }, "description": { "en": "Installable bundles of agent skills, roles and integrations for coding assistants, including Claude Code and GitHub Copilot CLI.", "da": "Installér pakker med agentfærdigheder, roller og integrationer til kodeassistenter, herunder Claude Code og GitHub Copilot CLI." } },
-  { "repository": "provider-upjet-unifi", "showcaseTool": true, "name": "Provider Upjet UniFi", "kind": { "en": "Infrastructure library", "da": "Infrastrukturbibliotek" }, "description": { "en": "Manage supported UniFi network resources through Kubernetes using a Crossplane provider built with Upjet.", "da": "Administrér understøttede UniFi-netværksressourcer via Kubernetes med en Crossplane-provider bygget med Upjet." } },
-  { "repository": ".github", "showcaseTool": false, "name": ".github", "kind": { "en": "Shared automation", "da": "Fælles automatisering" }, "description": { "en": "Reusable GitHub Actions and workflows, plus community defaults, to build, check and release software across repositories.", "da": "Genbrugelige GitHub Actions og workflows samt fælles bidragsrammer til at bygge, kontrollere og udgive software på tværs af repositorier." } },
-  { "repository": "kyverno-policies", "showcaseTool": true, "name": "Kyverno Policies", "kind": { "en": "Kubernetes guardrails", "da": "Kubernetes-regler" }, "description": { "en": "A shared, tested policy catalogue for Kubernetes and Flux. Select the policies that fit your own platform.", "da": "Et fælles, testet katalog af regler til Kubernetes og Flux. Vælg de regler, der passer til din egen platform." } },
-  { "repository": "platform-template", "showcaseTool": false, "name": "Platform Template", "kind": { "en": "Platform starter", "da": "Platformskabelon" }, "description": { "en": "Build your own GitOps-based Kubernetes platform from a reusable repository template, rather than copying a live deployment.", "da": "Byg din egen GitOps-baserede Kubernetes-platform fra en genbrugelig repositorieskabelon frem for at kopiere en aktiv installation." } },
-  { "repository": "platform-tenant-template", "githubRepository": "application-template", "showcaseTool": false, "name": "Platform Tenant Template", "kind": { "en": "Application starter", "da": "Applikationsskabelon" }, "description": { "en": "A reusable starting point for deploying an application on a GitOps platform—not a private tenant application.", "da": "En genbrugelig skabelon til at udrulle en applikation på en GitOps-platform, ikke en intern tenant-applikation." } }
+  {
+    "repository": "ksail",
+    "showcaseTool": true,
+    "name": "KSail",
+    "kind": { "en": "Kubernetes toolkit", "da": "Kubernetes-værktøj" },
+    "description": {
+      "en": "Create clusters, deploy applications and operate Kubernetes from one CLI, with an AI chat interface and MCP server.",
+      "da": "Opret klynger, udrul applikationer og arbejd med Kubernetes fra én CLI med AI-chat og MCP-server."
+    },
+    "terms": { "en": "PolyForm Shield", "da": "PolyForm Shield" },
+    "licenseFile": "LICENSE",
+    "documentation": "https://ksail.devantler.tech"
+  },
+  {
+    "repository": "world-at-ruin",
+    "showcaseTool": false,
+    "name": "World at Ruin",
+    "kind": { "en": "Game · pre-alpha", "da": "Spil · pre-alpha" },
+    "description": {
+      "en": "An online fantasy game in development. Explore its Godot code and design as inspiration; reuse and hosting are restricted by its licence.",
+      "da": "Et online fantasyspil under udvikling. Studér Godot-koden og designet som inspiration; licensen begrænser genbrug og hosting."
+    },
+    "terms": { "en": "Source-available", "da": "Kildekode tilgængelig" },
+    "licenseFile": "LICENSE.md"
+  },
+  {
+    "repository": "khoist",
+    "showcaseTool": true,
+    "name": "KHoist",
+    "kind": { "en": "Data tooling", "da": "Dataværktøj" },
+    "description": {
+      "en": "Describe, compose and publish reusable data products through Kubernetes and APIs for your applications.",
+      "da": "Beskriv, sammensæt og udgiv genbrugelige dataprodukter gennem Kubernetes og API'er til dine applikationer."
+    }
+  },
+  {
+    "repository": "agent-plugins",
+    "showcaseTool": true,
+    "name": "Agent Plugins",
+    "kind": { "en": "AI tooling", "da": "AI-værktøjer" },
+    "description": {
+      "en": "Installable bundles of agent skills, roles and integrations for coding assistants, including Claude Code and GitHub Copilot CLI.",
+      "da": "Installér pakker med agentfærdigheder, roller og integrationer til kodeassistenter, herunder Claude Code og GitHub Copilot CLI."
+    },
+    "terms": { "en": "PolyForm Shield", "da": "PolyForm Shield" },
+    "licenseFile": "LICENSE"
+  },
+  {
+    "repository": "provider-upjet-unifi",
+    "showcaseTool": true,
+    "name": "Provider Upjet UniFi",
+    "kind": { "en": "Infrastructure library", "da": "Infrastrukturbibliotek" },
+    "description": {
+      "en": "Manage supported UniFi network resources through Kubernetes using a Crossplane provider built with Upjet.",
+      "da": "Administrér understøttede UniFi-netværksressourcer via Kubernetes med en Crossplane-provider bygget med Upjet."
+    }
+  },
+  {
+    "repository": ".github",
+    "showcaseTool": false,
+    "name": ".github",
+    "kind": { "en": "Shared automation", "da": "Fælles automatisering" },
+    "description": {
+      "en": "Reusable GitHub Actions and workflows, plus community defaults, to build, check and release software across repositories.",
+      "da": "Genbrugelige GitHub Actions og workflows samt fælles bidragsrammer til at bygge, kontrollere og udgive software på tværs af repositorier."
+    }
+  },
+  {
+    "repository": "kyverno-policies",
+    "showcaseTool": true,
+    "name": "Kyverno Policies",
+    "kind": { "en": "Kubernetes guardrails", "da": "Kubernetes-regler" },
+    "description": {
+      "en": "A shared, tested policy catalogue for Kubernetes and Flux. Select the policies that fit your own platform.",
+      "da": "Et fælles, testet katalog af regler til Kubernetes og Flux. Vælg de regler, der passer til din egen platform."
+    }
+  },
+  {
+    "repository": "platform-template",
+    "showcaseTool": false,
+    "name": "Platform Template",
+    "kind": { "en": "Platform starter", "da": "Platformskabelon" },
+    "description": {
+      "en": "Build your own GitOps-based Kubernetes platform from a reusable repository template, rather than copying a live deployment.",
+      "da": "Byg din egen GitOps-baserede Kubernetes-platform fra en genbrugelig repositorieskabelon frem for at kopiere en aktiv installation."
+    }
+  },
+  {
+    "repository": "platform-tenant-template",
+    "githubRepository": "application-template",
+    "showcaseTool": false,
+    "name": "Platform Tenant Template",
+    "kind": { "en": "Application starter", "da": "Applikationsskabelon" },
+    "description": {
+      "en": "A reusable starting point for deploying an application on a GitOps platform—not a private tenant application.",
+      "da": "En genbrugelig skabelon til at udrulle en applikation på en GitOps-platform, ikke en intern tenant-applikation."
+    }
+  }
 ]

@@ -109,10 +109,7 @@ func TestIntroductionCalendarReportsNewConflictBeforeWriting(t *testing.T) {
 
 func TestIntroductionCalendarWorkerRecoversAfterAvailabilityOutage(t *testing.T) {
 	b, start, policy := introductionBrowserFixture(t)
-	form := firstIntroductionForm(t, b, start)
-	if status, _, _ := b.request(http.MethodPost, introductionPickerPath, form, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("booking returned %d", status)
-	}
+	bookFixtureIntroduction(t, b, start)
 	writes := 0
 	provider := &introductionCalendarFixture{calendarCreationFixture: calendarCreationFixture{
 		create: func(_ context.Context, event caldav.OwnedEvent) (caldav.OwnedEventObservation, error) {

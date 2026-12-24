@@ -79,9 +79,9 @@ export function assertMonthlyVATSpacing(candidate, locale) {
 
 /** Validate real generated artifacts against literal public facts and private-input boundaries.
  * @param {string} candidate
- * @param {{identity:boolean,scope:boolean,template:boolean,address:string}} options
+ * @param {{identity:boolean,projectInquiry?:boolean,scope:boolean,template:boolean,address:string}} options
  */
-export function assertCompanyOutput(candidate, {identity, scope, template, address}) {
+export function assertCompanyOutput(candidate, {identity, projectInquiry = false, scope, template, address}) {
   for (const locale of ["en", "da"]) assertMonthlyVATSpacing(candidate, locale);
   const expectedAddress = template ? ["__BUSINESS_ADDRESS_LINE_1__", "__BUSINESS_ADDRESS_LINE_2__"] : address.split("\n");
   const companyPages = new Set([join(candidate,"company/index.html"),join(candidate,"da/company/index.html")]);
@@ -123,7 +123,23 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         const contact = actual.find(node => attr(node,"id") === "contact");
         assert.ok(contact);
         assert.ok(!walk(contact).some(trustpilotLink), "the contact section keeps its contact actions together");
-        assert.ok(links(contact).some(([,href])=>href===(identity?"mailto:ned@devantler.tech":"https://www.linkedin.com/in/nikolai-emil-damm-14a786150/")), "contact journey retains its approved destination");
+        const contactLinks = links(contact).map(([,href]) => href);
+        const email = contactLinks.find(href => href?.startsWith("mailto:"));
+        const draftEnabled = identity && projectInquiry;
+        assert.equal(Boolean(email), identity, "the project email follows company identity");
+        assert.ok(contactLinks.some(href => href === "https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"), "the LinkedIn route remains available");
+        const contactAddress = walk(contact).find(node => attr(node, "class")?.split(/\s+/).includes("contact-address"));
+        assert.equal(contactAddress && text(contactAddress), draftEnabled ? "ned@devantler.tech" : undefined, "the visible company address follows the project inquiry setting");
+        if (email && draftEnabled) {
+          const draft = new URL(email);
+          assert.equal(draft.pathname, "ned@devantler.tech", "the draft targets the company inbox");
+          assert.equal(draft.searchParams.get("subject"), locale === "da" ? "Projektforespørgsel – Devantler Tech" : "Project inquiry – Devantler Tech");
+          assert.deepEqual(draft.searchParams.get("body")?.split("\r\n\r\n"), locale === "da"
+            ? ["Hej Nikolai,", "Det vil jeg gerne bygge eller gøre lettere", "Min tidsplan og mit budget, hvis jeg kender dem"]
+            : ["Hi Nikolai,", "What I’d like to build or make easier", "My timing and budget, if known"]);
+        } else if (email) {
+          assert.equal(email, "mailto:ned@devantler.tech", "the published contact action is unchanged with the new draft off");
+        }
 
 
         /** @param {MarkupNode[]} nodes */
@@ -159,6 +175,10 @@ export function assertCompanyOutput(candidate, {identity, scope, template, addre
         assert.ok(
           walk(main).some(node => node.tagName === "p" && earlyStartTerms.every(phrase => text(node).includes(phrase))),
           `${locale} terms explain the separate express request and when withdrawal ends`,
+        );
+        assert.ok(
+          text(main).includes(locale === "da" ? "Jeg tager ikke imod projektbestillinger, der venter, til fortrydelsesfristen er udløbet." : "I do not take project orders that wait for the withdrawal period to end."),
+          `${locale} terms refuse orders that wait for the withdrawal period to end`,
         );
         const [publishedNotice, paceNotice] = locale === "da"
           ? ["en måneds varsel", "Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger."]

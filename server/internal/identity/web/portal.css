@@ -621,7 +621,38 @@ button:hover,
   margin-block: 0.9rem;
 }
 
-.project-start-confirmation label {
+.contact-billing {
+  min-inline-size: 0;
+  margin: 1.5rem 0 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.contact-billing legend {
+  padding-inline: 0.4rem;
+  font-weight: 650;
+}
+
+.contact-billing p {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.contact-billing label {
+  display: block;
+  margin-bottom: 0.65rem;
+  font-weight: 600;
+}
+
+.contact-billing select {
+  width: 100%;
+  max-width: 34rem;
+  min-height: 3rem;
+  padding-inline: 0.9rem;
+}
+
+.order-consent label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
@@ -689,6 +720,10 @@ form.pace-plan-choice label {
 
 .pace-plan-review > p {
   margin: 0.85rem 0 0;
+}
+
+.pace-plan-review > :where(p, form) + form {
+  margin-block-start: 0.75rem;
 }
 
 .pace-plan-prices {
@@ -763,7 +798,7 @@ form.pace-plan-choice label {
   padding-block-start: 1rem;
 }
 
-.project-start-confirmation input {
+.order-consent input {
   inline-size: 1.05rem;
   block-size: 1.05rem;
   margin: 0.27rem 0 0;
@@ -787,6 +822,11 @@ form.pace-plan-choice label {
 .issue-report-form select {
   width: 100%;
   min-height: 44px;
+}
+
+:is(.request-form, .issue-report-form, .operator-audit-search) select:where(:not([multiple], [size])) {
+  /* WebKit ignores min-height on native selects. */
+  block-size: max(44px, 2.75rem);
 }
 
 .offer-editor {
@@ -2402,6 +2442,13 @@ main:has(> .client-home) {
   min-block-size: 3.125rem;
 }
 
+[data-order-consent] button:disabled {
+  background: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+  filter: none;
+}
+
 .operator-pace-summary {
   margin: 1.25rem 0 0;
 }
@@ -2798,6 +2845,7 @@ main:has(> .client-home) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: 0.85rem 1rem;
+  margin-block-start: 0.75rem;
 }
 
 .operator-audit-label {
@@ -2843,14 +2891,30 @@ main:has(> .client-home) {
 
 /* Project flow overrides follow the shared component styles. */
 
+.order-withdrawal > summary {
+  inline-size: fit-content;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
 .order-history > summary,
 :where(main:has(> .intro[data-project-flow])) .order-terms > summary,
+.order-withdrawal > summary,
 .recorded-order details > summary {
   min-block-size: 44px;
   padding-block: 0.55rem;
   cursor: pointer;
   font-size: 0.95rem;
   font-weight: 650;
+}
+
+.order-withdrawal {
+  margin-block: 0.75rem 1rem;
+}
+
+.order-withdrawal > summary:hover {
+  border-color: var(--accent);
 }
 
 main:has(> .intro[data-project-flow]) {

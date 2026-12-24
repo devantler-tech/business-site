@@ -247,11 +247,11 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
 }
 
 // Service, billing and audit tables the web runtime only reads and appends to,
-// and the two billing state tables it also updates. None allows deletion or
+// and the billing state tables it also updates. None allows deletion or
 // delegation.
 var (
-	billingFixedTables = []string{"portal_orders", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals", "portal_pace_changes", "portal_pace_withdrawals", "portal_pace_mail_deliveries", "portal_card_pace_intents", "portal_card_pace_applications"}
-	billingStateTables = []string{"portal_order_charges", "portal_card_checkouts"}
+	billingFixedTables = []string{"portal_orders", "portal_order_pace_choices", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals", "portal_pace_changes", "portal_pace_agreements", "portal_pace_withdrawals", "portal_pace_mail_deliveries", "portal_pace_notice_receipts", "portal_card_pace_intents", "portal_card_pace_applications", "portal_card_pace_reversions", "portal_card_pace_reversion_applications"}
+	billingStateTables = []string{"portal_order_charges", "portal_card_checkouts", "portal_invoice_mails"}
 )
 
 // CheckPreviewReceiptRole confines append-only receipts to the separately

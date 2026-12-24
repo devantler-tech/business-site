@@ -378,6 +378,8 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-update-terms`         | `PORTAL_UPDATE_TERMS_FLAG`         |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
 | `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
+| `portal-eu-sales`             | `PORTAL_EU_SALES_FLAG`             |
+| `portal-pace-purchases`       | `PORTAL_PACE_PURCHASES_FLAG`       |
 | `portal-order-intake-paused`  | `PORTAL_ORDER_INTAKE_PAUSED_FLAG`  |
 | `portal-work-approvals`       | `PORTAL_WORK_APPROVALS_FLAG`       |
 | `portal-work-eligibility`     | `PORTAL_WORK_ELIGIBILITY_FLAG`     |
@@ -619,10 +621,15 @@ core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|
 core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
   | tee test-core.jsonl
-commerce_tests='^Test(Addon|Appointment|Card|Checkout|ClientOrder|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
+commerce_tests='^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|Lease|QueueRevision)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval)' | tee test-private.jsonl
+requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)'
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
@@ -635,20 +642,21 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs nine complementary module-wide cohorts covering core,
-commerce, work, private, operator, contact and migration, preview, journeys and
-the identity broker. The compiled inventory
-includes examples and fuzz seeds and requires every test to pass exactly once
-across the nine families. Each cohort retains its own atomic coverage profile.
+The ordinary suite runs twelve complementary module-wide cohorts covering core,
+commerce, requests and appointments, work, private access, agreements and billing evidence, privacy retention,
+operator, contact and migration, preview, journeys and the identity broker.
+The compiled inventory includes examples and fuzz seeds and requires every test to
+pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 
 In CI, the identity job verifies core runtime behavior and the broker,
 including browser sessions and membership boundaries. The flows job uses three
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work and private tests, including privacy retention.
+Its flows runner verifies work, private access, agreements and privacy retention in separate processes.
 The operator runner verifies operator tests and contact and migration tests in separate
-processes. The preview runner tests requests, orders and appointments alongside service
-and operator preview parity, portal journeys, invitations and review delivery. The cohort
+processes. The preview runner gives orders and payments their own process and runs requests and
+appointments in a separate process alongside service and operator preview parity, portal
+journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
@@ -657,7 +665,7 @@ existing 90-second budget. Source CI requires both, with no conditional or error
 step. Separately, use Node 24 from the
 repository root to run `node --test scripts/portal-request-limits.test.mjs` against
 the actual served browser asset. The required source CI job explicitly sets up
-Node 24 and runs all six controls unconditionally; its runtime contract rejects
+Node 24 and runs all seven controls unconditionally; its runtime contract rejects
 a missing, conditional or error-tolerant browser check. Moving these controls to
 their own runtime does not make them optional.
 

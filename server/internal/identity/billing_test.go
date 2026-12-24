@@ -16,21 +16,23 @@ import (
 )
 
 // fakeNumina is an in-memory Numina company with the API's retry semantics:
-// invoice creation and sending honour Idempotency-Key, contacts do not.
+// creating contacts and invoices and sending honour Idempotency-Key.
 type fakeNumina struct {
-	mu              sync.Mutex
-	contacts        map[string]numina.Contact
-	invoices        map[string]*fakeInvoice
-	keys            map[string]string
-	sends           int
-	contactCreates  int
-	failCreateReply bool  // store the invoice, then answer 500 as if the reply was lost
-	failBookReply   bool  // book the invoice, then answer 500 as if the reply was lost
-	failGetInvoice  bool  // answer one invoice read with 500
-	forbidSend      bool  // a sandbox company cannot send email
-	totalOffset     int64 // added to a created invoice's total, as a wrong VAT code would
-	onCreate        func()
-	next            int
+	mu               sync.Mutex
+	contacts         map[string]numina.Contact
+	invoices         map[string]*fakeInvoice
+	keys             map[string]string
+	sends            int
+	contactCreates   int
+	failContactReply bool  // store the contact, then answer 500 as if the reply was lost
+	failCreateReply  bool  // store the invoice, then answer 500 as if the reply was lost
+	failBookReply    bool  // book the invoice, then answer 500 as if the reply was lost
+	failGetInvoice   bool  // answer one invoice read with 500
+	forbidSend       bool  // a sandbox company cannot send email
+	totalOffset      int64 // added to a created invoice's total, as a wrong VAT code would
+	onCreate         func()
+	onRequest        func()
+	next             int
 }
 
 type fakeInvoice struct {
@@ -65,6 +67,9 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
+	if f.onRequest != nil {
+		f.onRequest()
+	}
 	reply := func(status int, v any) {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(v)
@@ -72,11 +77,28 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
 	case r.Method == "POST" && r.URL.Path == "/v1/contacts":
+		key := r.Header.Get("Idempotency-Key")
+		if id, ok := f.keys[key]; ok {
+			reply(201, f.contacts[id])
+			return
+		}
 		var c numina.Contact
 		_ = json.NewDecoder(r.Body).Decode(&c)
+		for _, other := range f.contacts {
+			if (c.CVR != 0 && other.CVR == c.CVR) || (c.VATNumber != "" && other.VATNumber == c.VATNumber) {
+				reply(409, map[string]string{"error": "conflict"})
+				return
+			}
+		}
 		c.ID = f.id("contact")
 		f.contacts[c.ID] = c
 		f.contactCreates++
+		f.keys[key] = c.ID
+		if f.failContactReply {
+			f.failContactReply = false
+			reply(500, map[string]string{"error": "internal"})
+			return
+		}
 		reply(201, c)
 	case r.Method == "GET" && r.URL.Path == "/v1/contacts":
 		var found []numina.Contact
@@ -93,9 +115,9 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.Method == "PUT" {
-			var update map[string]string
-			_ = json.NewDecoder(r.Body).Decode(&update)
-			c.Name, c.Email = update["name"], update["email"]
+			// Numina keeps every field the request leaves out.
+			_ = json.NewDecoder(r.Body).Decode(&c)
+			c.ID = parts[2]
 			f.contacts[c.ID] = c
 		}
 		reply(200, c)
@@ -240,7 +262,8 @@ func acceptFixtureForBilling(t *testing.T, b *browserFixture) *browserFixture {
 	}
 	billingFlags(t, b, true)
 	confirmationFixture(t, b)
-	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision) VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1)`); err != nil {
+	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision,email_verified,email_verified_at)
+ VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1,true,now())`); err != nil {
 		t.Fatal(err)
 	}
 	return b
@@ -267,6 +290,12 @@ func checkoutFormFields(t *testing.T, status int, body, lang string) url.Values 
 	fields := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {lang}, "acceptance": {acceptance[1]}, "terms_hash": {terms[1]}}
 	if strings.Contains(body, `name="early_start" value="yes" required`) {
 		fields.Set("early_start", "yes")
+	}
+	if strings.Contains(body, `name="pace_early_start" value="yes" required`) {
+		fields.Set("pace_early_start", "yes")
+	}
+	if strings.Contains(body, `name="terms_accepted" value="yes" required`) {
+		fields.Set("terms_accepted", "yes")
 	}
 	return fields
 }

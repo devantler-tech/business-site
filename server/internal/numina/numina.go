@@ -66,6 +66,22 @@ type Contact struct {
 	Email       string `json:"email,omitempty"`
 	AttnPerson  string `json:"attn_person,omitempty"`
 	CountryCode string `json:"country_code,omitempty"`
+	CVR         int    `json:"cvr,omitempty"`
+	VATNumber   string `json:"vat_number,omitempty"` // with its country prefix, for a company outside Denmark
+	Street      string `json:"address_street,omitempty"`
+	Zip         string `json:"address_zip,omitempty"`
+	City        string `json:"address_city,omitempty"`
+	// CustomerNumber is our own number for the customer, unique in the company.
+	CustomerNumber string `json:"customer_number,omitempty"`
+}
+
+// CVR reads an eight-digit CVR number, or returns 0 for none.
+func CVR(number string) int {
+	n, err := strconv.Atoi(number)
+	if err != nil || len(number) != 8 {
+		return 0
+	}
+	return n
 }
 
 // Line is one invoice line. UnitPrice is excluding VAT, in DKK. VATCode is
@@ -268,11 +284,16 @@ func (c *Client) Me(ctx context.Context) (Credential, error) {
 	return me, err
 }
 
-// CreateContact creates a contact. Numina does not protect it against retries,
-// so callers look for an existing contact first.
-func (c *Client) CreateContact(ctx context.Context, contact Contact) (Contact, error) {
+// CreateContact creates a customer. The key makes a retry return the first reply.
+// Names and emails are not unique in Numina, so callers look for an existing
+// contact first. A CVR number that another contact has is refused with 409.
+func (c *Client) CreateContact(ctx context.Context, key string, contact Contact) (Contact, error) {
 	var created Contact
-	err := c.do(ctx, http.MethodPost, "/v1/contacts", nil, "", contact, &created)
+	body := struct {
+		Contact
+		Roles []string `json:"roles"`
+	}{contact, []string{"customer"}}
+	err := c.do(ctx, http.MethodPost, "/v1/contacts", nil, key, body, &created)
 	return created, err
 }
 
@@ -283,10 +304,11 @@ func (c *Client) GetContact(ctx context.Context, id string) (Contact, error) {
 	return contact, err
 }
 
-// UpdateContact changes name and email; Numina keeps every field left out,
-// so EAN, CVR and address details set in Numina survive.
-func (c *Client) UpdateContact(ctx context.Context, id, name, email string) error {
-	return c.do(ctx, http.MethodPut, "/v1/contacts/"+url.PathEscape(id), nil, "", map[string]string{"name": name, "email": email}, nil)
+// UpdateContact changes the fields that are set; Numina keeps every field left
+// out, such as an EAN number set there.
+func (c *Client) UpdateContact(ctx context.Context, id string, change Contact) error {
+	change.ID = ""
+	return c.do(ctx, http.MethodPut, "/v1/contacts/"+url.PathEscape(id), nil, "", change, nil)
 }
 
 // ListContacts returns every contact of the company.

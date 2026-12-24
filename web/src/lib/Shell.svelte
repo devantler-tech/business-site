@@ -9,7 +9,8 @@
   import favicon from "../../../public/favicon.png?url";
   import logoDark from "../../../src/assets/brand/devantler-tech-logo-dark.svg?url";
   import logoLight from "../../../src/assets/brand/devantler-tech-logo-light.svg?url";
-  import sharingImage from "virtual:business-sharing";
+  import shareEn from "../../../src/assets/brand/share-en.jpg?url";
+  import shareDa from "../../../src/assets/brand/share-da.jpg?url";
   import { portalCopy } from "../../../src/components/business/portal-copy";
   import { statisticsConsentCopy, statisticsEvent, statisticsEvents, trackerAttributes, type StatisticsEvent } from "../../../src/components/business/visitor-statistics";
   let {
@@ -21,7 +22,7 @@
     journalSlug = "",
     customSocialMetadata = false,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
   // Click events for contact and sign-in links; no attributes while statistics are off. The
@@ -41,6 +42,8 @@
       light: "Light",
       dark: "Dark",
       identity: "Nikolai Emil Damm’s one-person software business on Funen, Denmark.",
+      shareImage: shareEn,
+      shareAlt: "Devantler Tech: I build websites and useful software. Portrait of Nikolai Emil Damm.",
     },
     da: {
       skip: "Spring til indhold",
@@ -55,6 +58,8 @@
       light: "Lys",
       dark: "Mørk",
       identity: "En softwarevirksomhed på Fyn, drevet af Nikolai Emil Damm.",
+      shareImage: shareDa,
+      shareAlt: "Devantler Tech: Jeg bygger hjemmesider og nyttig software. Portræt af Nikolai Emil Damm.",
     },
   };
   let t = $derived(words[locale]);
@@ -71,8 +76,9 @@
     <meta property="og:title" content={`${title} | Devantler Tech`} /><meta property="og:description" content={description} />
     <meta property="og:type" content="website" /><meta property="og:url" content={`${publishedHome}${suffix}`} />
     <meta property="og:locale" content={locale === "da" ? "da_DK" : "en_GB"} />
-    <meta property="og:image" content={sharingImage ?? ""} /><meta property="og:image:alt" content="Nikolai Emil Damm" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={`https://devantler.tech${t.shareImage}`} /><meta property="og:image:alt" content={t.shareAlt} />
+    <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
   {/if}
   <link rel="canonical" href={`${publishedHome}${suffix}`} />
   <link rel="alternate" hreflang="en" href={`https://devantler.tech/${suffix}`} />
@@ -92,7 +98,8 @@
        a spread would add inline load handlers to the element. -->
   <template data-statistics-tracker><script defer src={trackerAttributes.src} data-website-id={trackerAttributes["data-website-id"]}
       data-domains={trackerAttributes["data-domains"]} data-do-not-track={trackerAttributes["data-do-not-track"]}
-      data-exclude-search={trackerAttributes["data-exclude-search"]} data-exclude-hash={trackerAttributes["data-exclude-hash"]}></script></template>
+      data-exclude-search={trackerAttributes["data-exclude-search"]} data-exclude-hash={trackerAttributes["data-exclude-hash"]}
+      data-before-send={trackerAttributes["data-before-send"]}></script></template>
 {/if}
 <header>
   <div class="business-header container">

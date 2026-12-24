@@ -23,7 +23,7 @@ jobs:
   triage:
     # Keep portfolio automation disabled in external template copies.
     if: ${{ github.repository_owner == 'devantler-tech' }}
-    uses: devantler-tech/.github/.github/workflows/triage-stale-issues.yaml@ee4117a3442b9374d5ca257c5ff2fb065e98e847 # v26.13.1
+    uses: devantler-tech/.github/.github/workflows/triage-stale-issues.yaml@178822b8e7b9ee7ab73eaa78e7a033695077a526 # v26.22.2
     permissions:
       issues: write
       actions: write

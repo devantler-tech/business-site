@@ -5,7 +5,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"slices"
@@ -56,10 +55,8 @@ type monthlyWording struct {
 	// routes, effective after the billing month of clientLastBilledMonth).
 	// An email has no "this request", so the confirmation names where it is.
 	starts, endHere, endAddon, endInMail, endAddonInMail, addonFollows string
-	// A Pace change: paceRuns takes the first month the quote charges it.
-	// A later end is quoted on the request, so the sentences name that review
-	// rather than a month this text could get wrong.
-	paceRuns, paceUntil, paceEnd, paceEndInMail string
+	// A later Pace end is quoted on the request before the buyer confirms.
+	paceUntil, paceEnd, paceEndInMail string
 }
 
 var monthlyWordings = map[string]monthlyWording{
@@ -77,7 +74,6 @@ var monthlyWordings = map[string]monthlyWording{
 		endInMail:       `You can end it on the request for this order under "Your project requests".`,
 		endAddonInMail:  `You can end this add-on on its own on the request for this order under "Your project requests".`,
 		addonFollows:    "It also ends when you end monthly billing.",
-		paceRuns:        "This Pace level runs from %s until you end or change it.",
 		paceUntil:       "This Pace level runs until you end or change it.",
 		paceEnd:         "You can end Pace on this request. Before you confirm, the request shows the month Pace ends from.",
 		paceEndInMail:   `You can end Pace on the request for this order under "Your project requests". Before you confirm, the request shows the month Pace ends from.`,
@@ -96,7 +92,6 @@ var monthlyWordings = map[string]monthlyWording{
 		endInMail:       `Du kan opsige på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		endAddonInMail:  `Du kan opsige tilvalget for sig på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		addonFollows:    "Det ophører også, når du opsiger den månedlige betaling.",
-		paceRuns:        "Dette Pace-niveau løber fra %s, indtil du opsiger eller ændrer det.",
 		paceUntil:       "Dette Pace-niveau løber, indtil du opsiger eller ændrer det.",
 		paceEnd:         "Du kan opsige Pace her på forespørgslen. Før du bekræfter, viser forespørgslen, fra hvilken måned Pace ophører.",
 		paceEndInMail:   `Du kan opsige Pace på forespørgslen for denne ordre under "Dine projektforespørgsler". Før du bekræfter, viser forespørgslen, fra hvilken måned Pace ophører.`,
@@ -110,15 +105,20 @@ func monthlyWordingFor(lang string) monthlyWording {
 	return monthlyWordings["en"]
 }
 
-// monthlyBillingNotice describes the same rule used by both cancellation forms.
-// Checkout lists the methods on offer and a confirmation lists the chosen one.
+// monthlyBillingNotice records the cancellation rule for the chosen payment
+// method in the order confirmation.
 func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
 	w := monthlyWordingFor(lang)
 	cancel := w.cancel
 	if slices.ContainsFunc(addons, orderAddon.Monthly) {
 		cancel = w.cancelWithAddon
 	}
-	text := w.lead + " " + cancel + ". " + w.last + " " + w.unchanged
+	return w.lead + " " + cancel + ". " + w.last + " " + monthlyBillingCutoffs(lang, invoice, card)
+}
+
+func monthlyBillingCutoffs(lang string, invoice, card bool) string {
+	w := monthlyWordingFor(lang)
+	text := w.unchanged
 	if invoice {
 		text += " " + w.invoiceStart + billingMidnight(lang, "invoice") + "."
 	}
@@ -430,13 +430,12 @@ func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 
 // paceChangeTerm is shown beside the new monthly total before a Pace change is
 // ordered, and in its confirmation: how long the new Pace runs and how it ends.
-// The first month is the one quotePaceChange charges, so the sentence cannot
-// name another month than the portal bills. The confirmation's opening line
-// already gives that month, so there the sentence does not repeat it.
-func paceChangeTerm(lang string, quote paceChangeReview, inMail bool) string {
+// The earliest renewal is displayed separately. The actual first charge
+// depends on when the buyer confirms receipt of the written notice.
+func paceChangeTerm(lang string, inMail bool) string {
 	w := monthlyWordingFor(lang)
 	if inMail {
 		return w.paceUntil + " " + w.paceEndInMail
 	}
-	return fmt.Sprintf(w.paceRuns, quote.StartsLabel(lang)) + " " + w.paceEnd
+	return w.paceUntil + " " + w.paceEnd
 }

@@ -1,5 +1,6 @@
 {
   "name": "devantler-business-frontend",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -26,15 +27,15 @@
     "@expo-google-fonts/inter": "0.4.3",
     "@sveltejs/adapter-static": "4.0.1",
     "@sveltejs/enhanced-img": "1.0.1",
-    "@sveltejs/kit": "3.5.2",
+    "@sveltejs/kit": "3.5.3",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@types/node": "24.19.5",
     "@typescript/native": "npm:typescript@7.0.2",
     "deepmerge": "file:vendor/deepmerge",
-    "svelte": "5.60.2",
-    "svelte-check": "4.8.0",
+    "svelte": "5.61.1",
+    "svelte-check": "4.8.1",
     "typescript": "6.0.3",
-    "vite": "8.4.2"
+    "vite": "8.4.4"
   },
   "overrides": {
     "deepmerge": "$deepmerge"

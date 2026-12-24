@@ -5,7 +5,7 @@ import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { journalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
-import { identityEntries, processingAgreementEntries, processingAgreementReleased } from "../src/public-routes.ts";
+import { identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased } from "../src/public-routes.ts";
 
 /** Read the complete actual artifact, not a success-shaped subset. @param {string} root @returns {Map<string,Buffer>} */
 export function artifact(root) {
@@ -27,6 +27,15 @@ const all = node => [...("tagName" in node ? [node] : []),...("childNodes" in no
 const attr = (node,name) => node?.attrs.find(item => item.name === name)?.value;
 /** @param {Buffer} bytes */
 const nodes = bytes => all(parse(bytes.toString()));
+/** Width and height from a JPEG's frame header. @param {Buffer} bytes */
+function jpegSize(bytes) {
+  assert.equal(bytes.readUInt16BE(0),0xffd8,"Public discovery sharing card must be a JPEG");
+  for (let at = 2; at + 9 < bytes.length; at += 2 + bytes.readUInt16BE(at + 2)) {
+    const marker = bytes.readUInt16BE(at);
+    if (marker >= 0xffc0 && marker <= 0xffc2) return [bytes.readUInt16BE(at + 7),bytes.readUInt16BE(at + 5)];
+  }
+  return assert.fail("Public discovery sharing card has no frame header");
+}
 /** @param {ReturnType<typeof nodes>} elements @param {string} key */
 const meta = (elements,key) => elements.filter(node => node.tagName === "meta" && (attr(node,"property") === key || attr(node,"name") === key)).map(node => attr(node,"content") ?? "");
 /** @param {ReturnType<typeof nodes>} elements @param {string} rel */
@@ -64,7 +73,14 @@ export function assertSitemap(candidate, baseline) {
     if (!page) return false;
     const elements = nodes(page);
     return !meta(elements,"robots").some(value => /\bnoindex\b/i.test(value)) && attr(links(elements,"canonical")[0],"href") === href;
-  }) : ["/","/da/","/about/","/da/about/","/projects/","/da/projects/",...(process.env.FEATURE_COMPANY_IDENTITY === "true" ? identityEntries : []),...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY,process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),...journalPaths(),...readingPaths()].map(path=>origin+path);
+  }) : [
+    "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/",
+    ...(process.env.FEATURE_COMPANY_IDENTITY === "true" ? identityEntries : []),
+    ...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),
+    ...(integrationOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE) ? integrationOfferEntries : []),
+    ...(webAppOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_WEB_APP_OFFER_PAGE) ? webAppOfferEntries : []),
+    ...journalPaths(), ...readingPaths(),
+  ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");
   assert.equal(new Set(actual).size,actual.length,"Public discovery duplicate sitemap entry");
   assert.deepEqual([...actual].sort(),[...expected].sort(),"Public discovery complete canonical route membership");
@@ -88,7 +104,7 @@ export function assertSharing(candidate, baseline) {
     if (path.includes("projects")) {
       assert.doesNotMatch(meta(elements,"description").join(" "),/family projects|familieprojekter/i,"Public discovery must use the professional portfolio description");
     }
-    for (const key of ["description","og:title","og:description","og:type","og:url","og:locale","og:image","og:image:alt","twitter:card"]) {
+    for (const key of ["description","og:title","og:description","og:type","og:url","og:locale","og:image","og:image:alt","og:image:width","og:image:height","twitter:card"]) {
       if (hasReference) assert.deepEqual(meta(elements,key),meta(reference,key),`Public discovery metadata ${key} at ${path}`);
       assert.equal(meta(elements,key).length,1,`Public discovery metadata must be unique: ${key}`);
       assert.ok(meta(elements,key)[0].trim(), `Public discovery metadata must be nonempty: ${key}`);
@@ -106,9 +122,13 @@ export function assertSharing(candidate, baseline) {
     assert.deepEqual(meta(elements,"og:locale"),[path.startsWith("/da/")?"da_DK":"en_GB"],"Public discovery locale");
     assert.deepEqual(meta(elements,"og:url"),[origin+path],"Public discovery social canonical");
     assert.deepEqual(meta(elements,"og:description"),meta(elements,"description"),"Public discovery social description");
-    const portrait = new URL(meta(elements,"og:image")[0]);
-    assert.equal(portrait.origin,origin,"Public discovery local sharing portrait");
-    assert.ok(get(candidate,portrait.pathname.slice(1)).equals(get(baseline,portrait.pathname.slice(1))),"Public discovery sharing image dependency retained");
+    const card = new URL(meta(elements,"og:image")[0]);
+    assert.equal(card.origin,origin,"Public discovery local sharing card");
+    // The image pipeline may re-encode the JPEG, so check the served file's language and real size.
+    assert.match(card.pathname,path.startsWith("/da/")?/\/share-da\.[A-Za-z0-9_-]+\.jpeg$/:/\/share-en\.[A-Za-z0-9_-]+\.jpeg$/,`Public discovery sharing card in the page's language at ${path}`);
+    assert.deepEqual([...meta(elements,"og:image:width"),...meta(elements,"og:image:height")].map(Number),jpegSize(get(candidate,card.pathname.slice(1))),"Public discovery sharing card size");
+    assert.deepEqual(jpegSize(get(candidate,card.pathname.slice(1))),[1200,630],"Public discovery sharing card uses the link preview size");
+    assert.deepEqual(meta(elements,"twitter:card"),["summary_large_image"],"Public discovery large link preview");
     if (path.includes("about")) {
       const cv = elements.find(node => node.tagName === "a" && attr(node,"href") === "/pdfs/nikolai-emil-damm-cv.pdf");
       assert.ok(cv,"Public discovery CV download stays local");

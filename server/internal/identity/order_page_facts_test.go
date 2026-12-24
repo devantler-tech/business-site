@@ -33,6 +33,7 @@ type orderFactsWording struct {
 	confirmDelivery, phone, record string
 	withdrawal                     []string
 	withdrawalLabel                string
+	invoiceReceipt                 string
 }
 
 var orderFactsWordings = map[string]orderFactsWording{
@@ -45,7 +46,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		statutory:  "Statutory updates are covered. This quote includes no additional updates.",
 		stepsTitle: "How ordering works", correction: "ask for a revised offer to change the scope or price",
 		languages: "You can order in Danish or English.", kept: "Your agreement is kept in the portal",
-		methods: "Accepted payment methods: Invoice (bank transfer or EAN)", cardMethod: "Card or MobilePay through Stripe", area: "customers in Denmark and the rest of the EU",
+		methods: "Accepted payment methods: Invoice (bank transfer)", cardMethod: "Card or MobilePay through Stripe", area: "customers in Denmark and the rest of the EU",
 		fixNone:     `you can correct mistakes: <a href="/portal/contact?lang=en">edit your contact details</a>, or ask`,
 		fixAddons:   "you can correct mistakes: change add-ons on the order page, ",
 		fixBoth:     "you can correct mistakes: change add-ons and the payment method on the order page, ",
@@ -54,6 +55,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		record:          "\nAgreement record\n",
 		withdrawal:      []string{`Open the request for this order under "Your project requests"`, `select "Withdraw from contract"`},
 		withdrawalLabel: "Withdraw from contract",
+		invoiceReceipt:  "Pay the invoice by bank transfer. Your Numina invoice includes the payment details.",
 	},
 	"da": {
 		button: "Bestil med betalingspligt", monthlyLabel: "Månedspris",
@@ -64,7 +66,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		statutory:  "Lovpligtige opdateringer er dækket. Tilbuddet omfatter ingen yderligere opdateringer.",
 		stepsTitle: "Sådan bestiller du", correction: "bed om et nyt tilbud, hvis omfang eller pris skal ændres",
 		languages: "Bestilling kan ske på dansk eller engelsk.", kept: "Aftalen gemmes i portalen",
-		methods: "Betalingsmåder: Faktura (bankoverførsel eller EAN)", cardMethod: "Kort eller MobilePay via Stripe", area: "kunder i Danmark og resten af EU",
+		methods: "Betalingsmåder: Faktura (bankoverførsel)", cardMethod: "Kort eller MobilePay via Stripe", area: "kunder i Danmark og resten af EU",
 		fixNone:     `kan du rette fejl: <a href="/portal/contact?lang=da">Ret dine kontaktoplysninger</a>, eller bed`,
 		fixAddons:   "kan du rette fejl: Skift tilvalg på bestillingssiden, ",
 		fixBoth:     "kan du rette fejl: Skift tilvalg og betalingsmåde på bestillingssiden, ",
@@ -73,6 +75,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		record:          "\nAftalegrundlag\n",
 		withdrawal:      []string{`Åbn forespørgslen under "Dine projektforespørgsler"`, `vælg "Fortryd aftale"`},
 		withdrawalLabel: "Fortryd aftale",
+		invoiceReceipt:  "Du betaler fakturaen med bankoverførsel. Se betalingsoplysninger på fakturaen fra Numina.",
 	},
 }
 
@@ -91,8 +94,8 @@ var orderFactsCases = []orderFactsCase{
 	{name: "one-time with additional updates", monthly: "0", updates: updateTermsIncluded},
 	{name: "one-time with statutory updates only", monthly: "0", updates: updateTermsStatutory},
 	{name: "monthly hosting", monthly: "99"},
-	{name: "monthly hosting with add-ons", monthly: "99", addons: url.Values{"addon": {"statistics", "seo"}, "pace": {"pace-slow"}},
-		monthlyAddons: []string{"statistics", "pace-slow"}, oneTimeAddons: []string{"seo"}},
+	{name: "monthly hosting with add-ons", monthly: "99", addons: url.Values{"addon": {"statistics", "email", "seo"}},
+		monthlyAddons: []string{"statistics", "email"}, oneTimeAddons: []string{"seo"}},
 	{name: "one-time without add-on choices", monthly: "0", updates: updateTermsIncluded, service: true},
 	{name: "monthly hosting with add-ons and both payment methods", monthly: "99", addons: url.Values{"addon": {"statistics", "seo"}},
 		monthlyAddons: []string{"statistics"}, oneTimeAddons: []string{"seo"}, card: true},
@@ -236,6 +239,9 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 					t.Error("the confirmation does not carry the Danish terms, and the English terms only for an English order")
 				}
 				receipt := mustPage(t, b, path+"?lang="+lang)
+				if !strings.Contains(receipt, w.invoiceReceipt) || strings.Contains(receipt, `id="ean-invoice-guidance"`) {
+					t.Error("the placed order should show bank transfer and where to find the payment details")
+				}
 				if !strings.Contains(receipt, "<summary>"+w.withdrawalLabel+"</summary>") {
 					t.Error("the withdrawal function the confirmation points to is not on the request")
 				}
@@ -494,7 +500,7 @@ func TestOrderStepsFollowTheOrderForm(t *testing.T) {
 				}
 				_, body := serviceQuoteRender(t, "requests.html", page)
 				button := strings.Index(body, ">"+w.button+"</button>")
-				steps := strings.Index(body, `<section class="order-steps"`)
+				steps := strings.Index(body, `id="checkout-steps"`)
 				if (steps >= 0) != trial.steps || (button >= 0) != trial.steps {
 					t.Fatalf("the steps (%t) and the order button (%t) do not appear together as expected (%t)", steps >= 0, button >= 0, trial.steps)
 				}
@@ -502,7 +508,10 @@ func TestOrderStepsFollowTheOrderForm(t *testing.T) {
 					return
 				}
 				if button < steps {
-					t.Error("the steps follow the order button")
+					t.Fatal("the steps follow the order button")
+				}
+				if !strings.Contains(body[:button], `<details class="order-terms" id="checkout-steps">`) {
+					t.Error("the detailed ordering steps are not collapsed by default")
 				}
 				text := html.UnescapeString(body[steps:button])
 				if !strings.Contains(text, trial.correction) {

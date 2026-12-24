@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon
+// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
 
 import (
 	"context"
@@ -48,6 +48,9 @@ func (s *Foundation) EnableMail(m Mailer) error {
 // mailContext is what an email needs from the request that causes it.
 type mailContext struct {
 	Lang, Portal, TermsHash string
+	VAT                     string // the VAT treatment the customer was shown, from saleVAT.Key
+	TermsAccepted           bool   // the customer accepted the terms TermsHash names
+	PaceEarlyStart          bool   // the customer asked for Pace to start inside its withdrawal period
 }
 
 // orderMail is the data of an order confirmation or withdrawal receipt.
@@ -57,12 +60,16 @@ type orderMail struct {
 	OneTimeDKK, MonthlyDKK                                               int64
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
 	MonthlyBillingNotice                                                 string
+	VATNote                                                              string // explains a reverse charge order's prices
 	MonthlyAmountTerm, AddonMonthlyTerm, Phone                           string
 	Placed, Withdrawn, WithdrawalName                                    string
 	EarlyStart, CompanyTestCheckout                                      bool
 	BaseOneTimeDKK, BaseMonthlyDKK                                       int64
 	Addons                                                               []orderAddon
+	Pace                                                                 *orderAddon // starts after completion, outside the totals
 	Launch                                                               *launchPlace
+	OneTimeDiscount                                                      *priceDiscount // the agreed discount in the one-time price
+	MonthlyDiscount                                                      *priceDiscount // the agreed discount in the monthly price
 	Portal, Terms                                                        string
 	Acceptance, ProposalHash, TermsText, TermsHash                       string
 	ProposalVersion, ProducerFormat, ProcessingSectionRunes              int
@@ -70,7 +77,7 @@ type orderMail struct {
 	AppointmentStart, AppointmentEnd, AppointmentTerms                   string
 }
 
-var mailTemplates = template.Must(template.New("mail").Parse(`
+var mailTemplates = template.Must(template.New("mail").Funcs(template.FuncMap{"paceChoiceTerm": paceChoiceTerm}).Parse(`
 {{define "order-confirmation-da"}}Din ordre er bekræftet
 
 Ordre: {{.OrderID}}
@@ -89,12 +96,18 @@ Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen pen
 
 Priser
 ------
-{{if .BaseOneTimeDKK}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{with .VATNote}}{{.}}
+
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
 {{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
 {{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
+{{end}}{{with .Pace}}{{.Title "da"}}: {{.TotalDKK}} DKK om måneden, ud over beløbene ovenfor
+  {{paceChoiceTerm "da" true}}
+  Samlet månedspris, når Pace er begyndt: {{$.MonthlyWithPaceDKK}} DKK
+  Du bad om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at fortrydelsesretten ophører, når ydelsen er helt udført.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
 {{end}}
@@ -158,12 +171,18 @@ Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
 
 Prices
 ------
-{{if .BaseOneTimeDKK}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{with .VATNote}}{{.}}
+
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
 {{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
 {{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
+{{end}}{{with .Pace}}{{.Title "en"}}: {{.TotalDKK}} DKK a month, on top of the amounts above
+  {{paceChoiceTerm "en" true}}
+  Monthly total once Pace has started: {{$.MonthlyWithPaceDKK}} DKK
+  You asked for Pace to start on that date even if the withdrawal period has not ended. You understand that you pay for the work done if you withdraw, and that the right to withdraw ends once the service is fully performed.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
 {{end}}
@@ -283,7 +302,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	return nil
 }
 
-// SendQueuedMail processes workspace invitations, order email and hosting notices.
+// SendQueuedMail processes workspace invitations, order email, hosting notices and card invoices.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
 // Order email schedules its own retry after a failed submission.
 // The portal identity gate and a shared lock control the dispatchers.
@@ -297,7 +316,8 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	}
 	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
 		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m),
-			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m))
+			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m),
+			s.sendInvoiceMail(ctx, conn, m))
 	})
 }
 
@@ -307,7 +327,7 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
  FROM portal_mail_outbox o WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id)
  UNION ALL
  SELECT p.id::text,p.recipient,p.mail_subject,p.mail_body,p.accepted_at,p.id::text,'confirmation'
- FROM portal_pace_changes p WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation')
+ FROM portal_pace_agreements p WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation')
  UNION ALL
  SELECT w.id::text,w.recipient,w.mail_subject,w.mail_body,w.withdrawn_at,w.change_id,'withdrawal'
  FROM portal_pace_withdrawals w WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
@@ -395,16 +415,20 @@ func (s *Foundation) RunMail(ctx context.Context, every time.Duration) {
 
 // orderMailState is one queued email of an order, for the operator's page.
 type orderMailState struct {
-	Kind      string
-	Delivered *time.Time
-	Retrying  bool
+	Kind        string
+	Delivered   *time.Time
+	Retrying    bool
+	Period      string // of a card invoice that is not yet sent
+	Unconfirmed bool
 }
 
 // readOrderMail adds the order's queued emails to an order read in tx.
 func readOrderMail(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
-	rows, err := tx.Query(ctx, `SELECT o.kind,d.delivered_at,r.outbox_id IS NOT NULL AND d.delivered_at IS NULL
+	rows, err := tx.Query(ctx, `SELECT o.kind,d.delivered_at,r.outbox_id IS NOT NULL AND d.delivered_at IS NULL,'',false
  FROM portal_mail_outbox o LEFT JOIN portal_mail_deliveries d ON d.outbox_id=o.id
- LEFT JOIN portal_order_mail_retries r ON r.outbox_id=o.id WHERE o.order_id=$1 ORDER BY o.queued_at`, o.ID)
+ LEFT JOIN portal_order_mail_retries r ON r.outbox_id=o.id WHERE o.order_id=$1
+ UNION ALL SELECT 'invoice',NULL,failed_attempts>0,period,state='unconfirmed'
+ FROM portal_invoice_mails WHERE order_id=$1 AND state IN ('queued','unconfirmed') ORDER BY 1,4`, o.ID)
 	if err != nil {
 		return errTriageStorage
 	}

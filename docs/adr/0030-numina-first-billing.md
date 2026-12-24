@@ -45,7 +45,7 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
    [Numina-Technologies/mcp#4](https://github.com/Numina-Technologies/mcp/issues/4)
    reports that the `numina-stripe` booking skill books a Stripe payout as new
    sales even when that revenue was already invoiced in Numina.
-   - **Invoice (default; bank transfer or EAN).** On acceptance the portal
+   - **Invoice (default; bank transfer).** On acceptance the portal
      creates or updates the customer's Numina contact. It then creates, books and
      sends the invoice through the API. Each invoice has a durable identity: the
      order and its billing period, with the acceptance invoice as the first
@@ -64,7 +64,8 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
      portal reads that state by polling. This is #549.
    - **Card or MobilePay.** Stripe Checkout takes one-off payments; a Stripe
      subscription takes monthly card payments. MobilePay is single-use only, so
-     it is never offered for a subscription. Stripe sends the customer invoice.
+     it is never offered for a subscription. Stripe issues the customer invoice and
+     the portal emails it as the customer chooses (#1656).
      [Bookkeeper](https://github.com/devantler-tech/bookkeeper/issues/25) owns
      reconciliation from Stripe into Numina through the two APIs. The order is
      funded only by a signature-verified success event for its exact object: for
@@ -100,6 +101,14 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
 7. **Stripe Invoicing is not used.** Numina issues invoices and Stripe only
    collects cards. This replaces the Stripe Invoicing preference in #21.
 
+### Amendment: the portal prepares the contact for both paths (2026-12-23, #1651)
+
+Numina is the billing backend, so neither the operator nor an agent sets up a customer there.
+The customer gives a billing country, address and optional CVR number in the portal. The portal
+creates or completes the Numina contact for invoice orders and for card orders, and never
+overwrites a country or CVR number already set in Numina. Customers outside Denmark and contacts
+that cannot be matched safely still wait for the operator.
+
 ## Unchanged
 
 - **#21 gates:** the legal, consumer, privacy and VAT gates still apply to every
@@ -120,12 +129,14 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
   not instantly.
 - **Manual in Numina:** reminders (rykker) stay a Numina UI task.
 - **Test limits:**
-  - A Numina sandbox company cannot send email, so tests of `send` stop at
-    booking.
-  - That EAN delivery happens on booking is inferred from the documentation, and
-    must be checked with a real public customer before relying on it.
-- **Before opening the portal card path:** verify Bookkeeper's Stripe-to-Numina
-  reconciliation and store the credentials above.
+  - A Numina sandbox company supports booking and simulated settlement. Delivery
+    by email or EAN requires a live company.
+  - The portal sends invoices by email. For a customer who arranges EAN delivery
+    before ordering, the operator sends the existing invoice through Numina and
+    checks delivery there. [Numina invoice delivery contract](https://developers.numina.app/api/invoices/send-invoice)
+- **Before opening the portal card path:** store the credentials above. Until
+  Bookkeeper's Stripe-to-Numina reconciliation is in use, the operator drafts each
+  payout in Numina from Stripe's records and matches it with the bank line.
 
 ## Alternatives
 

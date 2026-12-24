@@ -19,10 +19,13 @@ import (
 // StripeAPI is the part of the Stripe client the card path uses.
 type StripeAPI interface {
 	CreateCheckout(ctx context.Context, key string, checkout stripe.Checkout) (stripe.Session, error)
+	SaveReverseChargeCustomer(ctx context.Context, key, id string, customer stripe.ReverseChargeCustomer) (string, error)
 	PaymentReferences(ctx context.Context, paymentIntent string) ([]string, error)
 	CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error)
 	CancelSubscriptionNow(ctx context.Context, subscription string) (time.Time, error)
 	GetInvoice(ctx context.Context, id string) (stripe.Invoice, error)
+	CheckoutInvoice(ctx context.Context, session string) (string, error)
+	InvoicePDF(ctx context.Context, invoice stripe.Invoice) ([]byte, error)
 	GetTaxRate(ctx context.Context, id string) (stripe.TaxRate, error)
 	RemoveSubscriptionAddon(ctx context.Context, subscription, addon string) error
 }
@@ -180,11 +183,15 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 	var ended, withdrawn bool
 	var place *int
 	var l launchPlace
+	var quote projectProposal
 	err := s.pool.QueryRow(ctx, `SELECT o.id,o.request_id,o.client_id,o.one_time_minor,o.monthly_minor,o.monthly_from,p.scope,coalesce(c.email,''),EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id),EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id),
- l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0)
+ l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
+ coalesce(p.catalogue_one_time_minor,0),p.one_time_minor,coalesce(p.catalogue_monthly_minor,0),p.monthly_minor,o.vat_treatment,o.vat_country,o.vat_number
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id JOIN portal_proposals p ON p.request_id=a.request_id AND p.version=a.proposal_version
  LEFT JOIN portal_contacts c ON c.client_id=o.client_id LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.id=$1 AND o.collection='card'`, order).
-		Scan(&o.ID, &requestID, &client, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &scope, &email, &ended, &withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor)
+		Scan(&o.ID, &requestID, &client, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &scope, &email, &ended, &withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor,
+			&quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
+			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number)
 	if place != nil {
 		l.Place = *place
 		o.Launch = &l
@@ -218,20 +225,24 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		if !latest.Replaceable() {
 			continue
 		}
-		if err := s.confirmVATRate(ctx, cfg); err != nil {
-			return err
-		}
-		if !s.cardCountryConfirmed(ctx, s.pool, client) {
+		if !s.cardCountryConfirmed(ctx, s.pool, client, o.VAT) || !s.saleOpen(ctx, o.VAT) {
 			return ErrDenied
 		}
 		checkout := stripe.Checkout{Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: email, Locale: lang, SuccessURL: back, CancelURL: back,
-			Metadata: map[string]string{"portal_order": o.ID}, Lines: checkoutLines(launchLine(name, lang, o.Launch), o.OneTimeMinor, periodAddons(addons, "acceptance"), lang, false)}
+			Metadata: map[string]string{"portal_order": o.ID}, Private: o.VAT.Treatment == vatEUPrivate, Lines: checkoutLines(discountLine(name, lang, o.agreedDiscount(quote.OneTimeDiscount()), o.Launch), o.OneTimeMinor, periodAddons(addons, "acceptance"), lang, false)}
 		if purpose == "monthly" {
 			// Card only by Stripe's own rules: MobilePay has no recurring use.
 			// Nothing is charged before the anchor; it then charges each month.
 			checkout.Mode = "subscription"
 			checkout.BillingCycleAnchor = firstAnchor(o.MonthlyFrom, cfg.Now())
-			checkout.Lines = checkoutLines(name, periodMonthly(o.MonthlyMinor, addons, "monthly"), periodAddons(addons, "monthly"), lang, true)
+			checkout.Lines = checkoutLines(discountLine(name, lang, o.agreedDiscount(quote.MonthlyDiscount()), nil), periodMonthly(o.MonthlyMinor, addons, "monthly"), periodAddons(addons, "monthly"), lang, true)
+		}
+		if err := s.chargeVAT(ctx, cfg, client, o, lang, &checkout); err != nil {
+			return err
+		}
+		// EU sales can be switched off while Numina or Stripe answers.
+		if !s.saleOpen(ctx, o.VAT) {
+			return ErrDenied
 		}
 		attempt++
 		// Each try has its own key: Stripe caches a failed reply, even a 500,
@@ -242,8 +253,8 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		if err != nil {
 			return err
 		}
-		if _, err = s.pool.Exec(ctx, `INSERT INTO portal_card_checkouts(session_id,order_id,purpose,attempt,url,expires_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
-			created.ID, o.ID, purpose, attempt, created.URL, time.Unix(created.ExpiresAt, 0)); err != nil {
+		if _, err = s.pool.Exec(ctx, `INSERT INTO portal_card_checkouts(session_id,order_id,purpose,attempt,url,expires_at,customer_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
+			created.ID, o.ID, purpose, attempt, created.URL, time.Unix(created.ExpiresAt, 0), checkout.Customer); err != nil {
 			return errTriageStorage
 		}
 	}
@@ -340,6 +351,7 @@ func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) 
 
 type cardOrder struct {
 	ID                         string
+	VAT                        saleVAT
 	OneTimeMinor, MonthlyMinor int64
 }
 
@@ -352,18 +364,18 @@ func cardCheckoutBy(ctx context.Context, tx pgx.Tx, column, value string) (cardO
 	if column != "session_id" && column != "subscription_id" {
 		return o, "", errTriageStorage
 	}
-	err := tx.QueryRow(ctx, `SELECT o.id,o.one_time_minor,o.monthly_minor,c.purpose FROM portal_card_checkouts c JOIN portal_orders o ON o.id=c.order_id WHERE c.`+column+`=$1 AND o.collection='card' FOR UPDATE OF c`, value).Scan(&o.ID, &o.OneTimeMinor, &o.MonthlyMinor, &purpose)
+	err := tx.QueryRow(ctx, `SELECT o.id,o.one_time_minor,o.monthly_minor,o.vat_treatment,c.purpose FROM portal_card_checkouts c JOIN portal_orders o ON o.id=c.order_id WHERE c.`+column+`=$1 AND o.collection='card' FOR UPDATE OF c`, value).Scan(&o.ID, &o.OneTimeMinor, &o.MonthlyMinor, &o.VAT.Treatment, &purpose)
 	return o, purpose, err
 }
 
 // settleCardCharge records a funded period for a card order. The amount must
 // equal the order's amount for that period exactly, in DKK.
-func settleCardCharge(ctx context.Context, tx pgx.Tx, order, period, reference string, paid, want int64, currency string) error {
+func settleCardCharge(ctx context.Context, tx pgx.Tx, sale saleVAT, order, period, reference string, paid, want int64, currency string) error {
 	if currency != "dkk" || paid != want || want <= 0 {
 		log.Printf("portal: card billing amount mismatch for period %s", period)
 		return nil
 	}
-	net, vat, ok := splitVAT(want)
+	net, vat, ok := sale.split(want)
 	if !ok {
 		return errors.New("card billing: amount has no exact net")
 	}
@@ -373,7 +385,7 @@ ON CONFLICT(order_id,period) DO UPDATE SET state='settled',provider_ref=excluded
 	if err != nil {
 		return errTriageStorage
 	}
-	return nil
+	return queueInvoiceMail(ctx, tx, order, period)
 }
 
 // applyCheckoutEvent moves one of the portal's sessions through its states.
@@ -414,7 +426,7 @@ func applyCheckoutEvent(ctx context.Context, tx pgx.Tx, kind string, session str
 	if err := setState("paid", "", "open", "processing", "closed"); err != nil {
 		return err
 	}
-	return settleCardCharge(ctx, tx, o.ID, "acceptance", session.ID, session.AmountTotal, o.OneTimeMinor, session.Currency)
+	return settleCardCharge(ctx, tx, o.VAT, o.ID, "acceptance", session.ID, session.AmountTotal, o.OneTimeMinor, session.Currency)
 }
 
 // applySubscriptionInvoicePaid funds the month a subscription renewal paid for.
@@ -453,23 +465,56 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 		return nil
 	}
 	var expected int64
-	var pendingPace bool
-	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
- SELECT i.change_id IS NOT NULL AND a.change_id IS NULL
- FROM portal_pace_changes p
- LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
- LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
- WHERE p.order_id=$1 AND p.accepted_at<=$3 AND to_char(p.effective_month,'YYYY-MM')<=$2
- AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
- ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
- ),false) FROM public.portal_pace_pricing($1,$2,$3)`,
-		o.ID, period, created).Scan(&expected, &pendingPace); err != nil {
+	var pendingPace string
+	// Pace that Stripe did not drop before this renewal is still on its invoice.
+	// Price the month as agreed just before that withdrawal; the operator refunds it.
+	observed := created
+	var withdrawn *time.Time
+	if err := tx.QueryRow(ctx, `SELECT min(w.withdrawn_at) FROM portal_card_pace_reversions r
+ JOIN portal_pace_withdrawals w ON w.change_id=r.change_id JOIN portal_pace_agreements p ON p.id=r.change_id
+ LEFT JOIN portal_card_pace_reversion_applications a ON a.change_id=r.change_id
+ WHERE p.order_id=$1 AND (to_char(r.renew_month,'YYYY-MM')>$2 OR a.change_id IS NULL OR a.applied_at>$3) AND w.withdrawn_at<=$3`, o.ID, period, created).Scan(&withdrawn); err != nil {
 		return errTriageStorage
 	}
-	if pendingPace {
-		return errors.New("card billing: the accepted Pace change is awaiting provider confirmation")
+	if withdrawn != nil {
+		observed = withdrawn.Add(-time.Microsecond)
 	}
-	return settleCardCharge(ctx, tx, o.ID, period, invoice.ID, invoice.AmountPaid, expected, invoice.Currency)
+	// Match portal_pace_pricing at the invoice's creation time. An agreement
+	// without an early start also needs its receipt by then.
+	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
+ SELECT CASE WHEN a.change_id IS NULL THEN i.change_id END
+ FROM portal_pace_agreements p
+ LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
+ LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
+ LEFT JOIN portal_card_pace_applications a ON a.change_id=i.change_id
+ WHERE p.order_id=$1 AND p.accepted_at<=$3
+ AND (NOT p.notice_required OR p.early_start_at IS NOT NULL OR (n.acknowledged_at<=$3 AND n.withdrawal_ends_at<=$3))
+ AND to_char(CASE WHEN p.early_start_at IS NULL THEN coalesce(n.effective_month,p.effective_month) ELSE p.effective_month END,'YYYY-MM')<=$2
+ AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
+ ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
+ ),'') FROM public.portal_pace_pricing($1,$2,$3)`,
+		o.ID, period, observed).Scan(&expected, &pendingPace); err != nil {
+		return errTriageStorage
+	}
+	if withdrawn != nil || pendingPace != "" {
+		// Stripe charged the month with the withdrawn change or, when only the
+		// confirmation is missing, already without it.
+		var undone, without bool
+		if err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(r.change_id=$3),false),coalesce(bool_or(q.gross_minor=$4),false)
+ FROM portal_card_pace_reversions r JOIN portal_pace_agreements p ON p.id=r.change_id
+ JOIN portal_pace_withdrawals w ON w.change_id=r.change_id, LATERAL public.portal_pace_pricing($1,$2,w.withdrawn_at) q
+ WHERE p.order_id=$1 AND (r.change_id=$3 OR w.withdrawn_at>=$5)`,
+			o.ID, period, pendingPace, invoice.AmountPaid, withdrawn).Scan(&undone, &without); err != nil {
+			return errTriageStorage
+		}
+		if pendingPace != "" && !undone {
+			return errors.New("card billing: the accepted Pace change is awaiting provider confirmation")
+		}
+		if without {
+			expected = invoice.AmountPaid
+		}
+	}
+	return settleCardCharge(ctx, tx, o.VAT, o.ID, period, invoice.ID, invoice.AmountPaid, expected, invoice.Currency)
 }
 
 // checkoutLines are a Checkout's lines: the order's own price, then one line

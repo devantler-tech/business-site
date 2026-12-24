@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words projekter
+
 import (
 	"html"
 	"net/http"
@@ -67,17 +69,24 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 	b := billingFixture(t)
 	path := "/portal/requests/" + proposalRequestID
 	for lang, label := range map[string]string{
-		"en": "I ask for work to begin before the withdrawal period ends",
-		"da": "Jeg beder om, at arbejdet begynder inden fortrydelsesfristens udløb",
+		"en": "I ask for work to begin right away, before the withdrawal period ends",
+		"da": "Jeg beder om, at arbejdet begynder med det samme, inden fortrydelsesfristens udløb",
 	} {
 		_, body, _ := b.request("GET", path+"?lang="+lang, nil, "")
-		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-withdrawal">`) || !strings.Contains(body, label) {
+		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">`) || !strings.Contains(body, `<form class="project-order-form" data-order-consent `) || !strings.Contains(body, `<p data-order-hint hidden>`) || !strings.Contains(body, label) {
 			t.Fatalf("the %s order form lacks a required, unchecked request to start", lang)
+		}
+		reason := map[string]string{
+			"en": "I only take projects where work can start right away",
+			"da": "Jeg tager kun projekter, hvor arbejdet kan begynde med det samme",
+		}[lang]
+		if at := strings.Index(body, reason); at < 0 || at > strings.Index(body, `<input id="early-start"`) {
+			t.Fatalf("the %s order form does not explain the immediate start before asking for it", lang)
 		}
 	}
 	bad := orderForm(t, b, "en")
 	bad.Del("early_start")
-	if status, body, _ := b.request("POST", path+"/orders", bad, b.site.URL); status != 409 || !strings.Contains(body, "Confirm that you want work to begin before the withdrawal period ends") {
+	if status, body, _ := b.request("POST", path+"/orders", bad, b.site.URL); status != 409 || !strings.Contains(body, "Confirm that you want work to begin right away, before the withdrawal period ends") {
 		t.Fatalf("an order without the express request was admitted or did not explain how to continue: %d", status)
 	}
 	var count int
@@ -100,6 +109,32 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 		!strings.Contains(body, "You pay for the work done until you withdraw") ||
 		!strings.Contains(body, "We refund the remaining amount "+withdrawalRefundTiming) {
 		t.Fatal("the receipt does not confirm the early-start request and explain the proportional refund")
+	}
+}
+
+// TestOrderRequiresAcceptedTerms admits no order without the customer's own
+// consent to the terms, whatever the browser sends.
+func TestOrderRequiresAcceptedTerms(t *testing.T) {
+	b := billingFixture(t)
+	path := "/portal/requests/" + proposalRequestID
+	for lang, label := range map[string]string{"en": "I accept the agreement terms", "da": "Jeg accepterer aftalebetingelserne"} {
+		_, body, _ := b.request("GET", path+"?lang="+lang, nil, "")
+		if !strings.Contains(body, `<input id="terms-accepted" type="checkbox" name="terms_accepted" value="yes" required>`) || !strings.Contains(body, label) {
+			t.Fatalf("the %s order form lacks a required, unchecked consent to the terms", lang)
+		}
+	}
+	form := orderForm(t, b, "en")
+	form.Del("terms_accepted")
+	if status, body, _ := b.request("POST", path+"/orders", form, b.site.URL); status != 409 || !strings.Contains(body, "Accept the agreement terms before placing your order") {
+		t.Fatalf("an order without the consent was admitted or did not explain how to continue: %d", status)
+	}
+	form.Set("terms_accepted", "on")
+	if status, _, _ := b.request("POST", path+"/orders", form, b.site.URL); status != 400 {
+		t.Fatalf("an unknown consent value was admitted: %d", status)
+	}
+	var count int
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT count(*) FROM portal_orders`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("missing consent left %d orders: %v", count, err)
 	}
 }
 
@@ -203,8 +238,8 @@ func TestEarlyStartSettlementCoveringThePayment(t *testing.T) {
 }
 
 // TestEarlyStartCompletionEndsTheRight ends the right of withdrawal once the
-// early-started work is marked completely finished, and refuses a settlement
-// for a withdrawal without an early start.
+// early-started work is marked completely finished, unless the order also has
+// monthly services, which are not finished with the project.
 func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	b := billingFixture(t)
 	placeInvoiceOrder(t, b)
@@ -214,17 +249,29 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark the work completely finished") {
 		t.Fatal("the operator page does not offer to mark the work finished")
 	}
+	if status, _, _ := b.request("POST", completionPath, g, b.site.URL); status != 409 || !strings.Contains(body, `name="final_decision" value="yes" required`) {
+		t.Fatalf("the work was completed without the client's approval or a final decision: %d", status)
+	}
+	g.Set("final_decision", "yes")
 	for range 2 {
 		if status, _, _ := b.request("POST", completionPath, g, b.site.URL); status != 303 {
 			t.Fatalf("completion or retry refused: %d", status)
 		}
 	}
 	b.client = client
+	if body := receipt(t, b, "da"); strings.Contains(body, "Fortrydelsesretten ophørte den") || !strings.Contains(body, "Bekræft fortrydelse") {
+		t.Fatal("a finished project took away the right to withdraw from hosting")
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_minor=0`)
 	if body := receipt(t, b, "da"); !strings.Contains(body, "Fortrydelsesretten ophørte den") || strings.Contains(body, "Bekræft fortrydelse") {
 		t.Fatal("the receipt still offers the withdrawal")
 	}
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 409 {
 		t.Fatalf("a withdrawal after the work was finished was admitted: %d", status)
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_minor=9900`)
+	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 303 {
+		t.Fatalf("a withdrawal from hosting after the project was finished returned %d", status)
 	}
 }
 

@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words Placering
+// cspell:words færdigt Placering
 
 import (
 	"fmt"
@@ -69,7 +69,7 @@ func ordinaryRequestExpectation(lang, selected string, invalid bool) string {
 		"@HEADING@", "Request an offer", "@INTRO@", "Tell us about your project. You can decide when you receive an offer.",
 		"@DETAILS@", "Your project", "@OFFER@", "Hosting and add-ons (optional)", "@LOCATION@", "Location",
 		"@HELP@", "Help me decide", "@MANAGED@", "Managed hosting", "@STANDALONE@", "No hosting", "@LATER@", "Decide later",
-		"@PACE_HINT@", "Optional capacity for ongoing development with managed hosting.", "@ADDONS@", "Common add-ons",
+		"@PACE_HINT@", "Optional capacity for ongoing development with managed hosting. Pace starts, and costs money, only from the 1st of the month after the project is complete.", "@ADDONS@", "Common add-ons",
 		"@PRICE@", "One-time prices include VAT.", "@FREE@", "Sending a request is free.",
 		"@QUESTION@", "What would you like to build?", "@ASSESSMENT@", "For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.",
 		"@PROJECT@", "Project title", "@TITLE_LIMIT@", "A short title (up to 120 characters).", "@GOAL@", "What should the project help with?", "@BRIEF_LIMIT@", "Describe the goal and needs briefly (up to 1,200 characters).",
@@ -83,7 +83,7 @@ func ordinaryRequestExpectation(lang, selected string, invalid bool) string {
 			"@HEADING@", "Bed om et tilbud", "@INTRO@", "Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.",
 			"@DETAILS@", "Dit projekt", "@OFFER@", "Hosting og tilvalg (valgfrit)", "@LOCATION@", "Placering",
 			"@HELP@", "Hjælp mig med at vælge", "@MANAGED@", "Administreret hosting", "@STANDALONE@", "Uden hosting", "@LATER@", "Vælg senere",
-			"@PACE_HINT@", "Valgfri kapacitet til videreudvikling med administreret hosting.", "@ADDONS@", "Tilvalg",
+			"@PACE_HINT@", "Valgfri kapacitet til videreudvikling med administreret hosting. Pace begynder og koster først noget fra den 1. i måneden efter, at projektet er færdigt.", "@ADDONS@", "Tilvalg",
 			"@PRICE@", "Engangspriser inkl. moms.", "@FREE@", "Det er gratis at sende en forespørgsel.",
 			"@QUESTION@", "Hvad vil du bygge?", "@ASSESSMENT@", "Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.",
 			"@PROJECT@", "Projektets navn", "@TITLE_LIMIT@", "En kort titel (højst 120 tegn).", "@GOAL@", "Hvad skal projektet hjælpe med?", "@BRIEF_LIMIT@", "Beskriv mål og behov kort (højst 1.200 tegn).",
@@ -132,6 +132,46 @@ func requestFeatureReference(lang string) string {
 	return markup.String()
 }
 
+// The ordinary acceptance reference describes the current terms and the
+// separate original brief without using the application renderer.
+const ordinaryAcceptedReceipt = `<main id="main"><div class="intro"><h1>Fictional request</h1>
+</div>
+<section aria-label="@TITLE@">
+
+
+<section class="proposal-summary" aria-label="@RECEIPT@"><h2>@ACCEPTED@ — Version 1</h2>
+<p>@NOTICE@</p><p>@RECORDED@ (UTC): <time datetime="2026-10-01T12:00:00Z">2026-10-01 12:00</time></p><dl class="request-receipt">
+  <dt>@SCOPE@</dt><dd class="request-brief">Fictional scope</dd>
+  <dt>@DELIVERABLES@</dt><dd class="request-brief">Fictional deliverables</dd>
+  <dt>@ONCE@</dt><dd>2995 DKK</dd><dd class="request-brief">One iteration</dd><dt>@MONTHLY@</dt><dd>99 DKK</dd><dd class="request-brief">Hosting</dd></dl></section><details class="offer-original-request"><summary>@ORIGINAL@</summary>
+<dl class="request-receipt"><dt>@PROJECT@</dt><dd>Fictional request</dd><dt>@OFFERING@</dt><dd>@SERVICE@</dd><dt>@BRIEF@</dt><dd class="request-brief">Synthetic link-validation content</dd><dt>@RECEIVED@ (UTC)</dt><dd><time datetime="2026-10-01T12:00:00Z">2026-10-01 12:00</time></dd></dl>
+</details>
+
+
+</section><a class="back" href="/portal/requests?lang=@LANG@">@REQUESTS@</a><br><a class="back" href="/portal/?lang=@LANG@">@BACK@</a></main>`
+
+func ordinaryAcceptedReceiptExpectation(lang string) string {
+	words := []string{
+		"@LANG@", "en", "@TITLE@", "Your project requests", "@RECEIPT@", "Recorded acceptance",
+		"@ACCEPTED@", "Acceptance recorded", "@NOTICE@", "This is the currently shared proposal. This receipt does not approve work or payment.",
+		"@RECORDED@", "Recorded", "@SCOPE@", "Scope", "@DELIVERABLES@", "Deliverables",
+		"@ONCE@", "One-time price", "@MONTHLY@", "Monthly price", "@ORIGINAL@", "Your original request",
+		"@PROJECT@", "Project", "@OFFERING@", "Offering", "@SERVICE@", "Service or integration", "@BRIEF@", "Brief",
+		"@RECEIVED@", "Received", "@REQUESTS@", "Your requests", "@BACK@", "Back to your workspace",
+	}
+	if lang == "da" {
+		words = []string{
+			"@LANG@", "da", "@TITLE@", "Dine projektforespørgsler", "@RECEIPT@", "Registreret accept",
+			"@ACCEPTED@", "Accept registreret", "@NOTICE@", "Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.",
+			"@RECORDED@", "Registreret", "@SCOPE@", "Omfang", "@DELIVERABLES@", "Leverancer",
+			"@ONCE@", "Engangspris", "@MONTHLY@", "Månedspris", "@ORIGINAL@", "Din oprindelige forespørgsel",
+			"@PROJECT@", "Projekt", "@OFFERING@", "Type", "@SERVICE@", "Service eller integration", "@BRIEF@", "Forespørgsel",
+			"@RECEIVED@", "Modtaget", "@REQUESTS@", "Dine forespørgsler", "@BACK@", "Tilbage til dit arbejdsområde",
+		}
+	}
+	return strings.NewReplacer(words...).Replace(ordinaryAcceptedReceipt)
+}
+
 var maintenanceOrdinaryRequestDigests = ordinaryRequestReferences()
 
 func ordinaryRequestReferences() []string {
@@ -152,11 +192,12 @@ func ordinaryRequestReferences() []string {
 				result[l*19+p*4+v] = digest
 			}
 		}
+		digest, err := maintenanceMainDigest(ordinaryAcceptedReceiptExpectation(lang), false)
+		if err != nil {
+			return nil
+		}
+		result[l*19+17] = digest
 	}
-	// The ordinary accepted receipt leads with the agreement. Task mode keeps
-	// its historical layout through maintenanceReferenceDigests.
-	result[17] = "75f10082787d25afc2bbe9dd22deb54c4fbf673935f5137dad991d329d2a4dd6"
-	result[36] = "552ad87c2c635ae62198192ff1ed4cfead5fd238b7b7be12e901a22b1b59ff0d"
 	// Shared offers lead with the versioned proposal and its decision controls.
 	// The independently compared bodies move the proposal ahead of the brief.
 	result[3] = "5e4e04c2af50a258d5ac2ccea201eed26bf4d30a893ee46623e83aaabc0fe3f1"
@@ -202,8 +243,13 @@ func TestContactMaintenanceRequestReferenceBoundary(t *testing.T) {
 		}
 		markup := strings.Replace(page.markup, "Appearance", "Colour theme", 1)
 		markup = strings.Replace(markup, "Udseende", "Farvetema", 1)
-		if err := checkMaintenanceInventoryPage("requests.html", i, markup, true); err == nil || err.Error() != "maintained page state differs from frozen reference" {
-			t.Fatalf("ordinary form entered frozen task oracle: %v", err)
+		want := "maintained page state differs from frozen reference"
+		states := maintenanceCases["requests.html"]
+		if states[i%len(states)] == "accepted-current" {
+			want = "request receipt stage heading differs from its independent reference"
+		}
+		if err := checkMaintenanceInventoryPage("requests.html", i, markup, true); err == nil || err.Error() != want {
+			t.Fatalf("ordinary request %d entered frozen task oracle: %v", i, err)
 		}
 	}
 	for name, mutate := range map[string]func(string) string{
@@ -231,5 +277,23 @@ func TestContactMaintenanceRequestReferenceBoundary(t *testing.T) {
 				t.Fatal("damaged request form accepted")
 			}
 		})
+	}
+	accepted := slices.Index(maintenanceCases["requests.html"], "accepted-current")
+	if accepted < 0 {
+		t.Fatal("current acceptance missing from request inventory")
+	}
+	for _, control := range []struct{ old, changed string }{
+		{"Acceptance recorded — Version 1", "Acceptance recorded — Version 2"},
+		{"<dd class=\"request-brief\">Fictional scope</dd>", "<dd class=\"request-brief\">Fictional scope</dd><dd>Fictional scope</dd>"},
+		{"<details class=\"offer-original-request\">", "<details class=\"offer-original-request\" open>"},
+	} {
+		markup := pages[accepted].markup
+		bad := strings.Replace(markup, control.old, control.changed, 1)
+		if bad == markup {
+			t.Fatalf("control did not mutate the accepted receipt: %q", control.old)
+		}
+		if err := checkMaintenanceInventoryPage("requests.html", accepted, bad, false); err == nil || err.Error() != "maintained page state differs from frozen reference" {
+			t.Fatalf("receipt reference did not reject %q: %v", control.changed, err)
+		}
 	}
 }

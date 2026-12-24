@@ -181,7 +181,7 @@ const proposalServiceColumns = `p.content_format,COALESCE(p.service_kind,''),COA
 const insertProposalVersion = `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,content_format,service_kind,duration_minutes,appointment_terms_en,appointment_terms_da,appointment_terms_sha256,content_sha256,delivery_days,update_kind,update_scope,update_days,request_revision,catalogue_price_key,catalogue_one_time_minor,catalogue_monthly_minor,agent_draft_id,processing_schedule_en,processing_schedule_da)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22,0),$23,$24,$25,$26,NULLIF($27,''),$28,$29,NULLIF($30,'')::uuid,NULLIF($31,''),NULLIF($32,''))`
 
-const proposalColumns = `p.version,p.expected_version,p.submission_key,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,p.prepared_at,p.request_revision,` + proposalServiceColumns
+const proposalColumns = `p.version,p.expected_version,p.submission_key,p.scope,p.deliverables,p.currency,p.one_time_minor,p.monthly_minor,p.one_time_terms,p.monthly_terms,p.prepared_at,p.request_revision,COALESCE(p.catalogue_one_time_minor,0),COALESCE(p.catalogue_monthly_minor,0),` + proposalServiceColumns
 
 func scanProposal(row pgx.Row) (projectProposal, error) {
 	var d projectProposal
@@ -190,7 +190,7 @@ func scanProposal(row pgx.Row) (projectProposal, error) {
 }
 
 func proposalScanTargets(d *projectProposal) []any {
-	return append([]any{&d.Version, &d.Expected, &d.Key, &d.Scope, &d.Deliverables, &d.Currency, &d.OneTimeMinor, &d.MonthlyMinor, &d.OneTimeTerms, &d.MonthlyTerms, &d.Prepared, &d.RequestRevision},
+	return append([]any{&d.Version, &d.Expected, &d.Key, &d.Scope, &d.Deliverables, &d.Currency, &d.OneTimeMinor, &d.MonthlyMinor, &d.OneTimeTerms, &d.MonthlyTerms, &d.Prepared, &d.RequestRevision, &d.CatalogueOneTimeMinor, &d.CatalogueMonthlyMinor},
 		proposalServiceScanTargets(d)...)
 }
 
@@ -206,7 +206,7 @@ func (s *Foundation) readProposals(ctx context.Context, p Principal, id string) 
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+proposalColumns+`,COALESCE(p.agent_draft_id::text,''),
- COALESCE(p.catalogue_price_key,''),COALESCE(p.catalogue_one_time_minor,0),COALESCE(p.catalogue_monthly_minor,0)
+ COALESCE(p.catalogue_price_key,'')
  FROM portal_proposals p JOIN portal_requests q ON (q.id,q.client_id)=(p.request_id,p.client_id)
  WHERE q.id=$3 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2
  AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY p.version DESC LIMIT 50`,
@@ -218,8 +218,7 @@ func (s *Foundation) readProposals(ctx context.Context, p Principal, id string) 
 	var result []projectProposal
 	for rows.Next() {
 		var draft projectProposal
-		targets := append(proposalScanTargets(&draft), &draft.AgentDraftID,
-			&draft.CataloguePriceKey, &draft.CatalogueOneTimeMinor, &draft.CatalogueMonthlyMinor)
+		targets := append(proposalScanTargets(&draft), &draft.AgentDraftID, &draft.CataloguePriceKey)
 		if err := rows.Scan(targets...); err != nil {
 			return nil, errTriageStorage
 		}

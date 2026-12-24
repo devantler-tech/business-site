@@ -146,9 +146,9 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	const shared, standIn, own, notShown = "shared with the portal", "a stand-in", "the view's own", "nothing a customer is shown"
 	kinds := map[string]string{
 		"broker": shared, "flags": shared, "site": shared, "releaseVersion": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
-		"cards": standIn, "billingContacts": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
+		"cards": standIn, "billingContacts": standIn, "vatChecks": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
 		// The view reads the portal's own decision, so it withholds what the portal withholds.
-		"invoiceBillingWithheld": standIn, "pool": own, "vatRate": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
+		"invoiceBillingWithheld": standIn, "pool": own, "vatRate": own, "portal": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
 		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown,
 		// Only the production worker may reconcile against the real calendar.
@@ -190,7 +190,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	}
 	// The stand-ins are there when the portal has the link, whenever it was linked.
 	svc := b.svc.clientPreview
-	if svc.sender() != nil || svc.cardBilling() != nil || svc.billingContactReader() != nil || svc.previewContactEmail() != "" {
+	if svc.sender() != nil || svc.cardBilling() != nil || svc.billingContactReader() != nil || svc.vatChecker() != nil || svc.previewContactEmail() != "" {
 		t.Error("the customer view offers what the portal doesn't have")
 	}
 	if svc.invoiceBillingIsWithheld() {

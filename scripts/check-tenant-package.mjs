@@ -112,6 +112,8 @@ export function validateTenantPackage(input) {
       { key: "portal-company-stripe-key", path: "portal-company-stripe-key" },
       { key: "portal-company-stripe-webhook-secret", path: "portal-company-stripe-webhook-secret" },
       { key: "numina-api-key", path: "numina-api-key" },
+      { key: "stripe-api-key", path: "stripe-api-key" },
+      { key: "stripe-webhook-secret", path: "stripe-webhook-secret" },
     ],
   }]);
   // Both migration Jobs run this release's image. Each has one database login
@@ -201,9 +203,9 @@ export function validateTenantPackage(input) {
   assert.deepEqual(network.spec, {
     endpointSelector: { matchLabels: { "app.kubernetes.io/name": "business-site" } },
     ingress: [{ fromEntities: ["ingress"], toPorts: [{ ports: [{ port: "8080", protocol: "TCP" }] }] }],
-    // Exact HTTPS names for the two billing APIs; nothing else leaves the pod.
+    // Exact HTTPS names for the two billing APIs and Stripe's invoice files; nothing else leaves the pod.
     egress: [{
-      toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }],
+      toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }, { matchName: "pay.stripe.com" }, { matchName: "files.stripe.com" }, { matchName: "invoice.stripe.com" }, { matchName: "invoicedata.stripe.com" }, { matchName: "ec.europa.eu" }],
       toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
     }],
   });

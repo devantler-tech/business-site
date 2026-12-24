@@ -7,7 +7,7 @@ import (
 
 type cardCountryReader struct{ BillingContactReader }
 
-// LinkBillingContactReader supplies the read-only country lookup for card checkout.
+// LinkBillingContactReader supplies the Numina contacts for card checkout.
 func (s *Foundation) LinkBillingContactReader(reader BillingContactReader) {
 	if reader == nil {
 		s.billingContacts.Store(nil)
@@ -16,12 +16,18 @@ func (s *Foundation) LinkBillingContactReader(reader BillingContactReader) {
 	s.billingContacts.Store(&cardCountryReader{reader})
 }
 
-// cardCountryConfirmed uses the workspace's existing Numina binding. It never
+// cardCountryConfirmed checks the workspace's linked Numina contact against the VAT
+// treatment, so what is charged and what is booked agree on the country. It never
 // matches by an address supplied at checkout or changes a provider contact.
-func (s *Foundation) cardCountryConfirmed(ctx context.Context, db queryRower, client string) bool {
+func (s *Foundation) cardCountryConfirmed(ctx context.Context, db queryRower, client string, sale saleVAT) bool {
 	reader := s.billingContactReader()
 	if reader == nil {
 		return false
+	}
+	if outside, ok := reader.(outsideBillingContact); ok {
+		// Inside an order, a second connection could wait for this one.
+		outside.db = db
+		reader = outside
 	}
 	check, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -29,11 +35,20 @@ func (s *Foundation) cardCountryConfirmed(ctx context.Context, db queryRower, cl
 	if err := db.QueryRow(check, "SELECT contact_id FROM portal_numina_contacts WHERE client_id=$1", client).Scan(&contact); err != nil {
 		return false
 	}
-	confirmed, err := danish(check, reader, contact)
+	if sale.Abroad() {
+		country, number, err := billingRegion(check, db, client)
+		if err != nil || !sale.matches(country, number) {
+			return false
+		}
+		linked, err := reader.GetContact(check, contact)
+		return err == nil && check.Err() == nil && linked.ID == contact && linked.CountryCode == sale.Country &&
+			(!sale.Reverse() || sale.sameNumber(linked.VATNumber))
+	}
+	confirmed, err := s.danishCustomer(check, db, reader, client, contact)
 	return err == nil && confirmed && check.Err() == nil
 }
 
-func (s *Foundation) customerCardCountryConfirmed(ctx context.Context, p Principal) bool {
+func (s *Foundation) customerCardCountryConfirmed(ctx context.Context, p Principal, sale saleVAT) bool {
 	client, err := s.requestClient(ctx, p)
-	return err == nil && s.cardCountryConfirmed(ctx, s.pool, client)
+	return err == nil && s.cardCountryConfirmed(ctx, s.pool, client, sale)
 }

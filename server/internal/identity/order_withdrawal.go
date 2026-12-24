@@ -109,8 +109,11 @@ func (o projectOrder) WorkStartsFrom() string {
 }
 
 // RightEnded reports that early-started work is completely finished, which
-// ends the right of withdrawal (section 18(2)(2)).
-func (o projectOrder) RightEnded() bool { return o.EarlyStart != nil && o.Completed != nil }
+// ends the right of withdrawal (section 18(2)(2)). Hosting and the Pace ordered
+// with it are not finished with the project, so their order keeps the right.
+func (o projectOrder) RightEnded() bool {
+	return o.EarlyStart != nil && o.Completed != nil && o.MonthlyMinor == 0
+}
 
 // Withdrawable reports whether the client may still withdraw.
 func (o projectOrder) Withdrawable() bool { return o.withdrawableAt(time.Now()) }
@@ -130,7 +133,8 @@ func readWithdrawal(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	var at time.Time
 	err := tx.QueryRow(ctx, `SELECT w.withdrawn_at,(SELECT max(x.cancel_at) FROM portal_withdrawal_cancellations x WHERE x.order_id=w.order_id),
  (SELECT s.owed_minor FROM portal_withdrawal_settlements s WHERE s.order_id=w.order_id),
- (SELECT sum(c.gross_minor)::bigint FROM portal_order_charges c WHERE c.order_id=w.order_id AND c.state='settled')
+ (SELECT sum(c.gross_minor)::bigint FROM portal_order_charges c WHERE c.order_id=w.order_id AND c.state='settled'
+  AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period))
  FROM portal_order_withdrawals w WHERE w.order_id=$1`, o.ID).Scan(&at, &o.WithdrawalEnd, &o.Owed, &o.Paid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

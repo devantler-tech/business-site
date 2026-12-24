@@ -130,7 +130,12 @@ GitHub Issues and the portfolio Project board are not the source of truth for wh
 
 ## Solution starts with selection, not code
 
-The agent first addresses live breakage, then finishes work already started, including open pull requests and due verification. Critical obligations come next, followed by value-prioritized Ready work and refinement. An ordinary bug or security label does not make a task urgent. New work is chosen for its outcome, risk and cost of waiting within available delivery capacity; age breaks comparable ties and helps identify neglected work. The agent never descends while a higher rung still has actionable work, and it checks whether another engineer already owns the same artifact.
+The agent first addresses live breakage, then finishes work already started, including open pull requests and
+due verification. Critical obligations come next, followed by value-prioritized Ready work and refinement. An
+ordinary bug or security label does not make a task urgent. New work is chosen for its outcome, risk and cost
+of waiting within available delivery capacity; age breaks comparable ties and helps identify neglected work.
+The agent never descends while a higher rung still has actionable work, and it checks whether another engineer
+already owns the same artifact.
 
 Implementation happens in an isolated Git worktree and branch. That is essential when multiple agents work concurrently: isolation is what turns parallelism from a race into separate, reviewable changes.
 
@@ -181,6 +186,6 @@ The loop then begins again. Evidence from the completed issue becomes context fo
 
 ## Explore the implementation
 
-The portable role and procedures live in the open-source <a href="https://github.com/devantler-tech/agent-plugins/tree/main/plugins/agentic-engineering">Agentic Engineering plugin</a>. The deployment-specific portfolio contract is visible in the monorepo's [AGENTS.md](https://github.com/devantler-tech/monorepo/blob/main/AGENTS.md).
+The portable role and procedures live in the source-available <a href="https://github.com/devantler-tech/agent-plugins/tree/main/plugins/agentic-engineering">Agentic Engineering plugin</a>. The deployment-specific portfolio contract is visible in the monorepo's [AGENTS.md](https://github.com/devantler-tech/monorepo/blob/main/AGENTS.md).
 
 If you are building a similar workflow, start by defining what evidence closes the loop for your product. The agent, model, and scheduler matter, but the definition of a proved outcome matters more.

@@ -354,21 +354,26 @@ login. Platform administration provisions the credential in OpenBao and issues s
 tokens; the portal reads only public identity policy, not that credential. Both optional
 settings must be present together, alongside the complete portal dependencies:
 
-- `PORTAL_AGENT_AUDIENCE`: a dedicated audience, different from `PORTAL_OIDC_CLIENT_ID`.
-- `PORTAL_AGENT_SUBJECTS`: a JSON array of objects with `issuer`, `subject` and optional
-  `grants`. For example, `[{"issuer":"https://login.example.invalid","subject":"ChVidXNpbmVzcy1wb3J0YWwtYWdlbnQ","grants":[]}]`.
+- `PORTAL_AGENT_AUDIENCE` supplies the default machine audience, different from `PORTAL_OIDC_CLIENT_ID`.
+- `PORTAL_AGENT_SUBJECTS` holds a JSON array of objects with `issuer`, `subject`, optional `grants`
+  and optional `audience`. Give a subject its own `audience` when it uses a separate machine
+  client, such as a dedicated page viewer. For example,
+  `[{"issuer":"https://login.example.invalid","subject":"ChVidXNpbmVzcy1wb3J0YWwtYWdlbnQ","grants":[]}]`
+  uses the default audience.
 
 The issuer must equal the configured portal broker. Subjects must be canonical Dex machine
 subjects without a connector; customer and operator subjects are refused. At most ten
 identities are allowed. Unknown or duplicate properties, identities and grants stop startup.
 The runtime validates the signature through discovered JWKS, exact issuer, a single exact
-audience, authorized party, expiry, issued-at and not-before. Tokens last at most five minutes
-and carry no browser nonce. Browser sign-in separately refuses machine subjects.
+audience, authorized party, expiry, issued-at and not-before. A verified subject can use only
+its configured audience, and no machine audience can be the browser client. Tokens last at
+most five minutes and carry no browser nonce. Browser sign-in separately refuses machine subjects.
 
 An empty grant list permits only `invitations.list`, `workspaces.list`,
 `workspaces.members.list`, `audit.list` and `openapi.read`. The closed write catalogue is
 `invitations.create`, `invitations.revoke` and `workspaces.create`. Each needs its own grant.
-`invitations.create` permits the customer-facing account-setup email. Existing configurations can
+`invitations.create` permits the customer-facing account-setup email. An invitation to an
+account that was never activated sends that email again, with a new code. Existing configurations can
 still contain the retired `members.deactivate` grant, which returns a validation error.
 `members.reactivate` supports recovery of previously revoked memberships during the transition.
 There is no wildcard, operator role, payment, refund or deletion grant. Unknown actions and
@@ -498,7 +503,8 @@ Invitations need the web pod's portal settings with the production identity
 profile and an enabled flag (see [the settings file](../deploy/README.md#portal-settings-and-invitations)).
 
 Open the customer's workspace in the operator portal and send the invitation there.
-ZITADEL sends account setup to new users. For an existing user, the portal queues
+ZITADEL sends account setup to new users. A user who never activated the account
+gets that email again with a new code. For any other existing user, the portal queues
 an email with the portal link in the invitation’s language. The message includes
 the current workspace display name when one is available. The portal uses a valid
 customer session or opens the shared sign-in. Customers who already have a

@@ -227,10 +227,7 @@ func placePaceOrder(t *testing.T, b *browserFixture, collection string) (string,
 	t.Helper()
 	form, _ := orderFormFields(t, b, "en")
 	form.Set("collection", collection)
-	form.Set("addon", "pace-slow:1:500")
-	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther {
-		t.Fatalf("fictional Pace order returned %d", status)
-	}
+	orderPace(t, b, form, "pace-slow")
 	var order string
 	if err := b.pool.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, proposalRequestID).Scan(&order); err != nil {
 		t.Fatal("read the fictional order", err)
@@ -307,10 +304,13 @@ func TestWorkFundingPaceChangeRequiresMatchingPaidTier(t *testing.T) {
 	b, request, order := paidPaceFixture(t)
 	owner := migrationDB(t)
 	renewal := time.Date(2026, 4, 1, 0, 0, 0, 0, copenhagen)
-	fixtureExec(t, owner, `INSERT INTO portal_pace_changes (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
- accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body)
+	change := secret()
+	fixtureExec(t, owner, `INSERT INTO portal_pace_agreements (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
  VALUES ($1,$2,'pace-medium',150000,159900,'2026-04-01','2026-03-10T12:00:00Z',
- 'https://fixture.invalid','fixture-customer','en',repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture')`, secret(), order)
+ 'https://fixture.invalid','fixture-customer','en',repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture',true)`, change, order)
+	fixtureExec(t, owner, `INSERT INTO portal_pace_notice_receipts(change_id,acknowledged_at,withdrawal_ends_at,effective_month)
+ VALUES($1,'2026-03-10T13:00:00Z','2026-03-25T00:00:00Z','2026-04-01')`, change)
 	seedPaceSettlement(t, b, order, "2026-03", renewal.AddDate(0, -1, 0), 59900)
 	assertPaceFunding(t, b, request, "private-client-key", renewal.Add(-time.Second), "slow", "2026-03")
 	assertPaceFunding(t, b, request, "private-client-key", renewal, "", "")

@@ -11,6 +11,7 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/devantler-tech/business-site/server/internal/stripe"
+	"github.com/devantler-tech/business-site/server/internal/vies"
 	"github.com/justinas/nosurf"
 )
 
@@ -66,7 +67,7 @@ func (s *Foundation) billingContactReader() BillingContactReader {
 		if s.previewAuthority.billingContactReader() == nil {
 			return nil
 		}
-		return outsideBillingContact{}
+		return outsideBillingContact{s.pool}
 	}
 	if reader := s.billingContacts.Load(); reader != nil {
 		return reader.BillingContactReader
@@ -76,13 +77,21 @@ func (s *Foundation) billingContactReader() BillingContactReader {
 
 const previewBillingContactID = "fictional-billing-contact"
 
-type outsideBillingContact struct{}
+// outsideBillingContact agrees with the practice workspace's own billing details.
+type outsideBillingContact struct{ db queryRower }
 
-func (outsideBillingContact) GetContact(_ context.Context, id string) (numina.Contact, error) {
+func (c outsideBillingContact) GetContact(ctx context.Context, id string) (numina.Contact, error) {
 	if id != previewBillingContactID {
 		return numina.Contact{}, errOutside
 	}
-	return numina.Contact{ID: id, CountryCode: "DK"}, nil
+	country, number, err := billingRegion(ctx, c.db, previewWorkspace)
+	if err != nil {
+		return numina.Contact{}, errOutside
+	}
+	if !euCountry(country) {
+		country = countryDenmark
+	}
+	return numina.Contact{ID: id, CountryCode: country, VATNumber: number}, nil
 }
 
 // previewContactEmail stands in for the verified address of a customer's account.
@@ -132,6 +141,10 @@ func (outsideStripe) CreateCheckout(_ context.Context, _ string, checkout stripe
 	return stripe.Session{ID: "cs_fictional_" + secret(), URL: back.String(), ExpiresAt: time.Now().Add(24 * time.Hour).Unix()}, nil
 }
 
+func (outsideStripe) SaveReverseChargeCustomer(context.Context, string, string, stripe.ReverseChargeCustomer) (string, error) {
+	return "cus_fictional", nil
+}
+
 func (outsideStripe) PaymentReferences(context.Context, string) ([]string, error) { return nil, nil }
 
 func (outsideStripe) CancelSubscriptionAt(_ context.Context, _ string, at time.Time) (time.Time, error) {
@@ -144,6 +157,14 @@ func (outsideStripe) CancelSubscriptionNow(context.Context, string) (time.Time, 
 
 func (outsideStripe) GetInvoice(context.Context, string) (stripe.Invoice, error) {
 	return stripe.Invoice{}, errOutside
+}
+
+func (outsideStripe) CheckoutInvoice(context.Context, string) (string, error) {
+	return "", errOutside
+}
+
+func (outsideStripe) InvoicePDF(context.Context, stripe.Invoice) ([]byte, error) {
+	return nil, errOutside
 }
 
 func (outsideStripe) GetTaxRate(context.Context, string) (stripe.TaxRate, error) {
@@ -173,4 +194,22 @@ func (b *browser) openFictionalWorkspace(w http.ResponseWriter, r *http.Request)
 	}
 	b.csrf.RegenerateToken(w, r)
 	http.Redirect(w, r, "/portal/?lang="+language(r), http.StatusSeeOther)
+}
+
+// outsideVAT confirms every VAT number, so the view reaches the reverse charge prices.
+type outsideVAT struct{}
+
+func (outsideVAT) Check(context.Context, string) (vies.Result, error) {
+	return vies.Result{Valid: true, Name: "Example company"}, nil
+}
+
+// vatChecker is the portal's VAT number check, or nil without one.
+func (s *Foundation) vatChecker() *vatChecks {
+	if !s.isCustomerView() {
+		return s.vatChecks.Load()
+	}
+	if s.previewAuthority.vatChecker() == nil {
+		return nil
+	}
+	return &vatChecks{api: outsideVAT{}, known: map[string]vatAnswer{}}
 }

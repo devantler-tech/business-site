@@ -56,6 +56,7 @@ The maintained provider's typed values are:
 | Exact-version customer review | `PORTAL_PROPOSAL_SHARING_FLAG`, `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`                                      |
 | Default invoice order         | `PORTAL_INVOICE_BILLING_FLAG`; validated Numina configuration, complete terms, contact and SMTP sender |
 | Card/MobilePay order          | `PORTAL_CARD_BILLING_FLAG`; validated Stripe configuration, invoice tax rate and verified webhook      |
+| Order from another EU country | `PORTAL_EU_SALES_FLAG` on top of card orders; a Stripe key that can write Customers; egress to VIES    |
 
 These are preparation facts, not instructions to enable production. Preserve
 independent work approval and worker execution gates. The work settings (#889) are off
@@ -79,9 +80,10 @@ delivery path; never copy them into test fixtures or acceptance notes.
 4. **Binding order.** Read the complete terms and withdrawal form before the
    payment-obligation button. Exercise new-order refusal for missing contact,
    sender or terms and a stale/forged terms reference. Check that no order,
-   launch place, invoice or checkout survives refusal. Confirm the express
-   request to start work is unchecked on first render. Submitting a paid project
-   order without it must leave no order or billing effects. With it checked,
+   launch place, invoice or checkout survives refusal. Confirm that acceptance of
+   the terms and the express request to start work are unchecked on first render,
+   and that the order button stays grey until both are checked. Submitting a paid
+   project order without either must leave no order or billing effects. With both checked,
    verify that the request and withdrawal acknowledgment are recorded.
 5. **Durable confirmation.** Receive the actual order email in the chosen
    language. It must contain the original acceptance/version, scope, deliverables,

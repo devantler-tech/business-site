@@ -1,25 +1,58 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { parseBooleanRelease, frontendEntries, checkUnseenRoutes } from "../src/public-routes.ts";
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { parseBooleanRelease, frontendEntries, checkUnseenRoutes } from '../src/public-routes.ts'
 
-test("ordinary builds admit the complete public site with company identity separately controlled", () => {
-  const routes = frontendEntries();
-  for (const path of ["/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/", "/blog/", "/blog/rss.xml", "/blog/welcome/", "/blog/authors/nikolai-emil-damm/", "/blog/tags/kubernetes/", "/agentic-engineering/", "/templates/", "/templates/gitops-tenant-template/", "/pdfs/nikolai-emil-damm-cv.pdf", "/pdfs/thesis.pdf", "/favicon.png", "/robots.txt"]) assert.ok(routes.includes(path as `/${string}`));
-  assert.ok(!routes.includes("/company/"));
-  assert.ok(frontendEntries("true").includes("/company/"));
-  assert.ok(frontendEntries("true").includes("/da/company/"));
-  assert.equal(new Set(routes).size,routes.length);
-});
+void test('the integration offer follows its independent switch and company identity', () => {
+  const route = '/[[locale]]/integrations'
+  for (const [identity, integration] of [[undefined, undefined], ['true', undefined], ['true', 'false'], ['false', 'true']]) {
+    assert.ok(!frontendEntries(identity, undefined, integration).some(path => path.endsWith('/integrations/')))
+    assert.doesNotThrow(() => checkUnseenRoutes([route], identity, undefined, integration))
+  }
+  assert.deepEqual(frontendEntries('true', undefined, 'true').filter(path => path.endsWith('/integrations/')), ['/integrations/', '/da/integrations/'])
+  assert.throws(() => checkUnseenRoutes([route], 'true', undefined, 'true'), /Unexpected/)
+  assert.throws(() => frontendEntries('false', undefined, 'invalid'), /true or false/)
+})
 
-test("a missing public route fails the build while disabled company pages may remain absent", () => {
-  assert.doesNotThrow(()=>checkUnseenRoutes(["/[[locale]]/company"]));
-  for (const route of ["/[[locale]]", "/[[locale]]/about", "/[[locale]]/projects", "/blog/[[page]]", "/agentic-engineering", "/unreviewed"]) assert.throws(()=>checkUnseenRoutes([route]), /Unexpected/);
-  assert.throws(()=>checkUnseenRoutes(["/[[locale]]/company"],"true"), /Unexpected/);
-});
+void test('the IndexNow ownership file follows only its own switch', () => {
+  const route = '/devantler-tech-indexnow.txt'
+  for (const value of [undefined, 'false']) {
+    assert.ok(!frontendEntries('true', 'true', 'true', 'true', value).includes(route))
+    assert.doesNotThrow(() => checkUnseenRoutes([route], 'true', 'true', 'true', 'true', value))
+  }
+  assert.ok(frontendEntries(undefined, undefined, undefined, undefined, 'true').includes(route))
+  assert.throws(() => checkUnseenRoutes([route], undefined, undefined, undefined, undefined, 'true'), /Unexpected/)
+  assert.throws(() => frontendEntries(undefined, undefined, undefined, undefined, 'invalid'), /true or false/)
+})
 
-test("business release flags reject ambiguous values", () => {
-  assert.equal(parseBooleanRelease(undefined),false);
-  assert.equal(parseBooleanRelease("false"),false);
-  assert.equal(parseBooleanRelease("true"),true);
-  for (const value of ["", "1", "TRUE", " true", "false "]) assert.throws(()=>parseBooleanRelease(value),/true or false/);
-});
+void test('the web-app offer follows its independent switch and company identity', () => {
+  const route = '/[[locale]]/web-apps'
+  for (const [identity, webApp] of [[undefined, undefined], ['true', undefined], ['true', 'false'], ['false', 'true']]) {
+    assert.ok(!frontendEntries(identity, undefined, 'true', webApp).some(path => path.endsWith('/web-apps/')))
+    assert.doesNotThrow(() => checkUnseenRoutes([route], identity, undefined, 'true', webApp))
+  }
+  assert.deepEqual(frontendEntries('true', undefined, undefined, 'true').filter(path => /\/(?:web-apps|integrations)\/$/.test(path)), ['/web-apps/', '/da/web-apps/'])
+  assert.throws(() => checkUnseenRoutes([route], 'true', undefined, undefined, 'true'), /Unexpected/)
+  assert.throws(() => frontendEntries('false', undefined, undefined, 'invalid'), /true or false/)
+})
+
+void test('ordinary builds admit the complete public site with company identity separately controlled', () => {
+  const routes = frontendEntries()
+  for (const path of ['/', '/da/', '/about/', '/da/about/', '/projects/', '/da/projects/', '/blog/', '/blog/rss.xml', '/blog/welcome/', '/blog/authors/nikolai-emil-damm/', '/blog/tags/kubernetes/', '/agentic-engineering/', '/templates/', '/templates/gitops-tenant-template/', '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt']) assert.ok(routes.includes(path as `/${string}`))
+  assert.ok(!routes.includes('/company/'))
+  assert.ok(frontendEntries('true').includes('/company/'))
+  assert.ok(frontendEntries('true').includes('/da/company/'))
+  assert.equal(new Set(routes).size, routes.length)
+})
+
+void test('a missing public route fails the build while disabled company pages may remain absent', () => {
+  assert.doesNotThrow(() => checkUnseenRoutes(['/[[locale]]/company']))
+  for (const route of ['/[[locale]]', '/[[locale]]/about', '/[[locale]]/projects', '/blog/[[page]]', '/agentic-engineering', '/unreviewed']) assert.throws(() => checkUnseenRoutes([route]), /Unexpected/)
+  assert.throws(() => checkUnseenRoutes(['/[[locale]]/company'], 'true'), /Unexpected/)
+})
+
+void test('business release flags reject ambiguous values', () => {
+  assert.equal(parseBooleanRelease(undefined), false)
+  assert.equal(parseBooleanRelease('false'), false)
+  assert.equal(parseBooleanRelease('true'), true)
+  for (const value of ['', '1', 'TRUE', ' true', 'false ']) assert.throws(() => parseBooleanRelease(value), /true or false/)
+})

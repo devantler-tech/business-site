@@ -550,18 +550,56 @@ func (v *customerViews) withdrawPaceChange(website string) {
 	current := currentMonth(time.Now())
 	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
 		fixtureExec(v.t, owner, `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, current, website)
+		fixtureExec(v.t, owner, `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
+ SELECT id,'https://fixture.invalid','completing-operator' FROM portal_orders WHERE request_id=$1`, website)
 	}
 	if err := v.b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		v.t.Fatal(err)
 	}
 	v.open("/requests/" + website + "?lang=en&pace=pace-medium")
 	v.submit("/requests/{id}/pace-change", website, nil)
+	v.acknowledgePaceChange(website)
 	v.submit("/requests/{id}/pace-change/withdrawal", website, nil)
 	if !strings.Contains(v.page[0], "Your latest Pace change was withdrawn.") {
 		v.t.Fatal("the customer could not read their Pace withdrawal")
 	}
+	// The later steps withdraw from the same order, as before its completion.
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `DELETE FROM portal_order_completions`)
+	}
 	if err := v.b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, false)); err != nil {
 		v.t.Fatal(err)
+	}
+}
+
+func (v *customerViews) acknowledgePaceChange(website string) {
+	v.t.Helper()
+	const pattern = "/requests/{id}/pace-change/{change}/receipt"
+	if !slices.Contains(v.posts, pattern) {
+		v.t.Fatal("the customer has no Pace receipt action")
+	}
+	requestPath := "/requests/" + website
+	var paths [2]string
+	// Record the fictional mail submission in each isolated store. The native
+	// confirmation must use that store's change and the current buyer's form.
+	for i, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		var change string
+		if err := owner.QueryRow(v.t.Context(), `INSERT INTO portal_pace_mail_deliveries(change_id,kind)
+ SELECT p.id,'confirmation' FROM portal_pace_agreements p JOIN portal_orders o ON o.id=p.order_id
+ WHERE o.request_id=$1 RETURNING change_id`, website).Scan(&change); err != nil {
+			v.t.Fatalf("record the fictional Pace email: %v", err)
+		}
+		paths[i] = requestPath + "/pace-change/" + change + "/receipt"
+	}
+	v.open(requestPath + "?lang=en")
+	if status := v.each(http.MethodPost, paths, func(page string) url.Values {
+		return workNativeForm(v.t, page, strings.TrimPrefix(requestPath, "/")+"/pace-change/[A-Z2-7]{26}/receipt")
+	}); status != http.StatusSeeOther {
+		v.t.Fatalf("confirm Pace email receipt: %d", status)
+	}
+	delete(v.todo, pattern)
+	if status := v.each(http.MethodGet, v.target, nil); status != http.StatusOK {
+		v.t.Fatalf("read the confirmed Pace change: %d", status)
 	}
 }
 

@@ -173,6 +173,16 @@ func workNativeForm(t *testing.T, body, action string) url.Values {
 	for _, input := range regexp.MustCompile(`<input[^>]+name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(form[1], -1) {
 		f.Add(input[1], html.UnescapeString(input[2]))
 	}
+	// A browser sends the selected option, or the first when none is marked.
+	for _, list := range regexp.MustCompile(`(?s)<select[^>]+name="([^"]+)"[^>]*>(.*?)</select>`).FindAllStringSubmatch(form[1], -1) {
+		chosen := regexp.MustCompile(`<option value="([^"]*)" selected`).FindStringSubmatch(list[2])
+		if chosen == nil {
+			chosen = regexp.MustCompile(`<option value="([^"]*)"`).FindStringSubmatch(list[2])
+		}
+		if chosen != nil {
+			f.Add(list[1], html.UnescapeString(chosen[1]))
+		}
+	}
 	return f
 }
 

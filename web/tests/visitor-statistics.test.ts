@@ -26,8 +26,8 @@ test("the question offers two equal answers in both languages", () => {
 });
 
 test("the controller remembers only the answer, under the declared name and period", () => {
-  assert.match(controller, new RegExp(`const key = '${consentStorageKey}';`));
-  assert.match(controller, new RegExp(`const months = ${statisticsRetentionMonths};`));
+  assert.match(controller, new RegExp(`^  const key = '${consentStorageKey}'$`, "m"));
+  assert.match(controller, new RegExp(`^  const months = ${statisticsRetentionMonths}$`, "m"));
   assert.doesNotMatch(controller, /fetch\(|sendBeacon|XMLHttpRequest|document\.cookie|https?:\/\//, "the controller itself sends nothing and names no host");
 });
 
@@ -51,6 +51,7 @@ test("the privacy notice describes consent-based statistics exactly when they ru
     const text = notice.section.blocks.join(" ");
     assert.match(text, locale === "da" ? /dit samtykke \(databeskyttelsesforordningens artikel 6, stk\. 1, litra a\)/ : /your consent \(GDPR Article 6\(1\)\(a\)\)/);
     assert.match(text, new RegExp(`${statisticsRetentionMonths} (?:months|måneder)`));
+    assert.match(text, locale === "da" ? /aktive database hver dag.*30-dages opbevaringspolitik/ : /live database each day.*30-day retention policy/);
     assert.match(text, locale === "da" ? /trække dit samtykke tilbage/ : /withdraw your consent/);
     assert.doesNotMatch(text, /legitimate interest|legitime interesse/, `${locale}: consent, not legitimate interest, is the basis`);
     assert.ok(notice.storage.includes(consentStorageKey) && notice.storage.includes(`${statisticsRetentionMonths}`), `${locale}: the stored answer is named with its period`);
@@ -61,13 +62,13 @@ test("the privacy notice describes consent-based statistics exactly when they ru
 // inert tracker template. The built page is checked in a browser by check-statistics-consent-browser.mjs.
 type FakeElement = { attributes: { name: string; value: string }[]; dataset: Record<string, string>; hidden: boolean;
   listeners: Record<string, (event: { preventDefault(): void }) => void>; addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void;
-  setAttribute(name: string, value: string): void; focus(): void; querySelectorAll(selector: string): FakeElement[] };
-function page(stored?: string) {
+  setAttribute(name: string, value: string): void; focus(): void; querySelector(selector: string): FakeElement | null; querySelectorAll(selector: string): FakeElement[] };
+function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRemoval?: boolean; doNotTrack?: string } = {}, session = new Map<string, string>()) {
   const storage = new Map<string, string>(stored === undefined ? [] : [[consentStorageKey, stored]]);
   const element = (dataset: Record<string, string> = {}, attributes: Record<string, string> = {}): FakeElement => ({
     attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), dataset, hidden: true, listeners: {},
     addEventListener(type, listener) { this.listeners[type] = listener; },
-    setAttribute(name, value) { this.attributes.push({ name, value }); }, focus() {}, querySelectorAll: () => [],
+    setAttribute(name, value) { this.attributes.push({ name, value }); }, focus() {}, querySelector: () => null, querySelectorAll: () => [],
   });
   const source = element({}, { defer: "", ...trackerAttributes });
   const yes = element({ statisticsChoice: "yes" }), no = element({ statisticsChoice: "no" });
@@ -81,12 +82,33 @@ function page(stored?: string) {
     querySelector: (selector: string) => selector === "template[data-statistics-tracker]" ? { content: { querySelector: () => source } } : selected[selector]?.[0] ?? null,
     querySelectorAll: (selector: string) => selected[selector] ?? [],
   };
-  const window = { localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
-    location: { reload: () => { reloads++; } } };
+  const window = {
+    navigator: { doNotTrack: restrictions.doNotTrack },
+    sessionStorage: {
+      getItem: (key: string) => session.get(key) ?? null,
+      setItem: (key: string, value: string) => session.set(key, value),
+      removeItem: (key: string) => session.delete(key),
+    },
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem(key: string, value: string) {
+        if (restrictions.rejectWrites) throw new Error("Write refused");
+        storage.set(key, value);
+      },
+      removeItem(key: string) {
+        if (restrictions.rejectRemoval) throw new Error("Removal refused");
+        storage.delete(key);
+      },
+    },
+    location: { reload: () => { reloads++; } },
+    devantlerStatisticsBeforeSend: undefined as ((type: string, payload: object) => object | false) | undefined,
+  };
   vm.runInNewContext(controller, { window, document });
   const click = (target: FakeElement) => target.listeners.click({ preventDefault() {} });
   const answer = () => { const value = storage.get(consentStorageKey); return value === undefined ? undefined : JSON.parse(value); };
-  return { started, banner, answer, reloads: () => reloads, yes: () => click(yes), no: () => click(no), reopen: () => click(settings) };
+  const body = { url: "/" };
+  const payload = () => window.devantlerStatisticsBeforeSend?.("event", body);
+  return { started, banner, answer, body, payload, reloads: () => reloads, yes: () => click(yes), no: () => click(no), reopen: () => click(settings) };
 }
 const today = () => new Date().toISOString().slice(0, 10);
 const monthsAgo = (months: number) => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() - months); return date.toISOString().slice(0, 10); };
@@ -95,7 +117,9 @@ const tracker = (node: FakeElement) => Object.fromEntries(node.attributes.map(({
 test("nothing loads before a yes, and a yes loads the reviewed tracker once", () => {
   const visit = page();
   assert.equal(visit.started.length, 0, "no tracker before an answer");
-  assert.equal(visit.banner.hidden, false, "the question is asked");
+  assert.equal(visit.banner.hidden, true, "there is no prompt on arrival");
+  visit.reopen();
+  assert.equal(visit.banner.hidden, false, "the question opens from the footer");
   visit.yes();
   visit.yes();
   assert.equal(visit.started.length, 1, "a yes starts the tracker once");
@@ -130,12 +154,73 @@ test("withdrawing from the footer link stops a running tracker at once", () => {
   assert.equal(page(JSON.stringify(visit.answer())).started.length, 0);
 });
 
-test("an answer older than the period, malformed or from the future is asked again", () => {
+test("withdrawal stops a running tracker when saving a no fails", () => {
+  const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
+  const restrictions = { rejectWrites: false };
+  const visit = page(rememberedYes, restrictions);
+  assert.equal(visit.started.length, 1);
+  assert.equal(visit.payload(), visit.body, "the running tracker can send while consent is valid");
+
+  restrictions.rejectWrites = true;
+  visit.no();
+  assert.equal(visit.reloads(), 0, "a rejected withdrawal write never reloads the tracker");
+  assert.equal(visit.payload(), false, "the running tracker can no longer send");
+  assert.equal(visit.answer(), undefined, "the previous yes is cleared if possible");
+  assert.equal(page().started.length, 0);
+});
+
+test("Do Not Track prevents the tracker from loading even with explicit consent", () => {
+  const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
+  const visit = page(rememberedYes, { doNotTrack: "1" });
+  assert.equal(visit.started.length, 0);
+  visit.yes();
+  assert.equal(visit.started.length, 0);
+  assert.equal(visit.payload(), false);
+});
+
+test("when storage becomes read-only, withdrawal stops this page and the old yes is not restored", () => {
+  const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
+  const restrictions = { rejectWrites: false, rejectRemoval: false };
+  const visit = page(rememberedYes, restrictions);
+  assert.equal(visit.started.length, 1);
+
+  restrictions.rejectWrites = true;
+  restrictions.rejectRemoval = true;
+  visit.no();
+  assert.equal(visit.reloads(), 0);
+  assert.equal(visit.payload(), false);
+  const next = page(JSON.stringify(visit.answer()), restrictions);
+  assert.equal(next.started.length, 0, "a later page cannot rely on the old yes");
+  assert.equal(next.banner.hidden, true);
+});
+
+test("a refusal remains effective when storage becomes writable again in the same tab", () => {
+  const rememberedYes = JSON.stringify({ answer: "yes", answeredOn: today() });
+  const restrictions = { rejectWrites: false, rejectRemoval: false };
+  const session = new Map<string, string>();
+  const visit = page(rememberedYes, restrictions, session);
+  assert.equal(visit.started.length, 1);
+
+  restrictions.rejectWrites = true;
+  restrictions.rejectRemoval = true;
+  visit.no();
+  assert.equal(visit.payload(), false);
+  assert.equal(visit.answer().answer, "yes", "the old answer could not be removed");
+
+  const next = page(rememberedYes, {}, session);
+  assert.equal(next.started.length, 0, "writable storage must not restore the old opt-in");
+  assert.equal(next.answer().answer, "no", "the old answer is repaired when storage recovers");
+  next.reopen();
+  next.yes();
+  assert.equal(next.started.length, 1, "a fresh explicit consent can enable the tracker");
+});
+
+test("an expired, malformed or future answer starts no tracker and opens no prompt", () => {
   for (const stored of [JSON.stringify({ answer: "yes", answeredOn: monthsAgo(statisticsRetentionMonths) }), JSON.stringify({ answer: "yes", answeredOn: "2999-01-01" }),
     JSON.stringify({ answer: "maybe", answeredOn: today() }), JSON.stringify({ answer: "yes" }), "yes", "{"]) {
     const visit = page(stored);
     assert.equal(visit.started.length, 0, `${stored}: no tracker`);
-    assert.equal(visit.banner.hidden, false, `${stored}: asked again`);
+    assert.equal(visit.banner.hidden, true, `${stored}: no prompt`);
   }
   const recent = page(JSON.stringify({ answer: "yes", answeredOn: monthsAgo(statisticsRetentionMonths - 1) }));
   assert.equal(recent.started.length, 1, "an answer within the period still counts");
