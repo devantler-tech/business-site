@@ -7,7 +7,7 @@ Data and people:
 - User input: {data, e.g. bookings or notes}, about {whom}.
 - Users' IP, browser details and time, in technical logs.
 - Special categories (GDPR Article 9), children's data or national identity numbers: {"None", or what and why, under a separate written agreement}.
-- {Visitor statistics: page views, referrers, visit IDs, approximate location and device. Script and data via Cloudflare. Data older than 12 months is deleted. Delete if none.}
+- {Visitor statistics: page views, referrers, visit IDs, approximate location and device. Script and data via Cloudflare. Deleted after 12 months. Delete if none.}
 Other processors (US transfers: section 6):
 - Hetzner Online GmbH: servers, storage and the database. Germany and Finland (EU).
 - Cloudflare, Inc.: backups, which may be stored outside the EU{, and for a Devantler Tech domain, DNS and the network that delivers the project worldwide}. USA.

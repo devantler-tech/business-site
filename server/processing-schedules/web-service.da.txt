@@ -7,7 +7,7 @@ Oplysninger og personer:
 - Data i servicen: {hvad og hvor længe, eller "Kun logs"}.
 - Kald til servicen: afsenderens adresse, tidspunkt og resultat, i tekniske logs.
 - Følsomme oplysninger (artikel 9), oplysninger om børn eller CPR-numre: {"Ingen", eller hvad og hvorfor, efter særskilt skriftlig aftale}.
-- {Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script og data via Cloudflare. Data ældre end 12 måneder slettes. Slet, hvis ingen.}
+- {Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script og data via Cloudflare. Slettes efter 12 måneder. Slet, hvis ingen.}
 Underdatabehandlere (overførsel til USA: punkt 6):
 - Hetzner Online GmbH: servere og lagerplads. Tyskland og Finland (EU).
 - Cloudflare, Inc.: backup, som kan ligge uden for EU{, og for et Devantler Tech-domæne DNS og det netværk, der leverer projektet globalt}. USA.

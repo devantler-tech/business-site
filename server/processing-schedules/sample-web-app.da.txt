@@ -7,7 +7,7 @@ Oplysninger og personer:
 - Det, brugerne indtaster: bookinger med tidspunkt, behandling, frisør og en note, om kunder.
 - Alle, der bruger appen: IP-adresse, browser og tidspunkt, i tekniske logs.
 - Følsomme oplysninger (artikel 9), oplysninger om børn eller CPR-numre: Ingen.
-- Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script og data via Cloudflare. Data ældre end 12 måneder slettes.
+- Besøgsstatistik: sidevisninger, henvisninger, besøgs-id, omtrentlig placering og enhed. Script og data via Cloudflare. Slettes efter 12 måneder.
 Underdatabehandlere (overførsel til USA: punkt 6):
 - Hetzner Online GmbH: servere, lagerplads og databasen. Tyskland og Finland (EU).
 - Cloudflare, Inc.: backup, som kan ligge uden for EU, og for et Devantler Tech-domæne DNS og det netværk, der leverer projektet globalt. USA.
