@@ -44,6 +44,7 @@ type fakeStripe struct {
 	failRemove bool                // answer the next item removal with 500
 	customers  []url.Values        // reverse charge customers created
 	onCustomer func()              // runs before a customer is saved
+	loseSaved  bool                // create the next customer but answer 500
 	updates    []url.Values        // reverse charge customers updated, with "customer" added
 }
 
@@ -68,6 +69,11 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = r.ParseForm()
 		f.customers = append(f.customers, r.PostForm)
+		if f.loseSaved {
+			f.loseSaved = false
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": fmt.Sprintf("cus_test_%d", len(f.customers)), "tax_exempt": r.PostForm.Get("tax_exempt")})
 		return
 	}
@@ -123,6 +129,14 @@ func (f *fakeStripe) servePDF(w http.ResponseWriter, r *http.Request, name strin
 func (f *fakeStripe) serveLookup(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	switch {
+	case r.Method == "GET" && r.URL.Path == "/v1/customers":
+		data := []map[string]any{}
+		for i, customer := range slices.Backward(f.customers) {
+			if customer.Get("email") == q.Get("email") {
+				data = append(data, map[string]any{"id": fmt.Sprintf("cus_test_%d", i+1), "tax_exempt": customer.Get("tax_exempt"), "metadata": map[string]string{"portal_order": customer.Get("metadata[portal_order]")}})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 	case r.Method == "GET" && r.URL.Path == "/v1/checkout/sessions":
 		data := []map[string]string{}
 		if ref := f.intents[q.Get("payment_intent")]; strings.HasPrefix(ref, "cs_") {

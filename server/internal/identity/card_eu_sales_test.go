@@ -406,6 +406,33 @@ func euFailedPaymentFixture(t *testing.T) (*browserFixture, *fakeStripe) {
 	return b, stripe
 }
 
+// A payment that failed to start leaves its Stripe customer behind. The next attempt uses it.
+func TestCardEUCompanyReusesTheCustomerOfAFailedStart(t *testing.T) {
+	for name, fail := range map[string]func(*fakeStripe){
+		"the checkout failed":           func(f *fakeStripe) { f.loseReply = true },
+		"the customer's reply was lost": func(f *fakeStripe) { f.loseSaved = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, stripe, _, _ := euOrderFixture(t)
+			mustSaveBilling(t, b, germanCompany)
+			form, _ := euOrderForm(t, b, "en")
+			fail(stripe)
+			_ = postCardOrder(t, b, form)
+			if len(stripe.customers) != 1 {
+				t.Fatalf("the failed start made %d customers", len(stripe.customers))
+			}
+			retry := cardCheckoutRetryForm(t, receipt(t, b, "en"))
+			if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", retry, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("the retry returned %d", status)
+			}
+			sessions := stripe.sessions()
+			if len(stripe.customers) != 1 || len(sessions) == 0 || sessions[len(sessions)-1].Get("customer") != "cus_test_1" {
+				t.Fatalf("the retry left %d customers and %d checkouts", len(stripe.customers), len(sessions))
+			}
+		})
+	}
+}
+
 // A new payment attempt uses the same Stripe customer with the current address.
 func TestCardEUCompanyRestartsAPayment(t *testing.T) {
 	b, stripe := euFailedPaymentFixture(t)
