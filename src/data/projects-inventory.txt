@@ -10,6 +10,7 @@ action diagnose-flux
 action enable-auto-merge-on-pr
 action free-disk-space
 action login-to-ghcr
+action prepare-read-only-workspace
 action publish-app
 action run-dotnet-tests
 action setup-container-builder
