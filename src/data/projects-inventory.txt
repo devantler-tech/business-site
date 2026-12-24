@@ -19,6 +19,7 @@ action setup-ksail-cli
 action triage-stale-issues
 action upload-coverage
 action upsert-issue
+action validate-crossplane-manifests
 action validate-naming
 action validate-retired-repo-links
 action validate-shell-pipelines
