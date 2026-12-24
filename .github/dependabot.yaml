@@ -61,3 +61,10 @@ updates:
       # astro-mermaid supports Mermaid 10/11, not an unverified major upgrade.
       - dependency-name: mermaid
         update-types: [version-update:semver-major]
+  # The base image the server ships on: its certificates and time zone data.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7
