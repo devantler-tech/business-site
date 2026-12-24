@@ -167,7 +167,7 @@
   .availability span { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
   .developer { max-width: 320px; justify-self: center; }
   .developer figure { margin: 0; }
-  .developer :global(img) { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: center 35%; border: 1px solid var(--line); border-radius: 8px; }
+  .developer :global(img) { display: block; width: 100%; height: auto; aspect-ratio: 5 / 6; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; }
   .developer figcaption { margin-top: 1rem; }
   .developer h2 { font-size: 1.15rem; }
   .developer figcaption p { font-size: .75rem; margin-top: .35rem; }
