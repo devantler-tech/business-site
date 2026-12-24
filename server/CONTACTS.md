@@ -43,7 +43,9 @@ verification method requires a separate delivery/data-processing decision.
 
 The same profile holds an optional billing country, address and CVR number for the
 customer's Numina contact. Denmark needs a street, a four-digit postal code and a city.
-A CVR number needs Denmark and a company name. A form without these fields keeps the
+A CVR number needs Denmark and a company name. With `portal-eu-sales` on, the form also offers the
+other EU countries, which need an address. A VAT number there needs a company name; the form adds a
+missing country prefix. A form without these fields keeps the
 saved ones. It also holds whether card invoices are emailed and an optional address for them.
 [BILLING.md](BILLING.md) describes how orders use them.
 

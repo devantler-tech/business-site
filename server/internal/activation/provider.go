@@ -38,6 +38,7 @@ var productionFlags = map[string]string{
 	"portal-internal-ordering":          "PORTAL_INTERNAL_ORDERING_FLAG",
 	"portal-company-stripe-test":        "PORTAL_COMPANY_STRIPE_TEST_FLAG",
 	"portal-card-billing":               "PORTAL_CARD_BILLING_FLAG",
+	"portal-eu-sales":                   "PORTAL_EU_SALES_FLAG",
 	"portal-card-pace":                  "PORTAL_CARD_PACE_FLAG",
 	"portal-pace-purchases":             "PORTAL_PACE_PURCHASES_FLAG",
 	"portal-order-intake-paused":        "PORTAL_ORDER_INTAKE_PAUSED_FLAG",

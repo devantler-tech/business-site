@@ -61,7 +61,7 @@ changes agreed before work begins; the site does not invent a fee amount or roun
 production-template package publishes. The initial project still goes through a quote.
 Fixed-price hosting includes bug fixes, security updates and routine maintenance. Optional
 Slow Pace, Medium Pace and Fast Pace subscriptions provide different amounts of capacity for
-ongoing feature development. Customers approve any increase to their hosting price before work
+ongoing feature development, which starts and costs money only after the initial project is complete. Customers approve any increase to their hosting price before work
 or charging starts. Pace prices are VAT-inclusive; Pace hours are never published.
 
 Home, About and Projects use the previous English and Danish copy when the flag is false or
@@ -121,8 +121,8 @@ ordered by descending stars and repository-name ties. A smaller curated set is p
 filler; a read that leaves fewer than three eligible tools aborts publication. Games, templates,
 shared repository automation (`.github`), forks, archived and private repositories cannot enter
 this showcase. All twelve entries remain in the
-underlying inventory. KSail is labelled source-available with its PolyForm Shield terms, not
-unrestricted open source. Stars indicate popularity, not a quality guarantee.
+underlying inventory. KSail and Agent Plugins are labelled source-available with their PolyForm Shield
+terms, not unrestricted open source. Stars indicate popularity, not a quality guarantee.
 
 The production runtime package refreshes the complete metadata before its build with read-only
 GitHub authority; no GitHub API call or token is sent to a visitor's browser. The page shows the observation

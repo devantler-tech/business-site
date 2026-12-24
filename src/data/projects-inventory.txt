@@ -1,23 +1,19 @@
 # Curated project inventory checked against the pinned automation tree and the public catalogue.
 
 action aggregate-job-checks
-action approve-pr
 action check-ci-run-budget
-action cleanup-ghcr-packages
 action create-issues-from-todos
 action dependency-review
 action diagnose-flux
-action enable-auto-merge-on-pr
-action free-disk-space
-action login-to-ghcr
+action prepare-read-only-workspace
 action publish-app
 action run-dotnet-tests
 action setup-container-builder
-action setup-go-toolchain
 action setup-ksail-cli
 action triage-stale-issues
 action upload-coverage
 action upsert-issue
+action validate-crossplane-manifests
 action validate-naming
 action validate-retired-repo-links
 action validate-shell-pipelines

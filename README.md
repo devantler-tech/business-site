@@ -80,5 +80,5 @@ The initial source snapshot came from
 original history remains there. [Asset provenance](src/assets/PROVENANCE.md) and
 [illustration prompts](src/assets/editorial/PROMPTS.md) distinguish generated illustrations
 from real photographs, captures and authored diagrams.
-Code, content and assets retain their existing terms; public source and dependency
-notices do not grant unrestricted reuse. Check the applicable terms before reusing them.
+All rights reserved: you can read this repository, but it is not open source. See the
+[copyright notice](LICENSE.md), which also covers third-party material.

@@ -14,6 +14,16 @@ Homepage hero background for the English and Danish Svelte pages.
 
 Closes the acceptance criteria of [#2176](https://github.com/devantler-tech/monorepo/issues/2176).
 
+## `brand/share-en.jpg` and `brand/share-da.jpg`
+
+The link preview for every page without its own, in the page's language (#1676).
+
+- **Origin:** screenshots of [brand/share-card.html](brand/share-card.html) at 1200×630, saved as
+  JPEG. It uses the maintained logo, Inter and a crop of `profile.jpg`.
+- **To change them:** edit the HTML page, run `npm ci`, open it at 1200×630 in a browser with
+  `#en` and then `#da` at the end of the address, and save each screenshot as a JPEG. The text
+  repeats the homepage headline, so change both together. Keep prices and dates out of the picture.
+
 ## `agentic-engineering-process.png`
 
 Retired inline diagram from the Agentic Engineering blog post, retained as a historical

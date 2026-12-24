@@ -140,17 +140,21 @@ func TestCardVerifiedCustomerTakesOverTheirNuminaContact(t *testing.T) {
 	}
 }
 
-func TestInvoiceBillingNeedsNoOperatorStepInNumina(t *testing.T) {
+func invoiceOrderWithNumina(t *testing.T) (*browserFixture, *fakeNumina, InvoiceBilling) {
+	t.Helper()
 	b := billingFixture(t)
 	provider, billing := newFakeNumina(t)
-	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
-		t.Fatalf("saving billing details returned %d", status)
-	}
+	mustSaveBilling(t, b, nil)
 	form, _ := orderFormFields(t, b, "en")
 	form.Set("collection", "invoice")
 	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("the invoice order returned %d", status)
 	}
+	return b, provider, billing
+}
+
+func TestInvoiceBillingNeedsNoOperatorStepInNumina(t *testing.T) {
+	b, provider, billing := invoiceOrderWithNumina(t)
 	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +165,18 @@ func TestInvoiceBillingNeedsNoOperatorStepInNumina(t *testing.T) {
 		if invoice.Status == "draft" {
 			t.Fatal("the invoice still waits for the operator")
 		}
+	}
+}
+
+// Customers abroad pay by card, so an older invoice order never sends their details to Numina.
+func TestInvoiceBillingKeepsDetailsFromAbroadOutOfNumina(t *testing.T) {
+	b, provider, billing := invoiceOrderWithNumina(t)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_contacts SET billing_country='DE',cvr='',vat_number='DE123456789'`)
+	if err := b.svc.SyncInvoiceBilling(t.Context(), billing); err != nil {
+		t.Fatal(err)
+	}
+	if len(provider.contacts) != 0 || len(provider.invoices) != 0 {
+		t.Fatalf("Numina has %d contacts and %d invoices", len(provider.contacts), len(provider.invoices))
 	}
 }
 

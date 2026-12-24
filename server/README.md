@@ -378,6 +378,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-update-terms`         | `PORTAL_UPDATE_TERMS_FLAG`         |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
 | `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
+| `portal-eu-sales`             | `PORTAL_EU_SALES_FLAG`             |
 | `portal-pace-purchases`       | `PORTAL_PACE_PURCHASES_FLAG`       |
 | `portal-order-intake-paused`  | `PORTAL_ORDER_INTAKE_PAUSED_FLAG`  |
 | `portal-work-approvals`       | `PORTAL_WORK_APPROVALS_FLAG`       |

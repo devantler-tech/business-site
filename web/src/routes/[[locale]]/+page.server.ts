@@ -74,7 +74,10 @@ export const load = (({ params }) => {
       contactText: t.contactText,
       contactAction: t.contactAction,
       contactNote: t.contactNote,
-      contactAlternative: t.contactAlternative
+      contactAlternative: t.contactAlternative,
+      copyAddress: t.copyAddress,
+      addressCopied: t.addressCopied,
+      addressCopyFailed: t.addressCopyFailed
     },
     // Answers quote the published offer and terms, which are public only with company
     // identity (/terms/ is otherwise 404); the revised preview has none yet (#18).

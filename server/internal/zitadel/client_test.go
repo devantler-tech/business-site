@@ -164,6 +164,43 @@ func TestEnsureUserRechecksConflictWithoutDuplicateCreation(t *testing.T) {
 	}
 }
 
+// A second invitation to an account that was never activated must carry a new code.
+func TestEnsureUserSendsTheSetupEmailAgainUntilActivated(t *testing.T) {
+	for state, want := range map[string]int{"USER_STATE_INITIAL": 1, "USER_STATE_ACTIVE": 0, "USER_STATE_INACTIVE": 0} {
+		for _, status := range []int{http.StatusOK, http.StatusServiceUnavailable} {
+			t.Run(fmt.Sprint(state, status), func(t *testing.T) {
+				sent := 0
+				c := directoryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+					switch r.Method + " " + r.URL.Path {
+					case "POST /v2/users":
+						_, _ = fmt.Fprintf(w, `{"result":[{"userId":"user-42","state":%q,"details":{"resourceOwner":"customers"},"human":{"email":{"email":"ada@example.test"}}}]}`, state)
+					case "POST /management/v1/users/user-42/_resend_initialization":
+						sent++
+						w.WriteHeader(status)
+						_, _ = fmt.Fprint(w, `{"details":{}}`)
+					default:
+						t.Error("unexpected provider route")
+						w.WriteHeader(http.StatusNotFound)
+					}
+				})
+				id, setup, err := c.EnsureUser(t.Context(), "Ada Lovelace", "ada@example.test", allowDirectoryEffect)
+				if sent != want {
+					t.Fatalf("%d setup emails, want %d", sent, want)
+				}
+				if want == 1 && status != http.StatusOK {
+					if !errors.Is(err, ErrUnavailable) || id != "" || setup {
+						t.Fatalf("an unsent setup email was reported as sent: id=%q setup=%t err=%v", id, setup, err)
+					}
+					return
+				}
+				if err != nil || id != "user-42" || setup != (want == 1) {
+					t.Fatalf("id=%q setup=%t err=%v", id, setup, err)
+				}
+			})
+		}
+	}
+}
+
 func TestStateChangesCheckOrganizationAndNeverDelete(t *testing.T) {
 	for _, owner := range []string{"customers", "other"} {
 		for _, active := range []bool{false, true} {

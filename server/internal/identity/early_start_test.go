@@ -238,8 +238,8 @@ func TestEarlyStartSettlementCoveringThePayment(t *testing.T) {
 }
 
 // TestEarlyStartCompletionEndsTheRight ends the right of withdrawal once the
-// early-started work is marked completely finished, and refuses a settlement
-// for a withdrawal without an early start.
+// early-started work is marked completely finished, unless the order also has
+// monthly services, which are not finished with the project.
 func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	b := billingFixture(t)
 	placeInvoiceOrder(t, b)
@@ -249,17 +249,29 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark the work completely finished") {
 		t.Fatal("the operator page does not offer to mark the work finished")
 	}
+	if status, _, _ := b.request("POST", completionPath, g, b.site.URL); status != 409 || !strings.Contains(body, `name="final_decision" value="yes" required`) {
+		t.Fatalf("the work was completed without the client's approval or a final decision: %d", status)
+	}
+	g.Set("final_decision", "yes")
 	for range 2 {
 		if status, _, _ := b.request("POST", completionPath, g, b.site.URL); status != 303 {
 			t.Fatalf("completion or retry refused: %d", status)
 		}
 	}
 	b.client = client
+	if body := receipt(t, b, "da"); strings.Contains(body, "Fortrydelsesretten ophørte den") || !strings.Contains(body, "Bekræft fortrydelse") {
+		t.Fatal("a finished project took away the right to withdraw from hosting")
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_minor=0`)
 	if body := receipt(t, b, "da"); !strings.Contains(body, "Fortrydelsesretten ophørte den") || strings.Contains(body, "Bekræft fortrydelse") {
 		t.Fatal("the receipt still offers the withdrawal")
 	}
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 409 {
 		t.Fatalf("a withdrawal after the work was finished was admitted: %d", status)
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_minor=9900`)
+	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 303 {
+		t.Fatalf("a withdrawal from hosting after the project was finished returned %d", status)
 	}
 }
 

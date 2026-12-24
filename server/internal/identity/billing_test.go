@@ -31,6 +31,7 @@ type fakeNumina struct {
 	forbidSend       bool  // a sandbox company cannot send email
 	totalOffset      int64 // added to a created invoice's total, as a wrong VAT code would
 	onCreate         func()
+	onRequest        func()
 	next             int
 }
 
@@ -66,6 +67,9 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
+	if f.onRequest != nil {
+		f.onRequest()
+	}
 	reply := func(status int, v any) {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(v)
@@ -81,7 +85,7 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var c numina.Contact
 		_ = json.NewDecoder(r.Body).Decode(&c)
 		for _, other := range f.contacts {
-			if c.CVR != 0 && other.CVR == c.CVR {
+			if (c.CVR != 0 && other.CVR == c.CVR) || (c.VATNumber != "" && other.VATNumber == c.VATNumber) {
 				reply(409, map[string]string{"error": "conflict"})
 				return
 			}
@@ -286,6 +290,9 @@ func checkoutFormFields(t *testing.T, status int, body, lang string) url.Values 
 	fields := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {lang}, "acceptance": {acceptance[1]}, "terms_hash": {terms[1]}}
 	if strings.Contains(body, `name="early_start" value="yes" required`) {
 		fields.Set("early_start", "yes")
+	}
+	if strings.Contains(body, `name="pace_early_start" value="yes" required`) {
+		fields.Set("pace_early_start", "yes")
 	}
 	if strings.Contains(body, `name="terms_accepted" value="yes" required`) {
 		fields.Set("terms_accepted", "yes")

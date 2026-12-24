@@ -82,9 +82,8 @@
   .founder :global(img) {
     width: 100%;
     height: auto;
-    aspect-ratio: 1;
+    aspect-ratio: 5 / 6;
     object-fit: cover;
-    object-position: center 35%;
     border-radius: 8px;
     border: 1px solid var(--line);
   }

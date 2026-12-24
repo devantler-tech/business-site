@@ -30,7 +30,8 @@ node_line="$(cat .node-version)"
   printf '%s\n' 'Use the exact Go 1.27.5 toolchain before packaging.' >&2
   exit 1
 }
-export GOTOOLCHAIN=local LC_ALL=C
+# A local workspace or Go flag must not replace the versions in server/go.mod.
+export GOTOOLCHAIN=local LC_ALL=C GOWORK=off GOFLAGS=-mod=readonly
 mkdir -p "$output"
 inputs=""
 cleanup_inputs() {

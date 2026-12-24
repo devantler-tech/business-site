@@ -27,6 +27,13 @@ func paceReceiptFixture(t *testing.T, b *browserFixture, order string) (string, 
 	}
 }
 
+// awaitReceiptFixture turns the order's new Pace into an agreement sold before
+// early starts: it waits for the buyer's receipt and the withdrawal period.
+func awaitReceiptFixture(t *testing.T, order string) {
+	t.Helper()
+	fixtureExec(t, migrationDB(t), `UPDATE portal_pace_agreements SET early_start_at=NULL WHERE order_id=$1`, order)
+}
+
 func acknowledgeFixturePace(t *testing.T, b *browserFixture, order string) {
 	t.Helper()
 	deliverFixtureMail(t, b, mailFixture(t, b))
@@ -127,6 +134,7 @@ func TestCardPaceLateReceiptMovesRenewal(t *testing.T) {
 	order := orderID(t, b)
 	ordinaryDeadline := withdrawalDeadline(*clock)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	awaitReceiptFixture(t, order)
 	*clock = initialRenewal.Add(-time.Hour)
 	if clock.Before(ordinaryDeadline) {
 		t.Fatal("late receipt fixture has not passed the ordinary acceptance deadline")
@@ -179,6 +187,7 @@ func TestCardPaceExpiredNoticeRequiresFreshReview(t *testing.T) {
 	order := orderID(t, b)
 	expires := orderWithdrawalDeadline(*clock, "card")
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	awaitReceiptFixture(t, order)
 	deliverFixtureMail(t, b, mailFixture(t, b))
 	path, form := paceReceiptFixture(t, b, order)
 
@@ -203,6 +212,7 @@ func TestCardPaceUnacknowledgedChangeKeepsRenewalFunding(t *testing.T) {
 	b, recorder, clock, renewal := openCardPaceFixture(t)
 	order := orderID(t, b)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	awaitReceiptFixture(t, order)
 	deliverFixtureMail(t, b, mailFixture(t, b))
 	*clock = renewal.Add(time.Hour)
 
