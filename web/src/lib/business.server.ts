@@ -32,8 +32,8 @@ export const business = {
 }
 
 // Only public, rendered footer data crosses the server boundary: the CVR and email.
-// The phone number belongs only on the company page and terms, and on the
-// homepage while calls are welcome. In particular, the postal address is read exclusively by the two company-page loaders.
+// The phone number belongs only on the company page and terms. In particular,
+// the postal address is read exclusively by the two company-page loaders.
 interface BusinessFrame {
   identity: { cvr: typeof company.cvr, email: string } | null
   inquiryUrl: string

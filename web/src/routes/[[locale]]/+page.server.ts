@@ -5,8 +5,7 @@ import { business } from '#lib/business.server.ts'
 import { launchSetupOf } from '../../../../src/components/business/business-copy'
 import { coachingCase, coachingCaseId, professionalWork } from '../../../../src/components/business/professional-work'
 import { addonsCopy, standardAddons } from '../../../../src/components/business/addons'
-import { companyCopy, companyFacts } from '../../../../src/components/business/company-copy'
-import { callsWelcome } from '../../../../src/components/business/customer-scope'
+import { companyFacts } from '../../../../src/components/business/company-copy'
 import { publishedFaq } from '../../../../src/components/business/faq-copy'
 import { integrationCopy } from '../../../../src/components/business/integration-copy'
 import { webAppCopy } from '../../../../src/components/business/web-app-copy'
@@ -86,7 +85,6 @@ export const load = (({ params }) => {
     faq: FEATURE_OFFER_COPY || !business.companyEnabled ? null : publishedFaq(locale),
     email,
     contactEmail: projectInquiryEnabled ? email : undefined,
-    contactPhone: projectInquiryEnabled && callsWelcome && companyFacts().phone ? { label: companyCopy[locale].phone, number: companyFacts().phone } : undefined,
     inquiryUrl: projectInquiryEnabled
       ? `${business.inquiryUrl}?subject=${encodeURIComponent(t.inquirySubject)}&body=${encodeURIComponent(t.inquiryPrompts.join('\r\n\r\n'))}`
       : business.inquiryUrl,

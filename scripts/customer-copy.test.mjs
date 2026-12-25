@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBusinessCopy } from '../src/components/business/business-copy.ts';
-import { callsWelcome } from '../src/components/business/customer-scope.ts';
 import { createClientCopy } from '../src/components/business/client-copy.ts';
 import { createSupportingCopy, previewSupporting } from '../src/components/business/supporting-copy.ts';
 import { publishedOffer } from '../src/components/business/published-offer.ts';
@@ -18,8 +17,8 @@ for (const identity of [false, true]) for (const offer of [false, true]) {
       assert.doesNotMatch(selected[locale].title, /for businesses|til virksomheder/);
       assert.doesNotMatch(selected[locale].steps[0].text + selected[locale].contactText + selected[locale].offerCopy[0].description, /your business|din virksomhed/);
       const [conversation, proposal, project] = selected[locale].steps;
-      const channels = locale === 'da' ? `på e-mail${callsWelcome ? ' eller telefon' : ''}.` : `by email${callsWelcome ? ' or phone' : ''}.`;
-      assert.ok(conversation.text.includes(channels), 'the first step names a phone call only while calls are welcome');
+      // The homepage shows no phone number, so its first step must not offer a call (#605).
+      assert.match(conversation.text, locale === 'da' ? /på e-mail\./ : /by email\./);
       assert.match(proposal.text, locale === 'da' ? /inviterer dig til kundeportalen.*acceptere dit tilbud/ : /invite you to the client portal.*accept your proposal/);
       assert.match(project.text, locale === 'da' ? /Følg arbejdet.*send nye forespørgsler i portalen/ : /Track progress.*send further requests in the portal/);
       assert.equal(selected[locale].contactAction, locale === 'da' ? identity ? 'Skriv en e-mail til mig' : 'Skriv til mig på LinkedIn' : identity ? 'Email me' : 'Message me on LinkedIn');
