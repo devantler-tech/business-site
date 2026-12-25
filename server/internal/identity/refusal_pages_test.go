@@ -7,17 +7,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var refusalText = map[string]map[string]string{
 	orderRefused:     {"en": "Nothing was ordered this time", "da": "Der blev ikke bestilt noget denne gang"},
 	orderUnconfirmed: {"en": "It is not certain whether your order was placed", "da": "Det er ikke sikkert, om din bestilling blev afgivet"},
 	formRefused:      {"en": "The form could not be processed", "da": "Formularen kunne ikke behandles"},
+	pageRefused:      {"en": "The page could not be opened", "da": "Siden kunne ikke åbnes"},
 	pageMissing:      {"en": "Page not found", "da": "Siden blev ikke fundet"},
 }
 
@@ -170,7 +168,7 @@ func TestOrderOutcomeThatIsNotKnown(t *testing.T) {
 func TestOtherExpiredFormsAskToOpenThePageAgain(t *testing.T) {
 	b, path := orderableFixture(t)
 	for _, lang := range []string{"en", "da"} {
-		for target, back := range map[string]string{path + "/cancellation": "/portal/", "/portal/contact": "/portal/"} {
+		for target, back := range map[string]string{path + "/cancellation": path, "/portal/contact": "/portal/"} {
 			status, page, _ := b.request(http.MethodPost, target, url.Values{"csrf_token": {"expired"}, "lang": {lang}}, b.site.URL)
 			if status != http.StatusForbidden {
 				t.Fatal(target, status)
@@ -279,18 +277,7 @@ func TestRefusalAfterASavedOrderLeadsToIt(t *testing.T) {
 func TestFailedOrderStorageIsNotCertain(t *testing.T) {
 	b := billingFixture(t)
 	form := orderForm(t, b, "da")
-	admin, err := pgxpool.New(b.f.ctx, os.Getenv("PORTAL_TEST_MIGRATION_DATABASE_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(admin.Close)
-	set := func(ctx context.Context, sql string) {
-		if _, err := admin.Exec(ctx, sql); err != nil {
-			t.Error(err)
-		}
-	}
-	set(b.f.ctx, `REVOKE INSERT ON portal_orders FROM portal_runtime`)
-	t.Cleanup(func() { set(context.WithoutCancel(b.f.ctx), `GRANT INSERT ON portal_orders TO portal_runtime`) })
+	withoutPrivilege(t, b, "INSERT", "portal_orders")
 	path := "/portal/requests/" + proposalRequestID
 	status, page, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL)
 	if status != http.StatusServiceUnavailable {
@@ -305,5 +292,40 @@ func TestSignedInCustomerWithoutAccessIsNotToldSignInFailed(t *testing.T) {
 	if status != http.StatusForbidden {
 		t.Fatal(status)
 	}
-	expectRefusal(t, "operator page", page, pageMissing, "da", "/portal/")
+	expectRefusal(t, "operator page", page, pageRefused, "da", "/portal/")
+
+	// A failed read must not claim that the customer's request does not exist.
+	path := "/portal/requests/" + proposalRequestID
+	withoutPrivilege(t, b, "SELECT", "portal_requests")
+	status, page, _ = b.request(http.MethodGet, path+"?lang=da", nil, "")
+	if status != http.StatusForbidden {
+		t.Fatal("failed read", status)
+	}
+	expectRefusal(t, "failed read", page, pageRefused, "da", path)
+}
+
+func TestRevokedCustomerIsNotToldSignInFailed(t *testing.T) {
+	b, _ := orderableFixture(t)
+	fixtureExec(t, migrationDB(t), "UPDATE portal_memberships SET revoked=true")
+	for _, path := range []string{"/portal/requests", "/portal/contact"} {
+		status, page, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
+		if status != http.StatusForbidden && status != http.StatusUnauthorized {
+			t.Fatal(path, status)
+		}
+		if strings.Contains(page, "Sign-in could not be completed") {
+			t.Fatalf("%s: blames sign-in", path)
+		}
+	}
+}
+
+// withoutPrivilege makes one kind of storage access fail until the test ends.
+func withoutPrivilege(t *testing.T, b *browserFixture, privilege, table string) {
+	t.Helper()
+	admin := migrationDB(t)
+	fixtureExec(t, admin, "REVOKE "+privilege+" ON "+table+" FROM portal_runtime")
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.WithoutCancel(b.f.ctx), "GRANT "+privilege+" ON "+table+" TO portal_runtime"); err != nil {
+			t.Error(err)
+		}
+	})
 }

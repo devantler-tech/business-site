@@ -1009,13 +1009,14 @@ func (b *browser) render(w http.ResponseWriter, r *http.Request, status int, kin
 	// A browser may arrive without a session or after the store discarded an
 	// expired one. Both can recover through the shared sign-in.
 	if kind == "error" && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
-		(status == http.StatusUnauthorized || status == http.StatusForbidden) &&
-		!time.Now().Before(b.principal(r.Context()).expires) && !b.signedInCustomer(r.Context()) {
-		kind = "sign-in-required"
-	} else if kind == "error" && status == http.StatusForbidden && !b.agentView && !inCompanyWorkspace(r.Context()) &&
-		(r.Method == http.MethodGet || r.Method == http.MethodHead) && time.Now().Before(b.principal(r.Context()).expires) {
-		// Signing in worked; this person may not open the page.
-		kind = pageMissing
+		(status == http.StatusUnauthorized || status == http.StatusForbidden) {
+		switch {
+		case !time.Now().Before(b.principal(r.Context()).expires) && !b.signedInCustomer(r.Context()):
+			kind = "sign-in-required"
+		case !b.agentView && !inCompanyWorkspace(r.Context()):
+			// Signing in worked. A failed read can end here as well as missing access.
+			kind = pageRefused
+		}
 	}
 	b.renderPortalPage(w, status, b.data(r, kind, client, token))
 }

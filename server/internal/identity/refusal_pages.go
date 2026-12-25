@@ -12,6 +12,9 @@ const (
 	orderUnconfirmed = "order-unconfirmed"
 	// formRefused answers any other form that was refused, such as an expired one.
 	formRefused = "form-refused"
+	// pageRefused answers a signed-in person whose page was not opened, because of
+	// missing access or a failed read. The portal does not say which.
+	pageRefused = "page-refused"
 	pageMissing = "not-found"
 )
 
@@ -20,6 +23,17 @@ func submittedOrder(r *http.Request) (string, bool) {
 	rest, requests := strings.CutPrefix(r.URL.Path, "/portal/requests/")
 	id, orders := strings.CutSuffix(rest, "/orders")
 	return id, r.Method == http.MethodPost && requests && orders && opaqueRequestID.MatchString(id)
+}
+
+// requestPage is the way back to the request that a path belongs to, or to the
+// portal's first page.
+func requestPage(r *http.Request) string {
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/portal/requests/"); ok {
+		if id, _, _ := strings.Cut(rest, "/"); opaqueRequestID.MatchString(id) {
+			return "/portal/requests/" + id
+		}
+	}
+	return "/portal/"
 }
 
 // refusalKind replaces the shared sign-in and outage pages for a submitted form.
@@ -45,11 +59,9 @@ func refusalKind(r *http.Request, kind string) string {
 
 // refusalPage adds the heading and the way back of a refusal page.
 func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
-	path, title, danish := "/portal/", "", ""
+	path, title, danish := requestPage(r), "", ""
 	switch kind {
 	case orderRefused, orderUnconfirmed:
-		id, _ := submittedOrder(r)
-		path = "/portal/requests/" + id
 		title, danish = "Nothing was ordered this time", "Der blev ikke bestilt noget denne gang"
 		if kind == orderUnconfirmed {
 			title, danish = "Check whether your order was placed", "Kontrollér, om din bestilling blev afgivet"
@@ -60,7 +72,10 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 			path = r.URL.Path
 		}
 		title, danish = "Open the page again", "Åbn siden igen"
+	case pageRefused:
+		title, danish = "The page could not be opened", "Siden kunne ikke åbnes"
 	case pageMissing:
+		path = "/portal/"
 		title, danish = "Page not found", "Siden blev ikke fundet"
 	default:
 		return
@@ -105,13 +120,14 @@ func (m *missingPages) WriteHeader(status int) {
 	m.replaced = true
 	m.Header().Del("Content-Length")
 	r, kind := m.r, pageMissing
-	if _, order := submittedOrder(r); order {
-		// The form names the language, and may not have been read yet.
-		_ = r.ParseForm()
-		kind = orderRefused
-	} else if r.Method == http.MethodPost {
-		_ = r.ParseForm()
+	if r.Method == http.MethodPost {
 		kind = formRefused
+		if _, order := submittedOrder(r); order {
+			kind = orderRefused
+		}
+		// The form names the language, and may not have been read or limited yet.
+		r.Body = http.MaxBytesReader(m.ResponseWriter, r.Body, 8192)
+		_ = r.ParseForm()
 	}
 	if r.URL.Query().Get("lang") == "" && r.PostForm.Get("lang") == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da") {
 		r = withLanguage(r, "da")
