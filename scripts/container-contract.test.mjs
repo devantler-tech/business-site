@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -120,6 +120,40 @@ test('the final required check rejects absent or unsuccessful main publication',
     });
     assert.equal(execution.error, undefined);
     assert.equal(execution.status === 0, result === 'success', result);
+  }
+});
+
+test('the base image must carry its publisher signature before the first container build', async () => {
+  const yaml = await import('js-yaml');
+  const { steps } = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8')).jobs['test-combined-runtime'];
+  const verify = steps.findIndex(step => step.run?.includes('cosign verify'));
+  const install = steps.findIndex(step => step.uses?.startsWith('sigstore/cosign-installer@'));
+  assert.ok(install >= 0 && install < verify, 'Cosign must be installed before the signature check.');
+  assert.ok(verify < steps.findIndex(step => step.run?.includes('docker build')), 'The check must run before any build.');
+  assert.equal(steps[verify].if, undefined);
+  assert.ok(!steps[verify]['continue-on-error']);
+
+  const digest = `sha256:${'a'.repeat(64)}`;
+  const fixture = mkdtempSync(path.join(tmpdir(), 'base-image-'));
+  try {
+    // Accepts only the publisher's identity on the expected digest, as the real registry check would.
+    writeFileSync(path.join(fixture, 'cosign'), `#!/usr/bin/env bash
+[[ "$*" == "verify --certificate-identity keyless@distroless.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com gcr.io/distroless/static-debian13:nonroot@${digest}" ]]
+`, { mode: 0o755 });
+    const check = from => {
+      writeFileSync(path.join(fixture, 'Dockerfile'), `${from}\nWORKDIR /app\n`);
+      return spawnSync('bash', ['-e', '-o', 'pipefail', '-c', steps[verify].run], {
+        cwd: fixture, env: { PATH: `${fixture}:${process.env.PATH}` }, timeout: 5000, encoding: 'utf8',
+      }).status === 0;
+    };
+    const image = 'FROM gcr.io/distroless/static-debian13:nonroot';
+    assert.equal(check(`${image}@${digest}`), true);
+    assert.equal(check(`${image}@sha256:${'b'.repeat(64)}`), false, 'An unsigned digest must fail.');
+    assert.equal(check(image), false, 'A tag without a digest must fail.');
+    assert.equal(check(`FROM example.com/static-debian13:nonroot@${digest}`), false, 'Another publisher must fail.');
+    assert.equal(check(`${image}@${digest}\nFROM scratch`), false, 'A second base image must fail.');
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
   }
 });
 

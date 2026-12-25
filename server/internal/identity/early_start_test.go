@@ -266,6 +266,10 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	if body := receipt(t, b, "da"); !strings.Contains(body, "Fortrydelsesretten ophørte den") || strings.Contains(body, "Bekræft fortrydelse") {
 		t.Fatal("the receipt still offers the withdrawal")
 	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_order_completions SET completed_at='2027-07-05T22:30:00Z'`)
+	if body := receipt(t, b, "da"); !strings.Contains(body, "Fortrydelsesretten ophørte den 2027-07-06,") {
+		t.Error("the page does not name the Danish day on which the right of withdrawal ended")
+	}
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 409 {
 		t.Fatalf("a withdrawal after the work was finished was admitted: %d", status)
 	}

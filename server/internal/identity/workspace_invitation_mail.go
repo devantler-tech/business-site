@@ -133,5 +133,5 @@ func (notice workspaceInvitationNotice) message(token []byte, workspaceName stri
 		}
 	}
 	return mail.Message{ID: "workspace-invitation-" + hex.EncodeToString(token), To: notice.recipient,
-		Subject: subject, Body: body + "\n\n" + entry + "\n"}
+		Subject: subject, Body: body + "\n\n" + entry + "\n\n" + mailContact(notice.lang) + "\n"}
 }

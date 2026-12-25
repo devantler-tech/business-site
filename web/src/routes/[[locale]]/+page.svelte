@@ -6,6 +6,7 @@
   import { portalCopy } from "../../../../src/components/business/portal-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
+  import { lowerFirst } from "../../../../src/components/business/business-copy";
   import copyScript from "#lib/copy-address.js?url";
   import sharingImage from "virtual:business-sharing";
   import type { load } from "./+page.server";
@@ -73,7 +74,7 @@
             <p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong></p></div></div>
         <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
-        <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contact}<span aria-hidden="true">↗</span></a>
+        <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contactAbout} {lowerFirst(offer.title)}<span aria-hidden="true">↗</span></a>
         {#if offer.id === "service" && t.integrationOffer}
           <a class="text-link" href={data.locale === "da" ? "/da/integrations/" : "/integrations/"}>{t.integrationOffer}</a>
         {/if}
