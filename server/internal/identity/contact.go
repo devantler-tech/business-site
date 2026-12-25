@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
 )
@@ -239,10 +240,15 @@ func recoverContact(r *http.Request, current contactData) (contactData, bool) {
 		{"country", 5, &current.Billing.Country}, {"cvr", 16, &current.Billing.CVR}, {"vat_number", 20, &current.Billing.VATNumber}, {"street", 160, &current.Billing.Street},
 		{"zip", 16, &current.Billing.Zip}, {"city", 80, &current.Billing.City}, {"invoice_email", 254, &current.InvoiceEmail}} {
 		if values := r.PostForm[field.key]; len(values) == 1 && contactText(values[0], field.max, false) {
-			if *field.to != values[0] {
+			value := values[0]
+			if strings.HasSuffix(field.key, "email") {
+				// Chrome sends the ASCII name of a domain; show it as the customer wrote it.
+				value = mail.ReadableAddress(value)
+			}
+			if *field.to != value {
 				current.EmailVerified = false
 			}
-			*field.to = values[0]
+			*field.to = value
 		}
 	}
 	if choice := r.PostForm["invoice_emails"]; len(choice) == 1 && (choice[0] == "yes" || choice[0] == "no") {

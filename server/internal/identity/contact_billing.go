@@ -113,8 +113,16 @@ func (b billingDetails) numinaChange(current numina.Contact, name, email string)
 	change := numina.Contact{Name: name}
 	// Numina lists all of a contact's recipients in one comma-separated value, and
 	// an update that names an email replaces them all.
-	if !slices.ContainsFunc(strings.Split(current.Email, ","), func(known string) bool { return mail.SameAddress(known, email) }) {
-		change.Email = email
+	change.Email = email
+	recipients := strings.Split(current.Email, ",")
+	if i := slices.IndexFunc(recipients, func(known string) bool { return mail.SameAddress(known, email) }); i >= 0 {
+		// An older contact can have a domain that Numina cannot send to.
+		if known := strings.TrimSpace(recipients[i]); deliveryEmail(known) == known {
+			change.Email = ""
+		} else {
+			recipients[i] = strings.Replace(recipients[i], known, deliveryEmail(known), 1)
+			change.Email = strings.Join(recipients, ",")
+		}
 	}
 	if (b.Country != countryDenmark && !euCountry(b.Country)) || (current.CountryCode != "" && current.CountryCode != b.Country) {
 		return change

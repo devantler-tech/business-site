@@ -26,7 +26,7 @@
             {{if eq .Lang "da"}}Angiv en side eller skærm med højst 160 tegn, eller lad feltet stå tomt.{{else}}Enter a page or screen name of up to 160 characters, or leave this blank.{{end}}
           </a></li>{{end}}
           {{if $email_error}}<li id="issue-report-email-error"><a href="#issue-report-email">
-            {{range .Form.EmailErrors}}{{.Text $.Lang}}{{end}}
+            {{range .EmailErrors}}{{.Text $.Lang}}{{end}}
           </a></li>{{end}}
         </ul>
       </div>
@@ -41,7 +41,7 @@
           {{if eq .Lang "da"}}Indberetningen kunne ikke sendes. Prøv igen, eller skriv til ned@devantler.tech.{{else}}We couldn't receive the report. Try again or email ned@devantler.tech.{{end}}
         {{end}}
       </p>
-      {{if $email_error}}<p id="hosting-notice-email-error" role="alert"><a href="#hosting-notice-email">{{range .Form.EmailErrors}}{{.Text $.Lang}}{{end}}</a></p>{{end}}
+      {{if $email_error}}<p id="hosting-notice-email-error" role="alert"><a href="#hosting-notice-email">{{range .EmailErrors}}{{.Text $.Lang}}{{end}}</a></p>{{end}}
     {{end}}
     {{if and .EmailOnly (not .Receipt)}}
     <p>{{if eq .Lang "da"}}Beskriv, hvad der skete, i en e-mail til{{else}}Tell us what happened by emailing{{end}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.</p>

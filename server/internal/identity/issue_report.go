@@ -47,11 +47,16 @@ type issueReportFieldErrors struct {
 	Reason, Location, Email bool
 }
 
-// EmailErrors says how to correct the reply address.
-func (f issueReportForm) EmailErrors() []contactFieldError {
-	email := f.Email
+// EmailErrors says how to correct the reply address. A hosting notice can leave it out
+// only when it reports child sexual abuse.
+func (p issueReportPage) EmailErrors() []contactFieldError {
+	email := p.Form.Email
 	if email == "" {
 		email = "?" // The typed text could not be shown again.
+	}
+	if !p.IsProblem && p.Form.Category != "child-safety" {
+		correction, _ := emailCorrection("hosting-notice-email", email)
+		return []contactFieldError{correction}
 	}
 	return optionalEmailErrors("issue-report-email", email)
 }

@@ -61,10 +61,10 @@ func ReadableAddress(address string) string {
 // SameAddress reports whether two addresses reach the same mailbox, however their
 // domain is written.
 func SameAddress(a, b string) bool {
-	return strings.EqualFold(comparable(a), comparable(b))
+	return strings.EqualFold(deliveryForm(a), deliveryForm(b))
 }
 
-func comparable(address string) string {
+func deliveryForm(address string) string {
 	address = strings.TrimSpace(address)
 	if delivery, err := DeliveryAddress(address); err == nil {
 		return delivery

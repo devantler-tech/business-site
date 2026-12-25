@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/open-feature/go-sdk/openfeature"
 	"golang.org/x/oauth2"
 )
@@ -85,7 +84,7 @@ func (s *Foundation) confirmContact(ctx context.Context, original Principal, d c
 		Email    string `json:"email"`
 		Verified *bool  `json:"email_verified"`
 	}
-	if token.Claims(&claims) != nil || claims.Verified == nil || !*claims.Verified || mail.ReadableAddress(claims.Email) != mail.ReadableAddress(d.Email) {
+	if token.Claims(&claims) != nil || claims.Verified == nil || !*claims.Verified || deliveryEmail(claims.Email) != deliveryEmail(d.Email) {
 		return Principal{}, ErrDenied
 	}
 	tx, err := s.pool.Begin(ctx)

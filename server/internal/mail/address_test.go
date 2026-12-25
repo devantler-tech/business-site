@@ -67,20 +67,25 @@ func TestSameAddress(t *testing.T) {
 	}
 }
 
+// sendDanishDomain sends one email to a Danish domain and tries one to a Danish name.
+func sendDanishDomain(t *testing.T, sender *Sender) {
+	t.Helper()
+	message := Message{ID: "order-1", To: danishDomain, Subject: "Ordrebekræftelse", Body: "Tak for din ordre."}
+	if err := sender.Send(t.Context(), message); err != nil {
+		t.Fatal(err)
+	}
+	message.To = "søren@example.com"
+	if err := sender.Send(t.Context(), message); !errors.Is(err, ErrAddressLetters) {
+		t.Errorf("an address that cannot get email: %v", err)
+	}
+}
+
 // TestSendUsesTheDeliveryAddress checks both ways of sending: the envelope and the To
 // header carry the ASCII domain, and nothing leaves for an address SES cannot deliver to.
 func TestSendUsesTheDeliveryAddress(t *testing.T) {
-	message := func(to string) Message {
-		return Message{ID: "order-1", To: to, Subject: "Ordrebekræftelse", Body: "Tak for din ordre."}
-	}
 	t.Run("smtp", func(t *testing.T) {
 		receiver, sender := receiverAndSender(t)
-		if err := sender.Send(t.Context(), message(danishDomain)); err != nil {
-			t.Fatal(err)
-		}
-		if err := sender.Send(t.Context(), message("søren@example.com")); !errors.Is(err, ErrAddressLetters) {
-			t.Errorf("an address that cannot get email: %v", err)
-		}
+		sendDanishDomain(t, sender)
 		messages := receiver.Messages()
 		if len(messages) != 1 || messages[0].To != "RCPT TO:<"+danishDomainASCII+">" || !strings.Contains(messages[0].Data, "\r\nTo: <"+danishDomainASCII+">\r\n") {
 			t.Errorf("sent %+v", messages)
@@ -112,12 +117,7 @@ func TestSendUsesTheDeliveryAddress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := sender.Send(t.Context(), message(danishDomain)); err != nil {
-			t.Fatal(err)
-		}
-		if err := sender.Send(t.Context(), message("søren@example.com")); !errors.Is(err, ErrAddressLetters) {
-			t.Errorf("an address that cannot get email: %v", err)
-		}
+		sendDanishDomain(t, sender)
 		if len(sent) != 1 || sent[0] != danishDomainASCII {
 			t.Errorf("sent to %q", sent)
 		}

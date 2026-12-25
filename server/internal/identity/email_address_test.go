@@ -6,6 +6,7 @@ import (
 	"errors"
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -57,8 +58,12 @@ func TestOtherServicesGetTheDeliveryAddress(t *testing.T) {
 		if id, err := uniqueBillingContactID([]numina.Contact{{ID: "7", Email: known}}, danishDomainASCII); err != nil || id != "7" {
 			t.Errorf("%q is not found: %q %v", known, id, err)
 		}
-		if change := (billingDetails{}).numinaChange(numina.Contact{Email: "bogholder@example.com, " + known}, "Ned", danishDomainASCII); change.Email != "" {
-			t.Errorf("the recipients %q are replaced", known)
+		want := "" // Nothing to change.
+		if known == danishDomain {
+			want = "bogholder@example.com, " + danishDomainASCII
+		}
+		if change := (billingDetails{}).numinaChange(numina.Contact{Email: "bogholder@example.com, " + known}, "Ned", danishDomainASCII); change.Email != want {
+			t.Errorf("the recipients with %q change to %q, want %q", known, change.Email, want)
 		}
 	}
 }
@@ -186,6 +191,9 @@ func TestReportsRefuseLettersBeforeTheAt(t *testing.T) {
 				t.Fatalf("%s %s: status %d", lang, form.path, status)
 			}
 			mustRefuseLetters(t, body, lang, form.input)
+			if empty := map[string]string{"en": "leave the field empty", "da": "lade feltet stå tomt"}[lang]; strings.Contains(body, empty) != (form.path == issueReportPath) {
+				t.Errorf("%s %s: wrong advice about an empty field", lang, form.path)
+			}
 		}
 	}
 }
@@ -203,5 +211,44 @@ func TestInvitationRefusesLettersBeforeTheAt(t *testing.T) {
 	}
 	if creates.Load() != 0 || b.invitationCount() != 0 {
 		t.Error("a refused address created an account or an invitation")
+	}
+}
+
+// TestHostingNoticeNeedsAnAddressUnlessItReportsChildAbuse: the advice to leave the field
+// empty is given only where that is accepted.
+func TestHostingNoticeNeedsAnAddressUnlessItReportsChildAbuse(t *testing.T) {
+	for category, optional := range map[string]bool{"other": false, "child-safety": true} {
+		for _, email := range []string{danishName, "ned@"} {
+			page := issueReportPage{Form: issueReportForm{Category: category, Email: email}}
+			correction := page.EmailErrors()
+			if len(correction) != 1 || strings.Contains(correction[0].EN, "empty") != optional || strings.Contains(correction[0].DA, "tomt") != optional {
+				t.Errorf("%s, %q: %+v", category, email, correction)
+			}
+		}
+	}
+}
+
+// TestPaceWaitsForAnAddressThatGetsEmail: buying Pace needs an address that can get the
+// confirmation, and sends the customer to the page that explains it.
+func TestPaceWaitsForAnAddressThatGetsEmail(t *testing.T) {
+	b, _ := invoicePaceFixture(t)
+	form := paceInvoiceForm(t, b, "pace-medium")
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET email=$1`, danishName)
+	status, _, headers := b.request(http.MethodPost, invoicePacePath+"/pace-change", form, b.site.URL)
+	if status != http.StatusSeeOther || !strings.Contains(headers.Get("Location"), "/portal/contact?") {
+		t.Errorf("status %d, sent to %q", status, headers.Get("Location"))
+	}
+	var agreements int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_pace_agreements`).Scan(&agreements); err != nil || agreements != 0 {
+		t.Errorf("%d agreements without a confirmation: %v", agreements, err)
+	}
+}
+
+func TestRejectedContactFormKeepsTheDomainAsWritten(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/portal/contact", nil)
+	r.PostForm = url.Values{"revision": {"1"}, "email": {danishDomainASCII}, "invoice_email": {danishDomainASCII}}
+	got, _ := recoverContact(r, contactData{Email: danishDomain, EmailVerified: true, InvoiceEmail: danishDomain, Revision: 1})
+	if got.Email != danishDomain || got.InvoiceEmail != danishDomain || !got.EmailVerified {
+		t.Errorf("got %+v", got)
 	}
 }

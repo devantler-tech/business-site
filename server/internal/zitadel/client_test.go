@@ -316,7 +316,7 @@ func TestDanishDomainCanGetTheSetupEmail(t *testing.T) {
 			t.Error(err)
 		}
 		if r.URL.Path == "/v2/users" {
-			if !strings.Contains(string(body), delivery) {
+			if !strings.Contains(string(body), delivery) && !strings.Contains(string(body), written) {
 				t.Errorf("looked up %s", body)
 			}
 			_, _ = fmt.Fprint(w, `{"result":[]}`)
@@ -343,5 +343,56 @@ func TestDanishDomainCanGetTheSetupEmail(t *testing.T) {
 	account.UserName = ""
 	if _, _, err := c.EnsureUser(t.Context(), "Ada Lovelace", "søren@example.com", allowDirectoryEffect); err == nil || account.UserName != "" { // cspell:disable-line
 		t.Error("an account was created for an address that cannot get email")
+	}
+}
+
+// TestOlderAccountWithADanishDomainIsReused: an account made before the ASCII form was used
+// is found by the address as written, and its setup email goes to the ASCII form.
+func TestOlderAccountWithADanishDomainIsReused(t *testing.T) {
+	const written, delivery = "kontakt@blåbærgård.example", "kontakt@xn--blbrgrd-fxadh.example" // cspell:disable-line
+	for name, accounts := range map[string]map[string]string{
+		"older":     {written: "user-42"},
+		"current":   {delivery: "user-42"},
+		"ambiguous": {written: "user-42", delivery: "user-43"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var resent map[string]string
+			c := directoryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				switch r.URL.Path {
+				case "/v2/users":
+					for address, id := range accounts {
+						if strings.Contains(string(body), address) {
+							_, _ = fmt.Fprintf(w, `{"result":[{"userId":%q,"state":"USER_STATE_INITIAL","details":{"resourceOwner":"customers"},"human":{"email":{"email":%q}}}]}`, id, address)
+							return
+						}
+					}
+					_, _ = fmt.Fprint(w, `{"result":[]}`)
+				case "/management/v1/users/user-42/_resend_initialization":
+					if err := json.Unmarshal(body, &resent); err != nil {
+						t.Error(err)
+					}
+					_, _ = fmt.Fprint(w, `{"details":{}}`)
+				default:
+					t.Errorf("unexpected call to %s", r.URL.Path)
+				}
+			})
+			id, setup, err := c.EnsureUser(t.Context(), "Ada Lovelace", written, allowDirectoryEffect)
+			if name == "ambiguous" {
+				if !errors.Is(err, ErrUnavailable) || resent != nil {
+					t.Fatalf("one of two accounts was chosen: id=%q err=%v", id, err)
+				}
+				return
+			}
+			if err != nil || id != "user-42" || !setup {
+				t.Fatalf("id=%q setup=%t err=%v", id, setup, err)
+			}
+			if want := map[string]string{"older": delivery}[name]; resent["email"] != want {
+				t.Errorf("the setup email goes to %q, want %q", resent["email"], want)
+			}
+		})
 	}
 }

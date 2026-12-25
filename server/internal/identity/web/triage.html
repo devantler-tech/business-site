@@ -33,9 +33,9 @@
   <ul>
   {{range .}}<li>{{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{end}}{{if eq $.Lang `da`}}{{template "payment-attention-da" .}}{{else}}{{template "payment-attention-en" .}}{{end}}</li>
   {{end}}</ul>
-</section>{{end}}{{- /* cspell:words forkert frem kopi */ -}}{{with .FailingMail}}<section class="mail-attention" aria-labelledby="mail-attention-title">
+</section>{{end}}{{- /* cspell:words forkert frem kopi rette stående */ -}}{{with .FailingMail}}<section class="mail-attention" aria-labelledby="mail-attention-title">
   <h2 id="mail-attention-title">{{if eq $.Lang `da`}}E-mails, der ikke når frem{{else}}Email that does not arrive{{end}}</h2>
-  <p>{{if eq $.Lang `da`}}Vi prøver igen hver time. Er kundens adresse forkert, så bed om en anden, og send selv en kopi.{{else}}We try again every hour. If the customer’s address is wrong, ask for another one and send a copy yourself.{{end}}</p>
+  <p>{{if eq $.Lang `da`}}Vi prøver igen hver time. Er kundens adresse forkert, så bed kunden om at rette den. Fakturaen sendes så til den nye adresse. Send selv en kopi af de andre e-mails; de bliver stående på listen.{{else}}We try again every hour. If the customer’s address is wrong, ask them to correct it. An invoice then goes to the new address. Send a copy of the other emails yourself; they stay on this list.{{end}}</p>
   <ul>
   {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{if eq .Kind `withdrawal-receipt`}}{{if eq $.Lang `da`}}kvittering for fortrydelse{{else}}withdrawal receipt{{end}}{{else if eq .Kind `invoice`}}{{if eq $.Lang `da`}}faktura{{else}}invoice{{end}}{{else if eq .Kind `pace-confirmation`}}{{if eq $.Lang `da`}}bekræftelse af Pace-ændring{{else}}Pace change confirmation{{end}}{{else if eq .Kind `pace-withdrawal`}}{{if eq $.Lang `da`}}kvittering for fortrydelse af Pace{{else}}Pace withdrawal receipt{{end}}{{else}}{{if eq $.Lang `da`}}ordrebekræftelse{{else}}order confirmation{{end}}{{end}}</li>
   {{end}}</ul>

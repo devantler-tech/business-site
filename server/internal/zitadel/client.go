@@ -140,6 +140,24 @@ func (c *Client) find(ctx context.Context, email string) (user, error) {
 	return u, nil
 }
 
+// findWritten finds the account by the address that can be delivered to, or by the same
+// address with the domain as people write it, which older accounts can have.
+func (c *Client) findWritten(ctx context.Context, address string) (user, error) {
+	found, err := c.find(ctx, address)
+	written := mail.ReadableAddress(address)
+	if err != nil || written == address {
+		return found, err
+	}
+	older, err := c.find(ctx, written)
+	if err != nil || (found.ID != "" && older.ID != "" && found.ID != older.ID) {
+		return user{}, ErrUnavailable
+	}
+	if found.ID == "" {
+		return older, nil
+	}
+	return found, nil
+}
+
 // EnsureUser creates or reuses one human in the configured organization. It
 // reports whether ZITADEL's native setup email was sent: a new account gets it, and
 // so does an account whose owner has not chosen a password yet. That owner cannot
@@ -152,12 +170,12 @@ func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed fun
 	if allowed == nil || err != nil || len(email) > 254 || len(parts) < 2 || len(name) > 200 || strings.ContainsAny(name, "\r\n\x00") {
 		return "", false, ErrUnavailable
 	}
-	existing, err := c.find(ctx, address)
+	existing, err := c.findWritten(ctx, address)
 	if err != nil {
 		return "", false, err
 	}
 	if existing.ID != "" {
-		return c.reuse(ctx, existing, allowed)
+		return c.reuse(ctx, existing, address, allowed)
 	}
 	body := map[string]any{"userName": email, "profile": map[string]string{"firstName": parts[0], "lastName": strings.Join(parts[1:], " "), "displayName": name}, "email": map[string]any{"email": address, "isEmailVerified": false}}
 	var created struct {
@@ -168,10 +186,10 @@ func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed fun
 	}
 	status, err := c.call(ctx, "POST", "/management/v1/users/human", body, &created, allowed)
 	if status == http.StatusConflict {
-		if existing, err = c.find(ctx, address); err != nil || existing.ID == "" {
+		if existing, err = c.findWritten(ctx, address); err != nil || existing.ID == "" {
 			return "", false, ErrUnavailable
 		}
-		return c.reuse(ctx, existing, allowed)
+		return c.reuse(ctx, existing, address, allowed)
 	}
 	if err != nil || !identifier.MatchString(created.ID) || created.Details.Owner != c.org {
 		return "", false, ErrUnavailable
@@ -179,13 +197,18 @@ func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed fun
 	return created.ID, true, nil
 }
 
-// reuse sends the setup email again to an account that was never activated.
-func (c *Client) reuse(ctx context.Context, existing user, allowed func() bool) (string, bool, error) {
+// reuse sends the setup email again to an account that was never activated. ZITADEL
+// changes the saved address when the request names another one.
+func (c *Client) reuse(ctx context.Context, existing user, address string, allowed func() bool) (string, bool, error) {
 	if existing.State != "USER_STATE_INITIAL" {
 		return existing.ID, false, nil
 	}
+	body := map[string]string{}
+	if !strings.EqualFold(existing.Human.Email.Address, address) {
+		body["email"] = address
+	}
 	var sent map[string]json.RawMessage
-	if _, err := c.call(ctx, http.MethodPost, "/management/v1/users/"+existing.ID+"/_resend_initialization", struct{}{}, &sent, allowed); err != nil {
+	if _, err := c.call(ctx, http.MethodPost, "/management/v1/users/"+existing.ID+"/_resend_initialization", body, &sent, allowed); err != nil {
 		return "", false, ErrUnavailable
 	}
 	return existing.ID, true, nil
