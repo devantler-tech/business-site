@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchSetupOf, searchCopy, vatInclusiveOffers } from "../../src/components/business/business-copy.ts";
-import { publishedFaq } from "../../src/components/business/faq-copy.ts";
+import { publishedFaq, websiteFaq } from "../../src/components/business/faq-copy.ts";
 import { legalPage } from "../../src/components/business/legal-copy.ts";
 import { publishedOffer } from "../../src/components/business/published-offer.ts";
 import { homeStructuredData } from "../../src/components/business/structured-data.ts";
@@ -108,6 +108,43 @@ test("buyer answers come from the published offer and terms", () => {
     assert.match(answer("first-conversation"), locale === "da" ? /Den første samtale er gratis/ : /The first conversation is free/);
     // The revised offer's terms stay out of the published answers.
     for (const entry of entries) assert.doesNotMatch(entry.answer, /Pace/);
+  }
+});
+
+// Each answer restates these sentences of the revised terms. Changed terms fail here, so the
+// answers are read again instead of silently promising something else (#1717).
+const restatedTerms = {
+  en: {
+    "first-year": ["Domains, external services and usage-based charges are not part of the fixed prices."],
+    "hosting-start": ["Hosting is paid from the 1st of the month after you order it and is free until then.", "You never pay for part of a month.", "are each paid in advance for each calendar month"],
+    "hosting-end": ["Open your project request in the client portal to end Pace or all monthly services.", "Monthly billing ends after the billing month in which you cancel.", "When hosting ends, I hand over your content and code as described in your proposal."],
+    "without-hosting": ["customers who order a project together with hosting get"],
+    domain: ["Your proposal states any such costs, or how they are calculated, before you accept."],
+    prepare: [],
+  },
+  da: {
+    "first-year": ["Domæner, eksterne tjenester og forbrugsafhængige gebyrer indgår ikke i de faste priser."],
+    "hosting-start": ["Hosting betales fra den 1. i måneden efter din bestilling og er gratis indtil da.", "Du betaler aldrig for en del af en måned.", "betales hver for sig forud for hver kalendermåned"],
+    "hosting-end": ["Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen.", "Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger.", "Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud."],
+    "without-hosting": ["der bestiller et projekt sammen med hosting"],
+    domain: ["Dit tilbud oplyser sådanne udgifter, eller hvordan de beregnes, før du accepterer."],
+    prepare: [],
+  },
+} as const;
+
+test("website answers follow the offer data and the revised terms", () => {
+  for (const locale of locales) {
+    const { entries } = websiteFaq(locale);
+    const answer = (id: string) => entries.find(entry => entry.id === id)!.answer;
+    const revised = legalPage("terms", locale, true, true).sections.flatMap(section => section.blocks).filter(block => typeof block === "string").join("\n");
+    assert.deepEqual(entries.map(entry => entry.id), Object.keys(restatedTerms[locale]));
+    for (const [id, sentences] of Object.entries(restatedTerms[locale])) for (const sentence of sentences) assert.ok(revised.includes(sentence), `${locale} ${id}: the terms still say "${sentence}"`);
+    const year = 12 * website.monthly;
+    for (const amount of [website.setup, website.monthly, website.setup + year, launchSetupOf(website.setup), launchSetupOf(website.setup) + year]) assert.ok(answer("first-year").includes(formatDkk(locale, amount)), `${locale}: ${amount}`);
+    assert.ok(answer("first-year").endsWith(launchAvailability(locale)));
+    assert.ok(answer("without-hosting").includes(formatDkk(locale, website.setup)));
+    // No delivery time is promised (#903).
+    for (const { question, answer: text } of entries) assert.doesNotMatch(question + text, /How long|Hvor lang tid|\b(?:days|weeks|dage|uger)\b/i);
   }
 });
 

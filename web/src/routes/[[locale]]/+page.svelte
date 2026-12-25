@@ -75,6 +75,9 @@
         <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
         <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contactAbout} {lowerFirst(offer.title)}<span aria-hidden="true">↗</span></a>
+        {#if offer.id === "website" && data.websiteQuestions}
+          <a class="text-link" href="#faq">{data.websiteQuestions}<span aria-hidden="true">↓</span></a>
+        {/if}
         {#if offer.id === "service" && t.integrationOffer}
           <a class="text-link" href={data.locale === "da" ? "/da/integrations/" : "/integrations/"}>{t.integrationOffer}</a>
         {/if}
