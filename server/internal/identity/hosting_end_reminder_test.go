@@ -89,10 +89,11 @@ func TestOnlyOffersWithHostingNeedTheNotice(t *testing.T) {
 	}
 	wrapped := hosted
 	wrapped.MonthlyTerms = strings.ReplaceAll(offerings.HostingEnd["en"], ". ", ".\r\n")
-	once, meeting := hosted, hosted
+	setup, once, meeting := hosted, hosted, hosted
+	setup.OneTimeTerms = offerings.HostingEnd["da"]
 	once.MonthlyMinor = 0
 	meeting.Service.Kind = proposalServiceAppointment
-	for name, offer := range map[string]projectProposal{"wrapped text": wrapped, "one-time price": once, "consultation": meeting} {
+	for name, offer := range map[string]projectProposal{"wrapped text": wrapped, "text in the one-time terms": setup, "one-time price": once, "consultation": meeting} {
 		if offer.MissingHostingEnd() {
 			t.Errorf("%s: reminded without need", name)
 		}

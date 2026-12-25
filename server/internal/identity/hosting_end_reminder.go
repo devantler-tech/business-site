@@ -22,7 +22,7 @@ func (d projectProposal) MissingHostingEnd() bool {
 	if d.MonthlyMinor == 0 || d.Service.Kind == proposalServiceAppointment {
 		return false
 	}
-	offer := oneSpaced(d.Scope + "\n" + d.Deliverables + "\n" + d.MonthlyTerms)
+	offer := oneSpaced(d.Scope + "\n" + d.Deliverables + "\n" + d.OneTimeTerms + "\n" + d.MonthlyTerms)
 	for _, text := range offerings.HostingEnd {
 		if strings.Contains(offer, oneSpaced(text)) {
 			return false
