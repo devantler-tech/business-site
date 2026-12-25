@@ -174,6 +174,9 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       contactText: 'Send me a few lines about your business and what you’d like to make easier. A rough budget and timing help, but you don’t need to arrive with a technical specification.',
       contactAction: companyIdentityEnabled ? 'Email me' : 'Message me on LinkedIn',
       contactAlternative: 'Or find me on LinkedIn',
+      copyAddress: 'Copy the email address',
+      addressCopied: 'Copied. Paste it into your email.',
+      addressCopyFailed: 'Copying failed. Select the address instead.',
       inquirySubject: 'Project inquiry – Devantler Tech',
       inquiryPrompts: ['Hi Nikolai,', 'What I’d like to build or make easier', 'My timing and budget, if known'],
       contactNote: companyIdentityEnabled
@@ -272,6 +275,9 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       contactText: 'Send mig et par linjer om din virksomhed og det, du gerne vil gøre lettere. Et omtrentligt budget og en tidsplan hjælper, men du behøver ikke en teknisk specifikation.',
       contactAction: companyIdentityEnabled ? 'Skriv en email til mig' : 'Skriv til mig på LinkedIn',
       contactAlternative: 'Eller find mig på LinkedIn',
+      copyAddress: 'Kopiér emailadressen',
+      addressCopied: 'Kopieret. Sæt den ind i din email.',
+      addressCopyFailed: 'Adressen blev ikke kopieret. Markér den i stedet.',
       inquirySubject: 'Projektforespørgsel – Devantler Tech',
       inquiryPrompts: ['Hej Nikolai,', 'Det vil jeg gerne bygge eller gøre lettere', 'Min tidsplan og mit budget, hvis jeg kender dem'],
       contactNote: companyIdentityEnabled

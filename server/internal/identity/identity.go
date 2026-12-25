@@ -128,6 +128,8 @@ type Foundation struct {
 	invoiceBillingWithheld atomic.Bool
 	// vatRate is the Stripe tax rate last confirmed as inclusive 25% VAT.
 	vatRate atomic.Pointer[string]
+	// vatChecks verifies EU VAT numbers; without it only Denmark is served.
+	vatChecks atomic.Pointer[vatChecks]
 	// mail is the site's mail sender for the portal's own emails.
 	mail atomic.Pointer[mailer]
 	// portal is the portal's public address, linked from email that no request causes.

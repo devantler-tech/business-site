@@ -550,6 +550,8 @@ func (v *customerViews) withdrawPaceChange(website string) {
 	current := currentMonth(time.Now())
 	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
 		fixtureExec(v.t, owner, `UPDATE portal_orders SET monthly_from=$1 WHERE request_id=$2`, current, website)
+		fixtureExec(v.t, owner, `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
+ SELECT id,'https://fixture.invalid','completing-operator' FROM portal_orders WHERE request_id=$1`, website)
 	}
 	if err := v.b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, true)); err != nil {
 		v.t.Fatal(err)
@@ -560,6 +562,10 @@ func (v *customerViews) withdrawPaceChange(website string) {
 	v.submit("/requests/{id}/pace-change/withdrawal", website, nil)
 	if !strings.Contains(v.page[0], "Your latest Pace change was withdrawn.") {
 		v.t.Fatal("the customer could not read their Pace withdrawal")
+	}
+	// The later steps withdraw from the same order, as before its completion.
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `DELETE FROM portal_order_completions`)
 	}
 	if err := v.b.svc.LinkOrderTerms(checkoutFixtureTerms(fixtureTermsEN, fixtureTermsDA, false)); err != nil {
 		v.t.Fatal(err)

@@ -34,7 +34,7 @@ The second is what happens afterwards. Someone has to keep the thing running, up
 - **A web app.** A tool built around the way you work, starting with one clearly defined workflow.
 - **A web service.** One bounded automation, or a connection that lets two systems exchange information.
 
-Each project starts with a written proposal: the scope, the schedule and one fixed price. Work outside that scope gets its own fixed-price proposal. There are no hourly rates.
+Each project starts with a written proposal: the scope, the schedule and one fixed price. New wishes outside that scope get their own fixed-price proposal. When you order a project with hosting, you can also choose Pace, a monthly add-on for developing new features. There are no hourly rates.
 
 The prices are on the [services and prices section](/#services). That section is the single source for them, so this post does not repeat the amounts.
 
@@ -63,7 +63,7 @@ You work directly with me from the first conversation to the handover.
 
 Devantler Tech is a one-person company. That means direct contact and short decisions. It also means I take a limited number of projects at a time, and I turn down work I cannot do well.
 
-Projects under these terms can start from this month, so there are no customer results to show yet. The [selected work](/#work) on the home page shows what I have built so far, including the open-source tools I maintain.
+Projects under these terms can start from this month, so there are no results from them to show yet. The [selected work](/#work) on the home page is earlier work: a public website and open-source tools I maintain.
 
 ## Next step
 

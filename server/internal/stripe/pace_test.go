@@ -317,3 +317,54 @@ func newPaceSubscriptionFixture(t *testing.T) *paceSubscriptionFixture {
 	}
 	return f
 }
+
+// Undoing a withdrawn change starts from the bill with it, whether or not
+// Stripe ever confirmed it, and returns to the bill agreed before.
+func TestApplyPaceChangeUndoesAnUnconfirmedChange(t *testing.T) {
+	for name, applied := range map[string]bool{"applied": true, "never applied": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newPaceSubscriptionFixture(t)
+			undo := f.change
+			undo.Before, undo.After = f.change.Before, f.change.Before[:2]
+			undo.Price, undo.Undo = "", true
+			f.subscription["status"] = "past_due"
+			want := 1
+			if !applied {
+				f.items, want = f.items[:2], 0
+			}
+			for range 2 {
+				if err := f.client.ApplyPaceChange(t.Context(), undo, f.clock); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if f.updates != want || len(f.items) != 2 {
+				t.Fatalf("%d updates left %d items", f.updates, len(f.items))
+			}
+		})
+	}
+}
+
+func TestApplyPaceChangeAcceptsOnlyTheAgreedEnd(t *testing.T) {
+	f := newPaceSubscriptionFixture(t)
+	end := f.change.RenewAt.AddDate(0, 3, 0)
+	f.subscription["cancel_at"] = end.Unix()
+	if err := f.client.ApplyPaceChange(t.Context(), f.change, f.clock); !errors.Is(err, ErrPaceSubscriptionChanged) || f.updates != 0 {
+		t.Fatalf("an unknown end was accepted: %v", err)
+	}
+	f.change.CancelAt = end
+	if err := f.client.ApplyPaceChange(t.Context(), f.change, f.clock); err != nil || f.updates != 1 {
+		t.Fatalf("the agreed end was refused: %v", err)
+	}
+}
+
+func TestApplyPaceChangeOnlyVerifiesAPlanStripeAlreadyHas(t *testing.T) {
+	f := newPaceSubscriptionFixture(t)
+	f.change.After, f.change.Price = f.change.Before, "price_slow"
+	if err := f.client.ApplyPaceChange(t.Context(), f.change, f.clock); err != nil || f.updates != 0 {
+		t.Fatalf("the plan Stripe has was not confirmed as is: %v, %d updates", err, f.updates)
+	}
+	f.items = f.items[:2]
+	if err := f.client.ApplyPaceChange(t.Context(), f.change, f.clock); !errors.Is(err, ErrPaceSubscriptionChanged) {
+		t.Fatalf("a missing plan was confirmed: %v", err)
+	}
+}
