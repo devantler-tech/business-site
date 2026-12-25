@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words tidligere længere ændres udført
+// cspell:words længere ændres
 
 import (
 	"net/http"
@@ -10,50 +10,58 @@ import (
 	"time"
 )
 
-var paceAfterWithdrawal = map[string]struct{ none, earlier, started string }{
-	"da": {"Du har ikke længere en Pace-aftale. Din aftale om hosting og eventuelle øvrige tilvalg ændres ikke.", "Din tidligere Pace-aftale gælder.", "Du betaler for det arbejde i Pace, der er udført"},
-	"en": {"You no longer have a Pace agreement. Your agreement for hosting and any other add-ons does not change.", "Your previous Pace agreement applies.", "You pay for the Pace work done"},
+var noPaceLeft = map[string]string{
+	"da": "Du har ikke længere en Pace-aftale. Din aftale om hosting og eventuelle øvrige tilvalg ændres ikke.",
+	"en": "You no longer have a Pace agreement. Your agreement for hosting and any other add-ons does not change.",
 }
 
-func TestPaceWithdrawalReceiptSaysWhichPaceApplies(t *testing.T) {
-	for lang, want := range paceAfterWithdrawal {
-		for _, started := range []bool{false, true} {
-			for _, earlier := range []bool{false, true} {
-				_, body := paceWithdrawalMail("Slow Pace", "order", "Fictional Buyer", time.Now(), started, earlier, lang)
-				if strings.Contains(body, want.none) == earlier || strings.Contains(body, want.earlier) != earlier || strings.Contains(body, want.started) != started {
-					t.Errorf("%s started=%t earlier=%t: %s", lang, started, earlier, body)
-				}
-			}
-		}
+// The receipt must name the Pace that billing uses after the withdrawal.
+func TestPaceAfterAWithdrawalFollowsBilling(t *testing.T) {
+	now := time.Date(2027, 4, 10, 12, 0, 0, 0, time.UTC)
+	month := func(m time.Month) time.Time { return time.Date(2027, m, 1, 0, 0, 0, 0, time.UTC) }
+	change := func(addon string, starts time.Month) orderPaceChange {
+		return orderPaceChange{Addon: addon, EffectiveMonth: month(starts)}
 	}
-}
-
-func TestPaceBeforeAWithdrawnChange(t *testing.T) {
-	withdrawn, month := time.Now(), time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
-	change := func(addon string, at *time.Time) orderPaceChange {
-		return orderPaceChange{Addon: addon, Withdrawn: at, EffectiveMonth: month}
-	}
+	gone := change("pace-slow", 2)
+	gone.Withdrawn = &now
 	original := []orderAddon{{ID: "pace-slow", Kind: "monthly", Quantity: 1, UnitMinor: 50000}}
+	slow, none := [2]string{"Your Slow Pace agreement applies.", "Din aftale om Slow Pace gælder."}, [2]string{noPaceLeft["en"], noPaceLeft["da"]}
+	fast, ended := [2]string{"Your Fast Pace agreement applies.", "Din aftale om Fast Pace gælder."}, [2]string{"You no longer have a Pace agreement.", "Du har ikke længere en Pace-aftale."}
 	for name, tc := range map[string]struct {
 		addons  []orderAddon
 		changes []orderPaceChange
-		want    bool
+		index   int
+		last    time.Month
+		want    [2]string
 	}{
-		"first Pace":                        {nil, []orderPaceChange{change("pace-slow", nil)}, false},
-		"Pace in the original order":        {original, []orderPaceChange{change("pace-fast", nil)}, true},
-		"an earlier change":                 {nil, []orderPaceChange{change("pace-slow", nil), change("pace-fast", nil)}, true},
-		"the earlier change was withdrawn":  {nil, []orderPaceChange{change("pace-slow", &withdrawn), change("pace-fast", nil)}, false},
-		"the original Pace was ended first": {original, []orderPaceChange{change(endPaceID, nil), change("pace-fast", nil)}, false},
+		"first Pace, running":               {nil, []orderPaceChange{change("pace-slow", 4)}, 0, 0, none},
+		"first Pace, not started":           {nil, []orderPaceChange{change("pace-slow", 5)}, 0, 0, none},
+		"Pace in the original order":        {original, []orderPaceChange{change("pace-fast", 4)}, 0, 0, slow},
+		"an earlier change":                 {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 5)}, 1, 0, slow},
+		"the earlier change was withdrawn":  {nil, []orderPaceChange{gone, change("pace-fast", 4)}, 1, 0, none},
+		"the original Pace was ended first": {original, []orderPaceChange{change(endPaceID, 3), change("pace-fast", 4)}, 1, 0, none},
+		"a newer Pace is running":           {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 4)}, 0, 0, fast},
+		"Pace was ended after the change":   {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 4), change(endPaceID, 4)}, 1, 0, none},
+		"hosting ends before the change":    {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 5)}, 1, 4, slow},
+		"hosting has ended":                 {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 3)}, 1, 3, ended},
 	} {
-		o := projectOrder{Addons: tc.addons, PaceChanges: tc.changes}
-		if got := o.hasPaceBefore(len(tc.changes) - 1); got != tc.want {
-			t.Errorf("%s: earlier Pace = %t, want %t", name, got, tc.want)
+		o := projectOrder{Collection: "invoice", Addons: tc.addons, PaceChanges: tc.changes}
+		if tc.last != 0 {
+			o.End = &orderEnd{LastMonth: month(tc.last)}
+		}
+		for i, lang := range []string{"en", "da"} {
+			if got := o.paceNoteWithout(tc.index, now, lang); got != tc.want[i] {
+				t.Errorf("%s (%s): %q, want %q", name, lang, got, tc.want[i])
+			}
+		}
+		if tc.changes[tc.index].Withdrawn != nil {
+			t.Errorf("%s: asking about a withdrawal recorded one", name)
 		}
 	}
 }
 
 func TestWithdrawingFromTheFirstPaceLeavesNone(t *testing.T) {
-	for lang, want := range paceAfterWithdrawal {
+	for lang, want := range noPaceLeft {
 		b, _ := orderWithCheckoutPace(t)
 		completeFixtureOrder(t)
 		if count := startedPaceChoices(t, b); count != 1 {
@@ -73,7 +81,7 @@ func TestWithdrawingFromTheFirstPaceLeavesNone(t *testing.T) {
 		}
 		var receipt string
 		if err := b.pool.QueryRow(t.Context(), `SELECT mail_body FROM portal_pace_withdrawals`).Scan(&receipt); err != nil ||
-			!strings.Contains(receipt, want.none) || strings.Contains(receipt, want.earlier) {
+			!strings.Contains(receipt, want) {
 			t.Errorf("%s: the receipt names a Pace agreement the customer does not have: %v %s", lang, err, receipt)
 		}
 		if gross := monthCharge(t, b, currentMonth(time.Now()).AddDate(0, 1, 0)); gross != 17400 {

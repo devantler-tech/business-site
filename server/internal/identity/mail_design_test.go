@@ -78,7 +78,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 				return paceConfirmationMail(ending, saleVAT{Treatment: vatDanish}, lang, "https://portal.devantler.tech", reference)
 			},
 			"pace-withdrawal": func() (string, string) {
-				return paceWithdrawalMail("Slow Pace", reference, "Fictional Client", time.Date(2027, 1, 5, 23, 30, 0, 0, time.UTC), true, false, lang)
+				return paceWithdrawalMail("Slow Pace", reference, "Fictional Client", time.Date(2027, 1, 5, 23, 30, 0, 0, time.UTC), true, "Note.", lang)
 			},
 			"pace-start": func() (string, string) { return paceStartMail(pace, lang, "https://portal.devantler.tech", reference) },
 		} {

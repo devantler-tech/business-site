@@ -38,7 +38,7 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	if !now.Before(deadline) || entry.EarlyStart == nil && !entry.pendingAt(o, now) {
 		return errProposalConflict
 	}
-	subject, body := paceWithdrawalMail(entry.Title(lang), order, name, now, entry.startedBy(o, now), o.hasPaceBefore(index), lang)
+	subject, body := paceWithdrawalMail(entry.Title(lang), order, name, now, entry.startedBy(o, now), o.paceNoteWithout(index, now, lang), lang)
 	result, err := tx.Exec(ctx, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  SELECT $1,id,$3,$4,$5,coalesce((SELECT nullif(email,'') FROM portal_contacts WHERE client_id=$6 FOR SHARE),recipient),$7,$8
  FROM portal_pace_agreements WHERE id=$2 AND order_id=$9`,
@@ -87,39 +87,58 @@ func (b *browser) withdrawPaceChange(w http.ResponseWriter, r *http.Request) {
 	b.paceMutationResult(w, r, "", err)
 }
 
-// hasPaceBefore reports whether an earlier Pace agreement applies again once the
-// change at index is withdrawn. A Pace chosen at checkout is itself the first change.
-func (o projectOrder) hasPaceBefore(index int) bool {
-	for i := index - 1; i >= 0; i-- {
-		if o.PaceChanges[i].Withdrawn == nil {
-			return !o.PaceChanges[i].Ending()
-		}
+// paceWithout is the Pace that billing uses once the change at index is withdrawn,
+// and whether the order still bills. A newer change or an end counts as well.
+func (o projectOrder) paceWithout(index int, now time.Time) (pace string, bills bool) {
+	month := o.renewalMonth(now)
+	if starts := o.PaceChanges[index].billingMonth(); starts.After(month) && o.billsIn(starts) {
+		month = starts
 	}
-	return slices.ContainsFunc(periodAddons(o.Addons, monthPeriod(o.PaceChanges[index].EffectiveMonth)), isPaceAddon)
+	if !o.billsIn(month) {
+		return "", false
+	}
+	o.PaceChanges = slices.Clone(o.PaceChanges)
+	o.PaceChanges[index].Withdrawn = &now
+	_, pace = o.withoutPace(month)
+	return pace, true
 }
 
-// paceWithdrawalMail is the receipt for a withdrawal from a Pace change. earlier
-// says that a previous Pace agreement applies again.
-func paceWithdrawalMail(title, order, name string, now time.Time, started, earlier bool, lang string) (subject, body string) {
+// paceNoteWithout tells the customer what they have after the withdrawal.
+func (o projectOrder) paceNoteWithout(index int, now time.Time, lang string) string {
+	pace, bills := o.paceWithout(index, now)
+	title := (orderAddon{ID: pace}).Title(lang)
+	if lang == "da" {
+		switch {
+		case pace != "":
+			return "Din aftale om " + title + " gælder."
+		case bills:
+			return "Du har ikke længere en Pace-aftale. Din aftale om hosting og eventuelle øvrige tilvalg ændres ikke."
+		}
+		return "Du har ikke længere en Pace-aftale."
+	}
+	switch {
+	case pace != "":
+		return "Your " + title + " agreement applies."
+	case bills:
+		return "You no longer have a Pace agreement. Your agreement for hosting and any other add-ons does not change."
+	}
+	return "You no longer have a Pace agreement."
+}
+
+// paceWithdrawalMail is the receipt for a withdrawal from a Pace change. note
+// says which Pace agreement the customer has now.
+func paceWithdrawalMail(title, order, name string, now time.Time, started bool, note, lang string) (subject, body string) {
 	subject, signed := "Pace withdrawal receipt", "Name: "
 	at := danishTime(now, lang)
 	body = fmt.Sprintf("We received your withdrawal from %s on order %s on %s.", title, order, at)
-	after := "\n\nYou no longer have a Pace agreement. Your agreement for hosting and any other add-ons does not change."
-	if earlier {
-		after = "\n\nYour previous Pace agreement applies."
-	}
 	if lang == "da" {
 		subject, signed = "Kvittering for fortrydelse af Pace", "Navn: "
 		body = fmt.Sprintf("Vi har modtaget din fortrydelse af %s på ordre %s den %s.", title, order, at)
-		after = "\n\nDu har ikke længere en Pace-aftale. Din aftale om hosting og eventuelle øvrige tilvalg ændres ikke."
-		if earlier {
-			after = "\n\nDin tidligere Pace-aftale gælder."
-		}
 	}
 	if name != "" {
 		body += "\n" + signed + name
 	}
-	body += after
+	body += "\n\n" + note
 	if started {
 		if lang == "da" {
 			body += " Du betaler for det arbejde i Pace, der er udført, inden du fortrød. Resten af det, du har betalt for Pace, får du tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel."
