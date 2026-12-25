@@ -18,6 +18,9 @@ export const customerScope = {
   }
 } as const
 
+/** Whether the homepage invites new customers to call. Off, it offers email only and shows no number. */
+export const callsWelcome: boolean = true
+
 // Permanent invitation after verified source-owned publication (#149). The home
 // search title and description live with the prices in business-copy.ts.
 export const customerScopeCopy = {
@@ -28,7 +31,7 @@ export const customerScopeCopy = {
     websiteDescription: 'Present what you do with a clear, professional website.',
     processTitle: 'How we’ll work together',
     steps: [
-      { title: 'Tell me about your idea', text: 'We’ll talk it through by email or phone. The first conversation is free.' },
+      { title: 'Tell me about your idea', text: `We’ll talk it through by email${callsWelcome ? ' or phone' : ''}. The first conversation is free.` },
       { title: 'Review your proposal', text: 'I’ll invite you to the client portal, where you can review and accept your proposal.' },
       { title: 'Follow your project', text: 'Track progress, review what I deliver and send further requests in the portal.' }
     ],
@@ -41,7 +44,7 @@ export const customerScopeCopy = {
     websiteDescription: 'Præsenter det, du laver, med en klar og professionel hjemmeside.',
     processTitle: 'Sådan arbejder vi sammen',
     steps: [
-      { title: 'Fortæl om din idé', text: 'Vi taler om den på e-mail eller telefon. Den første samtale er gratis.' },
+      { title: 'Fortæl om din idé', text: `Vi taler om den på e-mail${callsWelcome ? ' eller telefon' : ''}. Den første samtale er gratis.` },
       { title: 'Gennemgå dit tilbud', text: 'Jeg inviterer dig til kundeportalen, hvor du kan gennemgå og acceptere dit tilbud.' },
       { title: 'Følg projektet', text: 'Følg arbejdet, gennemgå leverancer og send nye forespørgsler i portalen.' }
     ],

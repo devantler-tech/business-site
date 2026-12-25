@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
 import { processingAgreementPortalDigests, processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
+import { callsWelcome } from "../../src/components/business/customer-scope.ts";
 import { hostedProcessors } from "../../src/components/business/processors.ts";
 
 /** @typedef {{nodeName:string,tagName?:string,value?:string,attrs?:{name:string,value:string}[],childNodes?:MarkupNode[]}} MarkupNode */
@@ -130,6 +131,7 @@ export function assertCompanyOutput(candidate, {identity, projectInquiry = false
         assert.ok(contactLinks.some(href => href === "https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"), "the LinkedIn route remains available");
         const contactAddress = walk(contact).find(node => attr(node, "class")?.split(/\s+/).includes("contact-address"));
         assert.equal(contactAddress && text(contactAddress), draftEnabled ? "ned@devantler.tech" : undefined, "the visible company address follows the project inquiry setting");
+        assert.equal(contactLinks.filter(href => href === `tel:${companyPhone.replace(/[^+\d]/g, "")}`).length, Number(draftEnabled && callsWelcome), "the contact section offers a call exactly when calls are welcome");
         if (email && draftEnabled) {
           const draft = new URL(email);
           assert.equal(draft.pathname, "ned@devantler.tech", "the draft targets the company inbox");
@@ -288,8 +290,8 @@ export function assertCompanyOutput(candidate, {identity, projectInquiry = false
   }
   for (const file of files(candidate)) {
     const bytes = readFileSync(file);
-    // Consumer law needs the phone only before an agreement: on the company page and the terms.
-    if (companyPhone) assert.ok(!bytes.includes(Buffer.from(companyPhone)) || /^(?:da\/)?(?:company|terms)\/(?:index\.html|__data\.json)$/.test(file.slice(candidate.length + 1)), `phone number leaked into ${file.slice(candidate.length + 1)}`);
+    // Consumer law needs the phone before an agreement: on the company page and the terms. The homepage shows it only while calls are welcome.
+    if (companyPhone) assert.ok(!bytes.includes(Buffer.from(companyPhone)) || (callsWelcome ? /^(?:da\/)?(?:(?:company|terms)\/)?(?:index\.html|__data\.json)$/ : /^(?:da\/)?(?:company|terms)\/(?:index\.html|__data\.json)$/).test(file.slice(candidate.length + 1)), `phone number leaked into ${file.slice(candidate.length + 1)}`);
     for (const needle of ["company-address-fixture-187", "1234 Exampletown"]) {
       assert.ok(!bytes.includes(Buffer.from(needle)) || (identity && !template && companyPages.has(file)), "address leaked outside the two disclosure HTML pages");
     }

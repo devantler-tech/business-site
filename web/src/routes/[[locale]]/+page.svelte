@@ -6,6 +6,7 @@
   import { portalCopy } from "../../../../src/components/business/portal-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
+  import { telHref } from "../../../../src/components/business/company-copy";
   import copyScript from "#lib/copy-address.js?url";
   import sharingImage from "virtual:business-sharing";
   import type { load } from "./+page.server";
@@ -143,6 +144,7 @@
             <span role="status"></span>
           </div>
         {/if}
+        {#if data.contactPhone}<p class="contact-phone">{data.contactPhone.label}: <a href={telHref(data.contactPhone.number)}>{data.contactPhone.number}</a></p>{/if}
         <p class="contact-note">{t.contactNote}</p>
         <aside class="client-access" aria-labelledby="client-access-title">
           <div><h3 id="client-access-title">{portal.heading}</h3><p>{portal.instructions}</p></div>
@@ -246,7 +248,7 @@
   .contact-band { background: var(--contact); border-top: 1px solid var(--line); padding-block: 4.5rem; }
   .contact-band h2 { max-width: 700px; }
   .contact-band p { max-width: 650px; margin-top: 1.3rem; }
-  .contact-band .contact-address { margin-top: .75rem; overflow-wrap: anywhere; }
+  .contact-band .contact-address, .contact-band .contact-phone { margin-top: .75rem; overflow-wrap: anywhere; }
   .copy-address { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1rem; font-size: .9rem; }
   .copy-address[hidden] { display: none; }
   .copy-address button { padding: 0; background: none; border: 0; font-family: inherit; cursor: pointer; }
