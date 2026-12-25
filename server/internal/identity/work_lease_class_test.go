@@ -609,8 +609,8 @@ func seedItemHistory(t *testing.T, m *maintenanceFixture, fix classLease) (fence
 
 func seedPaceRelease(t *testing.T, owner *pgxpool.Pool, request, workspace string) {
 	t.Helper()
-	fixtureExec(t, owner, `INSERT INTO portal_pace_releases(request_id,client_id,submission_key,request_revision,payment_order,tier,operator_issuer,operator_subject,operator_incarnation)
- VALUES($1,$2,$3,0,'fictional-order','fast','i','s',gen_random_uuid())`, request, workspace, secret())
+	fixtureExec(t, owner, `INSERT INTO portal_pace_releases(request_id,client_id,submission_key,request_revision,operator_issuer,operator_subject,operator_incarnation)
+ VALUES($1,$2,$3,0,'i','s',gen_random_uuid())`, request, workspace, secret())
 }
 
 func paceReleases(t *testing.T, owner *pgxpool.Pool) (kept int) {

@@ -87,7 +87,7 @@
   {{end}}
   {{- with .Release.At}}
   <p><strong>{{if eq $.Lang `da`}}Frigivet til arbejde{{else}}Released for work{{end}}</strong> <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC</p>
-  <p>{{if eq $.Lang `da`}}Frigivelsen bortfalder, hvis kunden ændrer forespørgslen, eller hvis en anden ordre eller Pace betaler for den.{{else}}The release lapses if the customer changes the request, or if another order or Pace pays for it.{{end}}</p>
+  <p>{{if eq $.Lang `da`}}Hvis kunden ændrer forespørgslen, skal du læse og frigive den igen.{{else}}If the customer changes the request, you must read and release it again.{{end}}</p>
   {{- end}}
   {{- if .Release.CanRelease}}
   <p id="pace-release-note">{{if eq $.Lang `da`}}Læs forespørgslen, før du frigiver den. Så kan arbejdet begynde, når det er dens tur. Du godkender hverken pris eller omfang.{{else}}Read the request before you release it. Work can then start when its turn comes. You approve neither price nor size.{{end}}</p>

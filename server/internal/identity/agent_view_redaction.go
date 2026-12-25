@@ -173,6 +173,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[paceChangeReview]():  {"Previous": agentSafe, "TermsHash": agentSafe},
 	reflect.TypeFor[paceProjectOption](): {"Order": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[paceReview]():        {"Key": agentSafe, "Kind": agentSafe, "Reason": agentFreeText},
+	reflect.TypeFor[paceRelease]():       {"Key": agentSafe},
 	reflect.TypeFor[paceUsageSummary](): {
 		"FundedTime": agentSafe, "Month": agentSafe, "Paid": agentSafe, "PerHour": agentSafe, "Worked": agentSafe,
 	},

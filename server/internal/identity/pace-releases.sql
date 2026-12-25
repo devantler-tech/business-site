@@ -1,15 +1,12 @@
 -- One operator release per pace feature (#889, ADR 0032). It says that the operator
--- has read this text and lets the queue serve it. It approves no price and no size.
--- The order is named without a foreign key: its lock would let a refund and a claim
--- deadlock, and a purge removes the release together with its request.
+-- has read this text and lets the queue serve it. It approves no price and no size, so
+-- it names neither the order nor the Pace: every claim judges those for itself.
 CREATE TABLE public.portal_pace_releases (
   seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   request_id text NOT NULL,
   client_id text NOT NULL,
   submission_key public.portal_consent_key NOT NULL,
   request_revision integer NOT NULL CHECK (request_revision >= 0),
-  payment_order text NOT NULL,
-  tier text NOT NULL CHECK (tier IN ('slow','medium','fast')),
   operator_issuer text NOT NULL,
   operator_subject text NOT NULL,
   operator_incarnation uuid NOT NULL,
@@ -31,11 +28,11 @@ SELECT coalesce(max(v.revision),0) FROM public.portal_request_revisions v WHERE 
 $$;
 REVOKE ALL ON FUNCTION public.portal_request_text_revision(text,text) FROM PUBLIC;
 
--- When the feature was released, or null once its text, the order that pays, the
--- pace or the operator's membership is another one. Only the latest release counts.
-CREATE FUNCTION public.portal_pace_released_at(feature text, workspace text, payer text, pace text) RETURNS timestamptz
+-- When the feature was released, or null once it has another text or the operator
+-- who read it is no longer one. Only the latest release counts.
+CREATE FUNCTION public.portal_pace_released_at(feature text, workspace text) RETURNS timestamptz
 LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
-SELECT CASE WHEN (r.request_revision,r.payment_order,r.tier)=(public.portal_request_text_revision(feature,workspace),payer,pace)
+SELECT CASE WHEN r.request_revision=public.portal_request_text_revision(feature,workspace)
     AND EXISTS (
       SELECT 1 FROM public.portal_memberships m
       WHERE (m.incarnation,m.issuer,m.subject,m.role)=(r.operator_incarnation,r.operator_issuer,r.operator_subject,'operator') AND NOT m.revoked
@@ -44,7 +41,15 @@ FROM public.portal_pace_releases r
 WHERE (r.request_id,r.client_id)=(feature,workspace)
 ORDER BY r.seq DESC LIMIT 1
 $$;
-REVOKE ALL ON FUNCTION public.portal_pace_released_at(text,text,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.portal_pace_released_at(text,text) FROM PUBLIC;
+
+-- The newest text of a feature that the operator has read. A worker is shown this one
+-- when the customer edits the request during a turn. Null when nobody released it.
+CREATE FUNCTION public.portal_pace_read_revision(feature text) RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+SELECT r.request_revision FROM public.portal_pace_releases r WHERE r.request_id=feature ORDER BY r.seq DESC LIMIT 1
+$$;
+REVOKE ALL ON FUNCTION public.portal_pace_read_revision(text) FROM PUBLIC;
 
 -- The candidates, the claim, every renewal and the readiness report judge a feature
 -- through this function, so each of them now needs the release as well.
@@ -61,7 +66,7 @@ CROSS JOIN LATERAL (SELECT public.portal_work_repository(project.request_id,proj
 WHERE (f.id,f.client_id)=(feature,workspace)
   AND target.repository IS NOT NULL
   AND public.portal_work_item_open('pace',f.id,f.client_id,NULL) IS TRUE
-  AND public.portal_pace_released_at(f.id,f.client_id,funding.payment_order,funding.tier) IS NOT NULL
+  AND public.portal_pace_released_at(f.id,f.client_id) IS NOT NULL
 $$;
 
 -- What the one order needs to know about the pace that pays for a feature. It is
@@ -73,7 +78,7 @@ CREATE FUNCTION public.portal_pace_work_facts(feature text, at_time timestamptz)
 RETURNS TABLE(tier text, price_minor bigint, net boolean, paid_since timestamptz, month text, worked bigint)
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 WITH RECURSIVE chosen AS (
-  SELECT o.id,o.client_id,o.monthly_minor,o.vat_treatment,o.placed_at,o.monthly_from,funding.tier,funding.period,
+  SELECT o.id,o.client_id,o.monthly_minor,o.vat_treatment,o.placed_at,o.monthly_from,o.internal_funding_workspace,funding.tier,funding.period,
     to_char(at_time AT TIME ZONE CASE WHEN o.collection='card' OR o.company_test_checkout THEN 'UTC' ELSE 'Europe/Copenhagen' END,'YYYY-MM') AS bill_month
   FROM public.portal_requests q
   CROSS JOIN LATERAL public.portal_pace_funding(q.id,q.client_id,at_time) funding
@@ -86,7 +91,12 @@ paid AS (
   FROM chosen JOIN public.portal_order_charges c ON c.order_id=chosen.id
   CROSS JOIN LATERAL public.portal_pace_pricing(chosen.id,c.period,at_time) price
   WHERE c.period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' AND c.state='settled' AND c.settled_at<=at_time
-    AND price.addon_id IS NOT NULL AND price.gross_minor=c.gross_minor
+    -- The bill that portal_pace_funding accepts: a month billed for an upgrade that was
+    -- withdrawn since still pays for the earlier Pace.
+    AND price.addon_id IS NOT NULL AND (price.gross_minor=c.gross_minor OR (price.gross_minor<c.gross_minor AND EXISTS (
+      SELECT 1 FROM public.portal_pace_agreements p JOIN public.portal_pace_withdrawals w ON w.change_id=p.id
+      WHERE p.order_id=chosen.id AND p.early_start_at IS NOT NULL AND w.withdrawn_at<=at_time
+        AND to_char(p.effective_month,'YYYY-MM')<=c.period)))
     AND NOT EXISTS (SELECT 1 FROM public.portal_charge_reversals r WHERE (r.order_id,r.period)=(c.order_id,c.period))
 ),
 unbroken AS (
@@ -103,8 +113,10 @@ SELECT chosen.tier,
   ),0)::bigint,
   chosen.vat_treatment='eu-reverse',
   -- An internal order has no charges. Its pace counts from its first month.
-  coalesce((SELECT min(u.settled_at) FROM unbroken u),
-    greatest(chosen.placed_at,chosen.monthly_from::timestamp AT TIME ZONE 'Europe/Copenhagen')),
+  CASE WHEN chosen.internal_funding_workspace IS NOT NULL
+    THEN greatest(chosen.placed_at,chosen.monthly_from::timestamp AT TIME ZONE 'Europe/Copenhagen')
+    ELSE coalesce((SELECT min(u.settled_at) FROM unbroken u),
+      (SELECT c.settled_at FROM public.portal_order_charges c WHERE (c.order_id,c.period)=(chosen.id,chosen.period))) END,
   local.month,
   coalesce((SELECT t.worked FROM public.portal_work_time(local.month) t WHERE t.client_id=chosen.client_id AND t.class='pace'),0)
 FROM chosen
@@ -119,7 +131,7 @@ CREATE FUNCTION public.portal_pace_release_state(
   feature text, actor_issuer text, actor_subject text, actor_incarnation uuid
 ) RETURNS TABLE(released_at timestamptz, releasable boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
-SELECT public.portal_pace_released_at(f.id,f.client_id,funding.payment_order,funding.tier),
+SELECT public.portal_pace_released_at(f.id,f.client_id),
   funding.payment_order IS NOT NULL AND public.portal_work_item_open('pace',f.id,f.client_id,NULL)
 FROM public.portal_requests f
 LEFT JOIN LATERAL public.portal_pace_funding(f.id,f.client_id,clock_timestamp()) funding ON true
@@ -131,8 +143,8 @@ WHERE f.id=feature AND f.project_order_id IS NOT NULL
 $$;
 REVOKE ALL ON FUNCTION public.portal_pace_release_state(text,text,text,uuid) FROM PUBLIC;
 
--- The operator names the text and the latest event that the page showed. The payer
--- and its pace are read here, under the slot that every claim takes.
+-- The operator names the text and the latest event that the page showed. Both are
+-- compared under the slot that every claim takes.
 CREATE FUNCTION public.portal_release_pace_feature(
   feature text, actor_issuer text, actor_subject text, actor_incarnation uuid,
   seen bigint, read_revision integer, release_key text
@@ -140,7 +152,6 @@ CREATE FUNCTION public.portal_release_pace_feature(
 DECLARE
   workspace text;
   saved public.portal_pace_releases;
-  funding record;
 BEGIN
   IF current_setting('transaction_isolation')<>'read committed'
     OR NOT coalesce(release_key ~ '^[A-Z2-7]{26}$' AND read_revision>=0,false) THEN RETURN 'conflict'; END IF;
@@ -158,11 +169,11 @@ BEGIN
   IF public.portal_work_latest_event(feature,workspace,NULL) IS DISTINCT FROM seen
     OR public.portal_request_text_revision(feature,workspace)<>read_revision
     OR public.portal_work_item_open('pace',feature,workspace,NULL) IS NOT TRUE THEN RETURN 'conflict'; END IF;
-  SELECT p.payment_order,p.tier INTO funding FROM public.portal_pace_funding(feature,workspace,clock_timestamp()) p;
+  PERFORM 1 FROM public.portal_pace_funding(feature,workspace,clock_timestamp());
   IF NOT FOUND THEN RETURN 'conflict'; END IF;
-  INSERT INTO public.portal_pace_releases(request_id,client_id,submission_key,request_revision,payment_order,tier,
+  INSERT INTO public.portal_pace_releases(request_id,client_id,submission_key,request_revision,
       operator_issuer,operator_subject,operator_incarnation)
-    VALUES(feature,workspace,release_key,read_revision,funding.payment_order,funding.tier,actor_issuer,actor_subject,actor_incarnation);
+    VALUES(feature,workspace,release_key,read_revision,actor_issuer,actor_subject,actor_incarnation);
   RETURN 'recorded';
 END;
 $$;

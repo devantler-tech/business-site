@@ -870,8 +870,8 @@ would read the amounts as VAT-inclusive.
 ## v111 holds each Pace feature until the operator releases it
 
 The migration adds an append-only table with one row per release of a feature request.
-The table belongs to the migration role, and the runtime reaches it only through three
+The table belongs to the migration role, and the runtime reaches it only through four
 new functions. The candidate function for Pace now also requires a release for the
-current text, paying order and Pace. Features sent before the migration have no release
+current text by someone who is still an operator. Features sent before the migration have no release
 and wait for one. Nothing else changes for existing requests. Apply v111 to both stores
 before deploying the runtime.

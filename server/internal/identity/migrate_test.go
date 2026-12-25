@@ -808,7 +808,7 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
 func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	restoreFixtureFunction(t, owner, paceQueueCandidateFactsSchema, "public.portal_pace_work_candidate")
-	fixtureExec(t, owner, "DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text,text,text),public.portal_request_text_revision(text,text);
+	fixtureExec(t, owner, "DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text),public.portal_request_text_revision(text,text);
  DROP TABLE public.portal_pace_releases;
  DELETE FROM portal_schema_version WHERE version=111;`)
 }

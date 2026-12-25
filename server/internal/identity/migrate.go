@@ -627,7 +627,7 @@ const projectCloseoutFunctions = "public.portal_project_closeout_candidate(text,
 
 const projectQueueStatusFunction = "public.portal_project_queue_status(text,text,text,text,uuid)"
 const paceReviewFunctions = "public.portal_pace_review_state(text,text,text,uuid),public.portal_record_pace_review(text,text,text,uuid,bigint,text,text,text)"
-const paceReleaseFunctions = "public.portal_pace_release_state(text,text,text,uuid),public.portal_release_pace_feature(text,text,text,uuid,bigint,integer,text),public.portal_pace_work_facts(text,timestamptz)"
+const paceReleaseFunctions = "public.portal_pace_release_state(text,text,text,uuid),public.portal_release_pace_feature(text,text,text,uuid,bigint,integer,text),public.portal_pace_work_facts(text,timestamptz),public.portal_pace_read_revision(text)"
 const orderWorkStartFunction = "public.portal_order_work_start(text,text,text,text,text,uuid)"
 const projectHandoffReadyAtFunction = "public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)"
 const projectFeedbackFunction = "public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)"
@@ -647,7 +647,7 @@ var workLeaseFunctions = []string{
 	"public.portal_work_repository(text,text)",
 	"public.portal_pace_work_candidate(text,text,timestamptz)",
 	"public.portal_request_text_revision(text,text)",
-	"public.portal_pace_released_at(text,text,text,text)",
+	"public.portal_pace_released_at(text,text)",
 	"public.portal_pace_work_authority(text,text,timestamptz)",
 	"public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz)",
 	"public.portal_work_latest_event(text,text,text)",

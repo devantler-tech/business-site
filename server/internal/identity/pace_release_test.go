@@ -115,12 +115,19 @@ func TestWorkLeasePaceReleaseLapses(t *testing.T) {
 	q.decide(t, "recorded", feature, nil, "resumed", nil, nil)
 	lease := q.renew(t, q.claims(t, feature, ""))
 
-	// Another text stops the running work and needs the operator again.
+	// Another text stops the running work and needs the operator again. Until then the
+	// worker keeps the text that the operator read.
+	const revised = "Another fictional brief"
 	q.reviseFeature(t, feature, 1)
+	if got, err := q.svc.currentWork(ctx, q.worker, admitted); err != nil || got == nil || got.Brief != "Fictional brief" {
+		t.Fatalf("a restarted worker was given %+v: %v", got, err)
+	}
 	q.refuses(t, "the customer changed the text", workStopped, lease)
 	q.releaseFeature(t, "conflict", feature, 0)
 	q.releaseFeature(t, "recorded", feature, 1)
-	lease = q.renew(t, lease)
+	if lease = q.renew(t, lease); lease.Brief != revised {
+		t.Fatalf("the released text was not given to the worker: %q", lease.Brief)
+	}
 
 	released := func(tx pgx.Tx) (holds bool) {
 		t.Helper()
@@ -130,8 +137,14 @@ func TestWorkLeasePaceReleaseLapses(t *testing.T) {
 		}
 		return holds
 	}
+	// The operator read a text, so another Pace needs no other click.
+	trial(t, q.owner, func(tx pgx.Tx) {
+		fixtureExec(t, tx, `UPDATE portal_order_addons SET addon_id='pace-medium' WHERE order_id=$1`, order)
+		if !released(tx) {
+			t.Error("another Pace ended the release")
+		}
+	})
 	for what, change := range map[string]string{
-		"another pace":        `UPDATE portal_order_addons SET addon_id='pace-medium' WHERE order_id=$1`,
 		"a disputed month":    `INSERT INTO portal_charge_reversals(order_id,period,reason,reference) SELECT order_id,period,'disputed','du_fixture_release' FROM portal_order_charges WHERE order_id=$1 AND period<>'acceptance'`,
 		"a departed operator": `UPDATE portal_memberships SET revoked=true WHERE role='operator' AND EXISTS(SELECT 1 FROM portal_orders WHERE id=$1)`,
 		"a withdrawn feature": `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) SELECT f.id,f.client_id,'i','s' FROM portal_requests f WHERE f.project_order_id=$1`,
@@ -179,6 +192,17 @@ func TestWorkFundingPaceFactsFollowTheUnbrokenMonths(t *testing.T) {
 	expect("a month paid after the days of grace", day(time.April, 20))
 	fixtureExec(t, q.owner, `INSERT INTO portal_charge_reversals(order_id,period,reason,reference) VALUES($1,'2026-05','disputed','du_fixture_facts')`, order)
 	expect("a disputed month", day(time.June, 2))
+
+	// An upgrade that started early and was withdrawn: the higher bill still pays for Slow.
+	change := secret()
+	fixtureExec(t, q.owner, `INSERT INTO portal_pace_agreements (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,
+ accepted_at,early_start_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
+ VALUES ($1,$2,'pace-medium',150000,159900,'2026-06-01','2026-05-25T12:00:00Z','2026-05-25T12:00:00Z',
+ 'https://fixture.invalid','fixture-customer','en',repeat('a',64),repeat('b',64),'customer@example.invalid','Fixture','Fixture',true)`, change, order)
+	fixtureExec(t, q.owner, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
+ VALUES($1,$2,$3,'https://fixture.invalid','fixture-customer','customer@example.invalid','Fixture','Fixture')`, secret(), change, day(time.June, 5))
+	fixtureExec(t, q.owner, `UPDATE portal_order_charges SET gross_minor=159900,net_minor=127920,vat_minor=31980 WHERE order_id=$1 AND period='2026-06'`, order)
+	expect("a withdrawn upgrade", day(time.June, 2))
 }
 
 func TestWorkLeasePaceFactsBecomeFunding(t *testing.T) {

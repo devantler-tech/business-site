@@ -178,10 +178,10 @@ queue checks under [ADR 0032](../docs/adr/0032-client-work-queue.md).
 
 The operator reads each feature and releases it with one click before the queue can
 serve it. The release approves neither price nor size. It covers the text the operator
-read, the order that pays and its Pace, so it lapses when the customer edits the request
-or when another order or Pace pays. A new month or a hold that is resumed keeps it. The
-customer's other features do not wait for an unreleased one. The queue serves features
-only while `portal-pace-work` and the proposal settings are on.
+read, so it lapses when the customer edits the request, and when that operator's access
+ends. A worker who already has the feature sees only the released text and cannot renew.
+Another month, order or Pace, or a hold that is resumed, keeps the release. The customer's
+other features do not wait for an unreleased one. The queue serves features only while `portal-pace-work` and the proposal settings are on.
 
 ## Agent rules
 
