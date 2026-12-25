@@ -13,6 +13,9 @@ import (
 
 var outsideEU = url.Values{"country": {"other"}, "cvr": {""}, "company": {""}}
 
+// outsideEUOnly is the least such a customer can save: the form asks for no address.
+var outsideEUOnly = url.Values{"country": {"other"}, "cvr": {""}, "company": {""}, "street": {""}, "zip": {""}, "city": {""}}
+
 var assessmentNotice = map[string]string{
 	"en": "Projects in your billing country need a separate assessment and cannot be ordered here. Write to ned@devantler.tech, and we will find out what is possible.",
 	"da": "Projekter i dit fakturaland kræver en særskilt vurdering og kan ikke bestilles her. Skriv til ned@devantler.tech, så finder vi ud af, hvad der kan lade sig gøre.",
@@ -22,13 +25,13 @@ var assessmentNotice = map[string]string{
 // assessment first, so neither may take an order at the Danish price.
 func TestCardOutsideEUWaitsForAssessment(t *testing.T) {
 	for _, eu := range []bool{true, false} {
-		for _, lang := range []string{"en", "da"} {
+		for lang, billing := range map[string]url.Values{"en": outsideEU, "da": outsideEUOnly} {
 			t.Run(fmt.Sprintf("EU sales %t, %s", eu, lang), func(t *testing.T) {
 				b, stripe, provider, _ := euOrderFixture(t)
 				mustSaveBilling(t, b, nil)
 				form, _ := euOrderForm(t, b, lang)
 				euFlags(t, b, eu)
-				mustSaveBilling(t, b, outsideEU)
+				mustSaveBilling(t, b, billing)
 
 				page := receipt(t, b, lang)
 				if !strings.Contains(page, assessmentNotice[lang]) {
