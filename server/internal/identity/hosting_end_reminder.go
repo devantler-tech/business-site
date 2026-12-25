@@ -33,10 +33,20 @@ func (d projectProposal) MissingHostingEnd() bool {
 
 func oneSpaced(text string) string { return strings.Join(strings.Fields(text), " ") }
 
-// NeedsHostingEnd reports whether the operator should add that text before sharing.
-// It is a reminder only. Our own workspace needs no notice from us.
-func (p triagePageData) NeedsHostingEnd(offer projectProposal) bool {
-	return len(p.Requests) == 1 && !p.Requests[0].Inbox.Internal && offer.MissingHostingEnd()
+// offersWithoutHostingEnd lists the versions the operator should add that text to
+// before sharing. It is a reminder only. Our own workspace needs no notice from us,
+// and a revised request needs a new version anyway.
+func (p triagePageData) offersWithoutHostingEnd() map[int]bool {
+	missing := map[int]bool{}
+	if len(p.Requests) != 1 || p.Requests[0].Inbox.Internal {
+		return missing
+	}
+	for _, offer := range p.Proposals {
+		if offer.RequestRevision == p.Requests[0].Revision && offer.MissingHostingEnd() {
+			missing[offer.Version] = true
+		}
+	}
+	return missing
 }
 
 // HostingEndText is the standard text, for the operator to copy into the offer.

@@ -64,14 +64,22 @@ func TestOperatorSeesWhenAnOfferLacksTheNotice(t *testing.T) {
 		}
 	}
 	form := proposalForm(t, b)
+	form.Set("scope", "A fictional second iteration")
 	form.Set("deliverables", "A fictional website\n- "+offerings.HostingEnd["da"])
 	saveFixtureProposal(t, b, form)
 	status, page, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
 	if status != http.StatusOK || strings.Count(html.UnescapeString(page), missing["en"]) != 1 {
 		t.Error("the new version still lacks the text, or the first one no longer does")
 	}
-	// A reminder, not a hold.
-	saveVisibility(t, b, visibilityForm(t, b, "0", "2", "2", "share"))
+	// The link under version 1 opens version 1, not the newest one.
+	if draft := mustPage(t, b, path+"?lang=en&reissue=1"); !strings.Contains(draft, ">A fictional first iteration</textarea>") {
+		t.Error("the link opens another version")
+	}
+	// A reminder, not a hold. It is gone once that version has been shared.
+	saveVisibility(t, b, visibilityForm(t, b, "0", "2", "1", "share"))
+	if shared := html.UnescapeString(mustPage(t, b, path+"?lang=en")); strings.Contains(shared, missing["en"]) {
+		t.Error("a shared version is still described as not shared")
+	}
 }
 
 func TestOnlyOffersWithHostingNeedTheNotice(t *testing.T) {
@@ -88,5 +96,28 @@ func TestOnlyOffersWithHostingNeedTheNotice(t *testing.T) {
 		if offer.MissingHostingEnd() {
 			t.Errorf("%s: reminded without need", name)
 		}
+	}
+}
+
+// TestAgentViewKeepsTheHostingEndResult: the read-only view replaces the offer's text,
+// so a check made afterwards would describe every offer as incomplete.
+func TestAgentViewKeepsTheHostingEndResult(t *testing.T) {
+	complete := projectProposal{Version: 1, MonthlyMinor: 9900, Deliverables: offerings.HostingEnd["en"]}
+	lacking := projectProposal{Version: 2, MonthlyMinor: 9900, Deliverables: "A fictional website"}
+	page := triagePageData{Requests: []projectRequest{{}}, Proposals: []projectProposal{lacking, complete}}
+	page.HostingEndMissing = page.offersWithoutHostingEnd()
+	model, err := redactAgentModel(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	redacted, ok := model.(triagePageData)
+	if !ok {
+		t.Fatalf("unexpected model %T", model)
+	}
+	if redacted.Proposals[1].Deliverables == complete.Deliverables {
+		t.Fatal("the offer's text was not replaced, so this proves nothing")
+	}
+	if redacted.HostingEndMissing[1] || !redacted.HostingEndMissing[2] {
+		t.Errorf("the read-only view reports %v", redacted.HostingEndMissing)
 	}
 }
