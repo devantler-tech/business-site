@@ -8,11 +8,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/mail"
 )
 
 // ErrUnavailable omits provider responses, credentials and customer details.
@@ -144,19 +145,21 @@ func (c *Client) find(ctx context.Context, email string) (user, error) {
 // so does an account whose owner has not chosen a password yet. That owner cannot
 // sign in without the code in the email, which lasts 72 hours.
 func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed func() bool) (string, bool, error) {
-	address, err := mail.ParseAddress(email)
+	// ZITADEL sends its own email, so it gets the form of the address that can be delivered
+	// to. The user name keeps the address as people write it, and both work to sign in.
+	address, err := mail.DeliveryAddress(email)
 	parts := strings.Fields(name)
-	if allowed == nil || err != nil || address.Address != email || address.Name != "" || len(email) > 254 || len(parts) < 2 || len(name) > 200 || strings.ContainsAny(name, "\r\n\x00") {
+	if allowed == nil || err != nil || len(email) > 254 || len(parts) < 2 || len(name) > 200 || strings.ContainsAny(name, "\r\n\x00") {
 		return "", false, ErrUnavailable
 	}
-	existing, err := c.find(ctx, email)
+	existing, err := c.find(ctx, address)
 	if err != nil {
 		return "", false, err
 	}
 	if existing.ID != "" {
 		return c.reuse(ctx, existing, allowed)
 	}
-	body := map[string]any{"userName": email, "profile": map[string]string{"firstName": parts[0], "lastName": strings.Join(parts[1:], " "), "displayName": name}, "email": map[string]any{"email": email, "isEmailVerified": false}}
+	body := map[string]any{"userName": email, "profile": map[string]string{"firstName": parts[0], "lastName": strings.Join(parts[1:], " "), "displayName": name}, "email": map[string]any{"email": address, "isEmailVerified": false}}
 	var created struct {
 		ID      string `json:"userId"`
 		Details struct {
@@ -165,7 +168,7 @@ func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed fun
 	}
 	status, err := c.call(ctx, "POST", "/management/v1/users/human", body, &created, allowed)
 	if status == http.StatusConflict {
-		if existing, err = c.find(ctx, email); err != nil || existing.ID == "" {
+		if existing, err = c.find(ctx, address); err != nil || existing.ID == "" {
 			return "", false, ErrUnavailable
 		}
 		return c.reuse(ctx, existing, allowed)

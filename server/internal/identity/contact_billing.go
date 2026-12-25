@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/jackc/pgx/v5"
 )
@@ -98,7 +99,7 @@ func parseInvoiceDelivery(form url.Values) (off bool, to string, given bool, err
 	if len(choice) != 1 || len(address) != 1 || (choice[0] != "yes" && choice[0] != "no") {
 		return false, "", false, ErrDenied
 	}
-	to = strings.TrimSpace(address[0])
+	to = mail.ReadableAddress(strings.TrimSpace(address[0]))
 	if to != "" && !contactEmail(to) {
 		return false, "", false, errBillingDetails
 	}
@@ -112,7 +113,7 @@ func (b billingDetails) numinaChange(current numina.Contact, name, email string)
 	change := numina.Contact{Name: name}
 	// Numina lists all of a contact's recipients in one comma-separated value, and
 	// an update that names an email replaces them all.
-	if !slices.ContainsFunc(strings.Split(current.Email, ","), func(known string) bool { return strings.EqualFold(strings.TrimSpace(known), email) }) {
+	if !slices.ContainsFunc(strings.Split(current.Email, ","), func(known string) bool { return mail.SameAddress(known, email) }) {
 		change.Email = email
 	}
 	if (b.Country != countryDenmark && !euCountry(b.Country)) || (current.CountryCode != "" && current.CountryCode != b.Country) {
@@ -243,7 +244,7 @@ func customerNumber(client string) string {
 	return "P-" + strings.ToUpper(hex.EncodeToString(digest("numina-contact\n" + client))[:12])
 }
 
-// billingProfile is the saved contact profile as Numina shows it.
+// billingProfile is the saved contact profile as Numina and Stripe get it.
 type billingProfile struct {
 	Name, Attn, Email string
 	EmailVerified     bool
@@ -265,6 +266,7 @@ func (s *Foundation) billingProfile(ctx context.Context, client string) (billing
 	if company != "" {
 		p.Name, p.Attn = company, p.Name
 	}
+	p.Email = deliveryEmail(p.Email)
 	return p, nil
 }
 
@@ -338,7 +340,7 @@ func (s *Foundation) matchNuminaContact(ctx context.Context, all []numina.Contac
 	if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM portal_numina_contacts WHERE contact_id=$1)`, id).Scan(&taken); err != nil {
 		return none, errTriageStorage
 	}
-	if taken || (!profile.EmailVerified && (signInEmail == nil || !strings.EqualFold(signInEmail(), profile.Email))) {
+	if taken || (!profile.EmailVerified && (signInEmail == nil || !mail.SameAddress(signInEmail(), profile.Email))) {
 		return none, errChargeHeld
 	}
 	return all[slices.IndexFunc(all, func(c numina.Contact) bool { return c.ID == id })], nil

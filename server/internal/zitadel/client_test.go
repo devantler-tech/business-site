@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -296,5 +297,51 @@ func TestCredentialRotationAndRedirectRefusal(t *testing.T) {
 	}
 	if len(received) != 2 || received[0] != "Bearer old" || received[1] != "Bearer new" {
 		t.Fatal("projected credential was cached")
+	}
+}
+
+// TestDanishDomainCanGetTheSetupEmail: ZITADEL sends to the ASCII domain, while the user
+// name and the profile show the address as people write it.
+func TestDanishDomainCanGetTheSetupEmail(t *testing.T) {
+	const written, delivery = "kontakt@blåbærgård.example", "kontakt@xn--blbrgrd-fxadh.example" // cspell:disable-line
+	var account struct {
+		UserName string `json:"userName"`
+		Email    struct {
+			Email string `json:"email"`
+		} `json:"email"`
+	}
+	c := directoryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		if r.URL.Path == "/v2/users" {
+			if !strings.Contains(string(body), delivery) {
+				t.Errorf("looked up %s", body)
+			}
+			_, _ = fmt.Fprint(w, `{"result":[]}`)
+			return
+		}
+		if err := json.Unmarshal(body, &account); err != nil {
+			t.Error(err)
+		}
+		_, _ = fmt.Fprint(w, `{"userId":"user-42","details":{"resourceOwner":"customers"}}`)
+	})
+	if _, _, err := c.EnsureUser(t.Context(), "Ada Lovelace", written, allowDirectoryEffect); err != nil {
+		t.Fatal(err)
+	}
+	if account.UserName != written || account.Email.Email != delivery {
+		t.Errorf("created %+v", account)
+	}
+	var known user
+	if err := json.Unmarshal([]byte(`{"human":{"email":{"email":"`+delivery+`"}}}`), &known); err != nil {
+		t.Fatal(err)
+	}
+	if got := profileFor(known).Email; got != written {
+		t.Errorf("the profile shows %q", got)
+	}
+	account.UserName = ""
+	if _, _, err := c.EnsureUser(t.Context(), "Ada Lovelace", "søren@example.com", allowDirectoryEffect); err == nil || account.UserName != "" { // cspell:disable-line
+		t.Error("an account was created for an address that cannot get email")
 	}
 }

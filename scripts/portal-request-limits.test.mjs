@@ -50,3 +50,24 @@ test('the order button stays disabled until every required consent is checked', 
   listeners.pageshow();
   assert.equal(button.disabled, true, 'a restored page is checked again');
 });
+
+// cspell:words adresse blåbærgård bogstaver brug kontakt sende søren
+for (const [lang, want] of [['en', /^We can’t send email .* Use another address/], ['da', /^Vi kan ikke sende .* Brug en anden adresse/]]) {
+  test(`an address with letters before the @ is explained while it is typed (${lang})`, () => {
+    let typed;
+    const field = { value: '', message: null, setCustomValidity (text) { this.message = text; }, addEventListener: (type, listener) => { if (type === 'input') typed = listener; } };
+    const document = { documentElement: { lang }, querySelector: () => null, querySelectorAll: (selector) => selector === 'input[type="email"]' ? [field] : [] };
+    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), vm.createContext({ document }));
+    assert.equal(field.message, '');
+    for (const value of ['ned@example.com', 'kontakt@blåbærgård.example', 'ø', 'ned']) {
+      field.value = value;
+      typed();
+      assert.equal(field.message, '', value);
+    }
+    for (const value of ['søren@example.com', 'søren@blåbærgård.example']) {
+      field.value = value;
+      typed();
+      assert.match(field.message, want, value);
+    }
+  });
+}

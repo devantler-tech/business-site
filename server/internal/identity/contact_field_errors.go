@@ -76,15 +76,27 @@ func billingErrors(b billingDetails, company string) []contactFieldError {
 	return found
 }
 
-// contactFieldErrors explains a contact form refused for its billing part. A form without
-// a wrong field was refused for its country, which is offered only while EU sales are on.
+// contactFieldErrors explains a contact form refused for an email address or its billing
+// part. A form without a wrong field was refused for its country, which is offered only
+// while EU sales are on.
 func contactFieldErrors(form url.Values) []contactFieldError {
-	found := billingErrors(billingInput(form), strings.TrimSpace(form.Get("company")))
-	if _, _, _, err := parseInvoiceDelivery(form); err != nil {
-		found = append(found, contactFieldError{"contact-invoice-email", "Enter a valid email address, or leave the field empty.", "Skriv en gyldig e-mailadresse, eller lad feltet stå tomt."})
+	var found []contactFieldError
+	if correction, wrong := emailCorrection("contact-email", submittedEmail(form)); wrong {
+		found = append(found, correction)
 	}
+	found = append(found, billingErrors(billingInput(form), strings.TrimSpace(form.Get("company")))...)
+	found = append(found, optionalEmailErrors("contact-invoice-email", strings.TrimSpace(form.Get("invoice_email")))...)
 	if len(found) == 0 {
 		found = append(found, contactFieldError{"contact-country", "Choose a country from the list.", "Vælg et land på listen."})
 	}
 	return found
+}
+
+// savedEmailErrors lists the saved addresses that we cannot send email to.
+func savedEmailErrors(d contactData) []contactFieldError {
+	var found []contactFieldError
+	if correction, wrong := emailCorrection("contact-email", d.Email); wrong && d.Email != "" {
+		found = append(found, correction)
+	}
+	return append(found, optionalEmailErrors("contact-invoice-email", d.InvoiceEmail)...)
 }

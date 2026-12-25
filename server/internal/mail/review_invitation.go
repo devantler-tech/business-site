@@ -35,7 +35,8 @@ func (s *Sender) SendReviewInvitation(ctx context.Context, address, recipient, r
 		"da-DK": "59ce4b6c47b6c302701f7070",
 		"en-GB": "59b5216816d43907c47445e2",
 	}[locale]
-	if !ValidReviewInvitationAddress(address) || recipient == address || !plainAddress(recipient) ||
+	recipient, err := DeliveryAddress(recipient)
+	if err != nil || !ValidReviewInvitationAddress(address) || recipient == address ||
 		!reviewReference.MatchString(reference) || templateID == "" {
 		return errors.New("mail: invalid review invitation")
 	}

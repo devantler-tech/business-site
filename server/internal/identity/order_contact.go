@@ -13,21 +13,25 @@ var errContactDetailsRequired = errors.New("contact details are required to orde
 // contactGaps are the details a customer still has to give before ordering.
 type contactGaps struct {
 	Contact bool // name and email, for the order confirmation
+	Email   bool // another email: the saved one cannot get the order confirmation
 	Billing bool // country and address, for the invoice
 }
 
-func (g contactGaps) Any() bool { return g.Contact || g.Billing }
+func (g contactGaps) Any() bool { return g.Contact || g.Email || g.Billing }
 
 // missingContactDetails reads what an order needs. Denmark and EU countries are
 // saved only with an address. A linked Numina contact does not replace the
 // country: only the saved one tells whether the project needs an assessment first.
 func missingContactDetails(ctx context.Context, db queryRower, client string) (contactGaps, error) {
 	var g contactGaps
+	var email string
 	err := db.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM portal_contacts WHERE client_id=$1),
- NOT EXISTS(SELECT FROM portal_contacts WHERE client_id=$1 AND billing_country<>'')`, client).Scan(&g.Contact, &g.Billing)
+ coalesce((SELECT email FROM portal_contacts WHERE client_id=$1),''),
+ NOT EXISTS(SELECT FROM portal_contacts WHERE client_id=$1 AND billing_country<>'')`, client).Scan(&g.Contact, &email, &g.Billing)
 	if err != nil {
 		return contactGaps{}, errTriageStorage
 	}
+	g.Email = !g.Contact && !contactEmail(email)
 	return g, nil
 }
 

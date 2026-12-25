@@ -317,6 +317,13 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			return
 		}
 	}
+	if id == "" && !b.practice {
+		// One order page shows its own emails.
+		if page.FailingMail, err = b.foundation.readMailAttention(r.Context(), p); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if id == "" && !b.practice && !filterDeliveryReview {
 		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
 			b.triageError(w, r, err)
@@ -596,6 +603,7 @@ type triagePageData struct {
 	triageListQuery
 	DeliveryReviewUnavailable bool
 	Payments                  []paymentAttention
+	FailingMail               []mailAttention // on the request list
 
 	Progress             projectProgressPage
 	PaceFunding          string

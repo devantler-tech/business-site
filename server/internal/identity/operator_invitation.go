@@ -8,7 +8,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -73,8 +73,8 @@ func (b *browser) createCustomerInvitation(ctx context.Context, r *http.Request)
 	if err := decodeOperatorInput(r, &input, map[string]*string{"name": &input.Name, "email": &input.Email, "workspace": &input.Workspace}); err != nil {
 		return nil, err
 	}
-	address, err := mail.ParseAddress(input.Email)
-	if err != nil || address.Name != "" || address.Address != input.Email || len(input.Email) > 254 || len(strings.Fields(input.Name)) < 2 || len(input.Name) > 200 || strings.TrimSpace(input.Name) != input.Name || !utf8.ValidString(input.Name) || strings.ContainsFunc(input.Name, unicode.IsControl) || !validCustomerWorkspace(input.Workspace) {
+	input.Email = mail.ReadableAddress(input.Email)
+	if !contactEmail(input.Email) || len(strings.Fields(input.Name)) < 2 || len(input.Name) > 200 || strings.TrimSpace(input.Name) != input.Name || !utf8.ValidString(input.Name) || strings.ContainsFunc(input.Name, unicode.IsControl) || !validCustomerWorkspace(input.Workspace) {
 		return nil, errOperatorInput
 	}
 	if b.foundation.customers == nil || !b.operatorMutationAllowed(ctx, b.foundation.pool) {
