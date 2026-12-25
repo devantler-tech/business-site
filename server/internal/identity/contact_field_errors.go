@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// cspell:words cifre fejl feltets grænse momsnummer momsnummeret virksomhedens
+// cspell:words almindelig cifre fejl feltets grænse momsnummer momsnummeret nummer otte postnummer virksomhedens
 
 // contactFieldError says what to correct in one field of the contact form.
 type contactFieldError struct {

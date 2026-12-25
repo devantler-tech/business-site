@@ -58,8 +58,8 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	}
 	deadline := withdrawn.In(copenhagen).AddDate(0, 0, 14).Format(time.DateOnly)
 	for lang, want := range map[string][]string{
-		"en": {"The customer withdrew and then paid 3750 DKK.", "Record the amount for the work done, and refund the rest in the Stripe Dashboard by " + deadline + "."},
-		"da": {"Kunden fortrød og betalte derefter 3750 DKK.", "Registrér beløbet for det udførte arbejde, og tilbagebetal resten i Stripe Dashboard senest " + deadline + "."},
+		"en": {"The customer paid after withdrawing.", "Record the amount for the work done, and refund the rest of the 3750 DKK not yet refunded in the Stripe Dashboard by " + deadline + "."},
+		"da": {"Kunden betalte efter at have fortrudt.", "Registrér beløbet for det udførte arbejde, og tilbagebetal resten af de 3750 DKK, der ikke er betalt tilbage, i Stripe Dashboard senest " + deadline + "."},
 	} {
 		page := operatorInbox(t, b, lang)
 		_, detail, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
@@ -80,6 +80,10 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at=withdrawn_at-interval '20 days'`)
 	if !strings.Contains(operatorInbox(t, b, "en"), "at once. The deadline was ") {
 		t.Error("a missed deadline is not named")
+	}
+	refundSession(t, b, fake, "evt_refund_part", 375000, 100050)
+	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 2749.50 DKK in the Stripe Dashboard") {
+		t.Error("a partial refund hides or misstates the rest")
 	}
 	refundSession(t, b, fake, "evt_refunded", 375000, 375000)
 	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
@@ -125,10 +129,11 @@ func TestOperatorSeesAPaymentThatDoesNotMatch(t *testing.T) {
 			if len(chargeStates(t, b)) != 0 {
 				t.Fatal("a wrong payment funded the order")
 			}
+			paid := map[string]string{"amount": "1 DKK", "currency": "3750 EUR"}[name]
 			triageSignIn(t, b, "mismatch-operator", "operator-workspace", "operator")
 			for lang, want := range map[string]string{
-				"en": "A card payment does not match the order of 3750 DKK. Find <code>cs_test_1</code> in the Stripe Dashboard and refund all of it. The customer can then pay again.",
-				"da": "En kortbetaling passer ikke til ordren på 3750 DKK. Find <code>cs_test_1</code> i Stripe Dashboard, og tilbagebetal det hele. Derefter kan kunden betale igen.",
+				"en": "A card payment does not match the order. Find <code>cs_test_1</code> in the Stripe Dashboard and refund " + paid + ". The customer can then pay again.",
+				"da": "En kortbetaling passer ikke til ordren. Find <code>cs_test_1</code> i Stripe Dashboard, og tilbagebetal " + paid + ". Derefter kan kunden betale igen.",
 			} {
 				if !strings.Contains(operatorInbox(t, b, lang), want) {
 					t.Errorf("%s: the operator is not told", lang)
@@ -161,7 +166,7 @@ func TestAMismatchOnAWithdrawnOrderInvitesNoNewPayment(t *testing.T) {
 	mustSend(t, b, "evt_wrong_late", "checkout.session.completed", paidSession(100, "dkk"))
 	triageSignIn(t, b, "late-mismatch-operator", "operator-workspace", "operator")
 	for lang, again := range map[string]string{"en": "pay again", "da": "betale igen"} {
-		if page := operatorInbox(t, b, lang); !strings.Contains(page, "cs_test_1") || strings.Contains(page, again) {
+		if page := operatorInbox(t, b, lang); !strings.Contains(page, "cs_test_1") || strings.Contains(page, again) || !strings.Contains(page, time.Now().In(copenhagen).AddDate(0, 0, 14).Format(time.DateOnly)) {
 			t.Errorf("%s: the line is missing or invites a new payment", lang)
 		}
 	}
@@ -177,8 +182,8 @@ func TestOperatorSeesASubscriptionThatMayStillCharge(t *testing.T) {
 	withdraw(t, b)
 	triageSignIn(t, b, "subscription-operator", "operator-workspace", "operator")
 	for lang, want := range map[string]string{
-		"en": "Stripe has not confirmed that the monthly payment has ended. End <code>sub_1</code> in the Stripe Dashboard, and refund anything charged after the end.",
-		"da": "Stripe har ikke bekræftet, at den månedlige betaling er ophørt. Afslut <code>sub_1</code> i Stripe Dashboard, og tilbagebetal det, der er trukket efter ophøret.",
+		"en": "Stripe has not confirmed that the monthly payment has ended. End <code>sub_1</code> in the Stripe Dashboard.",
+		"da": "Stripe har ikke bekræftet, at den månedlige betaling er ophørt. Afslut <code>sub_1</code> i Stripe Dashboard.",
 	} {
 		if !strings.Contains(operatorInbox(t, b, lang), want) {
 			t.Errorf("%s: the operator is not told", lang)
@@ -190,35 +195,13 @@ func TestOperatorSeesASubscriptionThatMayStillCharge(t *testing.T) {
 	}
 }
 
-// TestOperatorSeesAMissingMonth: a month Stripe did not collect, or collected at
-// another amount, funds nothing.
-func TestOperatorSeesAMissingMonth(t *testing.T) {
-	b, _ := subscribedCardOrder(t)
-	triageSignIn(t, b, "month-operator", "operator-workspace", "operator")
-	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
-		t.Fatal("a month that has not begun is missing")
-	}
-	db := migrationDB(t)
-	fixtureExec(t, db, `UPDATE portal_orders SET monthly_from=(date_trunc('month',now() AT TIME ZONE 'UTC')-interval '1 month')::date`)
-	fixtureExec(t, db, `UPDATE portal_card_checkouts SET updated_at=now()-interval '70 days'`)
-	month := currentMonth(time.Now()).AddDate(0, -1, 0).Format("2006-01")
-	for lang, want := range map[string]string{
-		"en": "No matching card payment for " + month + ". Check <code>sub_1</code> in the Stripe Dashboard.",
-		"da": "Der mangler en kortbetaling, der passer, for " + month + ". Kontrollér <code>sub_1</code> i Stripe Dashboard.",
-	} {
-		if !strings.Contains(operatorInbox(t, b, lang), want) {
-			t.Errorf("%s: the operator is not told", lang)
-		}
-	}
-}
-
 // TestInvoicePaidBeforeAWithdrawalIsListed covers a bank transfer, whose refund the
 // portal cannot see.
 func TestInvoicePaidBeforeAWithdrawalIsListed(t *testing.T) {
 	b, _ := withdrawnPaidEarlyStart(t)
 	triageSignIn(t, b, "invoice-refund-operator", "operator-workspace", "operator")
 	page := operatorInbox(t, b, "en")
-	if !strings.Contains(page, "refund the rest by bank transfer, with a credit note in Numina, by ") || !strings.Contains(page, "The portal cannot see this refund, so the line stays for 60 days.") {
+	if !strings.Contains(page, "not yet refunded by bank transfer, with a credit note in Numina, by ") || !strings.Contains(page, "The portal cannot see this refund, so the line stays for 60 days.") {
 		t.Error("the operator is not told to refund a paid invoice")
 	}
 	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at=withdrawn_at-interval '61 days'`)
@@ -226,18 +209,6 @@ func TestInvoicePaidBeforeAWithdrawalIsListed(t *testing.T) {
 	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
 		t.Error("the line never ends")
 	}
-}
-
-// TestRefundOfARenewalAfterTheWithdrawalIsAccepted: that renewal never funds a
-// month, so its refund must not fail until Stripe stops trying.
-func TestRefundOfARenewalAfterTheWithdrawalIsAccepted(t *testing.T) {
-	b, fake := subscribedCardOrder(t)
-	withdraw(t, b)
-	fake.mu.Lock()
-	fake.intents = map[string]string{"pi_after": "in_after"}
-	fake.invoices = map[string]map[string]any{"in_after": {"id": "in_after", "created": time.Now().AddDate(0, 2, 0).Unix(), "parent": map[string]any{"subscription_details": map[string]any{"subscription": "sub_1", "metadata": map[string]any{"portal_order": orderID(t, b)}}}}}
-	fake.mu.Unlock()
-	mustSend(t, b, "evt_after_refund", "charge.refunded", map[string]any{"id": "ch_after", "payment_intent": "pi_after", "amount": 12500, "amount_refunded": 12500})
 }
 
 // TestInvoiceMailAfterAWithdrawalNamesTheRefund: the customer gets the invoice of a
@@ -271,5 +242,106 @@ func TestReverseChargeNoteAsksWhoseNumberItIs(t *testing.T) {
 	if en, da := sale.OperatorNote("en"), sale.OperatorNote("da"); !strings.HasSuffix(en, "Check that the name is the customer's company before work starts.") ||
 		!strings.HasSuffix(da, "Kontrollér, at navnet er kundens virksomhed, før arbejdet begynder.") {
 		t.Errorf("a number with a name: %q, %q", en, da)
+	}
+}
+
+// paidRenewal is Stripe's event for a month it charged, and its refund's lookup.
+func paidRenewal(t *testing.T, b *browserFixture, fake *fakeStripe, at time.Time, amount int64) map[string]any {
+	t.Helper()
+	invoice := map[string]any{"id": "in_renewal", "billing_reason": "subscription_cycle", "amount_paid": amount, "currency": "dkk", "created": at.Unix(),
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": "sub_1", "metadata": map[string]any{"portal_order": orderID(t, b)}}}}
+	fake.mu.Lock()
+	fake.intents = map[string]string{"pi_renewal": "in_renewal"}
+	fake.invoices = map[string]map[string]any{"in_renewal": invoice}
+	fake.mu.Unlock()
+	return invoice
+}
+
+func renewalRefund(refunded int64) map[string]any {
+	return map[string]any{"id": "ch_renewal", "payment_intent": "pi_renewal", "amount_refunded": refunded}
+}
+
+// TestOperatorSeesARenewalAfterTheWithdrawal: that month pays for nothing. Its refund
+// waits for the payment when Stripe reports the two in the other order.
+func TestOperatorSeesARenewalAfterTheWithdrawal(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	withdraw(t, b)
+	invoice := paidRenewal(t, b, fake, time.Now().AddDate(0, 2, 0), 12500)
+	if sendEvent(t, b, "evt_renewal_refund", "charge.refunded", renewalRefund(12500), webhookSecret) != http.StatusInternalServerError {
+		t.Error("a refund before its payment was dropped")
+	}
+	mustSend(t, b, "evt_renewal", "invoice.paid", invoice)
+	triageSignIn(t, b, "renewal-operator", "operator-workspace", "operator")
+	if !strings.Contains(operatorInbox(t, b, "en"), "Find <code>in_renewal</code> in the Stripe Dashboard and refund 125 DKK by ") {
+		t.Error("a month charged after the withdrawal is not listed")
+	}
+	mustSend(t, b, "evt_renewal_refund", "charge.refunded", renewalRefund(12500))
+	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
+		t.Error("the line stays after the refund")
+	}
+}
+
+// TestOperatorSeesAMonthWithTheWrongAmount: it is listed with what is left to refund,
+// and its refund is accepted at the first attempt.
+func TestOperatorSeesAMonthWithTheWrongAmount(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	at := currentMonth(time.Now()).AddDate(0, 1, 0).Add(time.Hour)
+	mustSend(t, b, "evt_renewal", "invoice.paid", paidRenewal(t, b, fake, at, 9900))
+	triageSignIn(t, b, "wrong-month-operator", "operator-workspace", "operator")
+	month := at.Format("2006-01")
+	for lang, want := range map[string]string{
+		"en": "Find <code>in_renewal</code> in the Stripe Dashboard and refund 99 DKK. The payment for " + month + " is still missing.",
+		"da": "Find <code>in_renewal</code> i Stripe Dashboard, og tilbagebetal 99 DKK. Betalingen for " + month + " mangler stadig.",
+	} {
+		if !strings.Contains(operatorInbox(t, b, lang), want) {
+			t.Errorf("%s: the operator is not told", lang)
+		}
+	}
+	mustSend(t, b, "evt_part", "charge.refunded", renewalRefund(4900))
+	if !strings.Contains(operatorInbox(t, b, "en"), "refund 50 DKK.") {
+		t.Error("a partial refund hides or misstates the rest")
+	}
+	mustSend(t, b, "evt_all", "charge.refunded", renewalRefund(9900))
+	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
+		t.Error("the line stays after the refund")
+	}
+}
+
+// TestADisputeEndsTheLineOfAnUnfundedPayment: the bank has taken that money back.
+func TestADisputeEndsTheLineOfAnUnfundedPayment(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	mustSend(t, b, "evt_renewal", "invoice.paid", paidRenewal(t, b, fake, currentMonth(time.Now()).AddDate(0, 1, 0).Add(time.Hour), 9900))
+	mustSend(t, b, "evt_dispute", "charge.dispute.created", map[string]any{"id": "du_renewal", "payment_intent": "pi_renewal"})
+	triageSignIn(t, b, "dispute-operator", "operator-workspace", "operator")
+	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
+		t.Error("the operator is asked to refund a payment the bank took back")
+	}
+}
+
+// TestAnEndDoneInStripeClearsItsLine covers an operator's end that Stripe did not
+// confirm at first and that was then done in the Stripe Dashboard.
+func TestAnEndDoneInStripeClearsItsLine(t *testing.T) {
+	b, _ := subscribedCardOrder(t)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,date_trunc('month',now() AT TIME ZONE 'UTC')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
+	triageSignIn(t, b, "dashboard-end-operator", "operator-workspace", "operator")
+	if !strings.Contains(operatorInbox(t, b, "en"), "End <code>sub_1</code>") {
+		t.Fatal("an unconfirmed end is not listed")
+	}
+	mustSend(t, b, "evt_gone", "customer.subscription.deleted", map[string]any{"id": "sub_1", "ended_at": time.Now().Unix()})
+	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
+		t.Error("the line stays after the subscription ended")
+	}
+}
+
+// TestWithdrawalEndsTheSubscriptionBeforeClosingPages: a slow answer about a payment
+// page must not use up the time for ending the subscription.
+func TestWithdrawalEndsTheSubscriptionBeforeClosingPages(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	withdraw(t, b)
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.expired) == 0 || !fake.endedFirst {
+		t.Errorf("closed %v, subscription ended first: %t", fake.expired, fake.endedFirst)
 	}
 }

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words cifre nummer postnummer otte virksomhedens momsnummeret
+
 import (
 	"html"
 	"net/http"

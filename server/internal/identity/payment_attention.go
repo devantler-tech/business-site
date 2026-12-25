@@ -4,30 +4,32 @@ import (
 	"context"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
 // paymentAttention is money the portal cannot settle by itself: a payment to return,
-// one that does not match its order, or a subscription that may still charge. It is
+// one that pays for nothing, or a subscription that may still charge. It is
 // read from the records on each visit and ends when they are in order again.
 type paymentAttention struct {
 	Kind, Request, Title string
 	Reference, Period    string
 	Collection           string
-	Minor                int64 // to refund or, for a mismatch, the order's own amount
+	Minor                int64 // to refund, in the hundredth part of Currency
+	Currency             string
 	AfterWithdrawal      bool
 	Settled              bool // the amount for the work done is recorded, or nothing is owed
 	Withdrawn            *time.Time
 }
 
-// DKK is the amount in kroner, with øre only when there are any.
-func (a paymentAttention) DKK() string {
+// Amount is the amount to refund, with decimals only when there are any.
+func (a paymentAttention) Amount() string {
 	if a.Minor%100 == 0 {
-		return strconv.FormatInt(a.Minor/100, 10)
+		return strconv.FormatInt(a.Minor/100, 10) + " " + strings.ToUpper(a.Currency)
 	}
-	return strconv.FormatFloat(float64(a.Minor)/100, 'f', 2, 64)
+	return strconv.FormatFloat(float64(a.Minor)/100, 'f', 2, 64) + " " + strings.ToUpper(a.Currency)
 }
 
 func (a paymentAttention) deadline() time.Time {
@@ -47,46 +49,43 @@ func (a paymentAttention) Overdue() bool {
 // operator, $3 their membership and $4 one request, or empty for all of them.
 //
 //   - refund: a withdrawn order still holds more than is owed for the work done. Stripe's
-//     refund ends the line. The portal cannot see a bank transfer back, so an invoice's
+//     refunds end the line. The portal cannot see a bank transfer back, so an invoice's
 //     line ends after 60 days.
-//   - mismatch: Stripe reported a one-time payment that funds nothing, because its amount
-//     or currency is wrong.
+//   - unfunded: a card payment that pays for nothing (portal_card_money), until all of it
+//     is returned.
 //   - subscription: monthly billing has ended here, but Stripe has not confirmed it.
-//   - month: a billed month without a matching payment, three days after it was due.
 const paymentAttentionRows = `WITH orders AS (
- SELECT o.id,o.request_id,o.collection,o.one_time_minor,o.monthly_minor,o.monthly_from,o.early_start_at,o.placed_at,` + requestCurrentTitle + ` AS title,
+ SELECT o.id,o.request_id,o.collection,o.early_start_at,o.placed_at,` + requestCurrentTitle + ` AS title,
   w.withdrawn_at,s.owed_minor,e.last_month,e.source
  FROM portal_orders o JOIN portal_requests q ON q.id=o.request_id` + requestLatestRevision + `
  LEFT JOIN portal_order_withdrawals w ON w.order_id=o.id LEFT JOIN portal_withdrawal_settlements s ON s.order_id=o.id
  LEFT JOIN portal_order_ends e ON e.order_id=o.id
  WHERE o.collection IN ('card','invoice') AND NOT o.company_test_checkout AND ($4='' OR o.request_id=$4)
   AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
+), returned AS (
+ SELECT reference,max(amount_minor) AS minor FROM portal_card_money WHERE kind='returned' GROUP BY reference
 ), attention AS (
- SELECT 'refund' AS kind,o.*,''::text AS reference,''::text AS period,p.paid-coalesce(o.owed_minor,0) AS minor,p.last>o.withdrawn_at AS after_withdrawal,
+ SELECT 'refund' AS kind,o.*,''::text AS reference,''::text AS period,p.held-coalesce(o.owed_minor,0) AS minor,'dkk'::text AS currency,p.last>o.withdrawn_at AS after_withdrawal,
   o.owed_minor IS NOT NULL OR o.early_start_at IS NULL AS settled
- FROM orders o CROSS JOIN LATERAL (SELECT sum(c.gross_minor)::bigint AS paid,max(c.settled_at) AS last FROM portal_order_charges c
-  WHERE c.order_id=o.id AND c.state='settled' AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period)) p
- WHERE o.withdrawn_at IS NOT NULL AND p.paid>coalesce(o.owed_minor,0)
+ FROM orders o CROSS JOIN LATERAL (SELECT sum(c.gross_minor-coalesce(r.minor,0))::bigint AS held,max(c.settled_at) AS last
+  FROM portal_order_charges c LEFT JOIN returned r ON r.reference=c.provider_ref
+  WHERE c.order_id=o.id AND c.state='settled' AND c.gross_minor>coalesce(r.minor,0)
+   AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period AND (v.reason='disputed' OR r.minor IS NULL))) p
+ WHERE o.withdrawn_at IS NOT NULL AND p.held>coalesce(o.owed_minor,0)
   AND (o.collection='card' OR greatest(p.last,o.withdrawn_at)>now()-interval '60 days')
  UNION ALL
- SELECT 'mismatch',o.*,c.session_id,'',o.one_time_minor,false,false
- FROM orders o JOIN portal_card_checkouts c ON c.order_id=o.id AND c.purpose='one-time' AND c.state='paid'
- WHERE NOT EXISTS (SELECT 1 FROM portal_order_charges x WHERE x.order_id=o.id AND x.provider_ref=c.session_id)
+ SELECT 'unfunded',o.*,u.reference,u.period,u.amount_minor-coalesce(r.minor,0),u.currency,false,false
+ FROM orders o JOIN portal_card_money u ON u.order_id=o.id AND u.kind='unfunded' LEFT JOIN returned r ON r.reference=u.reference
+ WHERE u.amount_minor>coalesce(r.minor,0)
  UNION ALL
- SELECT 'subscription',o.*,c.subscription_id,'',0,false,false
+ SELECT 'subscription',o.*,c.subscription_id,'',0,'',false,false
  FROM orders o JOIN portal_card_checkouts c ON c.order_id=o.id AND c.subscription_id IS NOT NULL
  WHERE o.source IS DISTINCT FROM 'stripe' AND (
   o.withdrawn_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations x WHERE x.subscription_id=c.subscription_id)
   OR o.withdrawn_at IS NULL AND o.last_month IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id))
- UNION ALL
- SELECT 'month',o.*,c.subscription_id,to_char(m.month,'YYYY-MM'),0,false,false
- FROM orders o JOIN portal_card_checkouts c ON c.order_id=o.id AND c.subscription_id IS NOT NULL
- CROSS JOIN LATERAL generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',c.updated_at AT TIME ZONE 'UTC')+interval '1 month'),
-  least((now() AT TIME ZONE 'UTC')-interval '3 days',coalesce(o.last_month::timestamp,'infinity')),interval '1 month') AS m(month)
- WHERE o.withdrawn_at IS NULL AND NOT EXISTS (SELECT 1 FROM portal_order_charges x WHERE x.order_id=o.id AND x.period=to_char(m.month,'YYYY-MM') AND x.state='settled')
 )
-SELECT kind,request_id,title,reference,period,collection,minor,after_withdrawal,settled,withdrawn_at
-FROM attention ORDER BY placed_at,request_id COLLATE "C",kind,period LIMIT 100`
+SELECT kind,request_id,title,reference,period,collection,minor,currency,after_withdrawal,settled,withdrawn_at
+FROM attention ORDER BY withdrawn_at,placed_at,request_id COLLATE "C",kind,reference`
 
 // readPaymentAttention lists what the operator has to settle, for one request or all.
 func (s *Foundation) readPaymentAttention(ctx context.Context, p Principal, request string) ([]paymentAttention, error) {
@@ -123,7 +122,10 @@ func (s *Foundation) closeWithdrawnCheckouts(ctx context.Context, order string) 
 		return
 	}
 	for _, session := range sessions {
-		if s.cardBilling().Stripe.ExpireCheckout(ctx, session) != nil {
+		call, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := s.cardBilling().Stripe.ExpireCheckout(call, session)
+		cancel()
+		if err != nil {
 			log.Print("portal: the payment page of a withdrawn order was not closed")
 		}
 	}

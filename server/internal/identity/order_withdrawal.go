@@ -190,13 +190,14 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 	if o.CompanyTestCheckout {
 		return s.endCompanyCheckouts(ctx, o.ID)
 	}
-	if o.Collection == "card" {
-		s.closeWithdrawnCheckouts(ctx, o.ID)
-	}
 	if o.Collection == "card" && o.MonthlyMinor > 0 && s.endWithdrawnSubscription(ctx, o.ID) != nil {
 		// The withdrawal is recorded. The operator's page shows the
 		// unconfirmed end, to finish in the Stripe Dashboard.
 		log.Printf("portal: withdrawn card subscription end not confirmed")
+	}
+	if o.Collection == "card" {
+		// Last, so that a slow answer never delays the subscription's end.
+		s.closeWithdrawnCheckouts(ctx, o.ID)
 	}
 	return nil
 }

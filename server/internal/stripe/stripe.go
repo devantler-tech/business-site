@@ -650,7 +650,6 @@ func (i Invoice) SubscriptionID() string {
 type Charge struct {
 	ID             string `json:"id"`
 	PaymentIntent  string `json:"payment_intent"`
-	Amount         int64  `json:"amount"`
 	AmountRefunded int64  `json:"amount_refunded"`
 }
 

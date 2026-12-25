@@ -374,7 +374,7 @@ func cardCheckoutBy(ctx context.Context, tx pgx.Tx, column, value string) (cardO
 func settleCardCharge(ctx context.Context, tx pgx.Tx, sale saleVAT, order, period, reference string, paid, want int64, currency string) error {
 	if currency != "dkk" || paid != want || want <= 0 {
 		log.Printf("portal: card billing amount mismatch for period %s", period)
-		return nil
+		return recordUnfunded(ctx, tx, order, reference, period, paid, currency)
 	}
 	net, vat, ok := sale.split(want)
 	if !ok {
@@ -387,6 +387,18 @@ ON CONFLICT(order_id,period) DO UPDATE SET state='settled',provider_ref=excluded
 		return errTriageStorage
 	}
 	return queueInvoiceMail(ctx, tx, order, period)
+}
+
+// recordUnfunded keeps a payment that pays for nothing, so that the operator returns
+// it. period is what stays unpaid because of it, or empty.
+func recordUnfunded(ctx context.Context, tx pgx.Tx, order, reference, period string, paid int64, currency string) error {
+	if paid <= 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_money(order_id,reference,kind,amount_minor,currency,period) VALUES($1,$2,'unfunded',$3,$4,$5) ON CONFLICT DO NOTHING`, order, reference, paid, currency, period); err != nil {
+		return errTriageStorage
+	}
+	return nil
 }
 
 // applyCheckoutEvent moves one of the portal's sessions through its states.
@@ -461,9 +473,9 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	if after {
 		// Stripe should not charge after the end or a withdrawal; such a month
-		// never funds the order.
+		// never funds the order, and the operator returns it.
 		log.Printf("portal: card renewal after the order's end or withdrawal")
-		return nil
+		return recordUnfunded(ctx, tx, o.ID, invoice.ID, "", invoice.AmountPaid, invoice.Currency)
 	}
 	var expected int64
 	var pendingPace string

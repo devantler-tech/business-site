@@ -866,3 +866,10 @@ are Danish and existing profiles keep their details. The runtime's table privile
 do not change. Apply v110 to both stores before deploying the runtime. Once an EU
 order exists, recovery must use a release that understands its treatment: an older one
 would read the amounts as VAT-inclusive.
+
+## v111 records card money that pays for nothing
+
+The migration adds one append-only table with card payments that match no charge, and
+with the amounts Stripe has refunded or a dispute has taken back. The operator's page reads it to
+say what to return. Existing records are unchanged and nothing is backfilled. Apply v111 to both
+stores before deploying the runtime.

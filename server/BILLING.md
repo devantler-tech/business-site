@@ -473,15 +473,16 @@ the sale of paces (#891).
   - A won dispute is not restored automatically; the operator decides.
 - **Payments that need the operator.** The operator's request list and the request itself say
   what to do (`payment_attention.go`). The lines are read from the records, so they end when
-  the records are in order:
+  the records are in order. Nothing is refunded automatically:
   - A withdrawn order holds more than is owed for the work done, also when the customer paid
     after withdrawing. The line names the last day for the refund, 14 days after the
-    withdrawal. Stripe's refund ends it. The portal cannot see a bank transfer back, so an
-    invoice's line ends after 60 days.
-  - A one-time payment has the wrong amount or currency and funds nothing. A full refund ends
-    the line and closes the session, so the customer can pay the right amount.
+    withdrawal, and counts what Stripe has already refunded. The portal cannot see a bank
+    transfer back, so an invoice's line ends after 60 days.
+  - A card payment pays for nothing: a wrong amount or currency, or a renewal after the order's
+    end or withdrawal. It is kept in `portal_card_money` until all of it is refunded or disputed.
+    A full refund of a one-time payment closes its session, so the customer can pay again.
   - Monthly billing has ended here, but Stripe has not confirmed that its subscription has.
-  - A billed month has no matching card payment three days after it was due.
+    Ending it in the Stripe Dashboard clears the line.
 - **Numina credit notes stay manual.** The operator issues a credit note in Numina by hand.
 
 ## Emails
@@ -682,7 +683,7 @@ unchanged v1–v15. Migration v17 adds `portal_card_checkouts` (SELECT/INSERT/UP
 and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these to the runtime
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
 `portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
-state of each email). Migration v110 adds columns only. The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
+state of each email). Migration v110 adds columns only. Migration v111 adds `portal_card_money` (SELECT/INSERT). The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.
 
@@ -790,6 +791,7 @@ paid card charge, with UPDATE for its state. Send it only as the customer chose,
 before making it, and never send the API key with the PDF download. v110 records each order's VAT
 treatment. Decide it only from the saved billing details, take 25% VAT out only after VIES confirmed
 the exact VAT number, keep that check with the order, refuse the order when VIES does not answer, and
-never let an order use a treatment the customer was not shown. The exclusive
+never let an order use a treatment the customer was not shown. v111 records card payments that pay for
+nothing and what Stripe has refunded, SELECT/INSERT only; they tell the operator what to return and never fund an order. The exclusive
 `--retention-purge` job deletes a former client's records 3 years after their last membership
 ended (`identity.RetentionYears`), as the migration role; never give the runtime DELETE for it.
