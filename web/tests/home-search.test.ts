@@ -119,7 +119,7 @@ const restatedTerms = {
     "project-payment": ["Your proposal states when to pay.", "Work can begin once any required payment is confirmed."],
     "hosting-start": ["Hosting is paid from the 1st of the month after you order it and is free until then.", "You never pay for part of a month.", "are each paid in advance for each calendar month"],
     "hosting-end": ["Open your project request in the client portal to end Pace or all monthly services.", "Monthly billing ends after the billing month in which you cancel.", "When hosting ends, I hand over your content and code as described in your proposal."],
-    "without-hosting": ["customers who order a project together with hosting get"],
+    "without-hosting": [`The first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off the project’s one-time price.`],
     domain: ["Your proposal states any such costs, or how they are calculated, before you accept."],
     "hosting-stops": ["Your proposal states the notice I give if I end hosting.", "If you have paid for a period after the end date, I refund that amount immediately."],
     prepare: [],
@@ -129,7 +129,7 @@ const restatedTerms = {
     "project-payment": ["Dit tilbud oplyser, hvornår du skal betale", "Arbejdet kan begynde, når en eventuel påkrævet betaling er bekræftet."],
     "hosting-start": ["Hosting betales fra den 1. i måneden efter din bestilling og er gratis indtil da.", "Du betaler aldrig for en del af en måned.", "betales hver for sig forud for hver kalendermåned"],
     "hosting-end": ["Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen.", "Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger.", "Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud."],
-    "without-hosting": ["der bestiller et projekt sammen med hosting"],
+    "without-hosting": [`De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris.`],
     domain: ["Dit tilbud oplyser sådanne udgifter, eller hvordan de beregnes, før du accepterer."],
     "hosting-stops": ["Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen.", "Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode."],
     prepare: [],
@@ -147,6 +147,7 @@ test("website answers follow the offer data and the revised terms", () => {
     for (const amount of [website.setup, website.monthly, website.setup + year, launchSetupOf(website.setup), launchSetupOf(website.setup) + year]) assert.ok(answer("first-year").includes(formatDkk(locale, amount)), `${locale}: ${amount}`);
     assert.ok(answer("first-year").includes(`${formatDkk(locale, launchSetupOf(website.setup) + year)}${locale === "da" ? "" : "."} ${launchAvailability(locale)}`), `${locale}: the caveat follows the launch price`);
     assert.ok(answer("without-hosting").includes(formatDkk(locale, website.setup)));
+    assert.match(answer("without-hosting"), locale === "da" ? /Introduktionsprisen gælder kun sammen med hosting/ : /The launch price only applies together with hosting/);
     // No delivery time is promised (#903).
     for (const { question, answer: text } of entries) assert.doesNotMatch(question + text, /How long|Hvor lang tid|\b(?:weeks|uger)\b/i);
   }
