@@ -5,6 +5,7 @@
 </script>
 
 <details
+  id="workshop-demo"
   data-workshop-demo
   data-attending={copy.attending}
   data-declined={copy.declined}
