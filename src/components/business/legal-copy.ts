@@ -181,7 +181,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
       {
         title: 'Your rights',
         blocks: [
-          `You can ask to see the personal data I hold about you, and to have it corrected or deleted. You can ask me to limit its use, object to its use, and receive the data you gave me in a structured, commonly used and machine-readable format. Write to me and I will answer within one month. Some data, such as accounting records, I must keep by law.${portal ? ' The sign-in history cannot be deleted in parts, as described under The customer portal above.' : ''}`,
+          `You can ask to see the personal data I hold about you, and to have it corrected or deleted. You can ask me to limit its use, object to its use, and receive the data you gave me in a structured, commonly used and machine-readable format. Write to me and I will answer within one month. Some data, such as accounting records, I must keep by law.${portal ? ' I cannot delete your part of the sign-in history, as described under The customer portal above.' : ''}`,
           'You do not have to give me personal data, but I need your contact details to answer you and to make an agreement. I make no automated decisions about you and do no profiling.',
           'You can complain to the Danish Data Protection Agency (Datatilsynet).',
           { links: [{ href: 'https://www.datatilsynet.dk/', label: 'Datatilsynet' }] }
@@ -311,7 +311,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
       {
         title: 'Dine rettigheder',
         blocks: [
-          `Du kan bede om at se de personoplysninger, jeg har om dig, og om at få dem rettet eller slettet. Du kan bede mig begrænse brugen, gøre indsigelse mod brugen og få de oplysninger, du selv har givet mig, i et struktureret, almindeligt anvendt og maskinlæsbart format. Skriv til mig, så svarer jeg inden for en måned. Nogle oplysninger, fx regnskabsmateriale, skal jeg gemme efter loven.${portal ? ' Loginhistorikken kan ikke slettes delvist, som beskrevet under Kundeportalen ovenfor.' : ''}`,
+          `Du kan bede om at se de personoplysninger, jeg har om dig, og om at få dem rettet eller slettet. Du kan bede mig begrænse brugen, gøre indsigelse mod brugen og få de oplysninger, du selv har givet mig, i et struktureret, almindeligt anvendt og maskinlæsbart format. Skriv til mig, så svarer jeg inden for en måned. Nogle oplysninger, fx regnskabsmateriale, skal jeg gemme efter loven.${portal ? ' Jeg kan ikke slette din del af loginhistorikken, som beskrevet under Kundeportalen ovenfor.' : ''}`,
           'Du har ikke pligt til at give mig personoplysninger, men jeg skal bruge dine kontaktoplysninger for at kunne svare dig og indgå en aftale. Jeg træffer ingen automatiske afgørelser om dig og laver ingen profilering.',
           'Du kan klage til Datatilsynet.',
           { links: [{ href: 'https://www.datatilsynet.dk/', label: 'Datatilsynet' }] }

@@ -89,7 +89,7 @@ void test('the privacy notice separates workspace records, the sign-in account a
 })
 
 void test('the rights section names the sign-in history only while the portal section is shown', () => {
-  for (const [locale, history] of [['en', /The sign-in history cannot be deleted in parts/], ['da', /Loginhistorikken kan ikke slettes delvist/]] as const) {
+  for (const [locale, history] of [['en', /I cannot delete your part of the sign-in history/], ['da', /Jeg kan ikke slette din del af loginhistorikken/]] as const) {
     assert.match(flat(legalPage('privacy', locale, true)), history)
     assert.doesNotMatch(flat(legalPage('privacy', locale, false)), history)
   }
