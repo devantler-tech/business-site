@@ -226,7 +226,13 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				limit = 48 * 1024
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
+			if _, order := submittedOrder(r); order {
+				// A refusal can come from any layer; each answers in the form's language.
+				_ = r.ParseForm()
+			}
 			if origin := r.Header.Get("Origin"); origin != "" && origin != b.origin {
+				// The page names the language that the form was sent in.
+				_ = r.ParseForm()
 				b.render(w, r, 403, "error", "", "")
 				return
 			}
@@ -259,6 +265,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		w.Header().Set("Referrer-Policy", "strict-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", csp)
+		w = b.withMissingPages(w, r)
 		if proposalDecisionRequest(r) {
 			decisions.ServeHTTP(w, r)
 			return
@@ -954,6 +961,7 @@ type pageData struct {
 	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
 	LanguageURL                                                                                                                      string
+	RetryURL                                                                                                                         string
 	IdentityHost                                                                                                                     string
 	InviteWorkspace                                                                                                                  string
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
@@ -997,6 +1005,7 @@ func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNaviga
 
 // render escapes all page data and exposes no broker tokens or raw store errors.
 func (b *browser) render(w http.ResponseWriter, r *http.Request, status int, kind, client, token string) {
+	kind = refusalKind(r, kind)
 	// A browser may arrive without a session or after the store discarded an
 	// expired one. Both can recover through the shared sign-in.
 	if kind == "error" && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
@@ -1148,6 +1157,7 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 			d.Title = "Sletningen blev ikke bekræftet"
 		}
 	}
+	b.refusalPage(&d, r, kind)
 	if kind == "operator-invitation-error" {
 		d.Title, d.Intro = "Invitation not sent", ""
 		if d.Lang == "da" {

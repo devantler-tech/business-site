@@ -1,0 +1,124 @@
+package identity
+
+import (
+	"net/http"
+	"strings"
+)
+
+const (
+	// orderRefused answers an order that was refused before anything was saved.
+	orderRefused = "order-refused"
+	// orderUnconfirmed answers an order whose outcome the portal cannot know.
+	orderUnconfirmed = "order-unconfirmed"
+	// formRefused answers any other form that was refused, such as an expired one.
+	formRefused = "form-refused"
+	pageMissing = "not-found"
+)
+
+// submittedOrder returns the request named by a client's order form.
+func submittedOrder(r *http.Request) (string, bool) {
+	rest, requests := strings.CutPrefix(r.URL.Path, "/portal/requests/")
+	id, orders := strings.CutSuffix(rest, "/orders")
+	return id, r.Method == http.MethodPost && requests && orders && opaqueRequestID.MatchString(id)
+}
+
+// refusalKind replaces the shared sign-in and outage pages for a submitted form.
+// An "error" is always answered before an order is saved. "unavailable" is not:
+// the save itself, or the session after it, may be what failed.
+func refusalKind(r *http.Request, kind string) string {
+	if kind != "error" && kind != "unavailable" {
+		return kind
+	}
+	if _, order := submittedOrder(r); order {
+		if kind == "error" {
+			return orderRefused
+		}
+		return orderUnconfirmed
+	}
+	if kind == "error" && r.Method == http.MethodPost && r.URL.Path != "/portal/sign-in/retry" && !inCompanyWorkspace(r.Context()) {
+		return formRefused
+	}
+	return kind
+}
+
+// refusalPage adds the heading and the way back of a refusal page.
+func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
+	path, title, danish := "/portal/", "", ""
+	switch kind {
+	case orderRefused, orderUnconfirmed:
+		id, _ := submittedOrder(r)
+		path = "/portal/requests/" + id
+		title, danish = "Your order was not placed", "Din bestilling blev ikke afgivet"
+		if kind == orderUnconfirmed {
+			title, danish = "Check whether your order was placed", "Kontrollér, om din bestilling blev afgivet"
+		}
+	case formRefused:
+		// The public report is open to people without an invitation.
+		if r.URL.Path == issueReportPath || r.URL.Path == hostingNoticePath {
+			path = r.URL.Path
+		}
+		title, danish = "Open the page again", "Åbn siden igen"
+	case pageMissing:
+		title, danish = "Page not found", "Siden blev ikke fundet"
+	default:
+		return
+	}
+	other := "da"
+	d.Title, d.Intro = title, ""
+	if d.Lang == "da" {
+		d.Title, other = danish, "en"
+	}
+	d.RetryURL = b.visible(path) + "?lang=" + d.Lang
+	d.LanguageURL = b.visible(path) + "?lang=" + other
+}
+
+// missingPages shows a person a page where a handler answers with the plain-text
+// "404 page not found". The status stays the same, and every missing page looks
+// alike, so it does not tell whether an address exists.
+type missingPages struct {
+	http.ResponseWriter
+	b        *browser
+	r        *http.Request
+	replaced bool
+}
+
+// withMissingPages leaves machine clients and files as they are: only a browser
+// opening a page or sending a form asks for HTML.
+func (b *browser) withMissingPages(w http.ResponseWriter, r *http.Request) http.ResponseWriter {
+	if len(r.Header.Values("Authorization")) > 0 || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		return w
+	}
+	return &missingPages{ResponseWriter: w, b: b, r: r}
+}
+
+func (m *missingPages) WriteHeader(status int) {
+	if m.replaced {
+		return
+	}
+	if status != http.StatusNotFound || !strings.HasPrefix(m.Header().Get("Content-Type"), "text/plain") ||
+		!m.b.foundation.ready(m.r.Context()) {
+		m.ResponseWriter.WriteHeader(status)
+		return
+	}
+	m.replaced = true
+	m.Header().Del("Content-Length")
+	r, kind := m.r, pageMissing
+	if _, order := submittedOrder(r); order {
+		// The form names the language, and may not have been read yet.
+		_ = r.ParseForm()
+		kind = orderRefused
+	} else if r.URL.Query().Get("lang") == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da") {
+		r = withLanguage(r, "da")
+	}
+	m.b.renderPortalPage(m.ResponseWriter, status, m.b.data(r, kind, "", ""))
+}
+
+// Write drops the plain text that the page replaced.
+func (m *missingPages) Write(p []byte) (int, error) {
+	if m.replaced {
+		return len(p), nil
+	}
+	return m.ResponseWriter.Write(p)
+}
+
+func (m *missingPages) Unwrap() http.ResponseWriter { return m.ResponseWriter }

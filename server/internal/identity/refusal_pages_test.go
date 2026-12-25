@@ -1,0 +1,248 @@
+package identity
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+var refusalText = map[string]map[string]string{
+	orderRefused:     {"en": "Your order was not placed", "da": "Din bestilling blev ikke afgivet"},
+	orderUnconfirmed: {"en": "It is not certain whether your order was placed", "da": "Det er ikke sikkert, om din bestilling blev afgivet"},
+	formRefused:      {"en": "The form could not be accepted", "da": "Formularen kunne ikke modtages"},
+	pageMissing:      {"en": "Page not found", "da": "Siden blev ikke fundet"},
+}
+
+// expectRefusal checks that a page names exactly one outcome and a way back.
+func expectRefusal(t *testing.T, name, page, kind, lang, back string) {
+	t.Helper()
+	for other, texts := range refusalText {
+		if strings.Contains(page, texts[lang]) != (other == kind) {
+			t.Fatalf("%s (%s): wrong outcome for %s: %s", name, lang, other, page)
+		}
+	}
+	if !strings.Contains(page, `<html lang="`+lang+`"`) || !strings.Contains(page, `href="`+back+`?lang=`+lang+`"`) {
+		t.Fatalf("%s (%s): no way back to %s in the customer's language", name, lang, back)
+	}
+	for _, signIn := range []string{"Sign-in could not be completed", "Login kunne ikke gennemføres", "portal is unavailable", "Portalen er ikke tilgængelig"} {
+		if strings.Contains(page, signIn) {
+			t.Fatalf("%s (%s): shows %q", name, lang, signIn)
+		}
+	}
+}
+
+// orderableFixture signs a client in to a request whose offer can be ordered.
+func orderableFixture(t *testing.T) (*browserFixture, string) {
+	t.Helper()
+	b := proposalFixture(t)
+	sharingFlags(t, b, true, true, true, true, true)
+	form := serviceProposalForm(t, b, proposalServiceSoftware)
+	addFixtureProcessingSchedule(form)
+	saveFixtureProposal(t, b, form)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	triageSignIn(t, b, "consent-client", "private-client-key", "client")
+	path := "/portal/requests/" + proposalRequestID
+	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+		t.Fatal("acceptance", status)
+	}
+	billingFlags(t, b, true)
+	prepareServiceOrderConfirmation(t, b)
+	return b, path
+}
+
+func noOrders(t *testing.T, b *browserFixture) {
+	t.Helper()
+	var orders int
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil || orders != 0 {
+		t.Fatalf("a refused order was saved: %d, %v", orders, err)
+	}
+}
+
+func TestRefusedOrderSaysItWasNotPlaced(t *testing.T) {
+	b, path := orderableFixture(t)
+	for _, lang := range []string{"en", "da"} {
+		valid := func() url.Values {
+			return url.Values{"csrf_token": {b.csrf(path)}, "lang": {lang}, "acceptance": {strings.Repeat("Z", 26)}, "collection": {"invoice"}, "terms_accepted": {"yes"}, "early_start": {"yes"}}
+		}
+		staleToken := valid()
+		staleToken.Set("csrf_token", "expired")
+		incomplete := valid()
+		incomplete.Del("acceptance")
+		closedPath := valid()
+		closedPath.Set("collection", "unknown")
+		for _, tc := range []struct {
+			name, origin string
+			status       int
+			form         url.Values
+		}{
+			{"expired form", b.site.URL, http.StatusForbidden, staleToken},
+			{"incomplete form", b.site.URL, http.StatusBadRequest, incomplete},
+			{"replaced offer", b.site.URL, http.StatusConflict, valid()},
+			{"unavailable payment", b.site.URL, http.StatusForbidden, closedPath},
+			{"other origin", "https://attacker.example.invalid", http.StatusForbidden, valid()},
+		} {
+			status, page, _ := b.request(http.MethodPost, path+"/orders", tc.form, tc.origin)
+			if status != tc.status {
+				t.Fatalf("%s: status %d, want %d", tc.name, status, tc.status)
+			}
+			expectRefusal(t, tc.name, page, orderRefused, lang, path)
+		}
+	}
+	noOrders(t, b)
+}
+
+// The browser drops both cookies after 30 minutes, so a page left open longer
+// sends its form without them.
+func TestOrderPageLeftOpenTooLong(t *testing.T) {
+	b, path := orderableFixture(t)
+	jar := b.client.Jar
+	for _, lang := range []string{"en", "da"} {
+		b.client.Jar = jar
+		form := url.Values{"csrf_token": {b.csrf(path)}, "lang": {lang}, "acceptance": {strings.Repeat("Z", 26)}, "collection": {"invoice"}}
+		b.client.Jar = nil
+		status, page, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL)
+		if status != http.StatusForbidden {
+			t.Fatal("expired page", status)
+		}
+		expectRefusal(t, "expired page", page, orderRefused, lang, path)
+	}
+	noOrders(t, b)
+	// The server-side session can end while the browser still holds both cookies.
+	b.client.Jar = jar
+	form := url.Values{"csrf_token": {b.csrf(path)}, "lang": {"da"}, "acceptance": {strings.Repeat("Z", 26)}, "collection": {"invoice"}}
+	if _, err := b.pool.Exec(b.f.ctx, `UPDATE portal_sessions SET expiry=now()-interval '1 minute'`); err != nil {
+		t.Fatal(err)
+	}
+	status, page, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL)
+	if status != http.StatusForbidden {
+		t.Fatal("ended session", status)
+	}
+	expectRefusal(t, "ended session", page, orderRefused, "da", path)
+	noOrders(t, b)
+}
+
+func TestOrderRoutesThatAreClosedOrUnknown(t *testing.T) {
+	b, path := orderableFixture(t)
+	form := url.Values{"csrf_token": {b.csrf(path)}, "lang": {"da"}, "acceptance": {strings.Repeat("Z", 26)}, "collection": {"invoice"}}
+	billingFlags(t, b, false)
+	status, page := b.html(t, http.MethodPost, path+"/orders", form, "")
+	if status != http.StatusNotFound {
+		t.Fatal("closed ordering", status)
+	}
+	expectRefusal(t, "closed ordering", page, orderRefused, "da", path)
+	noOrders(t, b)
+}
+
+// An outage page may follow a saved order, so it must not claim either outcome.
+func TestOrderOutcomeThatIsNotKnown(t *testing.T) {
+	b := &browser{foundation: &Foundation{}}
+	path := "/portal/requests/" + proposalRequestID
+	for _, lang := range []string{"en", "da"} {
+		for _, tc := range []struct {
+			name string
+			err  error
+			kind string
+		}{
+			{"failed save", errTriageStorage, orderUnconfirmed},
+			{"unexpected failure", io.ErrUnexpectedEOF, orderUnconfirmed},
+			{"paused ordering", errOrderIntakePaused, orderRefused},
+			{"missing confirmation", errOrderConfirmation, orderRefused},
+			{"changed offer", errProposalConflict, orderRefused},
+		} {
+			r := httptest.NewRequest(http.MethodPost, path+"/orders?lang="+lang, nil)
+			r.SetPathValue("id", proposalRequestID)
+			w := httptest.NewRecorder()
+			b.orderResult(w, r, tc.err)
+			expectRefusal(t, tc.name, w.Body.String(), tc.kind, lang, path)
+		}
+	}
+}
+
+func TestOtherExpiredFormsAskToOpenThePageAgain(t *testing.T) {
+	b, path := orderableFixture(t)
+	for _, lang := range []string{"en", "da"} {
+		for target, back := range map[string]string{path + "/cancel": "/portal/", "/portal/contact": "/portal/"} {
+			status, page, _ := b.request(http.MethodPost, target, url.Values{"csrf_token": {"expired"}, "lang": {lang}}, b.site.URL)
+			if status != http.StatusForbidden {
+				t.Fatal(target, status)
+			}
+			expectRefusal(t, target, page, formRefused, lang, back)
+		}
+	}
+	// The public report needs no invitation, so it leads back to its own page.
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-issue-reports"}, []any{true, true})
+	for _, lang := range []string{"en", "da"} {
+		status, page, _ := b.request(http.MethodPost, issueReportPath, url.Values{"csrf_token": {"expired"}, "lang": {lang}}, b.site.URL)
+		if status != http.StatusForbidden {
+			t.Fatal("report", status)
+		}
+		expectRefusal(t, "report", page, formRefused, lang, issueReportPath)
+	}
+}
+
+// html sends a request as a browser navigation does.
+func (b *browserFixture) html(t *testing.T, method, path string, form url.Values, languages string) (int, string) {
+	t.Helper()
+	r, err := http.NewRequestWithContext(b.f.ctx, method, b.site.URL+path, strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+	r.Header.Set("Accept-Language", languages)
+	if method == http.MethodPost {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", b.site.URL)
+	}
+	res, err := b.client.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, string(body)
+}
+
+func TestMissingPageHasAWayBack(t *testing.T) {
+	b, _ := orderableFixture(t)
+	missingRequest := "/portal/requests/" + strings.Repeat("Z", 26)
+	for _, tc := range []struct{ path, languages, lang string }{
+		{"/portal/no-such-page", "", "en"},
+		{"/portal/no-such-page?lang=da", "", "da"},
+		{"/portal/no-such-page", "da-DK,da;q=0.9,en;q=0.8", "da"},
+		{"/portal/no-such-page?lang=en", "da-DK", "en"},
+		{missingRequest + "?lang=da", "", "da"},
+	} {
+		status, page := b.html(t, http.MethodGet, tc.path, nil, tc.languages)
+		if status != http.StatusNotFound || strings.Contains(page, "404 page not found") || strings.Contains(page, "no-such-page") {
+			t.Fatal(tc.path, status, page)
+		}
+		expectRefusal(t, tc.path, page, pageMissing, tc.lang, "/portal/")
+	}
+	// Machine clients, files and a wrong method keep their plain answers.
+	if status, page, _ := b.request(http.MethodGet, "/portal/no-such-page", nil, ""); status != http.StatusNotFound || page != "404 page not found\n" {
+		t.Fatal("plain client", status, page)
+	}
+	if status, page := b.html(t, http.MethodGet, "/portal/logout", nil, ""); status != http.StatusMethodNotAllowed || strings.Contains(page, "<html") {
+		t.Fatal("wrong method", status, page)
+	}
+}
+
+func TestMissingPageAtThePortalRoot(t *testing.T) {
+	b := newBrowserFixture(t)
+	b.atRoot()
+	status, page := b.html(t, http.MethodGet, "/no-such-page?lang=da", nil, "")
+	if status != http.StatusNotFound {
+		t.Fatal(status)
+	}
+	expectRefusal(t, "root", page, pageMissing, "da", "/")
+	if strings.Contains(page, `"/portal/`) {
+		t.Fatal("a root page links to an internal address")
+	}
+}
