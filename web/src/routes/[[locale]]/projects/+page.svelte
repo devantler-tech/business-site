@@ -22,43 +22,10 @@
   <main id="main" tabindex="-1" class="container projects-page">
     <div class="opening"><h1>{data.title}</h1><p>{data.text.pageIntro}</p></div>
     <div data-client-portfolio data-featured-portfolio>
-      <nav class="project-index" aria-label={data.projectIndex}><a href="#open-title">{data.text.tools}</a><a href="#family-title">{data.text.work}</a></nav>
-      <section aria-labelledby="open-title">
-        <span class="legacy-anchor" id="technical-title" aria-hidden="true"></span><span class="legacy-anchor" id="technical-projects" aria-hidden="true"></span><span class="legacy-anchor" id="more-public-products" aria-hidden="true"></span>
-        <div class="catalogue-heading"><div class="section-heading"><p class="eyebrow">01</p><h2 id="open-title">{data.text.tools}</h2><p>{data.text.toolsIntro}</p><p class="checked">{data.text.checked}: <time datetime={data.checkedAt}>{checkedDate}</time></p></div><enhanced:img src="../../../../../src/assets/editorial/workflows.webp?w=440" alt="" /></div>
-        {#each data.hiddenAnchors as id}<span class="legacy-anchor" {id} aria-hidden="true"></span>{/each}
-        <div class="collection">
-          {#each data.products as product, i}
-            <article class="product" class:featured={product.repository === "ksail"} data-public-product={product.repository} data-stars={product.stars} data-ksail-presentation={product.repository === "ksail" || undefined}>
-              {#each product.anchors as id}<span class="legacy-anchor" {id} aria-hidden="true"></span>{/each}
-              <div class="product-copy">
-                <span class="number" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><h3>{product.name}</h3><p>{product.description}</p>
-                {#if product.repository === "ksail"}<p class="terms">{data.text.sourceAvailable}</p>{/if}
-                {#if product.terms}<p class="terms">{product.terms}</p>{/if}
-                {#if product.repository === "ksail"}<a href="https://ksail.devantler.tech">{t.productVisit}<span aria-hidden="true">↗</span></a>{/if}
-                <a href={`https://github.com/devantler-tech/${product.repository}`}>{data.text.project}: {product.name}<span aria-hidden="true">↗</span></a>
-              </div>
-              {#if product.repository === "ksail"}
-                <div class="ksail-story"><p class="workflow-lead">{data.ksail.lead}</p><ol data-ksail-workflow>{#each data.ksail.steps as step}<li><h4>{step.title}</h4><p>{step.body}</p></li>{/each}</ol>
-                  <a data-ksail-detail href={desktop.img.src} target="_blank" rel="noopener">{data.ksail.detail}<span aria-hidden="true">↗</span><span class="sr-only"> ({data.ksail.newTab})</span></a><p class="interface-note">{data.ksail.privacy}</p>
-                </div>
-              {/if}
-            </article>
-          {/each}
-        </div>
-        <p class="scope">{data.text.reuse}</p><a href="/blog/">{t.journal}<span aria-hidden="true">→</span></a>
-        <div class="catalogue-actions">
-          <a href="https://github.com/orgs/devantler-tech/repositories">{data.text.wider}<span aria-hidden="true">↗</span></a>
-          {#if data.sponsorship}
-            <a class="sponsor-link" href={data.sponsorship.url} rel="noreferrer">
-              {data.sponsorship.label}<span aria-hidden="true">↗</span>
-            </a>
-          {/if}
-        </div>
-      </section>
+      <nav class="project-index" aria-label={data.projectIndex}><a href="#family-title">{data.text.work}</a><a href="#open-title">{data.text.tools}</a></nav>
       <section aria-labelledby="family-title">
         <span class="legacy-anchor" id="-self-hosted-personal-apps" aria-hidden="true"></span>
-        <div class="section-heading"><p class="eyebrow">02</p><h2 id="family-title">{data.text.work}</h2><p>{data.text.intro}</p></div>
+        <div class="section-heading"><p class="eyebrow">01</p><h2 id="family-title">{data.text.work}</h2><p>{data.text.intro}</p></div>
         <article class="work-example" id={data.caseStudy?.anchor} data-case={data.caseStudy ? "" : undefined}>
           <div>
             <p class="eyebrow">{data.work.kind}</p>
@@ -97,6 +64,39 @@
           </article>
         {/if}
         <article data-hosting-project class="hosting"><span class="legacy-anchor" id="️-platform---" aria-hidden="true"></span><h3>{t.platformTitle}</h3><div><p>{t.platformText}</p><a href={`${home}#services`}>{data.text.hostingAction}<span aria-hidden="true">→</span></a></div></article>
+      </section>
+      <section aria-labelledby="open-title">
+        <span class="legacy-anchor" id="technical-title" aria-hidden="true"></span><span class="legacy-anchor" id="technical-projects" aria-hidden="true"></span><span class="legacy-anchor" id="more-public-products" aria-hidden="true"></span>
+        <div class="catalogue-heading"><div class="section-heading"><p class="eyebrow">02</p><h2 id="open-title">{data.text.tools}</h2><p>{data.text.toolsIntro}</p><p class="checked">{data.text.checked}: <time datetime={data.checkedAt}>{checkedDate}</time></p></div><enhanced:img src="../../../../../src/assets/editorial/workflows.webp?w=440" alt="" /></div>
+        {#each data.hiddenAnchors as id}<span class="legacy-anchor" {id} aria-hidden="true"></span>{/each}
+        <div class="collection">
+          {#each data.products as product, i}
+            <article class="product" class:featured={product.repository === "ksail"} data-public-product={product.repository} data-stars={product.stars} data-ksail-presentation={product.repository === "ksail" || undefined}>
+              {#each product.anchors as id}<span class="legacy-anchor" {id} aria-hidden="true"></span>{/each}
+              <div class="product-copy">
+                <span class="number" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><h3>{product.name}</h3><p>{product.description}</p>
+                {#if product.repository === "ksail"}<p class="terms">{data.text.sourceAvailable}</p>{/if}
+                {#if product.terms}<p class="terms">{product.terms}</p>{/if}
+                {#if product.repository === "ksail"}<a href="https://ksail.devantler.tech">{t.productVisit}<span aria-hidden="true">↗</span></a>{/if}
+                <a href={`https://github.com/devantler-tech/${product.repository}`}>{data.text.project}: {product.name}<span aria-hidden="true">↗</span></a>
+              </div>
+              {#if product.repository === "ksail"}
+                <div class="ksail-story"><p class="workflow-lead">{data.ksail.lead}</p><ol data-ksail-workflow>{#each data.ksail.steps as step}<li><h4>{step.title}</h4><p>{step.body}</p></li>{/each}</ol>
+                  <a data-ksail-detail href={desktop.img.src} target="_blank" rel="noopener">{data.ksail.detail}<span aria-hidden="true">↗</span><span class="sr-only"> ({data.ksail.newTab})</span></a><p class="interface-note">{data.ksail.privacy}</p>
+                </div>
+              {/if}
+            </article>
+          {/each}
+        </div>
+        <p class="scope">{data.text.reuse}</p><a href="/blog/">{t.journal}<span aria-hidden="true">→</span></a>
+        <div class="catalogue-actions">
+          <a href="https://github.com/orgs/devantler-tech/repositories">{data.text.wider}<span aria-hidden="true">↗</span></a>
+          {#if data.sponsorship}
+            <a class="sponsor-link" href={data.sponsorship.url} rel="noreferrer">
+              {data.sponsorship.label}<span aria-hidden="true">↗</span>
+            </a>
+          {/if}
+        </div>
       </section>
       <aside id="engineering-checks" class="quality-bridge"><p>{t.qualityBridge}</p><a href={`${home}#quality`}>{t.qualityAction}<span aria-hidden="true">↗</span></a></aside>
       <details id="research"><summary>{data.text.earlierLinks}</summary><div class="research-detail">
