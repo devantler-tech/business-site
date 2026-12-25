@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { parse } from "parse5";
+import { all, attr, hasClass } from "./markup.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
 import { retiredGuides, retiredGuidePaths, retiredGuideCanonical } from "../src/retired-guides.ts";
 import { journalPaths } from "../../src/data/journal.mjs";
@@ -11,13 +12,7 @@ const paths = readingPaths().map(path => `${path.slice(1)}index.html`);
 const admitted = new Set([...readingPaths(), ...journalPaths(), "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/"]);
 const candidate = new URL("../build/", import.meta.url);
 const published = new URL("../../.generated/content/", import.meta.url);
-/** @typedef {{nodeName:string,tagName?:string,value?:string,attrs?:{name:string,value:string}[],childNodes?:MarkupNode[],parentNode?:MarkupNode|null}} MarkupNode */
-/** @param {MarkupNode} node @returns {MarkupNode[]} */
-const all = node => [node, ...(node.childNodes ?? []).flatMap(all)];
-/** @param {MarkupNode|undefined} node @param {string} name */
-const attr = (node, name) => node?.attrs?.find(item => item.name === name)?.value;
-/** @param {MarkupNode} node @param {string} name */
-const hasClass = (node, name) => (attr(node, "class") ?? "").split(/\s+/).includes(name);
+/** @typedef {import("./markup.mjs").MarkupNode} MarkupNode */
 /** @param {MarkupNode} node @returns {string} */
 const text = node => ["script","style"].includes(node.tagName ?? "") || hasClass(node,"reading-diagram") || (node.tagName === "pre" && hasClass(node,"mermaid")) ? "" : node.nodeName === "#text" ? node.value ?? "" : (node.childNodes ?? []).map(text).join("");
 /** @param {MarkupNode|undefined} node */

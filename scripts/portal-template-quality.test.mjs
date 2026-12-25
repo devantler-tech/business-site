@@ -3,16 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { load } from 'js-yaml';
 import manifest from '../package.json' with { type: 'json' };
+import { readYaml, root, runChecker } from './repository-checks.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const configPath = join(root, '.htmlhintrc');
 const rules = JSON.parse(readFileSync(configPath, 'utf8'));
-const mega = load(readFileSync(join(root, '.mega-linter.yml'), 'utf8'));
-const workflow = load(readFileSync(join(root, '.github/workflows/ci.yaml'), 'utf8'));
+const mega = readYaml('.mega-linter.yml');
+const workflow = readYaml('.github/workflows/ci.yaml');
 
 function mandatoryQualityChecks(candidate) {
   const job = candidate.jobs['test-portal-quality'];
@@ -53,6 +51,13 @@ for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-qua
   }
 }
 
+test('the public spelling check leaves out only files that nobody reads', () => {
+  const spelling = JSON.parse(readFileSync(new URL('../.cspell.public.json', import.meta.url), 'utf8'));
+  assert.deepEqual(spelling.ignorePaths, [
+    '.cspell.json', '.cspell.public.json', 'package-lock.json', 'server/go.sum', 'src/data/github-stars.json',
+  ]);
+});
+
 test('portal analysis retains selected files, HTML rules, and scanner deadlines', () => {
   assert.deepEqual(mega, {
     GO_GOLANGCI_LINT_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'golangci-lint'],
@@ -73,6 +78,8 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
     REPOSITORY_SECRETLINT_RULES_PATH: '/github/workspace',
     SPELL_LYCHEE_CLI_EXECUTABLE: ['env', 'GOTOOLCHAIN=go1.27.5', 'bash', '/github/workspace/scripts/check-portal-links.sh'],
     SPELL_LYCHEE_TIMEOUT_SECONDS: 480,
+    SPELL_LYCHEE_FILTER_REGEX_EXCLUDE:
+      '(^|/)(package-lock\\.json|\\.mega-linter\\.yml|\\.github/workflows/[^/]+\\.ya?ml)$',
     SPELL_LYCHEE_ARGUMENTS: [
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',
@@ -92,6 +99,8 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
       '^https://github\\.com/justinas/nosurf/security/advisories/(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$ ' +
         'https://api.github.com/repos/justinas/nosurf/security-advisories/$1',
       '--exclude', '^https://www\\.retsinformation\\.dk/',
+      '--exclude', '^http://[a-z0-9.-]+\\.svc\\.cluster\\.local[:/]',
+      '--exclude', '^file://.*/node_modules/@expo-google-fonts/',
     ],
   });
   assert.deepEqual(rules, {
@@ -237,14 +246,7 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
   assert.deepEqual(run({ LINK_TEST_ORDINARY_STATUS: '1' }, []), { status: 1, trace: ['check'] });
 });
 
-function lint(files) {
-  const result = spawnSync('htmlhint', ['--config', configPath, ...files], {
-    cwd: root, encoding: 'utf8', timeout: 30000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  return { status: result.status, output: result.stdout + result.stderr };
-}
+const lint = files => runChecker('htmlhint', ['--config', configPath, ...files]);
 
 test('the pinned checker analyzes the actual Go HTML templates', () => {
   const version = spawnSync('htmlhint', ['--version'], { encoding: 'utf8', timeout: 30000 });
