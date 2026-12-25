@@ -402,6 +402,87 @@ func TestADisputeOnAWithdrawnOrderKeepsTheRest(t *testing.T) {
 	}
 }
 
+// checkoutStates returns what the order page says about each card payment.
+func checkoutStates(t *testing.T, b *browserFixture, lang string) string {
+	t.Helper()
+	_, list, found := strings.Cut(receipt(t, b, lang), `<ul class="request-list order-checkouts"`)
+	if !found {
+		t.Fatal("the order page lists no card payments")
+	}
+	list, _, _ = strings.Cut(list, "</ul>")
+	return list
+}
+
+// endOrderNow ends the order's monthly billing with the current month.
+func endOrderNow(t *testing.T) {
+	t.Helper()
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,$1,'operator','https://fixture.invalid','operator' FROM portal_orders`, currentMonth(time.Now()))
+}
+
+// TestAnEndedMonthlyCardPaymentIsNotCalledPaid: setting it up charges nothing.
+func TestAnEndedMonthlyCardPaymentIsNotCalledPaid(t *testing.T) {
+	b, _ := subscribedCardOrderWith(t, 0)
+	endOrderNow(t)
+	for lang, texts := range map[string][2]string{"en": {">Cancelled<", "Paid"}, "da": {">Opsagt<", "Betalt"}} {
+		if states := checkoutStates(t, b, lang); !strings.Contains(states, texts[0]) || strings.Contains(states, texts[1]) {
+			t.Errorf("%s: an ended monthly payment reads %q", lang, states)
+		}
+	}
+}
+
+// TestAnEndedInvoiceOrderAnnouncesNoMoreInvoices covers the order's monthly amount.
+func TestAnEndedInvoiceOrderAnnouncesNoMoreInvoices(t *testing.T) {
+	b := billingFixture(t)
+	placeInvoiceOrder(t, b)
+	announced := map[string]string{"en": "invoiced in advance on the 1st of each month from", "da": "faktureres forud den 1. i hver måned fra"}
+	for lang, text := range announced {
+		if !strings.Contains(receipt(t, b, lang), text) {
+			t.Fatalf("%s: a running order does not say when it is invoiced", lang)
+		}
+	}
+	endOrderNow(t)
+	for lang, text := range announced {
+		if strings.Contains(receipt(t, b, lang), text) {
+			t.Errorf("%s: an ended order still announces monthly invoices", lang)
+		}
+	}
+}
+
+// TestAReturnedCardPaymentIsNotCalledPaid: the payment row agrees with the charge below it.
+func TestAReturnedCardPaymentIsNotCalledPaid(t *testing.T) {
+	b, fake := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	mustSend(t, b, "evt_paid", "checkout.session.completed", paidSession(375000, "dkk"))
+	reads := func(en, da string) {
+		t.Helper()
+		for lang, want := range map[string]string{"en": en, "da": da} {
+			if states := checkoutStates(t, b, lang); !strings.Contains(states, "<span>"+want+"</span>") {
+				t.Errorf("%s: the payment does not read %q: %s", lang, want, states)
+			}
+		}
+	}
+	reads("Paid", "Betalt")
+	refundSession(t, b, fake, "evt_part", 375000, 100000)
+	reads("Paid, 1000 DKK refunded", "Betalt, 1000 DKK refunderet")
+	refundSession(t, b, fake, "evt_all", 375000, 375000)
+	reads("Refunded", "Refunderet")
+}
+
+// TestADisputedCardPaymentIsNotCalledPaid covers the bank's case instead of a refund.
+func TestADisputedCardPaymentIsNotCalledPaid(t *testing.T) {
+	b, fake := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	mustSend(t, b, "evt_paid", "checkout.session.completed", paidSession(375000, "dkk"))
+	fake.mu.Lock()
+	fake.intents = map[string]string{"pi_one": "cs_test_1"}
+	fake.mu.Unlock()
+	mustSend(t, b, "evt_dispute", "charge.dispute.created", map[string]any{"id": "du_one", "payment_intent": "pi_one", "amount": 375000, "status": "needs_response"})
+	if states := checkoutStates(t, b, "en"); !strings.Contains(states, "<span>Disputed</span>") {
+		t.Errorf("a disputed payment reads %q", states)
+	}
+}
+
 // TestAWrongPaymentKeepsThePageClosedUntilAllOfItIsBack: neither a dispute nor a
 // partial refund lets the customer pay a second time.
 func TestAWrongPaymentKeepsThePageClosedUntilAllOfItIsBack(t *testing.T) {

@@ -159,9 +159,9 @@ func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 }
 
 func TestRecordedCardReceiptShowsTheEndOfMonthlyBilling(t *testing.T) {
-	for _, tc := range []struct{ lang, paid, end, schedule string }{
-		{"en", "Paid", "Monthly billing ends", "charged to your card on the 1st"},
-		{"da", "Betalt", "Månedlig betaling slutter", "trækkes på dit kort den 1."},
+	for _, tc := range []struct{ lang, state, end, schedule string }{
+		{"en", "Cancelled", "Monthly billing ends", "charged to your card on the 1st"},
+		{"da", "Opsagt", "Månedlig betaling slutter", "trækkes på dit kort den 1."},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			page := serviceQuoteClientPage(tc.lang)
@@ -174,9 +174,9 @@ func TestRecordedCardReceiptShowsTheEndOfMonthlyBilling(t *testing.T) {
 			}
 			page.Checkouts = []orderCheckout{{Purpose: "monthly", State: "paid"}}
 			_, body := serviceQuoteRender(t, "requests.html", page)
-			if !strings.Contains(body, "<span>"+tc.paid+"</span>") ||
+			if !strings.Contains(body, "<span>"+tc.state+"</span>") ||
 				strings.Contains(body, "Active, charged") || strings.Contains(body, "Aktiv, trækkes") {
-				t.Error("the paid checkout should not imply a renewal after the order ends")
+				t.Error("the monthly checkout should imply neither a payment nor a renewal after the order ends")
 			}
 
 			page.Checkouts = nil
