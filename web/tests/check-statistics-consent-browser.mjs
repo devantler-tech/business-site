@@ -172,7 +172,7 @@ try {
   });
 
   await check("withdrawing on the privacy page stops the tracker at once", async () => {
-    const { context, page, requests, open, runs, started, stored, banner, answer } = await visitor();
+    const { context, page, requests, open, runs, started, stored, answer } = await visitor();
     await open("/");
     await answer(statisticsConsentCopy.en.yes);
     await open("/privacy/#statistics");
@@ -190,7 +190,7 @@ try {
   });
 
   await check("Do Not Track keeps the tracker unloaded after a yes", async () => {
-    const { context, page, requests, open, banner, answer } = await visitor();
+    const { context, page, requests, open, answer } = await visitor();
     await context.addInitScript(() => Object.defineProperty(navigator, "doNotTrack", { get: () => "1" }));
     await open("/");
     await answer(statisticsConsentCopy.en.yes);
