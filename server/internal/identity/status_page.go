@@ -1,0 +1,111 @@
+package identity
+
+import (
+	"context"
+	"io"
+	"log"
+	"net/http"
+	"sync"
+	"time"
+)
+
+// StatusPath is the portal's public status page on its own host.
+const StatusPath = "/statusz"
+
+const (
+	// statusLimit bounds one check, including the wait for a free connection.
+	statusLimit = 2 * time.Second
+	// statusKept is how long an answer is reused before the database is asked again.
+	statusKept = 30 * time.Second
+)
+
+// overdueOrderMail reports whether a legally required order email has waited
+// between 5 minutes and 24 hours. The order page shows an older one. The three
+// sources are the ones sendOrderMail reads.
+const overdueOrderMail = `SELECT EXISTS (SELECT 1 FROM (
+ SELECT o.queued_at FROM portal_mail_outbox o
+ WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id)
+ UNION ALL
+ SELECT p.accepted_at FROM portal_pace_agreements p
+ WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation')
+ UNION ALL
+ SELECT w.withdrawn_at FROM portal_pace_withdrawals w
+ WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
+ ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')`
+
+// statusPage tells an outside check whether the portal works for customers. It
+// reads nothing from the request and gives no reason to the visitor.
+type statusPage struct {
+	// fault returns "" or the part that fails, as a fixed word for the log.
+	fault func(context.Context) string
+
+	mu             sync.Mutex
+	checking, well bool
+	checked        time.Time
+}
+
+// StatusPage answers StatusPath and passes every other request to next.
+func (s *Foundation) StatusPage(next http.Handler) http.Handler {
+	page := &statusPage{fault: s.customerFault}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != StatusPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+		page.ServeHTTP(w, r)
+	})
+}
+
+func (s *Foundation) customerFault(ctx context.Context) string {
+	var overdue bool
+	switch err := s.pool.QueryRow(ctx, overdueOrderMail).Scan(&overdue); {
+	case err != nil:
+		return "database"
+	case overdue:
+		return "order-mail"
+	}
+	return ""
+}
+
+// ok asks the database when the kept answer is too old. Only one visitor asks at
+// a time; the others get the kept answer, which is false until the first check
+// has finished. A visitor who leaves does not cut the check short.
+func (p *statusPage) ok() bool {
+	p.mu.Lock()
+	if p.checking || !p.checked.IsZero() && time.Since(p.checked) < statusKept {
+		defer p.mu.Unlock()
+		return p.well
+	}
+	p.checking = true
+	p.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), statusLimit)
+	defer cancel()
+	fault := p.fault(ctx)
+	if fault != "" {
+		log.Printf("portal: status: %s", fault)
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.checking, p.well, p.checked = false, fault == "", time.Now()
+	return p.well
+}
+
+func (p *statusPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	status, body := http.StatusServiceUnavailable, "not ok"
+	if p.ok() {
+		status, body = http.StatusOK, "ok"
+	}
+	w.WriteHeader(status)
+	if r.Method == http.MethodGet {
+		_, _ = io.WriteString(w, body)
+	}
+}
