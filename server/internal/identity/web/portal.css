@@ -457,7 +457,8 @@ select {
   max-inline-size: 26rem;
 }
 
-p + .pace-review-form {
+p + .pace-review-form,
+.pace-review-form + .pace-review-form {
   margin-block-start: 1rem;
 }
 
