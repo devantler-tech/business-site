@@ -471,8 +471,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					})
 					if b.foundation.customerBillingMatches(ctx, p, page.Order.VAT) {
 						page.CardHold = "unconfirmed"
-					} else if page.Order.VAT.Abroad() {
-						page.CardHold = "details"
+					} else {
+						page.CardHold = "mismatch"
 					}
 					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
 				}

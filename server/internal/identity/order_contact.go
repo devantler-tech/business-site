@@ -19,13 +19,12 @@ type contactGaps struct {
 func (g contactGaps) Any() bool { return g.Contact || g.Billing }
 
 // missingContactDetails reads what an order needs. Denmark and EU countries are
-// saved only with an address; #1714 covers customers outside the EU. A linked
-// Numina contact already has the billing details.
+// saved only with an address. A linked Numina contact does not replace the
+// country: only the saved one tells whether the project needs an assessment first.
 func missingContactDetails(ctx context.Context, db queryRower, client string) (contactGaps, error) {
 	var g contactGaps
 	err := db.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM portal_contacts WHERE client_id=$1),
- NOT EXISTS(SELECT FROM portal_contacts WHERE client_id=$1 AND billing_country<>'')
- AND NOT EXISTS(SELECT FROM portal_numina_contacts WHERE client_id=$1)`, client).Scan(&g.Contact, &g.Billing)
+ NOT EXISTS(SELECT FROM portal_contacts WHERE client_id=$1 AND billing_country<>'')`, client).Scan(&g.Contact, &g.Billing)
 	if err != nil {
 		return contactGaps{}, errTriageStorage
 	}

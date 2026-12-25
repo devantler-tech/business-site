@@ -374,9 +374,11 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			}
 			page.SharingEnabled = true
 			page.SharingKey = secret()
-			if page.CustomerCountry, err = b.foundation.readRequestCountry(r.Context(), p, id, page.Lang); err != nil {
-				b.triageError(w, r, err)
-				return
+			if len(page.Requests) == 1 && !page.Requests[0].Inbox.Internal {
+				if page.CustomerCountry, err = b.foundation.readRequestCountry(r.Context(), p, id, page.Lang); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
 			}
 		}
 	}

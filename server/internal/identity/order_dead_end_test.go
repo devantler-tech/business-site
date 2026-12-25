@@ -93,24 +93,30 @@ func TestOrderPageAsksForMissingContactDetails(t *testing.T) {
 	}
 }
 
-// A workspace the operator linked to a Numina contact already has its billing
-// details there, so only the confirmation's recipient is needed.
-func TestOrderNeedsNoAddressForALinkedNuminaContact(t *testing.T) {
+// A workspace the operator linked to a Numina contact can be outside Denmark and
+// the EU, which only the saved country tells. It gives the same details as anyone else.
+func TestOrderNeedsTheCountryOfALinkedNuminaContact(t *testing.T) {
 	b := billingFixture(t)
-	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
 	fixtureExec(t, b.pool, `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','fixture-linked')`)
 	form := orderForm(t, b, "en")
-	fixtureExec(t, b.pool, `DELETE FROM portal_contacts`)
-	if page := orderPageText(t, b, "lang=en"); !strings.Contains(page, "Before you can order, add your name and email.") {
-		t.Fatal("a linked customer was not asked for just a name and email")
+	order := func() int {
+		status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL)
+		return status
 	}
-	if page := orderPageText(t, b, "lang=da"); !strings.Contains(page, "Udfyld navn og e-mail, før du kan bestille.") {
-		t.Fatal("en tilknyttet kunde blev ikke bedt om navn og e-mail")
-	}
-	insertFixtureClientContact(t, b)
 	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
-	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther || fixtureOrderCount(t, b) != 1 {
-		t.Fatalf("a linked customer could not order: %d", status)
+	if page := orderPageText(t, b, "lang=en"); !strings.Contains(page, "Before you can order, add your country and address.") {
+		t.Fatal("a linked customer was not asked for a country and address")
+	}
+	if page := orderPageText(t, b, "lang=da"); !strings.Contains(page, "Udfyld land og adresse, før du kan bestille.") {
+		t.Fatal("en tilknyttet kunde blev ikke bedt om land og adresse")
+	}
+	if order(); fixtureOrderCount(t, b) != 0 {
+		t.Fatal("a linked customer ordered without a country")
+	}
+	fixtureExec(t, b.pool, `DELETE FROM portal_contacts`)
+	insertFixtureClientContact(t, b)
+	if status := order(); status != http.StatusSeeOther || fixtureOrderCount(t, b) != 1 {
+		t.Fatalf("a linked customer could not order with a country: %d", status)
 	}
 }
 

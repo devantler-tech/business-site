@@ -461,7 +461,7 @@ func TestCardEUCompanyRestartsAPayment(t *testing.T) {
 	// An open payment is held, not lost, while the number differs from the order's.
 	moved.Set("vat_number", "DE987654321")
 	mustSaveBilling(t, b, moved)
-	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || strings.Contains(page, "requires Denmark") || !strings.Contains(page, "complete and confirmed billing details") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || strings.Contains(page, "requires Denmark") || !strings.Contains(page, "requires your billing details to match the order") {
 		t.Error("the order page offers the payment or asks a German company for Denmark")
 	}
 }

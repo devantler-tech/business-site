@@ -238,7 +238,7 @@ func TestCardOfferReviewWaitsForAssessment(t *testing.T) {
 		path := "/portal/requests/" + proposalRequestID
 		form := workNativeForm(t, mustPage(t, b, path+"?lang="+lang), "proposal-review")
 		status, page, _ := b.request(http.MethodPost, path+"/proposal-review", form, b.site.URL)
-		if status != http.StatusOK || !strings.Contains(page, notice) || strings.Contains(page, `name="collection"`) {
+		if status != http.StatusOK || !strings.Contains(page, notice) || strings.Contains(page, "You can pay by invoice") || strings.Contains(html.UnescapeString(page), "Du kan betale med faktura") {
 			t.Errorf("%s: the offer can be ordered before the assessment", lang)
 		}
 	}
@@ -299,9 +299,9 @@ func TestOrderPageSeparatesTheOrderDateFromTheWithdrawalDeadline(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), `SELECT early_start_at FROM portal_orders`).Scan(&asked); err != nil {
 		t.Fatal(err)
 	}
-	words := map[string][5]string{
-		"da": {"Du bad den ", " om, at arbejdet begynder med det samme, inden fortrydelsesfristen udløber.", "udløb (", "faktureret, afventer betaling", "faktureret, før du fortrød. Beløbet beregnes efter din fortrydelse"},
-		"en": {"On ", " you asked for work to begin right away, before the withdrawal period ends.", "period (", "invoiced, awaiting payment", "invoiced before you withdrew. The amount is being settled after your withdrawal"},
+	words := map[string][6]string{
+		"da": {"Du bad den ", " om, at arbejdet begynder med det samme, inden fortrydelsesfristen udløber.", "udløb (", "faktureret, afventer betaling", "faktureret, før du fortrød. Beløbet beregnes efter din fortrydelse", "Beløbet beregnes"},
+		"en": {"On ", " you asked for work to begin right away, before the withdrawal period ends.", "period (", "invoiced, awaiting payment", "invoiced before you withdrew. The amount is being settled after your withdrawal", "The amount is being settled"},
 	}
 	for lang, w := range words {
 		page := html.UnescapeString(receipt(t, b, lang))
@@ -316,6 +316,72 @@ func TestOrderPageSeparatesTheOrderDateFromTheWithdrawalDeadline(t *testing.T) {
 	for lang, w := range words {
 		if page := receipt(t, b, lang); strings.Contains(page, w[3]) || !strings.Contains(page, w[4]) {
 			t.Errorf("%s: a withdrawn order still asks for its invoice to be paid", lang)
+		}
+	}
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_withdrawal_settlements(order_id,owed_minor,operator_issuer,operator_subject) SELECT order_id,100000,'fixture','operator' FROM portal_order_withdrawals`)
+	for lang, w := range words {
+		page := html.UnescapeString(receipt(t, b, lang))
+		if strings.Contains(page, w[5]) || !strings.Contains(page, strings.SplitN(w[4], ".", 2)[0]) || !strings.Contains(page, "1000 DKK") {
+			t.Errorf("%s: the amount is still being settled after it was recorded", lang)
+		}
+	}
+}
+
+// TestWithdrawnOrderIsNotBeingInvoiced covers charges that were never invoiced:
+// nothing is, after a withdrawal.
+func TestWithdrawnOrderIsNotBeingInvoiced(t *testing.T) {
+	words := map[string][3]string{
+		"da": {"under forberedelse", "ikke faktureret, før du fortrød", "Den skal du ikke betale"},
+		"en": {"being prepared", "not invoiced before you withdrew", "You do not need to pay it"},
+	}
+	for _, state := range []string{"pending", "held"} {
+		b, _, _ := danishOrderFixture(t)
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state)
+ SELECT id,'acceptance','portal-'||id||'-acceptance',125000,100000,25000,$1 FROM portal_orders`, state)
+		for lang, w := range words {
+			if page := html.UnescapeString(receipt(t, b, lang)); !strings.Contains(page, w[0]) || strings.Contains(page, w[1]) {
+				t.Errorf("%s %s: an order in progress is not being prepared", lang, state)
+			}
+		}
+		withdraw(t, b)
+		for lang, w := range words {
+			if page := html.UnescapeString(receipt(t, b, lang)); strings.Contains(page, w[0]) || !strings.Contains(page, w[1]) {
+				t.Errorf("%s %s: a withdrawn order is still being prepared", lang, state)
+			}
+		}
+	}
+	b, _, cfg := danishOrderFixture(t)
+	bookedAfterSync(t, b, cfg)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET early_start_at=NULL`)
+	withdraw(t, b)
+	for lang, w := range words {
+		if page := html.UnescapeString(receipt(t, b, lang)); !strings.Contains(page, w[2]) {
+			t.Errorf("%s: the customer is not told that the invoice need not be paid", lang)
+		}
+	}
+}
+
+// TestCardPaymentAfterTheBillingDetailsChanged covers an open payment for an order
+// that no longer matches the saved details: the customer can correct them or write.
+func TestCardPaymentAfterTheBillingDetailsChanged(t *testing.T) {
+	b, stripe, _, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, nil)
+	form, _ := euOrderForm(t, b, "en")
+	form.Set("collection", "card")
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther || len(stripe.sessions()) != 2 {
+		t.Fatalf("the card order returned %d", status)
+	}
+	mustSaveBilling(t, b, germanPrivate)
+	for lang, want := range map[string][2]string{
+		"en": {"The payment link requires your billing details to match the order.", "The link for your other payment requires your billing details to match the order."},
+		"da": {"Betalingslinket kræver, at dine fakturaoplysninger passer til ordren.", "Linket til din anden betaling kræver, at dine fakturaoplysninger passer til ordren."},
+	} {
+		for i, query := range []string{"", "paid=one-time&"} {
+			page := html.UnescapeString(mustPage(t, b, "/portal/requests/"+proposalRequestID+"?"+query+"lang="+lang))
+			_, rest, found := strings.Cut(page, want[i])
+			if !found || !strings.Contains(rest[:300], `/contact?lang=`+lang) || !strings.Contains(rest[:300], "ned@devantler.tech") {
+				t.Errorf("%s %q: the customer has no way forward", lang, query)
+			}
 		}
 	}
 }
