@@ -1,6 +1,7 @@
 ---
 title: "Kyverno 1.20 Stops Running ClusterPolicy: Check the Replacements First"
 date: 2027-01-19
+draft: true
 authors:
   - devantler
 tags:
@@ -114,7 +115,29 @@ Say the policy should only apply in namespaces labeled `tier: prod`:
         tier: prod
 ```
 
-The test expects the `good` Deployment to pass and the `bad` one to fail. Everything is green:
+The test has two Deployments, `good` with the label and `bad` without it:
+
+```yaml title="kyverno-test.yaml"
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: require-team-label
+policies:
+  - policy.yaml
+resources:
+  - resources.yaml
+results:
+  - policy: require-team-label
+    kind: Deployment
+    resources: [shop/good]
+    result: pass
+  - policy: require-team-label
+    kind: Deployment
+    resources: [shop/bad]
+    result: fail
+```
+
+Everything is green:
 
 ```console
 $ kyverno test .
@@ -163,8 +186,8 @@ KSail does not pass this case silently either. It warns that the policy was `not
    kubectl get -A clusterpolicies.kyverno.io,policies.kyverno.io,policyexceptions.kyverno.io,cleanuppolicies.kyverno.io,clustercleanuppolicies.kyverno.io
    ```
 
-2. Write a test for each old policy before you rewrite it, with something it must refuse and something it must accept.
-3. Point the same test at the new policy, and check that every row says `Ok`.
+2. Write a test for each old policy before you rewrite it, with something it must refuse and something it must accept. Run it with a 1.19 CLI.
+3. Point the test at the new policy, and check that every row says `Ok`. Keep the resources and the expected results. In the result rows, remove the name of the old rule.
 4. Add the new policy and remove the old one in the same change.
 5. Upgrade when the list is empty.
 
