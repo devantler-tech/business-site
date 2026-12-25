@@ -184,7 +184,7 @@ func (b *browserFixture) html(t *testing.T, method, path string, form url.Values
 	return status, body
 }
 
-func (b *browserFixture) navigate(t *testing.T, method, path string, form url.Values, languages string) (int, string, http.Header) {
+func (b *browserFixture) navigate(t testing.TB, method, path string, form url.Values, languages string) (int, string, http.Header) {
 	t.Helper()
 	r, err := http.NewRequestWithContext(b.f.ctx, method, b.site.URL+path, strings.NewReader(form.Encode()))
 	if err != nil {
