@@ -33,7 +33,6 @@ export const previewSupporting = {
     engineeringSources: ['KSail: tests & linting', 'KSail: CodeQL security analysis', 'Wedding App: accessibility tests', 'Portfolio: maintenance & review rules'],
     pluginsTitle: 'Agent Plugins',
     platformText: 'The GitOps hosting project behind my own apps. Its public repository shows how I manage Kubernetes workloads; the reusable starting point is the separate Platform template above.',
-    platformScope: 'A project example, not a hosting guarantee. Availability, support and running costs are agreed for each client project.',
     active: 'Active technical projects',
     completed: 'Completed projects & research',
     english: 'Technical details and journal articles are in English.',
@@ -46,7 +45,6 @@ export const previewSupporting = {
     researchProject: 'Data products & data spaces',
     researchText: 'My master’s research explored how independent data products could work together in a data space, with a prototype built in .NET. It is background research, not a service you can buy.',
     thesis: 'Read the thesis (English PDF)',
-    researchExpand: 'Research background & diagrams (English)'
   },
   da: {
     aboutTitle: 'Om Devantler Tech',
@@ -78,7 +76,6 @@ export const previewSupporting = {
     engineeringSources: ['KSail: tests og kodekontrol', 'KSail: CodeQL-sikkerhedsanalyse', 'Wedding App: tilgængelighedstests', 'Porteføljen: vedligeholdelse og reviewregler'],
     pluginsTitle: 'Agent Plugins',
     platformText: 'GitOps-hostingprojektet bag mine egne apps. Det offentlige repositorium viser, hvordan jeg håndterer Kubernetes-workloads; den genbrugelige startpakke er den separate Platform-skabelon ovenfor.',
-    platformScope: 'Et projekteksempel, ikke en hostinggaranti. Tilgængelighed, support og driftsudgifter aftales for hvert kundeprojekt.',
     active: 'Aktive tekniske projekter (engelsk)',
     completed: 'Afsluttede projekter og forskning (engelsk)',
     english: 'Tekniske detaljer og journalartikler er på engelsk.',
@@ -91,7 +88,6 @@ export const previewSupporting = {
     researchProject: 'Dataprodukter og datarum',
     researchText: 'Mit speciale undersøgte, hvordan selvstændige dataprodukter kunne samarbejde i et datarum, med en prototype bygget i .NET. Det er baggrundsforskning, ikke en ydelse, du kan købe.',
     thesis: 'Læs specialet (engelsk PDF)',
-    researchExpand: 'Forskningsbaggrund og diagrammer (engelsk)'
   }
 } as const
 
