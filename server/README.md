@@ -654,9 +654,9 @@ In CI, the identity job verifies core runtime behavior and the broker,
 including browser sessions and membership boundaries. The flows job uses three
 independent runners with separate disposable databases and ten-minute budgets.
 Its flows runner verifies work, private access, agreements and privacy retention in separate processes.
-The operator runner verifies operator tests and contact and migration tests in separate
-processes. The preview runner runs orders with Pace in one process, payments in another, and requests and
-appointments in a separate process alongside service and operator preview parity, portal
+The operator runner verifies operator tests, contact and migration tests, and payments in separate
+processes. The preview runner runs orders with Pace in one process and requests and
+appointments in another, alongside service and operator preview parity, portal
 journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
