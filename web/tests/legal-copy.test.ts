@@ -58,16 +58,16 @@ void test('the privacy notice separates workspace records, the sign-in account a
     {
       locale: 'en',
       title: 'The customer portal',
-      workspace: [/3 years after the last customer’s access to it ends/, /start when the workspace closes/, /no invitation is open and no subscription is running/, /my own actions in the portal is kept for 3 years from each action, except the log of support access/],
-      account: [/name, email address, IP address and browser details/, /within 30 days after your access to the portal has been closed for good/, /within 30 days after the invitation expires or is withdrawn/, /A temporary suspension does not delete it/, /ask me to delete the account sooner/, /remains after the account is deleted/, /for as long as I use this sign-in service/],
+      workspace: [/3 years after the last customer’s access to it ends/, /If no customer ever had access, the 3 years start when the workspace closes/, /no invitation is open and no subscription is running/, /actions in the portal’s administration is kept for 3 years from each action, except the log of support access/],
+      account: [/name, email address, IP address and browser details/, /within 30 days after your access to the portal has been closed for good/, /within 30 days after the invitation expires or is withdrawn, unless you have access to the portal or another open invitation\./, /A temporary suspension does not delete it/, /ask me to delete the account sooner/, /remains after the account is deleted/, /for as long as I use this sign-in service/],
       backup: /Backups of the portal and sign-in databases .* kept for 30 days/,
       promised: /your account and portal records/i
     },
     {
       locale: 'da',
       title: 'Kundeportalen',
-      workspace: [/i 3 år efter, at den sidste kundes adgang til det er ophørt/, /hvor arbejdsområdet lukkes/, /hverken er en åben invitation eller et løbende abonnement/, /mine egne handlinger i portalen gemmes i 3 år fra hver handling, bortset fra loggen over supportadgang/],
-      account: [/dit navn, din e-mailadresse, din IP-adresse og oplysninger om din browser/, /inden for 30 dage efter, at din adgang til portalen er lukket permanent/, /inden for 30 dage efter, at invitationen er udløbet eller trukket tilbage/, /ikke slettet ved en midlertidig spærring/, /bede mig om at slette kontoen tidligere/, /findes fortsat, efter at kontoen er slettet/, /så længe jeg bruger denne login-tjeneste/],
+      workspace: [/i 3 år efter, at den sidste kundes adgang til det er ophørt/, /Hvis ingen kunde har haft adgang, regnes de 3 år fra det tidspunkt, hvor arbejdsområdet lukkes/, /hverken er en åben invitation eller et løbende abonnement/, /handlinger i portalens administration gemmes i 3 år fra hver handling, bortset fra loggen over supportadgang/],
+      account: [/dit navn, din e-mailadresse, din IP-adresse og oplysninger om din browser/, /inden for 30 dage efter, at din adgang til portalen er lukket permanent/, /inden for 30 dage efter, at invitationen er udløbet eller trukket tilbage, medmindre du har adgang til portalen eller en anden åben invitation\./, /ikke slettet ved en midlertidig spærring/, /bede mig om at slette kontoen tidligere/, /findes fortsat, efter at kontoen er slettet/, /så længe jeg bruger denne login-tjeneste/],
       backup: /Sikkerhedskopier af portalens og logintjenesternes databaser .* i 30 dage/,
       promised: /din konto og dine portaloplysninger/i
     }
