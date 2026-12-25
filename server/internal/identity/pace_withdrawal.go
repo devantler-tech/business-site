@@ -38,7 +38,7 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	if !now.Before(deadline) || entry.EarlyStart == nil && !entry.pendingAt(o, now) {
 		return errProposalConflict
 	}
-	subject, body := paceWithdrawalMail(entry.Title(lang), order, name, now, entry.startedBy(o, now), lang)
+	subject, body := paceWithdrawalMail(entry.Title(lang), order, name, now, entry.startedBy(o, now), o.hasPaceBefore(index), lang)
 	result, err := tx.Exec(ctx, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  SELECT $1,id,$3,$4,$5,coalesce((SELECT nullif(email,'') FROM portal_contacts WHERE client_id=$6 FOR SHARE),recipient),$7,$8
  FROM portal_pace_agreements WHERE id=$2 AND order_id=$9`,
@@ -87,16 +87,34 @@ func (b *browser) withdrawPaceChange(w http.ResponseWriter, r *http.Request) {
 	b.paceMutationResult(w, r, "", err)
 }
 
-// paceWithdrawalMail is the receipt for a withdrawal from a Pace change.
-func paceWithdrawalMail(title, order, name string, now time.Time, started bool, lang string) (subject, body string) {
+// hasPaceBefore reports whether an earlier Pace agreement applies again once the
+// change at index is withdrawn. A Pace chosen at checkout is itself the first change.
+func (o projectOrder) hasPaceBefore(index int) bool {
+	for i := index - 1; i >= 0; i-- {
+		if o.PaceChanges[i].Withdrawn == nil {
+			return !o.PaceChanges[i].Ending()
+		}
+	}
+	return slices.ContainsFunc(periodAddons(o.Addons, monthPeriod(o.PaceChanges[index].EffectiveMonth)), isPaceAddon)
+}
+
+// paceWithdrawalMail is the receipt for a withdrawal from a Pace change. earlier
+// says that a previous Pace agreement applies again.
+func paceWithdrawalMail(title, order, name string, now time.Time, started, earlier bool, lang string) (subject, body string) {
 	subject, signed := "Pace withdrawal receipt", "Name: "
 	at := danishTime(now, lang)
 	body = fmt.Sprintf("We received your withdrawal from %s on order %s on %s.", title, order, at)
-	after := "\n\nYour previous Pace agreement applies."
+	after := "\n\nYou no longer have a Pace agreement. Your agreement for hosting and any other add-ons does not change."
+	if earlier {
+		after = "\n\nYour previous Pace agreement applies."
+	}
 	if lang == "da" {
 		subject, signed = "Kvittering for fortrydelse af Pace", "Navn: "
 		body = fmt.Sprintf("Vi har modtaget din fortrydelse af %s på ordre %s den %s.", title, order, at)
-		after = "\n\nDin tidligere Pace-aftale gælder."
+		after = "\n\nDu har ikke længere en Pace-aftale. Din aftale om hosting og eventuelle øvrige tilvalg ændres ikke."
+		if earlier {
+			after = "\n\nDin tidligere Pace-aftale gælder."
+		}
 	}
 	if name != "" {
 		body += "\n" + signed + name

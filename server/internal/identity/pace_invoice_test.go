@@ -188,7 +188,7 @@ func TestInvoicePaceWithdrawalRestoresTheEarlierPlan(t *testing.T) {
 	var receipts int
 	for _, msg := range deliverFixtureMail(t, b, mailFixture(t, b)) {
 		if msg.Subject == "Pace withdrawal receipt" {
-			if !strings.Contains(msg.Body, "Name: Fictional Buyer") || !strings.Contains(msg.Body, withdraw.Get("order")) || !strings.Contains(msg.Body, "(Danish time, UTC+0") {
+			if !strings.Contains(msg.Body, "Name: Fictional Buyer") || !strings.Contains(msg.Body, "Your previous Pace agreement applies.") || !strings.Contains(msg.Body, withdraw.Get("order")) || !strings.Contains(msg.Body, "(Danish time, UTC+0") {
 				t.Fatal("the receipt does not state who withdrew from what and when")
 			}
 			receipts++
