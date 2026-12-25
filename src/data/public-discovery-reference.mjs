@@ -2,16 +2,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, lstatSync, openSync, fstatSync, closeSync, constants } from "node:fs";
 import { parse } from "parse5";
+import { all, attr } from "./elements.mjs";
 import { readingFingerprint } from "./journal-reading.mjs";
 
 const root = new URL("../../",import.meta.url);
 const generated = new URL(".generated/public-discovery.json",root);
 /** @param {string|Buffer} bytes */
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
-/** @param {import('parse5').DefaultTreeAdapterMap['node']} node @returns {import('parse5').DefaultTreeAdapterMap['element'][]} */
-const all = node => [...("tagName" in node ? [node] : []),...("childNodes" in node ? node.childNodes.flatMap(all) : [])];
-/** @param {import('parse5').DefaultTreeAdapterMap['element']} node @param {string} name */
-const attr = (node,name) => node.attrs.find(item => item.name === name)?.value;
 
 /** Inspect and consume the same file; never follow a replaced final pathname. @param {URL} file */
 function artifactBytes(file) {

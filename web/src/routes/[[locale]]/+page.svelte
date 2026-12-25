@@ -184,6 +184,8 @@
   .developer h2 { font-size: 1.15rem; }
   .developer figcaption p { font-size: .75rem; margin-top: .35rem; }
   .developer-note { font-size: .85rem; margin-top: 1rem; }
+  /* This small text lies on the background picture, where the muted colour is too faint. */
+  .developer figcaption p, .developer-note { color: var(--ink); }
   .promise { padding-block: 1.4rem; border-block: 1px solid var(--line); }
   .promise ul { display: flex; justify-content: space-between; gap: 1rem; padding: 0; margin: 0; list-style: none; font-size: .85rem; color: var(--muted); }
   .section { padding-block: 5rem; }

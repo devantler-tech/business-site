@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words afviser almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter */}}
+<!doctype html>{{/* cspell:words afviser almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter regnskab */}}
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
@@ -166,7 +166,7 @@
   <summary>{{template "order-steps-title" .}}</summary>
   {{template "order-steps" .}}
 </details>{{end}}
-{{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p class="request-brief">{{.}}</p></details>{{end}}{{else if not .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
+{{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p lang="en">{{$.OrderTerms.DanishNote}}</p><p class="request-brief">{{.}}</p></details>{{end}}{{else if not .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
 {{if .OrderTerms}}{{with .OrderTerms.ProcessingAgreement}}<details class="order-terms"><summary>{{$.OrderTerms.ProcessingTitle}}</summary><p class="request-brief">{{.}}</p></details>{{end}}{{end -}}
 
     </div>
@@ -224,8 +224,10 @@
     </p>
     {{end}}
   {{end}}
+  {{if not .InternalOption}}<p id="order-privacy" class="request-brief">{{if eq .Lang "da"}}Jeg deler dine kontakt- og fakturaoplysninger med Numina til regnskab og fakturaer og med Stripe, hvis du betaler med kort eller MobilePay. Læs mere under <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>.{{else}}I share your contact and billing details with Numina for accounting and invoices and, if you pay by card or MobilePay, with Stripe. Read more under <a href="{{public .Lang}}privacy/">Privacy and cookies</a>.{{end}}</p>{{end}}
   <p data-order-hint hidden>{{if eq .Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
-  <button type="submit">{{if .InternalOption}}{{if eq .Lang "da"}}Afgiv intern bestilling{{else}}Place internal order{{end}}{{else if eq .Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>
+  {{if .InternalOption}}<button type="submit">{{if eq .Lang "da"}}Afgiv intern bestilling{{else}}Place internal order{{end}}</button>
+  {{- else}}<button type="submit" aria-describedby="order-privacy">{{if eq .Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>{{end}}
 </form>
 {{else if and .OrderTerms (not $paymentOffered)}}
 <p role="status">{{if eq .Lang `da`}}Betaling er midlertidigt utilgængelig. Prøv igen senere.{{else}}Payment is temporarily unavailable. Try again later.{{end}}</p>
@@ -833,9 +835,10 @@
   <details class="order-terms">
     <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>
     <p class="request-brief">{{.Terms.Primary}}</p>
-    {{with .Terms.Danish}}<div lang="da">
+    {{if .Terms.Danish}}<div lang="da">
       <h4>Danske vilkår og fortrydelsesformular</h4>
-      <p class="request-brief">{{.}}</p>
+      <p lang="en">{{.Terms.DanishNote}}</p>
+      <p class="request-brief">{{.Terms.Danish}}</p>
     </div>{{end}}
   </details>
   <details class="order-terms">

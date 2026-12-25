@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { load } from 'js-yaml';
+import { readYaml } from './repository-checks.mjs';
 
-const workflow = load(readFileSync(new URL('../.github/workflows/ci.yaml', import.meta.url), 'utf8'));
+const workflow = readYaml('.github/workflows/ci.yaml');
 const retired = 'FEATURE_CUSTOMER_SCOPE';
 const unsetCommand = 'env -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_COMPANY_IDENTITY npm run build';
 /** Keep ordinary and entirely unset builds fail-closed after the invitation ships. */

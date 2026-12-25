@@ -3,6 +3,7 @@ package webapp
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -294,6 +296,37 @@ func (a *Artifact) notFound(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// acceptsGzip reports whether the request names gzip without refusing it.
+func acceptsGzip(r *http.Request) bool {
+	for offer := range strings.SplitSeq(strings.Join(r.Header.Values("Accept-Encoding"), ","), ",") {
+		coding, weight, _ := strings.Cut(offer, ";")
+		if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
+			continue
+		}
+		_, value, weighted := strings.Cut(weight, "=")
+		if !weighted {
+			return true
+		}
+		quality, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		return err == nil && quality > 0
+	}
+	return false
+}
+
+// writeGzip sends one complete public document compressed.
+func writeGzip(w http.ResponseWriter, r *http.Request, data []byte) {
+	var body bytes.Buffer
+	zip := gzip.NewWriter(&body)
+	_, _ = zip.Write(data) // A bytes.Buffer never returns an error.
+	_ = zip.Close()
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("Content-Length", strconv.Itoa(body.Len()))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body.Bytes())
+	}
+}
+
 // Handler delegates canonical /portal requests unchanged before public lookup.
 // It has no directory listings or SPA fallback. A folder requested without its
 // trailing slash redirects permanently to the slash form, as GitHub Pages did,
@@ -349,6 +382,15 @@ func (a *Artifact) Handler(portal http.Handler) http.Handler {
 		if strings.HasSuffix(name, ".html") {
 			// Let proxies count requests without injecting browser analytics into the document.
 			w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate, no-transform")
+			// no-transform also stops proxies from compressing, so the document is compressed here.
+			w.Header().Set("Vary", "Accept-Encoding")
+			if acceptsGzip(r) && r.Header.Get("Range") == "" {
+				writeGzip(w, r, data)
+				return
+			}
+		} else if strings.HasPrefix(name, "_app/immutable/") {
+			// The build puts a content hash in these names, so a name never gets new content.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
 		http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(data))
 	})

@@ -101,7 +101,7 @@ Built-page checks verify the website example, its thumbnail, the readable full c
 localized visit action.
 
 Home puts plain-language quality and security highlights before prices and one compact public website example.
-Projects leads with up to six curated, maintained public tools, followed by the compact website example and hosting.
+Projects leads with selected work and hosting, followed by up to six curated, maintained public tools.
 Home states that optional hosting runs in the EU on Hetzner servers, scoped to where the project runs;
 domains, email, backups and other connected services can use other providers and locations.
 Earlier project references stay in a closed native disclosure outside the section index.
@@ -147,8 +147,8 @@ checkout. Svelte emits the sole public application. Run `scripts/build-journal-r
 before standalone frontend builds; `npm run build` prepares it automatically. The retained
 `/_astro/` image URLs are compatibility paths without an Astro compiler or runtime.
 
-Projects presents up to six curated, stars-ranked maintained tools, followed by one compact public
-website example and a hosting card that links to the hosting offer on Home. KSail's product introduction explains setup, deployment and operation rather
+Projects presents selected work first: one compact public website example, further examples and a hosting
+card that links to the hosting offer on Home. Up to six curated, stars-ranked maintained tools follow. KSail's product introduction explains setup, deployment and operation rather
 than leading with a dashboard. The real desktop cluster-overview capture is an optional link,
 with private details masked and the redaction disclosed in both languages. Historical English
 references and the data-space diagram appear in the closed “Earlier research” disclosure.

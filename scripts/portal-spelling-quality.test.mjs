@@ -2,24 +2,18 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import manifest from '../package.json' with { type: 'json' };
+import { root, runChecker } from './repository-checks.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const config = join(root, '.cspell.json');
 const glossary = JSON.parse(readFileSync(config, 'utf8'));
 const scopedFile = join(root, 'server/internal/webapp/app_test.go');
 const calendarFile = join(root, 'server/internal/booking/caldav/busy_test.go');
 
 function runSpellingCheck(args, input) {
-  const result = spawnSync('cspell', ['lint', '--config', config,
-    '--no-config-search', '--no-progress', '--no-color', '--no-cache', ...args], {
-    cwd: root, input, encoding: 'utf8', timeout: 30000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  return { status: result.status, output: result.stdout + result.stderr };
+  return runChecker('cspell', ['lint', '--config', config,
+    '--no-config-search', '--no-progress', '--no-color', '--no-cache', ...args], input);
 }
 
 function check(text, file = scopedFile) {
@@ -112,7 +106,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['tabular-nums'],
   }, {
     filename: 'server/internal/identity/offerings.json',
-    words: ['almindelig', 'applikation', 'arbejdsgange', 'beskriver', 'betydning', 'databehandling', 'enkelte', 'fejlrettelser', 'hostet', 'hostingpris', 'højere', 'leveringsdato', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'større', 'størrelser', 'udgifter', 'udvikling'],
+    words: ['aftalen', 'almindelig', 'applikation', 'arbejdsgange', 'beregning', 'beskriver', 'betydning', 'bryder', 'databehandling', 'enkelte', 'fejlrettelser', 'groft', 'hostet', 'hostingpris', 'højere', 'kortere', 'leveringsdato', 'loven', 'mindst', 'måneds', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'skriftligt', 'større', 'størrelser', 'udgangen', 'udgifter', 'udvikling', 'varsel', 'varslet'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],
