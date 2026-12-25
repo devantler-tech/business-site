@@ -61,6 +61,7 @@ type orderMail struct {
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
 	MonthlyBillingNotice                                                 string
 	VATNote                                                              string // explains a reverse charge order's prices
+	VATSuffix                                                            string // follows each amount: " inkl. moms", or nothing when VATNote says it
 	MonthlyAmountTerm, AddonMonthlyTerm, Phone                           string
 	Placed, Withdrawn, WithdrawalName                                    string
 	EarlyStart, CompanyTestCheckout                                      bool
@@ -81,7 +82,7 @@ var mailTemplates = template.Must(template.New("mail").Funcs(template.FuncMap{"p
 {{define "order-confirmation-da"}}Din ordre er bekræftet
 
 Ordre: {{.OrderID}}
-Afgivet: {{.Placed}} (UTC)
+Afgivet: {{.Placed}}
 
 Betaling og næste trin
 ----------------------
@@ -98,15 +99,15 @@ Priser
 ------
 {{with .VATNote}}{{.}}
 
-{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{.VATSuffix}}{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{.VATSuffix}}{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
-{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
+{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
-{{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
-{{end}}{{with .Pace}}{{.Title "da"}}: {{.TotalDKK}} DKK om måneden, ud over beløbene ovenfor
+{{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden{{.VATSuffix}}
+{{end}}{{with .Pace}}{{.Title "da"}}: {{.TotalDKK}} DKK om måneden{{$.VATSuffix}}, ud over beløbene ovenfor
   {{paceChoiceTerm "da" true}}
-  Samlet månedspris, når Pace er begyndt: {{$.MonthlyWithPaceDKK}} DKK
+  Samlet månedspris, når Pace er begyndt: {{$.MonthlyWithPaceDKK}} DKK{{$.VATSuffix}}
   Du bad om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at fortrydelsesretten ophører, når ydelsen er helt udført.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
@@ -156,7 +157,7 @@ Betingelser og standardfortrydelsesformular
 {{define "order-confirmation-en"}}Your order is confirmed
 
 Order: {{.OrderID}}
-Placed: {{.Placed}} (UTC)
+Placed: {{.Placed}}
 
 Payment and next steps
 ----------------------
@@ -173,15 +174,15 @@ Prices
 ------
 {{with .VATNote}}{{.}}
 
-{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{.VATSuffix}}{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{.VATSuffix}}{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
-{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
+{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
-{{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
-{{end}}{{with .Pace}}{{.Title "en"}}: {{.TotalDKK}} DKK a month, on top of the amounts above
+{{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month{{.VATSuffix}}
+{{end}}{{with .Pace}}{{.Title "en"}}: {{.TotalDKK}} DKK a month{{$.VATSuffix}}, on top of the amounts above
   {{paceChoiceTerm "en" true}}
-  Monthly total once Pace has started: {{$.MonthlyWithPaceDKK}} DKK
+  Monthly total once Pace has started: {{$.MonthlyWithPaceDKK}} DKK{{$.VATSuffix}}
   You asked for Pace to start on that date even if the withdrawal period has not ended. You understand that you pay for the work done if you withdraw, and that the right to withdraw ends once the service is fully performed.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
@@ -228,7 +229,7 @@ Agreement terms and model withdrawal form
 -----------------------------------------
 {{.TermsText}}
 {{end}}
-{{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}} (UTC).
+{{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}}.
 {{if .WithdrawalName}}Navn: {{.WithdrawalName}}
 {{end}}
 {{if eq .Collection "internal"}}Aftalen er ophørt. 0 DKK at betale.{{else}}Aftalen er ophørt, og der kommer ingen nye betalinger. {{if .EarlyStart}}Du betaler for det arbejde, der er udført, indtil du fortrød, og du får resten af det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Du får det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}}{{end}}
@@ -236,7 +237,7 @@ Agreement terms and model withdrawal form
 Venlig hilsen
 Devantler Tech · CVR 46830385 · ned@devantler.tech
 {{end}}
-{{define "withdrawal-receipt-en"}}We have received your withdrawal from order {{.OrderID}} on {{.Withdrawn}} (UTC).
+{{define "withdrawal-receipt-en"}}We have received your withdrawal from order {{.OrderID}} on {{.Withdrawn}}.
 {{if .WithdrawalName}}Name: {{.WithdrawalName}}
 {{end}}
 {{if eq .Collection "internal"}}The agreement has ended. 0 DKK to pay.{{else}}The agreement has ended and nothing more is charged. {{if .EarlyStart}}You pay for the work done until you withdrew, and you get back the rest of what you have paid without undue delay and within 14 days, by the same payment method.{{else}}You get back what you have paid without undue delay and within 14 days, by the same payment method.{{end}}{{end}}

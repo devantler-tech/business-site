@@ -172,6 +172,7 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 func workspaceInvitationEntry(t *testing.T, origin, body, wantPath string) string {
 	t.Helper()
 	_, link, found := strings.Cut(strings.TrimSpace(body), "\n\n")
+	link, _, _ = strings.Cut(link, "\n\n")
 	entry, sameSite := strings.CutPrefix(link, origin)
 	if !found || !sameSite || entry != wantPath {
 		t.Fatal("the invitation did not link to the expected localized portal entry")
