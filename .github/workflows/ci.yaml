@@ -432,14 +432,14 @@ jobs:
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
-  # Operators and preview journeys each have a separate fixture and job budget.
+  # Billing, operators and preview journeys each have a separate fixture and job budget.
   test-portal-flows:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        cohort: [flows, operator, preview]
+        cohort: [flows, billing, operator, preview]
     permissions:
       contents: read
     defaults:
@@ -504,17 +504,24 @@ jobs:
         if: matrix.cohort == 'flows'
         shell: bash
         run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
-      - name: Test offers, consent and billing evidence
+      - name: Verify every test assigned to the flows runner ran exactly once
         if: matrix.cohort == 'flows'
+        run: node ../scripts/identity-cohorts.mjs work leases private
+      - name: Test offers, consent and billing evidence
+        if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
       - name: Test privacy retention
-        if: matrix.cohort == 'flows'
+        if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
-      - name: Verify every test assigned to the flows runner ran exactly once
-        if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work leases private agreements retention
+      - name: Test payments
+        if: matrix.cohort == 'billing'
+        shell: bash
+        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
+      - name: Verify every agreement, retention and payment test ran exactly once
+        if: matrix.cohort == 'billing'
+        run: node ../scripts/identity-cohorts.mjs payments agreements retention
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
@@ -523,13 +530,9 @@ jobs:
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-      - name: Test payments
+      - name: Verify every operator, contact and migration test ran exactly once
         if: matrix.cohort == 'operator'
-        shell: bash
-        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
-      - name: Verify every operator, contact, migration and payment test ran exactly once
-        if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs payments operator contact-migration
+        run: node ../scripts/identity-cohorts.mjs operator contact-migration
       - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash
