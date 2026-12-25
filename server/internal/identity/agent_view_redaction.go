@@ -203,6 +203,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[projectOrder]():            {"Acceptance": agentSafe, "Collection": agentSafe, "ID": agentSafe},
 	reflect.TypeFor[projectProgressPage]():     {"CloseoutNote": agentFreeText, "Key": agentSafe, "Status": agentSafe},
 	reflect.TypeFor[projectProgressUpdate]():   {"Stage": agentSafe},
+	reflect.TypeFor[proposalVisibility]():      {"Mail": agentSafe},
 	reflect.TypeFor[projectProposal](): {
 		"AgentDraftID": agentSafe, "CataloguePriceKey": agentSafe, "ContentSHA256": agentSafe, "Currency": agentSafe,
 		"Deliverables": agentFreeText, "Key": agentSafe, "MonthlyTerms": agentFreeText, "OneTimeTerms": agentFreeText,
@@ -276,6 +277,7 @@ const (
 
 var agentViewUnexported = map[reflect.Type]map[string]agentHidden{
 	reflect.TypeFor[projectOrder]():    {"appointment": agentUnread, "processing": agentUnread},
+	reflect.TypeFor[projectRequest]():  {"lang": agentUnread},
 	reflect.TypeFor[offerCorrection](): {"form": agentAbsent, "draft": agentAbsent, "filters": agentAbsent},
 }
 

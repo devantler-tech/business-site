@@ -289,7 +289,7 @@ func TestProjectRequestDurableReceiptAndRetry(t *testing.T) {
 		t.Fatalf("private receipt=%d %s", s, body)
 	}
 	var before string
-	if err := b.pool.QueryRow(b.f.ctx, "SELECT submitted_at::text FROM portal_requests").Scan(&before); err != nil {
+	if err := b.pool.QueryRow(b.f.ctx, "SELECT submitted_at::text FROM portal_requests WHERE language='en'").Scan(&before); err != nil {
 		t.Fatal(err)
 	}
 	pool := b.reconnect(context.Background())

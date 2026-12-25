@@ -33,6 +33,7 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
+	lang                           string // the language it was written in
 }
 
 // Cancelled is when the customer cancelled the request, if they did.
@@ -200,10 +201,10 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		}
 	}
 	d.ID = secret()
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons)
- SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[])
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons,language)
+ SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[]),nullif($11,'')
  WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
- ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons); err != nil {
+ ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons, d.lang); err != nil {
 		return projectRequest{}, ErrDenied
 	}
 	var saved projectRequest
@@ -656,6 +657,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		b.renderNewRequest(w, r, 400, d, "invalid", inputErrors)
 		return
 	}
+	d.lang = language(r)
 	saved, err := b.foundation.persistRequest(ctx, p, d, check)
 	if errors.Is(err, errRequestConflict) {
 		b.renderRequests(w, r, 409, "conflict", projectRequest{}, nil, "conflict")

@@ -230,6 +230,21 @@ appears first; at most 50 version-bound receipts are read. Missing consent is an
 honest empty state, while failed storage returns unavailable. Reconnect retains
 receipt identity and time.
 
+## Email when an offer is shared
+
+Sharing an offer, or a new version of it, queues one email in the same transaction
+(`portal_offer_mails`, migration v112). The email says that the offer is ready or updated and links to the
+request; it holds nothing from the offer or the request. It uses the language the request was
+written in, and Danish for requests from before v112. It goes to the saved contact address, or
+to the verified address the customer signs in with when none is saved. The mail worker described in
+[BILLING.md](BILLING.md#emails) sends it.
+
+A definite failure is tried again after one minute, later up to one hour. An uncertain attempt is
+never repeated. An email that no longer helps is not sent: the offer was withdrawn, replaced or
+answered, the request or workspace was closed, nobody has access, or three days have passed.
+The operator's page says whether the customer was emailed, and asks the operator to write when not.
+A failed email never blocks sharing. A portal without a mail sender, and practice requests, queue nothing.
+
 ## Agent rules
 
 What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas

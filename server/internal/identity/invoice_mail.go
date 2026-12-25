@@ -119,21 +119,28 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 	return updateInvoiceMail(ctx, conn, item, `state='sent'`)
 }
 
+// mailRetryDelay is the wait after a definite failure, from the attempts that failed before it.
+const mailRetryDelay = `CASE failed_attempts WHEN 0 THEN interval '1 minute' WHEN 1 THEN interval '5 minutes'
+ WHEN 2 THEN interval '15 minutes' ELSE interval '1 hour' END`
+
 func retryInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail) error {
 	if err := updateInvoiceMail(ctx, conn, item, `state='queued',failed_attempts=least(failed_attempts+1,4),
- retry_at=clock_timestamp()+CASE failed_attempts WHEN 0 THEN interval '1 minute' WHEN 1 THEN interval '5 minutes'
- WHEN 2 THEN interval '15 minutes' ELSE interval '1 hour' END`); err != nil {
+ retry_at=clock_timestamp()+`+mailRetryDelay); err != nil {
 		return err
 	}
 	return errInvoiceMailRetry
 }
 
-// updateInvoiceMail records an outcome even when sending used up the run's time.
-// set is one of the fixed assignments above.
+// updateInvoiceMail records an outcome. set is one of the fixed assignments above.
 func updateInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, set string) error {
+	return recordMailOutcome(ctx, conn, `UPDATE portal_invoice_mails SET `+set+`,updated_at=clock_timestamp() WHERE order_id=$1 AND period=$2`, item.Order, item.Period)
+}
+
+// recordMailOutcome saves an outcome even when sending used up the run's time.
+func recordMailOutcome(ctx context.Context, conn *pgx.Conn, update string, key ...any) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if _, err := conn.Exec(ctx, `UPDATE portal_invoice_mails SET `+set+`,updated_at=clock_timestamp() WHERE order_id=$1 AND period=$2`, item.Order, item.Period); err != nil {
+	if _, err := conn.Exec(ctx, update, key...); err != nil {
 		return errTriageStorage
 	}
 	return nil

@@ -20,6 +20,7 @@ type proposalVisibility struct {
 	Shared        map[int]*proposalShare
 	FirstShared   time.Time
 	Changed       time.Time
+	Mail          string // the state of the email about the latest decision, if there is one
 }
 
 type proposalShare struct {
@@ -74,7 +75,7 @@ func parseVisibility(r *http.Request) (visibilityDecision, bool) {
 func visibilityState(ctx context.Context, tx interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, id string, p Principal) (proposalVisibility, error) {
-	rows, err := tx.Query(ctx, `SELECT event,proposal_version,action,recorded_at FROM portal_proposal_visibility WHERE request_id=$1 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY event LIMIT 100`, id, p.issuer, p.subject, p.membershipIncarnation)
+	rows, err := tx.Query(ctx, `SELECT event,proposal_version,action,recorded_at,coalesce((SELECT state FROM portal_offer_mails q WHERE q.request_id=v.request_id AND q.event=v.event),'') FROM portal_proposal_visibility v WHERE request_id=$1 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY event LIMIT 100`, id, p.issuer, p.subject, p.membershipIncarnation)
 	if err != nil {
 		return proposalVisibility{}, errTriageStorage
 	}
@@ -83,7 +84,7 @@ func visibilityState(ctx context.Context, tx interface {
 	for rows.Next() {
 		var version int
 		var action string
-		if err := rows.Scan(&v.Event, &version, &action, &v.Changed); err != nil {
+		if err := rows.Scan(&v.Event, &version, &action, &v.Changed, &v.Mail); err != nil {
 			return proposalVisibility{}, errTriageStorage
 		}
 		v.Active = 0
@@ -227,6 +228,9 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 		action := auditOfferWithdraw
 		if d.Action == "share" {
 			action = auditOfferShare
+			if err = s.queueOfferMail(ctx, tx, id, state.Event+1); err != nil {
+				return err
+			}
 		}
 		if err := recordOperatorOffer(ctx, tx, p, action, id, d.Proposal); err != nil {
 			return err
