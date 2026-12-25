@@ -89,5 +89,5 @@ func (r hostingNoticeReceipt) message() mail.Message {
 		subject = "Vi har modtaget din indberetning"
 		body = "Devantler Tech har modtaget en indberetning med denne e-mailadresse.\n\nReference "
 	}
-	return mail.Message{ID: "hosting-notice-" + r.reportID, To: r.recipient, Subject: subject, Body: body + r.reportID + "\n"}
+	return mail.Message{ID: "hosting-notice-" + r.reportID, To: r.recipient, Subject: subject, Body: body + r.reportID + "\n\n" + mailContact(r.locale) + "\n"}
 }

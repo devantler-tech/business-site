@@ -45,6 +45,7 @@ func (r hostingNoticeRecipient) statement(reportID, lang string, decision hostin
 			facts + "\n" + decision.Facts,
 			basis + "\n" + decision.Basis,
 			redress + "\n" + decision.Redress,
+			mailContact(lang),
 		}, "\n\n") + "\n",
 	}
 }

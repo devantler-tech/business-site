@@ -107,7 +107,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			if label := map[string]string{"da": "Open the portal", "en": "Åbn portalen"}[lang]; strings.Contains(designed, label) {
 				t.Errorf("%s-%s: the button is in the other language", name, lang)
 			}
-			if !strings.HasPrefix(name, "hosting-") && !strings.Contains(text, "ned@devantler.tech") {
+			if !strings.Contains(text, "ned@devantler.tech") {
 				t.Errorf("%s-%s: does not say where to write", name, lang)
 			}
 			if previews != "" {

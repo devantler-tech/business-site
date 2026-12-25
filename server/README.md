@@ -368,6 +368,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 |-------------------------------|------------------------------------|
 | `portal-contact-verification` | `PORTAL_CONTACT_VERIFICATION_FLAG` |
 | `portal-support`              | `PORTAL_SUPPORT_FLAG`              |
+| `portal-hosting-notices`      | `PORTAL_HOSTING_NOTICES_FLAG`      |
 | `portal-requests`             | `PORTAL_REQUESTS_FLAG`             |
 | `portal-request-cancellation` | `PORTAL_REQUEST_CANCELLATION_FLAG` |
 | `portal-triage`               | `PORTAL_TRIAGE_FLAG`               |
@@ -407,6 +408,8 @@ The update-terms setting requires update coverage before sharing, accepting or
 ordering a paid standalone software quote. A customer acknowledges statutory-only
 coverage at checkout. Keep the setting off until the wording is approved and
 outstanding quotes have been reissued. Existing order confirmations remain readable.
+The hosting-notices setting opens the public form for illegal content on a hosted site,
+its emails and the operator’s case list. Keep it off until the terms text is approved.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the

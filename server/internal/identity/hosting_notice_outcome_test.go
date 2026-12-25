@@ -231,7 +231,7 @@ func TestHostingNoticeOutcomeMessageStatesTheDecision(t *testing.T) {
 		message := hostingNoticeOutcome{reportID: "case", revision: 2, locale: want.locale, recipient: "reporter@example.invalid",
 			outcome: want.outcome, redress: "Write to us."}.message()
 		if message.To != "reporter@example.invalid" || message.ID != "hosting-outcome-case-2" || message.Subject != want.subject ||
-			!strings.HasPrefix(message.Body, want.sentence+"\n") || !strings.HasSuffix(message.Body, want.heading+"\nWrite to us.\n") {
+			!strings.HasPrefix(message.Body, want.sentence+"\n") || !strings.HasSuffix(message.Body, want.heading+"\nWrite to us.\n\n"+mailContact(want.locale)+"\n") {
 			t.Errorf("the %s %s message reads %+v", want.locale, want.outcome, message)
 		}
 	}

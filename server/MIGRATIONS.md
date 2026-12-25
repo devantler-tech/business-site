@@ -697,8 +697,9 @@ serving this release.
 The portal appends each report with an opaque receipt reference and an input
 fingerprint. The web role can insert and read reports. It cannot change or
 delete them. Signed-out problem reporting uses the default-off
-`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
-gate. Apply v88 in the live and practice stores before serving this release.
+`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have their
+own default-off `PORTAL_HOSTING_NOTICES_FLAG`. Apply v88 in the live and practice
+stores before serving this release.
 
 ## v89 tracks workspace invitation delivery
 
