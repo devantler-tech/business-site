@@ -52,13 +52,14 @@ const (
 	freeBusyEntryStatusInvalid  freeBusyFailure = "entry status unexpected"
 	freeBusyEntryAddressInvalid freeBusyFailure = "entry address unexpected"
 	freeBusyEntryVersionInvalid freeBusyFailure = "entry version unexpected"
-	freeBusyEventSetInvalid     freeBusyFailure = "event set incomplete"
+	freeBusyEventSetInvalid     freeBusyFailure = "event set mismatch"
 	freeBusyEventNotExpanded    freeBusyFailure = "event recurrence not expanded"
 	freeBusyEventDataMissing    freeBusyFailure = "event timing missing"
 	freeBusyEventDataInvalid    freeBusyFailure = "event timing unreadable"
 	freeBusyEventKindInvalid    freeBusyFailure = "event component unexpected"
 	freeBusyEventFieldInvalid   freeBusyFailure = "event field unexpected"
 	freeBusyEventTimeInvalid    freeBusyFailure = "event time not in UTC"
+	freeBusyEventSpanInvalid    freeBusyFailure = "event start or end unusable"
 	freeBusyCalendarChanged     freeBusyFailure = "calendar changed during the check"
 )
 

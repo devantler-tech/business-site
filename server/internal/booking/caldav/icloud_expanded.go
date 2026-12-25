@@ -117,8 +117,11 @@ func (c *Client) iCloudBusy(ctx context.Context, client *http.Client, coverage b
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := changes.syncToken(); !ok || len(changes.Responses) != 0 {
+	if len(changes.Responses) != 0 {
 		return nil, freeBusyCalendarChanged
+	}
+	if _, ok := changes.syncToken(); !ok {
+		return nil, freeBusyListingInvalid
 	}
 	return busy, nil
 }
@@ -175,6 +178,9 @@ func expandedICloudPeriod(component *ical.Component) (booking.Interval, bool, er
 	if status == "CANCELLED" || transparency == "TRANSPARENT" {
 		return booking.Interval{}, false, nil
 	}
+	if len(properties.Values("DTSTART")) == 0 {
+		return booking.Interval{}, false, freeBusyEventSpanInvalid
+	}
 	start, err := utcProperty(properties, "DTSTART")
 	if err != nil {
 		return booking.Interval{}, false, freeBusyEventTimeInvalid
@@ -184,20 +190,23 @@ func expandedICloudPeriod(component *ical.Component) (booking.Interval, bool, er
 	case len(durations) == 1 && len(ends) == 0 && strings.HasPrefix(durations[0].Value, "PT"):
 		period, err := utcPeriod(start.Format(calendarUTCLayout) + "/" + durations[0].Value)
 		if err != nil {
-			return booking.Interval{}, false, freeBusyEventTimeInvalid
+			return booking.Interval{}, false, freeBusyEventSpanInvalid
 		}
 		return period, true, nil
 	case len(durations) == 0 && len(ends) == 1:
 		end, err := utcProperty(properties, "DTEND")
-		if err != nil || end.Before(start) {
+		if err != nil {
 			return booking.Interval{}, false, freeBusyEventTimeInvalid
+		}
+		if end.Before(start) {
+			return booking.Interval{}, false, freeBusyEventSpanInvalid
 		}
 		return booking.Interval{Start: start, End: end}, start.Before(end), nil
 	default:
 		// A projection may have converted an all-day start to UTC.
 		// Its implicit end or nominal day length no longer establishes an
 		// exact UTC end, especially on a daylight saving transition.
-		return booking.Interval{}, false, freeBusyEventTimeInvalid
+		return booking.Interval{}, false, freeBusyEventSpanInvalid
 	}
 }
 
