@@ -131,6 +131,10 @@
   resize: vertical;
 }
 
+.unsent-texts textarea + textarea {
+  margin-top: 0.75rem;
+}
+
 .request-receipt dt {
   font-weight: 600;
   margin-top: 1.5rem;
