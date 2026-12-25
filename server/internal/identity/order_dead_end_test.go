@@ -1,0 +1,241 @@
+package identity
+
+// cspell:words behandlingsbilag databehandleraftalen oplysninger tilbuddet
+
+import (
+	"html"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// orderPageText reads the request as the customer sees it.
+func orderPageText(t *testing.T, b *browserFixture, query string) string {
+	t.Helper()
+	return html.UnescapeString(mustPage(t, b, "/portal/requests/"+proposalRequestID+"?"+query))
+}
+
+func fixtureOrderCount(t *testing.T, b *browserFixture) int {
+	t.Helper()
+	var orders int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil {
+		t.Fatal(err)
+	}
+	return orders
+}
+
+// TestOrderPageAsksForMissingContactDetails covers #1709: the confirmation needs
+// a name and email, and the invoice a country and address.
+func TestOrderPageAsksForMissingContactDetails(t *testing.T) {
+	const (
+		noContact = `DELETE FROM portal_contacts`
+		noBilling = `UPDATE portal_contacts SET billing_country='',cvr='',street='',zip='',city=''`
+	)
+	for _, trial := range []struct{ name, lang, change, revision, notice, link, button string }{
+		{"no details", "en", noContact, "0", "Before you can order, add your name, email, country and address.", "Add your details", ">Order with obligation to pay</button>"},
+		{"no details", "da", noContact, "0", "Udfyld navn, e-mail, land og adresse, før du kan bestille.", "Udfyld dine oplysninger", ">Bestil med betalingspligt</button>"},
+		{"name and email only", "en", noBilling, "1", "Before you can order, add your country and address.", "Add your details", ">Order with obligation to pay</button>"},
+		{"name and email only", "da", noBilling, "1", "Udfyld land og adresse, før du kan bestille.", "Udfyld dine oplysninger", ">Bestil med betalingspligt</button>"},
+	} {
+		t.Run(trial.name+" "+trial.lang, func(t *testing.T) {
+			b := billingFixture(t)
+			orders := "/portal/requests/" + proposalRequestID + "/orders"
+			choices := url.Values{"lang": {trial.lang}, "addon": {"language", "statistics"}, "units-language": {"2"}}
+			stale := orderForm(t, b, trial.lang)
+			stale["addon"] = []string{"language:2:1500", "statistics:1:75"}
+			fixtureExec(t, b.pool, trial.change)
+
+			page := orderPageText(t, b, choices.Encode())
+			if !strings.Contains(page, trial.notice) || strings.Contains(page, trial.button) {
+				t.Fatal("the order page does not ask for the missing details in place of the order button")
+			}
+			contact := checkoutContactLink(t, page, trial.link)
+
+			// A page opened earlier still has the button. Its order is refused
+			// before it is saved, and the customer keeps the chosen add-ons.
+			stale.Set("csrf_token", b.csrf("/portal/contact"))
+			status, _, headers := b.request(http.MethodPost, orders, stale, b.site.URL)
+			back, err := url.Parse(headers.Get("Location"))
+			if status != http.StatusSeeOther || err != nil || back.Path != "/portal/requests/"+proposalRequestID ||
+				back.Query().Get("units-language") != "2" || len(back.Query()["addon"]) != 2 {
+				t.Fatalf("an order without the details returned %d to %q", status, headers.Get("Location"))
+			}
+			if orders := fixtureOrderCount(t, b); orders != 0 {
+				t.Fatalf("an order without the details was saved: %d", orders)
+			}
+			if !strings.Contains(orderPageText(t, b, back.RawQuery), trial.notice) {
+				t.Fatal("the refused order does not lead to the missing details")
+			}
+
+			form := contactForm(b.csrf(contact), trial.revision, "Fictional Client", "client@example.invalid", "")
+			for name, value := range map[string]string{"lang": trial.lang, "country": "DK", "cvr": "", "street": "Testvej 1", "zip": "1000", "city": "Testby"} {
+				form.Set(name, value)
+			}
+			status, _, headers = b.request(http.MethodPost, contact, form, b.site.URL)
+			back, err = url.Parse(headers.Get("Location"))
+			if status != http.StatusSeeOther || err != nil || back.Path != "/portal/requests/"+proposalRequestID {
+				t.Fatalf("saving the details returned %d to %q", status, headers.Get("Location"))
+			}
+			page = orderPageText(t, b, back.RawQuery)
+			if strings.Contains(page, trial.notice) || !strings.Contains(page, trial.button) ||
+				!strings.Contains(page, `name="addon" value="language:2:1500"`) || !strings.Contains(page, `name="addon" value="statistics:1:75"`) {
+				t.Fatal("the customer cannot order with the same add-ons after adding the details")
+			}
+			ready := checkoutFormFields(t, http.StatusOK, page, trial.lang)
+			ready.Set("collection", "invoice")
+			ready["addon"] = stale["addon"]
+			if status, _, _ = b.request(http.MethodPost, orders, ready, b.site.URL); status != http.StatusSeeOther || fixtureOrderCount(t, b) != 1 {
+				t.Fatalf("the completed customer could not order: %d", status)
+			}
+		})
+	}
+}
+
+// A workspace the operator linked to a Numina contact already has its billing
+// details there, so only the confirmation's recipient is needed.
+func TestOrderNeedsNoAddressForALinkedNuminaContact(t *testing.T) {
+	b := billingFixture(t)
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
+	fixtureExec(t, b.pool, `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','fixture-linked')`)
+	form := orderForm(t, b, "en")
+	fixtureExec(t, b.pool, `DELETE FROM portal_contacts`)
+	if page := orderPageText(t, b, "lang=en"); !strings.Contains(page, "Before you can order, add your name and email.") {
+		t.Fatal("a linked customer was not asked for just a name and email")
+	}
+	if page := orderPageText(t, b, "lang=da"); !strings.Contains(page, "Udfyld navn og e-mail, før du kan bestille.") {
+		t.Fatal("en tilknyttet kunde blev ikke bedt om navn og e-mail")
+	}
+	insertFixtureClientContact(t, b)
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther || fixtureOrderCount(t, b) != 1 {
+		t.Fatalf("a linked customer could not order: %d", status)
+	}
+}
+
+// TestHostingOfferNeedsItsScheduleBeforeSharing covers #1710 for the operator.
+func TestHostingOfferNeedsItsScheduleBeforeSharing(t *testing.T) {
+	b := sharingFixtureWithSchedule(t, false)
+	path := "/portal/operator/requests/" + proposalRequestID
+	for _, trial := range []struct{ lang, notice, followUp, share string }{
+		{"en", "Complete the project processing schedule in both languages before sharing the offer.", "Update the offer", "Share version 1 for review"},
+		{"da", "Udfyld projektets behandlingsbilag på begge sprog, før du deler tilbuddet.", "Opdater tilbuddet", "Del version 1 til gennemgang"},
+	} {
+		page := html.UnescapeString(mustPage(t, b, path+"?lang="+trial.lang))
+		if !strings.Contains(page, trial.notice) || !strings.Contains(page, trial.followUp) || strings.Contains(page, trial.share) ||
+			!strings.Contains(page, "reissue=1#processing-schedule") {
+			t.Errorf("%s operator page does not say what the offer is missing", trial.lang)
+		}
+		share := visibilityForm(t, b, "0", "1", "1", "share")
+		share.Set("lang", trial.lang)
+		status, body, _ := b.request(http.MethodPost, path+"/proposal-visibility", share, b.site.URL)
+		if status != http.StatusConflict || !strings.Contains(html.UnescapeString(body), trial.notice) {
+			t.Errorf("%s share without a schedule returned %d", trial.lang, status)
+		}
+	}
+	var shared int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_proposal_visibility`).Scan(&shared); err != nil || shared != 0 {
+		t.Fatalf("the incomplete offer was shared %d times: %v", shared, err)
+	}
+	if page := mustPage(t, b, path+"?lang=en&reissue=1"); !strings.Contains(page, `<details class="offer-terms" open>`) {
+		t.Error("the new draft hides the missing schedule in a closed section")
+	}
+	draft := proposalForm(t, b)
+	addFixtureProcessingSchedule(draft)
+	saveFixtureProposal(t, b, draft)
+	saveVisibility(t, b, visibilityForm(t, b, "0", "2", "2", "share"))
+}
+
+// shareHostingOfferWithoutSchedule records an offer as releases before #1710 could share it.
+func shareHostingOfferWithoutSchedule(t *testing.T) *browserFixture {
+	t.Helper()
+	b := sharingFixtureWithSchedule(t, false)
+	fixtureExec(t, b.pool, `INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject)
+ VALUES($1,'private-client-key',1,0,1,1,'share',$2,$3,'proposal-operator')`, proposalRequestID, secret(), b.f.issuer)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	triageSignIn(t, b, "consent-client", "private-client-key", "client")
+	return b
+}
+
+// acceptHostingOfferWithoutSchedule records a customer's acceptance of that offer.
+func acceptHostingOfferWithoutSchedule(t *testing.T) *browserFixture {
+	t.Helper()
+	b := shareHostingOfferWithoutSchedule(t)
+	quote, err := scanProposal(b.pool.QueryRow(t.Context(), `SELECT `+proposalColumns+` FROM portal_proposals p WHERE p.request_id=$1`, proposalRequestID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := proposalContentHash(quote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixtureExec(t, b.pool, `INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash)
+ VALUES($1,$2,'private-client-key',$3,'consent-client',$4,1,1,$5)`, secret(), proposalRequestID, b.f.issuer, secret(), hash)
+	billingFlags(t, b, true)
+	confirmationFixture(t, b)
+	insertFixtureClientContact(t, b)
+	return b
+}
+
+// TestSharedHostingOfferWithoutScheduleSaysWhatHappensNext covers #1710 for
+// offers shared, and possibly accepted, before the requirement.
+func TestSharedHostingOfferWithoutScheduleSaysWhatHappensNext(t *testing.T) {
+	notices := []struct{ lang, notice, action string }{
+		{"en", "Devantler Tech needs to finish the data processing agreement in this offer before you can order.", "Update the offer"},
+		{"da", "Devantler Tech skal gøre databehandleraftalen i tilbuddet færdig, før du kan bestille.", "Opdater tilbuddet"},
+	}
+	check := func(t *testing.T, b *browserFixture) {
+		t.Helper()
+		for _, trial := range notices {
+			page := orderPageText(t, b, "lang="+trial.lang)
+			if strings.Count(page, trial.notice) != 1 || !strings.Contains(page, `href="mailto:ned@devantler.tech"`) ||
+				strings.Contains(page, `name="terms_hash"`) {
+				t.Errorf("%s customer is not told once what happens next", trial.lang)
+			}
+		}
+		triageSignIn(t, b, "schedule-operator", "operator-workspace", "operator")
+		for _, trial := range notices {
+			list := html.UnescapeString(mustPage(t, b, "/portal/operator/requests?lang="+trial.lang))
+			detail := html.UnescapeString(mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang="+trial.lang))
+			if !strings.Contains(list, trial.action) || !strings.Contains(detail, trial.action) {
+				t.Errorf("%s operator is not told that the offer needs an update", trial.lang)
+			}
+		}
+
+		// The completed offer replaces the old one, and the customer can order it.
+		saveFixtureProposal(t, b, proposalForm(t, b))
+		saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
+		b.signOut()
+		b.as("consent-client")
+		b.finish(b.start())
+		if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("the customer could not accept the completed offer: %d", status)
+		}
+		placeInvoiceOrder(t, b)
+		if fixtureOrderCount(t, b) != 1 {
+			t.Fatal("the completed offer was not ordered")
+		}
+	}
+	t.Run("shared", func(t *testing.T) {
+		b := shareHostingOfferWithoutSchedule(t)
+		status, body, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-review", acceptanceReviewForm(t, b), b.site.URL)
+		if status != http.StatusOK || strings.Contains(body, `id="confirm-proposal"`) || !strings.Contains(body, notices[0].notice) {
+			t.Errorf("the incomplete offer can still be accepted: %d", status)
+		}
+		billingFlags(t, b, true)
+		confirmationFixture(t, b)
+		insertFixtureClientContact(t, b)
+		check(t, b)
+	})
+	t.Run("accepted", func(t *testing.T) {
+		check(t, acceptHostingOfferWithoutSchedule(t))
+	})
+}
+
+// placeOlderInvoiceOrder leaves an order as releases before #1709 accepted it:
+// from a customer without a country.
+func placeOlderInvoiceOrder(t *testing.T, b *browserFixture) {
+	t.Helper()
+	placeInvoiceOrder(t, b)
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',cvr='',street='',zip='',city=''`)
+}

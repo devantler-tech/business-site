@@ -1086,7 +1086,7 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		path = b.requestInbox()
 	}
 	if kind == "proposal-ordered" || kind == "pace-review-conflict" || kind == "delivery-window-unavailable" ||
-		b.practice && (kind == "delivery-window-share" || kind == "delivery-window-invalid" || kind == "update-terms-share" || kind == "update-terms-invalid") {
+		b.practice && (kind == "delivery-window-share" || kind == "delivery-window-invalid" || kind == "update-terms-share" || kind == "update-terms-invalid" || kind == "processing-schedule-share") {
 		path = b.requestInbox() + "/" + r.PathValue("id")
 	}
 	if kind == "included-task-error" {

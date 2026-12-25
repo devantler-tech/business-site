@@ -344,6 +344,15 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	} else if !internal && (!sale.matches(country, number) || sale.Key() != mc.VAT) {
 		return projectOrder{}, errVATChanged
 	}
+	if !internal {
+		gaps, err := missingContactDetails(ctx, tx, client)
+		if err != nil {
+			return projectOrder{}, err
+		}
+		if gaps.Any() {
+			return projectOrder{}, errContactDetailsRequired
+		}
+	}
 	if sale.Abroad() {
 		if collection != "card" || appointment {
 			return projectOrder{}, ErrDenied
@@ -758,6 +767,8 @@ func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err 
 	switch {
 	case errors.Is(err, errDeliveryWindowRequired):
 		b.renderDeliveryOrderError(w, r)
+	case errors.Is(err, errContactDetailsRequired):
+		b.returnToOrder(w, r)
 	case errors.Is(err, errUpdateTermsRequired):
 		b.renderUpdateTermsError(w, r, "update-terms-missing")
 	case errors.Is(err, errUpdateTermsAck):

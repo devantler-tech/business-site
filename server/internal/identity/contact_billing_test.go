@@ -53,7 +53,8 @@ func postCardOrder(t *testing.T, b *browserFixture, form url.Values) int {
 func TestCardFirstOrderCreatesTheNuminaContact(t *testing.T) {
 	b, stripe, provider := cardWithNumina(t)
 	path := "/portal/requests/" + proposalRequestID + "?lang=en"
-	if page := mustPage(t, b, path); strings.Contains(page, `name="collection" value="card"`) || !strings.Contains(page, "Add or check your billing details") {
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
+	if page := mustPage(t, b, path); strings.Contains(page, `name="collection" value="card"`) || !strings.Contains(page, "Before you can order, add your country and address.") {
 		t.Fatal("checkout did not ask for the billing details first")
 	}
 	if status := saveBilling(t, b, nil); status != http.StatusSeeOther {
