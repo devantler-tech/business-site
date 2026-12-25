@@ -92,6 +92,15 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
       '^https://github\\.com/justinas/nosurf/security/advisories/(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$ ' +
         'https://api.github.com/repos/justinas/nosurf/security-advisories/$1',
       '--exclude', '^https://www\\.retsinformation\\.dk/',
+      '--remap',
+      '^https://token\\.actions\\.githubusercontent\\.com/?$ ' +
+        'https://token.actions.githubusercontent.com/.well-known/openid-configuration',
+      '--exclude-path', '(^|/)(package-lock\\.json|\\.mega-linter\\.yml)$',
+      '--exclude', '^https://devantler\\.tech/build-types/combined-runtime-container/v1$',
+      '--exclude', '^https://github\\.com/devantler-tech/business-site/\\.github/workflows/ci\\.yaml@refs/heads/main$',
+      '--exclude', '^https://github\\.com/(\\$|devantler-tech/business-site/actions/runs/)$',
+      '--exclude', '^http://openbao-active\\.openbao\\.svc\\.cluster\\.local:8200/?$',
+      '--exclude', '^file:///github/workspace/node_modules/@expo-google-fonts/',
     ],
   });
   assert.deepEqual(rules, {
