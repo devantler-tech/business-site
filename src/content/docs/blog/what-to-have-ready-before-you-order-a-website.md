@@ -59,13 +59,13 @@ None of this is hidden. Your proposal lists the scope, the schedule and one pric
 
 A website has to run somewhere after it is built. You have two choices.
 
-You can take the finished site and run it wherever you like. Or I can host it for a fixed monthly price, which covers operation, monitoring, backups, bug fixes, security updates and routine maintenance. Hosting runs in the EU.
+You can take the finished site and run it wherever you like. Or I can host it for a fixed monthly price, which covers operation, monitoring, backups, bug fixes, security updates and routine maintenance. Your project runs on servers in the EU. Domains, email, backups and other connected services can use other providers and locations.
 
 Neither choice is wrong. It is worth deciding early, because it changes what the handover looks like.
 
 ## What happens after you write
 
-1. **A free first conversation.** We talk through your five answers by email or phone.
+1. **A free first conversation.** We go through your five answers by email.
 2. **A written proposal.** You get the scope, the schedule and the fixed price.
 3. **You review and accept it.** The proposal is in the client portal, and nothing starts before you accept it.
 4. **You follow the work.** You see the site take shape and can react early.
