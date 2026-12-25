@@ -18,8 +18,9 @@ type contactGaps struct {
 
 func (g contactGaps) Any() bool { return g.Contact || g.Billing }
 
-// missingContactDetails reads what an order needs. A saved country has the
-// address that belongs to it. A linked Numina contact already has the billing details.
+// missingContactDetails reads what an order needs. Denmark and EU countries are
+// saved only with an address; #1714 covers customers outside the EU. A linked
+// Numina contact already has the billing details.
 func missingContactDetails(ctx context.Context, db queryRower, client string) (contactGaps, error) {
 	var g contactGaps
 	err := db.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM portal_contacts WHERE client_id=$1),
@@ -31,8 +32,8 @@ func missingContactDetails(ctx context.Context, db queryRower, client string) (c
 	return g, nil
 }
 
-// returnToOrder shows the order page again with the add-ons the refused form
-// carried. That page checks every choice itself.
+// returnToOrder says that the order was not placed and shows the order page again
+// with the add-ons the refused form carried. That page checks every choice itself.
 func (b *browser) returnToOrder(w http.ResponseWriter, r *http.Request) {
 	checkout := checkoutContact{request: r.PathValue("id")}
 	for _, value := range r.PostForm["addon"] {
@@ -42,5 +43,6 @@ func (b *browser) returnToOrder(w http.ResponseWriter, r *http.Request) {
 			checkout.addons = append(checkout.addons, orderAddon{ID: id, Quantity: quantity})
 		}
 	}
-	http.Redirect(w, r, checkout.orderURL(language(r)), http.StatusSeeOther)
+	page, _, _ := strings.Cut(checkout.orderURL(language(r)), "#")
+	http.Redirect(w, r, page+"&vat=changed", http.StatusSeeOther)
 }

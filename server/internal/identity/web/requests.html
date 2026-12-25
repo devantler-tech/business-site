@@ -146,7 +146,7 @@
 {{if $ordering}}
 <p>{{if eq .Lang "da"}}Tilbuddet er accepteret.{{else}}Offer accepted.{{end}}{{if not .EditingAddons}} <a href="{{if .ContactEditURL}}{{.ContactEditURL}}{{else}}{{root}}/contact?lang={{.Lang}}{{end}}">{{if eq .Lang "da"}}Ret kontaktoplysninger{{else}}Edit contact details{{end}}</a>{{end}}</p>
 {{end}}
-{{if not .MissingDetails.Any}}{{template "checkout-country-notice" .}}{{end}}
+{{if not (or .MissingDetails.Any .ProcessingAgreementMissing)}}{{template "checkout-country-notice" .}}{{end}}
 {{if .VATChanged}}<p role="status">{{if eq .Lang `da`}}Ordren blev ikke afgivet. Gennemgå prisen og dine oplysninger, før du bestiller igen.{{else}}Your order was not placed. Review the price and your details before you order again.{{end}}</p>{{end}}
 {{if .OrderAcceptance}}{{if and .LaunchEnded (not .Launch)}}<p role="status">{{if eq .Lang `da`}}Den sidste plads med lanceringsrabat blev taget, før du bestilte. Prisen herunder er nu uden rabat. Gennemgå den, før du bestiller.{{else}}The last launch discount place was taken before you ordered. The price below no longer includes the discount. Review it before you order.{{end}}</p>{{end}}<div id="order-summary">{{if .EditingAddons}}{{template "checkout-addon-editor" .}}{{else}}
 <div class="project-flow-grid">

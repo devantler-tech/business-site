@@ -32,11 +32,11 @@ func TestOrderPageAsksForMissingContactDetails(t *testing.T) {
 		noContact = `DELETE FROM portal_contacts`
 		noBilling = `UPDATE portal_contacts SET billing_country='',cvr='',street='',zip='',city=''`
 	)
-	for _, trial := range []struct{ name, lang, change, revision, notice, link, button string }{
-		{"no details", "en", noContact, "0", "Before you can order, add your name, email, country and address.", "Add your details", ">Order with obligation to pay</button>"},
-		{"no details", "da", noContact, "0", "Udfyld navn, e-mail, land og adresse, før du kan bestille.", "Udfyld dine oplysninger", ">Bestil med betalingspligt</button>"},
-		{"name and email only", "en", noBilling, "1", "Before you can order, add your country and address.", "Add your details", ">Order with obligation to pay</button>"},
-		{"name and email only", "da", noBilling, "1", "Udfyld land og adresse, før du kan bestille.", "Udfyld dine oplysninger", ">Bestil med betalingspligt</button>"},
+	for _, trial := range []struct{ name, lang, change, revision, notice, link, button, refused string }{
+		{"no details", "en", noContact, "0", "Before you can order, add your name, email, country and address.", "Add your details", ">Order with obligation to pay</button>", "Your order was not placed."},
+		{"no details", "da", noContact, "0", "Udfyld navn, e-mail, land og adresse, før du kan bestille.", "Udfyld dine oplysninger", ">Bestil med betalingspligt</button>", "Ordren blev ikke afgivet."},
+		{"name and email only", "en", noBilling, "1", "Before you can order, add your country and address.", "Add your details", ">Order with obligation to pay</button>", "Your order was not placed."},
+		{"name and email only", "da", noBilling, "1", "Udfyld land og adresse, før du kan bestille.", "Udfyld dine oplysninger", ">Bestil med betalingspligt</button>", "Ordren blev ikke afgivet."},
 	} {
 		t.Run(trial.name+" "+trial.lang, func(t *testing.T) {
 			b := billingFixture(t)
@@ -64,8 +64,9 @@ func TestOrderPageAsksForMissingContactDetails(t *testing.T) {
 			if orders := fixtureOrderCount(t, b); orders != 0 {
 				t.Fatalf("an order without the details was saved: %d", orders)
 			}
-			if !strings.Contains(orderPageText(t, b, back.RawQuery), trial.notice) {
-				t.Fatal("the refused order does not lead to the missing details")
+			refused := orderPageText(t, b, back.RawQuery)
+			if !strings.Contains(refused, trial.notice) || !strings.Contains(refused, trial.refused) {
+				t.Fatal("the refused order does not say so and lead to the missing details")
 			}
 
 			form := contactForm(b.csrf(contact), trial.revision, "Fictional Client", "client@example.invalid", "")
@@ -222,6 +223,19 @@ func TestSharedHostingOfferWithoutScheduleSaysWhatHappensNext(t *testing.T) {
 		if status != http.StatusOK || strings.Contains(body, `id="confirm-proposal"`) || !strings.Contains(body, notices[0].notice) {
 			t.Errorf("the incomplete offer can still be accepted: %d", status)
 		}
+		review, err := b.svc.prepareProposalReview(t.Context(), authenticateExistingMember(t, b, "consent-client"), proposalRequestID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		accept := url.Values{"csrf_token": {b.csrf("/portal/contact")}, "context_key": {review.Key}, "confirm": {"yes"}, "lang": {"en"}}
+		status, body, _ = b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", accept, b.site.URL)
+		var accepted int
+		if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_proposal_acceptances`).Scan(&accepted); err != nil {
+			t.Fatal(err)
+		}
+		if status != http.StatusConflict || !strings.Contains(body, notices[0].notice) || accepted != 0 {
+			t.Errorf("a direct acceptance returned %d and saved %d records", status, accepted)
+		}
 		billingFlags(t, b, true)
 		confirmationFixture(t, b)
 		insertFixtureClientContact(t, b)
@@ -238,4 +252,22 @@ func placeOlderInvoiceOrder(t *testing.T, b *browserFixture) {
 	t.Helper()
 	placeInvoiceOrder(t, b)
 	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',cvr='',street='',zip='',city=''`)
+}
+
+// The company's own workspace needs no customer agreement, so its hosting offer
+// is shared, accepted and listed without a schedule.
+func TestCompanyHostingOfferNeedsNoSchedule(t *testing.T) {
+	b := internalOrderWithProposal(t, operatorWorkspace, func(t *testing.T, b *browserFixture) url.Values {
+		form := proposalForm(t, b)
+		dropFixtureProcessingSchedule(form)
+		return form
+	})
+	b.signOut()
+	b.as("internal-test-operator")
+	b.finish(b.start())
+	for _, path := range []string{"/portal/operator/requests?lang=en", "/portal/operator/requests/" + proposalRequestID + "?lang=en"} {
+		if page := mustPage(t, b, path); !strings.Contains(page, "Fictional order") || strings.Contains(page, "Update the offer") {
+			t.Errorf("%s asks the operator to add a schedule to the company's own offer", path)
+		}
+	}
 }
