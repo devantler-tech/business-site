@@ -46,12 +46,12 @@ func TestContactNamesTheFieldToCorrect(t *testing.T) {
 				}
 				status, body, _ := b.request(http.MethodPost, "/portal/contact", form, b.site.URL)
 				page := html.UnescapeString(body)
-				if status != http.StatusBadRequest || !strings.Contains(page, `<a id="`+trial.input+`-error" href="#`+trial.input+`">`+want+`</a>`) {
+				if status != http.StatusBadRequest || !strings.Contains(page, `<a href="#`+trial.input+`">`+want+`</a>`) {
 					t.Fatalf("%s: status=%d, the form does not name %s", lang, status, trial.input)
 				}
 				_, field, _ := strings.Cut(page, ` id="`+trial.input+`"`)
 				field, _, _ = strings.Cut(field, ">")
-				if strings.Count(page, `aria-invalid="true"`) != 1 || !strings.Contains(field, `aria-invalid="true"`) || !strings.Contains(field, trial.input+"-error") {
+				if strings.Count(page, `aria-invalid="true"`) != 1 || !strings.Contains(field, `aria-invalid="true"`) || !strings.Contains(field, "contact-errors") {
 					t.Errorf("%s: %s is not the one marked field: %s", lang, trial.input, field)
 				}
 				if !strings.Contains(page, `value="Fictional Client"`) {

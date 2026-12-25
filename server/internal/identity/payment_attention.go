@@ -78,7 +78,7 @@ const paymentAttentionRows = `WITH orders AS (
  FROM orders o JOIN portal_card_money u ON u.order_id=o.id AND u.kind='unfunded' LEFT JOIN returned r ON r.reference=u.reference
  WHERE u.amount_minor>coalesce(r.minor,0)
  UNION ALL
- SELECT 'subscription',o.*,c.subscription_id,'',0,'',false,false
+ SELECT 'subscription',o.*,c.subscription_id,CASE WHEN o.withdrawn_at IS NULL THEN to_char(o.last_month,'YYYY-MM') ELSE '' END,0,'',false,false
  FROM orders o JOIN portal_card_checkouts c ON c.order_id=o.id AND c.subscription_id IS NOT NULL
  WHERE o.source IS DISTINCT FROM 'stripe' AND (
   o.withdrawn_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations x WHERE x.subscription_id=c.subscription_id)

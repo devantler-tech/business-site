@@ -418,8 +418,24 @@ func (c *Client) CheckSandboxTaxRate(ctx context.Context, id string) error {
 	return nil
 }
 
+// endedSubscription reports when a subscription ended that Stripe refuses to change,
+// for example one already ended in the Stripe Dashboard. For any other it returns cause.
+func (c *Client) endedSubscription(ctx context.Context, subscription string, cause error) (time.Time, error) {
+	var s struct {
+		ID       string `json:"id"`
+		Status   string `json:"status"`
+		EndedAt  int64  `json:"ended_at"`
+		LiveMode *bool  `json:"livemode"`
+	}
+	if c.call(ctx, http.MethodGet, "/v1/subscriptions/"+subscription, url.Values{}, "", &s) != nil ||
+		s.ID != subscription || s.Status != "canceled" || s.EndedAt <= 0 || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {
+		return time.Time{}, cause
+	}
+	return time.Unix(s.EndedAt, 0), nil
+}
+
 // CancelSubscriptionNow ends a subscription immediately, without proration,
-// and returns when Stripe ended it.
+// and returns when Stripe ended it, also when it had already ended.
 func (c *Client) CancelSubscriptionNow(ctx context.Context, subscription string) (time.Time, error) {
 	if !subscriptionID.MatchString(subscription) {
 		return time.Time{}, errors.New("stripe: invalid subscription")
@@ -430,7 +446,7 @@ func (c *Client) CancelSubscriptionNow(ctx context.Context, subscription string)
 		LiveMode   *bool  `json:"livemode"`
 	}
 	if err := c.call(ctx, http.MethodDelete, "/v1/subscriptions/"+subscription, url.Values{}, "", &s); err != nil {
-		return time.Time{}, err
+		return c.endedSubscription(ctx, subscription, err)
 	}
 	if s.ID != subscription || s.CanceledAt == nil || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {
 		return time.Time{}, errors.New("stripe: response malformed")
@@ -472,7 +488,7 @@ func (c *Client) PaymentReferences(ctx context.Context, paymentIntent string) ([
 }
 
 // CancelSubscriptionAt ends a subscription at the given time without
-// proration and returns the time Stripe confirmed.
+// proration and returns the time Stripe confirmed, or when it had already ended.
 func (c *Client) CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error) {
 	if !subscriptionID.MatchString(subscription) {
 		return time.Time{}, errors.New("stripe: invalid subscription")
@@ -484,7 +500,7 @@ func (c *Client) CancelSubscriptionAt(ctx context.Context, subscription string, 
 	}
 	form := url.Values{"cancel_at": {strconv.FormatInt(at.Unix(), 10)}, "proration_behavior": {"none"}}
 	if err := c.call(ctx, http.MethodPost, "/v1/subscriptions/"+subscription, form, "", &s); err != nil {
-		return time.Time{}, err
+		return c.endedSubscription(ctx, subscription, err)
 	}
 	if s.ID != subscription || s.CancelAt == nil || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {
 		return time.Time{}, errors.New("stripe: response malformed")

@@ -871,5 +871,5 @@ would read the amounts as VAT-inclusive.
 
 The migration adds one append-only table with card payments that match no charge, and
 with the amounts Stripe has refunded or a dispute has taken back. The operator's page reads it to
-say what to return. Existing records are unchanged and nothing is backfilled. Apply v111 to both
+say what to return. Nothing is backfilled: earlier partial refunds and unmatched payments are not listed. Apply v111 to both
 stores before deploying the runtime.

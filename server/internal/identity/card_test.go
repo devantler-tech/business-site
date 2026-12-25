@@ -49,6 +49,7 @@ type fakeStripe struct {
 	expired    []string            // Checkout Sessions asked to close
 	failExpire bool                // answer every close with 500
 	endedFirst bool                // a subscription had ended when a close was asked for
+	ended      int64               // when every subscription has already ended at Stripe
 }
 
 func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -199,6 +200,10 @@ func (f *fakeStripe) serveLookup(w http.ResponseWriter, r *http.Request) {
 			f.items[sub] = slices.DeleteFunc(addons, func(a string) bool { return "si_"+strings.ReplaceAll(a, "-", "_") == item })
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": item, "deleted": true})
+	case r.Method == "GET" && f.ended > 0 && strings.HasPrefix(r.URL.Path, "/v1/subscriptions/"):
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": strings.TrimPrefix(r.URL.Path, "/v1/subscriptions/"), "status": "canceled", "ended_at": f.ended})
+	case r.Method == "DELETE" && f.ended > 0:
+		w.WriteHeader(http.StatusNotFound)
 	case r.Method == "DELETE":
 		subscription := strings.TrimPrefix(r.URL.Path, "/v1/subscriptions/")
 		f.cancels = append(f.cancels, url.Values{"subscription": {subscription}, "immediately": {"true"}})
