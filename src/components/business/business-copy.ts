@@ -140,7 +140,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
         boundary: 'I assess each request individually. If I can help, we agree the scope, timing and price before work begins.',
         action: 'Discuss your request'
       },
-      priceNote: 'Prices are fixed prices in DKK for the scope each offer describes. Domains, external tools and usage-based charges are additional unless included in your proposal. Hosted projects include routine maintenance in the agreed monthly price; capacity, backups and human support terms are specified in your proposal. Prices include 25% Danish VAT.',
+      priceNote: 'Prices are fixed prices in DKK for the scope each offer describes. Domains, external tools and usage-based charges are additional unless included in your proposal. Hosted projects include backups and routine maintenance in the agreed monthly price; capacity and human support terms are specified in your proposal. Prices include 25% Danish VAT.',
       hostingTitle: 'Hosting that fits the project—not the other way around.',
       hostingLocation: 'Optional hosting runs in the EU, on Hetzner servers. This covers where your project runs; domains, email, backups and other connected services can use other providers and locations.',
       hostingText: [paceHostingCopy.en.hosting, `${paceHostingCopy.en.pace} ${pacePriceSummary('en')}`, paceHostingCopy.en.priceApproval],
@@ -166,7 +166,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
         { title: 'Security as a routine', text: 'GitHub security scans and dependency checks help flag risky code, exposed secrets and outdated packages.' },
         { title: 'Maintained with care', text: 'Agents help review changes and keep dependencies current. I remain responsible for what ships.' }
       ],
-      qualityScope: 'Checks fit the project. Capacity, backups and human support terms are specified in your proposal.',
+      qualityScope: 'Checks fit the project. Hosting includes backups. Capacity and human support terms are specified in your proposal.',
       qualityLink: 'See the checks in practice',
       profile: 'About Devantler Tech',
       blog: 'Read the journal',
@@ -242,7 +242,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
         boundary: 'Jeg vurderer hver opgave individuelt. Hvis jeg kan hjælpe, aftaler vi omfang, tidsplan og pris, før arbejdet begynder.',
         action: 'Lad os tale om din opgave'
       },
-      priceNote: 'Priserne er faste priser i danske kroner for det omfang, hver ydelse beskriver. Domæner, eksterne værktøjer og forbrugsafhængige gebyrer kommer oveni, medmindre de er med i tilbuddet. Hostede projekter har løbende vedligeholdelse med i den aftalte månedspris; kapacitet, backup og menneskelig support beskrives i tilbuddet. Priserne er inkl. 25 % moms.',
+      priceNote: 'Priserne er faste priser i danske kroner for det omfang, hver ydelse beskriver. Domæner, eksterne værktøjer og forbrugsafhængige gebyrer kommer oveni, medmindre de er med i tilbuddet. Hostede projekter har backup og løbende vedligeholdelse med i den aftalte månedspris; kapacitet og personlig support beskrives i tilbuddet. Priserne er inkl. 25 % moms.',
       hostingTitle: 'Hosting, der passer til projektet—ikke omvendt.',
       hostingLocation: 'Den valgfrie hosting kører i EU på servere hos Hetzner. Det gælder, hvor dit projekt kører; domæner, e-mail, backup og andre tilknyttede tjenester kan bruge andre leverandører og placeringer.',
       hostingText: [paceHostingCopy.da.hosting, `${paceHostingCopy.da.pace} ${pacePriceSummary('da')}`, paceHostingCopy.da.priceApproval],
@@ -268,7 +268,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
         { title: 'Sikkerhed som en rutine', text: 'GitHubs sikkerhedsscanning og kontrol af afhængigheder hjælper med at opdage risikabel kode, lækkede hemmeligheder og forældede pakker.' },
         { title: 'Vedligeholdt med omtanke', text: 'Agenter hjælper med at gennemgå ændringer og holde afhængigheder opdateret. Jeg har stadig ansvaret for det, der leveres.' }
       ],
-      qualityScope: 'Kontrollen tilpasses projektet. Kapacitet, backup og personlig support beskrives i tilbuddet.',
+      qualityScope: 'Kontrollen tilpasses projektet. Hosting omfatter backup. Kapacitet og personlig support beskrives i tilbuddet.',
       qualityLink: 'Se kontrollen i praksis',
       profile: 'Om Devantler Tech',
       blog: 'Læs journalen (engelsk)',

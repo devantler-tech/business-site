@@ -15,7 +15,7 @@ export function createClientCopy (revisedOffer: boolean) {
         { title: 'Security from the start', text: 'Automated checks help spot risky changes and outdated software. Access and data needs are considered as part of the project—not left until the end.' },
         { title: 'A responsible handover', text: 'Changes are reviewed before they ship. You know who built the work, how to use it and what ongoing care has been agreed.' }
       ],
-      qualityScope: 'Checks are chosen for each project; they are not a certification or a promise of flawless software. Hosting includes bug fixes, security updates and routine maintenance. Capacity, backups and human support terms are specified in your proposal.',
+      qualityScope: 'Checks are chosen for each project; they are not a certification or a promise of flawless software. Hosting includes backups, bug fixes, security updates and routine maintenance. Capacity and human support terms are specified in your proposal.',
       portfolioBridge: 'Websites, web apps and practical tools. Explore selected work by Devantler Tech.',
       projectsIntro: 'Different projects. The same care for the people who use them.',
       familyLabel: '01 / Websites & web apps',
@@ -45,7 +45,7 @@ export function createClientCopy (revisedOffer: boolean) {
         { title: 'Sikkerhed fra starten', text: 'Automatiske kontroller hjælper med at opdage risikable ændringer og forældet software. Adgang og databehov tænkes ind i projektet—ikke først til sidst.' },
         { title: 'En ansvarlig overdragelse', text: 'Ændringer gennemgås før udgivelse. Du ved, hvem der har bygget løsningen, hvordan den bruges, og hvilken løbende vedligeholdelse der er aftalt.' }
       ],
-      qualityScope: 'Kontrollen vælges til hvert projekt; den er ikke en certificering eller et løfte om fejlfri software. Hosting omfatter fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse. Kapacitet, backup og personlig support aftales i tilbuddet.',
+      qualityScope: 'Kontrollen vælges til hvert projekt; den er ikke en certificering eller et løfte om fejlfri software. Hosting omfatter backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse. Kapacitet og personlig support aftales i tilbuddet.',
       portfolioBridge: 'Hjemmesider, webapps og nyttige værktøjer. Se udvalgte projekter fra Devantler Tech.',
       projectsIntro: 'Forskellige projekter. Samme omtanke for dem, der bruger dem.',
       familyLabel: '01 / Hjemmesider og webapps',

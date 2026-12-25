@@ -9,7 +9,7 @@ export const previewSupporting = {
     aboutIntro: 'One person, from the first conversation to the finished software.',
     founderRole: 'Founder & developer',
     founderText: 'I’m Nikolai. Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services, and maintain a collection of developer tools with public source code.',
-    founderNote: 'There is no account manager or large team behind the scenes. You talk directly to the person building your project. We plan manageable iterations so each gets proper attention alongside my other commitments.',
+    founderNote: 'There is no account manager or large team behind the scenes. You talk directly to the person building your project. I use AI tools to develop and review software, and I am responsible for what I deliver. We plan manageable iterations so each gets proper attention alongside my other commitments.',
     approachTitle: 'What working together looks like',
     principles: [
       { title: 'A clear first version, with room to grow', text: 'We agree what the software needs to do first, what it costs and what can wait. Larger applications grow through further iterations with agreed scope and prices.' },
@@ -54,7 +54,7 @@ export const previewSupporting = {
     aboutIntro: 'Én person, fra den første samtale til den færdige software.',
     founderRole: 'Stifter og udvikler',
     founderText: 'Jeg hedder Nikolai. Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services og vedligeholder en række udviklerværktøjer med offentlig kildekode.',
-    founderNote: 'Der er ingen kundekonsulent eller stort team bag kulisserne. Du taler direkte med den, der bygger dit projekt. Vi planlægger overskuelige etaper, så hver etape får ordentlig opmærksomhed ved siden af mine øvrige forpligtelser.',
+    founderNote: 'Der er ingen kundekonsulent eller stort team bag kulisserne. Du taler direkte med den, der bygger dit projekt. Jeg bruger AI-værktøjer, når jeg udvikler og gennemgår software, og jeg har selv ansvaret for det, jeg leverer. Vi planlægger overskuelige etaper, så hver etape får ordentlig opmærksomhed ved siden af mine øvrige forpligtelser.',
     approachTitle: 'Sådan samarbejder vi',
     principles: [
       { title: 'En klar første version med plads til at vokse', text: 'Vi aftaler, hvad softwaren skal kunne først, hvad det koster, og hvad der kan vente. Større applikationer vokser gennem nye etaper med aftalt omfang og pris.' },
