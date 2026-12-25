@@ -514,7 +514,23 @@ The portal sends these emails about an order itself, in the language the client 
   number that the copied terms already state (`LinkOrderTerms` refuses a phone they do not). The original acceptance ID,
   proposal version/content reference and terms reference are retained with it;
 - a **withdrawal receipt** when the client withdraws (section 20 a), with what happens to
-  what they paid.
+  what they paid;
+- a **note that a monthly service ends** (`ending_mail.go`, migration v112): one when all monthly
+  billing ends, and one for each add-on that ends on its own. It names the last month the client
+  pays for and what falls away or continues. It is sent whether the client or the operator ends
+  it. When Stripe ends a subscription by itself, for example after failed payments, the note only
+  says that no more is charged and asks the client to write if they want to continue, because
+  the last month may be unpaid. Ending Pace through its own form keeps its own confirmation.
+
+The law does not require the last note: it asks that an agreement can be ended where it was made
+(section 28 a). It is service and proof. A problem report gets no email, because the page shows
+that it was received.
+
+A **failed monthly card payment** is Stripe's email, not the portal's: the portal neither receives
+that event nor holds the card. The email links to Stripe's page for a new card. It is switched on for the
+whole account with *Send emails when card payments fail* under
+[revenue recovery](https://docs.stripe.com/billing/revenue-recovery/customer-emails#failed-payment-notifications).
+Stripe's documentation does not say in which language it is sent, so try it in a sandbox with a Danish customer first.
 
 The time of an order or withdrawal is Danish time with the UTC offset, because the receipt proves the day.
 Each price in the confirmation says that it includes VAT; a reverse charge order explains its prices in one

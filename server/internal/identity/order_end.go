@@ -281,6 +281,9 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject, review.statement()); err != nil {
 			return errTriageStorage
 		}
+		if err = (endingMail{order: o, last: last, byClient: true}).queue(ctx, tx, confirmation.lang); err != nil {
+			return err
+		}
 	}
 	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {
 		return err
@@ -352,6 +355,11 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	if !recorded.Equal(last) {
 		return errProposalConflict
+	}
+	if o.End == nil {
+		if err = (endingMail{order: o, last: last}).queue(ctx, tx, ""); err != nil {
+			return err
+		}
 	}
 	if err = commitProposalWrite(ctx, p, tx, ready); err != nil {
 		return err

@@ -1,0 +1,133 @@
+package identity
+
+// cspell:words opsagt opsigelsen eventuelle findes stoppet Kortabonnementet beholde hurtigst muligt ydelser ydelserne månedlige beløb derefter tilvalget kortabonnement afsluttet trukket beholder leveret gælder
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// endingMail is what a customer is told when something they pay for monthly ends.
+// last is the last month they pay for, and addon is nil when all of it ends.
+type endingMail struct {
+	order    projectOrder
+	addon    *orderAddon
+	last     time.Time
+	byClient bool // the customer ended it, not the operator
+}
+
+func (m endingMail) kind() string {
+	if m.addon != nil {
+		return "addon-end:" + m.addon.ID
+	}
+	return "billing-end"
+}
+
+func (m endingMail) text(lang string) (subject, body string) {
+	o, danish := m.order, lang == "da"
+	next := m.last.AddDate(0, 1, 0).Format("2006-01")
+	gross, _ := o.monthlyPricing(next)
+	month, what, vat := m.last.Format("January 2006"), "hosting and the monthly add-ons", " "+o.VAT.AmountVAT(lang)
+	if danish {
+		month, what = danishMonths[m.last.Month()-1]+" "+m.last.Format("2006"), "hosting og de månedlige tilvalg"
+	}
+	amount := gross / 100
+	if m.addon != nil {
+		what, amount = m.addon.Title(lang), m.addon.TotalDKK()
+	}
+
+	subject, body = "Your monthly services are ending", fmt.Sprintf("We have recorded the end of %s on order %s.", what, o.ID)
+	if m.byClient {
+		body = fmt.Sprintf("You have ended %s on order %s.", what, o.ID)
+	}
+	if danish {
+		subject, body = "Dine månedlige ydelser stopper", fmt.Sprintf("Vi har registreret opsigelsen af %s på ordre %s.", what, o.ID)
+		if m.byClient {
+			body = fmt.Sprintf("Du har opsagt %s på ordre %s.", what, o.ID)
+		}
+	}
+	switch {
+	case o.Collection == "internal" && danish:
+		body += fmt.Sprintf("\n\nDen sidste måned er %s. Du betaler 0 DKK.", month)
+	case o.Collection == "internal":
+		body += fmt.Sprintf("\n\nThe last month is %s. You pay 0 DKK.", month)
+	case o.MonthlyFrom.After(m.last) && danish:
+		body += "\n\nDet stopper før den første månedlige betaling, så du skal ikke betale noget for det."
+	case o.MonthlyFrom.After(m.last):
+		body += "\n\nIt ends before the first monthly payment, so you pay nothing for it."
+	case danish:
+		body += fmt.Sprintf("\n\nDen sidste måned, du betaler for, er %s. Derefter bortfalder %d DKK%s om måneden.", month, amount, vat)
+	default:
+		body += fmt.Sprintf("\n\nThe last month you pay for is %s. After that, %d DKK%s a month falls away.", month, amount, vat)
+	}
+	switch {
+	case m.addon != nil && o.Collection == "internal" && danish:
+		body += "\n\nHosting og eventuelle øvrige tilvalg fortsætter."
+	case m.addon != nil && o.Collection == "internal":
+		body += "\n\nHosting and any other add-ons continue."
+	case m.addon != nil && danish:
+		body += fmt.Sprintf("\n\nHosting og eventuelle øvrige tilvalg fortsætter for %d DKK%s om måneden.", gross/100-amount, vat)
+	case m.addon != nil:
+		body += fmt.Sprintf("\n\nHosting and any other add-ons continue at %d DKK%s a month.", gross/100-amount, vat)
+	}
+	if danish {
+		body += "\n\nDu beholder leveret arbejde. Fakturaer og betalinger, der allerede findes, gælder fortsat."
+	} else {
+		body += "\n\nYou keep delivered work. Existing invoices and payments still apply."
+	}
+	return subject, body
+}
+
+// stripeEndText is for a subscription that Stripe ended, for example after failed
+// payments. It names no paid month, because the last one may be unpaid.
+func stripeEndText(order, lang string) (subject, body string) {
+	if lang == "da" {
+		return "Din månedlige kortbetaling er stoppet", fmt.Sprintf("Kortabonnementet på ordre %s er afsluttet. Der bliver ikke trukket flere månedlige beløb på dit kort.\n\nVil du beholde hosting og dine månedlige tilvalg, eller er det en fejl, så skriv til os hurtigst muligt.", order)
+	}
+	return "Your monthly card payment has stopped", fmt.Sprintf("The card subscription on order %s has ended. No more monthly amounts will be charged to your card.\n\nIf you want to keep hosting and your monthly add-ons, or if this is a mistake, please write to us as soon as you can.", order)
+}
+
+// orderLanguage is the language the customer ordered in.
+func orderLanguage(ctx context.Context, tx pgx.Tx, order string) (string, error) {
+	lang := "en"
+	err := tx.QueryRow(ctx, `SELECT CASE WHEN EXISTS (SELECT 1 FROM portal_mail_outbox WHERE order_id=$1
+ AND kind='order-confirmation' AND subject LIKE 'Ordrebekræftelse%') THEN 'da' ELSE 'en' END`, order).Scan(&lang)
+	if err != nil {
+		return "", errTriageStorage
+	}
+	return lang, nil
+}
+
+// queueEndingMail queues the email in the transaction that records the end, once
+// for each kind. Without any address the end still stands, as a withdrawal does.
+func queueEndingMail(ctx context.Context, tx pgx.Tx, order, kind, lang, subject, body string) error {
+	signOff := "Kind regards"
+	if lang == "da" {
+		signOff = "Venlig hilsen"
+	}
+	body += "\n\n" + mailContact(lang) + "\n\n" + signOff + "\nDevantler Tech · CVR 46830385 · ned@devantler.tech\n"
+	if _, err := tx.Exec(ctx, `WITH contact AS (SELECT c.email FROM portal_contacts c JOIN portal_orders o ON o.client_id=c.client_id WHERE o.id=$2 FOR SHARE OF c),
+ recipients AS (SELECT email AS recipient,0 AS priority FROM contact WHERE email<>''
+  UNION ALL SELECT recipient,1 FROM portal_mail_outbox WHERE order_id=$2 AND kind='order-confirmation')
+ INSERT INTO portal_mail_outbox(id,order_id,kind,recipient,subject,body)
+ SELECT $1,$2,$3,recipient,$4,$5 FROM recipients ORDER BY priority LIMIT 1 ON CONFLICT(order_id,kind) DO NOTHING`,
+		secret(), order, kind, subject, body); err != nil {
+		return errTriageStorage
+	}
+	return nil
+}
+
+// queue tells the customer in lang, or in the language of the order when lang is empty.
+func (m endingMail) queue(ctx context.Context, tx pgx.Tx, lang string) error {
+	if lang == "" {
+		var err error
+		if lang, err = orderLanguage(ctx, tx, m.order.ID); err != nil {
+			return err
+		}
+	}
+	subject, body := m.text(lang)
+	return queueEndingMail(ctx, tx, m.order.ID, m.kind(), lang, subject, body)
+}
