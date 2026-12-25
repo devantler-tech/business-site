@@ -396,8 +396,7 @@ func orderFactsFixture(t *testing.T, trial orderFactsCase) *browserFixture {
 			quote.Set("update_scope", "Security fixes for the fictional app")
 			quote.Set("update_days", "28")
 		}
-	} else {
-		addFixtureProcessingSchedule(quote)
+		dropFixtureProcessingSchedule(quote)
 	}
 	saveFixtureProposal(t, b, quote)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))

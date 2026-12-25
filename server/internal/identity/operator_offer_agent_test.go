@@ -278,6 +278,7 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 		t.Fatal("correcting an agent-based draft must retain the operator's edited price and its catalogue reference")
 	}
 	form.Set("monthly_terms", "Hosting and maintenance")
+	addFixtureProcessingSchedule(form)
 	selected := form.Get("agent_draft_id")
 	form.Set("agent_draft_id", "1f43bccd-9f4f-4f91-8bd5-1c386831093d")
 	if status, _, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != http.StatusConflict {
@@ -374,6 +375,7 @@ func shareOfferForRevisedRequest(t *testing.T, b *browserFixture, path string) {
 	form.Set("monthly_terms", "Hosting and routine maintenance")
 	form.Set("service_kind", "software")
 	form.Set("delivery_days", "28")
+	addFixtureProcessingSchedule(form)
 	saveFixtureProposal(t, b, form)
 	saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
 }
