@@ -278,7 +278,10 @@ first. A sign-in that authenticates without an invitation or membership is refus
 without an error page: the portal session and, with the upstream logout configured, the
 ZITADEL session end, and the browser returns to a fresh login. Every refusal looks the
 same. After three refusals within ten minutes the browser sees one static invitation-only
-page instead, so a lasting upstream session cannot cause a redirect loop. Sign-out ends
+page instead, so a lasting upstream session cannot cause a redirect loop. An attempt that expired or was interrupted says so and
+offers a new sign-in; it never mentions an invitation. A sign-in started from a project
+request returns to that request. Only its opaque ID is kept, in the server-side session,
+and the request page checks access itself. Sign-out ends
 the portal session and the ZITADEL session, then lands on the public site. Upstream
 deactivation prevents new login but does not instantly revoke portal sessions;
 revoke portal membership/sessions for immediate denial and test each boundary.

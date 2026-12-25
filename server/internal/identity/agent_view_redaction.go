@@ -183,7 +183,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[pageData](): {
 		"Action": agentSafe, "AppointmentDate": agentSafe, "AppointmentFirstDate": agentSafe,
 		"AppointmentLastDate": agentSafe, "AppointmentNextDay": agentSafe, "AppointmentPreviousDay": agentSafe,
-		"AppointmentRetryURL": agentSafe, "Back": agentSafe, "Boundary": agentSafe, "BrokerURL": agentSafe,
+		"AppointmentRetryURL": agentSafe, "Back": agentSafe, "Boundary": agentSafe, "BrokerURL": agentSafe, "SignInRequest": agentSafe,
 		"CSRF": agentSafe, "Client": agentName, "Dark": agentSafe, "Error": agentSafe, "IdentityHost": agentSafe,
 		"InboxReturnURL": agentSafe, "Intro": agentSafe, "InviteWorkspace": agentSafe, "Kind": agentSafe,
 		"Lang": agentSafe, "LanguageURL": agentSafe, "Light": agentSafe, "Logout": agentSafe, "Operator": agentSafe,

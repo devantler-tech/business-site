@@ -282,3 +282,25 @@ func acceptanceInvoice(t *testing.T, b *browserFixture, fake *fakeNumina, cfg In
 	}
 	return fake.invoices
 }
+
+// TestLaunchDiscountOnTheReview shows the discounted price on the page where the
+// client accepts, as on the offer before it and the order after it.
+func TestLaunchDiscountOnTheReview(t *testing.T) {
+	b := billingFixture(t)
+	review := func() string {
+		t.Helper()
+		status, body, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-review", acceptanceReviewForm(t, b), b.site.URL)
+		if status != 200 || !strings.Contains(body, "Confirm this proposal") {
+			t.Fatalf("review=%d", status)
+		}
+		return body
+	}
+	withLaunch(t, 50)
+	if body := review(); !strings.Contains(body, "One-time price with discount") || !strings.Contains(body, "2246 DKK") || !strings.Contains(body, "−749 DKK (25%)") {
+		t.Fatal("the review does not show the launch discount")
+	}
+	fillLaunchPlaces(t, 1, 50)
+	if body := review(); strings.Contains(body, "Launch discount") || !strings.Contains(body, "2995 DKK") {
+		t.Fatal("the review shows a discount that is no longer open")
+	}
+}

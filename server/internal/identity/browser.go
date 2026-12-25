@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words afbrudt
+
 import (
 	"context"
 	"embed"
@@ -582,7 +584,7 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 	}
 	switch {
 	case err == nil:
-		http.Redirect(w, r, "/portal/?lang="+language(r), http.StatusSeeOther)
+		http.Redirect(w, r, signedInPage(signInRequest(r.URL.Query().Get("request")))+"?lang="+language(r), http.StatusSeeOther)
 		return
 	case !errors.Is(err, ErrDenied):
 		// A failed lookup is not a missing membership: keep the session intact.
@@ -606,6 +608,9 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 	}
 	b.sessions.Put(r.Context(), "browser", a.BrowserBinding)
 	b.sessions.Put(r.Context(), "lang", language(r))
+	if request := signInRequest(r.URL.Query().Get("request")); request != "" {
+		b.sessions.Put(r.Context(), "request", request)
+	}
 	if refused > 0 {
 		b.sessions.Put(r.Context(), "refused", refused)
 		b.sessions.Put(r.Context(), "refused_since", since)
@@ -622,6 +627,23 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 	// A GET navigation may redirect across origins; only a form POST is bound
 	// by form-action on every hop, which the handoff page exists for.
 	http.Redirect(w, r, address, http.StatusSeeOther)
+}
+
+// signInRequest returns the project request that a sign-in link may lead back to.
+// Only an opaque request ID passes, so a link never names another destination.
+func signInRequest(id string) string {
+	if opaqueRequestID.MatchString(id) {
+		return id
+	}
+	return ""
+}
+
+// signedInPage is where a completed sign-in lands. The page checks access itself.
+func signedInPage(request string) string {
+	if request == "" {
+		return "/portal/"
+	}
+	return "/portal/requests/" + request
 }
 
 func (b *browser) renewEmptySession(ctx context.Context) error {
@@ -730,7 +752,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(q["state"]) != 1 || len(q["code"]) != 1 || len(q["error"]) != 0 || q.Get("state") == "" || q.Get("code") == "" || len(q.Get("code")) > 4096 || len(q.Get("state")) > 128 {
-		b.render(w, r, 400, "error", "", "")
+		b.render(w, r, 400, "sign-in-interrupted", "", "")
 		return
 	}
 	contactFlow := b.sessions.GetString(r.Context(), "purpose") == "contact"
@@ -746,7 +768,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		nonce, verifier, err = b.foundation.consumeAttempt(r.Context(), q.Get("state"), b.sessions.GetString(r.Context(), "browser"))
 	}
 	if err != nil {
-		b.render(w, r, 400, "error", "", "")
+		b.render(w, r, 400, "sign-in-interrupted", "", "")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -754,12 +776,12 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, b.foundation.broker.client)
 	tokens, err := b.oauth.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(verifier))
 	if err != nil {
-		b.render(w, r, 400, "error", "", "")
+		b.render(w, r, 400, "sign-in-interrupted", "", "")
 		return
 	}
 	raw, ok := tokens.Extra("id_token").(string)
 	if !ok {
-		b.render(w, r, 400, "error", "", "")
+		b.render(w, r, 400, "sign-in-interrupted", "", "")
 		return
 	}
 	var p Principal
@@ -783,6 +805,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := b.sessions.GetString(r.Context(), "lang")
+	request := b.sessions.GetString(r.Context(), "request")
 	if err = b.renewEmptySession(r.Context()); err != nil {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
@@ -792,7 +815,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		sessionDeadline = now.Add(b.sessions.Lifetime).Truncate(time.Second)
 	}
 	if !now.Before(p.expires) || !now.Before(sessionDeadline) {
-		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		b.render(w, r, http.StatusBadRequest, "sign-in-interrupted", "", "")
 		return
 	}
 	b.sessions.Put(r.Context(), "issuer", p.issuer)
@@ -808,7 +831,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	if lang != "da" {
 		lang = "en"
 	}
-	destination := "/portal/?lang="
+	destination := signedInPage(request) + "?lang="
 	if contactFlow {
 		destination = "/portal/contact?lang="
 	}
@@ -961,6 +984,7 @@ type pageData struct {
 	PracticeRequests                                                                                                                 bool
 	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
+	SignInRequest                                                                                                                    string // the request a sign-in from this page returns to
 	LanguageURL                                                                                                                      string
 	RetryURL                                                                                                                         string
 	IdentityHost                                                                                                                     string
@@ -1161,6 +1185,16 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		}
 		if d.Lang == "da" {
 			d.Title = "Log ind for at åbne siden"
+		}
+		if id, found := strings.CutPrefix(r.URL.Path, "/portal/requests/"); found {
+			d.SignInRequest = signInRequest(id)
+		}
+	case "sign-in-interrupted":
+		d.Title, d.Intro = "Sign in again", ""
+		d.Error = "Sign-in took too long or was interrupted. Please sign in again."
+		if d.Lang == "da" {
+			d.Title = "Log ind igen"
+			d.Error = "Login tog for lang tid eller blev afbrudt. Log ind igen."
 		}
 	case "operator-access-denied":
 		d.Title, d.Intro = "Operator access required", ""
