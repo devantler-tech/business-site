@@ -74,4 +74,4 @@ SPELL_LYCHEE_ARGUMENTS:
   - '^http://[a-z0-9.-]+\.svc\.cluster\.local[:/]'
   # The share card takes its fonts from an npm package that the scan does not install.
   - "--exclude"
-  - '^file://.*/node_modules/@expo-google-fonts/'
+  - "^file://.*/node_modules/@expo-google-fonts/"
