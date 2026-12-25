@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
+// cspell:words dertil ordrenummeret bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
 
 import (
 	"context"

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words tilføje
+
 import (
 	"context"
 	"errors"
