@@ -273,7 +273,6 @@
         "oplyst",
         "ordningen",
         "otte",
-        "parentesser",
         "pdfs",
         "personligt",
         "placeringer",
@@ -373,8 +372,6 @@
         "/package.json",
         "server/go.mod",
         "web/README.md",
-        "web/discovery.mjs",
-        "web/not-found.da.html",
         "web/vendor/**"
       ],
       "words": [
@@ -392,14 +389,9 @@
         "dorny",
         "eventstream",
         "farah",
-        "forkert",
-        "forside",
-        "forsiden",
-        "forsider",
         "fromjson",
         "frontends",
         "frontmatter",
-        "fundet",
         "gcqx",
         "gobin",
         "gomod",
@@ -441,9 +433,7 @@
         "sesv",
         "setpriv",
         "sigstore",
-        "sitemapindex",
         "skimmable",
-        "skrevet",
         "slsaprovenance",
         "smol",
         "startswith",
@@ -457,6 +447,14 @@
         "vaner",
         "worktrees"
       ]
+    },
+    {
+      "filename": "web/not-found.da.html",
+      "words": ["forkert", "forside", "forsiden", "forsider", "fundet", "skrevet"]
+    },
+    {
+      "filename": "web/discovery.mjs",
+      "words": ["sitemapindex"]
     },
     {
       "filename": "src/assets/PROVENANCE.md",
@@ -558,6 +556,7 @@
         "nusm",
         "opsigelsee",
         "opsigerr",
+        "parentesser",
         "protocc",
         "udganng",
         "underdatabehandllere",
