@@ -78,7 +78,7 @@ func approvalFixture(t *testing.T) (*browserFixture, Principal) {
 	}
 	seedTriageRequest(t, b, proposalRequestID, "Fictional proposal request", time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 	author := enroll(t, b.svc, b.f, "proposal-operator", "operator-workspace", "operator")
-	proposal := projectProposal{Key: secret(), Scope: "A fictional first iteration", Deliverables: "A website and accessible contact page", Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance"}
+	proposal := projectProposal{Key: secret(), Scope: "A fictional first iteration", Deliverables: "A website and accessible contact page", Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance", Processing: fixtureProcessingSchedule}
 	if err := b.svc.persistProposal(t.Context(), author, proposalRequestID, proposal); err != nil {
 		t.Fatal("fixture proposal unavailable", err)
 	}

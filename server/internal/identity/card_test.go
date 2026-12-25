@@ -249,7 +249,7 @@ func cardOrderWithoutCountryFixture(t *testing.T, oneTime, monthly int64) (*brow
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != 303 {
 		t.Fatalf("acceptance=%d", status)
 	}
-	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision) VALUES('private-client-key','Fictional Client','client@example.invalid','',1)`); err != nil {
+	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision,billing_country,street,zip,city) VALUES('private-client-key','Fictional Client','client@example.invalid','',1,'DK','Testvej 1','1000','Testby')`); err != nil {
 		t.Fatal(err)
 	}
 	return b, cardBillingFixture(t, b)

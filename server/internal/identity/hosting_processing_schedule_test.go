@@ -21,14 +21,18 @@ func addFixtureProcessingSchedule(form url.Values) {
 	form.Set("processing_schedule_da", fixtureProcessingSchedule.Danish)
 }
 
+// dropFixtureProcessingSchedule suits an offer without hosting, which takes no schedule.
+func dropFixtureProcessingSchedule(form url.Values) {
+	form.Del("processing_schedule_en")
+	form.Del("processing_schedule_da")
+}
+
 func TestNewHostedOrderRequiresItsProjectSchedule(t *testing.T) {
-	b := sharingFixtureWithSchedule(t, false)
-	acceptanceFixtureForDraft(t, b)
-	acceptFixtureForBilling(t, b)
+	b := acceptHostingOfferWithoutSchedule(t)
 	path := "/portal/requests/" + proposalRequestID
 	status, body, _ := b.request(http.MethodGet, path, nil, "")
 	if status != http.StatusOK || strings.Contains(body, `id="order-boundary"`) ||
-		!strings.Contains(body, "Hosting checkout is unavailable until the data processing agreement is ready.") {
+		!strings.Contains(body, "Devantler Tech needs to finish the data processing agreement in this offer before you can order.") {
 		t.Errorf("hosted project without its schedule showed an unexpected checkout state: %d", status)
 	}
 	_, legacyTerms := b.svc.termsFor("en", true)
