@@ -42,7 +42,7 @@ The prices are on the [services and prices section](/#services). That section is
 
 You can take the finished project and run it wherever you like.
 
-If you would rather not, I host it for a fixed monthly price. Hosting runs in the EU and includes bug fixes, security updates and routine maintenance. Domains, external tools and usage-based charges are extra unless your proposal includes them.
+If you would rather not, I host it for a fixed monthly price. Your project then runs on servers in the EU, and hosting includes bug fixes, security updates and routine maintenance. Domains, external tools and usage-based charges are extra unless your proposal includes them.
 
 ## The launch offer
 
