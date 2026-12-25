@@ -1,4 +1,7 @@
-/* The woff2 files come from build-fonts.mjs. A complete file loads only for other letters. */
+/* The woff2 files come from build-fonts.mjs. A complete file loads only for other letters.
+   Each weight needs its own font rule, and plain CSS cannot share the letter ranges between them. */
+
+/* jscpd:ignore-start */
 @font-face {
   font-family: "Studio Inter";
   src: url("./fonts/inter-400.woff2") format("woff2");
@@ -30,6 +33,8 @@
   font-display: swap;
   unicode-range: U+0100-0151, U+0154-024F, U+0370-03FF, U+0400-04FF, U+1E00-1EFF;
 }
+
+/* jscpd:ignore-end */
 
 :root {
   color-scheme: dark;
@@ -77,6 +82,7 @@
 
 /* The same light values as above: a selector and a media query cannot share one list in plain CSS.
    scripts/theme.test.mjs checks both. */
+
 /* jscpd:ignore-start */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
@@ -101,6 +107,7 @@
     --note-caution: #b91c1c;
   }
 }
+
 /* jscpd:ignore-end */
 
 * {

@@ -6,7 +6,7 @@ import { launchSetupOf } from '../../../../src/components/business/business-copy
 import { coachingCase, coachingCaseId, professionalWork } from '../../../../src/components/business/professional-work'
 import { addonsCopy, standardAddons } from '../../../../src/components/business/addons'
 import { companyFacts } from '../../../../src/components/business/company-copy'
-import { publishedFaq } from '../../../../src/components/business/faq-copy'
+import { publishedFaq, websiteFaq } from '../../../../src/components/business/faq-copy'
 import { integrationCopy } from '../../../../src/components/business/integration-copy'
 import { webAppCopy } from '../../../../src/components/business/web-app-copy'
 
@@ -80,9 +80,10 @@ export const load = (({ params }) => {
       addressCopied: t.addressCopied,
       addressCopyFailed: t.addressCopyFailed
     },
-    // Answers quote the published offer and terms, which are public only with company
-    // identity (/terms/ is otherwise 404); the revised preview has none yet (#18).
-    faq: FEATURE_OFFER_COPY || !business.companyEnabled ? null : publishedFaq(locale),
+    // Answers restate the offer and terms, which are public only with company identity
+    // (/terms/ is otherwise 404). Each offer has its own questions (#18, #1717).
+    faq: !business.companyEnabled ? null : FEATURE_OFFER_COPY ? websiteFaq(locale) : publishedFaq(locale),
+    websiteQuestions: business.companyEnabled && FEATURE_OFFER_COPY ? websiteFaq(locale).cardLink : null,
     email,
     contactEmail: projectInquiryEnabled ? email : undefined,
     inquiryUrl: projectInquiryEnabled
