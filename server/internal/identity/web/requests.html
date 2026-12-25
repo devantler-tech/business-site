@@ -166,7 +166,7 @@
   <summary>{{template "order-steps-title" .}}</summary>
   {{template "order-steps" .}}
 </details>{{end}}
-{{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p class="request-brief">{{.}}</p></details>{{end}}{{else if not .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
+{{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p lang="en">{{$.OrderTerms.DanishNote}}</p><p class="request-brief">{{.}}</p></details>{{end}}{{else if not .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
 {{if .OrderTerms}}{{with .OrderTerms.ProcessingAgreement}}<details class="order-terms"><summary>{{$.OrderTerms.ProcessingTitle}}</summary><p class="request-brief">{{.}}</p></details>{{end}}{{end -}}
 
     </div>
@@ -834,9 +834,10 @@
   <details class="order-terms">
     <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>
     <p class="request-brief">{{.Terms.Primary}}</p>
-    {{with .Terms.Danish}}<div lang="da">
+    {{if .Terms.Danish}}<div lang="da">
       <h4>Danske vilkår og fortrydelsesformular</h4>
-      <p class="request-brief">{{.}}</p>
+      <p lang="en">{{.Terms.DanishNote}}</p>
+      <p class="request-brief">{{.Terms.Danish}}</p>
     </div>{{end}}
   </details>
   <details class="order-terms">
