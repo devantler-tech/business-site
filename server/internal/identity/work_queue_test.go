@@ -27,10 +27,11 @@ func TestWorkLeaseClaimServesTheOneOrder(t *testing.T) {
 		lease.Instruction != "" || len(lease.Notes) != 0 || lease.Title == "" || lease.Brief == "" {
 		t.Fatalf("the fix has the wrong brief: %+v", lease)
 	}
-	if left := time.Until(lease.TurnEnds); left < 4*time.Hour-time.Minute || left > 4*time.Hour {
+	// The database sets the end, and its clock can be slightly ahead of this one.
+	if left := time.Until(lease.TurnEnds); left < 4*time.Hour-time.Minute || left > 4*time.Hour+time.Second {
 		t.Fatalf("the turn ends in %s", left)
 	}
-	if left := time.Until(lease.Expires); left < 29*time.Minute || left > 30*time.Minute {
+	if left := time.Until(lease.Expires); left < 29*time.Minute || left > 30*time.Minute+time.Second {
 		t.Fatalf("the window ends in %s", left)
 	}
 	q.release(t, lease, "ready")
