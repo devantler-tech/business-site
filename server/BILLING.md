@@ -489,8 +489,9 @@ The portal sends these emails about an order itself, in the language the client 
 - a **withdrawal receipt** when the client withdraws (section 20 a), with what happens to
   what they paid.
 
-Times are Danish time with the UTC offset, because the withdrawal receipt proves the day. Each amount
-in the confirmation names the VAT it includes. Customer order, invoice, invitation and Pace emails say where to write.
+The time of an order or withdrawal is Danish time with the UTC offset, because the receipt proves the day.
+Each price in the confirmation says that it includes VAT; a reverse charge order explains its prices in one
+note instead, and an internal order has none. Order, invoice, invitation and Pace emails say where to write.
 
 Each is queued in the same transaction as the order or withdrawal that causes it
 (`portal_mail_outbox`, migration v23), once per order and kind, to the client's contact address.
