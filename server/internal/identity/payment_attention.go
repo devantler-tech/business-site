@@ -66,12 +66,17 @@ const returnedCardMoney = `returned AS (
 //     is returned. A dispute ends neither line before it is lost: an inquiry moves no
 //     money, and a won dispute gives it back.
 //   - subscription: monthly billing has ended here, but Stripe has not confirmed it.
+//
+// The one-row tables are read as subqueries, not joined: they are too small to get
+// statistics, and the planner then expects so many joined rows that PostgreSQL spends
+// seconds compiling the query on every page.
 const paymentAttentionRows = `WITH orders AS (
  SELECT o.id,o.request_id,o.collection,o.early_start_at,o.placed_at,` + requestCurrentTitle + ` AS title,
-  w.withdrawn_at,s.owed_minor,e.last_month,e.source
+  (SELECT w.withdrawn_at FROM portal_order_withdrawals w WHERE w.order_id=o.id) AS withdrawn_at,
+  (SELECT s.owed_minor FROM portal_withdrawal_settlements s WHERE s.order_id=o.id) AS owed_minor,
+  (SELECT e.last_month FROM portal_order_ends e WHERE e.order_id=o.id) AS last_month,
+  (SELECT e.source FROM portal_order_ends e WHERE e.order_id=o.id) AS source
  FROM portal_orders o JOIN portal_requests q ON q.id=o.request_id` + requestLatestRevision + `
- LEFT JOIN portal_order_withdrawals w ON w.order_id=o.id LEFT JOIN portal_withdrawal_settlements s ON s.order_id=o.id
- LEFT JOIN portal_order_ends e ON e.order_id=o.id
  WHERE o.collection IN ('card','invoice') AND NOT o.company_test_checkout AND ($4='' OR o.request_id=$4)
   AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
 ), ` + returnedCardMoney + `, attention AS (

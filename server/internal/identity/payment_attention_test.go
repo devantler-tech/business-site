@@ -322,6 +322,24 @@ func TestOperatorSeesAMonthWithTheWrongAmount(t *testing.T) {
 	}
 }
 
+// TestPaymentAttentionStaysCheapToPlan: above an estimated cost of 100,000 PostgreSQL
+// compiles the query first, which takes seconds on every page. Not every local
+// PostgreSQL can compile, so the estimate is what is checked.
+func TestPaymentAttentionStaysCheapToPlan(t *testing.T) {
+	b, _ := subscribedCardOrder(t)
+	var plan []struct {
+		Plan struct {
+			Cost float64 `json:"Total Cost"`
+		}
+	}
+	if err := b.pool.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) `+paymentAttentionRows, "issuer", "subject", "", "").Scan(&plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan) != 1 || plan[0].Plan.Cost <= 0 || plan[0].Plan.Cost > 10000 {
+		t.Errorf("one order's estimate is %+v", plan)
+	}
+}
+
 // disputeMonth reports a dispute of the renewal's payment, or how it ended.
 func disputeMonth(t *testing.T, b *browserFixture, id, event, status string, amount int64) {
 	t.Helper()
