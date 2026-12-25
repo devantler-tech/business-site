@@ -7,6 +7,13 @@
   const statuses = ["yes", "no", "none", "dnt"] as const;
 </script>
 
+{#snippet choices()}
+  <div class="choices">
+    <button type="button" class="choice" data-statistics-choice="yes">{c.yes}</button>
+    <button type="button" class="choice" data-statistics-choice="no">{c.no}</button>
+  </div>
+{/snippet}
+
 {#if variant === "banner"}
   <section class="statistics-consent banner" data-statistics-consent="banner" aria-labelledby="statistics-consent-title" tabindex="-1" hidden>
     <div class="container">
@@ -15,19 +22,13 @@
         <button type="button" class="dismiss" data-statistics-close>{c.close}</button>
       </div>
       <p>{c.text} <a href={`${home}privacy/#statistics`}>{c.more}</a></p>
-      <div class="choices">
-        <button type="button" class="choice" data-statistics-choice="yes">{c.yes}</button>
-        <button type="button" class="choice" data-statistics-choice="no">{c.no}</button>
-      </div>
+      {@render choices()}
     </div>
   </section>
 {:else}
   <div class="statistics-consent settings" data-statistics-consent="settings" hidden>
     <p aria-live="polite">{#each statuses as status (status)}<span data-statistics-status={status} hidden>{c.status[status]}</span>{/each}</p>
-    <div class="choices">
-      <button type="button" class="choice" data-statistics-choice="yes">{c.yes}</button>
-      <button type="button" class="choice" data-statistics-choice="no">{c.no}</button>
-    </div>
+    {@render choices()}
   </div>
 {/if}
 
