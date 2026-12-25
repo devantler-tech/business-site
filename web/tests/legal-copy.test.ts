@@ -82,7 +82,7 @@ void test('the privacy notice separates workspace records, the sign-in account a
     assert.equal(paragraph([backup]).length, 1, `${locale} state how long backups are kept`)
     // The operator deletes accounts by hand within 30 days (server/CUSTOMER-IDENTITY.md), so a paragraph about one may promise no other period.
     for (const block of blocks.filter((text) => /sign-in account|loginkonto/i.test(text))) {
-      assert.doesNotMatch(block.replaceAll(/\b30 (?:days|dage)\b/g, ''), /(?:\d+|one|two|three|five|et|to|tre|fem) (?:days?|months?|years?|dage?|måned(?:er)?|år)(?![a-zæøå])/i)
+      assert.doesNotMatch(block.replaceAll(/\b30 (?:days|dage)\b/g, ''), /(?:\d+|one|two|three|five|et|to|tre|fem) (?:days?|months?|years?|dage?|måned(?:er)?|år)(?!\p{L})/iu)
     }
     assert.doesNotMatch(blocks.join('\n'), promised)
   }
