@@ -1,0 +1,274 @@
+package identity
+
+import (
+	"bytes"
+	"context"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/devantler-tech/business-site/server/internal/webapp"
+)
+
+func askStatus(h http.Handler, method, target string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(method, target, nil))
+	return w
+}
+
+func statusOf(s *Foundation) *httptest.ResponseRecorder {
+	return askStatus(s.StatusPage(http.NotFoundHandler()), http.MethodGet, StatusPath)
+}
+
+func wantStatus(t *testing.T, w *httptest.ResponseRecorder, status int, body string) {
+	t.Helper()
+	if w.Code != status || w.Body.String() != body {
+		t.Fatalf("answer %d %q, want %d %q", w.Code, w.Body, status, body)
+	}
+}
+
+// keepLog returns what the test writes to the log.
+func keepLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var kept bytes.Buffer
+	log.SetOutput(&kept)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return &kept
+}
+
+func TestStatusPageAnswersOnlyItsOwnAddress(t *testing.T) {
+	page := &statusPage{fault: func(context.Context) string { return "" }}
+	for method, want := range map[string]struct {
+		status      int
+		body, allow string
+	}{
+		http.MethodGet: {200, "ok", ""}, http.MethodHead: {200, "", ""},
+		http.MethodPost: {405, "", "GET, HEAD"}, http.MethodDelete: {405, "", "GET, HEAD"}, http.MethodOptions: {405, "", "GET, HEAD"},
+	} {
+		w := askStatus(page, method, StatusPath+"?verbose=1&order=secret")
+		wantStatus(t, w, want.status, want.body)
+		if h := w.Header(); h.Get("Allow") != want.allow || h.Get("Cache-Control") != "no-store" ||
+			h.Get("Content-Type") != "text/plain; charset=utf-8" || h.Get("Set-Cookie") != "" {
+			t.Fatalf("%s headers: %v", method, h)
+		}
+	}
+	portal := (&Foundation{}).StatusPage(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	for _, path := range []string{"/", "/statusz/", "/statusz.txt", "/portal/statusz"} {
+		if got := askStatus(portal, http.MethodGet, path).Code; got != http.StatusTeapot {
+			t.Errorf("%s did not reach the portal: %d", path, got)
+		}
+	}
+}
+
+func TestStatusPageIsOnThePortalHostOnly(t *testing.T) {
+	page := &statusPage{fault: func(context.Context) string { return "" }}
+	h := fixturePublic(t).HostHandler(page, webapp.Hosts{Public: "public.example.test", Portal: "portal.example.test"})
+	wantStatus(t, askStatus(h, http.MethodGet, "https://portal.example.test"+StatusPath), 200, "ok")
+	if got := askStatus(h, http.MethodGet, "https://public.example.test"+StatusPath).Code; got != http.StatusNotFound {
+		t.Fatalf("the public host answered %d", got)
+	}
+}
+
+func TestStatusPageAsksOnceForManyVisitors(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		keepLog(t)
+		var asked atomic.Int32
+		fault := ""
+		page := &statusPage{fault: func(context.Context) string {
+			asked.Add(1)
+			time.Sleep(time.Second)
+			return fault
+		}}
+		var well, unwell atomic.Int32
+		visit := func() {
+			well.Store(0)
+			unwell.Store(0)
+			var visitors sync.WaitGroup
+			for range 1000 {
+				visitors.Go(func() {
+					if askStatus(page, http.MethodGet, StatusPath).Code == 200 {
+						well.Add(1)
+					} else {
+						unwell.Add(1)
+					}
+				})
+			}
+			visitors.Wait()
+		}
+		// Before the first answer only the visitor who asked learns that all is well.
+		if visit(); asked.Load() != 1 || well.Load() != 1 {
+			t.Fatalf("asked %d times, %d were told ok", asked.Load(), well.Load())
+		}
+		// Later the others get the kept answer while one visitor asks again.
+		time.Sleep(statusKept)
+		if visit(); asked.Load() != 2 || unwell.Load() != 0 {
+			t.Fatalf("asked %d times, %d were told not ok", asked.Load(), unwell.Load())
+		}
+		fault = "database"
+		time.Sleep(statusKept - time.Second)
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 200, "ok")
+		time.Sleep(time.Second)
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 503, "not ok")
+		fault = ""
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 503, "not ok")
+		time.Sleep(statusKept)
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 200, "ok")
+		if asked.Load() != 4 {
+			t.Fatalf("asked %d times, want 4", asked.Load())
+		}
+	})
+}
+
+// A database that refuses, and one that accepts the connection and never answers.
+func TestStatusPageReportsADatabaseItCannotReach(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = silent.Close() }()
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := closed.Addr().String()
+	_ = closed.Close()
+	for name, address := range map[string]string{"refuses": refused, "hangs": silent.Addr().String()} {
+		t.Run(name, func(t *testing.T) {
+			logged := keepLog(t)
+			pool, err := pgxpool.New(t.Context(), "postgres://nobody@"+address+"/none?sslmode=disable&connect_timeout=5")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer pool.Close()
+			started := time.Now()
+			wantStatus(t, statusOf(&Foundation{pool: pool}), 503, "not ok")
+			if took := time.Since(started); took > 3*time.Second {
+				t.Fatalf("the answer took %s", took)
+			}
+			if !strings.HasSuffix(logged.String(), "portal: status: database\n") || strings.Count(logged.String(), "\n") != 1 {
+				t.Fatalf("log: %q", logged)
+			}
+		})
+	}
+}
+
+func TestStatusPageDoesNotWaitForABusyPool(t *testing.T) {
+	keepLog(t)
+	b := openOrderMailFixture(t)
+	for range b.pool.Config().MaxConns {
+		conn, err := b.pool.Acquire(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Release()
+	}
+	started := time.Now()
+	wantStatus(t, statusOf(b.svc), 503, "not ok")
+	if took := time.Since(started); took > 3*time.Second {
+		t.Fatalf("the answer took %s", took)
+	}
+}
+
+func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
+	b := openOrderMailFixture(t)
+	owner := migrationDB(t)
+	superuser := fixtureOwnerDB(t)
+	change, withdrawal := strings.Repeat("B", 25)+"A", strings.Repeat("W", 26)
+	deliver := func(t *testing.T) {
+		t.Helper()
+		fixtureExec(t, owner, `INSERT INTO portal_mail_deliveries(outbox_id) SELECT id FROM portal_mail_outbox ON CONFLICT DO NOTHING`)
+	}
+	age := func(table, column string) func(*testing.T, string) {
+		return func(t *testing.T, waited string) {
+			t.Helper()
+			tx, err := superuser.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			// Only this session skips the rules that keep the rows unchanged.
+			fixtureExec(t, tx, `SET LOCAL session_replication_role=replica`)
+			fixtureExec(t, tx, `UPDATE `+table+` SET `+column+`=clock_timestamp()-$1::interval`, waited)
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, mail := range []struct {
+		name  string
+		queue func(*testing.T)
+		age   func(*testing.T, string)
+		sent  func(*testing.T)
+	}{
+		{"order confirmation or withdrawal receipt", func(*testing.T) {}, age("portal_mail_outbox", "queued_at"), deliver},
+		{"agreement confirmation", func(t *testing.T) {
+			fixtureExec(t, owner, `INSERT INTO portal_pace_agreements(id,order_id,addon_id,addon_minor,monthly_minor,
+ effective_month,accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
+ VALUES($1,$2,'pace-slow',50000,59900,'2027-01-01',statement_timestamp(),'https://fixture.invalid','fixture-customer','en',
+ repeat('b',64),repeat('a',64),'client@example.invalid','Fixture','Fixture agreement',true)`, change, orderID(t, b))
+		}, age("portal_pace_agreements", "accepted_at"), func(t *testing.T) {
+			fixtureExec(t, owner, `INSERT INTO portal_pace_mail_deliveries(change_id,kind) VALUES($1,'confirmation')`, change)
+		}},
+		{"agreement withdrawal", func(t *testing.T) {
+			fixtureExec(t, owner, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
+ VALUES($1,$2,clock_timestamp(),'https://fixture.invalid','fixture-customer','client@example.invalid','Fixture','Fixture receipt')`, withdrawal, change)
+		}, age("portal_pace_withdrawals", "withdrawn_at"), func(t *testing.T) {
+			fixtureExec(t, owner, `INSERT INTO portal_pace_mail_deliveries(change_id,kind) VALUES($1,'withdrawal')`, change)
+		}},
+	} {
+		t.Run(mail.name, func(t *testing.T) {
+			mail.queue(t)
+			for waited, want := range map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200} {
+				mail.age(t, waited)
+				logged := keepLog(t)
+				w := statusOf(b.svc)
+				if w.Code != want {
+					t.Fatalf("waiting %s: %d, want %d", waited, w.Code, want)
+				}
+				if line := logged.String(); (want == 503) != strings.HasSuffix(line, "portal: status: order-mail\n") || strings.Contains(line, "client@") {
+					t.Fatalf("waiting %s: log %q", waited, line)
+				}
+			}
+			mail.age(t, "6 minutes")
+			mail.sent(t)
+			wantStatus(t, statusOf(b.svc), 200, "ok")
+		})
+	}
+	// A withdrawal receipt that was sent does not stand in for the confirmation.
+	keepLog(t)
+	fixtureExec(t, owner, `DELETE FROM portal_pace_mail_deliveries WHERE change_id=$1 AND kind='confirmation'`, change)
+	wantStatus(t, statusOf(b.svc), 503, "not ok")
+}
+
+func TestStatusPageIsNotOKAfterACheckThatPanics(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var crash bool
+		page := &statusPage{fault: func(context.Context) string {
+			if crash {
+				panic("fixture")
+			}
+			return ""
+		}}
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 200, "ok")
+		time.Sleep(statusKept)
+		crash = true
+		func() {
+			defer func() { _ = recover() }()
+			askStatus(page, http.MethodGet, StatusPath)
+		}()
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 503, "not ok")
+		time.Sleep(statusKept)
+		crash = false
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 200, "ok")
+	})
+}

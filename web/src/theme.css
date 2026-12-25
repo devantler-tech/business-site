@@ -1,8 +1,26 @@
+/* The woff2 files come from build-fonts.mjs. A complete file loads only for other letters. */
+@font-face {
+  font-family: "Studio Inter";
+  src: url("./fonts/inter-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0152-0153, U+2010-2027, U+2030-203A, U+20AC, U+2122, U+2190-2199, U+2212;
+}
+
 @font-face {
   font-family: "Studio Inter";
   src: url("@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf") format("truetype");
   font-weight: 400;
   font-display: swap;
+  unicode-range: U+0100-0151, U+0154-024F, U+0370-03FF, U+0400-04FF, U+1E00-1EFF;
+}
+
+@font-face {
+  font-family: "Studio Inter";
+  src: url("./fonts/inter-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0152-0153, U+2010-2027, U+2030-203A, U+20AC, U+2122, U+2190-2199, U+2212;
 }
 
 @font-face {
@@ -10,6 +28,7 @@
   src: url("@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf") format("truetype");
   font-weight: 600;
   font-display: swap;
+  unicode-range: U+0100-0151, U+0154-024F, U+0370-03FF, U+0400-04FF, U+1E00-1EFF;
 }
 
 :root {

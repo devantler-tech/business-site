@@ -377,7 +377,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	serving = true
 	stopCalendar := startIntroductionCalendar(ctx, foundation, calendarFile)
 	stopCardPace := startCardPace(ctx, foundation, c.cards)
-	return handler, func() {
+	return foundation.StatusPage(handler), func() {
 		stopCalendar()
 		stopCardPace()
 		stopMail()
