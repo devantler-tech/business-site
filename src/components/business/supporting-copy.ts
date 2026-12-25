@@ -8,7 +8,7 @@ export const previewSupporting = {
     aboutDescription: 'Meet Nikolai Emil Damm, the founder and developer behind Devantler Tech’s one-person software business on Funen, Denmark.',
     aboutIntro: 'One person, from the first conversation to the finished software.',
     founderRole: 'Founder & developer',
-    founderText: 'I’m Nikolai. Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services, and maintain a collection of open-source developer tools.',
+    founderText: 'I’m Nikolai. Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services, and maintain a collection of developer tools with public source code.',
     founderNote: 'There is no account manager or large team behind the scenes. You talk directly to the person building your project. We plan manageable iterations so each gets proper attention alongside my other commitments.',
     approachTitle: 'What working together looks like',
     principles: [
@@ -53,7 +53,7 @@ export const previewSupporting = {
     aboutDescription: 'Mød Nikolai Emil Damm, stifteren og udvikleren bag Devantler Techs enkeltmandsvirksomhed på Fyn.',
     aboutIntro: 'Én person, fra den første samtale til den færdige software.',
     founderRole: 'Stifter og udvikler',
-    founderText: 'Jeg hedder Nikolai. Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services og vedligeholder en række open source-værktøjer til udviklere.',
+    founderText: 'Jeg hedder Nikolai. Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services og vedligeholder en række udviklerværktøjer med offentlig kildekode.',
     founderNote: 'Der er ingen kundekonsulent eller stort team bag kulisserne. Du taler direkte med den, der bygger dit projekt. Vi planlægger overskuelige etaper, så hver etape får ordentlig opmærksomhed ved siden af mine øvrige forpligtelser.',
     approachTitle: 'Sådan samarbejder vi',
     principles: [
