@@ -700,6 +700,14 @@ jobs:
           extracted="$(mktemp -d)"
           tar -xzf runtime-dist/business-site-runtime.tar.gz -C "$extracted"
           node scripts/runtime-smoke.test.mjs "$extracted"
+      - name: Setup Cosign for the base image check
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify the base image signature
+        working-directory: .
+        run: |
+          base="$(sed -n 's/^FROM //p' Dockerfile)"
+          [[ "$base" =~ ^gcr\.io/distroless/static-debian[0-9]+:nonroot@sha256:[0-9a-f]{64}$ ]]
+          cosign verify --certificate-identity keyless@distroless.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com "$base" >/dev/null
       - name: Build actual restricted container
         working-directory: .
         run: |
@@ -791,7 +799,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@b9e8c0da7fe9b223b07fa1ec1a5d6263f5d9cc9e # v27.2.3
+        uses: devantler-tech/.github/actions/aggregate-job-checks@ec3f8c93253b92d0211a23b2e562c63824fff71e # v27.3.3
         with:
           check-workflow-startup: "true"
           job-results: >-
