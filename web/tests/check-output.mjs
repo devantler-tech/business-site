@@ -145,7 +145,7 @@ for (const locale of ["en", "da"]) {
   assert.ok(html.includes('hreflang="en" href="https://devantler.tech/web-apps/"'));
   assert.ok(html.includes('hreflang="da" href="https://devantler.tech/da/web-apps/"'));
   assert.ok(html.includes(`href="${home}#offer-web-app"`), "the offer opens the local price card");
-  assert.equal(html.includes(`href="${home}projects/#workshop-web-app"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
+  assert.equal(html.includes(`href="${home}projects/#workshop-demo"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
   assert.match(html, /CSV/);
 
   // The amounts must be the ones on the homepage card a buyer compares them with.
