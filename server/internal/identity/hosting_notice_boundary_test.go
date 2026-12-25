@@ -3,6 +3,7 @@ package identity
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -10,8 +11,22 @@ import (
 const otherHostingWorkspace = "other-client-key"
 
 // Deciding a case, emailing its outcome and emailing the customer's reasons are
-// human acts. A verified machine may not start any of them, whatever it is granted.
+// human acts. No verified machine may start them: a page takes no action from a
+// machine token, and no grant names these actions.
 func TestHostingNoticeActionsRefuseMachines(t *testing.T) {
+	for _, machine := range []struct {
+		name, allowed string
+		grants        []string
+	}{
+		{"operator API machine", "openapi.read", nil},
+		{"page viewer", agentPortalView, []string{agentPortalView}},
+	} {
+		t.Run(machine.name, func(t *testing.T) { checkHostingNoticeMachine(t, machine.allowed, machine.grants) })
+	}
+}
+
+func checkHostingNoticeMachine(t *testing.T, allowed string, grants []string) {
+	t.Helper()
 	b, id, _, statement := hostingStatementFixture(t)
 	token := statement.Get("csrf_token")
 	outcome := url.Values{"csrf_token": {token}, "lang": {"en"}, "report": {id}, "revision": {"1"}}
@@ -25,12 +40,19 @@ func TestHostingNoticeActionsRefuseMachines(t *testing.T) {
 		{hostingNoticeOutcomePath, hostingOutcomeAction, outcome},
 		{hostingNoticeInbox, hostingDecisionAction, decision},
 	}
-	subject := linkFixtureAgent(t, b, nil)
+	subject := linkFixtureAgent(t, b, grants)
+	raw := fixtureAgentToken(t, b, subject)
+	principal, err := b.svc.agents.verifyMachine(t.Context(), raw)
+	if err != nil || !b.svc.agentAllowed(t.Context(), principal, allowed, "") {
+		t.Fatalf("the machine lacks its own %s access: %v", allowed, err)
+	}
 	for _, act := range actions {
 		// Even an in-memory policy defect cannot turn these names into powers.
 		b.svc.agents.subjects[subject].grants[act.action] = true
+		if b.svc.agentAllowed(t.Context(), principal, act.action, "") {
+			t.Errorf("a machine can be granted %s", act.action)
+		}
 	}
-	raw := fixtureAgentToken(t, b, subject)
 	stored := func() (counts [3]int) {
 		t.Helper()
 		if err := b.pool.QueryRow(t.Context(), `SELECT
@@ -41,11 +63,28 @@ func TestHostingNoticeActionsRefuseMachines(t *testing.T) {
 		}
 		return counts
 	}
+	// Only a verified machine is audited, so the row shows who was refused.
+	refusals := func() (count int) {
+		for _, row := range b.auditRows() {
+			if row == "agent "+agentPortalView+" refused" {
+				count++
+			}
+		}
+		return count
+	}
 	before := stored()
 	for _, act := range actions {
 		// The second client also carries the signed-in operator's session, which
 		// a refused machine token must not fall back to.
-		for name, client := range map[string]*http.Client{"token alone": agentClient(b), "token with an operator session": b.client} {
+		for _, caller := range []struct {
+			name   string
+			client *http.Client
+			want   int
+		}{
+			{"the token alone", agentClient(b), http.StatusForbidden},
+			{"the token and an operator session", b.client, http.StatusUnauthorized},
+		} {
+			audited := refusals()
 			request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+act.path, strings.NewReader(act.form.Encode()))
 			if err != nil {
 				t.Fatal(err)
@@ -53,15 +92,18 @@ func TestHostingNoticeActionsRefuseMachines(t *testing.T) {
 			request.Header.Set("Authorization", "Bearer "+raw)
 			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			request.Header.Set("Origin", b.site.URL)
-			response, err := client.Do(request)
+			response, err := caller.client.Do(request)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err := response.Body.Close(); err != nil {
 				t.Error(err)
 			}
-			if response.StatusCode != http.StatusUnauthorized && response.StatusCode != http.StatusForbidden {
-				t.Errorf("%s with %s returned %d", act.path, name, response.StatusCode)
+			if response.StatusCode != caller.want {
+				t.Errorf("%s with %s returned %d, not %d", act.path, caller.name, response.StatusCode, caller.want)
+			}
+			if refusals() != audited+1 {
+				t.Errorf("%s with %s was not refused as a verified machine", act.path, caller.name)
 			}
 		}
 	}
@@ -82,6 +124,7 @@ func TestHostingNoticeActionsRefuseMachines(t *testing.T) {
 // Two customers with hosting must never receive each other's notices.
 func TestHostingNoticeStatementKeepsCustomersApart(t *testing.T) {
 	b, id, _, approval := hostingStatementFixture(t)
+	sender := mailFixture(t, b)
 	seedOtherHostingCustomer(t, b)
 	contacts := map[string]string{"Fictional Bakery": "client@example.invalid", "Fictional Florist": "florist@example.invalid"}
 	for workspace := range contacts {
@@ -107,6 +150,24 @@ func TestHostingNoticeStatementKeepsCustomersApart(t *testing.T) {
 	approval.Set("workspace", "private-client-key")
 	if status, _, _ := b.request(http.MethodPost, hostingNoticeStatementPath, approval, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("the reviewed workspace was refused: %d", status)
+	}
+	var workspace string
+	var reviewed bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT workspace_id,recipient_sha256=sha256(convert_to('client@example.invalid','UTF8'))
+ FROM portal_hosting_notice_statements WHERE report_id=$1`, id).Scan(&workspace, &reviewed); err != nil || workspace != "private-client-key" || !reviewed {
+		t.Fatalf("the statement was queued for %q, reviewed recipient %t: %v", workspace, reviewed, err)
+	}
+	sendFixtureMailTwice(t, b)
+	var recipients []string
+	for _, message := range sender.messages() {
+		if strings.HasPrefix(message.ID, "hosting-statement-") {
+			recipients = append(recipients, message.To)
+		} else if message.To == "florist@example.invalid" {
+			t.Error("the other customer received mail about this case")
+		}
+	}
+	if !slices.Equal(recipients, []string{"client@example.invalid"}) {
+		t.Fatalf("the statement went to %q", recipients)
 	}
 }
 

@@ -373,32 +373,35 @@ func TestWorkApprovalIncludedTaskIsJudgedAgainBeforeCommit(t *testing.T) {
 	b.counts(t, 0, 0)
 }
 
-// An unreadable history must look like a fault. An empty list would tell the
-// operator or the customer that no included task was ever recorded.
+// An unreadable history must look like a fault. A page without it would tell the
+// operator or the customer that no hosting period or task was ever recorded.
 func TestWorkApprovalIncludedTaskHistoryFailureIsNotAnEmptyList(t *testing.T) {
 	b := newClientHostingFixture(t)
-	const functions = `public.portal_operator_maintenance_authorizations,public.portal_client_maintenance_authorizations`
 	b.authorize(t, "recorded", b.operator, secret(), b.period, 1, "bug-fix", includedTask)
+	const period = "Hosting and routine maintenance"
 	for _, reader := range []struct {
-		name, path string
-		signIn     func()
+		name, path, function, recorded string
+		signIn                         func()
 	}{
-		{"customer", b.path, func() {}},
-		{"operator", b.tasks, b.signInOperator},
+		{"customer's tasks", b.path, "portal_client_maintenance_authorizations", includedTask, func() {}},
+		{"customer's periods", b.path, "portal_client_hosting_periods", period, func() {}},
+		{"operator's tasks", b.tasks, "portal_operator_maintenance_authorizations", includedTask, b.signInOperator},
+		{"operator's periods", b.detail, "portal_operator_hosting_periods", period, func() {}},
+		{"operator's coverage", b.detail, "portal_operator_hosting_coverage", period, func() {}},
 	} {
 		reader.signIn()
-		fixtureExec(t, b.owner, `GRANT EXECUTE ON FUNCTION `+functions+` TO portal_runtime`)
-		if status, page, _ := b.request(http.MethodGet, reader.path+"?lang=en", nil, ""); status != http.StatusOK || !strings.Contains(page, includedTask) {
-			t.Fatalf("the %s page did not show the recorded task: %d", reader.name, status)
+		if status, page, _ := b.request(http.MethodGet, reader.path+"?lang=en", nil, ""); status != http.StatusOK || !strings.Contains(page, reader.recorded) {
+			t.Fatalf("the page with the %s did not show what is recorded: %d", reader.name, status)
 		}
-		fixtureExec(t, b.owner, `REVOKE EXECUTE ON FUNCTION `+functions+` FROM portal_runtime`)
+		fixtureExec(t, b.owner, `REVOKE EXECUTE ON FUNCTION public.`+reader.function+` FROM portal_runtime`)
 		status, page, _ := b.request(http.MethodGet, reader.path+"?lang=en", nil, "")
+		fixtureExec(t, b.owner, `GRANT EXECUTE ON FUNCTION public.`+reader.function+` TO portal_runtime`)
 		if status != http.StatusServiceUnavailable {
-			t.Errorf("the %s page answered an unreadable history with %d", reader.name, status)
+			t.Errorf("the page answered %d while the %s were unreadable", status, reader.name)
 		}
-		for _, misleading := range []string{"No tasks are recorded", "Hosting and routine maintenance", includedTask} {
+		for _, misleading := range []string{"No tasks are recorded", period, includedTask} {
 			if strings.Contains(page, misleading) {
-				t.Errorf("the %s page showed %q while its history was unreadable", reader.name, misleading)
+				t.Errorf("the page showed %q while the %s were unreadable", misleading, reader.name)
 			}
 		}
 	}

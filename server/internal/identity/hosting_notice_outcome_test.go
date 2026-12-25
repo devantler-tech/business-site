@@ -217,3 +217,22 @@ func saveHostingFixtureDecision(t *testing.T, b *browserFixture, id string) url.
 	}
 	return form
 }
+
+// The reporter must read the decision that was made, in their own language.
+//
+// cspell:words besluttet begrænse indberettede klager
+func TestHostingNoticeOutcomeMessageStatesTheDecision(t *testing.T) {
+	for _, want := range []struct{ locale, outcome, subject, sentence, heading string }{
+		{"en", "restriction", "Decision on your report", "We decided to impose a restriction on the reported content.", "How to challenge the decision"},
+		{"en", "no-restriction", "Decision on your report", "We decided to impose no restriction on the reported content.", "How to challenge the decision"},
+		{"da", "restriction", "Beslutning om din indberetning", "Vi har besluttet at begrænse det indberettede indhold.", "Sådan klager du over beslutningen"},
+		{"da", "no-restriction", "Beslutning om din indberetning", "Vi har besluttet ikke at begrænse det indberettede indhold.", "Sådan klager du over beslutningen"},
+	} {
+		message := hostingNoticeOutcome{reportID: "case", revision: 2, locale: want.locale, recipient: "reporter@example.invalid",
+			outcome: want.outcome, redress: "Write to us."}.message()
+		if message.To != "reporter@example.invalid" || message.ID != "hosting-outcome-case-2" || message.Subject != want.subject ||
+			!strings.HasPrefix(message.Body, want.sentence+"\n") || !strings.HasSuffix(message.Body, want.heading+"\nWrite to us.\n") {
+			t.Errorf("the %s %s message reads %+v", want.locale, want.outcome, message)
+		}
+	}
+}
