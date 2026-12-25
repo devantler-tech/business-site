@@ -589,7 +589,7 @@ func TestCardEUSwitchedOffStopsANewPayment(t *testing.T) {
 	restart := cardCheckoutRetryForm(t, receipt(t, b, "en"))
 	before, updates := len(stripe.sessions()), len(stripe.updates)
 	euFlags(t, b, false)
-	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "You cannot order here right now.") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "The payment link is not available right now.") {
 		t.Error("the receipt offers a payment that cannot start")
 	}
 	b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL)

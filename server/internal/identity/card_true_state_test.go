@@ -1,4 +1,4 @@
-// cspell:words Projekter fakturaland vurdering bestille bestilles bekræftelse betalingsudbyderen midlertidigt utilgængelig fakturaoplysninger oplyst Vurder blive
+// cspell:words Projekter fakturaland vurdering bestille bestilles bekræftelse betalingsudbyderen midlertidigt utilgængelig Betalingslinket tilgængeligt løsning fakturaoplysninger oplyst Vurder blive
 package identity
 
 import (
@@ -187,9 +187,9 @@ func TestCardReturnSaysThePaymentIsBeingConfirmed(t *testing.T) {
 	}
 }
 
-// TestCardReturnIsShownWhenNuminaIsDown covers a customer who comes back from paying
+// TestCardReturnIsShownWhileTheLinkIsHidden covers a customer who comes back from paying
 // while the country cannot be confirmed: the link is hidden, but not the news.
-func TestCardReturnIsShownWhenNuminaIsDown(t *testing.T) {
+func TestCardReturnIsShownWhileTheLinkIsHidden(t *testing.T) {
 	b, stripe, provider, _ := euOrderFixture(t)
 	mustSaveBilling(t, b, nil)
 	form, _ := euOrderForm(t, b, "en")
@@ -199,8 +199,8 @@ func TestCardReturnIsShownWhenNuminaIsDown(t *testing.T) {
 	}
 	clear(provider.contacts)
 	for lang, want := range map[string][2]string{
-		"en": {"If you have just paid, we are waiting for confirmation", "Card payment is not available for your details right now."},
-		"da": {"Hvis du lige har betalt, venter vi på bekræftelse", "Kortbetaling er ikke tilgængelig med dine oplysninger lige nu."},
+		"en": {"If you have just paid, we are waiting for confirmation", "The payment link is not available right now. Try again later"},
+		"da": {"Hvis du lige har betalt, venter vi på bekræftelse", "Betalingslinket er ikke tilgængeligt lige nu. Prøv igen senere"},
 	} {
 		page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?paid=one-time&lang="+lang)
 		if !strings.Contains(page, want[0]) || !strings.Contains(page, want[1]) || strings.Contains(page, `class="checkout-link"`) {
@@ -214,7 +214,7 @@ func TestCardNoticeWhenEUSalesAreOff(t *testing.T) {
 	b, _, _, _ := euOrderFixture(t)
 	mustSaveBilling(t, b, germanPrivate)
 	euFlags(t, b, false)
-	for lang, want := range map[string]string{"en": "You cannot order here right now. Write to ned@devantler.tech", "da": "Du kan ikke bestille her lige nu. Skriv til ned@devantler.tech"} {
+	for lang, want := range map[string]string{"en": "You cannot order here right now. Write to ned@devantler.tech and we will find a solution. <a href", "da": "Du kan ikke bestille her lige nu. Skriv til ned@devantler.tech, så finder vi en løsning. <a href"} {
 		page := receipt(t, b, lang)
 		if !strings.Contains(page, want) || strings.Contains(page, "Add or check your billing details") || strings.Contains(page, "Udfyld eller kontrollér") {
 			t.Errorf("%s: complete details are asked for again", lang)
