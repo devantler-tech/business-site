@@ -140,7 +140,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
         boundary: 'I assess each request individually. If I can help, we agree the scope, timing and price before work begins.',
         action: 'Discuss your request'
       },
-      priceNote: 'Prices are fixed prices in DKK for the scope each offer describes. Domains, external tools and usage-based charges are additional unless included in your quote. Hosted projects include routine maintenance in the agreed monthly price; capacity, backups and human support terms are specified in your quote. Prices include 25% Danish VAT.',
+      priceNote: 'Prices are fixed prices in DKK for the scope each offer describes. Domains, external tools and usage-based charges are additional unless included in your proposal. Hosted projects include routine maintenance in the agreed monthly price; capacity, backups and human support terms are specified in your proposal. Prices include 25% Danish VAT.',
       hostingTitle: 'Hosting that fits the project—not the other way around.',
       hostingLocation: 'Optional hosting runs in the EU, on Hetzner servers. This covers where your project runs; domains, email, backups and other connected services can use other providers and locations.',
       hostingText: [paceHostingCopy.en.hosting, `${paceHostingCopy.en.pace} ${pacePriceSummary('en')}`, paceHostingCopy.en.priceApproval],
@@ -166,7 +166,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
         { title: 'Security as a routine', text: 'GitHub security scans and dependency checks help flag risky code, exposed secrets and outdated packages.' },
         { title: 'Maintained with care', text: 'Agents help review changes and keep dependencies current. I remain responsible for what ships.' }
       ],
-      qualityScope: 'Checks fit the project. Capacity, backups and human support terms are specified in your quote.',
+      qualityScope: 'Checks fit the project. Capacity, backups and human support terms are specified in your proposal.',
       qualityLink: 'See the checks in practice',
       profile: 'About Devantler Tech',
       blog: 'Read the journal',

@@ -15,7 +15,7 @@ export function createClientCopy (revisedOffer: boolean) {
         { title: 'Security from the start', text: 'Automated checks help spot risky changes and outdated software. Access and data needs are considered as part of the project—not left until the end.' },
         { title: 'A responsible handover', text: 'Changes are reviewed before they ship. You know who built the work, how to use it and what ongoing care has been agreed.' }
       ],
-      qualityScope: 'Checks are chosen for each project; they are not a certification or a promise of flawless software. Hosting includes bug fixes, security updates and routine maintenance. Capacity, backups and human support terms are specified in your quote.',
+      qualityScope: 'Checks are chosen for each project; they are not a certification or a promise of flawless software. Hosting includes bug fixes, security updates and routine maintenance. Capacity, backups and human support terms are specified in your proposal.',
       portfolioBridge: 'Websites, web apps and practical tools. Explore selected work by Devantler Tech.',
       projectsIntro: 'Different projects. The same care for the people who use them.',
       familyLabel: '01 / Websites & web apps',

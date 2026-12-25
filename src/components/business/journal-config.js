@@ -13,4 +13,4 @@ export const journalConfig = {
   }
 }
 export const journalIntro = 'Notes from building useful software. Ideas, decisions and practical lessons from the work behind Devantler Tech.'
-export const journalDescription = 'Devantler Tech — a one-person software business building websites, apps and open-source tools.'
+export const journalDescription = 'Devantler Tech — a one-person software business building websites, apps and tools with public source code.'
