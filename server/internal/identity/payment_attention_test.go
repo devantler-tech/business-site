@@ -375,6 +375,13 @@ func TestADisputeOnAWithdrawnOrderKeepsTheRest(t *testing.T) {
 	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 2000 DKK") {
 		t.Error("the money a lost dispute took is still asked for")
 	}
+	// Another dispute of the same amount, lost as it opens and reported twice.
+	dispute["id"] = "du_two"
+	mustSend(t, b, "evt_two", "charge.dispute.created", dispute)
+	mustSend(t, b, "evt_two_closed", "charge.dispute.closed", dispute)
+	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 1000 DKK") {
+		t.Error("two lost disputes of the same amount are not each counted once")
+	}
 }
 
 // TestAWrongPaymentKeepsThePageClosedUntilAllOfItIsBack: neither a dispute nor a

@@ -11,7 +11,9 @@ CREATE TABLE portal_card_money (
   amount_minor bigint NOT NULL CHECK(amount_minor > 0),
   currency text NOT NULL DEFAULT '' CHECK(currency ~ '^([a-z]{3})?$'),
   period text NOT NULL DEFAULT '' CHECK(period ~ '^(acceptance|[0-9]{4}-[0-9]{2})?$'),
+  dispute text NOT NULL DEFAULT '' CHECK(length(dispute) <= 255 AND (dispute <> '') = (kind IN ('disputed','lost'))),
   recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  PRIMARY KEY(reference, kind, amount_minor)
+  PRIMARY KEY(reference, kind, amount_minor, dispute)
 );
+CREATE UNIQUE INDEX portal_card_money_dispute ON portal_card_money(dispute, kind) WHERE dispute <> '';
 CREATE INDEX portal_card_money_order ON portal_card_money(order_id);

@@ -476,7 +476,8 @@ the sale of paces (#891).
   - A refund or dispute of one of the portal's own payments that is not funded yet answers
     `500`, so Stripe retries it after the payment event: a one-time Checkout Session the portal
     stored, or an invoice of one of its subscriptions, known or carrying its order marker.
-  - `charge.dispute.closed` counts the disputed amount as returned when the dispute is lost.
+  - A lost dispute counts its amount as returned. `charge.dispute.closed` reports the loss,
+    unless the dispute was lost as it opened.
   - A won dispute is not restored automatically; the operator decides. The same goes for a
     refund that fails later at Stripe: its line in the operator's list does not come back.
 - **Payments that need the operator.** The operator's request list and the request itself say

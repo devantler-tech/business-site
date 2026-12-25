@@ -86,7 +86,7 @@ const paymentAttentionRows = `WITH orders AS (
   AND (o.collection='card' OR greatest(p.last,o.withdrawn_at)>now()-interval '60 days')
  UNION ALL
  SELECT 'unfunded',o.*,u.reference,u.period,u.amount_minor-coalesce(r.minor,0),u.currency,false,
-  EXISTS (SELECT 1 FROM portal_card_money d WHERE d.reference=u.reference AND d.kind='disputed'),false
+  EXISTS (SELECT 1 FROM portal_card_money d WHERE d.reference=u.reference AND d.dispute<>''),false
  FROM orders o JOIN portal_card_money u ON u.order_id=o.id AND u.kind='unfunded' LEFT JOIN returned r ON r.reference=u.reference
  WHERE u.amount_minor>coalesce(r.minor,0)
  UNION ALL

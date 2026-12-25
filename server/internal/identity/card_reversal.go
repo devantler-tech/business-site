@@ -47,12 +47,12 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 		}
 		intent = d.PaymentIntent
 		r = cardReversal{Reason: "disputed", Reference: d.ID, Kind: "disputed", Minor: d.Amount}
-		// Only a lost dispute takes the money for good.
-		if event.Type == "charge.dispute.closed" {
-			if d.Status != "lost" {
-				return nil, nil
-			}
+		// Only a lost dispute takes the money for good; some are lost when they open.
+		switch {
+		case d.Status == "lost":
 			r.Kind = "lost"
+		case event.Type == "charge.dispute.closed":
+			return nil, nil
 		}
 	}
 	if intent == "" {
@@ -131,7 +131,11 @@ func applyReversal(ctx context.Context, tx pgx.Tx, r *cardReversal) error {
 	if r == nil {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_money(order_id,reference,kind,amount_minor) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, r.Order, r.Payment, r.Kind, r.Minor); err != nil {
+	dispute := ""
+	if r.Reason == "disputed" {
+		dispute = r.Reference
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_money(order_id,reference,kind,amount_minor,dispute) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, r.Order, r.Payment, r.Kind, r.Minor, dispute); err != nil {
 		return errTriageStorage
 	}
 	// A wrong one-time payment that is fully returned leaves room for the right one.
