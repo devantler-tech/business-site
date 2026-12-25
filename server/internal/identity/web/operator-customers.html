@@ -164,7 +164,7 @@
 {{end}}
 
 {{define "customer-remove-label"}}{{if eq . "da"}}Fjern fra arbejdsområdet{{else}}Remove from workspace{{end}}{{end}}
-{{define "customer-remove-explanation"}}{{if eq . "da"}}Kunden beholder sin konto og skal have en ny invitation for at få adgang igen.{{else}}They keep their sign-in account and need a new invitation to return.{{end}}{{end}}
+{{define "customer-remove-explanation"}}{{if eq . "da"}}Kunden skal have en ny invitation for at få adgang igen. Har kunden ikke adgang til andre arbejdsområder, skal du slette loginkontoen inden for 30 dage.{{else}}They need a new invitation to return. If they have no other workspace, you must delete their sign-in account within 30 days.{{end}}{{end}}
 
 {{define "customer-account-fields"}}
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">

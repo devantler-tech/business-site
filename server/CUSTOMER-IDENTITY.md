@@ -331,28 +331,32 @@ Each displayed audit entry includes the actor's subject as well as their kind.
 ### Delete sign-in accounts by hand
 
 The privacy notice promises that a sign-in account is deleted within 30 days after the
-customer's access has been closed for good, or after an unused invitation expires. Until the
-portal's own account deletion is enabled, the operator does this by hand, once a week.
-The portal has no list of deadlines and sends no reminder.
+customer's access has been closed for good, or after an unused invitation expires or is
+withdrawn. Until the portal's own account deletion is enabled, the operator does this by hand,
+once a week. The portal has no list of deadlines and sends no reminder.
 
 1. When an agreement has ended and the customer no longer needs the portal, close the workspace
    or remove the customer from it. An ended agreement does not close access by itself, and a
    workspace with active recurring billing cannot be closed. The 30 days start when you close it.
-2. Open Customers in the portal and look through every page.
-   - **Former customer:** open the customer. Delete the account before its "Account retention
-     deadline". Leave it if a workspace is listed with "No access": that access is suspended,
-     and a deadline shown there belongs to an earlier closure. Without a deadline and without a
-     listed workspace, the closure was not recorded. Delete that account now.
-   - **No workspace:** no invitation is open. Delete the account, unless you are about to invite
-     the customer again.
+2. Open Customers in the portal. Look through every page before you delete anything, because a
+   deletion moves the other customers between pages. Note the sign-in email of each account to
+   delete. When a customer has no name, the email is shown as the name.
+   - **Former customer:** open the customer. If no workspace is listed, note the account. Do not
+     wait for the "Account retention deadline": it is the last day, and it can already have
+     passed. If a workspace is listed with "No access", that access is suspended. Leave the
+     account, even if a deadline is shown.
+   - **No workspace:** no invitation is open. Note the account. A later invitation creates a new one.
    - **Active** and **Invited:** leave the account.
-3. Note the customer's sign-in email. In the ZITADEL console, select the Customers organization
-   and open Users. Check that name and email match, then delete that user. Deactivating the user
-   is not enough. The administrator's organization owner role allows this.
-4. Reload Customers in the portal and search for the email. The account must be gone.
+3. In the ZITADEL console, select the Customers organization and open Users. Find each noted
+   account, check that the email matches, and delete that user. Deactivating the user is not
+   enough. The administrator's organization owner role allows this.
+4. Reload Customers in the portal and search for each email. The account must be gone.
+
+If a customer asks for an earlier deletion, remove their access and delete the account the same
+day. Keep a private note of the user ID and date until the 30-day backups have expired.
 
 After the sign-in database is restored from a backup, deleted accounts can return. Repeat the
-steps before customers sign in again. The portal still shows the deadline of a returned account.
+steps, and the early deletions you noted, before customers sign in again.
 
 Deleting a user does not delete ZITADEL's event history, which can hold the name, email address,
 IP address and browser details. ZITADEL v4.23.2 has no supported way to delete those events:
