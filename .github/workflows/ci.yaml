@@ -563,7 +563,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: 8490821fcd6c03ba90cf956754b3935a9e8bbcc7 # Platform #8263
+          ref: 78b675a429ccc509be1374ec5fcd0615c870a2cf # Platform #8444
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -787,7 +787,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@178822b8e7b9ee7ab73eaa78e7a033695077a526 # v26.22.2
+        uses: devantler-tech/.github/actions/aggregate-job-checks@b9e8c0da7fe9b223b07fa1ec1a5d6263f5d9cc9e # v27.2.3
         with:
           check-workflow-startup: "true"
           job-results: >-

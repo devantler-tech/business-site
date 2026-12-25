@@ -66,13 +66,16 @@ func (c *Client) iCloudInventory(ctx context.Context, client *http.Client, colle
 	}
 	token, ok := listing.syncToken()
 	if !ok || len(listing.Responses) == 0 {
-		return nil, "", freeBusyResponseInvalid
+		return nil, "", freeBusyListingInvalid
 	}
 	inventory := make(map[string]string, len(listing.Responses))
 	for _, row := range listing.Responses {
-		href, resource, ok := c.iCloudResource(row, collection)
-		if !ok || len(resource.Data) != 0 || inventory[href] != "" {
-			return nil, "", freeBusyResponseInvalid
+		href, resource, err := c.iCloudResource(row, collection)
+		if err != nil {
+			return nil, "", err
+		}
+		if len(resource.Data) != 0 || inventory[href] != "" {
+			return nil, "", freeBusyListingInvalid
 		}
 		inventory[href] = resource.ETags[0]
 	}
@@ -142,20 +145,23 @@ func (s iCloudMultiStatus) syncToken() (string, bool) {
 	return token, true
 }
 
-func (c *Client) iCloudResource(row iCloudDAVResponse, collection string) (string, iCloudCalendarResource, bool) {
+func (c *Client) iCloudResource(row iCloudDAVResponse, collection string) (string, iCloudCalendarResource, error) {
 	if len(row.Hrefs) != 1 || len(row.Status) != 0 || len(row.Errors) != 0 || len(row.Props) != 1 {
-		return "", iCloudCalendarResource{}, false
+		return "", iCloudCalendarResource{}, freeBusyEntryStatusInvalid
 	}
 	properties := row.Props[0]
 	if len(properties.Status) != 1 || !davOK(properties.Status[0]) || len(properties.Errors) != 0 || len(properties.Props) != 1 {
-		return "", iCloudCalendarResource{}, false
+		return "", iCloudCalendarResource{}, freeBusyEntryStatusInvalid
 	}
 	resource := properties.Props[0]
 	href, ok := c.iCloudHref(row.Hrefs[0], collection)
-	if !ok || len(resource.ETags) != 1 || !strongEventTag.MatchString(resource.ETags[0]) {
-		return "", iCloudCalendarResource{}, false
+	if !ok {
+		return "", iCloudCalendarResource{}, freeBusyEntryAddressInvalid
 	}
-	return href, resource, true
+	if len(resource.ETags) != 1 || !strongEventTag.MatchString(resource.ETags[0]) {
+		return "", iCloudCalendarResource{}, freeBusyEntryVersionInvalid
+	}
+	return href, resource, nil
 }
 
 func davOK(status string) bool {
