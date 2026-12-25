@@ -50,12 +50,12 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 	for _, lang := range []string{"da", "en"} {
 		portal := "https://portal.devantler.tech/sign-in?lang=" + lang
 		order := orderMail{
-			OrderID: reference, Placed: "2026-12-22 13:00 (Danish time, UTC+01:00)", Collection: "card", CardPaymentMethods: "Visa/Mastercard, MobilePay",
+			OrderID: reference, Placed: danishTime(time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC), lang), Collection: "card", CardPaymentMethods: "Visa/Mastercard, MobilePay",
 			BaseOneTimeDKK: 6000, OneTimeDKK: 6000, BaseMonthlyDKK: 300, MonthlyDKK: 300, MonthlyStart: "2027-01-01",
 			Scope: "Fictional website with <b>five</b> pages.\nContact form.", Deliverables: "Website\nHosting",
 			WorkStartsFrom: "2027-01-06", WithdrawUntil: "2027-01-05", Portal: portal, Terms: "https://devantler.tech/terms/",
 			Acceptance: reference, ProposalVersion: 1, ProposalHash: strings.Repeat("a1", 32), TermsHash: strings.Repeat("b2", 32),
-			TermsText: strings.Repeat("Fictional terms paragraph for the preview only.\n\n", 120), ProducerFormat: 1, Withdrawn: "2026-12-23 10:00 (Danish time, UTC+01:00)", WithdrawalName: "Fictional Client",
+			TermsText: strings.Repeat("Fictional terms paragraph for the preview only.\n\n", 120), ProducerFormat: 1, Withdrawn: danishTime(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC), lang), WithdrawalName: "Fictional Client",
 		}
 		messages := map[string]mail.Message{
 			"workspace-invitation": workspaceInvitationNotice{recipient: "x@example.invalid", lang: lang, signIn: "https://portal.devantler.tech/sign-in"}.message([]byte("x"), "Fictional Workspace"),
