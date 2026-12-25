@@ -517,10 +517,11 @@ The portal sends these emails about an order itself, in the language the client 
   what they paid;
 - a **note that a monthly service ends** (`ending_mail.go`, migration v112): one when all monthly
   billing ends, and one for each add-on that ends on its own. It names the last month the client
-  pays for and what falls away or continues. It is sent whether the client or the operator ends
-  it. When Stripe ends a subscription by itself, for example after failed payments, the note only
-  says that no more is charged and asks the client to write if they want to continue, because
-  the last month may be unpaid. Ending Pace through its own form keeps its own confirmation.
+  pays for, unless a card payment for it is missing, and what continues. It is sent whether the client
+  or the operator ends it. When Stripe ends a subscription by itself, for example after failed
+  payments, or before the agreed last month, a separate note only says that no more is charged and asks
+  the client to write if they want to continue. Ending Pace through its own form keeps its own
+  confirmation. A late note does not count as a fault on the status page.
 
 The law does not require the last note: it asks that an agreement can be ended where it was made
 (section 28 a). It is service and proof. A problem report gets no email, because the page shows

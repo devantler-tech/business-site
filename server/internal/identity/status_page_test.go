@@ -267,6 +267,16 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 	wantStatus(t, statusOf(b.svc), 503, "not ok")
 }
 
+// TestStatusPageIgnoresALateServiceNote: only emails the law requires are a fault.
+func TestStatusPageIgnoresALateServiceNote(t *testing.T) {
+	b := openOrderMailFixture(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_mail_deliveries(outbox_id) SELECT id FROM portal_mail_outbox ON CONFLICT DO NOTHING`)
+	fixtureExec(t, owner, `INSERT INTO portal_mail_outbox(id,order_id,kind,recipient,subject,body,queued_at)
+ SELECT repeat('N',26),order_id,'billing-end',recipient,'Fixture','Fixture',clock_timestamp()-interval '6 minutes' FROM portal_mail_outbox LIMIT 1`)
+	wantStatus(t, statusOf(b.svc), 200, "ok")
+}
+
 func TestStatusPageIsNotOKAfterACheckThatPanics(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var crash bool

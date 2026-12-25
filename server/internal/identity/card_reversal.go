@@ -182,19 +182,20 @@ func applySubscriptionDeleted(ctx context.Context, tx pgx.Tx, raw json.RawMessag
 		ended = time.Unix(sub.EndedAt, 0).UTC().Add(-time.Second)
 	}
 	last := time.Date(ended.Year(), ended.Month(), 1, 0, 0, 0, 0, time.UTC)
-	var unannounced bool // neither the customer nor the operator ended it before
+	var unexpected bool // no end was agreed, or Stripe stopped before the agreed one
 	err = tx.QueryRow(ctx, `WITH ended AS (INSERT INTO portal_order_ends(order_id,last_month,source) VALUES($1,$2,'stripe') ON CONFLICT(order_id) DO NOTHING RETURNING order_id)
- SELECT EXISTS (SELECT 1 FROM ended) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, last).Scan(&unannounced)
+ SELECT (EXISTS (SELECT 1 FROM ended) OR EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND last_month>$2))
+  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, last).Scan(&unexpected)
 	if err != nil {
 		return errTriageStorage
 	}
-	if unannounced {
+	if unexpected {
 		lang, err := orderLanguage(ctx, tx, o.ID)
 		if err != nil {
 			return err
 		}
 		subject, body := stripeEndText(o.ID, lang)
-		if err = queueEndingMail(ctx, tx, o.ID, "billing-end", lang, subject, body); err != nil {
+		if err = queueEndingMail(ctx, tx, o.ID, "card-stopped", lang, subject, body); err != nil {
 			return err
 		}
 	}

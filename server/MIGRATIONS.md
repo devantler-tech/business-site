@@ -876,6 +876,6 @@ stores before deploying the runtime.
 
 ## v112 lets the portal tell a customer that a service ends
 
-The migration only admits two more kinds of email in the outbox: one for the end of all
-monthly billing and one for each add-on. Earlier ends get no email afterwards. Apply v112 to
+The migration only admits three more kinds of email in the outbox: one for the end of all
+monthly billing, one for each add-on and one for a card payment that Stripe stopped. Earlier ends get no email afterwards. Apply v112 to
 both stores before deploying the runtime.

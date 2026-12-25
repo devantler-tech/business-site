@@ -24,7 +24,7 @@ const (
 // sources are the ones sendOrderMail reads.
 const overdueOrderMail = `SELECT EXISTS (SELECT 1 FROM (
  SELECT o.queued_at FROM portal_mail_outbox o
- WHERE NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id)
+ WHERE o.kind IN ('order-confirmation','withdrawal-receipt') AND NOT EXISTS (SELECT 1 FROM portal_mail_deliveries d WHERE d.outbox_id=o.id)
  UNION ALL
  SELECT p.accepted_at FROM portal_pace_agreements p
  WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=p.id AND d.kind='confirmation')

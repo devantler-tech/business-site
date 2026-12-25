@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words ånedlige Derefter opsigelsen bortfalder forespørgsler måned eventuelle betalingen trukket
+// cspell:words februar Derefter opsigelsen bortfalder forespørgsler måned eventuelle betalingen trukket
 
 import (
 	"strings"
@@ -12,7 +12,7 @@ import (
 
 func endingMails(messages []mail.Message) (found []mail.Message) {
 	for _, m := range messages {
-		if strings.Contains(m.Subject, "monthly") || strings.Contains(m.Subject, "ånedlige") {
+		if strings.Contains(m.Subject, "monthly") || strings.Contains(m.Subject, "månedlige") {
 			found = append(found, m)
 		}
 	}
@@ -40,8 +40,8 @@ func TestCustomerEndsServicesAndIsTold(t *testing.T) {
 		}
 	}
 	sent := endingMails(deliverFixtureMail(t, b, m))
-	if len(sent) != 1 {
-		t.Fatalf("%d emails about the add-on", len(sent))
+	if len(sent) != 1 || sent[0].Subject != "Your monthly add-on is ending" {
+		t.Fatalf("emails about the add-on: %+v", sent)
 	}
 	expectText(t, sent[0].Body, "You have ended Visitor statistics on order "+addon.Get("order")+".",
 		"It ends before the first monthly payment", "continue at 99 DKK including VAT a month", "ned@devantler.tech")
@@ -56,7 +56,7 @@ func TestCustomerEndsServicesAndIsTold(t *testing.T) {
 	if len(sent) != 2 || sent[1].Subject != "Dine månedlige ydelser stopper" {
 		t.Fatalf("emails after both ends: %+v", sent)
 	}
-	expectText(t, sent[1].Body, "Du har opsagt hosting og de månedlige tilvalg", "så du skal ikke betale noget for det", "Venlig hilsen")
+	expectText(t, sent[1].Body, "Du har opsagt hosting på ordre", "så du skal ikke betale noget for det", "Venlig hilsen")
 
 	operatorOrderForm(t, b, "reads-the-ending-emails")
 	_, page, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
@@ -83,6 +83,25 @@ func TestOperatorEndTellsTheCustomerInTheirLanguage(t *testing.T) {
 	expectText(t, sent[0].Body, "We have recorded the end of hosting", "The last month you pay for is "+month.Format("January 2006")+".")
 }
 
+// TestEndingMailNeedsNoContact: a Danish customer whose contact is gone is still
+// told, at the address and in the language of the order confirmation.
+func TestEndingMailNeedsNoContact(t *testing.T) {
+	b := billingFixture(t)
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", orderForm(t, b, "da"), b.site.URL); status != 303 {
+		t.Fatal("order refused", status)
+	}
+	fixtureExec(t, migrationDB(t), `DELETE FROM portal_contacts`)
+	form, _ := operatorEndForm(t, b, "ends-without-a-contact")
+	form.Set("lang", "en")
+	if status, _, _ := b.request("POST", orderEndPath, endForm(form, currentMonth(time.Now())), b.site.URL); status != 303 {
+		t.Fatal("operator end refused", status)
+	}
+	sent := endingMails(deliverFixtureMail(t, b, &fakeMailer{}))
+	if len(sent) != 1 || sent[0].To != "client@example.invalid" || !strings.Contains(sent[0].Body, "Vi har registreret opsigelsen af hosting") {
+		t.Fatalf("emails without a contact: %+v", sent)
+	}
+}
+
 // TestStripeEndTellsTheCustomer: Stripe ends a subscription by itself, for example
 // after failed payments. An end the customer asked for is not announced twice.
 func TestStripeEndTellsTheCustomer(t *testing.T) {
@@ -95,9 +114,18 @@ func TestStripeEndTellsTheCustomer(t *testing.T) {
 		if len(sent) != 1 {
 			t.Fatalf("%d emails about the stopped payment", len(sent))
 		}
-		if text := sent[0].Body; !strings.Contains(text, "No more monthly amounts") && !strings.Contains(text, "ikke trukket flere månedlige beløb") ||
-			strings.Contains(text, "last month") || strings.Contains(text, "sidste måned") {
-			t.Fatalf("the email promises a paid month or does not say that payment stopped:\n%s", text)
+		expectText(t, sent[0].Body, "No more monthly amounts will be charged")
+	})
+	t.Run("stopped before the agreed month", func(t *testing.T) {
+		b, _ := subscribedCardOrder(t)
+		form, _ := operatorEndForm(t, b, "agrees-a-later-end")
+		if status, _, _ := b.request("POST", orderEndPath, endForm(form, billingMonth("card", time.Now()).AddDate(0, 3, 0)), b.site.URL); status != 303 {
+			t.Fatal("operator end refused", status)
+		}
+		mustSend(t, b, "evt_gone", "customer.subscription.deleted", gone)
+		sent := endingMails(deliverFixtureMail(t, b, &fakeMailer{}))
+		if len(sent) != 2 || sent[1].Subject != "Your monthly card payment has stopped" {
+			t.Fatalf("the customer is not told that the payment stopped early: %+v", sent)
 		}
 	})
 	t.Run("ended by the customer", func(t *testing.T) {
@@ -118,26 +146,55 @@ func TestStripeEndTellsTheCustomer(t *testing.T) {
 func TestEndingTextNamesTheLastPaidMonth(t *testing.T) {
 	december := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	statistics := orderAddon{ID: "statistics", Kind: "monthly", Quantity: 1, UnitMinor: 7500}
-	order := projectOrder{ID: "FICTIONAL", Collection: "card", MonthlyMinor: 37500, MonthlyFrom: december.AddDate(0, -2, 0), Addons: []orderAddon{statistics}}
+	paid := orderCharge{Period: "2026-12", State: "settled"}
+	order := projectOrder{ID: "FICTIONAL", Subscribed: true, Charges: []orderCharge{paid}, MonthlyMinor: 37500, MonthlyFrom: december.AddDate(0, -2, 0), Addons: []orderAddon{statistics}}
 	for _, tc := range []struct {
 		name, lang string
 		addon      *orderAddon
 		collection string
 		want       []string
 	}{
-		{"all, Danish", "da", nil, "card", []string{"du betaler for, er december 2026. Derefter bortfalder 375 DKK inkl. moms om måneden."}},
-		{"all, English", "en", nil, "card", []string{"you pay for is December 2026. After that, 375 DKK including VAT a month falls away."}},
-		{"add-on, Danish", "da", &statistics, "card", []string{"bortfalder 75 DKK", "fortsætter for 300 DKK inkl. moms om måneden."}},
-		{"add-on, English", "en", &statistics, "card", []string{"75 DKK including VAT a month falls away", "continue at 300 DKK including VAT a month."}},
+		{"all, Danish", "da", nil, "card", []string{"du betaler for, er december 2026. Derefter betaler du ikke længere 375 DKK inkl. moms om måneden for det."}},
+		{"all, English", "en", nil, "card", []string{"you pay for is December 2026. After that, you no longer pay 375 DKK including VAT a month for it."}},
+		{"add-on, Danish", "da", &statistics, "card", []string{"ikke længere 75 DKK", "fortsætter for 300 DKK inkl. moms om måneden."}},
+		{"add-on, English", "en", &statistics, "card", []string{"no longer pay 75 DKK including VAT a month", "continue at 300 DKK including VAT a month."}},
 		{"own order, Danish", "da", nil, "internal", []string{"Den sidste måned er december 2026. Du betaler 0 DKK."}},
 		{"own order, English", "en", &statistics, "internal", []string{"The last month is December 2026. You pay 0 DKK.", "any other add-ons continue."}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			order.Collection = tc.collection
-			_, body := endingMail{order: order, addon: tc.addon, last: december, byClient: true}.text(tc.lang)
+			_, body := endingMail{order: order, addon: tc.addon, last: december, byClient: true}.text(tc.lang, december)
 			expectText(t, body, tc.want...)
-			_, recorded := endingMail{order: order, addon: tc.addon, last: december}.text("da")
+			_, recorded := endingMail{order: order, addon: tc.addon, last: december}.text("da", december)
 			expectText(t, recorded, "Vi har registreret opsigelsen af ")
+		})
+	}
+}
+
+// TestEndingTextPromisesNoPaymentThatIsMissing: a card customer pays nothing before
+// the monthly payment is set up, and a failed renewal looks like a late start.
+func TestEndingTextPromisesNoPaymentThatIsMissing(t *testing.T) {
+	december := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	november := orderCharge{Period: "2026-11", State: "settled"}
+	refunded := orderCharge{Period: "2026-12", State: "settled", Reversal: "refunded"}
+	for _, tc := range []struct {
+		name       string
+		subscribed bool
+		charges    []orderCharge
+		last       time.Time
+		en, da     string
+	}{
+		{"payment never set up", false, []orderCharge{{Period: "acceptance", State: "settled"}}, december, "you pay nothing for it", "du skal ikke betale noget for det"},
+		{"no renewal this month", true, []orderCharge{november}, december, "It ends after December 2026. No more", "Det stopper efter december 2026. Derefter bliver"},
+		{"this month refunded", true, []orderCharge{refunded}, december, "It ends after December 2026.", "Det stopper efter december 2026."},
+		{"a later month", true, []orderCharge{november}, december.AddDate(0, 2, 0), "The last month you pay for is February 2027.", "du betaler for, er februar 2027."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mail := endingMail{last: tc.last, order: projectOrder{ID: "FICTIONAL", Collection: "card", Subscribed: tc.subscribed, Charges: tc.charges, MonthlyMinor: 30000, MonthlyFrom: december.AddDate(0, -2, 0)}}
+			_, english := mail.text("en", december.AddDate(0, 0, 19))
+			_, danish := mail.text("da", december.AddDate(0, 0, 19))
+			expectText(t, english, tc.en)
+			expectText(t, danish, tc.da)
 		})
 	}
 }
