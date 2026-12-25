@@ -34,7 +34,7 @@ The second is what happens afterwards. Someone has to keep the thing running, up
 - **A web app.** A tool built around the way you work, starting with one clearly defined workflow.
 - **A web service.** One bounded automation, or a connection that lets two systems exchange information.
 
-Each project starts with a written proposal: the scope, the schedule and one fixed price. New wishes outside that scope get their own fixed-price proposal. If I host your project, you can also choose Pace, a monthly add-on for developing new features. There are no hourly rates.
+Each project starts with a written proposal: the scope, the schedule and one fixed price. New wishes outside that scope get their own fixed-price proposal. When you order a project with hosting, you can also choose Pace, a monthly add-on for developing new features. There are no hourly rates.
 
 The prices are on the [services and prices section](/#services). That section is the single source for them, so this post does not repeat the amounts.
 
