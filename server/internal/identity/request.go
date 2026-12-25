@@ -461,6 +461,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				for _, c := range page.Checkouts {
 					if c.Open() && c.Purpose == r.URL.Query().Get("paid") {
 						page.PaymentReturned = c.Purpose
+						page.LanguageURL += "&paid=" + c.Purpose
 					}
 				}
 				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }

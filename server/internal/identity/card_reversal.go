@@ -13,17 +13,21 @@ import (
 
 // cardReversal is a refund or dispute matched to the funded charge it reverses.
 type cardReversal struct {
-	Order, Period, Reason, Reference string
+	Order, Period, Reason, Reference string // no period when the charge still funds its order
+	Payment                          string // the session or invoice that was paid
+	Kind                             string // what portal_card_money keeps: returned, disputed or lost
+	Minor                            int64  // refunded so far, or the disputed amount
 }
 
-// resolveReversal matches a charge.refunded or charge.dispute.created event to
+// resolveReversal matches a refund, a new dispute or a lost one to
 // one of the portal's own settled card charges. The charge names only its
 // PaymentIntent, so Stripe is asked which Checkout Session or invoice that
 // paid, and only references the portal stored count. Anything else belongs to
 // another integration and is ignored (nil). A payment on one of the portal's
 // own sessions that is not funded yet fails, so Stripe retries the event.
 func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*cardReversal, error) {
-	var reason, reference, intent string
+	var r cardReversal
+	var intent string
 	var refunded int64
 	switch event.Type {
 	case "charge.refunded":
@@ -34,13 +38,22 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 		if c.AmountRefunded <= 0 {
 			return nil, nil
 		}
-		reason, reference, intent, refunded = "refunded", c.ID, c.PaymentIntent, c.AmountRefunded
-	case "charge.dispute.created":
+		intent, refunded = c.PaymentIntent, c.AmountRefunded
+		r = cardReversal{Reason: "refunded", Reference: c.ID, Kind: "returned", Minor: refunded}
+	case "charge.dispute.created", "charge.dispute.closed":
 		var d stripe.Dispute
-		if json.Unmarshal(event.Data.Object, &d) != nil || d.ID == "" {
+		if json.Unmarshal(event.Data.Object, &d) != nil || d.ID == "" || d.Amount <= 0 {
 			return nil, errors.New("card billing: malformed dispute")
 		}
-		reason, reference, intent = "disputed", d.ID, d.PaymentIntent
+		intent = d.PaymentIntent
+		r = cardReversal{Reason: "disputed", Reference: d.ID, Kind: "disputed", Minor: d.Amount}
+		// Only a lost dispute takes the money for good; some are lost when they open.
+		switch {
+		case d.Status == "lost":
+			r.Kind = "lost"
+		case event.Type == "charge.dispute.closed":
+			return nil, nil
+		}
 	}
 	if intent == "" {
 		return nil, nil
@@ -49,16 +62,23 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 	if err != nil {
 		return nil, err
 	}
-	r := cardReversal{Reason: reason, Reference: reference}
 	// Refunding withdrawn Pace leaves the rest of its month paid.
 	var paceOnly bool
-	err = s.pool.QueryRow(ctx, `SELECT c.order_id,c.period,$2::bigint>0 AND EXISTS (
+	err = s.pool.QueryRow(ctx, `SELECT c.order_id,c.period,c.provider_ref,$2::bigint>0 AND EXISTS (
  SELECT 1 FROM portal_pace_agreements p JOIN portal_pace_withdrawals w ON w.change_id=p.id
  WHERE p.order_id=c.order_id AND p.early_start_at IS NOT NULL AND c.period<>'acceptance' AND to_char(p.effective_month,'YYYY-MM')<=c.period)
  AND $2<=c.gross_minor-(SELECT gross_minor FROM public.portal_pace_pricing(c.order_id,c.period,clock_timestamp()))
  FROM portal_order_charges c JOIN portal_orders o ON o.id=c.order_id
- WHERE o.collection='card' AND c.state='settled' AND c.provider_ref=ANY($1) ORDER BY c.period LIMIT 1`, refs, refunded).Scan(&r.Order, &r.Period, &paceOnly)
+ WHERE o.collection='card' AND c.state='settled' AND c.provider_ref=ANY($1) ORDER BY c.period LIMIT 1`, refs, refunded).Scan(&r.Order, &r.Period, &r.Payment, &paceOnly)
 	if errors.Is(err, pgx.ErrNoRows) {
+		// A payment that pays for nothing.
+		err = s.pool.QueryRow(ctx, `SELECT order_id,reference FROM portal_card_money WHERE kind='unfunded' AND reference=ANY($1) LIMIT 1`, refs).Scan(&r.Order, &r.Payment)
+		if err == nil {
+			return &r, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, errTriageStorage
+		}
 		ours, err := s.ownsUnfundedPayment(ctx, refs)
 		if err != nil {
 			return nil, err
@@ -72,7 +92,7 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 		return nil, errTriageStorage
 	}
 	if paceOnly {
-		return nil, nil
+		r.Period = ""
 	}
 	return &r, nil
 }
@@ -111,6 +131,22 @@ func applyReversal(ctx context.Context, tx pgx.Tx, r *cardReversal) error {
 	if r == nil {
 		return nil
 	}
+	dispute := ""
+	if r.Reason == "disputed" {
+		dispute = r.Reference
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_money(order_id,reference,kind,amount_minor,dispute) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, r.Order, r.Payment, r.Kind, r.Minor, dispute); err != nil {
+		return errTriageStorage
+	}
+	// A wrong one-time payment that is fully returned leaves room for the right one.
+	if _, err := tx.Exec(ctx, `WITH `+returnedCardMoney+` UPDATE portal_card_checkouts c SET state='closed',updated_at=clock_timestamp()
+ FROM portal_card_money m JOIN returned r USING (reference)
+ WHERE c.session_id=$1 AND c.state='paid' AND m.reference=c.session_id AND m.kind='unfunded' AND m.amount_minor<=r.minor`, r.Payment); err != nil {
+		return errTriageStorage
+	}
+	if r.Period == "" {
+		return nil
+	}
 	// The charge lock serializes this with a work approval's funding check.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM portal_order_charges WHERE order_id=$1 AND period=$2 FOR UPDATE`, r.Order, r.Period); err != nil {
 		return errTriageStorage
@@ -147,6 +183,14 @@ func applySubscriptionDeleted(ctx context.Context, tx pgx.Tx, raw json.RawMessag
 	}
 	last := time.Date(ended.Year(), ended.Month(), 1, 0, 0, 0, 0, time.UTC)
 	if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source) VALUES($1,$2,'stripe') ON CONFLICT(order_id) DO NOTHING`, o.ID, last); err != nil {
+		return errTriageStorage
+	}
+	// An end or withdrawal the portal asked for is now confirmed, also when the
+	// operator had to do it in the Stripe Dashboard.
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) SELECT $1,order_id,$3::timestamptz FROM portal_order_ends WHERE order_id=$2 AND source<>'stripe' ON CONFLICT DO NOTHING`, sub.ID, o.ID, ended); err != nil {
+		return errTriageStorage
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_withdrawal_cancellations(subscription_id,order_id,cancel_at) SELECT $1,order_id,$3::timestamptz FROM portal_order_withdrawals WHERE order_id=$2 ON CONFLICT DO NOTHING`, sub.ID, o.ID, ended); err != nil {
 		return errTriageStorage
 	}
 	return nil

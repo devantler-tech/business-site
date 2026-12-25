@@ -38,6 +38,7 @@ func seedEveryRelation(t *testing.T) (*browserFixture, string) {
 		`INSERT INTO portal_order_ends(order_id,last_month,source) VALUES($1,'2026-12-01','stripe')`,
 		`INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES('sub_reset',$1,clock_timestamp())`,
 		`INSERT INTO portal_charge_reversals(order_id,period,reason,reference) VALUES($1,'acceptance','refunded','ch_reset')`,
+		`INSERT INTO portal_card_money(order_id,reference,kind,amount_minor) VALUES($1,'cs_test_reset','returned',1)`,
 		`INSERT INTO portal_invoice_mails(order_id,period) VALUES($1,'acceptance')`,
 		`INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) VALUES($1,'https://fixture.invalid','reset-client')`,
 		`INSERT INTO portal_withdrawal_cancellations(subscription_id,order_id,cancel_at) VALUES('sub_reset_withdrawal',$1,clock_timestamp())`,
@@ -74,7 +75,7 @@ func TestFixtureResetClearsEveryRelation(t *testing.T) {
 		"portal_invoices", "portal_credit_transfers", "portal_credit_revisions",
 		"portal_membership_transitions", "portal_work_approvals", "portal_work_revocations", "portal_work_current",
 		"portal_orders", "portal_order_charges", "portal_invoice_mails", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events",
-		"portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals",
+		"portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals",
 	}
 	for _, table := range tables {
 		var count int

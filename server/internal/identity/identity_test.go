@@ -203,7 +203,7 @@ GRANT SELECT ON portal_company_stripe_invoices TO portal_runtime;
 GRANT INSERT(invoice_id,session_id,billing_month,amount_minor,paid_at) ON portal_company_stripe_invoices TO portal_runtime;
 GRANT INSERT(session_id,order_id,purpose,attempt,checkout_url,expires_at,state),
  UPDATE(state,paid_at,subscription_id) ON portal_company_stripe_checkouts TO portal_runtime;
-GRANT SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals TO portal_runtime;
+GRANT SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_card_money,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals TO portal_runtime;
 GRANT SELECT,INSERT ON portal_operator_audit,portal_customer_deletions TO portal_runtime;
 GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries TO portal_runtime;
@@ -239,6 +239,7 @@ DELETE FROM portal_work_approvals;
 DELETE FROM portal_credit_revisions;
 DELETE FROM portal_credit_transfers;
 DELETE FROM portal_invoices;
+DELETE FROM portal_card_money;
 DELETE FROM portal_charge_reversals;
 DELETE FROM portal_card_cancellations;
 DELETE FROM portal_order_ends;

@@ -19,6 +19,7 @@ import (
 // StripeAPI is the part of the Stripe client the card path uses.
 type StripeAPI interface {
 	CreateCheckout(ctx context.Context, key string, checkout stripe.Checkout) (stripe.Session, error)
+	ExpireCheckout(ctx context.Context, session string) error
 	SaveReverseChargeCustomer(ctx context.Context, key, id string, customer stripe.ReverseChargeCustomer) (string, error)
 	PaymentReferences(ctx context.Context, paymentIntent string) ([]string, error)
 	CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error)
@@ -299,7 +300,7 @@ func (b *browser) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 // is first matched to its charge through Stripe, outside the transaction.
 func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) error {
 	var reversal *cardReversal
-	if event.Type == "charge.refunded" || event.Type == "charge.dispute.created" {
+	if event.Type == "charge.refunded" || event.Type == "charge.dispute.created" || event.Type == "charge.dispute.closed" {
 		var err error
 		if reversal, err = s.resolveReversal(ctx, event); err != nil {
 			return err
@@ -334,7 +335,7 @@ func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) 
 		err = applySubscriptionInvoicePaid(ctx, tx, event.Data.Object)
 	case "customer.subscription.deleted":
 		err = applySubscriptionDeleted(ctx, tx, event.Data.Object)
-	case "charge.refunded", "charge.dispute.created":
+	case "charge.refunded", "charge.dispute.created", "charge.dispute.closed":
 		err = applyReversal(ctx, tx, reversal)
 	}
 	if err != nil {
@@ -374,7 +375,7 @@ func cardCheckoutBy(ctx context.Context, tx pgx.Tx, column, value string) (cardO
 func settleCardCharge(ctx context.Context, tx pgx.Tx, sale saleVAT, order, period, reference string, paid, want int64, currency string) error {
 	if currency != "dkk" || paid != want || want <= 0 {
 		log.Printf("portal: card billing amount mismatch for period %s", period)
-		return nil
+		return recordUnfunded(ctx, tx, order, reference, period, paid, currency)
 	}
 	net, vat, ok := sale.split(want)
 	if !ok {
@@ -387,6 +388,18 @@ ON CONFLICT(order_id,period) DO UPDATE SET state='settled',provider_ref=excluded
 		return errTriageStorage
 	}
 	return queueInvoiceMail(ctx, tx, order, period)
+}
+
+// recordUnfunded keeps a payment that pays for nothing, so that the operator returns
+// it. period is what stays unpaid because of it, or empty.
+func recordUnfunded(ctx context.Context, tx pgx.Tx, order, reference, period string, paid int64, currency string) error {
+	if paid <= 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_money(order_id,reference,kind,amount_minor,currency,period) VALUES($1,$2,'unfunded',$3,$4,$5) ON CONFLICT DO NOTHING`, order, reference, paid, currency, period); err != nil {
+		return errTriageStorage
+	}
+	return nil
 }
 
 // applyCheckoutEvent moves one of the portal's sessions through its states.
@@ -461,9 +474,9 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	if after {
 		// Stripe should not charge after the end or a withdrawal; such a month
-		// never funds the order.
+		// never funds the order, and the operator returns it.
 		log.Printf("portal: card renewal after the order's end or withdrawal")
-		return nil
+		return recordUnfunded(ctx, tx, o.ID, invoice.ID, "", invoice.AmountPaid, invoice.Currency)
 	}
 	var expected int64
 	var pendingPace string
