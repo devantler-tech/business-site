@@ -140,7 +140,7 @@ func TestICloudRejectsPartialOrUnscopedAvailability(t *testing.T) {
 		{"another port", stable, iCloudFixtureRow("https://"+selectedCalendarHost+":8443"+iCloudFixtureHref, iCloudFixtureTag, ""), projection, "", 1, "entry host unexpected"},
 		{"one object under two spellings", stable, iCloudFixtureRow(iCloudFixturePath+"a%40b.ics", iCloudFixtureTag, "") + iCloudFixtureRow(iCloudFixturePath+"a@b.ics", iCloudFixtureTag, ""), projection, "", 1, "calendar listing empty or invalid"},
 		{"only the collection itself", stable, iCloudFixtureRow(iCloudFixturePath, iCloudFixtureTag, ""), projection, "", 1, "calendar listing empty or invalid"},
-		{"encoded separator in the collection", stable, iCloudFixtureRow("/calendars%2Fselected/event.ics", iCloudFixtureTag, ""), projection, "", 1, "entry address unexpected"},
+		{"encoded separator in the collection", stable, iCloudFixtureRow("/calendars%2F"+"selected/event.ics", iCloudFixtureTag, ""), projection, "", 1, "entry address unexpected"},
 		{"collection row reports a truncated listing", stable, row + strings.Replace(itself, "200 OK", "507 Insufficient Storage", 1), projection, "", 1, "entry status unexpected"},
 		{"collection row reports an error", stable, row + strings.Replace(itself, "</D:propstat>", "<D:error/></D:propstat>", 1), projection, "", 1, "entry status unexpected"},
 		{"collection row reports a truncated final check", stable, row, projection, strings.Replace(itself, "200 OK", "507 Insufficient Storage", 1), 3, "calendar changed during the check"},
