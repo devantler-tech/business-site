@@ -65,3 +65,26 @@ SPELL_LYCHEE_ARGUMENTS:
   # checked and every other failed response still fails the scan.
   - "--exclude"
   - '^https://www\.retsinformation\.dk/'
+  # The issuer has no page at its root address. Check the metadata it publishes.
+  - "--remap"
+  - >-
+    ^https://token\.actions\.githubusercontent\.com/?$
+    https://token.actions.githubusercontent.com/.well-known/openid-configuration
+  # npm writes the lockfile, with funding links that refuse hosted runners. This file
+  # holds the address patterns of the check itself, not links. Read neither as a document.
+  - "--exclude-path"
+  - '(^|/)(package-lock\.json|\.mega-linter\.yml)$'
+  # Identifiers in the signed build record, compared as text and never opened.
+  - "--exclude"
+  - '^https://devantler\.tech/build-types/combined-runtime-container/v1$'
+  - "--exclude"
+  - '^https://github\.com/devantler-tech/business-site/\.github/workflows/ci\.yaml@refs/heads/main$'
+  # Address prefixes that a workflow completes when it runs.
+  - "--exclude"
+  - '^https://github\.com/(\$|devantler-tech/business-site/actions/runs/)$'
+  # A service that only answers inside the cluster.
+  - "--exclude"
+  - '^http://openbao-active\.openbao\.svc\.cluster\.local:8200/?$'
+  # Fonts that npm installs. The link scan runs without installed packages.
+  - "--exclude"
+  - '^file:///github/workspace/node_modules/@expo-google-fonts/'

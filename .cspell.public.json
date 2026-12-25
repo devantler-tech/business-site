@@ -10,7 +10,8 @@
       "filename": [
         "scripts/portal-spelling-quality.test.mjs",
         "web/tests/legal-copy.test.ts",
-        "web/tests/processing-agreement.test.ts"
+        "web/tests/processing-agreement.test.ts",
+        "web/not-found.da.html"
       ],
       "language": "en,en-GB,da-DK"
     },
