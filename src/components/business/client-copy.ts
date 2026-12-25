@@ -29,7 +29,6 @@ export function createClientCopy (revisedOffer: boolean) {
       platformTitle: 'The hosting behind my own apps',
       platformText: 'A separate project for running and maintaining my own applications. It is not a hosting guarantee. Hosting for your project has a fixed monthly price, stated in your proposal.',
       researchText: 'My master’s research looked at how organisations could share useful data while keeping responsibility for their own part. It is background research, not a current service.',
-      details: 'Research background & diagram (English)',
       researchBackground: 'Data products & data spaces',
       researchBackgroundText: 'The work explored independent data products working together in a data space, with a prototype built in .NET. The thesis sets out the investigation and its trade-offs.',
       researchDiagram: 'How independent data products can fit together',
@@ -59,10 +58,9 @@ export function createClientCopy (revisedOffer: boolean) {
       platformTitle: 'Hostingen bag mine egne apps',
       platformText: 'Et særskilt projekt til at drive og vedligeholde mine egne applikationer. Det er ikke en hostinggaranti. Hosting af dit projekt har en fast månedspris, som står i dit tilbud.',
       researchText: 'Mit speciale undersøgte, hvordan organisationer kunne dele nyttige data og stadig have ansvaret for deres egen del. Det er baggrundsforskning, ikke en aktuel ydelse.',
-      details: 'Forskningsbaggrund og diagram (engelsk)',
-      researchBackground: 'Data products & data spaces',
-      researchBackgroundText: 'The work explored independent data products working together in a data space, with a prototype built in .NET. The thesis sets out the investigation and its trade-offs.',
-      researchDiagram: 'How independent data products can fit together',
+      researchBackground: 'Dataprodukter og datarum',
+      researchBackgroundText: 'Arbejdet undersøgte, hvordan selvstændige dataprodukter kan arbejde sammen i et datarum, med en prototype bygget i .NET. Specialet beskriver undersøgelsen og de afvejninger, der fulgte med.',
+      researchDiagram: 'Sådan kan selvstændige dataprodukter passe sammen',
       productVisit: 'Se mere om KSail',
       journal: 'Historierne bag arbejdet (engelsk)'
     }

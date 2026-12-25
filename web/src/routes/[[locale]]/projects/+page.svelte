@@ -103,7 +103,7 @@
       <details id="research"><summary>{data.text.earlierLinks}</summary><div class="research-detail">
         <span class="legacy-anchor" id="research-title" aria-hidden="true"></span>
         <p>{t.researchText}</p><a href="/pdfs/thesis.pdf">{data.thesis}<span aria-hidden="true">↗</span></a>
-        <div lang="en"><h3 id="-data-product-">{t.researchBackground}</h3><p>{t.researchBackgroundText}</p><h3 id="-exploration-of-state-of-the-art-technology-architectures-and-tools-to-create-future-proof-data-spaces">{t.researchDiagram}</h3><enhanced:img src="../../../../../src/assets/data-space-as-a-data-mesh.png?w=480;960" alt="Data Space as a Data Mesh" /></div>
+        <div><h3 id="-data-product-">{t.researchBackground}</h3><p>{t.researchBackgroundText}</p><h3 id="-exploration-of-state-of-the-art-technology-architectures-and-tools-to-create-future-proof-data-spaces">{t.researchDiagram}</h3><enhanced:img src="../../../../../src/assets/data-space-as-a-data-mesh.png?w=480;960" lang="en" alt="Data Space as a Data Mesh" /></div>
       </div></details>
     </div>
     <CustomerScope locale={data.locale} href={`${home}#contact`} label={data.contact} />

@@ -1,11 +1,11 @@
 {
-  "observedAt": "2026-11-01",
-  "fetchedAt": "2026-11-01T21:41:08Z",
+  "observedAt": "2026-12-25",
+  "fetchedAt": "2026-12-25T14:28:58Z",
   "repositories": {
     ".github": 1,
     "agent-plugins": 3,
     "khoist": 1,
-    "ksail": 164,
+    "ksail": 168,
     "kyverno-policies": 1,
     "platform-template": 2,
     "platform-tenant-template": 2,
