@@ -224,7 +224,7 @@ function checkHomeStructuredData(html, locale, script) {
   }
   const revised = process.env.FEATURE_OFFER_COPY === "true";
   assert.equal(cardLink, revised, "the website card leads to the website answers");
-  assert.ok(faq && visible.length === (revised ? 6 : 4), "Home answers the offer's buyer questions");
+  assert.ok(faq && visible.length === (revised ? 8 : 4), "Home answers the offer's buyer questions");
   assert.ok(!visible.some(([question]) => /How long does a project take|Hvor lang tid tager et projekt/.test(question)), "no project-duration question until the January wording changes (#1495)");
   assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");
   if (revised) {
