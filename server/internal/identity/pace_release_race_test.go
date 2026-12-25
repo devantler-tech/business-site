@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -32,23 +33,30 @@ func TestWorkLeasePaceReleaseMeetsAnEdit(t *testing.T) {
 				return tx.QueryRow(ctx, `SELECT public.portal_release_pace_feature($1,$2,$3,$4::uuid,$5,0,$6)`,
 					feature, q.operator.issuer, q.operator.subject, q.operator.membershipIncarnation, seen, secret()).Scan(&word)
 			}
-			run := func(write func(pgx.Tx) error) <-chan error {
-				done := make(chan error, 1)
-				go func() { done <- pgx.BeginFunc(ctx, q.pool, write) }()
-				return done
+			// The first write stays open until the second has been committed.
+			overlap := func(first, second func(pgx.Tx) error) {
+				tx := beginFixtureTransaction(ctx, t, q.pool)
+				if err := first(tx); err != nil {
+					t.Fatal(err)
+				}
+				if err := pgx.BeginFunc(ctx, q.pool, second); err != nil {
+					t.Fatal(err)
+				}
+				if err := tx.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
 			}
 
-			var results []<-chan error
 			switch first {
 			case "edit":
-				results = append(results, q.holding(ctx, t, edit, func() { results = append(results, run(release)) }))
+				overlap(edit, release)
 			case "release":
-				results = append(results, q.holding(ctx, t, release, func() { results = append(results, run(edit)) }))
+				overlap(release, edit)
 			default:
-				results = append(results, run(edit), run(release))
-			}
-			for _, result := range results {
-				if err := <-result; err != nil {
+				edited := make(chan error, 1)
+				go func() { edited <- pgx.BeginFunc(ctx, q.pool, edit) }()
+				released := pgx.BeginFunc(ctx, q.pool, release)
+				if err := errors.Join(released, <-edited); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -63,24 +71,6 @@ func TestWorkLeasePaceReleaseMeetsAnEdit(t *testing.T) {
 			}
 		})
 	}
-}
-
-// holding makes one write, lets the other finish or wait, and only then commits the first.
-func (q *queueFixture) holding(ctx context.Context, t *testing.T, write func(pgx.Tx) error, meanwhile func()) <-chan error {
-	t.Helper()
-	tx := beginFixtureTransaction(ctx, t, q.pool)
-	if err := write(tx); err != nil {
-		t.Fatal(err)
-	}
-	meanwhile()
-	// Long enough for the other side to finish when no lock stops it.
-	select {
-	case <-time.After(300 * time.Millisecond):
-	case <-ctx.Done():
-	}
-	done := make(chan error, 1)
-	done <- tx.Commit(ctx)
-	return done
 }
 
 // A company in another EU country pays without VAT and a private customer there pays
