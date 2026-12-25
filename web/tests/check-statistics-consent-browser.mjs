@@ -67,7 +67,12 @@ async function visitor() {
   const started = () => page.waitForFunction(() => /** @type {any} */ (window).statisticsRuns === 1, null, { timeout: 5000 });
   const stored = () => page.evaluate((/** @type {string} */ key) => JSON.parse(localStorage.getItem(key) ?? "null"), consentStorageKey);
   const banner = page.locator('[data-statistics-consent="banner"]');
-  return { context, page, requests, open, runs, started, stored, banner };
+  /** Open the question from the footer link and choose the named button. @param {string} name */
+  const answer = async name => {
+    await page.locator("[data-statistics-settings]").click();
+    await banner.getByRole("button", { name }).click();
+  };
+  return { context, page, requests, open, runs, started, stored, banner, answer };
 }
 
 let checks = 0;
@@ -133,10 +138,9 @@ try {
   });
 
   await check("a no loads nothing, on this page or the next", async () => {
-    const { context, page, requests, open, runs, stored, banner } = await visitor();
+    const { context, page, requests, open, runs, stored, banner, answer } = await visitor();
     await open("/da/");
-    await page.locator("[data-statistics-settings]").click();
-    await banner.getByRole("button", { name: statisticsConsentCopy.da.no }).click();
+    await answer(statisticsConsentCopy.da.no);
     await page.waitForLoadState("networkidle");
     assert.deepEqual(await stored(), { answer: "no", answeredOn: today });
     assert.equal(await banner.isVisible(), false);
@@ -150,10 +154,9 @@ try {
   });
 
   await check("withdrawing from the footer link stops the tracker at once", async () => {
-    const { context, page, requests, open, runs, started, stored, banner } = await visitor();
+    const { context, page, requests, open, runs, started, stored, banner, answer } = await visitor();
     await open("/");
-    await page.locator("[data-statistics-settings]").click();
-    await banner.getByRole("button", { name: statisticsConsentCopy.en.yes }).click();
+    await answer(statisticsConsentCopy.en.yes);
     await open("/about/");
     await started();
     const before = requests.length;
@@ -169,10 +172,9 @@ try {
   });
 
   await check("withdrawing on the privacy page stops the tracker at once", async () => {
-    const { context, page, requests, open, runs, started, stored, banner } = await visitor();
+    const { context, page, requests, open, runs, started, stored, banner, answer } = await visitor();
     await open("/");
-    await page.locator("[data-statistics-settings]").click();
-    await banner.getByRole("button", { name: statisticsConsentCopy.en.yes }).click();
+    await answer(statisticsConsentCopy.en.yes);
     await open("/privacy/#statistics");
     await started();
     const settings = page.locator('[data-statistics-consent="settings"]');
@@ -188,11 +190,10 @@ try {
   });
 
   await check("Do Not Track keeps the tracker unloaded after a yes", async () => {
-    const { context, page, requests, open, banner } = await visitor();
+    const { context, page, requests, open, banner, answer } = await visitor();
     await context.addInitScript(() => Object.defineProperty(navigator, "doNotTrack", { get: () => "1" }));
     await open("/");
-    await page.locator("[data-statistics-settings]").click();
-    await banner.getByRole("button", { name: statisticsConsentCopy.en.yes }).click();
+    await answer(statisticsConsentCopy.en.yes);
     await open("/privacy/#statistics");
     assert.deepEqual(requests, [], "the browser never contacted the statistics host");
     assert.ok(await page.locator('[data-statistics-status="dnt"]').isVisible());
@@ -200,7 +201,7 @@ try {
   });
 
   await check("read-only storage cannot restore an earlier yes after withdrawal", async () => {
-    const { context, page, requests, open, started, stored, banner } = await visitor();
+    const { context, page, requests, open, started, stored, banner, answer } = await visitor();
     await context.addInitScript((/** @type {string} */ key) => {
       const restriction = "fixture-reject-consent-writes";
       const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
@@ -214,12 +215,10 @@ try {
       };
     }, consentStorageKey);
     await open("/da/");
-    await page.locator("[data-statistics-settings]").click();
-    await banner.getByRole("button", { name: statisticsConsentCopy.da.yes }).click();
+    await answer(statisticsConsentCopy.da.yes);
     await started();
     await page.evaluate(() => sessionStorage.setItem("fixture-reject-consent-writes", "yes"));
-    await page.locator("[data-statistics-settings]").click();
-    await banner.getByRole("button", { name: statisticsConsentCopy.da.no }).click();
+    await answer(statisticsConsentCopy.da.no);
     assert.equal(await page.evaluate(() => /** @type {any} */ (window).statisticsCanSend()), false, "the running tracker is stopped immediately");
     assert.equal((await stored()).answer, "yes", "the fixture still has the old opt-in");
 
