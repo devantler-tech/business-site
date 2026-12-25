@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -204,14 +205,23 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 			}
 		}
 	}
+	onOrderPage := func(t *testing.T, want string) {
+		t.Helper()
+		_, page, _ := b.request(http.MethodGet, "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
+		if !regexp.MustCompile("<li>" + want).MatchString(page) {
+			t.Fatalf("the order page does not show %q", want)
+		}
+	}
+	operatorOrderForm(t, b, "status-mail-operator")
 	for _, mail := range []struct {
 		name  string
+		shown string // on the order page, before its state, as a pattern
 		queue func(*testing.T)
 		age   func(*testing.T, string)
 		sent  func(*testing.T)
 	}{
-		{"order confirmation or withdrawal receipt", func(*testing.T) {}, age("portal_mail_outbox", "queued_at"), deliver},
-		{"agreement confirmation", func(t *testing.T) {
+		{"order confirmation or withdrawal receipt", "Order confirmation", func(*testing.T) {}, age("portal_mail_outbox", "queued_at"), deliver},
+		{"agreement confirmation", `Pace change confirmation \d{4}-\d\d-\d\d`, func(t *testing.T) {
 			fixtureExec(t, owner, `INSERT INTO portal_pace_agreements(id,order_id,addon_id,addon_minor,monthly_minor,
  effective_month,accepted_at,issuer,subject,lang,review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required)
  VALUES($1,$2,'pace-slow',50000,59900,'2027-01-01',statement_timestamp(),'https://fixture.invalid','fixture-customer','en',
@@ -219,7 +229,7 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 		}, age("portal_pace_agreements", "accepted_at"), func(t *testing.T) {
 			fixtureExec(t, owner, `INSERT INTO portal_pace_mail_deliveries(change_id,kind) VALUES($1,'confirmation')`, change)
 		}},
-		{"agreement withdrawal", func(t *testing.T) {
+		{"agreement withdrawal", `Pace withdrawal receipt \d{4}-\d\d-\d\d`, func(t *testing.T) {
 			fixtureExec(t, owner, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  VALUES($1,$2,clock_timestamp(),'https://fixture.invalid','fixture-customer','client@example.invalid','Fixture','Fixture receipt')`, withdrawal, change)
 		}, age("portal_pace_withdrawals", "withdrawn_at"), func(t *testing.T) {
@@ -239,9 +249,13 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 					t.Fatalf("waiting %s: log %q", waited, line)
 				}
 			}
+			// The status page stops counting a mail after 24 hours, so the order page has to show it.
+			mail.age(t, "25 hours")
+			onOrderPage(t, mail.shown+": queued</li>")
 			mail.age(t, "6 minutes")
 			mail.sent(t)
 			wantStatus(t, statusOf(b.svc), 200, "ok")
+			onOrderPage(t, mail.shown+": sent ")
 		})
 	}
 	// A withdrawal receipt that was sent does not stand in for the confirmation.
