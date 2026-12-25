@@ -229,8 +229,8 @@ func TestInvoiceMailAfterAWithdrawalNamesTheRefund(t *testing.T) {
 	}
 }
 
-// TestReverseChargeNoteAsksWhoseNumberItIs: anyone can type another company's valid
-// VAT number and get the price without VAT, so the operator compares before work starts.
+// TestReverseChargeNoteAsksWhoseNumberItIs: the operator compares the number with the
+// customer before work starts.
 func TestReverseChargeNoteAsksWhoseNumberItIs(t *testing.T) {
 	checked := time.Now()
 	sale := saleVAT{Treatment: vatEUReverse, Country: "DE", Number: "DE123456789", Checked: &checked}
