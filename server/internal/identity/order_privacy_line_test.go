@@ -62,6 +62,9 @@ func TestOrderPageSaysWhoReceivesTheDetails(t *testing.T) {
 				if links := serviceQuoteElements(line, "a"); len(links) != 1 || serviceQuoteAttr(links[0], "href") != want.href {
 					t.Errorf("the line does not link to the privacy notice at %s", want.href)
 				}
+				if strings.Index(body, `id="order-privacy"`) > strings.Index(body, `aria-describedby="order-privacy"`) {
+					t.Error("the line comes after the order button")
+				}
 				if serviceQuoteAttr(button, "aria-describedby") != "order-privacy" {
 					t.Error("the order button is not described by the line")
 				}
