@@ -788,6 +788,22 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  lint-repository:
+    name: Lint the whole repository
+    # The merge queue only takes pull requests that already passed this scan.
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@181ae5684e801d78e7fc8b711d5c4f071ae00e1b # devantler-tech/.github#1404
+    with:
+      flavor: cupcake
+      validate-workflow-queues: true
+      # These still have old findings (#1325). Every other linter must be clean. Remove a
+      # name when its findings are gone; the check gives a notice when that is the case.
+      linters-with-open-findings: >-
+        EDITORCONFIG_EDITORCONFIG_CHECKER HTML_DJLINT HTML_HTMLHINT
+        REPOSITORY_CHECKOV REPOSITORY_TRIVY TYPESCRIPT_STANDARD
+
   # Required checks report every validator and the signed-image publication.
   status:
     name: CI - Required Checks
@@ -808,6 +824,7 @@ jobs:
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
+      - lint-repository
       - publish-container
     steps:
       - name: Check job results
@@ -827,6 +844,7 @@ jobs:
             ${{ needs.test-portal-quality.result }}
             ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
+            ${{ needs.lint-repository.result }}
             ${{ needs.publish-container.result }}
       - name: Require actual main-push container publication
         if: >-
