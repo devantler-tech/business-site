@@ -106,10 +106,7 @@ func TestICloudReadsEntriesUnderEquivalentAddresses(t *testing.T) {
 					writeICloudFixture(w, "fictional-token", trial.itself)
 				}
 			}
-			client := selectedTransportClient(t, fixture)
-			client.iCloud = true
-			start := time.Date(2027, 3, 27, 21, 0, 0, 0, time.UTC)
-			snapshot, err := client.busy(t.Context(), booking.Interval{Start: start, End: start.Add(time.Hour)})
+			snapshot, err := iCloudFixtureHour(t, fixture)
 			if err != nil || !snapshot.Complete || len(snapshot.Busy) != 1 || fixture.requests.Load() != 3 {
 				t.Fatalf("an equivalent address must stay readable: %+v, %v (%s)", snapshot, err, FreeBusyFailure(err))
 			}
@@ -123,6 +120,7 @@ func TestICloudRejectsPartialOrUnscopedAvailability(t *testing.T) {
 	const event = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTART:20270327T211500Z\nDTEND:20270327T213000Z\nEND:VEVENT\nEND:VCALENDAR\n"
 	row := iCloudFixtureRow(iCloudFixtureHref, iCloudFixtureTag, "")
 	projection := iCloudFixtureRow(iCloudFixtureHref, iCloudFixtureTag, event)
+	itself := iCloudFixtureRow(iCloudFixturePath, iCloudFixtureTag, "")
 	for _, trial := range []struct {
 		name       string
 		token      string
@@ -136,12 +134,16 @@ func TestICloudRejectsPartialOrUnscopedAvailability(t *testing.T) {
 		{"empty selected collection", stable, "", "", "", 1, "calendar listing empty or invalid"},
 		{"foreign collection", stable, iCloudFixtureRow("/calendars/other/event.ics", iCloudFixtureTag, ""), projection, "", 1, "entry address unexpected"},
 		{"foreign origin", stable, iCloudFixtureRow("https://unrelated.example"+iCloudFixtureHref, iCloudFixtureTag, ""), projection, "", 1, "entry host unexpected"},
-		{"encoded separator", stable, iCloudFixtureRow(iCloudFixturePath+"nested%2Fevent.ics", iCloudFixtureTag, ""), projection, "", 1, "entry address unexpected"},
+		{"encoded separator", stable, iCloudFixtureRow(iCloudFixturePath+"nested%2F"+"event.ics", iCloudFixtureTag, ""), projection, "", 1, "entry address unexpected"},
 		{"encoded parent directory", stable, iCloudFixtureRow(iCloudFixturePath+"%2E%2E", iCloudFixtureTag, ""), projection, "", 1, "entry address unexpected"},
 		{"doubly encoded name", stable, iCloudFixtureRow(iCloudFixturePath+"event%2540.ics", iCloudFixtureTag, ""), projection, "", 1, "entry address unexpected"},
 		{"another port", stable, iCloudFixtureRow("https://"+selectedCalendarHost+":8443"+iCloudFixtureHref, iCloudFixtureTag, ""), projection, "", 1, "entry host unexpected"},
 		{"one object under two spellings", stable, iCloudFixtureRow(iCloudFixturePath+"a%40b.ics", iCloudFixtureTag, "") + iCloudFixtureRow(iCloudFixturePath+"a@b.ics", iCloudFixtureTag, ""), projection, "", 1, "calendar listing empty or invalid"},
 		{"only the collection itself", stable, iCloudFixtureRow(iCloudFixturePath, iCloudFixtureTag, ""), projection, "", 1, "calendar listing empty or invalid"},
+		{"encoded separator in the collection", stable, iCloudFixtureRow("/calendars%2Fselected/event.ics", iCloudFixtureTag, ""), projection, "", 1, "entry address unexpected"},
+		{"collection row reports a truncated listing", stable, row + strings.Replace(itself, "200 OK", "507 Insufficient Storage", 1), projection, "", 1, "entry status unexpected"},
+		{"collection row reports an error", stable, row + strings.Replace(itself, "</D:propstat>", "<D:error/></D:propstat>", 1), projection, "", 1, "entry status unexpected"},
+		{"collection row reports a truncated final check", stable, row, projection, strings.Replace(itself, "200 OK", "507 Insufficient Storage", 1), 3, "calendar changed during the check"},
 		{"duplicate object", stable, row + row, projection, "", 1, "calendar listing empty or invalid"},
 		{"truncated sync", stable, row + "<D:response><D:href>" + iCloudFixturePath + "</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status></D:response>", projection, "", 1, "entry status unexpected"},
 		{"missing multiget object", stable, row, "", "", 2, "event set mismatch"},
@@ -188,16 +190,21 @@ func TestICloudRejectsPartialOrUnscopedAvailability(t *testing.T) {
 					t.Error("unexpected calendar operation")
 				}
 			}
-			client := selectedTransportClient(t, fixture)
-			client.iCloud = true
-			start := time.Date(2027, 3, 27, 21, 0, 0, 0, time.UTC)
-			snapshot, err := client.busy(t.Context(), booking.Interval{Start: start, End: start.Add(time.Hour)})
+			snapshot, err := iCloudFixtureHour(t, fixture)
 			if !errors.Is(err, booking.ErrUnavailable) || FreeBusyFailure(err) != trial.failure ||
 				snapshot.Complete || len(snapshot.Busy) != 0 || fixture.requests.Load() != trial.calls {
 				t.Fatalf("ambiguous response must produce no availability: %+v, %v (%d requests)", snapshot, err, fixture.requests.Load())
 			}
 		})
 	}
+}
+
+func iCloudFixtureHour(t *testing.T, fixture *transportFixture) (booking.BusySnapshot, error) {
+	t.Helper()
+	client := selectedTransportClient(t, fixture)
+	client.iCloud = true
+	start := time.Date(2027, 3, 27, 21, 0, 0, 0, time.UTC)
+	return client.busy(t.Context(), booking.Interval{Start: start, End: start.Add(time.Hour)})
 }
 
 func iCloudFixtureRow(href, etag, calendar string) string {
