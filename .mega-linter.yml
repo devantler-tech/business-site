@@ -87,4 +87,4 @@ SPELL_LYCHEE_ARGUMENTS:
   - '^http://openbao-active\.openbao\.svc\.cluster\.local:8200/?$'
   # Fonts that npm installs. The link scan runs without installed packages.
   - "--exclude"
-  - '^file:///github/workspace/node_modules/@expo-google-fonts/'
+  - "^file:///github/workspace/node_modules/@expo-google-fonts/"
