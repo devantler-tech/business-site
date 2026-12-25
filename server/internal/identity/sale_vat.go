@@ -41,6 +41,7 @@ var (
 	errVATLimit       = errors.New("the yearly limit for private EU sales is reached")
 	errVATAmount      = errors.New("the price without VAT is not a whole amount")
 	errVATCountry     = errors.New("the billing country is not served")
+	errVATAssessment  = errors.New("the billing country needs an assessment first")
 	errVATChanged     = errors.New("the VAT treatment changed")
 )
 
@@ -247,6 +248,10 @@ func (s *Foundation) saleFor(ctx context.Context, client string) (saleVAT, error
 	if err != nil {
 		return saleVAT{}, errTriageStorage
 	}
+	if country == countryOther {
+		// The offer covers Denmark and the EU. Anything else is assessed first.
+		return saleVAT{Treatment: vatDanish}, errVATAssessment
+	}
 	if !euCountry(country) {
 		return saleVAT{Treatment: vatDanish}, nil
 	}
@@ -317,7 +322,7 @@ func (v saleVAT) Key() string {
 // decided from.
 func (v saleVAT) matches(country, number string) bool {
 	if !v.Abroad() {
-		return !euCountry(country)
+		return !euCountry(country) && country != countryOther
 	}
 	return v.Country == country && v.Number == number
 }
@@ -364,14 +369,19 @@ func lockEUPrivateRoom(ctx context.Context, tx pgx.Tx, oneTime, monthly int64) e
 	return err
 }
 
+// holdAssessment is the hold that stops every way to pay, not only card.
+const holdAssessment = "assessment"
+
 // saleHold names why a customer cannot pay by card, for the order page.
 func saleHold(err error) string {
 	switch {
+	case errors.Is(err, errVATAssessment):
+		return holdAssessment
 	case errors.Is(err, errVATNumber):
 		return "vat-number"
 	case errors.Is(err, errVATUnavailable):
 		return "vat-unavailable"
-	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount):
+	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry):
 		return "contact-us"
 	}
 	return "country"

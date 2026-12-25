@@ -428,12 +428,19 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	invoiceOption := b.foundation.invoiceBillingReady(r.Context())
 	cardOption := b.foundation.cardBillingReady(r.Context())
 	var cardHold string
-	if review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0 {
+	company, err := b.foundation.requestClient(ctx, p)
+	if err != nil {
+		b.triageError(w, r, err)
+		return
+	}
+	// The company orders internally, so billing countries do not apply to it.
+	if company != operatorWorkspace && (review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0) {
 		sale, hold := b.foundation.cardOffer(r.Context(), p)
-		if cardOption || sale.Abroad() {
+		assessment := hold == holdAssessment
+		if cardOption || sale.Abroad() || assessment {
 			cardHold = hold
 		}
-		invoiceOption = invoiceOption && !sale.Abroad()
+		invoiceOption = invoiceOption && !sale.Abroad() && !assessment
 	}
 	cardCountryHold := cardHold != ""
 	cardOption = cardOption && !cardCountryHold

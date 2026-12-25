@@ -374,6 +374,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			}
 			page.SharingEnabled = true
 			page.SharingKey = secret()
+			if len(page.Requests) == 1 && !page.Requests[0].Inbox.Internal {
+				if page.CustomerCountry, err = b.foundation.readRequestCountry(r.Context(), p, id, page.Lang); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
 		}
 	}
 	if acceptanceEnabled {
@@ -607,6 +613,7 @@ type triagePageData struct {
 	SharingEnabled       bool
 	SharingKey           string
 	Visibility           proposalVisibility
+	CustomerCountry      string // where the customer is billed, shown before an offer is shared
 	AcceptanceEnabled    bool
 	Acceptances          []proposalAcceptance
 	BillingEnabled       bool

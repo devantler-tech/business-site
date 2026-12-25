@@ -210,6 +210,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 	if lang != "da" {
 		lang = "en"
 	}
+	// Only the text on the page follows the success address; it funds nothing.
 	back := portal + "/requests/" + requestID + "?lang=" + lang
 	addons, err := readOrderAddons(ctx, s.pool, o.ID)
 	if err != nil {
@@ -228,7 +229,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		if !s.cardCountryConfirmed(ctx, s.pool, client, o.VAT) || !s.saleOpen(ctx, o.VAT) {
 			return ErrDenied
 		}
-		checkout := stripe.Checkout{Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: email, Locale: lang, SuccessURL: back, CancelURL: back,
+		checkout := stripe.Checkout{Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: email, Locale: lang, SuccessURL: back + "&paid=" + purpose, CancelURL: back,
 			Metadata: map[string]string{"portal_order": o.ID}, Private: o.VAT.Treatment == vatEUPrivate, Lines: checkoutLines(discountLine(name, lang, o.agreedDiscount(quote.OneTimeDiscount()), o.Launch), o.OneTimeMinor, periodAddons(addons, "acceptance"), lang, false)}
 		if purpose == "monthly" {
 			// Card only by Stripe's own rules: MobilePay has no recurring use.

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words Vurder oplyst
+
 import (
 	"context"
 	"encoding/hex"
@@ -176,6 +178,10 @@ func (s *Foundation) cardOffer(ctx context.Context, p Principal) (saleVAT, strin
 	}
 	if s.cardCountryConfirmed(ctx, s.pool, client, sale) || s.cardCountryPreparable(ctx, p, client, sale) {
 		return sale, ""
+	}
+	if country, err := billingCountry(ctx, s.pool, client); err == nil && country == sale.contactCountry() {
+		// The details are complete, but do not match the customer's contact in Numina.
+		return sale, "unconfirmed"
 	}
 	if s.euSalesReady(ctx) {
 		return sale, "details"
@@ -401,4 +407,40 @@ func heldOnConflict(err error) error {
 // creation returns the first contact, and changed details are a new request.
 func contactKey(client string, contact numina.Contact) string {
 	return "portal-contact-" + hex.EncodeToString(digest(fmt.Sprintf("%s\n%+v", client, contact)))
+}
+
+// readRequestCountry names the billing country of the request's customer for an
+// operator who is about to share an offer. The operator is checked before and after the read.
+func (s *Foundation) readRequestCountry(ctx context.Context, p Principal, id, lang string) (string, error) {
+	if err := s.proposalOperator(ctx, p); err != nil {
+		return "", err
+	}
+	var country string
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(c.billing_country,'') FROM portal_requests q LEFT JOIN portal_contacts c ON c.client_id=q.client_id WHERE q.id=$1`, id).Scan(&country)
+	if err != nil {
+		return "", errTriageStorage
+	}
+	if err := s.proposalOperator(ctx, p); err != nil {
+		return "", err
+	}
+	da := lang == "da"
+	switch {
+	case country == countryDenmark && da:
+		return "Danmark", nil
+	case country == countryDenmark:
+		return "Denmark", nil
+	case country == countryOther && da:
+		return "Uden for Danmark og EU. Vurder projektet, før du deler et tilbud.", nil
+	case country == countryOther:
+		return "Outside Denmark and the EU. Assess the project before you share an offer.", nil
+	}
+	for _, c := range euCountries {
+		if c.Code == country {
+			return c.Name(lang), nil
+		}
+	}
+	if da {
+		return "Ikke oplyst endnu", nil
+	}
+	return "Not given yet", nil
 }
