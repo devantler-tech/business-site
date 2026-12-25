@@ -681,6 +681,9 @@ func (v *customerViews) everyKind() []string {
 				if !offered {
 					return ErrDenied
 				}
+				if quote.MonthlyMinor > 0 {
+					quote.Processing = fixtureProcessingSchedule
+				}
 				if err := seedPreviewFixture(v.t.Context(), tx, client, fresh[i], fixture, quote, actor); err != nil {
 					return err
 				}
