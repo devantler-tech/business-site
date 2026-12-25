@@ -46,6 +46,8 @@ type fakeStripe struct {
 	onCustomer func()              // runs before a customer is saved
 	loseSaved  bool                // create the next customer but answer 500
 	updates    []url.Values        // reverse charge customers updated, with "customer" added
+	expired    []string            // Checkout Sessions asked to close
+	failExpire bool                // answer every close with 500
 }
 
 func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +84,15 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r.PostForm.Set("customer", id)
 		f.updates = append(f.updates, r.PostForm)
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "tax_exempt": r.PostForm.Get("tax_exempt")})
+		return
+	}
+	if id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/"), "/expire"); ok && r.Method == "POST" {
+		f.expired = append(f.expired, id)
+		if f.failExpire {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "status": "expired"})
 		return
 	}
 	if r.Method != "POST" || r.URL.Path != "/v1/checkout/sessions" {

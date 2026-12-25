@@ -1072,6 +1072,7 @@ main:has(.request-composer) {
   align-items: center;
 }
 
+.contact-form [aria-invalid="true"],
 .project-intake [aria-invalid="true"] {
   border-color: light-dark(#a62621, #ffb4aa);
 }

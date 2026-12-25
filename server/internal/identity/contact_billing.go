@@ -51,6 +51,15 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 	if present == 0 {
 		return billingDetails{}, false, nil
 	}
+	b := billingInput(form)
+	if present != len(billingFields) || len(billingErrors(b, company)) != 0 {
+		return billingDetails{}, false, errBillingDetails
+	}
+	return b, true, nil
+}
+
+// billingInput tidies the typed billing details without judging them.
+func billingInput(form url.Values) billingDetails {
 	b := billingDetails{
 		Country: form.Get("country"),
 		CVR:     strings.ReplaceAll(form.Get("cvr"), " ", ""),
@@ -58,20 +67,10 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 		Zip:     strings.TrimSpace(form.Get("zip")),
 		City:    strings.TrimSpace(form.Get("city")),
 	}
-	danish := b.Country == countryDenmark
-	abroad := euCountry(b.Country)
-	served := danish || abroad
 	if len(form["vat_number"]) == 1 {
 		b.VATNumber = euVATNumber(b.Country, form.Get("vat_number"))
 	}
-	if present != len(billingFields) || (!served && b.Country != "" && b.Country != countryOther) ||
-		!contactText(b.Street, 160, served) || !contactText(b.Zip, 16, served) || !contactText(b.City, 80, served) ||
-		(danish && !danishZip.MatchString(b.Zip)) ||
-		(b.CVR != "" && (!danish || company == "" || !danishCVR.MatchString(b.CVR))) ||
-		(b.VATNumber != "" && (!abroad || company == "" || !euVAT.MatchString(b.VATNumber) || !strings.HasPrefix(b.VATNumber, vatPrefix(b.Country)))) {
-		return billingDetails{}, false, errBillingDetails
-	}
-	return b, true, nil
+	return b
 }
 
 // euVATNumber tidies a typed VAT number and adds the country prefix if it is missing.

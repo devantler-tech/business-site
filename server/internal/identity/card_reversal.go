@@ -14,6 +14,7 @@ import (
 // cardReversal is a refund or dispute matched to the funded charge it reverses.
 type cardReversal struct {
 	Order, Period, Reason, Reference string
+	Unmatched                        string // the session of a refunded payment that funded nothing
 }
 
 // resolveReversal matches a charge.refunded or charge.dispute.created event to
@@ -24,7 +25,7 @@ type cardReversal struct {
 // own sessions that is not funded yet fails, so Stripe retries the event.
 func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*cardReversal, error) {
 	var reason, reference, intent string
-	var refunded int64
+	var refunded, amount int64
 	switch event.Type {
 	case "charge.refunded":
 		var c stripe.Charge
@@ -34,7 +35,7 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 		if c.AmountRefunded <= 0 {
 			return nil, nil
 		}
-		reason, reference, intent, refunded = "refunded", c.ID, c.PaymentIntent, c.AmountRefunded
+		reason, reference, intent, refunded, amount = "refunded", c.ID, c.PaymentIntent, c.AmountRefunded, c.Amount
 	case "charge.dispute.created":
 		var d stripe.Dispute
 		if json.Unmarshal(event.Data.Object, &d) != nil || d.ID == "" {
@@ -59,6 +60,17 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
  FROM portal_order_charges c JOIN portal_orders o ON o.id=c.order_id
  WHERE o.collection='card' AND c.state='settled' AND c.provider_ref=ANY($1) ORDER BY c.period LIMIT 1`, refs, refunded).Scan(&r.Order, &r.Period, &paceOnly)
 	if errors.Is(err, pgx.ErrNoRows) {
+		session, err := s.unmatchedPayment(ctx, refs)
+		if err != nil {
+			return nil, err
+		}
+		if session != "" {
+			if refunded == 0 || refunded < amount {
+				return nil, nil
+			}
+			r.Unmatched = session
+			return &r, nil
+		}
 		ours, err := s.ownsUnfundedPayment(ctx, refs)
 		if err != nil {
 			return nil, err
@@ -77,10 +89,23 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 	return &r, nil
 }
 
+// unmatchedPayment finds a one-time session that was paid but funded nothing, because
+// its amount or currency was wrong. Its payment event has already been applied.
+func (s *Foundation) unmatchedPayment(ctx context.Context, refs []string) (string, error) {
+	var session string
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce((SELECT c.session_id FROM portal_card_checkouts c WHERE c.session_id=ANY($1) AND c.purpose='one-time' AND c.state='paid'
+ AND NOT EXISTS (SELECT 1 FROM portal_order_charges x WHERE x.order_id=c.order_id AND x.provider_ref=c.session_id) LIMIT 1),'')`, refs).Scan(&session); err != nil {
+		return "", errTriageStorage
+	}
+	return session, nil
+}
+
 // ownsUnfundedPayment reports whether references with no settled charge yet
 // are still the portal's own: one of its one-time Checkout Sessions, or an
 // invoice of one of its subscriptions, known or carrying the portal's order
-// marker. Their funding event has not arrived yet, so the reversal waits.
+// marker. Their funding event has not arrived yet, so the reversal waits. An invoice
+// for a month after the order's end or a withdrawal never funds one, so its refund
+// is not waited for.
 func (s *Foundation) ownsUnfundedPayment(ctx context.Context, refs []string) (bool, error) {
 	var ours bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_card_checkouts WHERE session_id=ANY($1) AND purpose='one-time')`, refs).Scan(&ours); err != nil {
@@ -93,6 +118,16 @@ func (s *Foundation) ownsUnfundedPayment(ctx context.Context, refs []string) (bo
 		invoice, err := s.cardBilling().Stripe.GetInvoice(ctx, ref)
 		if err != nil {
 			return false, err
+		}
+		var after bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.subscription_id=$1 AND (
+ EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=c.order_id)
+ OR EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=c.order_id AND to_char(e.last_month,'YYYY-MM')<$2)))`,
+			invoice.SubscriptionID(), monthPeriod(billingMonth("card", time.Unix(invoice.Created, 0)))).Scan(&after); err != nil {
+			return false, errTriageStorage
+		}
+		if after {
+			continue
 		}
 		if invoice.Parent.SubscriptionDetails.Metadata["portal_order"] != "" {
 			ours = true
@@ -109,6 +144,14 @@ func (s *Foundation) ownsUnfundedPayment(ctx context.Context, refs []string) (bo
 // charge keeps its settlement; the reversal is its own immutable record.
 func applyReversal(ctx context.Context, tx pgx.Tx, r *cardReversal) error {
 	if r == nil {
+		return nil
+	}
+	if r.Unmatched != "" {
+		// The customer can pay the right amount in a new session.
+		if _, err := tx.Exec(ctx, `UPDATE portal_card_checkouts c SET state='closed',updated_at=clock_timestamp() WHERE session_id=$1 AND state='paid'
+ AND NOT EXISTS (SELECT 1 FROM portal_order_charges x WHERE x.order_id=c.order_id AND x.period='acceptance' AND x.state='settled')`, r.Unmatched); err != nil {
+			return errTriageStorage
+		}
 		return nil
 	}
 	// The charge lock serializes this with a work approval's funding check.

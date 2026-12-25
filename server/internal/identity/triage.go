@@ -276,6 +276,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	}
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := !b.practice && acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
+	// The request list has no offer gates of its own.
+	paymentsEnabled := billingEnabled || id == "" && !b.practice && b.foundation.portalOrdersReady(r.Context())
 	workEnabled := !b.practice && id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := !b.practice && id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := !b.practice && id != "" && b.foundation.hostingCoverageReady(r.Context())
@@ -299,6 +301,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	page := b.triagePage(r, rows, id, filter)
 	page.PracticeAvailable = b.foundation.clientPreview != nil
 	page.DeliveryReviewUnavailable = deliveryReviewUnavailable
+	if paymentsEnabled {
+		if page.Payments, err = b.foundation.readPaymentAttention(r.Context(), p, id); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if id == "" && !b.practice && !filterDeliveryReview {
 		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
 			b.triageError(w, r, err)
@@ -571,6 +579,7 @@ type triagePageData struct {
 	pageData
 	triageListQuery
 	DeliveryReviewUnavailable bool
+	Payments                  []paymentAttention
 
 	Progress             projectProgressPage
 	PaceFunding          string

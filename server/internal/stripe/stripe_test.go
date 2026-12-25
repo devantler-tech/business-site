@@ -206,3 +206,37 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 		}
 	}
 }
+
+func TestExpireCheckoutClosesOnlyAnOpenSession(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		switch r.URL.Path {
+		case "/v1/checkout/sessions/cs_test_open/expire":
+			_, _ = w.Write([]byte(`{"id":"cs_test_open","status":"expired"}`))
+		case "/v1/checkout/sessions/cs_test_other/expire":
+			_, _ = w.Write([]byte(`{"id":"cs_test_open","status":"expired"}`))
+		case "/v1/checkout/sessions/cs_test_still/expire":
+			_, _ = w.Write([]byte(`{"id":"cs_test_still","status":"open"}`))
+		default: // Stripe refuses a session that is already paid
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	c, err := New(server.URL, "rk_test_fixture", server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ExpireCheckout(t.Context(), "cs_test_open"); err != nil || strings.Join(paths, ",") != "POST /v1/checkout/sessions/cs_test_open/expire" {
+		t.Fatalf("open session: %v, %v", err, paths)
+	}
+	for _, session := range []string{"cs_test_other", "cs_test_still", "cs_test_paid"} {
+		if c.ExpireCheckout(t.Context(), session) == nil {
+			t.Errorf("%s was reported closed", session)
+		}
+	}
+	requests := len(paths)
+	if c.ExpireCheckout(t.Context(), "../customers") == nil || len(paths) != requests {
+		t.Error("an invalid session reached Stripe")
+	}
+}

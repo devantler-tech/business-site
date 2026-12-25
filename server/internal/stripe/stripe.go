@@ -245,6 +245,22 @@ func (c *Client) CreateCheckout(ctx context.Context, key string, checkout Checko
 	return s, nil
 }
 
+// ExpireCheckout closes an open Checkout Session, so nobody can pay on it any more.
+// Stripe refuses a session that is already paid or expired.
+func (c *Client) ExpireCheckout(ctx context.Context, session string) error {
+	if !checkoutSessionID.MatchString(session) {
+		return errors.New("stripe: invalid session")
+	}
+	var s Session
+	if err := c.call(ctx, http.MethodPost, "/v1/checkout/sessions/"+session+"/expire", nil, "", &s); err != nil {
+		return err
+	}
+	if s.ID != session || s.Status != "expired" || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {
+		return errors.New("stripe: response malformed")
+	}
+	return nil
+}
+
 // CloseSandboxCheckout expires an open company Checkout or reports the
 // subscription attached to a Checkout that completed before the close.
 func (c *Client) CloseSandboxCheckout(ctx context.Context, id, order string) (Session, error) {
@@ -634,6 +650,7 @@ func (i Invoice) SubscriptionID() string {
 type Charge struct {
 	ID             string `json:"id"`
 	PaymentIntent  string `json:"payment_intent"`
+	Amount         int64  `json:"amount"`
 	AmountRefunded int64  `json:"amount_refunded"`
 }
 

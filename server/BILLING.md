@@ -417,6 +417,8 @@ the sale of paces (#891).
     end back. If Stripe does not confirm, the operator's page says so, to finish in the Stripe
     Dashboard. A renewal after it never funds a month, and a withdrawn order funds no work
     approval.
+  - The portal asks Stripe to close the order's open payment pages. A page that was just
+    paid cannot be closed; that payment then has to go back.
   - Refunds stay with the operator, whose page shows the withdrawal. They refund what was paid
     without undue delay and within 14 days by the same payment method: a Stripe refund, or a
     Numina credit note. They also confirm the withdrawal to the client by email. The client's
@@ -469,6 +471,17 @@ the sale of paces (#891).
     `500`, so Stripe retries it after the payment event: a one-time Checkout Session the portal
     stored, or an invoice of one of its subscriptions, known or carrying its order marker.
   - A won dispute is not restored automatically; the operator decides.
+- **Payments that need the operator.** The operator's request list and the request itself say
+  what to do (`payment_attention.go`). The lines are read from the records, so they end when
+  the records are in order:
+  - A withdrawn order holds more than is owed for the work done, also when the customer paid
+    after withdrawing. The line names the last day for the refund, 14 days after the
+    withdrawal. Stripe's refund ends it. The portal cannot see a bank transfer back, so an
+    invoice's line ends after 60 days.
+  - A one-time payment has the wrong amount or currency and funds nothing. A full refund ends
+    the line and closes the session, so the customer can pay the right amount.
+  - Monthly billing has ended here, but Stripe has not confirmed that its subscription has.
+  - A billed month has no matching card payment three days after it was due.
 - **Numina credit notes stay manual.** The operator issues a credit note in Numina by hand.
 
 ## Emails

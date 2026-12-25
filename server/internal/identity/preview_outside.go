@@ -141,6 +141,8 @@ func (outsideStripe) CreateCheckout(_ context.Context, _ string, checkout stripe
 	return stripe.Session{ID: "cs_fictional_" + secret(), URL: back.String(), ExpiresAt: time.Now().Add(24 * time.Hour).Unix()}, nil
 }
 
+func (outsideStripe) ExpireCheckout(context.Context, string) error { return nil }
+
 func (outsideStripe) SaveReverseChargeCustomer(context.Context, string, string, stripe.ReverseChargeCustomer) (string, error) {
 	return "cus_fictional", nil
 }

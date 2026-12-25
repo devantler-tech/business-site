@@ -28,7 +28,12 @@
         {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
       {{- end}}
     </div>
-<section aria-label="{{.Title}}">
+{{with .Payments}}<section class="payment-attention" aria-labelledby="payment-attention-title">
+  <h2 id="payment-attention-title">{{if eq $.Lang `da`}}Betalinger, du skal tage dig af{{else}}Payments that need you{{end}}</h2>
+  <ul>
+  {{range .}}<li>{{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{end}}{{if eq $.Lang `da`}}{{template "payment-attention-da" .}}{{else}}{{template "payment-attention-en" .}}{{end}}</li>
+  {{end}}</ul>
+</section>{{end}}<section aria-label="{{.Title}}">
 {{if .Detail}}
 {{range .Requests}}
 {{- with .ProjectTitle}}
@@ -446,7 +451,19 @@
 </section>
   </div>
 </main>{{template "portal-footer" .}}
-{{/* cspell:words urlquery */ -}}
+{{/* cspell:words urlquery derefter kreditnota linjen meget ophøret tilbagebetalingen */ -}}
+{{define "payment-attention-en" -}}
+{{if eq .Kind `refund`}}{{if .AfterWithdrawal}}The customer withdrew and then paid {{.DKK}} DKK.{{else}}The customer withdrew and has paid {{.DKK}} DKK{{if .Settled}} too much{{end}}.{{end}} {{if .Settled}}Refund {{.DKK}} DKK{{else}}Record the amount for the work done, and refund the rest{{end}} {{if eq .Collection `card`}}in the Stripe Dashboard{{else}}by bank transfer, with a credit note in Numina,{{end}} {{if .Overdue}}at once. The deadline was {{.Deadline}}.{{else}}by {{.Deadline}}.{{end}}{{if ne .Collection `card`}} The portal cannot see this refund, so the line stays for 60 days.{{end}}
+{{- else if eq .Kind `mismatch`}}A card payment does not match the order of {{.DKK}} DKK. Find <code>{{.Reference}}</code> in the Stripe Dashboard and refund all of it.{{if not .Withdrawn}} The customer can then pay again.{{end}}
+{{- else if eq .Kind `subscription`}}Stripe has not confirmed that the monthly payment has ended. End <code>{{.Reference}}</code> in the Stripe Dashboard, and refund anything charged after the end.
+{{- else}}No matching card payment for {{.Period}}. Check <code>{{.Reference}}</code> in the Stripe Dashboard.{{end}}
+{{- end -}}
+{{define "payment-attention-da" -}}
+{{if eq .Kind `refund`}}{{if .AfterWithdrawal}}Kunden fortrød og betalte derefter {{.DKK}} DKK.{{else}}Kunden fortrød og har betalt {{.DKK}} DKK{{if .Settled}} for meget{{end}}.{{end}} {{if .Settled}}Tilbagebetal {{.DKK}} DKK{{else}}Registrér beløbet for det udførte arbejde, og tilbagebetal resten{{end}} {{if eq .Collection `card`}}i Stripe Dashboard{{else}}med bankoverførsel og en kreditnota i Numina{{end}} {{if .Overdue}}med det samme. Fristen var {{.Deadline}}.{{else}}senest {{.Deadline}}.{{end}}{{if ne .Collection `card`}} Portalen kan ikke se tilbagebetalingen, så linjen bliver her i 60 dage.{{end}}
+{{- else if eq .Kind `mismatch`}}En kortbetaling passer ikke til ordren på {{.DKK}} DKK. Find <code>{{.Reference}}</code> i Stripe Dashboard, og tilbagebetal det hele.{{if not .Withdrawn}} Derefter kan kunden betale igen.{{end}}
+{{- else if eq .Kind `subscription`}}Stripe har ikke bekræftet, at den månedlige betaling er ophørt. Afslut <code>{{.Reference}}</code> i Stripe Dashboard, og tilbagebetal det, der er trukket efter ophøret.
+{{- else}}Der mangler en kortbetaling, der passer, for {{.Period}}. Kontrollér <code>{{.Reference}}</code> i Stripe Dashboard.{{end}}
+{{- end -}}
 {{define "proposal-service-details-en"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Service type</dt><dd>Software work</dd>{{with .Service.DeliveryDays}}<dt>Delivery window</dt><dd>{{.}} {{if eq . 1}}calendar day{{else}}calendar days{{end}}</dd>{{end}}{{with .Updates.Description `en`}}<dt>Software updates</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Service type</dt><dd>Appointment</dd><dt>Appointment duration</dt><dd>{{.Service.DurationMinutes}} minutes</dd><dt>Appointment terms</dt><dd class="request-brief">{{.Service.AppointmentTermsEN}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-details-da"}}{{if eq .ContentFormat 2}}{{if eq .Service.Kind `software`}}<dt>Ydelsestype</dt><dd>Softwarearbejde</dd>{{with .Service.DeliveryDays}}<dt>Leveringsfrist</dt><dd>{{.}} {{if eq . 1}}kalenderdag{{else}}kalenderdage{{end}}</dd>{{end}}{{with .Updates.Description `da`}}<dt>Softwareopdateringer</dt><dd class="request-brief">{{.}}</dd>{{end}}{{else if eq .Service.Kind `appointment`}}<dt>Ydelsestype</dt><dd>Ydelse med aftalt varighed</dd><dt>Aftalt varighed</dt><dd>{{.Service.DurationMinutes}} minutter</dd><dt>Vilkår for ydelsen</dt><dd class="request-brief">{{.Service.AppointmentTermsDA}}</dd>{{end}}{{end}}{{end -}}
 {{define "proposal-service-en"}}{{template "proposal-service-details-en" .}}{{with .Processing.English}}<dt>Project processing schedule</dt><dd class="request-brief">{{.}}</dd>{{end}}{{end -}}

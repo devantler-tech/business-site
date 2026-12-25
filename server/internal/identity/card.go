@@ -19,6 +19,7 @@ import (
 // StripeAPI is the part of the Stripe client the card path uses.
 type StripeAPI interface {
 	CreateCheckout(ctx context.Context, key string, checkout stripe.Checkout) (stripe.Session, error)
+	ExpireCheckout(ctx context.Context, session string) error
 	SaveReverseChargeCustomer(ctx context.Context, key, id string, customer stripe.ReverseChargeCustomer) (string, error)
 	PaymentReferences(ctx context.Context, paymentIntent string) ([]string, error)
 	CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error)
