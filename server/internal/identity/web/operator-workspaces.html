@@ -1,4 +1,4 @@
-<!doctype html>
+<!doctype html>{{/* cspell:words hverken loginkontoen */}}
 {{define "operator-invite-form"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="invite-title">
   <h2 id="invite-title">{{if eq .Lang "da"}}Invitation{{else}}Invitation details{{end}}</h2>
@@ -331,7 +331,7 @@
 {{define "operator-workspace-close"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="close-workspace">
   <h2 id="close-workspace">{{if eq .Lang "da"}}Luk arbejdsområde{{else}}Close workspace{{end}}</h2>
-  <p>{{if eq .Lang "da"}}Adgangen fjernes for alle medlemmer, og afventende invitationer tilbagekaldes. Kundens øvrige oplysninger følger opbevaringspolitikken.{{else}}This ends access for every member and revokes pending invitations. Existing customer records follow the retention policy.{{end}}</p>
+  <p>{{if eq .Lang "da"}}Adgangen fjernes for alle medlemmer, og afventende invitationer tilbagekaldes. Slet loginkontoen inden for 30 dage for dem, der hverken er tilknyttet eller inviteret til andre arbejdsområder. Kundens øvrige oplysninger følger opbevaringspolitikken.{{else}}This ends access for every member and revokes pending invitations. Delete the sign-in account within 30 days for anyone who has no other workspace or open invitation. Existing customer records follow the retention policy.{{end}}</p>
   <form class="operator-form" method="post" action="{{root}}/operator/api/workspaces/delete?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
