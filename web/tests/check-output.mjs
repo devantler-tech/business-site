@@ -220,13 +220,20 @@ function checkHomeStructuredData(html, locale, script) {
   const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
     .map(article => ["h3", "p"].map(tag => text(nodes(article).find(node => node.tagName === tag))));
   // The answers quote the customer terms, which are public only with company identity.
-  if (process.env.FEATURE_OFFER_COPY === "true" || process.env.FEATURE_COMPANY_IDENTITY !== "true") {
-    assert.ok(!faq && !visible.length, "no published answers without the published terms, or in the revised offer preview");
+  const cardLink = html.includes('href="#faq"');
+  if (process.env.FEATURE_COMPANY_IDENTITY !== "true") {
+    assert.ok(!faq && !visible.length && !cardLink, "no published answers without the published terms");
     return;
   }
-  assert.ok(faq && visible.length === 4, "Home answers four buyer questions");
+  const revised = process.env.FEATURE_OFFER_COPY === "true";
+  assert.equal(cardLink, revised, "the website card leads to the website answers");
+  assert.ok(faq && visible.length === (revised ? 8 : 4), "Home answers the offer's buyer questions");
   assert.ok(!visible.some(([question]) => /How long does a project take|Hvor lang tid tager et projekt/.test(question)), "no project-duration question until the January wording changes (#1495)");
   assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");
+  if (revised) {
+    assert.ok(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da" ? "8.100 kr." : "DKK 8,100"), "the first year is the launch price and 12 months of hosting");
+    return;
+  }
   assert.ok(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da"
     ? "betaler 4.500 kr. inkl. moms som projektets engangspris. Hosting koster derudover den normale månedspris."
     : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), "the launch price is the one-time project price, with hosting on top");
