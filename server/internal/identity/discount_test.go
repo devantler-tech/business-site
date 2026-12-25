@@ -91,8 +91,8 @@ func TestCardAgreedDiscountFromQuoteToPayment(t *testing.T) {
 	}
 	var mail string
 	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil ||
-		!strings.Contains(mail, "One-time price: 0 DKK (list price 6000 DKK, discount −6000 DKK)") ||
-		!strings.Contains(mail, "Monthly price: 100 DKK (list price 300 DKK, discount −200 DKK)") {
+		!strings.Contains(mail, "One-time price: 0 DKK including VAT (list price 6000 DKK, discount −6000 DKK)") ||
+		!strings.Contains(mail, "Monthly price: 100 DKK including VAT (list price 300 DKK, discount −200 DKK)") {
 		t.Fatal("the order confirmation does not name both discounts", err)
 	}
 }
@@ -112,7 +112,7 @@ func TestInvoiceAgreedDiscountStaysApartFromTheLaunchDiscount(t *testing.T) {
 		t.Fatalf("order=%d", status)
 	}
 	var mail string
-	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK (normalpris 4000 DKK, rabat −1005 DKK, lanceringsrabat 25 % −749 DKK)") {
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK inkl. moms (normalpris 4000 DKK, rabat −1005 DKK, lanceringsrabat 25 % −749 DKK)") {
 		t.Fatal("the order confirmation does not name each discount", err)
 	}
 	for _, inv := range acceptanceInvoice(t, b, fake, cfg) {

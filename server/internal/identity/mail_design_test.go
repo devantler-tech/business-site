@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/devantler-tech/business-site/server/internal/mail/fixture"
@@ -49,12 +50,12 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 	for _, lang := range []string{"da", "en"} {
 		portal := "https://portal.devantler.tech/sign-in?lang=" + lang
 		order := orderMail{
-			OrderID: reference, Placed: "2026-12-22 12:00", Collection: "card", CardPaymentMethods: "Visa/Mastercard, MobilePay",
+			OrderID: reference, Placed: "2026-12-22 13:00 (Danish time, UTC+01:00)", Collection: "card", CardPaymentMethods: "Visa/Mastercard, MobilePay",
 			BaseOneTimeDKK: 6000, OneTimeDKK: 6000, BaseMonthlyDKK: 300, MonthlyDKK: 300, MonthlyStart: "2027-01-01",
 			Scope: "Fictional website with <b>five</b> pages.\nContact form.", Deliverables: "Website\nHosting",
 			WorkStartsFrom: "2027-01-06", WithdrawUntil: "2027-01-05", Portal: portal, Terms: "https://devantler.tech/terms/",
 			Acceptance: reference, ProposalVersion: 1, ProposalHash: strings.Repeat("a1", 32), TermsHash: strings.Repeat("b2", 32),
-			TermsText: strings.Repeat("Fictional terms paragraph for the preview only.\n\n", 120), ProducerFormat: 1, Withdrawn: "2026-12-23 09:00", WithdrawalName: "Fictional Client",
+			TermsText: strings.Repeat("Fictional terms paragraph for the preview only.\n\n", 120), ProducerFormat: 1, Withdrawn: "2026-12-23 10:00 (Danish time, UTC+01:00)", WithdrawalName: "Fictional Client",
 		}
 		messages := map[string]mail.Message{
 			"workspace-invitation": workspaceInvitationNotice{recipient: "x@example.invalid", lang: lang, signIn: "https://portal.devantler.tech/sign-in"}.message([]byte("x"), "Fictional Workspace"),
@@ -62,6 +63,24 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			"hosting-outcome":      hostingNoticeOutcome{reportID: reference, locale: lang, recipient: "x@example.invalid", outcome: "restriction", redress: "Reply to this decision.", revision: 1}.message(),
 			"hosting-statement": hostingNoticeRecipient{Workspace: "Fictional Workspace", Email: "x@example.invalid"}.statement(reference, lang,
 				hostingNoticeDecision{Revision: 1, Measure: "Page removed.", Facts: "Fictional facts.", Basis: "Fictional term.", Redress: "Reply to this decision."}),
+		}
+		invoice := invoiceMail{Order: reference, Period: "2027-02", Request: reference, GrossMinor: 30000, Danish: lang == "da", Treatment: vatDanish}
+		messages["invoice"] = invoiceMessage(invoice, "DT-0001", "x@example.invalid", "https://portal.devantler.tech", []byte("%PDF-1.4"))
+		slow, _ := findAddon("pace-slow")
+		pace := paceChangeReview{Selected: &addonChoice{addonOffer: slow, Selected: true, Quantity: 1}, EffectiveMonth: time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC), NewMinor: 80000, Terms: &orderTermsCopy{Primary: "Fictional terms."}}
+		ending := pace
+		ending.Selected = &addonChoice{addonOffer: addonOffer{ID: endPaceID}}
+		for kind, compose := range map[string]func() (string, string){
+			"pace-change": func() (string, string) {
+				return paceConfirmationMail(pace, saleVAT{Treatment: vatDanish}, lang, "https://portal.devantler.tech", reference)
+			},
+			"pace-end": func() (string, string) {
+				return paceConfirmationMail(ending, saleVAT{Treatment: vatDanish}, lang, "https://portal.devantler.tech", reference)
+			},
+			"pace-start": func() (string, string) { return paceStartMail(pace, lang, "https://portal.devantler.tech", reference) },
+		} {
+			subject, body := compose()
+			messages[kind] = mail.Message{ID: kind, To: "x@example.invalid", Subject: subject, Body: body}
 		}
 		for _, kind := range []string{"order-confirmation", "withdrawal-receipt"} {
 			var body strings.Builder
@@ -79,8 +98,14 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 				t.Errorf("%s-%s: wrong language or unescaped text", name, lang)
 			}
 			hasButton := strings.Contains(designed, `class="button"`)
-			if wants := name == "order-confirmation" || name == "workspace-invitation"; hasButton != wants {
+			if wants := name != "withdrawal-receipt" && !strings.HasPrefix(name, "hosting-"); hasButton != wants {
 				t.Errorf("%s-%s: button shown is %t, want %t", name, lang, hasButton, wants)
+			}
+			if label := map[string]string{"da": "Open the portal", "en": "Åbn portalen"}[lang]; strings.Contains(designed, label) {
+				t.Errorf("%s-%s: the button is in the other language", name, lang)
+			}
+			if !strings.HasPrefix(name, "hosting-") && !strings.Contains(text, "ned@devantler.tech") {
+				t.Errorf("%s-%s: does not say where to write", name, lang)
 			}
 			if previews != "" {
 				page := strings.ReplaceAll(designed, "cid:logo@devantler.tech", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logo))

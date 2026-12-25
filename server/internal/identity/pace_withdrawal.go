@@ -37,13 +37,13 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	if !now.Before(deadline) || entry.EarlyStart == nil && !entry.pendingAt(o, now) {
 		return errProposalConflict
 	}
-	at := now.UTC().Format("2006-01-02 15:04")
+	at := danishTime(now, lang)
 	subject, signed := "Pace withdrawal receipt", "Name: "
-	body := fmt.Sprintf("We received your withdrawal from %s on order %s on %s (UTC).", entry.Title(lang), order, at)
+	body := fmt.Sprintf("We received your withdrawal from %s on order %s on %s.", entry.Title(lang), order, at)
 	after := "\n\nYour previous Pace agreement applies."
 	if lang == "da" {
 		subject, signed = "Kvittering for fortrydelse af Pace", "Navn: "
-		body = fmt.Sprintf("Vi har modtaget din fortrydelse af %s på ordre %s den %s (UTC).", entry.Title(lang), order, at)
+		body = fmt.Sprintf("Vi har modtaget din fortrydelse af %s på ordre %s den %s.", entry.Title(lang), order, at)
 		after = "\n\nDin tidligere Pace-aftale gælder."
 	}
 	if name != "" {

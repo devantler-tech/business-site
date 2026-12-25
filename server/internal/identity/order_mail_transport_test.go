@@ -6,6 +6,7 @@ import (
 	"net/mail"
 	"strings"
 	"testing"
+	"time"
 
 	portalMail "github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/devantler-tech/business-site/server/internal/mail/fixture"
@@ -83,10 +84,17 @@ func TestOrderAndWithdrawalKeepOriginalBodiesOverSMTP(t *testing.T) {
 			if len(messages) != 2 {
 				t.Fatalf("SMTP received %d messages after retrying the withdrawal, want 2", len(messages))
 			}
+			var ordered, withdrawn time.Time
+			if err := b.pool.QueryRow(t.Context(), `SELECT o.placed_at,w.withdrawn_at FROM portal_orders o JOIN portal_order_withdrawals w ON w.order_id=o.id`).Scan(&ordered, &withdrawn); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(original, danishTime(ordered, trial.lang)) {
+				t.Error("the confirmation does not state the recorded time of the order as Danish time")
+			}
 			label := map[string]string{"en": "Name: ", "da": "Navn: "}[trial.lang]
 			if got := checkOrderMailDelivery(t, b, messages[1], orderKey, "withdrawal-receipt", trial.withdrawal); !strings.Contains(got, orderKey) ||
-				!strings.Contains(got, label+signedName+"\n") || strings.Contains(got, "Fictional Retry") {
-				t.Error("SMTP withdrawal receipt does not identify the withdrawn order and original declaration")
+				!strings.Contains(got, label+signedName+"\n") || strings.Contains(got, "Fictional Retry") || !strings.Contains(got, danishTime(withdrawn, trial.lang)) {
+				t.Error("SMTP withdrawal receipt does not identify the withdrawn order, its time and the original declaration")
 			}
 			if status, body, _ := b.request(http.MethodGet, path+"/agreement?lang="+trial.lang, nil, ""); status != http.StatusOK || body != original {
 				t.Fatalf("the original agreement changed after terms publication, retries or withdrawal: %d", status)
