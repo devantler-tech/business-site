@@ -75,7 +75,7 @@ func parseVisibility(r *http.Request) (visibilityDecision, bool) {
 func visibilityState(ctx context.Context, tx interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, id string, p Principal) (proposalVisibility, error) {
-	rows, err := tx.Query(ctx, `SELECT event,proposal_version,action,recorded_at,coalesce((SELECT state FROM portal_offer_mails q WHERE q.request_id=v.request_id AND q.event=v.event),'') FROM portal_proposal_visibility v WHERE request_id=$1 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY event LIMIT 100`, id, p.issuer, p.subject, p.membershipIncarnation)
+	rows, err := tx.Query(ctx, `SELECT event,proposal_version,action,recorded_at,coalesce((SELECT CASE WHEN q.state='queued' AND q.failed_attempts>0 THEN 'retrying' ELSE q.state END FROM portal_offer_mails q WHERE q.request_id=v.request_id AND q.event=v.event),'') FROM portal_proposal_visibility v WHERE request_id=$1 AND EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$2 AND m.subject=$3 AND m.role='operator' AND NOT m.revoked AND ($4='' OR m.incarnation::text=$4)) ORDER BY event LIMIT 100`, id, p.issuer, p.subject, p.membershipIncarnation)
 	if err != nil {
 		return proposalVisibility{}, errTriageStorage
 	}

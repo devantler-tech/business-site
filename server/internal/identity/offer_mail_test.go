@@ -17,13 +17,19 @@ func offerMailFixture(t *testing.T) (*browserFixture, *fakeMailer) {
 	t.Helper()
 	b := sharingFixture(t)
 	enroll(t, b.svc, b.f, customeridentity.DexSubject("offer-customer", customeridentity.ZitadelConnectorID), "private-client-key", "client")
+	linkOfferDirectory(t, b)
+	return b, mailFixture(t, b)
+}
+
+// linkOfferDirectory knows only the account "offer-customer".
+func linkOfferDirectory(t *testing.T, b *browserFixture) {
+	t.Helper()
 	linkReviewDispatchDirectory(t, b, func(_ context.Context, id string) (customeridentity.Account, error) {
 		if id != "offer-customer" {
 			return customeridentity.Account{}, ErrDenied
 		}
 		return customeridentity.Account{ID: id, Profile: customeridentity.Profile{Email: "sign-in@example.invalid", EmailVerified: true}}, nil
 	})
-	return b, mailFixture(t, b)
 }
 
 func shareFixtureOffer(t *testing.T, b *browserFixture, event, version string) {
@@ -52,9 +58,15 @@ func TestSharingAnOfferEmailsTheCustomerOnce(t *testing.T) {
 	if !strings.Contains(sent[0].Body, "/requests/"+proposalRequestID+"?lang=da\n") {
 		t.Error("the email does not link to the request")
 	}
-	// Nothing from the offer or the request may be in the email.
+	// Nothing from the offer or the request may be in the email. The link holds a random test port.
+	text := sent[0].Subject
+	for line := range strings.Lines(sent[0].Body) {
+		if !strings.HasPrefix(line, "http") {
+			text += line
+		}
+	}
 	for _, private := range []string{"Fictional", "fictional", "2995", "99"} {
-		if strings.Contains(sent[0].Subject+sent[0].Body, private) {
+		if strings.Contains(text, private) {
 			t.Errorf("the email contains %q", private)
 		}
 	}
@@ -84,8 +96,13 @@ func TestANewVersionIsAnnouncedInTheLanguageOfTheRequest(t *testing.T) {
 func TestOfferMailThatNoLongerHelpsIsNotSent(t *testing.T) {
 	for name, change := range map[string]string{
 		"withdrawn": "",
-		"answered": `INSERT INTO portal_proposal_declines(request_id,client_id,proposal_version,visibility_event,content_hash,context_key,client_incarnation)
+		"declined": `INSERT INTO portal_proposal_declines(request_id,client_id,proposal_version,visibility_event,content_hash,context_key,client_incarnation)
  SELECT request_id,client_id,1,1,repeat('a',64),repeat('A',26),gen_random_uuid() FROM portal_proposals`,
+		"accepted": `INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash)
+ SELECT repeat('A',26),request_id,client_id,'https://fixture.invalid','fixture-customer',repeat('A',26),1,1,repeat('a',64) FROM portal_proposals`,
+		"closed workspace": `INSERT INTO portal_workspaces(id) VALUES('private-client-key') ON CONFLICT DO NOTHING;
+ INSERT INTO portal_workspace_settings(workspace_id,closed_at) VALUES('private-client-key',clock_timestamp())
+ ON CONFLICT(workspace_id) DO UPDATE SET closed_at=excluded.closed_at`,
 		"closed request": `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
  SELECT id,client_id,'https://fixture.invalid','fixture-operator' FROM portal_requests`,
 		"no access": `UPDATE portal_memberships SET revoked=true WHERE role='client'`,
@@ -136,6 +153,7 @@ func TestOfferMailRetriesOnlyADefiniteFailure(t *testing.T) {
 	if state := offerMailState(t, b); state != "queued" {
 		t.Fatalf("a refused email is %s", state)
 	}
+	assertOfferMailPage(t, b, "The email to the customer could not be sent. The portal will try again.")
 	fixtureExec(t, migrationDB(t), `UPDATE portal_offer_mails SET retry_at=clock_timestamp()-interval '1 second'`)
 	lost := &unconfirmedMailer{}
 	if err := b.svc.EnableMail(lost); err != nil {
@@ -151,6 +169,19 @@ func TestOfferMailRetriesOnlyADefiniteFailure(t *testing.T) {
 		t.Fatalf("an uncertain email is %s after %d attempts", state, lost.attempts)
 	}
 	assertOfferMailPage(t, b, "It is uncertain whether the email reached the customer.")
+}
+
+func TestOfferMailReachesAnotherMemberWhenOneAccountIsGone(t *testing.T) {
+	b := sharingFixture(t)
+	for _, id := range []string{"deleted-customer", "offer-customer"} {
+		enroll(t, b.svc, b.f, customeridentity.DexSubject(id, customeridentity.ZitadelConnectorID), "private-client-key", "client")
+	}
+	linkOfferDirectory(t, b)
+	m := mailFixture(t, b)
+	shareFixtureOffer(t, b, "0", "1")
+	if sent := deliverFixtureMail(t, b, m); len(sent) != 1 || sent[0].To != "sign-in@example.invalid" {
+		t.Fatalf("unexpected emails: %+v", sent)
+	}
 }
 
 func TestOfferMailWithoutAnAddressAsksTheOperatorToWrite(t *testing.T) {

@@ -138,6 +138,7 @@ func (s *Foundation) offerRecipient(ctx context.Context, conn *pgx.Conn, client 
 	if err != nil {
 		return "", errTriageStorage
 	}
+	var unread error // one account that cannot be read must not hide another member's address
 	for _, subject := range subjects {
 		id := customerAccountID(subject)
 		if id == "" {
@@ -145,13 +146,14 @@ func (s *Foundation) offerRecipient(ctx context.Context, conn *pgx.Conn, client 
 		}
 		account, err := s.customers.Account(ctx, id)
 		if err != nil {
-			return "", err
+			unread = err
+			continue
 		}
 		if account.Email != "" && account.EmailVerified {
 			return account.Email, nil
 		}
 	}
-	return "", nil
+	return "", unread
 }
 
 func (item offerMail) message(portal, to string) mail.Message {
