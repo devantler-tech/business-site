@@ -5,14 +5,14 @@ import (
 	"testing"
 )
 
-// cspell:words beregning mindst måneders skriftligt udgangen varsel
+// cspell:words aftalen beregning bryder groft kortere loven mindst måneds skriftligt udgangen varsel varslet
 
 // TestGeneratedOfferStatesHowHostingEnds: the terms and the home page say that the offer
 // states the notice we give when we end hosting, and what the customer then receives.
 func TestGeneratedOfferStatesHowHostingEnds(t *testing.T) {
 	want := map[string]string{
-		"en": "\n- If hosting ends: your content and code as a zip file, at no cost. If I end it, you get at least three months’ written notice, to the end of a month.",
-		"da": "\n- Hvis hostingen ophører: dit indhold og din kode som en zip-fil uden beregning. Opsiger jeg den, får du mindst tre måneders skriftligt varsel til udgangen af en måned.",
+		"en": "\n- If hosting ends: your content and code as a zip file, at no cost. If I end it, you get at least one month’s written notice, to the end of a month. The notice can be shorter if the law requires it or if you seriously breach the agreement.",
+		"da": "\n- Hvis hostingen ophører: dit indhold og din kode som en zip-fil uden beregning. Opsiger jeg den, får du mindst én måneds skriftligt varsel til udgangen af en måned. Varslet kan være kortere, hvis loven kræver det, eller hvis du groft bryder aftalen.",
 	}
 	for _, product := range []string{"website", "app", "service"} {
 		for lang, text := range want {
