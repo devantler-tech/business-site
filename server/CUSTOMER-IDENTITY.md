@@ -355,10 +355,11 @@ once a week. The portal has no list of deadlines and sends no reminder.
 If a customer asks for an earlier deletion, remove their access and delete the account the same
 day.
 
-For every deletion, keep a private note of the user ID and date until the 30-day backups have
-expired. After the sign-in or portal database is restored from a backup, deleted accounts and
-closed access can return. Close the access again for each noted user, delete the account, and
-then repeat the steps, before customers sign in again.
+For every deletion, and every time you close access, keep a private note of the user ID, the
+workspace and the date until the 30-day backups have expired. After the sign-in or portal
+database is restored from a backup, deleted accounts and closed access can return. Close the
+access again for each noted user and workspace, delete the accounts you had deleted, and then
+repeat the steps, before customers sign in again.
 
 Deleting a user does not delete ZITADEL's event history, which can hold the name, email address,
 IP address and browser details. ZITADEL v4.23.2 has no supported way to delete those events:
