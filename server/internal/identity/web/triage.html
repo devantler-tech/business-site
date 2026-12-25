@@ -451,7 +451,7 @@
 </section>
   </div>
 </main>{{template "portal-footer" .}}
-{{/* cspell:words urlquery derefter kreditnota linjen meget ophøret tilbagebetalingen */ -}}
+{{/* cspell:words urlquery fortrudt derefter kreditnota linjen meget ophøret tilbagebetalingen */ -}}
 {{define "payment-attention-en" -}}
 {{if eq .Kind `refund`}}{{if .AfterWithdrawal}}The customer paid after withdrawing.{{else}}The customer has withdrawn.{{end}} {{if .Settled}}Refund {{.Amount}}{{else}}Record the amount for the work done, and refund the rest of the {{.Amount}} not yet refunded{{end}} {{if eq .Collection `card`}}in the Stripe Dashboard{{else}}by bank transfer, with a credit note in Numina,{{end}} {{template "payment-deadline-en" .}}{{if ne .Collection `card`}} The portal cannot see this refund, so the line stays for 60 days.{{end}}
 {{- else if eq .Kind `unfunded`}}A card payment does not match the order. Find <code>{{.Reference}}</code> in the Stripe Dashboard and refund {{.Amount}}{{if .Withdrawn}} {{template "payment-deadline-en" .}}{{else if eq .Period `acceptance`}}. The customer can then pay again.{{else if .Period}}. The payment for {{.Period}} is still missing.{{else}}.{{end}}
