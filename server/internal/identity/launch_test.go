@@ -286,7 +286,9 @@ func acceptanceInvoice(t *testing.T, b *browserFixture, fake *fakeNumina, cfg In
 // TestLaunchDiscountOnTheReview shows the discounted price on the page where the
 // client accepts, as on the offer before it and the order after it.
 func TestLaunchDiscountOnTheReview(t *testing.T) {
-	b := billingFixture(t)
+	b := acceptanceFixture(t)
+	billingFlags(t, b, true)
+	confirmationFixture(t, b)
 	review := func() string {
 		t.Helper()
 		status, body, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-review", acceptanceReviewForm(t, b), b.site.URL)

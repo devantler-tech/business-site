@@ -584,7 +584,7 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 	}
 	switch {
 	case err == nil:
-		http.Redirect(w, r, signedInPage(signInRequest(r.URL.Query().Get("request")))+"?lang="+language(r), http.StatusSeeOther)
+		http.Redirect(w, r, b.signedInPage(r.Context(), b.principal(r.Context()), r.URL.Query().Get("request"))+"?lang="+language(r), http.StatusSeeOther)
 		return
 	case !errors.Is(err, ErrDenied):
 		// A failed lookup is not a missing membership: keep the session intact.
@@ -638,12 +638,16 @@ func signInRequest(id string) string {
 	return ""
 }
 
-// signedInPage is where a completed sign-in lands. The page checks access itself.
-func signedInPage(request string) string {
-	if request == "" {
-		return "/portal/"
+// signedInPage is where a completed sign-in lands: the named request when p can read
+// it in the current workspace, and otherwise the home page, which offers the
+// customer their workspaces and invitations. The request page checks access itself.
+func (b *browser) signedInPage(ctx context.Context, p Principal, request string) string {
+	if id := signInRequest(request); id != "" {
+		if rows, err := b.foundation.readRequests(ctx, p, id); err == nil && len(rows) == 1 {
+			return "/portal/requests/" + id
+		}
 	}
-	return "/portal/requests/" + request
+	return "/portal/"
 }
 
 func (b *browser) renewEmptySession(ctx context.Context) error {
@@ -831,7 +835,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	if lang != "da" {
 		lang = "en"
 	}
-	destination := signedInPage(request) + "?lang="
+	destination := b.signedInPage(ctx, p, request) + "?lang="
 	if contactFlow {
 		destination = "/portal/contact?lang="
 	}

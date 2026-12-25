@@ -280,8 +280,8 @@ ZITADEL session end, and the browser returns to a fresh login. Every refusal loo
 same. After three refusals within ten minutes the browser sees one static invitation-only
 page instead, so a lasting upstream session cannot cause a redirect loop. An attempt that expired or was interrupted says so and
 offers a new sign-in; it never mentions an invitation. A sign-in started from a project
-request returns to that request. Only its opaque ID is kept, in the server-side session,
-and the request page checks access itself. Sign-out ends
+request returns to that request when the customer can read it in their current workspace,
+and to the home page otherwise. Only its opaque ID is kept, in the server-side session. Sign-out ends
 the portal session and the ZITADEL session, then lands on the public site. Upstream
 deactivation prevents new login but does not instantly revoke portal sessions;
 revoke portal membership/sessions for immediate denial and test each boundary.

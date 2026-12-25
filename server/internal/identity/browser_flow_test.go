@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -871,7 +872,7 @@ func TestBrowserErrorsPreserveChosenLanguage(t *testing.T) {
 	q.Set("state", "incorrect")
 	u.RawQuery = q.Encode()
 	s, body, _ := b.request("GET", u.RequestURI(), nil, "")
-	if s != 400 || !strings.Contains(body, `lang="da"`) || !strings.Contains(body, "Login kunne ikke gennemføres") {
+	if s != 400 || !strings.Contains(body, `lang="da"`) || !strings.Contains(body, "Login tog for lang tid eller blev afbrudt") {
 		t.Fatal("Danish sign-in failure switched language")
 	}
 }
@@ -909,8 +910,8 @@ func TestBrowserSignInKeepsSessionWhenLookupFails(t *testing.T) {
 // TestBrowserSignInReturnsToTheRequest: a link to a request, such as the one in an
 // offer email, survives signing in. Nothing else a link names becomes a destination.
 func TestBrowserSignInReturnsToTheRequest(t *testing.T) {
-	b := newBrowserFixture(t)
-	b.invite("client-a", "client-a", "client")
+	b := acceptanceFixture(t)
+	b.signOut()
 	path := "/portal/requests/" + proposalRequestID
 	status, body, _ := b.request("GET", path+"?lang=da", nil, "")
 	if status != http.StatusForbidden || !strings.Contains(body, `href="/portal/sign-in?lang=da&amp;request=`+proposalRequestID+`"`) {
@@ -929,6 +930,27 @@ func TestBrowserSignInReturnsToTheRequest(t *testing.T) {
 		}
 		b.signOut()
 		b.finish(b.startAt(signIn + url.QueryEscape(other)))
+	}
+}
+
+// TestBrowserSignInToAnUnreadableRequestGoesHome: a customer who still has to choose
+// a workspace, or whose current one does not hold the request, lands on the home
+// page, where they can go on, and not on a refusal.
+func TestBrowserSignInToAnUnreadableRequestGoesHome(t *testing.T) {
+	b := acceptanceFixture(t)
+	b.signOut()
+	signIn := "/portal/sign-in?lang=da&request=" + proposalRequestID
+	for name, workspaces := range map[string][]string{"two-invitations": {"first-workspace", "second-workspace"}, "other-workspace": {"third-workspace"}} {
+		subject := customeridentity.DexSubject(name, customeridentity.ZitadelConnectorID)
+		b.as(subject)
+		for _, workspace := range workspaces {
+			b.invite(subject, workspace, "client")
+		}
+		b.finish(b.startAt(signIn))
+		if status, _, _ := b.request("GET", "/portal/?lang=da", nil, ""); status != http.StatusOK {
+			t.Fatalf("%s: the home page answered %d", name, status)
+		}
+		b.signOut()
 	}
 }
 
