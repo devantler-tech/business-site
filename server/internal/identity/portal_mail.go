@@ -419,7 +419,7 @@ type orderMailState struct {
 	Kind        string
 	Delivered   *time.Time
 	Retrying    bool
-	Period      string // of a card invoice that is not yet sent
+	Period      string // of a card invoice that is not yet sent, or the day of a Pace change
 	Unconfirmed bool
 }
 
@@ -429,7 +429,16 @@ func readOrderMail(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
  FROM portal_mail_outbox o LEFT JOIN portal_mail_deliveries d ON d.outbox_id=o.id
  LEFT JOIN portal_order_mail_retries r ON r.outbox_id=o.id WHERE o.order_id=$1
  UNION ALL SELECT 'invoice',NULL,failed_attempts>0,period,state='unconfirmed'
- FROM portal_invoice_mails WHERE order_id=$1 AND state IN ('queued','unconfirmed') ORDER BY 1,4`, o.ID)
+ FROM portal_invoice_mails WHERE order_id=$1 AND state IN ('queued','unconfirmed')
+ UNION ALL SELECT 'pace-confirmation',d.delivered_at,r.pace_change_id IS NOT NULL AND d.delivered_at IS NULL,
+ to_char(p.accepted_at AT TIME ZONE 'Europe/Copenhagen','YYYY-MM-DD'),false
+ FROM portal_pace_agreements p LEFT JOIN portal_pace_mail_deliveries d ON d.change_id=p.id AND d.kind='confirmation'
+ LEFT JOIN portal_order_mail_retries r ON r.pace_change_id=p.id WHERE p.order_id=$1
+ UNION ALL SELECT 'pace-withdrawal',d.delivered_at,r.pace_withdrawal_id IS NOT NULL AND d.delivered_at IS NULL,
+ to_char(w.withdrawn_at AT TIME ZONE 'Europe/Copenhagen','YYYY-MM-DD'),false
+ FROM portal_pace_withdrawals w JOIN portal_pace_agreements p ON p.id=w.change_id
+ LEFT JOIN portal_pace_mail_deliveries d ON d.change_id=w.change_id AND d.kind='withdrawal'
+ LEFT JOIN portal_order_mail_retries r ON r.pace_withdrawal_id=w.id WHERE p.order_id=$1 ORDER BY 1,4`, o.ID)
 	if err != nil {
 		return errTriageStorage
 	}

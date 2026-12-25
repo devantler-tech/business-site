@@ -598,7 +598,10 @@ jobs:
             [.[] | select(.kind == "WebApp")]
             | if length == 1 then .[0] else error("expected exactly one production WebApp") end
           ' > "$work/application.json"
-          bash .tenant-policy-source/scripts/tests/test-webapp-compiler.sh \
+          # The pinned Platform script downloads its schemas once and stops at the first
+          # refusal. Remove this when the pin includes Platform #8515, which retries itself.
+          printf '%s\n' 'retry = 5' 'retry-all-errors' 'retry-delay = 10' > "$work/.curlrc"
+          CURL_HOME="$work" bash .tenant-policy-source/scripts/tests/test-webapp-compiler.sh \
             --render-admission-children "$work/application.json" "$work/children.json"
           printf 'directory=%s\n' "$work" >> "$GITHUB_OUTPUT"
       - name: Setup Go for the Platform admission checker
