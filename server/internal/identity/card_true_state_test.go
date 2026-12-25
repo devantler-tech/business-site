@@ -3,10 +3,12 @@ package identity
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/numina"
 )
@@ -101,7 +103,7 @@ func TestCardNoticeAsksOnlyForMissingDetails(t *testing.T) {
 	mustSaveBilling(t, b, nil)
 	provider.contacts["other"] = numina.Contact{ID: "other", Name: "Same Company", Email: "other@example.invalid", CVR: 12345678}
 	for lang, notice := range held {
-		page := receipt(t, b, lang)
+		page := html.UnescapeString(receipt(t, b, lang))
 		if strings.Contains(page, asks[lang]) || !strings.Contains(page, notice) {
 			t.Errorf("%s: complete details are asked for again, or the customer has no way forward", lang)
 		}
@@ -218,7 +220,7 @@ func TestCardNoticeWhenEUSalesAreOff(t *testing.T) {
 	mustSaveBilling(t, b, germanPrivate)
 	euFlags(t, b, false)
 	for lang, want := range map[string]string{"en": "You cannot order here right now. Write to ned@devantler.tech and we will find a solution. <a href", "da": "Du kan ikke bestille her lige nu. Skriv til ned@devantler.tech, så finder vi en løsning. <a href"} {
-		page := receipt(t, b, lang)
+		page := html.UnescapeString(receipt(t, b, lang))
 		if !strings.Contains(page, want) || strings.Contains(page, "Add or check your billing details") || strings.Contains(page, "Udfyld eller kontrollér") {
 			t.Errorf("%s: complete details are asked for again", lang)
 		}
@@ -281,5 +283,37 @@ func TestCardReturnFromTheOnlyPaymentHasOneMessage(t *testing.T) {
 	}
 	if page = mustPage(t, b, path); !strings.Contains(page, "Card payment requires") && !strings.Contains(page, "The payment link is not available right now.") {
 		t.Error("a hidden link is not explained")
+	}
+}
+
+// TestOrderPageSeparatesTheOrderDateFromTheWithdrawalDeadline keeps the time of the
+// client's request to begin early apart from the deadline it names: beside each
+// other they read as if the right to withdraw ended when the order was placed.
+// After a withdrawal, an invoice sent before it no longer simply awaits payment.
+func TestOrderPageSeparatesTheOrderDateFromTheWithdrawalDeadline(t *testing.T) {
+	b, _, cfg := danishOrderFixture(t)
+	bookedAfterSync(t, b, cfg)
+	var asked time.Time
+	if err := b.pool.QueryRow(t.Context(), `SELECT early_start_at FROM portal_orders`).Scan(&asked); err != nil {
+		t.Fatal(err)
+	}
+	words := map[string][5]string{
+		"da": {"Du bad den ", " om, at arbejdet begynder med det samme, inden fortrydelsesfristen udløber.", "udløb (", "faktureret, afventer betaling", "faktureret, før du fortrød. Beløbet beregnes efter din fortrydelse"},
+		"en": {"On ", " you asked for work to begin right away, before the withdrawal period ends.", "period (", "invoiced, awaiting payment", "invoiced before you withdrew. The amount is being settled after your withdrawal"},
+	}
+	for lang, w := range words {
+		page := html.UnescapeString(receipt(t, b, lang))
+		if _, rest, found := strings.Cut(page, w[0]+"<time "); !found || !strings.Contains(rest, danishTime(asked, lang)+"</time>"+w[1]) || strings.Contains(page, w[2]) {
+			t.Errorf("%s: the order date is still beside the withdrawal deadline", lang)
+		}
+		if !strings.Contains(page, w[3]) || strings.Contains(page, w[4]) {
+			t.Errorf("%s: an unpaid invoice does not await payment", lang)
+		}
+	}
+	withdraw(t, b)
+	for lang, w := range words {
+		if page := receipt(t, b, lang); strings.Contains(page, w[3]) || !strings.Contains(page, w[4]) {
+			t.Errorf("%s: a withdrawn order still asks for its invoice to be paid", lang)
+		}
 	}
 }
