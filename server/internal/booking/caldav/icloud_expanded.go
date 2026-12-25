@@ -78,20 +78,33 @@ func (c *Client) iCloudBusy(ctx context.Context, client *http.Client, coverage b
 			return nil, err
 		}
 		if len(report.Responses) != len(batch) || len(report.Tokens) != 0 {
-			return nil, freeBusyResponseInvalid
+			return nil, freeBusyEventSetInvalid
 		}
 		remaining := make(map[string]string, len(batch))
 		for _, href := range batch {
 			remaining[href] = inventory[href]
 		}
 		for _, row := range report.Responses {
-			href, resource, ok := c.iCloudResource(row, collection)
-			if !ok || remaining[href] != resource.ETags[0] || len(resource.Data) != 1 {
-				return nil, freeBusyResponseInvalid
+			href, resource, err := c.iCloudResource(row, collection)
+			if err != nil {
+				return nil, err
+			}
+			version, listed := remaining[href]
+			if !listed {
+				return nil, freeBusyEventSetInvalid
+			}
+			if version != resource.ETags[0] {
+				return nil, freeBusyCalendarChanged
+			}
+			if len(resource.Data) != 1 {
+				return nil, freeBusyEventDataMissing
 			}
 			delete(remaining, href)
 			periods, err := readICloudExpanded(resource.Data[0], coverage)
-			if err != nil || len(periods) > maxBusyPeriods-len(busy) {
+			if err != nil {
+				return nil, err
+			}
+			if len(periods) > maxBusyPeriods-len(busy) {
 				return nil, freeBusyResponseInvalid
 			}
 			busy = append(busy, periods...)
@@ -105,7 +118,7 @@ func (c *Client) iCloudBusy(ctx context.Context, client *http.Client, coverage b
 		return nil, err
 	}
 	if _, ok := changes.syncToken(); !ok || len(changes.Responses) != 0 {
-		return nil, freeBusyResponseInvalid
+		return nil, freeBusyCalendarChanged
 	}
 	return busy, nil
 }
@@ -113,12 +126,14 @@ func (c *Client) iCloudBusy(ctx context.Context, client *http.Client, coverage b
 func readICloudExpanded(data string, coverage booking.Interval) ([]booking.Interval, error) {
 	decoder := ical.NewDecoder(strings.NewReader(data))
 	calendar, err := decoder.Decode()
-	if err != nil || calendar == nil || !onlyProjected(calendar.Props, "VERSION", "PRODID", "CALSCALE") ||
-		len(calendar.Children) > maxBusyPeriods {
-		return nil, booking.ErrUnavailable
+	if err != nil || calendar == nil || len(calendar.Children) > maxBusyPeriods {
+		return nil, freeBusyEventDataInvalid
+	}
+	if !onlyProjected(calendar.Props, "VERSION", "PRODID", "CALSCALE") {
+		return nil, freeBusyEventFieldInvalid
 	}
 	if _, err := decoder.Decode(); !errors.Is(err, io.EOF) {
-		return nil, booking.ErrUnavailable
+		return nil, freeBusyEventDataInvalid
 	}
 	periods := make([]booking.Interval, 0)
 	for _, component := range calendar.Children {
@@ -134,20 +149,27 @@ func readICloudExpanded(data string, coverage booking.Interval) ([]booking.Inter
 }
 
 func expandedICloudPeriod(component *ical.Component) (booking.Interval, bool, error) {
-	if component.Name != ical.CompEvent || len(component.Children) != 0 ||
-		!onlyProjected(component.Props, "DTSTART", "DTEND", "DURATION", "RECURRENCE-ID", "STATUS", "TRANSP", "UID", "DTSTAMP") {
-		return booking.Interval{}, false, booking.ErrUnavailable
+	if component.Name != ical.CompEvent || len(component.Children) != 0 {
+		return booking.Interval{}, false, freeBusyEventKindInvalid
+	}
+	for _, recurrence := range []string{"RRULE", "EXRULE", "RDATE", "EXDATE"} {
+		if len(component.Props.Values(recurrence)) != 0 {
+			return booking.Interval{}, false, freeBusyEventNotExpanded
+		}
+	}
+	if !onlyProjected(component.Props, "DTSTART", "DTEND", "DURATION", "RECURRENCE-ID", "STATUS", "TRANSP", "UID", "DTSTAMP") {
+		return booking.Interval{}, false, freeBusyEventFieldInvalid
 	}
 	properties := component.Props
 	status, statusOK := projectedEnum(properties, "STATUS", "TENTATIVE", "CONFIRMED", "CANCELLED")
 	transparency, transpOK := projectedEnum(properties, "TRANSP", "OPAQUE", "TRANSPARENT")
 	if !statusOK || !transpOK {
-		return booking.Interval{}, false, booking.ErrUnavailable
+		return booking.Interval{}, false, freeBusyEventFieldInvalid
 	}
 	if ids := properties.Values("RECURRENCE-ID"); len(ids) != 0 {
 		id := ids[0]
 		if len(id.Params.Values("RANGE")) != 0 || !expandedRecurrenceID(id) {
-			return booking.Interval{}, false, booking.ErrUnavailable
+			return booking.Interval{}, false, freeBusyEventTimeInvalid
 		}
 	}
 	if status == "CANCELLED" || transparency == "TRANSPARENT" {
@@ -155,24 +177,27 @@ func expandedICloudPeriod(component *ical.Component) (booking.Interval, bool, er
 	}
 	start, err := utcProperty(properties, "DTSTART")
 	if err != nil {
-		return booking.Interval{}, false, err
+		return booking.Interval{}, false, freeBusyEventTimeInvalid
 	}
 	durations, ends := properties.Values("DURATION"), properties.Values("DTEND")
 	switch {
 	case len(durations) == 1 && len(ends) == 0 && strings.HasPrefix(durations[0].Value, "PT"):
 		period, err := utcPeriod(start.Format(calendarUTCLayout) + "/" + durations[0].Value)
-		return period, err == nil, err
+		if err != nil {
+			return booking.Interval{}, false, freeBusyEventTimeInvalid
+		}
+		return period, true, nil
 	case len(durations) == 0 && len(ends) == 1:
 		end, err := utcProperty(properties, "DTEND")
 		if err != nil || end.Before(start) {
-			return booking.Interval{}, false, booking.ErrUnavailable
+			return booking.Interval{}, false, freeBusyEventTimeInvalid
 		}
 		return booking.Interval{Start: start, End: end}, start.Before(end), nil
 	default:
 		// A projection may have converted an all-day start to UTC.
 		// Its implicit end or nominal day length no longer establishes an
 		// exact UTC end, especially on a daylight saving transition.
-		return booking.Interval{}, false, booking.ErrUnavailable
+		return booking.Interval{}, false, freeBusyEventTimeInvalid
 	}
 }
 

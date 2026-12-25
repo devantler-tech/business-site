@@ -47,6 +47,19 @@ const (
 	freeBusyReportRejected     freeBusyFailure = "availability report rejected"
 	freeBusyResponseUnreadable freeBusyFailure = "availability response unreadable"
 	freeBusyResponseInvalid    freeBusyFailure = "availability response invalid"
+	// These name the refused step of an iCloud check, never what was received.
+	freeBusyListingInvalid      freeBusyFailure = "calendar listing invalid"
+	freeBusyEntryStatusInvalid  freeBusyFailure = "entry status unexpected"
+	freeBusyEntryAddressInvalid freeBusyFailure = "entry address unexpected"
+	freeBusyEntryVersionInvalid freeBusyFailure = "entry version unexpected"
+	freeBusyEventSetInvalid     freeBusyFailure = "event set incomplete"
+	freeBusyEventNotExpanded    freeBusyFailure = "event recurrence not expanded"
+	freeBusyEventDataMissing    freeBusyFailure = "event timing missing"
+	freeBusyEventDataInvalid    freeBusyFailure = "event timing unreadable"
+	freeBusyEventKindInvalid    freeBusyFailure = "event component unexpected"
+	freeBusyEventFieldInvalid   freeBusyFailure = "event field unexpected"
+	freeBusyEventTimeInvalid    freeBusyFailure = "event time not in UTC"
+	freeBusyCalendarChanged     freeBusyFailure = "calendar changed during the check"
 )
 
 func (failure freeBusyFailure) Error() string { return booking.ErrUnavailable.Error() }
