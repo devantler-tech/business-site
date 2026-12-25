@@ -75,6 +75,9 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 			t.Errorf("the order page lacks %q", want)
 		}
 	}
+	if strings.Contains(page, "All prices include VAT.") {
+		t.Error("prices without VAT are called VAT-inclusive")
+	}
 	if strings.Contains(page, `name="collection" value="invoice"`) || form.Get("vat") != "eu-reverse:DE:DE123456789" {
 		t.Fatalf("the order page offers an invoice or lost the treatment: %q", form.Get("vat"))
 	}

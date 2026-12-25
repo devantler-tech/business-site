@@ -33,6 +33,7 @@ type orderFactsWording struct {
 	confirmDelivery, phone, record string
 	withdrawal                     []string
 	withdrawalLabel                string
+	vat                            string
 	invoiceReceipt                 string
 }
 
@@ -55,6 +56,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		record:          "\nAgreement record\n",
 		withdrawal:      []string{`Open the request for this order under "Your project requests"`, `select "Withdraw from contract"`},
 		withdrawalLabel: "Withdraw from contract",
+		vat:             "All prices include VAT.",
 		invoiceReceipt:  "Pay the invoice by bank transfer. Your Numina invoice includes the payment details.",
 	},
 	"da": {
@@ -75,6 +77,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		record:          "\nAftalegrundlag\n",
 		withdrawal:      []string{`Åbn forespørgslen under "Dine projektforespørgsler"`, `vælg "Fortryd aftale"`},
 		withdrawalLabel: "Fortryd aftale",
+		vat:             "Alle priser er inkl. moms.",
 		invoiceReceipt:  "Du betaler fakturaen med bankoverførsel. Se betalingsoplysninger på fakturaen fra Numina.",
 	},
 }
@@ -184,7 +187,7 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 					t.Fatal("the checkout has no order button")
 				}
 				before := checkout[:button]
-				facts := []string{w.delivery, `id="checkout-service-area"`, w.stepsTitle, w.button, w.correction, w.languages, w.kept,
+				facts := []string{w.vat, w.delivery, `id="checkout-service-area"`, w.stepsTitle, w.button, w.correction, w.languages, w.kept,
 					`href="/portal/contact?lang=` + lang + `"`, `name="collection" value="invoice"`}
 				switch trial.updates {
 				case updateTermsIncluded:
@@ -502,6 +505,9 @@ func TestOrderStepsFollowTheOrderForm(t *testing.T) {
 				steps := strings.Index(body, `id="checkout-steps"`)
 				if (steps >= 0) != trial.steps || (button >= 0) != trial.steps {
 					t.Fatalf("the steps (%t) and the order button (%t) do not appear together as expected (%t)", steps >= 0, button >= 0, trial.steps)
+				}
+				if note := strings.Contains(body, w.vat); note == page.InternalOption {
+					t.Errorf("the page calls its prices VAT-inclusive: %t", note)
 				}
 				if !trial.steps {
 					return
