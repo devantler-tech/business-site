@@ -58,7 +58,11 @@ each), whole-DKK one-time and monthly prices, and separate terms (600 code point
 each). Each price allows zero to 10,000,000 DKK and persists as integer minor
 units, never floating point. Final tax and contractual terms require separate review.
 Typed appointment drafts also record the duration in whole minutes and separate
-English and Danish appointment terms, each limited to 2,000 Unicode code points. A hosted offer can include an English and Danish processing schedule, limited to 2,000 code points each. Both texts belong to that saved offer version. Sharing or accepting an offer with a monthly price requires both, except in the company's own workspace; a draft can be saved without them. If an offer was shared before this rule, the customer sees that Devantler Tech has to finish it, and the inbox lists it as "Update the offer". Start from the per-offer templates in
+English and Danish appointment terms, each limited to 2,000 Unicode code points. A hosted offer can include an English and Danish processing schedule, limited to 2,000 code points each. Both texts belong to that saved offer version.
+
+Sharing or accepting an offer with a monthly price requires both, except in the company's own workspace; a draft can be saved without them. If an offer was shared before this rule, the customer sees that Devantler Tech has to finish it, and the inbox lists it as "Update the offer".
+
+Start from the per-offer templates in
 `processing-schedules/` (website, web app, web service): fill the fields in braces, delete the
 optional lines that do not apply, and paste each language. A test keeps every template and the
 filled sample within the limit.
