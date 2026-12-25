@@ -44,7 +44,7 @@ void test('the privacy notice describes the available customer portal features',
     const text = portal.blocks.join('\n')
     assert.match(text, access)
     assert.match(text, features)
-    assert.match(text, /Amazon SES/)
+    assert.match(text, locale === 'da' ? /E-mails fra portalen og login-tjenesten sendes gennem Amazon Web Services \(Amazon SES\) i Frankfurt/ : /Emails from the portal and the sign-in service are sent through Amazon Web Services \(Amazon SES\) in Frankfurt/)
     assert.match(text, invoice)
     assert.match(text, invoiceData)
     assert.doesNotMatch(text, /Stripe|MobilePay/)
