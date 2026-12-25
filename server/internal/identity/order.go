@@ -740,6 +740,16 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 			log.Print("portal: company test checkout not created")
 		}
 	}
+	b.orderResult(w, r, err)
+}
+
+// orderResult separates the refusals that are known to come before the save from
+// a failure that may follow it.
+func (b *browser) orderResult(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errOrderIntakePaused) || errors.Is(err, errOrderConfirmation) {
+		b.render(w, r, http.StatusServiceUnavailable, "error", "", "")
+		return
+	}
 	b.clientOrderResult(w, r, err)
 }
 
