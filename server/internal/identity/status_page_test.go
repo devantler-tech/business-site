@@ -244,4 +244,31 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 			wantStatus(t, statusOf(b.svc), 200, "ok")
 		})
 	}
+	// A withdrawal receipt that was sent does not stand in for the confirmation.
+	keepLog(t)
+	fixtureExec(t, owner, `DELETE FROM portal_pace_mail_deliveries WHERE change_id=$1 AND kind='confirmation'`, change)
+	wantStatus(t, statusOf(b.svc), 503, "not ok")
+}
+
+func TestStatusPageIsNotOKAfterACheckThatPanics(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var crash bool
+		page := &statusPage{fault: func(context.Context) string {
+			if crash {
+				panic("fixture")
+			}
+			return ""
+		}}
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 200, "ok")
+		time.Sleep(statusKept)
+		crash = true
+		func() {
+			defer func() { _ = recover() }()
+			askStatus(page, http.MethodGet, StatusPath)
+		}()
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 503, "not ok")
+		time.Sleep(statusKept)
+		crash = false
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 200, "ok")
+	})
 }

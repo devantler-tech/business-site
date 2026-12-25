@@ -79,17 +79,21 @@ func (p *statusPage) ok() bool {
 	p.checking = true
 	p.mu.Unlock()
 
+	well := false
+	// Deferred, so a check that panics counts as not ok and never as still running.
+	defer func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.checking, p.well, p.checked = false, well, time.Now()
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), statusLimit)
 	defer cancel()
 	fault := p.fault(ctx)
 	if fault != "" {
 		log.Printf("portal: status: %s", fault)
 	}
-
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.checking, p.well, p.checked = false, fault == "", time.Now()
-	return p.well
+	well = fault == ""
+	return well
 }
 
 func (p *statusPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
