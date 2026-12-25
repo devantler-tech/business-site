@@ -3,12 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { dump, load } from 'js-yaml';
+import { dump } from 'js-yaml';
+import { readYaml, root } from './repository-checks.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const mega = load(readFileSync(join(root, '.mega-linter.yml'), 'utf8'));
+const mega = readYaml('.mega-linter.yml');
 const expected = ['bash', '/github/workspace/scripts/lint-server-go.sh', 'golangci-lint'];
 // Exact rule snapshot used by the pinned MegaLinter 10.1.0 container. This is
 // test input, not a project configuration that replaces the container's rules.

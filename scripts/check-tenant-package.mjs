@@ -9,6 +9,15 @@ function keys(value, allowed) {
   assert.deepEqual(Object.keys(value).sort(), [...allowed].sort());
 }
 
+/** The pod settings every Job and CronJob must have: no restarts, no cluster token, no root. */
+const hardenedPod = {
+  restartPolicy: "Never",
+  automountServiceAccountToken: false,
+  enableServiceLinks: false,
+  securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: { type: "RuntimeDefault" } },
+};
+const hardenedContainer = { allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } };
+
 /** Admit only this application's dormant public package; return its runtime spec. */
 export function validateTenantPackage(input) {
   assert.ok(typeof input === "string" && Buffer.byteLength(input) <= 262144, "input size");
@@ -132,16 +141,13 @@ export function validateTenantPackage(input) {
       template: {
         metadata: { labels: { "app.kubernetes.io/name": name } },
         spec: {
-          restartPolicy: "Never",
-          automountServiceAccountToken: false,
-          enableServiceLinks: false,
-          securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: { type: "RuntimeDefault" } },
+          ...hardenedPod,
           containers: [{
             name: "migrate",
             image: spec.image,
             args: ["--migrate", "--migration-database-projection", "/run/portal-migration/database-url", "--runtime-role", runtimeRole],
             resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "500m", memory: "128Mi" } },
-            securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
+            securityContext: hardenedContainer,
             volumeMounts: [
               { name: "migration", mountPath: "/run/portal-migration", readOnly: true },
               { name: "tmp", mountPath: "/tmp" },
@@ -230,13 +236,10 @@ export function validateTenantPackage(input) {
           template: {
             metadata: { labels: { "app.kubernetes.io/name": "bookkeeper" } },
             spec: {
-              restartPolicy: "Never",
-              automountServiceAccountToken: false,
-              enableServiceLinks: false,
-              securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: { type: "RuntimeDefault" } },
+              ...hardenedPod,
               containers: [{
                 name: "bookkeeper",
-                securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
+                securityContext: hardenedContainer,
                 image: "ghcr.io/devantler-tech/bookkeeper@sha256:2d5c3282c0859d6c8e2439c4ba41f89af09240436ebc60448e747f7063775cac",
                 args: [
                   "collect-vouchers",

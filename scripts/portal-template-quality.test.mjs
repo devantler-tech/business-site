@@ -3,16 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { load } from 'js-yaml';
 import manifest from '../package.json' with { type: 'json' };
+import { readYaml, root, runChecker } from './repository-checks.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const configPath = join(root, '.htmlhintrc');
 const rules = JSON.parse(readFileSync(configPath, 'utf8'));
-const mega = load(readFileSync(join(root, '.mega-linter.yml'), 'utf8'));
-const workflow = load(readFileSync(join(root, '.github/workflows/ci.yaml'), 'utf8'));
+const mega = readYaml('.mega-linter.yml');
+const workflow = readYaml('.github/workflows/ci.yaml');
 
 function mandatoryQualityChecks(candidate) {
   const job = candidate.jobs['test-portal-quality'];
@@ -248,14 +246,7 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
   assert.deepEqual(run({ LINK_TEST_ORDINARY_STATUS: '1' }, []), { status: 1, trace: ['check'] });
 });
 
-function lint(files) {
-  const result = spawnSync('htmlhint', ['--config', configPath, ...files], {
-    cwd: root, encoding: 'utf8', timeout: 30000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  return { status: result.status, output: result.stdout + result.stderr };
-}
+const lint = files => runChecker('htmlhint', ['--config', configPath, ...files]);
 
 test('the pinned checker analyzes the actual Go HTML templates', () => {
   const version = spawnSync('htmlhint', ['--version'], { encoding: 'utf8', timeout: 30000 });
