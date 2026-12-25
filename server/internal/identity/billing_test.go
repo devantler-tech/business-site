@@ -262,8 +262,8 @@ func acceptFixtureForBilling(t *testing.T, b *browserFixture) *browserFixture {
 	}
 	billingFlags(t, b, true)
 	confirmationFixture(t, b)
-	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision,email_verified,email_verified_at)
- VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1,true,now())`); err != nil {
+	if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_contacts(client_id,name,email,company,revision,email_verified,email_verified_at,billing_country,street,zip,city)
+ VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1,true,now(),'DK','Testvej 1','1000','Testby')`); err != nil {
 		t.Fatal(err)
 	}
 	return b
@@ -400,6 +400,7 @@ func TestInvoiceBillingOrderToSettlement(t *testing.T) {
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT monthly_from=(date_trunc('month',placed_at AT TIME ZONE 'Europe/Copenhagen')+interval '1 month')::date FROM portal_orders`).Scan(&oneTimestamp); err != nil || !oneTimestamp {
 		t.Fatal("the first billed month does not follow the order's own timestamp", err)
 	}
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',cvr='',street='',zip='',city=''`)
 	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 0 || chargeStates(t, b)["acceptance"] != "held" {
 		t.Fatal("an invoice was made before the contact's country was confirmed", err)
 	}

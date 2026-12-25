@@ -117,6 +117,12 @@ func configuredPortalConstructor(t *testing.T, projected bool) {
 			t.Fatal("complete dependencies activated the closed portal")
 		}
 	}
+	// The status page asks the database, so it answers while the portal is closed.
+	status := httptest.NewRecorder()
+	handler.ServeHTTP(status, httptest.NewRequest(http.MethodGet, "https://app.example.invalid"+identity.StatusPath, nil))
+	if status.Code != http.StatusOK || status.Body.String() != "ok" {
+		t.Fatalf("the status page answered %d %q", status.Code, status.Body)
+	}
 	// An explicit ZITADEL subject can be used by the closed portal. An unknown
 	// connector still stops startup.
 	operatorValues := map[string]string{}

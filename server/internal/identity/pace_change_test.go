@@ -45,6 +45,9 @@ func TestHostedPaceChangeReview(t *testing.T) {
 				t.Errorf("the %s Pace review is missing %q", lang, want)
 			}
 		}
+		if strings.Contains(review, danishTermsNote) != (lang == "en") {
+			t.Errorf("the %s Pace review must explain the Danish terms only beside the English ones", lang)
+		}
 	}
 	triageSignIn(t, b, "other-pace-client", "other-pace-workspace", "client")
 	if status, body, _ := b.request("GET", path+"?lang=en&pace=pace-medium", nil, ""); status != 404 || strings.Contains(body, `id="pace-review"`) {

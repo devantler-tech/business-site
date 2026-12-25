@@ -286,6 +286,9 @@ func (s *Foundation) acceptProposalChecked(ctx context.Context, p Principal, id,
 	if err != nil {
 		return proposalAcceptance{}, err
 	}
+	if err := proposalScheduleGate(client, review.Proposal); err != nil {
+		return proposalAcceptance{}, err
+	}
 	if err := lockProposalAcceptanceMembers(ctx, tx, id, client, review, viewer); err != nil {
 		return proposalAcceptance{}, err
 	}
@@ -465,7 +468,8 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page.CanDecline = true
 	page.DeliveryMissing = errors.Is(deliveryErr, errDeliveryWindowRequired)
 	page.UpdateTermsHold = errors.Is(updatesErr, errUpdateTermsRequired)
-	page.AcceptanceHeld = deliveryErr != nil || updatesErr != nil
+	page.ScheduleHold = proposalScheduleGate(client, review.Proposal) != nil
+	page.AcceptanceHeld = deliveryErr != nil || updatesErr != nil || page.ScheduleHold
 	page.Review, page.SharedProposal = &review, &review.Proposal
 	if !page.AcceptanceHeld && (invoiceOption || cardOption || cardCountryHold) {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
@@ -524,6 +528,10 @@ func (b *browser) beginProposalDecision(w http.ResponseWriter, r *http.Request, 
 func (b *browser) acceptanceResult(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errDeliveryWindowRequired) {
 		b.renderDeliveryOrderError(w, r)
+		return
+	}
+	if errors.Is(err, errProcessingScheduleRequired) {
+		b.renderProcessingScheduleError(w, r)
 		return
 	}
 	if errors.Is(err, errUpdateTermsRequired) {

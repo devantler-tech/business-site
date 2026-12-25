@@ -651,10 +651,11 @@ pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 
 In CI, the identity job verifies core runtime behavior and the broker,
-including browser sessions and membership boundaries. The flows job uses three
+including browser sessions and membership boundaries. The flows job uses four
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, work leases, private access, agreements and privacy retention in separate processes.
-The operator runner verifies operator tests, contact and migration tests, and payments in separate
+Its flows runner verifies work, work leases and private access in separate processes.
+The billing runner verifies agreements with billing evidence, privacy retention and payments in separate
+processes. The operator runner verifies operator tests, and contact and migration tests, in separate
 processes. The preview runner runs orders with Pace in one process and requests and
 appointments in another, alongside service and operator preview parity, portal
 journeys, invitations and review delivery. The cohort

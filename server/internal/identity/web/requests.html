@@ -75,11 +75,11 @@
 {{if .BillingEnabled}}{{template "recorded-order" .}}{{end}}
 <details class="order-history order-terms"><summary>{{if eq .Lang `da`}}Forespørgsel og tidligere tilbud{{else}}Request and offer history{{end}}</summary>
 {{end -}}
-{{$offerExtras := or $serviceArea .Launch (and .AddonChoices (not .OrderAcceptance)) .DeliveryMissing .UpdateTermsHold .AcceptanceHeld -}}
+{{$offerExtras := or $serviceArea .Launch (and .AddonChoices (not .OrderAcceptance)) .DeliveryMissing .UpdateTermsHold .ScheduleHold .AcceptanceHeld -}}
 {{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if and $tracking (not $ordered)}}{{template "project-progress-section" .}}{{end}}{{if and .SharedProposal (not $ordering) (or (not $lead) $offerExtras)}}{{if $declined}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Afvist tilbud{{else}}Declined offer{{end}} · Version {{.SharedProposal.Version}}</summary>{{end}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
 <div class="project-offer-heading">{{end}}<h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>
 {{- if $guided}}<p>Version {{.SharedProposal.Version}}</p></div>{{end}}
-{{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
+{{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold .ScheduleHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end -}}
 {{with .SharedProposal}}{{if not (or $guided $declined)}}<h3>Version {{.Version}}</h3>{{end}}
 {{$offer := .}}{{$launch := and (not $.OrderAcceptance) $.Launch}}
@@ -113,7 +113,8 @@
 {{if and (or .Review .CanAccept) .SharedProposal .SharedProposal.Service.DeliveryDays}}<p>{{if eq .Lang `da`}}Leveringsfristen regnes fra den dag, du bestiller.{{else}}The delivery window starts on the day you order.{{end}}</p>{{end -}}
 {{if .DeliveryMissing}}<p role="status">{{template "delivery-window-order-notice" .}}</p>{{end -}}
 {{if .UpdateTermsHold}}<p role="status">{{template "update-terms-order-notice" .}}</p>{{end -}}
-{{if and .AcceptanceHeld (not .DeliveryMissing) (not .UpdateTermsHold)}}<p role="status">{{if eq .Lang `da`}}Tilbuddet kan ikke accepteres lige nu.{{else}}This offer is currently unavailable for acceptance.{{end}}</p>{{end -}}
+{{if .ScheduleHold}}<p role="status">{{template "processing-schedule-order-notice" .}}</p>{{end -}}
+{{if and .AcceptanceHeld (not .DeliveryMissing) (not .UpdateTermsHold) (not .ScheduleHold)}}<p role="status">{{if eq .Lang `da`}}Tilbuddet kan ikke accepteres lige nu.{{else}}This offer is currently unavailable for acceptance.{{end}}</p>{{end -}}
 {{if .Review}}<div class="project-offer-decisions">
 {{end}}{{if and .Review (not .AcceptanceHeld)}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-acceptance"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="context_key" value="{{.Review.Key}}"><p id="consent-boundary">{{if eq .Lang `da`}}Tjek omfang, priser og vilkår. Hvis tilbuddet ændres, skal du gennemgå den nye version.{{else}}Check the scope, prices and terms. If the offer changes, you’ll need to review the new version.{{end}}</p><label for="confirm-proposal"><input id="confirm-proposal" type="checkbox" name="confirm" value="yes" required aria-describedby="consent-boundary">{{if eq .Lang `da`}}Jeg accepterer denne version af tilbuddet{{else}}I accept this version of the proposal{{end}}</label><button type="submit">{{if eq .Lang `da`}}Bekræft dette tilbud{{else}}Confirm this proposal{{end}}</button></form>
 {{else if and (not $offerReady) (not .Review) (or .CanAccept .CanDecline)}}{{template "review-current-offer" .}}{{end}}
@@ -141,11 +142,11 @@
 {{if $discloseRequest}}</details>{{end -}}
 {{if and .OrderIntakePaused (not $declined)}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
 {{if and (not $declined) (eq .Request.Product `other`)}}{{template "request-other-assessment" .}}{{end}}
-{{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $ordered}}</details>{{end}}{{if and .BillingEnabled (not $declined) (not $ordered) (or .OrderAcceptance .CardCountryHold)}}<section class="portal-order" {{- if $ordering}} data-project-checkout{{end}} aria-labelledby="portal-order"><h2 id="portal-order">{{if $ordering}}{{if eq .Lang `da`}}Gennemgå din bestilling{{else}}Review your order{{end}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
+{{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $ordered}}</details>{{end}}{{if and .BillingEnabled (not $declined) (not $ordered) (or .OrderAcceptance (and .CardCountryHold (not .ProcessingAgreementMissing)))}}<section class="portal-order" {{- if $ordering}} data-project-checkout{{end}} aria-labelledby="portal-order"><h2 id="portal-order">{{if $ordering}}{{if eq .Lang `da`}}Gennemgå din bestilling{{else}}Review your order{{end}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
 {{if $ordering}}
 <p>{{if eq .Lang "da"}}Tilbuddet er accepteret.{{else}}Offer accepted.{{end}}{{if not .EditingAddons}} <a href="{{if .ContactEditURL}}{{.ContactEditURL}}{{else}}{{root}}/contact?lang={{.Lang}}{{end}}">{{if eq .Lang "da"}}Ret kontaktoplysninger{{else}}Edit contact details{{end}}</a>{{end}}</p>
 {{end}}
-{{template "checkout-country-notice" .}}
+{{if not (or .MissingDetails.Any .ProcessingAgreementMissing)}}{{template "checkout-country-notice" .}}{{end}}
 {{if .VATChanged}}<p role="status">{{if eq .Lang `da`}}Ordren blev ikke afgivet. Gennemgå prisen og dine oplysninger, før du bestiller igen.{{else}}Your order was not placed. Review the price and your details before you order again.{{end}}</p>{{end}}
 {{if .OrderAcceptance}}{{if and .LaunchEnded (not .Launch)}}<p role="status">{{if eq .Lang `da`}}Den sidste plads med lanceringsrabat blev taget, før du bestilte. Prisen herunder er nu uden rabat. Gennemgå den, før du bestiller.{{else}}The last launch discount place was taken before you ordered. The price below no longer includes the discount. Review it before you order.{{end}}</p>{{end}}<div id="order-summary">{{if .EditingAddons}}{{template "checkout-addon-editor" .}}{{else}}
 <div class="project-flow-grid">
@@ -165,7 +166,7 @@
   <summary>{{template "order-steps-title" .}}</summary>
   {{template "order-steps" .}}
 </details>{{end}}
-{{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p class="request-brief">{{.}}</p></details>{{end}}{{else if .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Du kan bestille hosting, når databehandleraftalen er klar.{{else}}Hosting checkout is unavailable until the data processing agreement is ready.{{end}}</p>{{else}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
+{{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p lang="en">{{$.OrderTerms.DanishNote}}</p><p class="request-brief">{{.}}</p></details>{{end}}{{else if not .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
 {{if .OrderTerms}}{{with .OrderTerms.ProcessingAgreement}}<details class="order-terms"><summary>{{$.OrderTerms.ProcessingTitle}}</summary><p class="request-brief">{{.}}</p></details>{{end}}{{end -}}
 
     </div>
@@ -177,7 +178,11 @@
 {{end -}}
 {{with .OrderProposal}}<dl class="checkout-prices">{{if or .OneTimeMinor .OneTimeDiscount}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{.OneTimeDKK}} DKK</dd>{{with .OneTimeDiscount}}<dd class="checkout-price-note">{{.Note $.Lang}}</dd>{{end}}{{with .OneTimeTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.Launch}}<dt>{{if eq $.Lang `da`}}Lanceringsrabat{{else}}Launch discount{{end}}</dt><dd>−{{.DiscountDKK}} DKK ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd><dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt><dd>{{.PriceDKK}} DKK</dd><dd class="checkout-price-note">{{.LaunchText $.Lang}}</dd>{{end}}{{end}}{{if .MonthlyMinor}}<dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{.MonthlyDKK}} DKK</dd>{{with .MonthlyDiscount}}<dd class="checkout-price-note">{{.Note $.Lang}}</dd>{{end}}{{with .MonthlyTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.MonthlyAmountTerm false}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{range $.IncludedAddons}}<dt>{{.Title $.Lang}}</dt><dd>{{.TotalDKK}} DKK{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</dd>{{with .Description $.Lang}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{if .Monthly}}{{with $.MonthlyAmountTerm true}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{end}}{{if $.IncludedAddons}}<dt class="checkout-total">{{if eq $.Lang `da`}}I alt{{else}}Total{{end}}</dt><dd class="checkout-total">{{$.OrderOneTimeDKK}} DKK{{if eq $.Lang `da`}} engang og {{else}} once and {{end}}{{$.OrderMonthlyDKK}} DKK{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}</dd>{{end}}{{with $.CheckoutPace}}<dt>{{.Title $.Lang}}</dt><dd>{{.TotalDKK}} DKK{{if eq $.Lang `da`}} om måneden, når projektet er færdigt{{else}} a month once the project is complete{{end}}</dd><dd class="checkout-price-note">{{.Description $.Lang}}</dd><dd class="checkout-price-note" data-monthly-term>{{paceChoiceTerm $.Lang false}}</dd><dt class="checkout-total">{{if eq $.Lang `da`}}Samlet månedspris med Pace{{else}}Monthly total with Pace{{end}}</dt><dd class="checkout-total">{{$.OrderMonthlyWithPaceDKK}} DKK{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}</dd>{{end}}</dl>{{end}}
 {{with .MonthlyBillingCutoffs}}<p id="monthly-billing-terms">{{.}}</p>{{end -}}
-{{if and (not .AddonsInvalid) .OrderTerms $paymentOffered}}
+{{if .ProcessingAgreementMissing}}
+<p role="status">{{if .OrderProposal.MissingProcessingSchedule}}{{template "processing-schedule-order-notice" .}}{{else}}{{if eq .Lang `da`}}Du kan bestille hosting, når databehandleraftalen er klar.{{else}}Hosting checkout is unavailable until the data processing agreement is ready.{{end}} {{template "ask-about-offer" .}}{{end}}</p>
+{{else if .MissingDetails.Any}}
+{{template "missing-contact-details" .}}
+{{else if and (not .AddonsInvalid) .OrderTerms $paymentOffered}}
 <form class="project-order-form" data-order-consent method="post" action="{{root}}/requests/{{.Request.ID}}/orders">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
@@ -245,6 +250,9 @@
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen kan ikke annulleres her, fordi den er bestilt eller allerede afsluttet. Åbn den for at se, hvad du kan gøre.{{else}}This request can't be cancelled here, because it has been ordered or is already closed. Open it to see what you can do.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
 {{else if eq .View `delivery-window-missing`}}
 <p role="alert">{{template "delivery-window-order-notice" .}}</p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgsel{{else}}Open request{{end}}</a>
+{{else if eq .View `processing-schedule-missing`}}
+<p role="alert">{{template "processing-schedule-order-notice" .}}</p>
 <a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgsel{{else}}Open request{{end}}</a>
 {{else if or (eq .View `update-terms-missing`) (eq .View `update-terms-acknowledgement`)}}
 <p role="alert">{{if eq .View `update-terms-missing`}}{{template "update-terms-order-notice" .}}{{else if eq .Lang `da`}}Bekræft vilkårene for opdateringer, før du bestiller.{{else}}Acknowledge the update coverage before placing your order.{{end}}</p>
@@ -601,6 +609,23 @@
 {{define "order-confirmation-guidance"}}
 <p>{{if eq .Lang `da`}}Bestilling kan ske på dansk eller engelsk. Aftalen gemmes i portalen: Du kan hente din oprindelige ordrebekræftelse her på forespørgslen, når den er klar, og åbne den igen senere.{{else}}You can order in Danish or English. Your agreement is kept in the portal: return to this request to download your original confirmation once it is ready, and open it again later.{{end}}</p>
 {{end -}}
+{{define "ask-about-offer"}}{{if eq .Lang `da`}}Har du spørgsmål, så skriv til{{else}}If you have questions, write to{{end}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.{{end -}}
+{{define "processing-schedule-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal gøre databehandleraftalen i tilbuddet færdig, før du kan bestille. Du får et opdateret tilbud her på siden.{{else}}Devantler Tech needs to finish the data processing agreement in this offer before you can order. The updated offer will appear on this page.{{end}} {{template "ask-about-offer" .}}{{end -}}
+{{define "missing-contact-details" -}}
+<div id="missing-contact-details" role="status">
+  <p>{{if and .MissingDetails.Contact .MissingDetails.Billing}}
+    {{- if eq .Lang "da"}}Udfyld navn, e-mail, land og adresse, før du kan bestille. Du får ordrebekræftelsen på e-mail, og adressen skal stå på fakturaen.
+    {{- else}}Before you can order, add your name, email, country and address. You get the order confirmation by email, and the invoice needs your address.{{end}}
+  {{- else if .MissingDetails.Contact}}
+    {{- if eq .Lang "da"}}Udfyld navn og e-mail, før du kan bestille. Du får ordrebekræftelsen på e-mail.
+    {{- else}}Before you can order, add your name and email. You get the order confirmation by email.{{end}}
+  {{- else}}
+    {{- if eq .Lang "da"}}Udfyld land og adresse, før du kan bestille. De skal stå på fakturaen.
+    {{- else}}Before you can order, add your country and address. The invoice needs them.{{end}}
+  {{- end}} {{if eq .Lang "da"}}Bagefter kommer du tilbage hertil{{if .OrderAddons}} med dine tilvalg{{end}}.{{else}}You then return here{{if .OrderAddons}} with your add-ons{{end}}.{{end}}</p>
+  <a class="button" href="{{.ContactEditURL}}">{{if eq .Lang "da"}}Udfyld dine oplysninger{{else}}Add your details{{end}}</a>
+</div>
+{{- end -}}
 {{define "delivery-window-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal opdatere dette tilbud med en leveringsfrist, før du kan bestille.{{else}}Devantler Tech needs to update this quote with a delivery window before you can order.{{end}}{{end -}}
 {{define "update-terms-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal afklare vilkårene for opdateringer, før du kan bestille.{{else}}Devantler Tech needs to confirm the update coverage before you can order.{{end}}{{end -}}
 {{define "request-cancellation"}}
@@ -808,9 +833,10 @@
   <details class="order-terms">
     <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>
     <p class="request-brief">{{.Terms.Primary}}</p>
-    {{with .Terms.Danish}}<div lang="da">
+    {{if .Terms.Danish}}<div lang="da">
       <h4>Danske vilkår og fortrydelsesformular</h4>
-      <p class="request-brief">{{.}}</p>
+      <p lang="en">{{.Terms.DanishNote}}</p>
+      <p class="request-brief">{{.Terms.Danish}}</p>
     </div>{{end}}
   </details>
   <details class="order-terms">
