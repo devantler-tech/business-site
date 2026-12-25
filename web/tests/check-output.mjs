@@ -151,7 +151,7 @@ for (const locale of ["en", "da"]) {
   const home = locale === "da" ? "/da/" : "/";
   const html = await readOfferPage(webAppOffer, locale, "web-apps", locale === "da" ? "Få lavet en webapp til fast pris" : "Fixed-price web app development", "offer-web-app");
   if (html === null) continue;
-  assert.equal(html.includes(`href="${home}projects/#workshop-web-app"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
+  assert.equal(html.includes(`href="${home}projects/#workshop-demo"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
   assert.match(html, /CSV/);
 
   // The amounts must be the ones on the homepage card a buyer compares them with.

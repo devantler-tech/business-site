@@ -70,6 +70,7 @@ export const load = (({ params }) => {
       processTitle: t.processTitle,
       steps: t.steps,
       contact: t.contact,
+      contactAbout: t.contactAbout,
       contactTitle: t.contactTitle,
       contactText: t.contactText,
       contactAction: t.contactAction,

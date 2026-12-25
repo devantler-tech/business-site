@@ -191,6 +191,7 @@ func TestMonthlyBillingTermsAppearBeforeOrderingAndInTheConfirmation(t *testing.
 func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
 	b := acceptanceFixture(t)
 	confirmationFixture(t, b)
+	insertFixtureClientContact(t, b)
 	path := "/portal/requests/" + proposalRequestID
 	billingFlags(t, b, false)
 	if status, body, _ := b.request(http.MethodGet, path, nil, ""); status != http.StatusOK || strings.Contains(body, `id="before-order"`) {

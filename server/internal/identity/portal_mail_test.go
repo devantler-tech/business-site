@@ -240,7 +240,7 @@ func TestOrderWithoutContactDoesNotBind(t *testing.T) {
 	if _, err := migrationDB(t).Exec(t.Context(), `DELETE FROM portal_contacts`); err != nil {
 		t.Fatal(err)
 	}
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 503 {
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("order without confirmation contact was not refused: %d", status)
 	}
 	if err := b.svc.SendQueuedMail(t.Context()); err != nil || len(m.messages()) != 0 {

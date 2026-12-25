@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
 
 var refusalText = map[string]map[string]string{
@@ -314,4 +316,19 @@ func withoutPrivilege(t *testing.T, b *browserFixture, privilege, table string) 
 			t.Error(err)
 		}
 	})
+}
+
+// A customer can be signed in before choosing a workspace.
+func TestCustomerWithoutAWorkspaceIsNotToldSignInFailed(t *testing.T) {
+	b := newBrowserFixture(t)
+	b.as(customeridentity.DexSubject("customer-without-workspace", customeridentity.ZitadelConnectorID))
+	b.finish(b.start())
+	if status, _, _ := b.request(http.MethodGet, "/portal/workspaces?lang=da", nil, ""); status != http.StatusOK {
+		t.Fatal("the customer is not signed in", status)
+	}
+	status, page, _ := b.request(http.MethodGet, "/portal/contact?lang=da", nil, "")
+	if status != http.StatusForbidden && status != http.StatusUnauthorized {
+		t.Fatal(status)
+	}
+	expectRefusal(t, "no workspace", page, pageRefused, "da", "/portal/")
 }

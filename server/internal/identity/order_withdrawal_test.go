@@ -113,6 +113,10 @@ func TestPrivateCardClientWithdraws(t *testing.T) {
 	if !strings.Contains(body, "You withdrew from the agreement on") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "End monthly billing") {
 		t.Fatal("the receipt still offers payment after the withdrawal")
 	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at='2027-01-05T23:30:00Z'`)
+	if _, body, _ = b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, ">2027-01-06 00:30 (Danish time, UTC&#43;01:00)</time>.") {
+		t.Error("the page names another day for the withdrawal than the receipt")
+	}
 	if sendEvent(t, b, "evt_late", "checkout.session.completed", map[string]any{"id": "cs_test_1", "mode": "payment", "payment_status": "paid", "amount_total": 375000, "currency": "dkk"}, webhookSecret) != 200 {
 		t.Fatal("a late payment was refused")
 	}
@@ -244,7 +248,7 @@ func TestOrderWithdrawalDeadlineForUnprovenNotice(t *testing.T) {
 func TestInvoiceBillingInvoicesNothingAfterAWithdrawal(t *testing.T) {
 	b := billingFixture(t)
 	fake, cfg := newFakeNumina(t)
-	placeInvoiceOrder(t, b)
+	placeOlderInvoiceOrder(t, b)
 	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "held" {
 		t.Fatal("acceptance charge not held for the contact's country", err)
 	}
