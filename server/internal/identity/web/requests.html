@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words afviser lidt oprettet bekræftelse betalingsudbyderen bestilles fakturaland landet forkert almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter */}}
+<!doctype html>{{/* cspell:words afviser lidt oprettet bekræftelse betalingsudbyderen Betalingslinket tilgængeligt bestilles fakturaland landet forkert almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter */}}
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
