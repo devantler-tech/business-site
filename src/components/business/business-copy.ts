@@ -103,6 +103,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       products: 'Products',
       process: 'How it works',
       contact: 'Get in touch',
+      contactAbout: 'Get in touch about',
       eyebrow: 'Hi, I’m Nikolai.',
       headline: 'I build websites\nand useful software.',
       intro: 'Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services for businesses—and I’m the person you’ll talk to about your project.',
@@ -174,6 +175,9 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       contactText: 'Send me a few lines about your business and what you’d like to make easier. A rough budget and timing help, but you don’t need to arrive with a technical specification.',
       contactAction: companyIdentityEnabled ? 'Email me' : 'Message me on LinkedIn',
       contactAlternative: 'Or find me on LinkedIn',
+      copyAddress: 'Copy the email address',
+      addressCopied: 'Copied. Paste it into your email.',
+      addressCopyFailed: 'Copying failed. Select the address instead.',
       inquirySubject: 'Project inquiry – Devantler Tech',
       inquiryPrompts: ['Hi Nikolai,', 'What I’d like to build or make easier', 'My timing and budget, if known'],
       contactNote: companyIdentityEnabled
@@ -202,6 +206,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       products: 'Produkter',
       process: 'Sådan foregår det',
       contact: 'Kontakt',
+      contactAbout: 'Kontakt mig om',
       eyebrow: 'Hej, jeg hedder Nikolai.',
       headline: 'Jeg bygger hjemmesider\nog nyttig software.',
       intro: 'Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services til virksomheder—og det er mig, du taler med om dit projekt.',
@@ -270,12 +275,15 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       technical: 'Tekniske projekter (engelsk)',
       contactTitle: 'Hvad ville gøre din arbejdsdag lettere?',
       contactText: 'Send mig et par linjer om din virksomhed og det, du gerne vil gøre lettere. Et omtrentligt budget og en tidsplan hjælper, men du behøver ikke en teknisk specifikation.',
-      contactAction: companyIdentityEnabled ? 'Skriv en email til mig' : 'Skriv til mig på LinkedIn',
+      contactAction: companyIdentityEnabled ? 'Skriv en e-mail til mig' : 'Skriv til mig på LinkedIn',
       contactAlternative: 'Eller find mig på LinkedIn',
+      copyAddress: 'Kopiér e-mailadressen',
+      addressCopied: 'Kopieret. Sæt den ind i din e-mail.',
+      addressCopyFailed: 'Adressen blev ikke kopieret. Markér den i stedet.',
       inquirySubject: 'Projektforespørgsel – Devantler Tech',
       inquiryPrompts: ['Hej Nikolai,', 'Det vil jeg gerne bygge eller gøre lettere', 'Min tidsplan og mit budget, hvis jeg kender dem'],
       contactNote: companyIdentityEnabled
-        ? 'Emaillinket åbner dit emailprogram. Der er ingen øjeblikkelig support.'
+        ? 'E-maillinket åbner dit e-mailprogram. Der er ingen øjeblikkelig support.'
         : 'Linket åbner Nikolais offentlige LinkedIn-profil. Der er ingen øjeblikkelig support.',
       registrationType: companyCopy.da.type,
       footer: 'Hjemmesider, software og hosting til virksomheder.',

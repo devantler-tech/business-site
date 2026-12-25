@@ -510,11 +510,11 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
 		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms.body(), TermsHash: termsHash,
 		ProcessingSectionRunes: utf8.RuneCountInString(terms.processingSection()),
-		OneTimeTerms:           quote.OneTimeTerms, MonthlyTerms: quote.MonthlyTerms, VATNote: sale.Note(mc.Lang), Collection: collection,
+		OneTimeTerms:           quote.OneTimeTerms, MonthlyTerms: quote.MonthlyTerms, VATNote: sale.Note(mc.Lang), VATSuffix: sale.mailSuffix(mc.Lang, internal), Collection: collection,
 		CardPaymentMethods: cardPaymentMethods(mc.Lang, oneTime, monthly), OneTimeDKK: oneTime / 100, BaseOneTimeDKK: when.BaseOneTimeDKK(), Launch: place,
 		OneTimeDiscount: quote.OneTimeDiscount(), MonthlyDiscount: quote.MonthlyDiscount(),
 		MonthlyDKK: monthly / 100, BaseMonthlyDKK: when.BaseMonthlyDKK(), Addons: addons, Pace: pace, MonthlyStart: firstOfNextMonth(placed).Format("2006-01"),
-		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: placed.UTC().Format("2006-01-02 15:04"), EarlyStart: true,
+		WithdrawUntil: when.WithdrawUntil(), WorkStartsFrom: when.WorkStartsFrom(), Placed: danishTime(placed, mc.Lang), EarlyStart: true,
 		MonthlyBillingNotice: monthlyNotice, CompanyTestCheckout: companyTestCheckout,
 		MonthlyAmountTerm: monthlyTerm, AddonMonthlyTerm: addonMonthlyTerm, Phone: terms.Phone,
 		DeliveryWindow: delivery, UpdateCoverage: updateCoverage, AppointmentStart: appointmentStart, AppointmentEnd: appointmentEnd, AppointmentTerms: appointmentTerms}); err != nil {
@@ -739,6 +739,16 @@ func (b *browser) submitOrder(w http.ResponseWriter, r *http.Request) {
 		if checkoutErr := b.foundation.ensureCompanyStripeCheckouts(r.Context(), order.ID, b.origin+b.base(), language(r)); checkoutErr != nil {
 			log.Print("portal: company test checkout not created")
 		}
+	}
+	b.orderResult(w, r, err)
+}
+
+// orderResult separates the refusals that are known to come before the save from
+// a failure that may follow it.
+func (b *browser) orderResult(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errOrderIntakePaused) || errors.Is(err, errOrderConfirmation) {
+		b.render(w, r, http.StatusServiceUnavailable, "error", "", "")
+		return
 	}
 	b.clientOrderResult(w, r, err)
 }

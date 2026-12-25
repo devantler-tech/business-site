@@ -48,6 +48,6 @@ and status in place of free text, the lack of customer actions, and an auditable
 the information or purpose changes. The public privacy notice explains the
 access, audit retention and right to object.
 
-- [GDPR Articles 5, 6, 25, 28 and 32](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng)
+- GDPR (Regulation (EU) 2016/679), Articles 5, 6, 25, 28 and 32
 - [Datatilsynet guidance on access by need](https://www.datatilsynet.dk/regler-og-vejledning/behandlingssikkerhed/katalog-over-foranstaltninger/dataadgang-efter-behov)
 - [Datatilsynet guidance on access logging](https://www.datatilsynet.dk/regler-og-vejledning/behandlingssikkerhed/katalog-over-foranstaltninger/logning-af-brugernes-anvendelser-af-personoplysninger)

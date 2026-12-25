@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -37,26 +38,7 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 	if !now.Before(deadline) || entry.EarlyStart == nil && !entry.pendingAt(o, now) {
 		return errProposalConflict
 	}
-	at := now.UTC().Format("2006-01-02 15:04")
-	subject, signed := "Pace withdrawal receipt", "Name: "
-	body := fmt.Sprintf("We received your withdrawal from %s on order %s on %s (UTC).", entry.Title(lang), order, at)
-	after := "\n\nYour previous Pace agreement applies."
-	if lang == "da" {
-		subject, signed = "Kvittering for fortrydelse af Pace", "Navn: "
-		body = fmt.Sprintf("Vi har modtaget din fortrydelse af %s på ordre %s den %s (UTC).", entry.Title(lang), order, at)
-		after = "\n\nDin tidligere Pace-aftale gælder."
-	}
-	if name != "" {
-		body += "\n" + signed + name
-	}
-	body += after
-	if entry.startedBy(o, now) {
-		if lang == "da" {
-			body += " Du betaler for det arbejde i Pace, der er udført, inden du fortrød. Resten af det, du har betalt for Pace, får du tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel."
-		} else {
-			body += " You pay for the Pace work done before you withdrew. You get back the rest of what you paid for Pace without undue delay and within 14 days, by the same payment method."
-		}
-	}
+	subject, body := paceWithdrawalMail(entry.Title(lang), order, name, now, entry.startedBy(o, now), lang)
 	result, err := tx.Exec(ctx, `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
  SELECT $1,id,$3,$4,$5,coalesce((SELECT nullif(email,'') FROM portal_contacts WHERE client_id=$6 FOR SHARE),recipient),$7,$8
  FROM portal_pace_agreements WHERE id=$2 AND order_id=$9`,
@@ -103,4 +85,29 @@ func (b *browser) withdrawPaceChange(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	err := b.foundation.withdrawOrderPace(ctx, b.principal(ctx), r.PathValue("id"), order, change, strings.TrimSpace(name), language(r))
 	b.paceMutationResult(w, r, "", err)
+}
+
+// paceWithdrawalMail is the receipt for a withdrawal from a Pace change.
+func paceWithdrawalMail(title, order, name string, now time.Time, started bool, lang string) (subject, body string) {
+	subject, signed := "Pace withdrawal receipt", "Name: "
+	at := danishTime(now, lang)
+	body = fmt.Sprintf("We received your withdrawal from %s on order %s on %s.", title, order, at)
+	after := "\n\nYour previous Pace agreement applies."
+	if lang == "da" {
+		subject, signed = "Kvittering for fortrydelse af Pace", "Navn: "
+		body = fmt.Sprintf("Vi har modtaget din fortrydelse af %s på ordre %s den %s.", title, order, at)
+		after = "\n\nDin tidligere Pace-aftale gælder."
+	}
+	if name != "" {
+		body += "\n" + signed + name
+	}
+	body += after
+	if started {
+		if lang == "da" {
+			body += " Du betaler for det arbejde i Pace, der er udført, inden du fortrød. Resten af det, du har betalt for Pace, får du tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel."
+		} else {
+			body += " You pay for the Pace work done before you withdrew. You get back the rest of what you paid for Pace without undue delay and within 14 days, by the same payment method."
+		}
+	}
+	return subject, body + "\n\n" + mailContact(lang)
 }

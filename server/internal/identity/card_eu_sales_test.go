@@ -97,6 +97,10 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 	if oneTime != 300000 || monthly != 10000 || treatment != "eu-reverse" || number != "DE123456789" || name != "Fictional GmbH" || reference != "WAPI-FIXTURE" {
 		t.Fatalf("the order records %d %d %s %s %s %s", oneTime, monthly, treatment, number, name, reference)
 	}
+	var confirmation string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE order_id=$1 AND kind='order-confirmation'`, order).Scan(&confirmation); err != nil || strings.Contains(confirmation, " DKK including VAT") {
+		t.Fatalf("the reverse charge order confirmation claims VAT in its prices: %v", err)
+	}
 	sessions := stripe.sessions()
 	if len(sessions) != 2 || len(stripe.customers) != 1 || stripe.taxReads != 0 {
 		t.Fatalf("%d checkouts, %d customers and %d tax rate reads", len(sessions), len(stripe.customers), stripe.taxReads)
@@ -404,6 +408,33 @@ func euFailedPaymentFixture(t *testing.T) (*browserFixture, *fakeStripe) {
 		t.Fatalf("the failed payment event returned %d", status)
 	}
 	return b, stripe
+}
+
+// A payment that failed to start leaves its Stripe customer behind. The next attempt uses it.
+func TestCardEUCompanyReusesTheCustomerOfAFailedStart(t *testing.T) {
+	for name, fail := range map[string]func(*fakeStripe){
+		"the checkout failed":           func(f *fakeStripe) { f.loseReply = true },
+		"the customer's reply was lost": func(f *fakeStripe) { f.loseSaved = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, stripe, _, _ := euOrderFixture(t)
+			mustSaveBilling(t, b, germanCompany)
+			form, _ := euOrderForm(t, b, "en")
+			fail(stripe)
+			_ = postCardOrder(t, b, form)
+			if len(stripe.customers) != 1 {
+				t.Fatalf("the failed start made %d customers", len(stripe.customers))
+			}
+			retry := cardCheckoutRetryForm(t, receipt(t, b, "en"))
+			if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", retry, b.site.URL); status != http.StatusSeeOther {
+				t.Fatalf("the retry returned %d", status)
+			}
+			sessions := stripe.sessions()
+			if len(stripe.customers) != 1 || len(sessions) == 0 || sessions[len(sessions)-1].Get("customer") != "cus_test_1" {
+				t.Fatalf("the retry left %d customers and %d checkouts", len(stripe.customers), len(sessions))
+			}
+		})
+	}
 }
 
 // A new payment attempt uses the same Stripe customer with the current address.

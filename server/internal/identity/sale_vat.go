@@ -88,6 +88,15 @@ func (v saleVAT) AmountVAT(lang string) string {
 	return "including VAT"
 }
 
+// mailSuffix follows each amount in the order confirmation. A reverse charge order
+// explains its prices once instead, and an internal order has nothing to pay.
+func (v saleVAT) mailSuffix(lang string, internal bool) string {
+	if internal || v.Reverse() {
+		return ""
+	}
+	return " " + v.AmountVAT(lang)
+}
+
 // split divides a charged amount into its net amount and VAT.
 func (v saleVAT) split(gross int64) (int64, int64, bool) {
 	if v.Reverse() {

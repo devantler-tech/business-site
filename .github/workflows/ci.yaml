@@ -523,13 +523,17 @@ jobs:
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-      - name: Verify every operator, contact and migration test ran exactly once
+      - name: Test payments
         if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs operator contact-migration
-      - name: Test orders and payments
+        shell: bash
+        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
+      - name: Verify every operator, contact, migration and payment test ran exactly once
+        if: matrix.cohort == 'operator'
+        run: node ../scripts/identity-cohorts.mjs payments operator contact-migration
+      - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
       - name: Test requests and appointments
         if: matrix.cohort == 'preview'
         shell: bash
@@ -542,7 +546,7 @@ jobs:
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-      - name: Verify every commerce, request, appointment, preview and journey test ran exactly once
+      - name: Verify every order, request, appointment, preview and journey test ran exactly once
         if: matrix.cohort == 'preview'
         run: node ../scripts/identity-cohorts.mjs commerce requests-appointments preview journeys
 
@@ -563,7 +567,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: 8490821fcd6c03ba90cf956754b3935a9e8bbcc7 # Platform #8263
+          ref: 78b675a429ccc509be1374ec5fcd0615c870a2cf # Platform #8444
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -696,6 +700,14 @@ jobs:
           extracted="$(mktemp -d)"
           tar -xzf runtime-dist/business-site-runtime.tar.gz -C "$extracted"
           node scripts/runtime-smoke.test.mjs "$extracted"
+      - name: Setup Cosign for the base image check
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify the base image signature
+        working-directory: .
+        run: |
+          base="$(sed -n 's/^FROM //p' Dockerfile)"
+          [[ "$base" =~ ^gcr\.io/distroless/static-debian[0-9]+:nonroot@sha256:[0-9a-f]{64}$ ]]
+          cosign verify --certificate-identity keyless@distroless.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com "$base" >/dev/null
       - name: Build actual restricted container
         working-directory: .
         run: |
@@ -787,7 +799,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@178822b8e7b9ee7ab73eaa78e7a033695077a526 # v26.22.2
+        uses: devantler-tech/.github/actions/aggregate-job-checks@ec3f8c93253b92d0211a23b2e562c63824fff71e # v27.3.3
         with:
           check-workflow-startup: "true"
           job-results: >-

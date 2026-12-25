@@ -125,7 +125,7 @@ func TestLaunchDiscountOrder(t *testing.T) {
 	}
 	withLaunch(t, 50)
 	var mail string
-	if err := b.pool.QueryRow(b.f.ctx, `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK (normalpris 2995 DKK, lanceringsrabat 25 % −749 DKK)") {
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK inkl. moms (normalpris 2995 DKK, lanceringsrabat 25 % −749 DKK)") {
 		t.Fatal("the order confirmation does not name the launch discount", err)
 	}
 	if _, receipt, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(receipt, "including the 25% launch discount: −749 DKK off 2995 DKK") {

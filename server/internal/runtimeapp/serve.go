@@ -11,6 +11,10 @@ import (
 	"time"
 )
 
+// idleTimeout is longer than the gateway's 60 seconds. With equal limits the gateway can send a
+// request on a connection the server is just closing, and the visitor gets a 503 from a healthy portal.
+const idleTimeout = 2 * time.Minute
+
 // Serve bounds request resources and drains owned work on cancellation. The HTTP
 // library's panic/request diagnostics cannot disclose URLs or credentials in logs.
 func Serve(ctx context.Context, listener net.Listener, handler http.Handler) error {
@@ -22,7 +26,7 @@ func Serve(ctx context.Context, listener net.Listener, handler http.Handler) err
 // The callback runs once in its own goroutine. Its caller owns notification
 // completion; server shutdown never waits for a blocked advisory output consumer.
 func ServeReady(ctx context.Context, listener net.Listener, handler http.Handler, ready func()) error {
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10, ErrorLog: log.New(io.Discard, "", 0)}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: idleTimeout, MaxHeaderBytes: 32 << 10, ErrorLog: log.New(io.Discard, "", 0)}
 	var accepting <-chan struct{}
 	if ready != nil {
 		owned := &acceptingListener{Listener: listener, accepting: make(chan struct{})}

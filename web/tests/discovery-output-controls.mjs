@@ -9,8 +9,9 @@ const replace = (files,path,before,after) => {
   const changed=Buffer.from(original.toString().replace(before,after));
   assert.notDeepEqual(changed,original,"control must reach the actual artifact"); files.set(path,changed);
 };
-const portrait = [...healthy.keys()].find(path => /^_astro\/profile\..*\.webp$/.test(path));
-assert.ok(portrait,"real sharing portrait required for the independent dependency control");
+const card = (/** @type {string} */ locale) => [...healthy.keys()].find(path => new RegExp(`^_app/immutable/assets/share-${locale}\\..*\\.jpeg$`).test(path));
+const english = card("en"), danish = card("da");
+assert.ok(english && danish,"both real sharing cards required for the independent dependency controls");
 /** @type {[string,(files:Map<string,Buffer>)=>void][]} */
 const controls = [
   ["missing CV",files => { files.delete("pdfs/nikolai-emil-damm-cv.pdf"); }],
@@ -19,7 +20,8 @@ const controls = [
   ["lost Danish CV download beside healthy English",files => replace(files,"da/about/index.html",/ download(?:="")?/,"")],
   ["missing thesis beside healthy CV",files => { files.delete("pdfs/thesis.pdf"); }],
   ["missing favicon",files => { files.delete("favicon.png"); }],
-  ["missing sharing dependency",files => { files.delete(/** @type {string} */ (portrait)); }],
+  ["missing sharing dependency",files => { files.delete(english); }],
+  ["English card on Danish pages",files => replace(files,"da/about/index.html",danish,english)],
   ["missing robots",files => { files.delete("robots.txt"); }],
   ["missing sitemap index",files => { files.delete("sitemap-index.xml"); }],
   ["missing canonical member",files => replace(files,"sitemap-0.xml","<url><loc>https://devantler.tech/about/</loc></url>","")],

@@ -6,6 +6,8 @@
   import { portalCopy } from "../../../../src/components/business/portal-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
+  import { lowerFirst } from "../../../../src/components/business/business-copy";
+  import copyScript from "#lib/copy-address.js?url";
   import sharingImage from "virtual:business-sharing";
   import type { load } from "./+page.server";
   let { data }: { data: ReturnType<typeof load> } = $props();
@@ -29,6 +31,7 @@
 
 <svelte:head>
   {@html `<script type="application/ld+json">${structuredData}</script>`}
+  {#if data.contactEmail}<script type="module" src={copyScript}></script>{/if}
 </svelte:head>
 
 <Shell locale={data.locale} title={data.title} description={data.description} page="home">
@@ -71,7 +74,7 @@
             <p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong></p></div></div>
         <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
-        <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contact}<span aria-hidden="true">↗</span></a>
+        <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contactAbout} {lowerFirst(offer.title)}<span aria-hidden="true">↗</span></a>
         {#if offer.id === "service" && t.integrationOffer}
           <a class="text-link" href={data.locale === "da" ? "/da/integrations/" : "/integrations/"}>{t.integrationOffer}</a>
         {/if}
@@ -134,7 +137,13 @@
         <CustomerScope locale={data.locale} heading="h3" />
         <p>{portal.contactFirst}</p>
         <div class="actions"><a class="button" href={data.inquiryUrl} {...track(statisticsEvents.email, { location: "contact" })}>{t.contactAction}<span aria-hidden="true">↗</span></a>{#if data.companyEnabled}<a class="text-link" href={linkedInUrl} {...track(statisticsEvents.linkedIn)}>{t.contactAlternative}<span aria-hidden="true">↗</span></a>{/if}</div>
-        {#if data.contactEmail}<p class="contact-address">{data.contactEmail}</p>{/if}
+        {#if data.contactEmail}
+          <p class="contact-address">{data.contactEmail}</p>
+          <div class="copy-address" data-copy-address hidden>
+            <button type="button" class="text-link" data-address={data.contactEmail} data-copied={t.addressCopied} data-failed={t.addressCopyFailed}>{t.copyAddress}</button>
+            <span role="status"></span>
+          </div>
+        {/if}
         <p class="contact-note">{t.contactNote}</p>
         <aside class="client-access" aria-labelledby="client-access-title">
           <div><h3 id="client-access-title">{portal.heading}</h3><p>{portal.instructions}</p></div>
@@ -167,7 +176,7 @@
   .availability span { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
   .developer { max-width: 320px; justify-self: center; }
   .developer figure { margin: 0; }
-  .developer :global(img) { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: center 35%; border: 1px solid var(--line); border-radius: 8px; }
+  .developer :global(img) { display: block; width: 100%; height: auto; aspect-ratio: 5 / 6; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; }
   .developer figcaption { margin-top: 1rem; }
   .developer h2 { font-size: 1.15rem; }
   .developer figcaption p { font-size: .75rem; margin-top: .35rem; }
@@ -239,6 +248,9 @@
   .contact-band h2 { max-width: 700px; }
   .contact-band p { max-width: 650px; margin-top: 1.3rem; }
   .contact-band .contact-address { margin-top: .75rem; overflow-wrap: anywhere; }
+  .copy-address { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1rem; font-size: .9rem; }
+  .copy-address[hidden] { display: none; }
+  .copy-address button { padding: 0; background: none; border: 0; font-family: inherit; cursor: pointer; }
   .contact-band .contact-note { font-size: .75rem; max-width: 700px; }
   .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
   .client-access h3 { font-size: 1.1rem; }
