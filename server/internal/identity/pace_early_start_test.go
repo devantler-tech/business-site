@@ -135,6 +135,10 @@ func TestPaceStartedOnAnInvoiceCanBeWithdrawn(t *testing.T) {
 	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done, within 14 days") {
 		t.Fatal("the operator is not told to refund the rest")
 	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_pace_withdrawals SET withdrawn_at='2027-01-05T23:30:00Z'`)
+	if !strings.Contains(operatorFixturePage(t, b), " on 2027-01-06. Refund what was paid for Pace") {
+		t.Error("the operator is not told the Danish day of the Pace withdrawal")
+	}
 }
 
 func TestPaceWithdrawnBeforeItsStartOwesNoRefund(t *testing.T) {
