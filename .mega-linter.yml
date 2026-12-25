@@ -29,6 +29,10 @@ REPOSITORY_SECRETLINT_RULES_PATH: /github/workspace
 SPELL_LYCHEE_CLI_EXECUTABLE: ["env", "GOTOOLCHAIN=go1.27.5", "bash", "/github/workspace/scripts/check-portal-links.sh"]
 # Cold runners count Go dependency loading and paced requests in the same deadline.
 SPELL_LYCHEE_TIMEOUT_SECONDS: 480
+# These hold no links for readers: lockfiles list funding pages that refuse automated
+# requests, and workflows and this file hold patterns and values that only look like links.
+# Every document, page and deployment file is still checked.
+SPELL_LYCHEE_FILTER_REGEX_EXCLUDE: (^|/)(package-lock\.json|\.mega-linter\.yml|\.github/workflows/[^/]+\.ya?ml)$
 SPELL_LYCHEE_ARGUMENTS:
   - "--preprocess"
   - "/github/workspace/scripts/portal-links-preprocess.sh"
@@ -65,3 +69,9 @@ SPELL_LYCHEE_ARGUMENTS:
   # checked and every other failed response still fails the scan.
   - "--exclude"
   - '^https://www\.retsinformation\.dk/'
+  # Services inside the cluster have no public address.
+  - "--exclude"
+  - '^http://[a-z0-9.-]+\.svc\.cluster\.local[:/]'
+  # The share card takes its fonts from an npm package that the scan does not install.
+  - "--exclude"
+  - '^file://.*/node_modules/@expo-google-fonts/'

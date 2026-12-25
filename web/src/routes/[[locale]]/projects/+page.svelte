@@ -1,5 +1,6 @@
 <script lang="ts">
   import CustomerScope from "#lib/CustomerScope.svelte";
+  import PageOpening from "#lib/PageOpening.svelte";
   import Shell from "#lib/Shell.svelte";
   import WorkshopDemo from "#lib/WorkshopDemo.svelte";
   import revealScript from "../../../../../src/components/business/project-reveal.js?url";
@@ -20,7 +21,7 @@
 </svelte:head>
 <Shell locale={data.locale} title={data.title} description={data.description} page="projects">
   <main id="main" tabindex="-1" class="container projects-page">
-    <div class="opening"><h1>{data.title}</h1><p>{data.text.pageIntro}</p></div>
+    <PageOpening title={data.title} intro={data.text.pageIntro} />
     <div data-client-portfolio data-featured-portfolio>
       <nav class="project-index" aria-label={data.projectIndex}><a href="#family-title">{data.text.work}</a><a href="#open-title">{data.text.tools}</a></nav>
       <section aria-labelledby="family-title">
@@ -111,9 +112,6 @@
 
 <style>
   .projects-page { padding-block: 4rem; }
-  .opening { max-width: 820px; padding-bottom: 3rem; }
-  h1 { font-size: clamp(2.3rem, 5vw, 4rem); }
-  .opening p { font-size: 1.2rem; margin-top: 1.5rem; max-width: 650px; }
   .project-index { display: flex; flex-wrap: wrap; gap: .5rem 2rem; padding-bottom: 2rem; }
   a { display: inline-flex; align-items: center; min-height: 44px; gap: .7rem; color: var(--accent); text-underline-offset: .2em; }
   section { padding-block: 4rem; border-top: 1px solid var(--line); scroll-margin-top: 1.5rem; }

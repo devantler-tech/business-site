@@ -75,6 +75,9 @@
   --note-caution: #b91c1c;
 }
 
+/* The same light values as above: a selector and a media query cannot share one list in plain CSS.
+   scripts/theme.test.mjs checks both. */
+/* jscpd:ignore-start */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     color-scheme: light;
@@ -98,6 +101,7 @@
     --note-caution: #b91c1c;
   }
 }
+/* jscpd:ignore-end */
 
 * {
   box-sizing: border-box;
