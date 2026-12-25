@@ -84,7 +84,7 @@ func (s *Foundation) confirmContact(ctx context.Context, original Principal, d c
 		Email    string `json:"email"`
 		Verified *bool  `json:"email_verified"`
 	}
-	if token.Claims(&claims) != nil || claims.Verified == nil || !*claims.Verified || deliveryEmail(claims.Email) != deliveryEmail(d.Email) {
+	if token.Claims(&claims) != nil || claims.Verified == nil || !*claims.Verified || !confirmsEmail(claims.Email, d.Email) {
 		return Principal{}, ErrDenied
 	}
 	tx, err := s.pool.Begin(ctx)

@@ -58,12 +58,16 @@ func TestOtherServicesGetTheDeliveryAddress(t *testing.T) {
 		if id, err := uniqueBillingContactID([]numina.Contact{{ID: "7", Email: known}}, danishDomainASCII); err != nil || id != "7" {
 			t.Errorf("%q is not found: %q %v", known, id, err)
 		}
-		want := "" // Nothing to change.
-		if known == danishDomain {
-			want = "bogholder@example.com, " + danishDomainASCII
-		}
-		if change := (billingDetails{}).numinaChange(numina.Contact{Email: "bogholder@example.com, " + known}, "Ned", danishDomainASCII); change.Email != want {
-			t.Errorf("the recipients with %q change to %q, want %q", known, change.Email, want)
+	}
+	for recipients, want := range map[string]string{
+		danishDomainASCII:                            "", // Nothing to change.
+		danishDomain:                                 "bogholder@example.com," + danishDomainASCII,
+		danishDomain + ", " + danishDomainASCII:      "bogholder@example.com," + danishDomainASCII,
+		danishDomainASCII + "," + danishDomain:       "bogholder@example.com," + danishDomainASCII,
+		danishDomainASCII + ", " + danishDomainASCII: "", // Not ours to tidy.
+	} {
+		if change := (billingDetails{}).numinaChange(numina.Contact{Email: "bogholder@example.com, " + recipients}, "Ned", danishDomainASCII); change.Email != want {
+			t.Errorf("the recipients with %q change to %q, want %q", recipients, change.Email, want)
 		}
 	}
 }
@@ -250,5 +254,18 @@ func TestRejectedContactFormKeepsTheDomainAsWritten(t *testing.T) {
 	got, _ := recoverContact(r, contactData{Email: danishDomain, EmailVerified: true, InvoiceEmail: danishDomain, Revision: 1})
 	if got.Email != danishDomain || got.InvoiceEmail != danishDomain || !got.EmailVerified {
 		t.Errorf("got %+v", got)
+	}
+}
+
+func TestVerifiedAddressConfirmsOnlyTheSavedOne(t *testing.T) {
+	for _, saved := range []string{danishDomain, "kontakt@Blåbærgård.example", danishDomainASCII} {
+		if !confirmsEmail(danishDomainASCII, saved) {
+			t.Errorf("%q is not confirmed", saved)
+		}
+	}
+	for _, saved := range []string{"kontakt@blabaergard.example", "Kontakt@blåbærgård.example", "ned@blåbærgård.example", ""} {
+		if confirmsEmail(danishDomainASCII, saved) {
+			t.Errorf("%q is confirmed", saved)
+		}
 	}
 }

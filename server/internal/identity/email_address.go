@@ -70,3 +70,9 @@ func optionalEmailErrors(input, email string) []contactFieldError {
 // submittedEmail is the address in a form's email field, with its domain as people write
 // it. Chrome sends the ASCII name of a domain such as "blåbærgård.example".
 func submittedEmail(form url.Values) string { return mail.ReadableAddress(form.Get("email")) }
+
+// confirmsEmail reports whether a verified address is the saved one. Only the spelling of
+// a domain with letters such as "ø" may differ.
+func confirmsEmail(verified, saved string) bool {
+	return deliveryEmail(verified) == deliveryEmail(saved)
+}
