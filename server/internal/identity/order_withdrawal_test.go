@@ -36,11 +36,7 @@ func withdraw(t *testing.T, b *browserFixture) {
 // TestAPartialRefundStillPromisesTheRest: 3,750 DKK is paid and 750 DKK is owed for the
 // work done, so the customer is told about the rest until 3,000 DKK has been returned.
 func TestAPartialRefundStillPromisesTheRest(t *testing.T) {
-	b, fake := cardOrderFixture(t, 375000, 0)
-	placeCardOrder(t, b)
-	mustSend(t, b, "evt_paid", "checkout.session.completed", paidSession(375000, "dkk"))
-	withdraw(t, b)
-	fixtureExec(t, migrationDB(t), `INSERT INTO portal_withdrawal_settlements(order_id,owed_minor,operator_issuer,operator_subject) SELECT id,75000,'https://fixture.invalid','operator' FROM portal_orders`)
+	b, fake := withdrawnPaidOrder(t)
 	promised := func(want bool) {
 		t.Helper()
 		for lang, texts := range map[string][2]string{
