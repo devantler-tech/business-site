@@ -624,7 +624,7 @@ func TestWorkLeaseRefundAndClaimTakeTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	refund := func(tx pgx.Tx) error {
-		return applyReversal(ctx, tx, &cardReversal{Order: order, Period: "acceptance", Reason: "refunded", Reference: "ch_" + secret()})
+		return applyReversal(ctx, tx, &cardReversal{Order: order, Period: "acceptance", Reason: "refunded", Reference: "ch_" + secret(), Payment: "cs_test_lease", Kind: "returned", Minor: 100})
 	}
 	refunded := make(chan error, 1)
 	checks := 0
