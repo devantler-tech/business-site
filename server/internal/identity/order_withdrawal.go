@@ -132,13 +132,16 @@ func (o projectOrder) OwesNothing() bool { return o.EarlyStart == nil || o.Owed 
 // Refunds reports that what was paid exceeds the amount owed for the work done.
 func (o projectOrder) Refunds() bool { return o.Owed != nil && o.Paid != nil && *o.Paid > *o.Owed }
 
-// readWithdrawal adds the order's withdrawal, if any, to an order read in tx.
+// readWithdrawal adds the order's withdrawal, if any, to an order read in tx. What
+// was paid is what is still held, so a partial refund leaves the rest to return. A
+// disputed charge is left out: the bank decides about it.
 func readWithdrawal(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	var at time.Time
-	err := tx.QueryRow(ctx, `SELECT w.withdrawn_at,(SELECT max(x.cancel_at) FROM portal_withdrawal_cancellations x WHERE x.order_id=w.order_id),
+	err := tx.QueryRow(ctx, `WITH `+returnedCardMoney+` SELECT w.withdrawn_at,(SELECT max(x.cancel_at) FROM portal_withdrawal_cancellations x WHERE x.order_id=w.order_id),
  (SELECT s.owed_minor FROM portal_withdrawal_settlements s WHERE s.order_id=w.order_id),
- (SELECT sum(c.gross_minor)::bigint FROM portal_order_charges c WHERE c.order_id=w.order_id AND c.state='settled'
-  AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period))
+ (SELECT sum(c.gross_minor-coalesce(r.minor,0))::bigint FROM portal_order_charges c LEFT JOIN returned r ON r.reference=c.provider_ref
+  WHERE c.order_id=w.order_id AND c.state='settled'
+  AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period AND (v.reason='disputed' OR r.minor IS NULL)))
  FROM portal_order_withdrawals w WHERE w.order_id=$1`, o.ID).Scan(&at, &o.WithdrawalEnd, &o.Owed, &o.Paid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
