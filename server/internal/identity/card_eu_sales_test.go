@@ -97,6 +97,10 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 	if oneTime != 300000 || monthly != 10000 || treatment != "eu-reverse" || number != "DE123456789" || name != "Fictional GmbH" || reference != "WAPI-FIXTURE" {
 		t.Fatalf("the order records %d %d %s %s %s %s", oneTime, monthly, treatment, number, name, reference)
 	}
+	var confirmation string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE order_id=$1 AND kind='order-confirmation'`, order).Scan(&confirmation); err != nil || strings.Contains(confirmation, " DKK including VAT") {
+		t.Fatalf("the reverse charge order confirmation claims VAT in its prices: %v", err)
+	}
 	sessions := stripe.sessions()
 	if len(sessions) != 2 || len(stripe.customers) != 1 || stripe.taxReads != 0 {
 		t.Fatalf("%d checkouts, %d customers and %d tax rate reads", len(sessions), len(stripe.customers), stripe.taxReads)
