@@ -238,7 +238,13 @@ func TestSharedHostingOfferWithoutScheduleSaysWhatHappensNext(t *testing.T) {
 		}
 		billingFlags(t, b, true)
 		confirmationFixture(t, b)
+		cardBillingFixture(t, b)
+		cardFlags(t, b, true)
+		if page := orderPageText(t, b, "lang=en"); !strings.Contains(page, notices[0].notice) || strings.Contains(page, `id="portal-order"`) {
+			t.Error("an offer that cannot be ordered shows an empty payment section")
+		}
 		insertFixtureClientContact(t, b)
+		cardFlags(t, b, false)
 		check(t, b)
 	})
 	t.Run("accepted", func(t *testing.T) {
