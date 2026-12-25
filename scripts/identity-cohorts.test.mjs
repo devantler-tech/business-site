@@ -194,7 +194,7 @@ for (const [name, mutate] of [
   ["operator tests moved back to the shared runner", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[7]).if = "matrix.cohort == 'flows'"; }],
   ["a verifier that drops the contact and migration cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[13]).run = "node ../scripts/identity-cohorts.mjs payments operator"; }],
   ["a verifier that drops the journeys cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[11]).run = "node ../scripts/identity-cohorts.mjs commerce requests-appointments preview"; }],
-  ["a verifier that drops the commerce cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[11]).run = "node ../scripts/identity-cohorts.mjs payments requests-appointments preview journeys"; }],
+  ["a verifier that drops the commerce cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[11]).run = "node ../scripts/identity-cohorts.mjs requests-appointments preview journeys"; }],
   ["a verifier that drops the payments cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[13]).run = "node ../scripts/identity-cohorts.mjs operator contact-migration"; }],
   ["a verifier that drops the requests and appointments cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[11]).run = "node ../scripts/identity-cohorts.mjs commerce preview journeys"; }],
   ["a verifier that drops the broker cohort", (w) => { w.jobs["test-portal-identity"].steps.find((s) => s.run === commands[5]).run = "node ../scripts/identity-cohorts.mjs core"; }],

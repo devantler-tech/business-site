@@ -643,8 +643,8 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs thirteen complementary module-wide cohorts covering core,
-orders and Pace, payments, requests and appointments, work, private access, agreements and billing evidence, privacy retention,
+The ordinary suite runs fourteen complementary module-wide cohorts covering core,
+orders and Pace, payments, requests and appointments, work, work leases, private access, agreements and billing evidence, privacy retention,
 operator, contact and migration, preview, journeys and the identity broker.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
@@ -653,7 +653,7 @@ It runs packages one at a time with the same 90-second deadline per package.
 In CI, the identity job verifies core runtime behavior and the broker,
 including browser sessions and membership boundaries. The flows job uses three
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, private access, agreements and privacy retention in separate processes.
+Its flows runner verifies work, work leases, private access, agreements and privacy retention in separate processes.
 The operator runner verifies operator tests, contact and migration tests, and payments in separate
 processes. The preview runner runs orders with Pace in one process and requests and
 appointments in another, alongside service and operator preview parity, portal
