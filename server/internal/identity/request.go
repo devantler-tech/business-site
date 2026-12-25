@@ -420,7 +420,15 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		page.CanDecline = page.CanAccept
 		page.DeliveryMissing = requireDeliveryWindow && page.SharedProposal != nil && page.SharedProposal.MissingDeliveryWindow() && !receipt.Ordered
 		page.UpdateTermsHold = page.SharedProposal != nil && updateTermsBlocked(*page.SharedProposal) && !receipt.Ordered
-		if page.DeliveryMissing || page.UpdateTermsHold {
+		if page.CanAccept && page.SharedProposal != nil && page.SharedProposal.MissingProcessingSchedule() {
+			client, err := b.foundation.requestClient(ctx, p)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+			page.ScheduleHold = proposalScheduleGate(client, *page.SharedProposal) != nil
+		}
+		if page.DeliveryMissing || page.UpdateTermsHold || page.ScheduleHold {
 			page.CanAccept = false
 		}
 		if billing || receipt.Ordered {
@@ -533,6 +541,16 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				if page.OrderAcceptance != "" && !page.EditingAddons {
 					checkout := checkoutContact{request: id, addons: page.OrderAddons}
 					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
+					if !internalOption && page.OrderTerms != nil {
+						client, err := b.foundation.requestClient(ctx, p)
+						if err == nil {
+							page.MissingDetails, err = missingContactDetails(ctx, b.foundation.pool, client)
+						}
+						if err != nil {
+							b.triageError(w, r, err)
+							return
+						}
+					}
 				}
 			}
 		}
@@ -671,6 +689,8 @@ type requestPageData struct {
 	AcceptanceEnabled bool
 	DeliveryMissing   bool
 	UpdateTermsHold   bool
+	ScheduleHold      bool        // the shared hosting offer lacks its processing schedule
+	MissingDetails    contactGaps // what the customer must add before ordering
 	BillingEnabled    bool
 	InternalOption    bool
 	OrderIntakePaused bool

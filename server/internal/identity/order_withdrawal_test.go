@@ -248,7 +248,7 @@ func TestOrderWithdrawalDeadlineForUnprovenNotice(t *testing.T) {
 func TestInvoiceBillingInvoicesNothingAfterAWithdrawal(t *testing.T) {
 	b := billingFixture(t)
 	fake, cfg := newFakeNumina(t)
-	placeInvoiceOrder(t, b)
+	placeOlderInvoiceOrder(t, b)
 	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "held" {
 		t.Fatal("acceptance charge not held for the contact's country", err)
 	}
