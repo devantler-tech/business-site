@@ -105,6 +105,15 @@ type orderCharge struct {
 	GrossMinor                         int64
 	Sent                               bool
 	Reversal                           string // refunded or disputed: no longer funds the order
+	ReturnedMinor                      int64  // what Stripe has refunded so far, if recorded
+}
+
+// PartRefund is what was refunded of a charge the client still paid the rest of, or empty.
+func (c orderCharge) PartRefund() string {
+	if c.Reversal == "disputed" || c.ReturnedMinor <= 0 || c.ReturnedMinor >= c.GrossMinor {
+		return ""
+	}
+	return moneyText(c.ReturnedMinor, "dkk")
 }
 
 func (c orderCharge) GrossDKK() int64 { return c.GrossMinor / 100 }
@@ -581,14 +590,14 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 			return projectOrder{}, errTriageStorage
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT c.period,c.state,coalesce(c.provider_ref,''),c.identity,c.provider_number,c.gross_minor,c.sent,coalesce((SELECT min(r.reason) FROM portal_charge_reversals r WHERE r.order_id=c.order_id AND r.period=c.period),'') FROM portal_order_charges c WHERE c.order_id=$1 ORDER BY c.period='acceptance' DESC,c.period DESC LIMIT 120`, o.ID)
+	rows, err := tx.Query(ctx, `SELECT c.period,c.state,coalesce(c.provider_ref,''),c.identity,c.provider_number,c.gross_minor,c.sent,coalesce((SELECT min(r.reason) FROM portal_charge_reversals r WHERE r.order_id=c.order_id AND r.period=c.period),''),coalesce((SELECT max(m.amount_minor) FROM portal_card_money m WHERE m.reference=c.provider_ref AND m.kind='returned'),0) FROM portal_order_charges c WHERE c.order_id=$1 ORDER BY c.period='acceptance' DESC,c.period DESC LIMIT 120`, o.ID)
 	if err != nil {
 		return projectOrder{}, errTriageStorage
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var c orderCharge
-		if err = rows.Scan(&c.Period, &c.State, &c.Reference, &c.Identity, &c.Number, &c.GrossMinor, &c.Sent, &c.Reversal); err != nil {
+		if err = rows.Scan(&c.Period, &c.State, &c.Reference, &c.Identity, &c.Number, &c.GrossMinor, &c.Sent, &c.Reversal, &c.ReturnedMinor); err != nil {
 			return projectOrder{}, errTriageStorage
 		}
 		o.Charges = append(o.Charges, c)

@@ -125,6 +125,10 @@ func (o projectOrder) withdrawableAt(at time.Time) bool {
 // OwedDKK is a withdrawal's recorded amount owed for the work done.
 func (o projectOrder) OwedDKK() int64 { return *o.Owed / 100 }
 
+// OwesNothing reports that an order needs no payment after its withdrawal: no work was
+// asked for early, or the amount recorded for it is zero.
+func (o projectOrder) OwesNothing() bool { return o.EarlyStart == nil || o.Owed != nil && *o.Owed == 0 }
+
 // Refunds reports that what was paid exceeds the amount owed for the work done.
 func (o projectOrder) Refunds() bool { return o.Owed != nil && o.Paid != nil && *o.Paid > *o.Owed }
 

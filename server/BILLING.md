@@ -334,8 +334,8 @@ the sale of paces (#891).
   paid. A removal that misses its renewal, for example while Stripe is unavailable, stays due until
   Stripe has the earlier bill; the customer cannot order Pace again before that. Refunding at most
   the withdrawn Pace of a card month leaves the rest of that month funded; a larger refund reverses
-  the month. The portal does not record such a partial refund, so subtract it by hand if the customer
-  later withdraws from the whole order. The amount owed after a withdrawal is capped at the charges
+  the month. Such a partial refund is counted if the customer later withdraws from the whole order;
+  subtract one made before v111 by hand. The amount owed after a withdrawal is capped at the charges
   that were not reversed, or the price of the order if that is higher. On an invoice order, a month
   already recorded with the withdrawn Pace but not yet invoiced is held for the operator to invoice.
 - **Withdrawing from Pace.** The project page has a separate withdrawal function for each Pace
@@ -476,7 +476,8 @@ the sale of paces (#891).
   - A refund or dispute of one of the portal's own payments that is not funded yet answers
     `500`, so Stripe retries it after the payment event: a one-time Checkout Session the portal
     stored, or an invoice of one of its subscriptions, known or carrying its order marker.
-  - A won dispute is not restored automatically; the operator decides.
+  - A won dispute is not restored automatically; the operator decides. The same goes for a
+    refund that fails later at Stripe: its line in the operator's list does not come back.
 - **Payments that need the operator.** The operator's request list and the request itself say
   what to do (`payment_attention.go`). The lines are read from the records, so they end when
   the records are in order. Nothing is refunded automatically:
@@ -487,6 +488,7 @@ the sale of paces (#891).
   - A card payment pays for nothing: a wrong amount or currency, or a renewal after the order's
     end or withdrawal. It is kept in `portal_card_money` until all of it is refunded or disputed.
     A full refund of a one-time payment closes its session, so the customer can pay again.
+    A month paid with a wrong amount is still unpaid after its refund, but is not listed.
   - Monthly billing has ended here, but Stripe has not confirmed that its subscription has.
     Ending it in the Stripe Dashboard clears the line.
 - **Numina credit notes stay manual.** The operator issues a credit note in Numina by hand.

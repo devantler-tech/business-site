@@ -24,12 +24,15 @@ type paymentAttention struct {
 	Withdrawn            *time.Time
 }
 
-// Amount is the amount to refund, with decimals only when there are any.
-func (a paymentAttention) Amount() string {
-	if a.Minor%100 == 0 {
-		return strconv.FormatInt(a.Minor/100, 10) + " " + strings.ToUpper(a.Currency)
+// Amount is the amount to refund.
+func (a paymentAttention) Amount() string { return moneyText(a.Minor, a.Currency) }
+
+// moneyText names an amount, with decimals only when there are any.
+func moneyText(minor int64, currency string) string {
+	if minor%100 == 0 {
+		return strconv.FormatInt(minor/100, 10) + " " + strings.ToUpper(currency)
 	}
-	return strconv.FormatFloat(float64(a.Minor)/100, 'f', 2, 64) + " " + strings.ToUpper(a.Currency)
+	return strconv.FormatFloat(float64(minor)/100, 'f', 2, 64) + " " + strings.ToUpper(currency)
 }
 
 func (a paymentAttention) deadline() time.Time {

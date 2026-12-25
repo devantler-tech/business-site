@@ -330,6 +330,12 @@ func TestOrderPageSeparatesTheOrderDateFromTheWithdrawalDeadline(t *testing.T) {
 			t.Errorf("%s: the amount is still being settled after it was recorded", lang)
 		}
 	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_withdrawal_settlements SET owed_minor=0`)
+	for lang, want := range map[string]string{"da": "Den skal du ikke betale.", "en": "You do not need to pay it."} {
+		if !strings.Contains(html.UnescapeString(receipt(t, b, lang)), want) {
+			t.Errorf("%s: an amount of zero is asked for", lang)
+		}
+	}
 }
 
 // TestWithdrawnOrderIsNotBeingInvoiced covers charges that were never invoiced:
