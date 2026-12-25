@@ -40,7 +40,7 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	}
 	for _, lang := range []string{"en", "da"} {
 		review := receiptPaceReview(t, b, path, lang)
-		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · 1500 DKK`, "674 DKK", "1674 DKK", `<time datetime="`, fixtureTermsDA} {
+		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · 1500 DKK`, "674 DKK", "1674 DKK", `<time datetime="`, fixtureTermsDA, danishTermsNote} {
 			if !strings.Contains(review, want) {
 				t.Errorf("the %s Pace review is missing %q", lang, want)
 			}

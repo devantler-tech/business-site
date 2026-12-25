@@ -18,8 +18,8 @@ func TestEnglishOrderShowsAndCopiesBothTerms(t *testing.T) {
 	_, danishDetails, marked := strings.Cut(beforeOrder, `<details class="order-terms" lang="da">`)
 	danishDetails, _, _ = strings.Cut(danishDetails, "</details>")
 	if !found || !strings.Contains(beforeOrder, fixtureTermsEN) ||
-		!marked || !strings.Contains(danishDetails, fixtureTermsDA) {
-		t.Error("English checkout did not show both terms and mark the Danish text")
+		!marked || !strings.Contains(danishDetails, fixtureTermsDA) || !strings.Contains(danishDetails, danishTermsNote) {
+		t.Error("English checkout did not show both terms, mark the Danish text and say why it is there")
 	}
 
 	newDanish := fixtureTermsDA + "\n\nVersion 2"
