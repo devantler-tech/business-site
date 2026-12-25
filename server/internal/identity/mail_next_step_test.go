@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words enkelt ordrenummeret
+
 import (
 	"strings"
 	"testing"
@@ -8,7 +10,7 @@ import (
 // Each email says what the customer does next, in the language they used.
 func TestMailsSayWhatHappensNext(t *testing.T) {
 	for _, trial := range []struct{ lang, material, requests, addon, thisRequest, decision string }{
-		{"en", "send them to ned@devantler.tech with the order number", `under "Your project requests"`, "a single monthly add-on", "this request", "email you our decision"},
+		{"en", "send them to ned@devantler.tech with the order number", `under "Your project requests"`, "an individual monthly add-on", "this request", "email you our decision"},
 		{"da", "send det til ned@devantler.tech, og skriv ordrenummeret", `under "Dine projektforespørgsler"`, "et enkelt månedligt tilvalg", "denne forespørgsel", "sender dig vores beslutning på e-mail"},
 	} {
 		for _, collection := range []string{"invoice", "card", "internal"} {

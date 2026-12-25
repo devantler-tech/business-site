@@ -70,7 +70,7 @@ var monthlyWordings = map[string]monthlyWording{
 		endHere:         "You can end it on this request.",
 		endAddon:        "You can end this add-on on its own on this request.",
 		endInMail:       `You can end it on the request for this order under "Your project requests".`,
-		endEitherInMail: `You can end all monthly billing or a single monthly add-on on the request for this order under "Your project requests".`,
+		endEitherInMail: `You can end all monthly billing or an individual monthly add-on on the request for this order under "Your project requests".`,
 		endAddonInMail:  `You can end this add-on on its own on the request for this order under "Your project requests".`,
 		addonFollows:    "It also ends when you end monthly billing.",
 		paceUntil:       "This Pace level runs until you end or change it.",
