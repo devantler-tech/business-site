@@ -48,7 +48,8 @@
   color-scheme: dark;
 }
 
-.form-error {
+.form-error,
+.form-saved {
   border-left: 3px solid var(--accent);
   padding-left: 1rem;
 }

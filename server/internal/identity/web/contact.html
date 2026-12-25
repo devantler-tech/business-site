@@ -5,7 +5,7 @@
 <p>{{.Intro}}</p></div>
 <section aria-label="{{.Title}}">
 {{if .FieldErrors}}<div class="form-error" role="alert"><p>{{.FormError}}</p>
-<ul id="contact-errors">{{range .FieldErrors}}<li><a href="#{{.Input}}">{{.Text $.Lang}}</a></li>{{end}}</ul></div>{{else if .FormError}}<p class="form-error" role="alert">{{.FormError}}</p>{{end}}
+<ul id="contact-errors">{{range .FieldErrors}}<li><a href="#{{.Input}}">{{.Text $.Lang}}</a></li>{{end}}</ul></div>{{else if .FormError}}<p class="form-error" role="alert">{{.FormError}}</p>{{else if .Saved}}<p class="form-saved" role="status">{{if eq .Lang `da`}}Dine kontaktoplysninger er gemt.{{else}}Your contact details are saved.{{end}}</p>{{end}}
 <form class="contact-form" method="post" action="{{if .CheckoutContactURL}}{{.CheckoutContactURL}}{{else}}{{root}}/contact{{end}}">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="revision" value="{{.Contact.Revision}}">
 <label for="contact-name">{{.NameLabel}} <span class="field-limit">{{if eq .Lang `da`}}(højst 120 tegn){{else}}(up to 120 characters){{end}}</span></label><input id="contact-name" name="name" value="{{.Contact.Name}}" autocomplete="name" maxlength="120" required>

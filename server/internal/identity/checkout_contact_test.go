@@ -126,7 +126,7 @@ func TestCheckoutContactRefusesOtherWorkspaceAndInvalidDestinations(t *testing.T
 	}
 	form := contactForm(b.csrf("/portal/contact?lang=en"), "0", "Other fictional contact", "other@example.invalid", "")
 	status, _, headers := b.request("POST", "/portal/contact", form, b.site.URL)
-	if status != http.StatusSeeOther || headers.Get("Location") != "/portal/contact?lang=en" {
+	if status != http.StatusSeeOther || headers.Get("Location") != "/portal/contact?lang=en&saved=1" {
 		t.Fatalf("the ordinary form no longer saves the same details: %d %q", status, headers.Get("Location"))
 	}
 }

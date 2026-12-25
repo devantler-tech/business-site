@@ -132,9 +132,6 @@ func (m *missingPages) WriteHeader(status int) {
 		r.Body = http.MaxBytesReader(m.ResponseWriter, r.Body, 8192)
 		_ = r.ParseForm()
 	}
-	if r.URL.Query().Get("lang") == "" && r.PostForm.Get("lang") == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da") {
-		r = withLanguage(r, "da")
-	}
 	m.b.renderPortalPage(m.ResponseWriter, status, m.b.data(r, kind, "", ""))
 }
 

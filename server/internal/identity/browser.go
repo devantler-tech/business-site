@@ -520,9 +520,15 @@ func (b *browser) routes() (*routeTable, error) {
 	return routes, nil
 }
 
-// language selects presentation only; neither query nor form data grants access.
+// language selects presentation only; neither query, form data nor headers grant
+// access. A choice in the query or form wins. Without one, for example right after
+// an invitation, the browser's first language decides.
 func language(r *http.Request) string {
-	if r.URL.Query().Get("lang") == "da" || (r.URL.Query().Get("lang") == "" && r.PostForm.Get("lang") == "da") {
+	lang := r.URL.Query().Get("lang")
+	if lang == "" {
+		lang = r.PostForm.Get("lang")
+	}
+	if lang == "da" || (lang == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da")) {
 		return "da"
 	}
 	return "en"
@@ -672,8 +678,8 @@ func (b *browser) endSessionAddress(target string) string {
 // signedOut is where the upstream logout returns after a refusal: a fresh
 // sign-in, still counting refusals.
 func (b *browser) signedOut(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("lang") == "" && b.sessions.GetString(r.Context(), "lang") == "da" {
-		r = withLanguage(r, "da")
+	if lang := b.sessions.GetString(r.Context(), "lang"); lang != "" && r.URL.Query().Get("lang") == "" {
+		r = withLanguage(r, lang)
 	}
 	b.signIn(w, r)
 }
@@ -725,8 +731,8 @@ func (b *browser) brokerHandoff(w http.ResponseWriter, r *http.Request, address 
 func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	// Recover presentation language from the durable attempt, never authority or
 	// a redirect destination. Errors retain the language the client chose.
-	if r.URL.Query().Get("lang") == "" && b.sessions.GetString(r.Context(), "lang") == "da" {
-		r = withLanguage(r, "da")
+	if lang := b.sessions.GetString(r.Context(), "lang"); lang != "" && r.URL.Query().Get("lang") == "" {
+		r = withLanguage(r, lang)
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(q["state"]) != 1 || len(q["code"]) != 1 || len(q["error"]) != 0 || q.Get("state") == "" || q.Get("code") == "" || len(q.Get("code")) > 4096 || len(q.Get("state")) > 128 {

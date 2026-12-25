@@ -24,7 +24,7 @@ func TestContactProfilePersistsWithoutGrantingAuthority(t *testing.T) {
 	b.finish(b.startInvited("client-a", "client-a", "client"))
 	token := b.csrf("/portal/contact?lang=en")
 	s, _, h := b.request("POST", "/portal/contact", contactForm(token, "0", "A Client", "a@example.invalid", ""), b.site.URL)
-	if s != 303 || h.Get("Location") != "/portal/contact?lang=en" {
+	if s != 303 || h.Get("Location") != "/portal/contact?lang=en&saved=1" {
 		t.Fatalf("contact save=%d location=%s", s, h.Get("Location"))
 	}
 	b.reconnect(context.Background())
