@@ -48,13 +48,13 @@ func billingLocation(collection string) *time.Location {
 // ends a monthly amount. The checkout, each monthly amount and the confirmation
 // all read them here, so no second text can drift from the rule.
 type monthlyWording struct {
-	lead, cancel, cancelWithAddon, last, unchanged string
-	invoiceStart, cardStart                        string
+	lead, last, unchanged   string
+	invoiceStart, cardStart string
 	// Each monthly amount: when it starts (firstOfNextMonth), that it runs until
 	// ended, and where and to when it ends (the client's order-end and addon-end
 	// routes, effective after the billing month of clientLastBilledMonth).
 	// An email has no "this request", so the confirmation names where it is.
-	starts, endHere, endAddon, endInMail, endAddonInMail, addonFollows string
+	starts, endHere, endAddon, endInMail, endEitherInMail, endAddonInMail, addonFollows string
 	// A later Pace end is quoted on the request before the buyer confirms.
 	paceUntil, paceEnd, paceEndInMail string
 }
@@ -62,8 +62,6 @@ type monthlyWording struct {
 var monthlyWordings = map[string]monthlyWording{
 	"en": {
 		lead:            "Monthly billing continues until you end it.",
-		cancel:          "Cancel from this request",
-		cancelWithAddon: "Cancel all monthly billing or an individual monthly add-on from this request",
 		last:            "Billing ends after the month in which you end it.",
 		unchanged:       "Existing invoices and payments stay as they are.",
 		invoiceStart:    "For invoices, the billing month starts on the 1st at ",
@@ -72,6 +70,7 @@ var monthlyWordings = map[string]monthlyWording{
 		endHere:         "You can end it on this request.",
 		endAddon:        "You can end this add-on on its own on this request.",
 		endInMail:       `You can end it on the request for this order under "Your project requests".`,
+		endEitherInMail: `You can end all monthly billing or a single monthly add-on on the request for this order under "Your project requests".`,
 		endAddonInMail:  `You can end this add-on on its own on the request for this order under "Your project requests".`,
 		addonFollows:    "It also ends when you end monthly billing.",
 		paceUntil:       "This Pace level runs until you end or change it.",
@@ -80,8 +79,6 @@ var monthlyWordings = map[string]monthlyWording{
 	},
 	"da": {
 		lead:            "Månedlig betaling fortsætter, indtil du opsiger den.",
-		cancel:          "Opsig fra denne forespørgsel",
-		cancelWithAddon: "Opsig hele den månedlige betaling eller et enkelt månedligt tilvalg fra denne forespørgsel",
 		last:            "Betalingen stopper efter den måned, hvor du opsiger.",
 		unchanged:       "Fakturaer og betalinger ændres ikke.",
 		invoiceStart:    "Ved faktura begynder måneden den 1. ved ",
@@ -90,6 +87,7 @@ var monthlyWordings = map[string]monthlyWording{
 		endHere:         "Du kan opsige her på forespørgslen.",
 		endAddon:        "Du kan opsige tilvalget for sig her på forespørgslen.",
 		endInMail:       `Du kan opsige på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
+		endEitherInMail: `Du kan opsige hele den månedlige betaling eller et enkelt månedligt tilvalg på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		endAddonInMail:  `Du kan opsige tilvalget for sig på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		addonFollows:    "Det ophører også, når du opsiger den månedlige betaling.",
 		paceUntil:       "Dette Pace-niveau løber, indtil du opsiger eller ændrer det.",
@@ -109,11 +107,11 @@ func monthlyWordingFor(lang string) monthlyWording {
 // method in the order confirmation.
 func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
 	w := monthlyWordingFor(lang)
-	cancel := w.cancel
+	end := w.endInMail
 	if slices.ContainsFunc(addons, orderAddon.Monthly) {
-		cancel = w.cancelWithAddon
+		end = w.endEitherInMail
 	}
-	return w.lead + " " + cancel + ". " + w.last + " " + monthlyBillingCutoffs(lang, invoice, card)
+	return w.lead + " " + end + " " + w.last + " " + monthlyBillingCutoffs(lang, invoice, card)
 }
 
 func monthlyBillingCutoffs(lang string, invoice, card bool) string {

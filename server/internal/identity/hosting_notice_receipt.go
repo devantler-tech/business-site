@@ -84,10 +84,12 @@ func (s *Foundation) sendHostingNoticeReceipt(ctx context.Context, conn *pgx.Con
 
 func (r hostingNoticeReceipt) message() mail.Message {
 	subject := "We received your report"
-	body := "Devantler Tech received a report submitted with this email address.\n\nReference "
+	body, next := "Devantler Tech received a report submitted with this email address.\n\nReference ",
+		"We review the report and email you our decision. If you have questions or something to add, write to ned@devantler.tech with the reference."
 	if r.locale == "da" {
 		subject = "Vi har modtaget din indberetning"
-		body = "Devantler Tech har modtaget en indberetning med denne e-mailadresse.\n\nReference "
+		body, next = "Devantler Tech har modtaget en indberetning med denne e-mailadresse.\n\nReference ",
+			"Vi vurderer indberetningen og sender dig vores beslutning på e-mail. Har du spørgsmål eller noget at tilføje, så skriv til ned@devantler.tech med referencen."
 	}
-	return mail.Message{ID: "hosting-notice-" + r.reportID, To: r.recipient, Subject: subject, Body: body + r.reportID + "\n"}
+	return mail.Message{ID: "hosting-notice-" + r.reportID, To: r.recipient, Subject: subject, Body: body + r.reportID + "\n\n" + next + "\n"}
 }
