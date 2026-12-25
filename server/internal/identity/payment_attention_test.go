@@ -414,7 +414,7 @@ func checkoutStates(t *testing.T, b *browserFixture, lang string) string {
 }
 
 // endOrderNow ends the order's monthly billing with the current month.
-func endOrderNow(t *testing.T, b *browserFixture) {
+func endOrderNow(t *testing.T) {
 	t.Helper()
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
  SELECT id,$1,'operator','https://fixture.invalid','operator' FROM portal_orders`, currentMonth(time.Now()))
@@ -423,7 +423,7 @@ func endOrderNow(t *testing.T, b *browserFixture) {
 // TestAnEndedMonthlyCardPaymentIsNotCalledPaid: setting it up charges nothing.
 func TestAnEndedMonthlyCardPaymentIsNotCalledPaid(t *testing.T) {
 	b, _ := subscribedCardOrderWith(t, 0)
-	endOrderNow(t, b)
+	endOrderNow(t)
 	for lang, texts := range map[string][2]string{"en": {">Cancelled<", "Paid"}, "da": {">Opsagt<", "Betalt"}} {
 		if states := checkoutStates(t, b, lang); !strings.Contains(states, texts[0]) || strings.Contains(states, texts[1]) {
 			t.Errorf("%s: an ended monthly payment reads %q", lang, states)
@@ -441,7 +441,7 @@ func TestAnEndedInvoiceOrderAnnouncesNoMoreInvoices(t *testing.T) {
 			t.Fatalf("%s: a running order does not say when it is invoiced", lang)
 		}
 	}
-	endOrderNow(t, b)
+	endOrderNow(t)
 	for lang, text := range announced {
 		if strings.Contains(receipt(t, b, lang), text) {
 			t.Errorf("%s: an ended order still announces monthly invoices", lang)
