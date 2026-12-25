@@ -866,3 +866,12 @@ are Danish and existing profiles keep their details. The runtime's table privile
 do not change. Apply v110 to both stores before deploying the runtime. Once an EU
 order exists, recovery must use a release that understands its treatment: an older one
 would read the amounts as VAT-inclusive.
+
+## v111 holds each Pace feature until the operator releases it
+
+The migration adds an append-only table with one row per release of a feature request.
+The table belongs to the migration role, and the runtime reaches it only through three
+new functions. The candidate function for Pace now also requires a release for the
+current text, paying order and Pace. Features sent before the migration have no release
+and wait for one. Nothing else changes for existing requests. Apply v111 to both stores
+before deploying the runtime.

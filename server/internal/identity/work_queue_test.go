@@ -1299,7 +1299,7 @@ func TestWorkLeaseNeedsNoViewer(t *testing.T) {
 // An item that nobody has read is not open, so its customer's next item goes first.
 func TestWorkLeaseUnreadItemsWaitForTheOperator(t *testing.T) {
 	now := otherSent.Add(time.Hour)
-	for class, open := range map[workClass]bool{workProject: true, workFix: true, workFeature: false, "support": false, "": false} {
+	for class, open := range map[workClass]bool{workProject: true, workFix: true, workFeature: true, "support": false, "": false} {
 		if item := (queuedWork{class: class, request: "r", client: "c", sent: otherSent}).item(); item.Open != open || item.Class != class || item.Request != "r" ||
 			item.Client != "c" || !item.Sent.Equal(otherSent) || !item.Approved.IsZero() || !item.Resumed.IsZero() || !item.LastTurn.IsZero() {
 			t.Errorf("a %q reads %+v", class, item)
@@ -1313,7 +1313,7 @@ func TestWorkLeaseUnreadItemsWaitForTheOperator(t *testing.T) {
 	unread := queuedFeature("unread", "fast", otherSent, now, 0)
 	read := queuedFeature("read", "fast", otherSent.Add(time.Minute), now, 0)
 	unread.Client = read.Client
-	unread.Open = queuedWork{class: workFeature}.item().Open
+	unread.Open = queuedWork{class: "support"}.item().Open
 	expectOrder(t, "read", now, workSettings{}, unread, read)
 }
 

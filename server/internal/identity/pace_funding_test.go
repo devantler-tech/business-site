@@ -130,6 +130,8 @@ func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
 	assertPaceQueueCandidate(t, b, feature, 0)
 
 	q.target(t, proposalRequestID, linkedRepository)
+	assertPaceQueueCandidate(t, b, feature, 0)
+	q.releaseFeature(t, "recorded", feature, 0)
 	assertPaceQueueCandidate(t, b, feature, 1)
 	var repository, payment, tier, period string
 	if err := q.owner.QueryRow(t.Context(), `SELECT repository,payment_order,tier,period

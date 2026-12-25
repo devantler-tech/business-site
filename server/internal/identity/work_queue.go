@@ -80,6 +80,9 @@ func (s *Foundation) workClassReady(ctx context.Context, class workClass) bool {
 		return s.workEligibilityReady(ctx)
 	case workFix:
 		return s.includedTaskRecordingReady(ctx)
+	case workFeature:
+		// The gates of the operator's release and hold: without them nobody could stop one.
+		return s.paceReviewReady(ctx)
 	}
 	return false
 }
@@ -278,18 +281,51 @@ type queuedWork struct {
 	state                     string
 	sent                      time.Time
 	approved, resumed, turned *time.Time
+	pace                      queuedPace
 }
 
-// unread reports whether the operator must read the item before an agent may. They
-// read a project to approve it and wrote a fix themselves. Any other class waits until
-// it says here when its text was read, and its customer's next item goes first.
-func (c queuedWork) unread() bool {
-	return c.class != workProject && c.class != workFix
+// read reports whether the operator has read every listed item of the class. They read
+// a project to approve it, wrote a fix themselves and released a feature: the store
+// lists no other feature, so its customer's next one goes first. A new class waits
+// until it says here when its text was read.
+func (c queuedWork) read() bool {
+	return c.class == workProject || c.class == workFix || c.class == workFeature
 }
 
 func (c queuedWork) item() workItem {
-	return workItem{Class: c.class, Request: c.request, Client: c.client, Task: c.task, Open: !c.unread(),
+	item := workItem{Class: c.class, Request: c.request, Client: c.client, Task: c.task, Open: c.read(),
 		Sent: c.sent, Approved: instant(c.approved), Resumed: instant(c.resumed), LastTurn: instant(c.turned)}
+	if c.class == workFeature {
+		// A feature is never approved. The store names its project's approval.
+		item.Approved, item.Pace = time.Time{}, c.pace.funding()
+	}
+	return item
+}
+
+// queuedPace is what the store knows about the pace that pays for a feature. All of it
+// is absent for the other classes.
+type queuedPace struct {
+	tier, month *string
+	price, used *int64 // øre and microseconds
+	net         *bool  // the price is already without VAT
+	paid        *time.Time
+}
+
+func (p queuedPace) known() bool {
+	return p.tier != nil && p.month != nil && p.price != nil && p.used != nil && p.net != nil && p.paid != nil
+}
+
+// funding leaves out a price that cannot be divided into net and VAT, and the item is
+// then refused as unreadable.
+func (p queuedPace) funding() workPace {
+	if !p.known() {
+		return workPace{}
+	}
+	net := *p.price
+	if !*p.net {
+		net, _, _ = splitVAT(*p.price)
+	}
+	return workPace{Name: *p.tier, NetMinor: net, Paid: *p.paid, Month: *p.month, Used: time.Duration(*p.used) * time.Microsecond}
 }
 
 func instant(at *time.Time) time.Time {
@@ -303,20 +339,22 @@ func instant(at *time.Time) time.Time {
 // anything is ordered, and an item that cannot be placed or judged fails the reading.
 func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, workReading, error) {
 	served := []string{}
-	for _, class := range []workClass{workProject, workFix} {
+	for _, class := range []workClass{workProject, workFix, workFeature} {
 		if s.workClassReady(ctx, class) {
 			served = append(served, string(class))
 		}
 	}
 	rows, err := tx.Query(ctx, `SELECT class,request_id,client_id,COALESCE(authorization_id,''),state,sent_at,approved_at,resumed_at,turn_ended_at,
- observed_at,queue_revision,issued_fence FROM public.portal_work_candidates($1)`, served)
+ observed_at,queue_revision,issued_fence,p.tier,p.price_minor,p.net,p.paid_since,p.month,p.worked
+ FROM public.portal_work_candidates($1) c LEFT JOIN LATERAL public.portal_pace_work_facts(c.request_id,c.observed_at) p ON c.class='pace'`, served)
 	if err != nil {
 		return nil, workReading{}, errTriageStorage
 	}
 	var reading workReading
 	candidates, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c queuedWork, err error) {
 		err = row.Scan(&c.class, &c.request, &c.client, &c.task, &c.state, &c.sent, &c.approved, &c.resumed, &c.turned,
-			&reading.now, &reading.revision, &reading.fence)
+			&reading.now, &reading.revision, &reading.fence,
+			&c.pace.tier, &c.pace.price, &c.pace.net, &c.pace.paid, &c.pace.month, &c.pace.used)
 		return c, err
 	})
 	if err != nil {
@@ -329,6 +367,10 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 	for _, c := range candidates {
 		if c.state != "valid" {
 			return nil, workReading{}, errWorkFacts
+		}
+		if c.class == workFeature && !c.pace.known() {
+			// Its funding ended between the two reads of the statement.
+			return nil, workReading{}, workStale
 		}
 		items = append(items, c.item())
 	}

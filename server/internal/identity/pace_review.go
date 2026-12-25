@@ -15,6 +15,19 @@ type paceReview struct {
 	Kind     string
 	Reason   string
 	Key      string
+	Release  paceRelease
+}
+
+// paceRelease is the operator's one click that lets the queue serve a feature (#889).
+type paceRelease struct {
+	At       *time.Time // when it was released, while that release still holds
+	Possible bool       // the feature is open and its pace is paid
+	Text     int        // the request revision that the page shows
+	Key      string
+}
+
+func (r paceRelease) CanRelease() bool {
+	return r.At == nil && r.Possible
 }
 
 func (r paceReview) CanPause() bool {
@@ -29,7 +42,7 @@ func (s *Foundation) paceReviewReady(ctx context.Context) bool {
 	return s.proposalsReady(ctx) && s.paceWorkEnabled(ctx) && ctx.Err() == nil
 }
 
-func (s *Foundation) readPaceReview(ctx context.Context, p Principal, request string) (*paceReview, error) {
+func (s *Foundation) readPaceReview(ctx context.Context, p Principal, request string, text int) (*paceReview, error) {
 	var review paceReview
 	err := s.pool.QueryRow(ctx, `SELECT revision,kind,reason FROM public.portal_pace_review_state($1,$2,$3,$4::uuid)`,
 		request, p.issuer, p.subject, p.membershipIncarnation).Scan(&review.Revision, &review.Kind, &review.Reason)
@@ -37,6 +50,11 @@ func (s *Foundation) readPaceReview(ctx context.Context, p Principal, request st
 		return nil, nil
 	}
 	if err != nil {
+		return nil, errTriageStorage
+	}
+	review.Release = paceRelease{Text: text, Key: secret()}
+	if err := s.pool.QueryRow(ctx, `SELECT released_at,releasable FROM public.portal_pace_release_state($1,$2,$3,$4::uuid)`,
+		request, p.issuer, p.subject, p.membershipIncarnation).Scan(&review.Release.At, &review.Release.Possible); err != nil {
 		return nil, errTriageStorage
 	}
 	review.Key = secret()
@@ -50,6 +68,18 @@ type paceReviewDecision struct {
 }
 
 func (s *Foundation) recordPaceReview(ctx context.Context, p Principal, request string, decision paceReviewDecision, check workResponseCheck) error {
+	return s.recordPaceDecision(ctx, p, request, check, `SELECT public.portal_record_pace_review($1,$2,$3,$4::uuid,$5,$6,$7,$8)`,
+		decision.Seen, decision.Key, decision.Kind, decision.Reason)
+}
+
+// releasePaceFeature records that the operator has read this text of the feature.
+func (s *Foundation) releasePaceFeature(ctx context.Context, p Principal, request, key string, seen int64, text int, check workResponseCheck) error {
+	return s.recordPaceDecision(ctx, p, request, check, `SELECT public.portal_release_pace_feature($1,$2,$3,$4::uuid,$5,$6,$7)`, seen, text, key)
+}
+
+// recordPaceDecision runs one owner-controlled function for the operator and commits
+// after the last release checks.
+func (s *Foundation) recordPaceDecision(ctx context.Context, p Principal, request string, check workResponseCheck, query string, input ...any) error {
 	if p.membershipIncarnation == "" {
 		return ErrDenied
 	}
@@ -60,8 +90,8 @@ func (s *Foundation) recordPaceReview(ctx context.Context, p Principal, request 
 	defer review.close()
 	ctx, tx := review.ctx, review.tx
 	var outcome string
-	if err := tx.QueryRow(ctx, `SELECT public.portal_record_pace_review($1,$2,$3,$4::uuid,$5,$6,$7,$8)`,
-		request, p.issuer, p.subject, p.membershipIncarnation, decision.Seen, decision.Key, decision.Kind, decision.Reason).Scan(&outcome); err != nil {
+	args := append([]any{request, p.issuer, p.subject, p.membershipIncarnation}, input...)
+	if err := tx.QueryRow(ctx, query, args...).Scan(&outcome); err != nil {
 		return errTriageStorage
 	}
 	switch outcome {
@@ -93,6 +123,26 @@ func (b *browser) submitPaceReview(w http.ResponseWriter, r *http.Request) {
 	if reason := r.FormValue("reason"); reason != "" {
 		decision.Reason = &reason
 	}
+	b.savePaceDecision(w, r, func(ctx context.Context, p Principal, request string, check workResponseCheck) error {
+		return b.foundation.recordPaceReview(ctx, p, request, decision, check)
+	})
+}
+
+func (b *browser) submitPaceRelease(w http.ResponseWriter, r *http.Request) {
+	fields := onlyFields(r, "key", "seen", "text")
+	key := r.FormValue("key")
+	seen, err := strconv.ParseInt(r.FormValue("seen"), 10, 64)
+	text, valid := proposalNumber(r.FormValue("text"), 99999999)
+	if !fields || err != nil || seen < 0 || !valid || !opaqueRequestID.MatchString(key) {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
+	b.savePaceDecision(w, r, func(ctx context.Context, p Principal, request string, check workResponseCheck) error {
+		return b.foundation.releasePaceFeature(ctx, p, request, key, seen, text, check)
+	})
+}
+
+func (b *browser) savePaceDecision(w http.ResponseWriter, r *http.Request, save func(context.Context, Principal, string, workResponseCheck) error) {
 	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "operator")
 	defer cancel()
 	if !ok {
@@ -100,7 +150,7 @@ func (b *browser) submitPaceReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request := r.PathValue("id")
-	err = b.foundation.recordPaceReview(ctx, p, request, decision, check)
+	err := save(ctx, p, request, check)
 	if errors.Is(err, errProposalConflict) {
 		page := b.data(r, "pace-review-conflict", "", "")
 		page.Title, page.Intro = "The review decision could not be saved", ""

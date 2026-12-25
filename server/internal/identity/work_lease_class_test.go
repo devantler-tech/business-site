@@ -587,6 +587,7 @@ func seedItemHistory(t *testing.T, m *maintenanceFixture, fix classLease) (fence
 	for _, task := range []any{nil, fix.fix} {
 		fixtureExec(t, m.owner, `INSERT INTO portal_work_events(request_id,client_id,authorization_id,submission_key,kind,operator_issuer,operator_subject) VALUES($1,$2,$3,$4,'resumed','i','s')`, proposalRequestID, m.workspace, task, secret())
 	}
+	seedPaceRelease(t, m.owner, proposalRequestID, m.workspace)
 	fence, err := fix.insert(ctx, m.owner)
 	if err != nil {
 		t.Fatal("record the fix lease", err)
@@ -604,6 +605,20 @@ func seedItemHistory(t *testing.T, m *maintenanceFixture, fix classLease) (fence
 		t.Fatal(err)
 	}
 	return fence
+}
+
+func seedPaceRelease(t *testing.T, owner *pgxpool.Pool, request, workspace string) {
+	t.Helper()
+	fixtureExec(t, owner, `INSERT INTO portal_pace_releases(request_id,client_id,submission_key,request_revision,payment_order,tier,operator_issuer,operator_subject,operator_incarnation)
+ VALUES($1,$2,$3,0,'fictional-order','fast','i','s',gen_random_uuid())`, request, workspace, secret())
+}
+
+func paceReleases(t *testing.T, owner *pgxpool.Pool) (kept int) {
+	t.Helper()
+	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_pace_releases`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	return kept
 }
 
 func itemHistory(t *testing.T, db *pgxpool.Pool) (leases, targets, events int, fence int64) {
@@ -633,10 +648,13 @@ func TestWorkLeaseHistoryIsPurgedWithItsCustomer(t *testing.T) {
 		}
 	})
 	m.exec(t, `UPDATE portal_memberships SET revoked=true WHERE client_id=$1`, m.workspace)
+	if kept := paceReleases(t, m.owner); kept != 1 {
+		t.Fatalf("the fixture has %d releases", kept)
+	}
 	if n := purgeAged(t, m.owner); n != 1 {
 		t.Fatalf("the former customer was not purged: %d", n)
 	}
-	if leases, targets, events, issued := itemHistory(t, m.owner); leases+targets+events != 0 || issued != fence {
+	if leases, targets, events, issued := itemHistory(t, m.owner); leases+targets+events+paceReleases(t, m.owner) != 0 || issued != fence {
 		t.Fatalf("the purge kept %d leases, %d targets and %d events, and left fence %d of %d", leases, targets, events, issued, fence)
 	}
 }
@@ -651,11 +669,12 @@ func TestWorkLeaseEarlyPurgeTakesTargetsAndEvents(t *testing.T) {
 	fixtureExec(t, owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief) VALUES($1,'closed-workspace',$1,'website','Fictional website','Lease fixture')`, otherFixtureRequest)
 	fixtureExec(t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject) VALUES($1,'closed-workspace','devantler-tech/fictional-bakery','i','s')`, otherFixtureRequest)
 	fixtureExec(t, owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,operator_issuer,operator_subject) VALUES($1,'closed-workspace',$2,'finished','i','s')`, otherFixtureRequest, secret())
+	seedPaceRelease(t, owner, otherFixtureRequest, "closed-workspace")
 	var purged bool
 	if err := db.QueryRow(ctx, `SELECT public.portal_purge_closed_workspace('closed-workspace','2026-11-29 10:00:00Z','https://fixture.invalid','purger','request')`).Scan(&purged); err != nil || !purged {
 		t.Fatalf("the closed workspace was not purged: %v", err)
 	}
-	if _, targets, events, _ := itemHistory(t, owner); targets+events != 0 {
+	if _, targets, events, _ := itemHistory(t, owner); targets+events+paceReleases(t, owner) != 0 {
 		t.Fatalf("the early purge kept %d targets and %d events", targets, events)
 	}
 }
@@ -745,7 +764,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 	check("the ordinary grants", true)
 	// Every work function belongs to the queue, its web calls, or order timing.
 	var unlisted []string
-	calls := append(workQueueCallNames(), orderWorkStartFunction)
+	calls := append(workQueueCallNames(), orderWorkStartFunction, "public.portal_pace_work_facts(text,timestamptz)")
 	if err := owner.QueryRow(ctx, `SELECT COALESCE(array_agg(p.oid::regprocedure::text),'{}') FROM pg_proc p
  WHERE p.pronamespace='public'::regnamespace AND p.proname ~ '_work_' AND p.proname !~ '_work_queue_revision$'
  AND p.oid<>ALL(SELECT name::regprocedure::oid FROM unnest($1::text[]) name)`, append(calls, workLeaseFunctions...)).Scan(&unlisted); err != nil || len(unlisted) != 0 {
@@ -795,7 +814,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 		var kept bool
 		if err := tx.QueryRow(ctx, `SELECT bool_or(has_any_column_privilege('portal_runtime',name,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege('portal_runtime',name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  OR (SELECT bool_or(has_function_privilege('portal_runtime',signature,'EXECUTE')) FROM unnest($1::text[]) signature)
- FROM unnest(ARRAY['portal_work_targets','portal_work_events','portal_work_leases','portal_work_lease_slot']) name`, workLeaseFunctions).Scan(&kept); err != nil || kept {
+ FROM unnest(ARRAY['portal_work_targets','portal_work_events','portal_work_leases','portal_work_lease_slot','portal_pace_releases']) name`, workLeaseFunctions).Scan(&kept); err != nil || kept {
 			t.Errorf("the job left the web login a privilege on lease storage: %v", err)
 		}
 	})

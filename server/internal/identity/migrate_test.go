@@ -805,8 +805,17 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version=108;`)
 }
 
+func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	restoreFixtureFunction(t, owner, paceQueueCandidateFactsSchema, "public.portal_pace_work_candidate")
+	fixtureExec(t, owner, "DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text,text,text),public.portal_request_text_revision(text,text);
+ DROP TABLE public.portal_pace_releases;
+ DELETE FROM portal_schema_version WHERE version=111;`)
+}
+
 func rewindEUSalesFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindPaceReleasesFixture(t, owner)
 	fixtureExec(t, owner, `ALTER TABLE public.portal_card_checkouts DROP COLUMN customer_id;
  ALTER TABLE public.portal_orders DROP CONSTRAINT portal_order_vat, DROP COLUMN vat_treatment, DROP COLUMN vat_country,
   DROP COLUMN vat_number, DROP COLUMN vat_name, DROP COLUMN vat_checked_at, DROP COLUMN vat_check_reference;

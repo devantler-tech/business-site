@@ -74,7 +74,7 @@ func (b *browser) loadPaceTriage(r *http.Request, request projectRequest, page *
 		}
 		funding = source
 		if p.membershipIncarnation != "" && s.proposalsReady(ctx) {
-			review, err = s.readPaceReview(ctx, p, request.ID)
+			review, err = s.readPaceReview(ctx, p, request.ID, request.Revision)
 			if err != nil {
 				return err
 			}
