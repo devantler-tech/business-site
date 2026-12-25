@@ -60,9 +60,9 @@ func TestOrderRefusesAnotherCustomer(t *testing.T) {
 	}
 }
 
-// TestProposalWriteRefusesAnotherCustomer calls the request lock directly. The
-// queries after it name the customer too, so the pages alone cannot show that it
-// refuses a request of another customer.
+// TestProposalWriteRefusesAnotherCustomer calls the request lock directly. Most
+// queries after it name the customer too, so ending and withdrawing from an order
+// would be refused even if the lock did not check the customer.
 func TestProposalWriteRefusesAnotherCustomer(t *testing.T) {
 	b := acceptanceFixture(t)
 	for _, trial := range []struct {
