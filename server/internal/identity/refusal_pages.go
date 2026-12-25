@@ -93,21 +93,18 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 	d.LanguageURL = b.visible(path) + "?lang=" + other
 }
 
-// longTextFields are the form fields that take a person time to write.
-var longTextFields = []string{
-	"title", "brief", "reason", "details",
-	"scope", "deliverables", "one_time_terms", "monthly_terms", "processing_schedule_en", "processing_schedule_da",
-}
+// customerTextFields are the customer form fields that take time to write.
+var customerTextFields = []string{"title", "brief", "reason", "details"}
 
-// unsentTexts returns what the visitor wrote in a refused form. A sign-in lasts 30
+// unsentTexts returns what a customer wrote in a refused form. A sign-in lasts 30
 // minutes, and a form sent after that would otherwise lose the text. Only the
 // portal's own pages get it back, so another site cannot put words on this page.
 func (b *browser) unsentTexts(r *http.Request) []string {
-	if r.Header.Get("Origin") != b.origin {
+	if r.Header.Get("Origin") != b.origin || strings.HasPrefix(r.URL.Path, "/portal/operator/") {
 		return nil
 	}
 	var texts []string
-	for _, field := range longTextFields {
+	for _, field := range customerTextFields {
 		if text := strings.TrimSpace(r.PostForm.Get(field)); text != "" {
 			texts = append(texts, text)
 		}

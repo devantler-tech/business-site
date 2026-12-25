@@ -180,6 +180,12 @@ func TestOtherExpiredFormsAskToOpenThePageAgain(t *testing.T) {
 // html sends a request as a browser navigation does.
 func (b *browserFixture) html(t *testing.T, method, path string, form url.Values, languages string) (int, string) {
 	t.Helper()
+	status, body, _ := b.navigate(t, method, path, form, languages)
+	return status, body
+}
+
+func (b *browserFixture) navigate(t *testing.T, method, path string, form url.Values, languages string) (int, string, http.Header) {
+	t.Helper()
 	r, err := http.NewRequestWithContext(b.f.ctx, method, b.site.URL+path, strings.NewReader(form.Encode()))
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +205,7 @@ func (b *browserFixture) html(t *testing.T, method, path string, form url.Values
 	if err != nil {
 		t.Fatal(err)
 	}
-	return res.StatusCode, string(body)
+	return res.StatusCode, string(body), res.Header
 }
 
 func TestMissingPageHasAWayBack(t *testing.T) {

@@ -2,7 +2,6 @@ package identity
 
 import (
 	"html"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,20 +12,11 @@ import (
 // returns where the portal sends the customer.
 func (b *browserFixture) signInWith(path, languages string) string {
 	b.t.Helper()
-	r, err := http.NewRequestWithContext(b.t.Context(), http.MethodGet, b.site.URL+path, nil)
-	if err != nil {
-		b.t.Fatal(err)
+	status, _, headers := b.navigate(b.t, http.MethodGet, path, nil, languages)
+	if status != http.StatusSeeOther {
+		b.t.Fatalf("login start status=%d", status)
 	}
-	r.Header.Set("Accept-Language", languages)
-	res, err := b.client.Do(r)
-	if err != nil {
-		b.t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusSeeOther {
-		b.t.Fatalf("login start status=%d", res.StatusCode)
-	}
-	status, _, headers := b.request("GET", b.authorize(res.Header.Get("Location")), nil, "")
+	status, _, headers = b.request("GET", b.authorize(headers.Get("Location")), nil, "")
 	if status != http.StatusSeeOther {
 		b.t.Fatalf("callback status=%d", status)
 	}
@@ -78,43 +68,29 @@ func TestSavingContactDetailsSaysSo(t *testing.T) {
 // TestChosenLanguageSurvivesASignInThatFails: someone who chose English keeps it
 // in a Danish browser when the sign-in is refused or its return address is broken.
 func TestChosenLanguageSurvivesASignInThatFails(t *testing.T) {
-	danishBrowser := func(b *browserFixture, path string) (*http.Response, string) {
-		t.Helper()
-		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, b.site.URL+path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.Header.Set("Accept-Language", "da-DK")
-		res, err := b.client.Do(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = res.Body.Close() }()
-		body, err := io.ReadAll(res.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res, string(body)
-	}
 	b := newBrowserFixture(t)
-	if res, _ := danishBrowser(b, "/portal/sign-in?lang=en"); res.StatusCode != http.StatusSeeOther {
-		t.Fatal("sign-in did not start", res.StatusCode)
+	danishBrowser := func(path string) (int, string, http.Header) {
+		t.Helper()
+		return b.navigate(t, http.MethodGet, path, nil, "da-DK")
 	}
-	if res, body := danishBrowser(b, "/portal/callback?code=x"); res.StatusCode != http.StatusBadRequest || !strings.Contains(body, `<html lang="en"`) {
-		t.Fatal("the broken return switched language", res.StatusCode)
+	if status, _, _ := danishBrowser("/portal/sign-in?lang=en"); status != http.StatusSeeOther {
+		t.Fatal("sign-in did not start", status)
+	}
+	if status, body, _ := danishBrowser("/portal/callback?code=x"); status != http.StatusBadRequest || !strings.Contains(body, `<html lang="en"`) {
+		t.Fatal("the broken return switched language", status)
 	}
 	// An invitation is missing, so the refusal returns to a fresh sign-in.
 	for range refusalLimit - 1 {
-		res, _ := danishBrowser(b, "/portal/signed-out")
-		if res.StatusCode != http.StatusSeeOther {
-			t.Fatal("the fresh sign-in did not start", res.StatusCode)
+		status, _, headers := danishBrowser("/portal/signed-out")
+		if status != http.StatusSeeOther {
+			t.Fatal("the fresh sign-in did not start", status)
 		}
-		if status, _, _ := b.request("GET", b.authorize(res.Header.Get("Location")), nil, ""); status != http.StatusSeeOther {
+		if status, _, _ := b.request("GET", b.authorize(headers.Get("Location")), nil, ""); status != http.StatusSeeOther {
 			t.Fatal("the uninvited sign-in was not refused", status)
 		}
 	}
-	res, _ := danishBrowser(b, "/portal/signed-out")
-	status, body, _ := b.request("GET", b.authorize(res.Header.Get("Location")), nil, "")
+	_, _, headers := danishBrowser("/portal/signed-out")
+	status, body, _ := b.request("GET", b.authorize(headers.Get("Location")), nil, "")
 	if status != http.StatusForbidden || !strings.Contains(body, `<html lang="en"`) {
 		t.Fatal("the refusal switched language", status)
 	}
@@ -148,5 +124,16 @@ func TestRefusedFormGivesTheTextBack(t *testing.T) {
 		if strings.Contains(page, "<b>") {
 			t.Fatal("the text was not escaped")
 		}
+	}
+	// A real browser has also dropped its cookies by then.
+	b.client.Jar = nil
+	status, page, _ := b.request(http.MethodPost, "/portal/requests", form, b.site.URL)
+	if status != http.StatusForbidden || !strings.Contains(page, html.EscapeString(brief)) {
+		t.Fatal("the text was lost with the cookies", status)
+	}
+	// An operator form reuses the field names for codes, so it returns nothing.
+	status, page, _ = b.request(http.MethodPost, "/portal/operator/requests/"+proposalRequestID+"/pace-pause", form, b.site.URL)
+	if status != http.StatusForbidden || strings.Contains(page, "Our new website") {
+		t.Fatal("an operator form returned its text", status)
 	}
 }

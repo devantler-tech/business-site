@@ -131,10 +131,6 @@
   resize: vertical;
 }
 
-.unsent-texts textarea + textarea {
-  margin-top: 0.75rem;
-}
-
 .request-receipt dt {
   font-weight: 600;
   margin-top: 1.5rem;
@@ -912,6 +908,10 @@ form.pace-plan-choice label {
   min-block-size: 6.5rem;
   max-block-size: 18rem;
   field-sizing: content;
+}
+
+.unsent-texts textarea + textarea {
+  margin-top: 0.75rem;
 }
 
 .offer-kind {
