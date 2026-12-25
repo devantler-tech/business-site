@@ -1,9 +1,6 @@
 {
   const demo = document.querySelector('[data-workshop-demo]')
   if (demo) {
-    // The web app page links here by name; the visitor already asked for the demo.
-    if (location.hash === `#${demo.id}`) demo.open = true
-
     const controls = demo.querySelector('fieldset')
     const attendance = [...controls.querySelectorAll('input[type="radio"]')]
     const roomOption = controls.querySelector('[data-room-option]')

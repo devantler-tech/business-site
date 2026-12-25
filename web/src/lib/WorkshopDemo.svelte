@@ -47,7 +47,7 @@
 </details>
 
 <style>
-  details { margin-block: 1rem .5rem; border-block: 1px solid var(--line); }
+  details { scroll-margin-top: 1.5rem; margin-block: 1rem .5rem; border-block: 1px solid var(--line); }
   summary { min-height: 44px; padding-block: .7rem; font-weight: 650; color: var(--accent); cursor: pointer; }
   .workflow { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1.5rem 2rem; padding: 1rem; background: var(--paper); }
   .workflow p { margin: 0 0 .75rem; }

@@ -86,7 +86,7 @@ export const load = (({ params }) => {
     faq: FEATURE_OFFER_COPY || !business.companyEnabled ? null : publishedFaq(locale),
     email,
     contactEmail: projectInquiryEnabled ? email : undefined,
-    contactPhone: projectInquiryEnabled && callsWelcome ? { label: companyCopy[locale].phone, number: companyFacts().phone } : undefined,
+    contactPhone: projectInquiryEnabled && callsWelcome && companyFacts().phone ? { label: companyCopy[locale].phone, number: companyFacts().phone } : undefined,
     inquiryUrl: projectInquiryEnabled
       ? `${business.inquiryUrl}?subject=${encodeURIComponent(t.inquirySubject)}&body=${encodeURIComponent(t.inquiryPrompts.join('\r\n\r\n'))}`
       : business.inquiryUrl,

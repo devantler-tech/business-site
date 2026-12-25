@@ -18,7 +18,10 @@ export const customerScope = {
   }
 } as const
 
-/** Whether the homepage invites new customers to call. Off, it offers email only and shows no number. */
+/**
+ * Whether the homepage invites new customers to call. Off, it shows no number and its first step offers
+ * email only. The terms, and the FAQ answer that quotes them, keep their own approved wording.
+ */
 export const callsWelcome: boolean = true
 
 // Permanent invitation after verified source-owned publication (#149). The home
