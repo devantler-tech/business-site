@@ -52,3 +52,14 @@ func (s *Foundation) customerCardCountryConfirmed(ctx context.Context, p Princip
 	client, err := s.requestClient(ctx, p)
 	return err == nil && s.cardCountryConfirmed(ctx, s.pool, client, sale)
 }
+
+// customerBillingMatches reports whether the saved details are complete and still
+// those the order was placed with, so asking for them again would not help.
+func (s *Foundation) customerBillingMatches(ctx context.Context, p Principal, sale saleVAT) bool {
+	client, err := s.requestClient(ctx, p)
+	if err != nil {
+		return false
+	}
+	country, number, err := billingRegion(ctx, s.pool, client)
+	return err == nil && country == sale.contactCountry() && sale.matches(country, number)
+}

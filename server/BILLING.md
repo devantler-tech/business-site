@@ -140,8 +140,12 @@ again. Nobody has to prepare anything in Numina. Viewing pages never writes to N
 An existing contact is taken over only when the customer's sign-in has verified the same email.
 Another customer's CVR number, two contacts with the same email, an unverified match, a contact
 of another workspace and a country outside Denmark are left to the operator, and checkout does
-not offer card payment for them. Without confirmation, a new
-order offers invoice payment when enabled. The portal reads the linked contact when showing the
+not offer card payment for them. When the details are complete but
+cannot be confirmed, checkout says so and does not ask for them again. Without confirmation, a new
+order offers invoice payment when enabled. A customer who chose a country outside Denmark and the EU
+cannot order in either way: checkout says that the project needs a separate assessment first, and the
+operator sees the country before sharing an offer. The portal records no assessment, so such a project
+is agreed outside it. The portal reads the linked contact when showing the
 choice, placing a card order and creating each Checkout Session. A missing contact or an unavailable
 lookup blocks those actions. The portal hides payable links and the retry action on an
 existing order while confirmation is unavailable, and continues processing signed events
@@ -211,7 +215,9 @@ invoices only for orders on the invoice collection path.
   - `checkout.session.expired` and `checkout.session.async_payment_failed` never fund; they
     close the session.
   - The paid amount and currency must equal the order's amount for that period exactly.
-    A browser return to the receipt is never proof of payment.
+    A browser return to the receipt is never proof of payment. The success address only makes the
+    page say that a payment just made is waiting for confirmation; the link stays until Stripe's event
+    arrives.
 
 ## Agreed discount
 
@@ -512,8 +518,8 @@ Each is queued in the same transaction as the order or withdrawal that causes it
 New orders require a configured sender, complete terms and a contact address;
 otherwise the order and its side effects roll back. Until a customer has saved a name, email and country
 (Denmark and EU countries are saved only with an address), the order page names what is missing and links to the contact details in place of the
-order button; saving them returns to the same order and add-ons. A workspace already linked to a
-Numina contact needs only the name and email. The server refuses an order without these details. The client can read the full
+order button; saving them returns to the same order and add-ons. A workspace already linked to a Numina contact needs them too.
+The server refuses an order without these details. The client can read the full
 terms before ordering, and a changed terms reference requires a fresh review. For a new customer order with hosting, checkout requires both the approved standard processing agreement and the project schedule from the accepted offer. The confirmation freezes both in the language used at checkout.
 An existing order's retry acknowledges the original order without replacing its
 frozen confirmation, even after the terms or contact change. Withdrawal itself

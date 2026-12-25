@@ -387,6 +387,13 @@ func (v *customerViews) returnToCurrentWorkspace() {
 	}
 }
 
+// setFictionalContact fills in what a customer needs to save before ordering.
+func setFictionalContact(form url.Values) {
+	for field, value := range map[string]string{"name": "Fictional Client", "email": "client@example.invalid", "country": "DK", "street": "Fixture 1", "zip": "8000", "city": "Aarhus"} {
+		form.Set(field, value)
+	}
+}
+
 // begin and finish do everything a customer can do, as a customer and in the view.
 func (v *customerViews) begin() {
 	v.t.Helper()
@@ -395,8 +402,7 @@ func (v *customerViews) begin() {
 	v.returnToCurrentWorkspace()
 	v.open("/contact?lang=en")
 	v.submit("/contact", "", func(form url.Values) {
-		form.Set("name", "Fictional Client")
-		form.Set("email", "client@example.invalid")
+		setFictionalContact(form)
 		form.Set("company", "")
 	})
 	v.open("/contact?lang=da")

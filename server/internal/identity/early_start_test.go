@@ -105,7 +105,7 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", orderRetry(t, b), b.site.URL); status != 409 {
 		t.Fatalf("a retry without the early-start request was admitted: %d", status)
 	}
-	if body := receipt(t, b, "en"); !strings.Contains(body, "You asked for work to begin within the withdrawal period") ||
+	if body := receipt(t, b, "en"); !strings.Contains(body, "you asked for work to begin right away, before the withdrawal period ends.") ||
 		!strings.Contains(body, "You pay for the work done until you withdraw") ||
 		!strings.Contains(body, "We refund the remaining amount "+withdrawalRefundTiming) {
 		t.Fatal("the receipt does not confirm the early-start request and explain the proportional refund")

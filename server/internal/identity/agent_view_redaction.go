@@ -222,7 +222,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[requestCancellation](): {"Key": agentSafe, "Notice": agentSafe},
 	reflect.TypeFor[requestInputErrors]():  {"Brief": agentSafe, "Title": agentSafe},
 	reflect.TypeFor[requestPageData](): {
-		"CardHold": agentSafe, "ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
+		"CardHold": agentSafe, "PaymentReturned": agentSafe, "ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
 		"OrderTermsHash": agentSafe, "PaceAgreementID": agentSafe, "View": agentSafe, "WithdrawalName": agentName,
 	},
 	reflect.TypeFor[requestPreferences]():        {"Addons": agentSafe, "Hosting": agentSafe, "Pace": agentSafe},
@@ -234,7 +234,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Country": agentSafe, "Name": agentName, "Number": agentIdentifier, "Reference": agentIdentifier, "Treatment": agentSafe,
 	},
 	reflect.TypeFor[triagePageData](): {
-		"HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
+		"CustomerCountry": agentSafe, "HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
 		"ProposalKey": agentSafe, "SharingKey": agentSafe,
 	},
 	reflect.TypeFor[workApprovalInput](): {"Acceptance": agentSafe, "EvidenceHash": agentSafe, "Key": agentSafe, "Order": agentSafe},

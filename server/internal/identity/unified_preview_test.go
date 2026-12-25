@@ -129,8 +129,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatalf("fictional proposal did not confirm: %d", status)
 	}
 	contact := workNativeForm(t, mustPage(t, b, "/contact"), "contact")
-	contact.Set("name", "Fictional Client")
-	contact.Set("email", "client@example.invalid")
+	setFictionalContact(contact)
 	if status, _, _ := b.request(http.MethodPost, "/contact", contact, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional contact was not saved: %d", status)
 	}
