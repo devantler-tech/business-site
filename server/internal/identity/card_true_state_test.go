@@ -1,4 +1,4 @@
-// cspell:words Projekter fakturaland vurdering bestille bestilles bekræftelse betalingsudbyderen midlertidigt utilgængelig Betalingslinket tilgængeligt løsning fakturaoplysninger oplyst Vurder blive
+// cspell:words Projekter fakturaland vurdering bestille bestilles bekræftelse betalingsudbyderen midlertidigt utilgængelig Betalingslinket linket tilgængeligt løsning fakturaoplysninger oplyst Vurder blive
 package identity
 
 import (
@@ -202,8 +202,8 @@ func TestCardReturnIsShownWhileTheLinkIsHidden(t *testing.T) {
 	}
 	clear(provider.contacts)
 	for lang, want := range map[string][2]string{
-		"en": {"If you have just paid, we are waiting for confirmation", "The payment link is not available right now. Try again later"},
-		"da": {"Hvis du lige har betalt, venter vi på bekræftelse", "Betalingslinket er ikke tilgængeligt lige nu. Prøv igen senere"},
+		"en": {"If you have just paid, we are waiting for confirmation", "The link for your other payment is not available right now. Try again later"},
+		"da": {"Hvis du lige har betalt, venter vi på bekræftelse", "Linket til din anden betaling er ikke tilgængeligt lige nu. Prøv igen senere"},
 	} {
 		page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?paid=one-time&lang="+lang)
 		if !strings.Contains(page, want[0]) || !strings.Contains(page, want[1]) || strings.Contains(page, `class="checkout-link"`) {
@@ -260,5 +260,26 @@ func TestCardCustomerCountryIsForOperators(t *testing.T) {
 	operator := authenticateExistingMember(t, b, "proposal-operator")
 	if country, err := b.svc.readRequestCountry(t.Context(), operator, proposalRequestID, "en"); err != nil || country != "Not given yet" {
 		t.Errorf("the operator read %q: %v", country, err)
+	}
+}
+
+// TestCardReturnFromTheOnlyPaymentHasOneMessage covers the same moment without a second
+// payment: "try again later" would read as if the payment had failed.
+func TestCardReturnFromTheOnlyPaymentHasOneMessage(t *testing.T) {
+	b, _ := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	b.svc.LinkBillingContactReader(fixtureBillingContact{country: "SE"})
+	path := "/portal/requests/" + proposalRequestID + "?lang=en"
+	page := mustPage(t, b, path+"&paid=one-time")
+	if !strings.Contains(page, "If you have just paid, we are waiting for confirmation") || strings.Contains(page, `class="checkout-link"`) {
+		t.Error("the payment is not mentioned, or the link is open")
+	}
+	for _, doubt := range []string{"Try again later", "Card payment requires"} {
+		if strings.Contains(page, doubt) {
+			t.Errorf("a customer who has just paid also reads %q", doubt)
+		}
+	}
+	if page = mustPage(t, b, path); !strings.Contains(page, "Card payment requires") && !strings.Contains(page, "The payment link is not available right now.") {
+		t.Error("a hidden link is not explained")
 	}
 }

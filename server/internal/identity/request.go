@@ -457,7 +457,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				}
 				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
 				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p, page.Order.VAT) {
-					page.CardCountryHold = true
+					// A customer who comes back from paying is told that, not that the same link is gone.
+					page.CardCountryHold = slices.ContainsFunc(page.Checkouts, func(c orderCheckout) bool {
+						return payable(c) && c.Purpose != page.PaymentReturned
+					})
 					if b.foundation.customerBillingMatches(ctx, p, page.Order.VAT) {
 						page.CardHold = "unconfirmed"
 					} else if page.Order.VAT.Abroad() {
