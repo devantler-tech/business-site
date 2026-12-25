@@ -30,6 +30,9 @@ for (const locale of ["en", "da"]) {
   for (const id of ["main", "technical-title", "technical-projects", "more-public-products", "open-title", "family-title", "-self-hosted-personal-apps", "️-platform---", "research", "-data-product-", "-exploration-of-state-of-the-art-technology-architectures-and-tools-to-create-future-proof-data-spaces", "-reusable-workflows-", "-actions-", "️-world-at-ruin--", "-unifi-provider---"]) {
     assert.ok(html.includes(`id="${id}"`), `missing retained destination ${id}`);
   }
+  assert.ok(html.indexOf("id=\"family-title\"") < html.indexOf("id=\"open-title\""), "client work comes before the developer tools");
+  assert.ok(html.indexOf("href=\"#family-title\"") < html.indexOf("href=\"#open-title\""), "the page index follows the same order");
+  assert.ok(html.includes(locale === "da" ? "Hosting af dit projekt har en fast månedspris" : "Hosting for your project has a fixed monthly price"), "the hosting example agrees with the fixed monthly price");
   assert.ok(html.includes('data-ksail-workflow') && html.includes('data-ksail-detail'));
   assert.ok(html.includes('PolyForm Shield'));
   assert.ok(html.includes('href="https://github.com/orgs/devantler-tech/repositories"'));
