@@ -93,8 +93,9 @@ func TestCardOutsideEUKeepsAPlacedOrder(t *testing.T) {
 // TestCardNoticeAsksOnlyForMissingDetails covers complete details that Numina cannot confirm.
 func TestCardNoticeAsksOnlyForMissingDetails(t *testing.T) {
 	b, _, provider, _ := euOrderFixture(t)
-	asks := map[string]string{"en": "Card payment requires complete and confirmed billing details.", "da": "Kortbetaling kræver, at dine fakturaoplysninger er udfyldt og bekræftet."}
+	asks := map[string]string{"en": "Before you can order, add your country and address.", "da": "Udfyld land og adresse, før du kan bestille."}
 	held := map[string]string{"en": "Card payment is not available for your details right now. Write to ned@devantler.tech if you want to pay by card.", "da": "Kortbetaling er ikke tilgængelig med dine oplysninger lige nu. Skriv til ned@devantler.tech, hvis du vil betale med kort."}
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
 	for lang, notice := range asks {
 		if !strings.Contains(receipt(t, b, lang), notice) {
 			t.Errorf("%s: missing details are not asked for", lang)
@@ -104,7 +105,7 @@ func TestCardNoticeAsksOnlyForMissingDetails(t *testing.T) {
 	provider.contacts["other"] = numina.Contact{ID: "other", Name: "Same Company", Email: "other@example.invalid", CVR: 12345678}
 	for lang, notice := range held {
 		page := html.UnescapeString(receipt(t, b, lang))
-		if strings.Contains(page, asks[lang]) || !strings.Contains(page, notice) {
+		if strings.Contains(page, asks[lang]) || strings.Contains(page, "complete and confirmed billing details") || strings.Contains(page, "er udfyldt og bekræftet") || !strings.Contains(page, notice) {
 			t.Errorf("%s: complete details are asked for again, or the customer has no way forward", lang)
 		}
 		if !strings.Contains(page, `name="collection" value="invoice"`) {
@@ -119,6 +120,7 @@ func TestCardOperatorSeesTheCustomersCountry(t *testing.T) {
 	customer := b.client
 	triageSignIn(t, b, "country-operator", "operator-workspace", "operator")
 	operator := b.client
+	fixtureExec(t, b.pool, `DELETE FROM portal_contacts`)
 	for _, trial := range []struct {
 		billing url.Values
 		en, da  string
@@ -314,6 +316,22 @@ func TestOrderPageSeparatesTheOrderDateFromTheWithdrawalDeadline(t *testing.T) {
 	for lang, w := range words {
 		if page := receipt(t, b, lang); strings.Contains(page, w[3]) || !strings.Contains(page, w[4]) {
 			t.Errorf("%s: a withdrawn order still asks for its invoice to be paid", lang)
+		}
+	}
+}
+
+// TestOutsideEUOfferWithoutAScheduleCannotBeOrdered covers a customer outside the EU
+// whose accepted offer also lacks its processing agreement: two holds never add up to an order form.
+func TestOutsideEUOfferWithoutAScheduleCannotBeOrdered(t *testing.T) {
+	b := acceptHostingOfferWithoutSchedule(t)
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='other',cvr='',street='',zip='',city=''`)
+	for _, lang := range []string{"en", "da"} {
+		page := orderPageText(t, b, "lang="+lang)
+		if strings.Contains(page, `name="terms_hash"`) || strings.Contains(page, `name="collection"`) {
+			t.Errorf("%s: the order form is offered", lang)
+		}
+		if !strings.Contains(page, `href="mailto:ned@devantler.tech"`) {
+			t.Errorf("%s: the customer has no way forward", lang)
 		}
 	}
 }
