@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words afviser almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter */}}
+<!doctype html>{{/* cspell:words afviser almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter regnskab */}}
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
@@ -224,6 +224,7 @@
     </p>
     {{end}}
   {{end}}
+  {{if not .InternalOption}}<p id="order-privacy" class="request-brief">{{if eq .Lang "da"}}Jeg deler dine kontakt- og fakturaoplysninger med Numina til regnskab og fakturaer og med Stripe, hvis du betaler med kort eller MobilePay. Læs mere under <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>.{{else}}I share your contact and billing details with Numina for accounting and invoices and, if you pay by card or MobilePay, with Stripe. Read more under <a href="{{public .Lang}}privacy/">Privacy and cookies</a>.{{end}}</p>{{end}}
   <p data-order-hint hidden>{{if eq .Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
   <button type="submit">{{if .InternalOption}}{{if eq .Lang "da"}}Afgiv intern bestilling{{else}}Place internal order{{end}}{{else if eq .Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>
 </form>
