@@ -62,9 +62,11 @@ updates:
       - dependency-name: mermaid
         update-types: [version-update:semver-major]
   # The base image the server ships on: its certificates and time zone data. Weekly, because the
-  # image is rebuilt often. No cooldown: Dependabot cannot read release dates from gcr.io and would
-  # ignore it. CI verifies the publisher's signature on every proposed digest instead.
+  # image is rebuilt often. CI verifies the publisher's signature on every proposed digest. The
+  # cooldown has no effect today: Dependabot cannot read release dates from gcr.io and skips it.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
