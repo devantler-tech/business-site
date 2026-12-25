@@ -197,13 +197,7 @@ func TestCardReturnSaysThePaymentIsBeingConfirmed(t *testing.T) {
 // TestCardReturnIsShownWhileTheLinkIsHidden covers a customer who comes back from paying
 // while the country cannot be confirmed: the link is hidden, but not the news.
 func TestCardReturnIsShownWhileTheLinkIsHidden(t *testing.T) {
-	b, stripe, provider, _ := euOrderFixture(t)
-	mustSaveBilling(t, b, nil)
-	form, _ := euOrderForm(t, b, "en")
-	form.Set("collection", "card")
-	if status := postCardOrder(t, b, form); status != http.StatusSeeOther || len(stripe.sessions()) != 2 {
-		t.Fatalf("the card order returned %d with %d checkouts", status, len(stripe.sessions()))
-	}
+	b, provider := openDanishCardOrder(t)
 	clear(provider.contacts)
 	for lang, want := range map[string][2]string{
 		"en": {"If you have just paid, we are waiting for confirmation", "The link for your other payment is not available right now. Try again later"},
@@ -364,13 +358,7 @@ func TestWithdrawnOrderIsNotBeingInvoiced(t *testing.T) {
 // TestCardPaymentAfterTheBillingDetailsChanged covers an open payment for an order
 // that no longer matches the saved details: the customer can correct them or write.
 func TestCardPaymentAfterTheBillingDetailsChanged(t *testing.T) {
-	b, stripe, _, _ := euOrderFixture(t)
-	mustSaveBilling(t, b, nil)
-	form, _ := euOrderForm(t, b, "en")
-	form.Set("collection", "card")
-	if status := postCardOrder(t, b, form); status != http.StatusSeeOther || len(stripe.sessions()) != 2 {
-		t.Fatalf("the card order returned %d", status)
-	}
+	b, _ := openDanishCardOrder(t)
 	mustSaveBilling(t, b, germanPrivate)
 	for lang, want := range map[string][2]string{
 		"en": {"The payment link requires your billing details to match the order.", "The link for your other payment requires your billing details to match the order."},
@@ -400,4 +388,17 @@ func TestOutsideEUOfferWithoutAScheduleCannotBeOrdered(t *testing.T) {
 			t.Errorf("%s: the customer has no way forward", lang)
 		}
 	}
+}
+
+// openDanishCardOrder places a Danish card order whose two payments are still open.
+func openDanishCardOrder(t *testing.T) (*browserFixture, *fakeNumina) {
+	t.Helper()
+	b, stripe, provider, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, nil)
+	form, _ := euOrderForm(t, b, "en")
+	form.Set("collection", "card")
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther || len(stripe.sessions()) != 2 {
+		t.Fatalf("the card order returned %d with %d checkouts", status, len(stripe.sessions()))
+	}
+	return b, provider
 }
