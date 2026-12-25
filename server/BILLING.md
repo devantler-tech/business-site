@@ -476,6 +476,7 @@ the sale of paces (#891).
   - A refund or dispute of one of the portal's own payments that is not funded yet answers
     `500`, so Stripe retries it after the payment event: a one-time Checkout Session the portal
     stored, or an invoice of one of its subscriptions, known or carrying its order marker.
+  - `charge.dispute.closed` counts the disputed amount as returned when the dispute is lost.
   - A won dispute is not restored automatically; the operator decides. The same goes for a
     refund that fails later at Stripe: its line in the operator's list does not come back.
 - **Payments that need the operator.** The operator's request list and the request itself say
@@ -486,9 +487,12 @@ the sale of paces (#891).
     withdrawal, and counts what Stripe has already refunded. The portal cannot see a bank
     transfer back, so an invoice's line ends after 60 days.
   - A card payment pays for nothing: a wrong amount or currency, or a renewal after the order's
-    end or withdrawal. It is kept in `portal_card_money` until all of it is refunded or disputed.
+    end or withdrawal. It is kept in `portal_card_money` until all of it is refunded or lost in
+    a dispute.
     A full refund of a one-time payment closes its session, so the customer can pay again.
     A month paid with a wrong amount is still unpaid after its refund, but is not listed.
+  - A dispute does not end either line, because an inquiry moves no money and a won dispute
+    gives it back. The line then asks the operator to check the case in Stripe first.
   - Monthly billing has ended here, but Stripe has not confirmed that its subscription has.
     Ending it in the Stripe Dashboard clears the line.
 - **Numina credit notes stay manual.** The operator issues a credit note in Numina by hand.
@@ -665,7 +669,7 @@ Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site
   `2026-10-28.endive` and the events `checkout.session.completed`,
   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
   `checkout.session.expired`, `invoice.paid`, `customer.subscription.deleted`,
-  `charge.refunded` and `charge.dispute.created`.
+  `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`.
 
 For the invoice, the maintainer also sets up the Stripe account; none of this is a secret:
 

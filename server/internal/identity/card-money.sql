@@ -1,12 +1,13 @@
 -- Card money the order's charges do not show. An 'unfunded' row is a payment that
 -- pays for nothing: a wrong amount or currency, or a renewal after the order's end or
 -- withdrawal; period names what is therefore still unpaid, if anything. A 'returned'
--- row is the total Stripe has refunded, or a dispute has taken back, of one payment so
--- far. The operator's page reads both; nothing here funds or refunds anything.
+-- row is the total Stripe has refunded of one payment so far. A 'disputed' row is a
+-- dispute, whose money may still come back, and a 'lost' row one that took it for good.
+-- The operator's page reads them; nothing here funds or refunds anything.
 CREATE TABLE portal_card_money (
   order_id text NOT NULL REFERENCES portal_orders(id),
   reference text NOT NULL CHECK(reference ~ '^(cs|in)_[A-Za-z0-9_]{1,250}$'),
-  kind text NOT NULL CHECK(kind IN ('unfunded','returned')),
+  kind text NOT NULL CHECK(kind IN ('unfunded','returned','disputed','lost')),
   amount_minor bigint NOT NULL CHECK(amount_minor > 0),
   currency text NOT NULL DEFAULT '' CHECK(currency ~ '^([a-z]{3})?$'),
   period text NOT NULL DEFAULT '' CHECK(period ~ '^(acceptance|[0-9]{4}-[0-9]{2})?$'),

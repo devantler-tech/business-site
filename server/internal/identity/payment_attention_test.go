@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words Beispiel derefter fortrudt fradrag modtog navnet ophøret tilbagebetaler
+// cspell:words Beispiel derefter fortrudt fradrag gjort modtog navnet ophøret sagen tilbagebetaler
 
 import (
 	"net/http"
@@ -322,15 +322,80 @@ func TestOperatorSeesAMonthWithTheWrongAmount(t *testing.T) {
 	}
 }
 
-// TestADisputeEndsTheLineOfAnUnfundedPayment: the bank has taken that money back.
-func TestADisputeEndsTheLineOfAnUnfundedPayment(t *testing.T) {
+// disputeMonth reports a dispute of the renewal's payment, or how it ended.
+func disputeMonth(t *testing.T, b *browserFixture, id, event, status string, amount int64) {
+	t.Helper()
+	mustSend(t, b, id, "charge.dispute."+event, map[string]any{"id": "du_renewal", "payment_intent": "pi_renewal", "amount": amount, "status": status})
+}
+
+// TestADisputeKeepsTheLineUntilItIsLost: an inquiry moves no money and a won dispute
+// gives it back, so only a lost one counts as returned.
+func TestADisputeKeepsTheLineUntilItIsLost(t *testing.T) {
 	b, fake := subscribedCardOrder(t)
 	mustSend(t, b, "evt_renewal", "invoice.paid", paidRenewal(t, b, fake, currentMonth(time.Now()).AddDate(0, 1, 0).Add(time.Hour), 9900))
-	mustSend(t, b, "evt_dispute", "charge.dispute.created", map[string]any{"id": "du_renewal", "payment_intent": "pi_renewal"})
+	disputeMonth(t, b, "evt_inquiry", "created", "warning_needs_response", 9900)
 	triageSignIn(t, b, "dispute-operator", "operator-workspace", "operator")
-	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
-		t.Error("the operator is asked to refund a payment the bank took back")
+	warned := map[string]string{
+		"en": "The customer has disputed the payment with their bank. Check the case in Stripe before you refund anything. A card payment does not match the order. Find <code>in_renewal</code> in the Stripe Dashboard and refund 99 DKK.",
+		"da": "Kunden har gjort indsigelse mod betalingen hos sin bank. Se sagen i Stripe, før du betaler noget tilbage. En kortbetaling passer ikke til ordren. Find <code>in_renewal</code> i Stripe Dashboard, og tilbagebetal 99 DKK.",
 	}
+	mustTellOperator(t, b, warned)
+	disputeMonth(t, b, "evt_won", "closed", "won", 9900)
+	mustTellOperator(t, b, warned)
+	mustSend(t, b, "evt_part", "charge.refunded", renewalRefund(4900))
+	disputeMonth(t, b, "evt_lost_part", "closed", "lost", 2000)
+	if !strings.Contains(operatorInbox(t, b, "en"), "refund 30 DKK.") {
+		t.Error("a refund and a lost dispute are not both counted")
+	}
+	mustSend(t, b, "evt_rest", "charge.refunded", renewalRefund(7900))
+	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
+		t.Error("the line stays after all of it went back")
+	}
+}
+
+// TestADisputeOnAWithdrawnOrderKeepsTheRest covers a payment that funded its order.
+func TestADisputeOnAWithdrawnOrderKeepsTheRest(t *testing.T) {
+	b, fake := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	mustSend(t, b, "evt_paid", "checkout.session.completed", paidSession(375000, "dkk"))
+	withdraw(t, b)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_withdrawal_settlements(order_id,owed_minor,operator_issuer,operator_subject) SELECT id,75000,'https://fixture.invalid','operator' FROM portal_orders`)
+	fake.mu.Lock()
+	fake.intents = map[string]string{"pi_one": "cs_test_1"}
+	fake.mu.Unlock()
+	dispute := map[string]any{"id": "du_one", "payment_intent": "pi_one", "amount": 100000, "status": "needs_response"}
+	mustSend(t, b, "evt_dispute", "charge.dispute.created", dispute)
+	triageSignIn(t, b, "withdrawn-dispute-operator", "operator-workspace", "operator")
+	mustTellOperator(t, b, map[string]string{
+		"en": "Check the case in Stripe before you refund anything. The customer has withdrawn. Refund 3000 DKK",
+		"da": "Se sagen i Stripe, før du betaler noget tilbage. Kunden har fortrudt. Tilbagebetal 3000 DKK",
+	})
+	dispute["status"] = "lost"
+	mustSend(t, b, "evt_lost", "charge.dispute.closed", dispute)
+	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 2000 DKK") {
+		t.Error("the money a lost dispute took is still asked for")
+	}
+}
+
+// TestAWrongPaymentKeepsThePageClosedUntilAllOfItIsBack: neither a dispute nor a
+// partial refund lets the customer pay a second time.
+func TestAWrongPaymentKeepsThePageClosedUntilAllOfItIsBack(t *testing.T) {
+	b, fake := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	mustSend(t, b, "evt_wrong", "checkout.session.completed", paidSession(370000, "dkk"))
+	state := func(want string) {
+		t.Helper()
+		var got string
+		if err := b.pool.QueryRow(t.Context(), `SELECT state FROM portal_card_checkouts WHERE session_id='cs_test_1'`).Scan(&got); err != nil || got != want {
+			t.Errorf("the payment page is %q, not %q: %v", got, want, err)
+		}
+	}
+	refundSession(t, b, fake, "evt_part", 370000, 100000)
+	state("paid")
+	mustSend(t, b, "evt_dispute", "charge.dispute.created", map[string]any{"id": "du_one", "payment_intent": "pi_one", "amount": 370000, "status": "warning_needs_response"})
+	state("paid")
+	refundSession(t, b, fake, "evt_all", 370000, 370000)
+	state("closed")
 }
 
 // TestAnEndDoneInStripeClearsItsLine covers an operator's end that Stripe did not

@@ -300,7 +300,7 @@ func (b *browser) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 // is first matched to its charge through Stripe, outside the transaction.
 func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) error {
 	var reversal *cardReversal
-	if event.Type == "charge.refunded" || event.Type == "charge.dispute.created" {
+	if event.Type == "charge.refunded" || event.Type == "charge.dispute.created" || event.Type == "charge.dispute.closed" {
 		var err error
 		if reversal, err = s.resolveReversal(ctx, event); err != nil {
 			return err
@@ -335,7 +335,7 @@ func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) 
 		err = applySubscriptionInvoicePaid(ctx, tx, event.Data.Object)
 	case "customer.subscription.deleted":
 		err = applySubscriptionDeleted(ctx, tx, event.Data.Object)
-	case "charge.refunded", "charge.dispute.created":
+	case "charge.refunded", "charge.dispute.created", "charge.dispute.closed":
 		err = applyReversal(ctx, tx, reversal)
 	}
 	if err != nil {

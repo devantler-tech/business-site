@@ -673,6 +673,8 @@ type Charge struct {
 type Dispute struct {
 	ID            string `json:"id"`
 	PaymentIntent string `json:"payment_intent"`
+	Amount        int64  `json:"amount"`
+	Status        string `json:"status"`
 }
 
 // Subscription is the subset of an ended subscription the portal reads.
