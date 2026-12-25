@@ -109,17 +109,19 @@ func TestClientHomeSaysOrderingIsClosedOnlyWhenItIs(t *testing.T) {
 	b := billingFixture(t)
 	flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-order-intake-paused")
 	closed := map[string]string{"en": "Ordering and payments are not available yet.", "da": "Bestilling og betaling er endnu ikke tilgængelig."}
+	paused := map[string]string{"en": "New orders are paused.", "da": "Bestilling er sat på pause."}
 	for name, trial := range map[string]struct {
 		invoice, paused any
-		shown           bool
+		closed, held    bool
 	}{
-		"open":        {true, false, false},
-		"no payments": {false, false, true},
-		"paused":      {true, true, true},
+		"open":        {true, false, false, false},
+		"no payments": {false, false, true, false},
+		"paused":      {true, true, false, true},
 	} {
 		setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, trial.invoice, false, trial.paused})
 		for lang, sentence := range closed {
-			if page := mustPage(t, b, "/portal/?lang="+lang); strings.Contains(page, sentence) != trial.shown {
+			page := mustPage(t, b, "/portal/?lang="+lang)
+			if strings.Contains(page, sentence) != trial.closed || strings.Contains(page, paused[lang]) != trial.held {
 				t.Errorf("%s in %s: the sentence is shown when it should not be, or missing", name, lang)
 			}
 		}

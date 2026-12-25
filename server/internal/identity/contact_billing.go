@@ -409,7 +409,7 @@ func contactKey(client string, contact numina.Contact) string {
 }
 
 // readRequestCountry names the billing country of the request's customer for an
-// operator who is about to share an offer. The operator check comes first.
+// operator who is about to share an offer. The operator is checked before and after the read.
 func (s *Foundation) readRequestCountry(ctx context.Context, p Principal, id, lang string) (string, error) {
 	if err := s.proposalOperator(ctx, p); err != nil {
 		return "", err
@@ -418,6 +418,9 @@ func (s *Foundation) readRequestCountry(ctx context.Context, p Principal, id, la
 	err := s.pool.QueryRow(ctx, `SELECT coalesce(c.billing_country,'') FROM portal_requests q LEFT JOIN portal_contacts c ON c.client_id=q.client_id WHERE q.id=$1`, id).Scan(&country)
 	if err != nil {
 		return "", errTriageStorage
+	}
+	if err := s.proposalOperator(ctx, p); err != nil {
+		return "", err
 	}
 	da := lang == "da"
 	switch {

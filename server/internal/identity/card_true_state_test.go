@@ -1,10 +1,10 @@
-// cspell:words Projekter fakturaland vurdering bestille midlertidigt utilgængelig fakturaoplysninger oplyst Vurder blive
+// cspell:words Projekter fakturaland vurdering bestille bestilles bekræftelse betalingsudbyderen midlertidigt utilgængelig fakturaoplysninger oplyst Vurder blive
 package identity
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
 
@@ -14,8 +14,8 @@ import (
 var outsideEU = url.Values{"country": {"other"}, "cvr": {""}, "company": {""}}
 
 var assessmentNotice = map[string]string{
-	"en": "Projects in your billing country need a separate assessment before you can order. Write to ned@devantler.tech, and we will find out what is possible.",
-	"da": "Projekter i dit fakturaland kræver en særskilt vurdering, før du kan bestille. Skriv til ned@devantler.tech, så finder vi ud af, hvad der kan lade sig gøre.",
+	"en": "Projects in your billing country need a separate assessment and cannot be ordered here. Write to ned@devantler.tech, and we will find out what is possible.",
+	"da": "Projekter i dit fakturaland kræver en særskilt vurdering og kan ikke bestilles her. Skriv til ned@devantler.tech, så finder vi ud af, hvad der kan lade sig gøre.",
 }
 
 // TestCardOutsideEUWaitsForAssessment covers both ways to pay: the page promises an
@@ -23,7 +23,7 @@ var assessmentNotice = map[string]string{
 func TestCardOutsideEUWaitsForAssessment(t *testing.T) {
 	for _, eu := range []bool{true, false} {
 		for _, lang := range []string{"en", "da"} {
-			t.Run(lang, func(t *testing.T) {
+			t.Run(fmt.Sprintf("EU sales %t, %s", eu, lang), func(t *testing.T) {
 				b, stripe, provider, _ := euOrderFixture(t)
 				mustSaveBilling(t, b, nil)
 				form, _ := euOrderForm(t, b, lang)
@@ -145,7 +145,10 @@ func TestCardReturnSaysThePaymentIsBeingConfirmed(t *testing.T) {
 	if len(sessions) != 2 {
 		t.Fatalf("%d checkouts", len(sessions))
 	}
-	confirming := map[string]string{"en": "Your payment is being confirmed.", "da": "Din betaling er ved at blive bekræftet."}
+	confirming := map[string]map[string]string{
+		"one-time": {"en": "If you have just paid, we are waiting for confirmation", "da": "Hvis du lige har betalt, venter vi på bekræftelse"},
+		"monthly":  {"en": "If you have just set up monthly payments, we are waiting for confirmation", "da": "Hvis du lige har oprettet den månedlige betaling, venter vi på bekræftelse"},
+	}
 	for _, session := range sessions {
 		success, err := url.Parse(session.Get("success_url"))
 		if err != nil {
@@ -158,7 +161,7 @@ func TestCardReturnSaysThePaymentIsBeingConfirmed(t *testing.T) {
 		if success.Query().Get("paid") == "" || cancel.Query().Has("paid") {
 			t.Fatalf("the return addresses are the same: %s and %s", success, cancel)
 		}
-		for lang, notice := range confirming {
+		for lang, notice := range confirming[success.Query().Get("paid")] {
 			back, away := success.Query(), cancel.Query()
 			back.Set("lang", lang)
 			away.Set("lang", lang)
@@ -175,11 +178,84 @@ func TestCardReturnSaysThePaymentIsBeingConfirmed(t *testing.T) {
 		}
 	}
 	for _, query := range []string{"&paid=other", "&paid="} {
-		if page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en"+query); strings.Contains(page, confirming["en"]) {
+		if page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en"+query); strings.Contains(page, "waiting for confirmation") {
 			t.Errorf("%q is taken for a payment", query)
 		}
 	}
-	if states := chargeStates(t, b); slices.Contains([]string{states["acceptance"]}, "settled") {
+	if states := chargeStates(t, b); states["acceptance"] == "settled" {
 		t.Error("the return address funded the order")
+	}
+}
+
+// TestCardReturnIsShownWhenNuminaIsDown covers a customer who comes back from paying
+// while the country cannot be confirmed: the link is hidden, but not the news.
+func TestCardReturnIsShownWhenNuminaIsDown(t *testing.T) {
+	b, stripe, provider, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, nil)
+	form, _ := euOrderForm(t, b, "en")
+	form.Set("collection", "card")
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther || len(stripe.sessions()) != 2 {
+		t.Fatalf("the card order returned %d with %d checkouts", status, len(stripe.sessions()))
+	}
+	clear(provider.contacts)
+	for lang, want := range map[string][2]string{
+		"en": {"If you have just paid, we are waiting for confirmation", "Card payment is not available for your details right now."},
+		"da": {"Hvis du lige har betalt, venter vi på bekræftelse", "Kortbetaling er ikke tilgængelig med dine oplysninger lige nu."},
+	} {
+		page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?paid=one-time&lang="+lang)
+		if !strings.Contains(page, want[0]) || !strings.Contains(page, want[1]) || strings.Contains(page, `class="checkout-link"`) {
+			t.Errorf("%s: the payment is not mentioned, complete details are asked for, or the link is open", lang)
+		}
+	}
+}
+
+// TestCardNoticeWhenEUSalesAreOff covers complete details in a country that cannot order now.
+func TestCardNoticeWhenEUSalesAreOff(t *testing.T) {
+	b, _, _, _ := euOrderFixture(t)
+	mustSaveBilling(t, b, germanPrivate)
+	euFlags(t, b, false)
+	for lang, want := range map[string]string{"en": "You cannot order here right now. Write to ned@devantler.tech", "da": "Du kan ikke bestille her lige nu. Skriv til ned@devantler.tech"} {
+		page := receipt(t, b, lang)
+		if !strings.Contains(page, want) || strings.Contains(page, "Add or check your billing details") || strings.Contains(page, "Udfyld eller kontrollér") {
+			t.Errorf("%s: complete details are asked for again", lang)
+		}
+	}
+}
+
+// TestCardOfferReviewWaitsForAssessment covers the page before the offer is accepted.
+func TestCardOfferReviewWaitsForAssessment(t *testing.T) {
+	b := acceptanceFixture(t)
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing"), []any{true, true, true, true, true, true, true})
+	mustSaveBilling(t, b, outsideEU)
+	for lang, notice := range assessmentNotice {
+		path := "/portal/requests/" + proposalRequestID
+		form := workNativeForm(t, mustPage(t, b, path+"?lang="+lang), "proposal-review")
+		status, page, _ := b.request(http.MethodPost, path+"/proposal-review", form, b.site.URL)
+		if status != http.StatusOK || !strings.Contains(page, notice) || strings.Contains(page, `name="collection"`) {
+			t.Errorf("%s: the offer can be ordered before the assessment", lang)
+		}
+	}
+}
+
+// TestSaleVATMatchesOnlyTheCountryItWasDecidedFrom covers details saved during an order.
+func TestSaleVATMatchesOnlyTheCountryItWasDecidedFrom(t *testing.T) {
+	danish := saleVAT{Treatment: vatDanish}
+	for country, want := range map[string]bool{"": true, countryDenmark: true, countryOther: false, "DE": false} {
+		if danish.matches(country, "") != want {
+			t.Errorf("a Danish sale matches %q: %t", country, !want)
+		}
+	}
+}
+
+// TestCardCustomerCountryIsForOperators covers a customer, who may not read it this way.
+func TestCardCustomerCountryIsForOperators(t *testing.T) {
+	b := acceptanceFixture(t)
+	customer := authenticateExistingMember(t, b, "consent-client")
+	if country, err := b.svc.readRequestCountry(t.Context(), customer, proposalRequestID, "en"); err == nil || country != "" {
+		t.Errorf("a customer read %q", country)
+	}
+	operator := authenticateExistingMember(t, b, "proposal-operator")
+	if country, err := b.svc.readRequestCountry(t.Context(), operator, proposalRequestID, "en"); err != nil || country != "Not given yet" {
+		t.Errorf("the operator read %q: %v", country, err)
 	}
 }

@@ -372,7 +372,7 @@ func saleHold(err error) string {
 		return "vat-number"
 	case errors.Is(err, errVATUnavailable):
 		return "vat-unavailable"
-	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount):
+	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry):
 		return "contact-us"
 	}
 	return "country"

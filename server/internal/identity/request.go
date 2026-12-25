@@ -446,15 +446,21 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		if billing {
 			page.InvoiceLinks = cardOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
-				page.PaymentReturned = r.URL.Query().Get("paid")
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
 					return
 				}
+				for _, c := range page.Checkouts {
+					if c.Open() && c.Purpose == r.URL.Query().Get("paid") {
+						page.PaymentReturned = c.Purpose
+					}
+				}
 				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
 				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p, page.Order.VAT) {
 					page.CardCountryHold = true
-					if page.Order.VAT.Abroad() {
+					if b.foundation.customerBillingMatches(ctx, p, page.Order.VAT) {
+						page.CardHold = "unconfirmed"
+					} else if page.Order.VAT.Abroad() {
 						page.CardHold = "details"
 					}
 					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
@@ -588,6 +594,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			if err != nil {
 				b.triageError(w, r, err)
 				return
+			}
+			if page.Order != nil && page.Order.Completed != nil {
+				// The work can stop in any state; the project is completed all the same.
+				page.Progress.Status = ""
 			}
 			if page.Progress.Handoff != nil || page.Progress.Status != "" {
 				page.Intro = ""

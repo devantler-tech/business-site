@@ -216,7 +216,8 @@ invoices only for orders on the invoice collection path.
     close the session.
   - The paid amount and currency must equal the order's amount for that period exactly.
     A browser return to the receipt is never proof of payment. The success address only makes the
-    page say that the payment is being confirmed; the payment link stays until Stripe's event arrives.
+    page say that a payment just made is waiting for confirmation; the link stays until Stripe's event
+    arrives.
 
 ## Agreed discount
 
