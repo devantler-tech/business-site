@@ -22,6 +22,8 @@ for (const identity of [false, true]) for (const offer of [false, true]) {
       assert.match(proposal.text, locale === 'da' ? /inviterer dig til kundeportalen.*acceptere dit tilbud/ : /invite you to the client portal.*accept your proposal/);
       assert.match(project.text, locale === 'da' ? /Følg arbejdet.*send nye forespørgsler i portalen/ : /Track progress.*send further requests in the portal/);
       assert.equal(selected[locale].contactAction, locale === 'da' ? identity ? 'Skriv en e-mail til mig' : 'Skriv til mig på LinkedIn' : identity ? 'Email me' : 'Message me on LinkedIn');
+      // The terms promise fixed prices, so the home page must say the same (#1701).
+      assert.ok(selected[locale].priceNote.startsWith(locale === 'da' ? 'Priserne er faste priser i danske kroner for det omfang, hver ydelse beskriver.' : 'Prices are fixed prices in DKK for the scope each offer describes.'));
       assert.match(selected[locale].priceNote, locale === 'da' ? /inkl\. 25 % moms/ : /include 25% (?:Danish )?VAT/);
     }
   });
