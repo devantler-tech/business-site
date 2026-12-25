@@ -302,6 +302,7 @@
         "servere",
         "serviceaccount",
         "sesv",
+        "sigstore",
         "sitemapindex",
         "skriftlige",
         "skriftligt",
@@ -387,6 +388,7 @@
         "curlrc",
         "cutover",
         "damm",
+        "djlint",
         "dorny",
         "eventstream",
         "farah",
@@ -438,6 +440,7 @@
         "satteri",
         "sesv",
         "setpriv",
+        "sigstore",
         "sitemapindex",
         "skimmable",
         "skrevet",
@@ -451,7 +454,8 @@
         "unarchived",
         "unmigrated",
         "unreviewed",
-        "vaner"
+        "vaner",
+        "worktrees"
       ]
     },
     {
@@ -488,7 +492,17 @@
     },
     {
       "filename": "src/data/projects-inventory.txt",
-      "words": ["ascoachingogvaner", "fleetdm", "healthchecks", "kagent", "khoist", "ksail", "unifi", "upjet"]
+      "words": [
+        "ascoachingogvaner",
+        "crossplane",
+        "fleetdm",
+        "healthchecks",
+        "kagent",
+        "khoist",
+        "ksail",
+        "unifi",
+        "upjet"
+      ]
     },
     {
       "filename": "src/data/public-discovery-reference.mjs",
@@ -566,6 +580,14 @@
     {
       "filename": "web/tests/check-output.mjs",
       "words": ["certif", "complian"]
+    },
+    {
+      "filename": "src/content/docs/blog/how-my-agentic-engineer-turns-problems-into-proved-working-solutions.md",
+      "words": ["worktrees"]
+    },
+    {
+      "filename": "**/*.svg",
+      "words": ["evenodd"]
     },
     {
       "filename": "*-megalinter_file_names_cspell.txt",
