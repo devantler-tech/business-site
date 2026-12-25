@@ -81,11 +81,21 @@ The fix is to compare the value:
 
 You find this kind of mistake by giving the same resources to both policies: one that is fine, one that is clearly wrong, and one on the edge. The Kyverno 1.20 CLI refuses to load a `ClusterPolicy`, so use a 1.19 CLI for the old one.
 
-[KSail](https://ksail.devantler.tech/), my CLI for Kubernetes clusters and GitOps, can also do it. This version uses the Kyverno 1.19 engine, which still runs both kinds. Put one policy at a time in the folder and compare the results:
+[KSail](https://ksail.devantler.tech/), my CLI for Kubernetes clusters and GitOps, can also do it. This version uses the Kyverno 1.19 engine, which still runs both kinds. Put one policy at a time in a folder with the Deployment, and list both in a `kustomization.yaml`. KSail only runs the policies on a folder that has one:
+
+```yaml title="k8s/kustomization.yaml"
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - policy.yaml
+  - web.yaml
+```
 
 ```bash
 ksail workload validate ./k8s --kyverno-policies
 ```
+
+The output must contain the line `Evaluating Kyverno policies...`. Without it, no policy ran.
 
 | Deployment | Old policy | First rewrite | Fixed rewrite |
 | --- | --- | --- | --- |
@@ -133,7 +143,7 @@ Add `variables: values.yaml` to the test, and both rows say `Ok`. Now the test m
 To keep it that way, let CI fail when a row is excluded:
 
 ```bash
-set -o pipefail
+set -eo pipefail
 kyverno test . --remove-color | tee test.log
 if grep -q Excluded test.log; then
   echo "A policy skipped a resource that a test expects it to check."

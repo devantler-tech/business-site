@@ -90,6 +90,10 @@
       "words": ["Kubescape", "Ollama", "kubeconform"]
     },
     {
+      "filename": "src/content/docs/blog/kyverno-1-20-check-your-replacement-policies.md",
+      "words": ["cleanuppolicies", "clustercleanuppolicies", "clusterpolicies", "policyexceptions"]
+    },
+    {
       "filename": "src/data/cv.ts",
       "language": "en,en-GB",
       "words": [
