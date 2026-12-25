@@ -73,6 +73,8 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
     REPOSITORY_SECRETLINT_RULES_PATH: '/github/workspace',
     SPELL_LYCHEE_CLI_EXECUTABLE: ['env', 'GOTOOLCHAIN=go1.27.5', 'bash', '/github/workspace/scripts/check-portal-links.sh'],
     SPELL_LYCHEE_TIMEOUT_SECONDS: 480,
+    SPELL_LYCHEE_FILTER_REGEX_EXCLUDE:
+      '(^|/)(package-lock\\.json|\\.mega-linter\\.yml|\\.github/workflows/[^/]+\\.ya?ml)$',
     SPELL_LYCHEE_ARGUMENTS: [
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',
@@ -92,6 +94,8 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
       '^https://github\\.com/justinas/nosurf/security/advisories/(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$ ' +
         'https://api.github.com/repos/justinas/nosurf/security-advisories/$1',
       '--exclude', '^https://www\\.retsinformation\\.dk/',
+      '--exclude', '^http://[a-z0-9.-]+\\.svc\\.cluster\\.local[:/]',
+      '--exclude', '^file://.*/node_modules/@expo-google-fonts/',
     ],
   });
   assert.deepEqual(rules, {

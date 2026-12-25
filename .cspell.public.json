@@ -1,11 +1,14 @@
 {
   "version": "0.2",
   "import": ["./.cspell.json", "@cspell/dict-da-dk"],
+  "ignorePaths": [
+    ".cspell.json",
+    ".cspell.public.json",
+    "package-lock.json",
+    "server/go.sum",
+    "src/data/github-stars.json"
+  ],
   "overrides": [
-    {
-      "filename": [".cspell.json", ".cspell.public.json"],
-      "language": "en,en-GB,da-DK"
-    },
     {
       "filename": [
         "scripts/portal-spelling-quality.test.mjs",
