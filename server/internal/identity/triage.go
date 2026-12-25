@@ -126,11 +126,15 @@ type operatorInboxStatus struct {
 	SharingOpen    bool
 	DecisionsOpen  bool
 	ReviewDelivery bool
+	Internal       bool // the company's own workspace
+	NeedsSchedule  bool // the shared hosting offer cannot be ordered yet
 }
 
 func (s operatorInboxStatus) Label(lang string) string {
 	var en, da string
 	switch {
+	case s.NeedsSchedule:
+		en, da = "Update the offer", "Opdater tilbuddet"
 	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined"):
 		en, da = "Draft offer", "Udkast til tilbud"
 	case s.Stage == "request-received" && s.SharingOpen:
@@ -157,6 +161,12 @@ const operatorInboxDraft = `EXISTS(SELECT 1 FROM portal_proposals p
  AND p.request_revision=COALESCE(r.revision,0)
  AND p.version>COALESCE(v.proposal_version,0))`
 
+// operatorInboxNeedsSchedule is MissingProcessingSchedule for the shared version.
+const operatorInboxNeedsSchedule = `(inbox.stage IN ('proposal-ready','proposal-accepted') AND q.client_id<>$13
+ AND EXISTS(SELECT 1 FROM portal_proposals p
+  WHERE (p.request_id,p.client_id,p.version)=(q.id,q.client_id,v.proposal_version)
+  AND p.monthly_minor>0 AND p.service_kind IS DISTINCT FROM 'appointment' AND p.processing_schedule_en IS NULL))`
+
 // Every data query independently requires the current operator role. The final
 // membership/flag read rejects revocation, expiry or gate changes during a read.
 func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cursor triageCursor, filter triageListQuery) ([]projectRequest, error) {
@@ -181,7 +191,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
  CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- inbox.workspace,inbox.stage,inbox.draft
+ inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`
  FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
@@ -334,7 +344,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			for i := range proposals {
 				draft := &proposals[i]
 				if draft.Version == version && ((deliveryWindowRequired && draft.MissingDeliveryWindow()) ||
-					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && draft.InvalidAppointmentPrice())) {
+					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && (draft.InvalidAppointmentPrice() || page.NeedsSchedule(*draft)))) {
 					page.Reissue = draft
 					break
 				}

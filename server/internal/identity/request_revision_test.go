@@ -190,8 +190,8 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 
 	billingFlags(t, b, true)
 	confirmationFixture(t, b)
-	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,revision)
- VALUES('private-client-key','Fictional Client','client@example.invalid',1)`); err != nil {
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,revision,billing_country,street,zip,city)
+ VALUES('private-client-key','Fictional Client','client@example.invalid',1,'DK','Testvej 1','1000','Testby')`); err != nil {
 		t.Fatal(err)
 	}
 	b.signOut()
@@ -298,7 +298,7 @@ func TestWorkLeaseReceivesLatestSavedRequestBrief(t *testing.T) {
 		t.Fatalf("the two brief edits advanced the work queue revision from %d to %d", before, after)
 	}
 	proposal := projectProposal{Key: secret(), RequestRevision: draft.Revision + 1, Scope: "Agreed scope", Deliverables: "Agreed deliverables", Currency: "DKK",
-		OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance"}
+		OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance", Processing: fixtureProcessingSchedule}
 	if err := q.svc.persistProposal(ctx, q.operator, draft.ID, proposal); err != nil {
 		t.Fatal(err)
 	}

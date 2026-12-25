@@ -502,7 +502,10 @@ note instead, and an internal order has none. Order, invoice, invitation and Pac
 Each is queued in the same transaction as the order or withdrawal that causes it
 (`portal_mail_outbox`, migration v23), once per order and kind, to the client's contact address.
 New orders require a configured sender, complete terms and a contact address;
-otherwise the order and its side effects roll back. The client can read the full
+otherwise the order and its side effects roll back. Until a customer has saved a name, email and country
+(Denmark and EU countries are saved only with an address), the order page names what is missing and links to the contact details in place of the
+order button; saving them returns to the same order and add-ons. A workspace already linked to a
+Numina contact needs only the name and email. The server refuses an order without these details. The client can read the full
 terms before ordering, and a changed terms reference requires a fresh review. For a new customer order with hosting, checkout requires both the approved standard processing agreement and the project schedule from the accepted offer. The confirmation freezes both in the language used at checkout.
 An existing order's retry acknowledges the original order without replacing its
 frozen confirmation, even after the terms or contact change. Withdrawal itself
