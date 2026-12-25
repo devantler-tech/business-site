@@ -51,6 +51,7 @@ const (
 	freeBusyListingInvalid      freeBusyFailure = "calendar listing empty or invalid"
 	freeBusyEntryStatusInvalid  freeBusyFailure = "entry status unexpected"
 	freeBusyEntryAddressInvalid freeBusyFailure = "entry address unexpected"
+	freeBusyEntryHostInvalid    freeBusyFailure = "entry host unexpected"
 	freeBusyEntryVersionInvalid freeBusyFailure = "entry version unexpected"
 	freeBusyEventSetInvalid     freeBusyFailure = "event set mismatch"
 	freeBusyEventNotExpanded    freeBusyFailure = "event recurrence not expanded"
