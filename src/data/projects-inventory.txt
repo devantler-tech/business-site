@@ -61,6 +61,7 @@ submodule libraries/kyverno-policies section
 submodule libraries/provider-anthropic omitted
 submodule libraries/provider-cloudflare omitted
 submodule libraries/provider-healthchecks omitted
+submodule libraries/provider-kagent omitted
 submodule libraries/provider-stalwart omitted
 submodule libraries/provider-umami omitted
 submodule libraries/provider-upjet-unifi section
