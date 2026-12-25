@@ -30,7 +30,8 @@ type orderTermsCopy struct {
 func (t orderTermsCopy) body() string {
 	body := t.Primary
 	if t.Danish != "" {
-		body += "\n\nDanish terms and withdrawal form\n\n" + t.Danish
+		body += "\n\nDanish terms and withdrawal form\n\n" +
+			"This is the Danish version of the terms and withdrawal form above, for your records.\n\n" + t.Danish
 	}
 	return body + t.processingSection()
 }

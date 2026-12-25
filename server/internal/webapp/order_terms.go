@@ -208,6 +208,10 @@ func publishedCompanyPhone(doc *xhtml.Node) (string, error) {
 	return phone, nil
 }
 
+// siteOrigin completes the site's own links in copied text, where a path alone
+// leads nowhere.
+const siteOrigin = "https://devantler.tech"
+
 // documentText retains every paragraph/list item and link destination in plain
 // text. Active content and control characters refuse the whole document.
 func documentText(root *xhtml.Node) (string, bool) {
@@ -245,7 +249,11 @@ func documentText(root *xhtml.Node) (string, bool) {
 		if n.Type == xhtml.ElementNode && n.Data == "a" {
 			for _, attr := range n.Attr {
 				if attr.Key == "href" {
-					out.WriteString(" (" + attr.Val + ") ")
+					target := attr.Val
+					if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") {
+						target = siteOrigin + target
+					}
+					out.WriteString(" (" + target + ") ")
 				}
 			}
 		}

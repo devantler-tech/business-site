@@ -39,6 +39,9 @@ func TestEnglishOrderShowsAndCopiesBothTerms(t *testing.T) {
 	if len(mail) != 1 || !strings.Contains(mail[0].Body, fixtureTermsEN) || !strings.Contains(mail[0].Body, newDanish) {
 		t.Fatal("the original English confirmation did not include both documents")
 	}
+	if !strings.Contains(mail[0].Body, "This is the Danish version of the terms and withdrawal form above, for your records.\n\n"+newDanish) {
+		t.Error("the English confirmation does not say why it contains Danish terms")
+	}
 	var hash string
 	if err := b.pool.QueryRow(t.Context(), `SELECT terms_sha256 FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&hash); err != nil || hash != form.Get("terms_hash") {
 		t.Fatalf("the confirmation did not retain the exact terms reference: %v", err)
@@ -67,7 +70,7 @@ func TestDanishOrderShowsAndCopiesItsDanishTerms(t *testing.T) {
 		t.Fatalf("Danish order refused: %d", status)
 	}
 	if status, body, _ := b.request(http.MethodGet, path+"/agreement?lang=en", nil, ""); status != http.StatusOK ||
-		!strings.Contains(body, fixtureTermsDA) || strings.Contains(body, fixtureTermsEN) {
+		!strings.Contains(body, fixtureTermsDA) || strings.Contains(body, fixtureTermsEN) || strings.Contains(body, "Danish version") {
 		t.Fatalf("Danish original did not preserve its document: %d", status)
 	}
 }

@@ -8,8 +8,8 @@ import (
 
 func orderTermsFixture() fstest.MapFS {
 	source := companyFixture()
-	source["terms/index.html"] = &fstest.MapFile{Data: []byte(`<html><body><nav>Navigation must stay out</nav><main data-legal-page="terms"><h1>Project terms</h1><section><h2>Withdrawal form</h2><p>Keep this complete agreement.</p><ul><li>To: Devantler Tech, [postal address on the company information page], ned@devantler.tech</li><li>I/We withdraw from the following service:</li></ul><p><a href="https://example.invalid/help">Complaints help</a></p></section></main></body></html>`)}
-	source["da/terms/index.html"] = &fstest.MapFile{Data: []byte(`<main data-legal-page="terms"><h1>Handelsbetingelser</h1><h2>Standardfortrydelsesformular</h2><p>Gem hele denne aftale.</p><ul><li>Til: Devantler Tech, [postadressen under virksomhedsoplysninger], ned@devantler.tech</li><li>Jeg/vi ønsker at fortryde følgende tjenesteydelse:</li></ul></main>`)}
+	source["terms/index.html"] = &fstest.MapFile{Data: []byte(`<html><body><nav>Navigation must stay out</nav><main data-legal-page="terms"><h1>Project terms</h1><section><h2>Withdrawal form</h2><p>Keep this complete agreement.</p><ul><li>To: Devantler Tech, [postal address on the company information page], ned@devantler.tech</li><li>I/We withdraw from the following service:</li></ul><p><a href="https://example.invalid/help">Complaints help</a></p><p><a href="/company/">Company information</a></p></section></main></body></html>`)}
+	source["da/terms/index.html"] = &fstest.MapFile{Data: []byte(`<main data-legal-page="terms"><h1>Handelsbetingelser</h1><h2>Standardfortrydelsesformular</h2><p>Gem hele denne aftale.</p><ul><li>Til: Devantler Tech, [postadressen under virksomhedsoplysninger], ned@devantler.tech</li><li>Jeg/vi ønsker at fortryde følgende tjenesteydelse:</li></ul><p><a href="/da/company/">Virksomhedsoplysninger</a></p></main>`)}
 	return source
 }
 
@@ -82,8 +82,8 @@ func TestOrderTermsSnapshotIncludesFullTextAndPrivateDisclosure(t *testing.T) {
 		t.Fatal("complete synthetic agreement refused")
 	}
 	for i, wants := range [][]string{
-		{"Project terms", "Withdrawal form", "Keep this complete agreement.", "To: Devantler Tech, Example & Sample Road 1, 1234 Exampletown, ned@devantler.tech", "I/We withdraw from the following service:", "https://example.invalid/help"},
-		{"Handelsbetingelser", "Standardfortrydelsesformular", "Gem hele denne aftale.", "Til: Devantler Tech, Example & Sample Road 1, 1234 Exampletown, ned@devantler.tech", "Jeg/vi ønsker at fortryde følgende tjenesteydelse:"},
+		{"Project terms", "Withdrawal form", "Keep this complete agreement.", "To: Devantler Tech, Example & Sample Road 1, 1234 Exampletown, ned@devantler.tech", "I/We withdraw from the following service:", "https://example.invalid/help", "Company information  (https://devantler.tech/company/)"},
+		{"Handelsbetingelser", "Standardfortrydelsesformular", "Gem hele denne aftale.", "Til: Devantler Tech, Example & Sample Road 1, 1234 Exampletown, ned@devantler.tech", "Jeg/vi ønsker at fortryde følgende tjenesteydelse:", "Virksomhedsoplysninger  (https://devantler.tech/da/company/)"},
 	} {
 		for _, want := range wants {
 			if !strings.Contains(terms.Text[i], want) {
