@@ -207,6 +207,14 @@ func TestCardReturnIsShownWhileTheLinkIsHidden(t *testing.T) {
 		if !strings.Contains(page, want[0]) || !strings.Contains(page, want[1]) || strings.Contains(page, `class="checkout-link"`) {
 			t.Errorf("%s: the payment is not mentioned, complete details are asked for, or the link is open", lang)
 		}
+		if other := map[string]string{"en": "da", "da": "en"}[lang]; !strings.Contains(html.UnescapeString(page), "?lang="+other+"&paid=one-time") {
+			t.Errorf("%s: the news is lost when the language changes", lang)
+		}
+	}
+	// An operator can link a customer who has saved no billing details.
+	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',cvr='',street='',zip='',city=''`)
+	if page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?paid=one-time&lang=en"); !strings.Contains(page, "The link for your other payment is not available right now") {
+		t.Error("a linked Danish customer is asked for billing details that would not help")
 	}
 }
 
@@ -315,8 +323,17 @@ func TestOrderPageSeparatesTheOrderDateFromTheWithdrawalDeadline(t *testing.T) {
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_withdrawal_settlements(order_id,owed_minor,operator_issuer,operator_subject) SELECT order_id,100000,'fixture','operator' FROM portal_order_withdrawals`)
 	for lang, w := range words {
 		page := html.UnescapeString(receipt(t, b, lang))
+		if only := map[string]string{"da": "Du skal ikke betale den, men kun beløbet for det udførte arbejde.", "en": "Do not pay it, only the amount for the work done."}[lang]; !strings.Contains(page, only) {
+			t.Errorf("%s: the customer is not told which amount to pay", lang)
+		}
 		if strings.Contains(page, w[5]) || !strings.Contains(page, strings.SplitN(w[4], ".", 2)[0]) || !strings.Contains(page, "1000 DKK") {
 			t.Errorf("%s: the amount is still being settled after it was recorded", lang)
+		}
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_withdrawal_settlements SET owed_minor=0`)
+	for lang, want := range map[string]string{"da": "Den skal du ikke betale.", "en": "You do not need to pay it."} {
+		if !strings.Contains(html.UnescapeString(receipt(t, b, lang)), want) {
+			t.Errorf("%s: an amount of zero is asked for", lang)
 		}
 	}
 }
@@ -367,7 +384,7 @@ func TestCardPaymentAfterTheBillingDetailsChanged(t *testing.T) {
 		for i, query := range []string{"", "paid=one-time&"} {
 			page := html.UnescapeString(mustPage(t, b, "/portal/requests/"+proposalRequestID+"?"+query+"lang="+lang))
 			_, rest, found := strings.Cut(page, want[i])
-			if !found || !strings.Contains(rest[:300], `/contact?lang=`+lang) || !strings.Contains(rest[:300], "ned@devantler.tech") {
+			if !found || !strings.Contains(rest[:300], `/contact?checkout=`+proposalRequestID+`&lang=`+lang) || !strings.Contains(rest[:300], "ned@devantler.tech") {
 				t.Errorf("%s %q: the customer has no way forward", lang, query)
 			}
 		}

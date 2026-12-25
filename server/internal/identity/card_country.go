@@ -54,12 +54,18 @@ func (s *Foundation) customerCardCountryConfirmed(ctx context.Context, p Princip
 }
 
 // customerBillingMatches reports whether the saved details are complete and still
-// those the order was placed with, so asking for them again would not help.
+// those the order was placed with, so asking for them again would not help. A Danish
+// customer linked by the operator may have saved no country.
 func (s *Foundation) customerBillingMatches(ctx context.Context, p Principal, sale saleVAT) bool {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
 		return false
 	}
 	country, number, err := billingRegion(ctx, s.pool, client)
+	if err == nil && country == "" && !sale.Abroad() {
+		linked := false
+		err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_numina_contacts WHERE client_id=$1)`, client).Scan(&linked)
+		return err == nil && linked
+	}
 	return err == nil && country == sale.contactCountry() && sale.matches(country, number)
 }

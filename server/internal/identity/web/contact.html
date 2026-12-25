@@ -4,7 +4,8 @@
 <main id="main" tabindex="-1"><div class="intro"><h1>{{.Title}}</h1>
 <p>{{.Intro}}</p></div>
 <section aria-label="{{.Title}}">
-{{if .FormError}}<p class="form-error" role="alert">{{.FormError}}</p>{{end}}
+{{if .FieldErrors}}<div class="form-error" role="alert"><p>{{.FormError}}</p>
+<ul id="contact-errors">{{range .FieldErrors}}<li><a href="#{{.Input}}">{{.Text $.Lang}}</a></li>{{end}}</ul></div>{{else if .FormError}}<p class="form-error" role="alert">{{.FormError}}</p>{{end}}
 <form class="contact-form" method="post" action="{{if .CheckoutContactURL}}{{.CheckoutContactURL}}{{else}}{{root}}/contact{{end}}">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="revision" value="{{.Contact.Revision}}">
 <label for="contact-name">{{.NameLabel}} <span class="field-limit">{{if eq .Lang `da`}}(højst 120 tegn){{else}}(up to 120 characters){{end}}</span></label><input id="contact-name" name="name" value="{{.Contact.Name}}" autocomplete="name" maxlength="120" required>
@@ -20,22 +21,23 @@
 </section>{{template "email-preferences-link" .}}
 {{if not .CheckoutReturnURL}}<a class="back" href="{{root}}/?lang={{.Lang}}">{{.Workspace}}</a>{{end}}</main>{{template "portal-footer" .}}
 {{define "contact-billing" -}}
+{{$bad_country := $.Invalid `contact-country`}}{{$bad_street := $.Invalid `contact-street`}}{{$bad_zip := $.Invalid `contact-zip`}}{{$bad_city := $.Invalid `contact-city`}}{{$bad_cvr := $.Invalid `contact-cvr`}}{{$bad_vat := $.Invalid `contact-vat`}}{{$bad_invoice_email := $.Invalid `contact-invoice-email`}}
 {{$da := eq .Lang "da"}}{{with .Contact.Billing}}<fieldset class="contact-billing" aria-describedby="contact-billing-help">
 <legend>{{if $da}}Fakturaoplysninger{{else}}Billing details{{end}}</legend>
 <p id="contact-billing-help">{{if $da}}Udfyld dem, før du bestiller. Vi bruger dem til din faktura og kortbetaling. Vælger du Danmark{{if $.EUSales}} eller et andet EU-land{{end}}, skal vi også bruge din adresse.{{else}}Fill these in before you order. We use them for your invoice and card payment. If you choose Denmark{{if $.EUSales}} or another EU country{{end}}, we also need your address.{{end}}</p>
-<label for="contact-country">{{if $da}}Land{{else}}Country{{end}}</label><select id="contact-country" name="country">
+<label for="contact-country">{{if $da}}Land{{else}}Country{{end}}</label><select id="contact-country" name="country" {{if $bad_country}} aria-invalid="true" aria-describedby="contact-errors" {{end}} >
 <option value="">{{if $da}}Vælg land{{else}}Choose a country{{end}}</option>
 {{if eq .Country `DK`}}<option value="DK" selected>{{if $da}}Danmark{{else}}Denmark{{end}}</option>{{else}}<option value="DK">{{if $da}}Danmark{{else}}Denmark{{end}}</option>{{end}}
 {{range $.EUCountries}}{{if eq .Code $.Contact.Billing.Country}}<option value="{{.Code}}" selected>{{.Name $.Lang}}</option>{{else}}<option value="{{.Code}}">{{.Name $.Lang}}</option>{{end}}{{end}}
 {{if eq .Country `other`}}<option value="other" selected>{{if $da}}Et {{if $.EUSales}}land uden for EU{{else}}andet land{{end}}{{else}}{{if $.EUSales}}A country outside the EU{{else}}Another country{{end}}{{end}}</option>{{else}}<option value="other">{{if $da}}Et {{if $.EUSales}}land uden for EU{{else}}andet land{{end}}{{else}}{{if $.EUSales}}A country outside the EU{{else}}Another country{{end}}{{end}}</option>{{end}}</select>
-<label for="contact-street">{{if $da}}Vej og nummer{{else}}Street and number{{end}}</label><input id="contact-street" name="street" value="{{.Street}}" autocomplete="address-line1" maxlength="160">
-<label for="contact-zip">{{if $da}}Postnummer{{else}}Postal code{{end}}</label><input id="contact-zip" name="zip" value="{{.Zip}}" autocomplete="postal-code" maxlength="16">
-<label for="contact-city">{{if $da}}By{{else}}City{{end}}</label><input id="contact-city" name="city" value="{{.City}}" autocomplete="address-level2" maxlength="80">
-<label for="contact-cvr">{{if $da}}CVR-nummer (kun danske virksomheder){{else}}CVR number (Danish companies only){{end}}</label><input id="contact-cvr" name="cvr" value="{{.CVR}}" inputmode="numeric" maxlength="16">
-{{if $.EUCountries}}<label for="contact-vat">{{if $da}}Momsnummer (virksomheder i andre EU-lande){{else}}VAT number (companies in other EU countries){{end}}</label><input id="contact-vat" name="vat_number" value="{{.VATNumber}}" maxlength="20" aria-describedby="contact-vat-help">
+<label for="contact-street">{{if $da}}Vej og nummer{{else}}Street and number{{end}}</label><input id="contact-street" name="street" value="{{.Street}}" autocomplete="address-line1" maxlength="160" {{if $bad_street}} aria-invalid="true" aria-describedby="contact-errors" {{end}} >
+<label for="contact-zip">{{if $da}}Postnummer{{else}}Postal code{{end}}</label><input id="contact-zip" name="zip" value="{{.Zip}}" autocomplete="postal-code" maxlength="16" {{if $bad_zip}} aria-invalid="true" aria-describedby="contact-errors" {{end}} >
+<label for="contact-city">{{if $da}}By{{else}}City{{end}}</label><input id="contact-city" name="city" value="{{.City}}" autocomplete="address-level2" maxlength="80" {{if $bad_city}} aria-invalid="true" aria-describedby="contact-errors" {{end}} >
+<label for="contact-cvr">{{if $da}}CVR-nummer (kun danske virksomheder){{else}}CVR number (Danish companies only){{end}}</label><input id="contact-cvr" name="cvr" value="{{.CVR}}" inputmode="numeric" maxlength="16" {{if $bad_cvr}} aria-invalid="true" aria-describedby="contact-errors" {{end}} >
+{{if $.EUCountries}}<label for="contact-vat">{{if $da}}Momsnummer (virksomheder i andre EU-lande){{else}}VAT number (companies in other EU countries){{end}}</label><input id="contact-vat" name="vat_number" value="{{.VATNumber}}" maxlength="20" aria-describedby="contact-vat-help{{if $bad_vat}} contact-errors{{end}}" {{if $bad_vat}} aria-invalid="true" {{end}} >
 <p id="contact-vat-help">{{if $da}}Skriv det med landekode, fx DE123456789. Vi kontrollerer nummeret hos EU-Kommissionen (VIES). Med et gyldigt nummer betaler du uden dansk moms og afregner selv momsen. Uden nummer er dansk moms med i prisen.{{else}}Include the country code, for example DE123456789. We check the number with the European Commission (VIES). With a valid number you pay without Danish VAT and account for the VAT yourself. Without a number, prices include Danish VAT.{{end}}</p>
 {{end}}<label for="contact-invoice-emails">{{if $da}}Send fakturaen på e-mail efter hver kortbetaling{{else}}Email the invoice after each card payment{{end}}</label><select id="contact-invoice-emails" name="invoice_emails" aria-describedby="contact-invoice-help">
 {{if $.Contact.InvoiceMailOff}}<option value="yes">{{if $da}}Ja{{else}}Yes{{end}}</option><option value="no" selected>{{if $da}}Nej{{else}}No{{end}}</option>{{else}}<option value="yes" selected>{{if $da}}Ja{{else}}Yes{{end}}</option><option value="no">{{if $da}}Nej{{else}}No{{end}}</option>{{end}}</select>
-<label for="contact-invoice-email">{{if $da}}Anden e-mail til fakturaer (valgfri){{else}}Different email for invoices (optional){{end}}</label><input id="contact-invoice-email" type="email" name="invoice_email" value="{{$.Contact.InvoiceEmail}}" maxlength="254" aria-describedby="contact-invoice-help">
+<label for="contact-invoice-email">{{if $da}}Anden e-mail til fakturaer (valgfri){{else}}Different email for invoices (optional){{end}}</label><input id="contact-invoice-email" type="email" name="invoice_email" value="{{$.Contact.InvoiceEmail}}" maxlength="254" aria-describedby="contact-invoice-help{{if $bad_invoice_email}} contact-errors{{end}}" {{if $bad_invoice_email}} aria-invalid="true" {{end}} >
 <p id="contact-invoice-help">{{if $da}}Skriv fx adressen til dit regnskabsprogram. Er feltet tomt, bruger vi din kontakt-e-mail. Du kan også hente dine fakturaer under din ordre.{{else}}For example, the address of your accounting software. If it is empty, we use your contact email. You can also get your invoices from your order.{{end}}</p>
 </fieldset>{{end}}{{end -}}

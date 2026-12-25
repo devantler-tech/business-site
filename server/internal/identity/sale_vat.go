@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words navnet
+
 import (
 	"context"
 	"errors"
@@ -561,5 +563,14 @@ func (v saleVAT) OperatorNote(lang string) string {
 	if v.Reference != "" {
 		note += " (" + v.Reference + ")"
 	}
-	return note + "."
+	// VIES confirms that a number is valid, not that it is this customer's.
+	switch {
+	case v.Name == "" && da:
+		return note + ". VIES oplyser ikke navnet. Få bekræftet, at nummeret er kundens, før arbejdet begynder."
+	case v.Name == "":
+		return note + ". VIES gives no name. Confirm that the number is the customer's before work starts."
+	case da:
+		return note + ". Kontrollér, at navnet er kundens virksomhed, før arbejdet begynder."
+	}
+	return note + ". Check that the name is the customer's company before work starts."
 }
