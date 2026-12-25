@@ -53,6 +53,13 @@ for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-qua
   }
 }
 
+test('the public spelling check leaves out only files that nobody reads', () => {
+  const spelling = JSON.parse(readFileSync(new URL('../.cspell.public.json', import.meta.url), 'utf8'));
+  assert.deepEqual(spelling.ignorePaths, [
+    '.cspell.json', '.cspell.public.json', 'package-lock.json', 'server/go.sum', 'src/data/github-stars.json',
+  ]);
+});
+
 test('portal analysis retains selected files, HTML rules, and scanner deadlines', () => {
   assert.deepEqual(mega, {
     GO_GOLANGCI_LINT_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'golangci-lint'],
