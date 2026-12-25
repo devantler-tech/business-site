@@ -371,13 +371,21 @@ func TestADisputeKeepsTheLineUntilItIsLost(t *testing.T) {
 	}
 }
 
-// TestADisputeOnAWithdrawnOrderKeepsTheRest covers a payment that funded its order.
-func TestADisputeOnAWithdrawnOrderKeepsTheRest(t *testing.T) {
+// withdrawnPaidOrder is a withdrawn order with 3,750 DKK paid and 750 DKK owed for the
+// work done.
+func withdrawnPaidOrder(t *testing.T) (*browserFixture, *fakeStripe) {
+	t.Helper()
 	b, fake := cardOrderFixture(t, 375000, 0)
 	placeCardOrder(t, b)
 	mustSend(t, b, "evt_paid", "checkout.session.completed", paidSession(375000, "dkk"))
 	withdraw(t, b)
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_withdrawal_settlements(order_id,owed_minor,operator_issuer,operator_subject) SELECT id,75000,'https://fixture.invalid','operator' FROM portal_orders`)
+	return b, fake
+}
+
+// TestADisputeOnAWithdrawnOrderKeepsTheRest covers a payment that funded its order.
+func TestADisputeOnAWithdrawnOrderKeepsTheRest(t *testing.T) {
+	b, fake := withdrawnPaidOrder(t)
 	fake.mu.Lock()
 	fake.intents = map[string]string{"pi_one": "cs_test_1"}
 	fake.mu.Unlock()
