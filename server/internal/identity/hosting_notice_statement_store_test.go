@@ -68,6 +68,22 @@ func TestHostingNoticeStatementDeliveryUsesTheExactPreviewOnce(t *testing.T) {
 	}
 }
 
+// The fixed contact line may match the address a report was filed with. The
+// reporter's address anywhere else in the statement still stops it.
+func TestHostingNoticeStatementAllowsItsOwnContactLine(t *testing.T) {
+	b, id, decision, approval := hostingStatementFixture(t)
+	owner := migrationDB(t)
+	for _, trial := range []struct {
+		reporter string
+		status   int
+	}{{decision.Get("measure"), http.StatusBadRequest}, {"NED@devantler.tech", http.StatusSeeOther}} {
+		fixtureExec(t, owner, `UPDATE portal_issue_reports SET reporter_email=$2 WHERE id=$1`, id, trial.reporter)
+		if status, _, _ := b.request(http.MethodPost, hostingNoticeStatementPath, approval, b.site.URL); status != trial.status {
+			t.Errorf("a report from %q returned %d, want %d", trial.reporter, status, trial.status)
+		}
+	}
+}
+
 func TestHostingNoticeStatementRetriesDefiniteTimeout(t *testing.T) {
 	b, id, _, approval := hostingStatementFixture(t)
 	if status, _, _ := b.request(http.MethodPost, hostingNoticeStatementPath, approval, b.site.URL); status != http.StatusSeeOther {

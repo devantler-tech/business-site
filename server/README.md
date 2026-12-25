@@ -409,7 +409,8 @@ ordering a paid standalone software quote. A customer acknowledges statutory-onl
 coverage at checkout. Keep the setting off until the wording is approved and
 outstanding quotes have been reissued. Existing order confirmations remain readable.
 The hosting-notices setting opens the public form for illegal content on a hosted site,
-its emails and the operator’s case list. Keep it off until the terms text is approved.
+its emails and the operator’s case list. Keep it off until the terms text is approved and
+these reports have a stated retention period: the purge deletes only problem reports.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the
