@@ -31,7 +31,7 @@ for (const locale of ["en", "da"]) {
     assert.ok(html.includes(`id="${id}"`), `missing retained destination ${id}`);
   }
   assert.ok(html.indexOf("id=\"family-title\"") < html.indexOf("id=\"open-title\""), "client work comes before the developer tools");
-  assert.ok(html.indexOf("href=\"#family-title\"") < html.indexOf("href=\"#open-title\""), "the page index follows the same order");
+  assert.match(html, /href="#family-title"[^]*href="#open-title"/, "the page index follows the same order");
   assert.ok(html.includes(locale === "da" ? "Hosting af dit projekt har en fast månedspris" : "Hosting for your project has a fixed monthly price"), "the hosting example agrees with the fixed monthly price");
   assert.ok(html.includes('data-ksail-workflow') && html.includes('data-ksail-detail'));
   assert.ok(html.includes('PolyForm Shield'));
