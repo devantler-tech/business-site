@@ -116,7 +116,7 @@ export const publishedOffer = {
   },
   supporting: {
     en: {
-      founderText: 'I’m Nikolai. Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services, and maintain a collection of open-source developer tools.',
+      founderText: 'I’m Nikolai. Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services, and maintain a collection of developer tools with public source code.',
       founderNote: 'There is no account manager or large team behind the scenes. You talk directly to the person building your project. I plan the work so each project gets proper attention alongside my other commitments.',
       principles: [
         {
@@ -136,7 +136,7 @@ export const publishedOffer = {
       contact: 'Discuss your project'
     },
     da: {
-      founderText: 'Jeg hedder Nikolai. Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services og vedligeholder en række open source-værktøjer til udviklere.',
+      founderText: 'Jeg hedder Nikolai. Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services og vedligeholder en række udviklerværktøjer med offentlig kildekode.',
       founderNote: 'Der er ingen kundekonsulent eller stort team bag kulisserne. Du taler direkte med den, der bygger dit projekt. Jeg planlægger arbejdet, så hvert projekt får ordentlig opmærksomhed ved siden af mine øvrige forpligtelser.',
       principles: [
         {

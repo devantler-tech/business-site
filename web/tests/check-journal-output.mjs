@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { parse } from "parse5";
 import { assertSameJournalCover } from "./journal-cover.mjs";
+import { all, attr, hasClass } from "./markup.mjs";
 import { withoutStatistics } from "./site-output-fixture.mjs";
 import { readJournal, journalArchives } from "../../src/data/journal.mjs";
 import { journalConfig, journalDescription } from "../../src/components/business/journal-config.js";
@@ -20,15 +21,9 @@ for (const locale of ["", "da/"]) {
     assert.ok(!html.includes('href="https://devantler.tech/blog/"'), "Projects Journal action stays local");
   }
 }
-/** @typedef {{nodeName:string, tagName?:string, value?:string, attrs?:{name:string,value:string}[], childNodes?:MarkupNode[], parentNode?:MarkupNode|null}} MarkupNode */
+/** @typedef {import("./markup.mjs").MarkupNode} MarkupNode */
 /** @param {MarkupNode} node @returns {MarkupNode[]} */
 const children = node => node.childNodes ?? [];
-/** @param {MarkupNode} node @returns {MarkupNode[]} */
-const all = node => [node, ...children(node).flatMap(all)];
-/** @param {MarkupNode | undefined} node @param {string} name */
-const attr = (node, name) => node?.attrs?.find(item => item.name === name)?.value;
-/** @param {MarkupNode} node @param {string} name */
-const hasClass = (node, name) => (attr(node, "class") ?? "").split(/\s+/).includes(name);
 /** @param {MarkupNode | undefined} node @returns {string} */
 const text = node => { assert.ok(node); return (node.nodeName === "#text" ? node.value ?? "" : children(node).map(text).join(" ")).replace(/\s+/g, " ").trim(); };
 /** @param {MarkupNode} node @param {string} name */
