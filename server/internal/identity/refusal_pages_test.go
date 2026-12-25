@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words sikkert fundet bestillingen
+
 import (
 	"context"
 	"io"
@@ -40,21 +42,7 @@ func expectRefusal(t *testing.T, name, page, kind, lang, back string) {
 // orderableFixture signs a client in to a request whose offer can be ordered.
 func orderableFixture(t *testing.T) (*browserFixture, string) {
 	t.Helper()
-	b := proposalFixture(t)
-	sharingFlags(t, b, true, true, true, true, true)
-	form := serviceProposalForm(t, b, proposalServiceSoftware)
-	addFixtureProcessingSchedule(form)
-	saveFixtureProposal(t, b, form)
-	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	acceptanceFlags(t, b, true, true, true, true, true, true)
-	triageSignIn(t, b, "consent-client", "private-client-key", "client")
-	path := "/portal/requests/" + proposalRequestID
-	if status, _, _ := b.request(http.MethodPost, path+"/proposal-acceptance", acceptanceForm(t, b), b.site.URL); status != http.StatusSeeOther {
-		t.Fatal("acceptance", status)
-	}
-	billingFlags(t, b, true)
-	prepareServiceOrderConfirmation(t, b)
-	return b, path
+	return acceptedServiceQuoteFixture(t, proposalServiceSoftware), "/portal/requests/" + proposalRequestID
 }
 
 func noOrders(t *testing.T, b *browserFixture) {
@@ -301,7 +289,7 @@ func TestSignedInCustomerWithoutAccessIsNotToldSignInFailed(t *testing.T) {
 	if status != http.StatusForbidden {
 		t.Fatal("failed read", status)
 	}
-	expectRefusal(t, "failed read", page, pageRefused, "da", path)
+	expectRefusal(t, "failed read", page, pageRefused, "da", "/portal/")
 }
 
 func TestRevokedCustomerIsNotToldSignInFailed(t *testing.T) {
@@ -312,9 +300,7 @@ func TestRevokedCustomerIsNotToldSignInFailed(t *testing.T) {
 		if status != http.StatusForbidden && status != http.StatusUnauthorized {
 			t.Fatal(path, status)
 		}
-		if strings.Contains(page, "Sign-in could not be completed") {
-			t.Fatalf("%s: blames sign-in", path)
-		}
+		expectRefusal(t, path, page, pageRefused, "en", "/portal/")
 	}
 }
 

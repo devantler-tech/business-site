@@ -173,7 +173,7 @@
 {{else if eq .Kind `preview-unavailable`}}<p role="alert">{{if eq .Lang `da`}}Kundevisningen er ikke tilgængelig. Prøv igen senere.{{else}}The customer view is temporarily unavailable.{{end}}</p>
 {{else if eq .Kind `preview-outside`}}<p>{{if eq .Lang `da`}}Her forlader kunden portalen, for eksempel for at betale eller bekræfte en e-mail. I kundevisningen sker der ikke mere.{{else}}Here the customer leaves the portal, for example to pay or to confirm an email address. Nothing more happens in the customer view.{{end}}</p><a class="button" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a>
 {{else if eq .Kind `order-refused`}}
-{{/* cspell:words afgivet bestilt gennemgå */}}
+{{/* cspell:words afgivet bestilt gennemgå været bestillingen fortsætte Ellers bestille bedt opstod teknisk sikkert tvivl ændring Adressen forkert måske midlertidig lidt */}}
 <p role="alert">{{if eq .Lang `da`}}Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The page may have been open too long, or something may have changed since you opened it.{{end}}</p>
 <p>{{if eq .Lang `da`}}Åbn forespørgslen først. Har du allerede bestilt, kan du se bestillingen der og fortsætte derfra. Ellers kan du gennemgå tilbuddet og bestille. Log ind, hvis du bliver bedt om det. Kontakt Devantler Tech, hvis det sker igen.{{else}}Open the request first. If you have already ordered, you can see the order there and continue from it. If not, review the offer and place your order. Sign in if you are asked to. Contact Devantler Tech if it happens again.{{end}}</p>
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
@@ -188,7 +188,7 @@
 {{else if eq .Kind `page-refused`}}
 <p role="alert">{{if eq .Lang `da`}}Du har måske ikke adgang til siden, eller der kan være en midlertidig fejl.{{else}}You may not have access to the page, or there may be a temporary fault.{{end}}</p>
 <p>{{if eq .Lang `da`}}Vent lidt, og åbn siden igen. Kontakt Devantler Tech, hvis det sker igen.{{else}}Wait a moment, then open the page again. Contact Devantler Tech if it happens again.{{end}}</p>
-<a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
+<a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Tilbage til portalen{{else}}Back to the portal{{end}}</a>
 {{else if eq .Kind `not-found`}}
 <p>{{if eq .Lang `da`}}Adressen kan være forkert, eller du har måske ikke adgang til siden.{{else}}The address may be wrong, or you may not have access to the page.{{end}}</p>
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Tilbage til portalen{{else}}Back to the portal{{end}}</a>

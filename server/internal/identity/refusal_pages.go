@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words fundet
+
 import (
 	"net/http"
 	"strings"
@@ -73,6 +75,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 		}
 		title, danish = "Open the page again", "Åbn siden igen"
 	case pageRefused:
+		path = "/portal/"
 		title, danish = "The page could not be opened", "Siden kunne ikke åbnes"
 	case pageMissing:
 		path = "/portal/"
