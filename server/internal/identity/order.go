@@ -769,7 +769,7 @@ func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err 
 	case errors.Is(err, errLaunchChanged):
 		// The receipt shows the order form again at the new price.
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&launch=ended", http.StatusSeeOther)
-	case errors.Is(err, errVATChanged), errors.Is(err, errVATNumber), errors.Is(err, errVATUnavailable), errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry):
+	case errors.Is(err, errVATChanged), errors.Is(err, errVATNumber), errors.Is(err, errVATUnavailable), errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry), errors.Is(err, errVATAssessment):
 		// The receipt shows the current prices, or what stands in the way of ordering.
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&vat=changed", http.StatusSeeOther)
 	case errors.Is(err, errBillingEndChanged):

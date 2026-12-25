@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words afviser almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter */}}
+<!doctype html>{{/* cspell:words afviser blive lidt gennemførte fakturaland landet forkert almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter */}}
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
@@ -222,7 +222,7 @@
   <p data-order-hint hidden>{{if eq .Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
   <button type="submit">{{if .InternalOption}}{{if eq .Lang "da"}}Afgiv intern bestilling{{else}}Place internal order{{end}}{{else if eq .Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>
 </form>
-{{else if and .OrderTerms (not $paymentOffered)}}
+{{else if and .OrderTerms (not $paymentOffered) (not .CardCountryHold)}}
 <p role="status">{{if eq .Lang `da`}}Betaling er midlertidigt utilgængelig. Prøv igen senere.{{else}}Payment is temporarily unavailable. Try again later.{{end}}</p>
 {{end}}
   </section>
@@ -376,6 +376,7 @@
       {{end}}
     </div>
     {{if .Open}}
+    {{if eq .Purpose $.PaymentReturned}}<p role="status">{{if eq $.Lang "da"}}Din betaling er ved at blive bekræftet. Genindlæs siden om lidt. Hvis du ikke gennemførte betalingen, kan du åbne den igen.{{else}}Your payment is being confirmed. Reload this page in a moment. If you did not finish the payment, you can open it again.{{end}}</p>{{end}}
     <a class="checkout-link" href="{{.URL}}" aria-describedby="checkout-amount-{{.Purpose}}">
       {{- if eq .Purpose "monthly"}}{{if eq $.Lang "da"}}Opret månedlig kortbetaling{{else}}Set up monthly payments{{end}}
       {{- else}}{{if eq $.Lang "da"}}Fortsæt til betaling{{else}}Continue to payment{{end}}{{end -}}
@@ -390,12 +391,15 @@
 {{if eq . "da"}}trækkes på dit kort den 1. i hver måned{{else}}charged to your card on the 1st of each month{{end}}
 {{- end -}}
 {{define "checkout-country-notice" -}}
-{{if and .CardCountryHold (eq .CardHold "vat-number" "vat-unavailable" "contact-us" "details")}}<p role="status">
-{{- if eq .CardHold "vat-number"}}{{if eq .Lang `da`}}Dit momsnummer er ikke gyldigt i EU's momsregister (VIES). Ret det, eller fjern det for at bestille som privatkunde med dansk moms.{{else}}Your VAT number is not valid in the EU VAT register (VIES). Correct it, or remove it to order as a private customer with Danish VAT.{{end}}
+{{if and .CardCountryHold (eq .CardHold "assessment" "vat-number" "vat-unavailable" "contact-us" "unconfirmed" "details")}}<p role="status">
+{{- if eq .CardHold "assessment"}}{{if eq .Lang `da`}}Projekter i dit fakturaland kræver en særskilt vurdering, før du kan bestille. Skriv til ned@devantler.tech, så finder vi ud af, hvad der kan lade sig gøre.{{else}}Projects in your billing country need a separate assessment before you can order. Write to ned@devantler.tech, and we will find out what is possible.{{end}}
+{{- else if eq .CardHold "unconfirmed"}}{{if eq .Lang `da`}}Kortbetaling er ikke tilgængelig med dine oplysninger lige nu. Skriv til ned@devantler.tech, hvis du vil betale med kort.{{else}}Card payment is not available for your details right now. Write to ned@devantler.tech if you want to pay by card.{{end}}
+{{- else if eq .CardHold "vat-number"}}{{if eq .Lang `da`}}Dit momsnummer er ikke gyldigt i EU's momsregister (VIES). Ret det, eller fjern det for at bestille som privatkunde med dansk moms.{{else}}Your VAT number is not valid in the EU VAT register (VIES). Correct it, or remove it to order as a private customer with Danish VAT.{{end}}
 {{- else if eq .CardHold "vat-unavailable"}}{{if eq .Lang `da`}}EU's momsregister (VIES) svarer ikke lige nu, så dit momsnummer kan ikke kontrolleres. Prøv igen senere.{{else}}The EU VAT register (VIES) is not answering right now, so your VAT number cannot be checked. Try again later.{{end}}
 {{- else if eq .CardHold "contact-us"}}{{if eq .Lang `da`}}Du kan ikke bestille her lige nu. Skriv til ned@devantler.tech, så finder vi en løsning.{{else}}You cannot order here right now. Write to ned@devantler.tech and we will find a solution.{{end}}
 {{- else}}{{if eq .Lang `da`}}Kortbetaling kræver, at dine fakturaoplysninger er udfyldt og bekræftet.{{else}}Card payment requires complete and confirmed billing details.{{end}}{{end}}
-{{- if and .ContactEditURL (ne .CardHold "contact-us")}} <a href="{{.ContactEditURL}}">{{if eq .Lang `da`}}Udfyld eller kontrollér dine fakturaoplysninger{{else}}Add or check your billing details{{end}}</a>.{{end}}
+{{- if and .ContactEditURL (eq .CardHold "assessment")}} <a href="{{.ContactEditURL}}">{{if eq .Lang `da`}}Ret landet, hvis det er forkert{{else}}Correct the country if it is wrong{{end}}</a>.
+{{- else if and .ContactEditURL (not (eq .CardHold "contact-us" "unconfirmed"))}} <a href="{{.ContactEditURL}}">{{if eq .Lang `da`}}Udfyld eller kontrollér dine fakturaoplysninger{{else}}Add or check your billing details{{end}}</a>.{{end}}
 {{- if and (not .Order) .InvoiceOption}} {{if eq .Lang `da`}}Du kan betale med faktura.{{else}}You can pay by invoice.{{end}}{{end}}</p>
 {{- else if .CardCountryHold}}<p role="status">{{if eq .Lang `da`}}Kortbetaling kræver, at dit land er bekræftet som Danmark.{{if .ContactEditURL}} <a href="{{.ContactEditURL}}">Udfyld eller kontrollér dine fakturaoplysninger</a>.{{end}}{{if and (not .Order) .InvoiceOption}} Du kan betale med faktura.{{end}}{{else}}Card payment requires Denmark to be confirmed as your billing country.{{if .ContactEditURL}} <a href="{{.ContactEditURL}}">Add or check your billing details</a>.{{end}}{{if and (not .Order) .InvoiceOption}} You can pay by invoice.{{end}}{{end}}</p>{{end}}
 {{end -}}

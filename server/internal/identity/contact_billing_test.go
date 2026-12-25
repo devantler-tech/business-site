@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"strings"
@@ -92,8 +93,9 @@ func TestCardOrderLeavesAnUnsafeContactToTheOperator(t *testing.T) {
 	for name, trial := range map[string]struct {
 		billing url.Values
 		contact numina.Contact
+		status  int
 	}{
-		"another country":                   {billing: url.Values{"country": {"other"}, "cvr": {""}}},
+		"another country":                   {billing: url.Values{"country": {"other"}, "cvr": {""}}, status: http.StatusSeeOther},
 		"existing contact, unverified mail": {contact: existing},
 		"CVR number belongs to another":     {contact: numina.Contact{ID: "existing", Name: "Same Company", Email: "other@example.invalid", CVR: 12345678}},
 	} {
@@ -113,8 +115,10 @@ func TestCardOrderLeavesAnUnsafeContactToTheOperator(t *testing.T) {
 			if page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en"); strings.Contains(page, `name="collection" value="card"`) {
 				t.Fatal("checkout still offers a card payment the order refuses")
 			}
-			if status := postCardOrder(t, b, form); status != http.StatusForbidden {
-				t.Fatalf("the card order returned %d, want 403", status)
+			// A country that needs an assessment leads back to the page that says so.
+			want := cmp.Or(trial.status, http.StatusForbidden)
+			if status := postCardOrder(t, b, form); status != want {
+				t.Fatalf("the card order returned %d, want %d", status, want)
 			}
 			assertNoOrderIntakeEffects(t, b)
 			if len(stripe.sessions()) != 0 || provider.contactCreates != 0 || provider.contacts["existing"] != trial.contact {

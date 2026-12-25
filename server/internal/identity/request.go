@@ -446,6 +446,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		if billing {
 			page.InvoiceLinks = cardOption
 			if page.Order != nil && page.Order.Collection == "card" && page.Order.Withdrawn == nil && cardOption {
+				page.PaymentReturned = r.URL.Query().Get("paid")
 				if page.Checkouts, err = b.foundation.readCheckouts(r.Context(), *page.Order); err != nil {
 					b.triageError(w, r, err)
 					return
@@ -507,10 +508,11 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				var hold string
 				sale, hold = b.foundation.cardOffer(ctx, p)
 				saleShown = true
-				if sale.Abroad() {
+				assessment := hold == holdAssessment
+				if sale.Abroad() || assessment {
 					page.InvoiceOption = false
 				}
-				if cardOption || sale.Abroad() {
+				if cardOption || sale.Abroad() || assessment {
 					page.CardOption, page.CardHold = cardOption && hold == "", hold
 					page.CardCountryHold = hold != ""
 				}
@@ -691,6 +693,7 @@ type requestPageData struct {
 	OrderTerms        *orderTermsCopy
 	OrderTermsHash    string
 	Checkouts         []orderCheckout
+	PaymentReturned   string // the payment the customer came back from; a hint for the text, never proof
 	CheckoutRestart   bool
 	Launch            *launchPlace  // the launch discount an order would get now
 	LaunchEnded       bool          // the last launch place went before the client's order
@@ -818,6 +821,8 @@ func (p requestPageData) receiptStage() requestStage {
 		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
 		return "order-withdrawn"
+	case p.Order != nil && p.Order.Completed != nil:
+		return "order-completed"
 	case p.Order != nil:
 		return "order-recorded"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):

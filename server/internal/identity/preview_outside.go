@@ -129,7 +129,7 @@ func (outsideMail) Send(context.Context, mail.Message) error { return errOutside
 type outsideStripe struct{}
 
 func (outsideStripe) CreateCheckout(_ context.Context, _ string, checkout stripe.Checkout) (stripe.Session, error) {
-	back, err := url.Parse(checkout.SuccessURL)
+	back, err := url.Parse(checkout.CancelURL)
 	if err != nil {
 		return stripe.Session{}, errOutside
 	}

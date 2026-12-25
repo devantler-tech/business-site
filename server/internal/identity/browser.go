@@ -1129,6 +1129,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Operator = "Operatør"
 		d.Boundary = "Bestilling og betaling er endnu ikke tilgængelig."
 	}
+	if (kind == "home" || kind == "operator") && b.foundation.requestsReady(r.Context()) && b.foundation.orderReady(r.Context()) && b.foundation.orderIntakeReady(r.Context()) {
+		d.Boundary = ""
+	}
 	if kind == "appointment-cancellation-error" {
 		d.Title, d.Intro = "Your appointments", ""
 		if d.Lang == "da" {

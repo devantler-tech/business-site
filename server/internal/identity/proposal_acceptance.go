@@ -427,10 +427,11 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	var cardHold string
 	if review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0 {
 		sale, hold := b.foundation.cardOffer(r.Context(), p)
-		if cardOption || sale.Abroad() {
+		assessment := hold == holdAssessment
+		if cardOption || sale.Abroad() || assessment {
 			cardHold = hold
 		}
-		invoiceOption = invoiceOption && !sale.Abroad()
+		invoiceOption = invoiceOption && !sale.Abroad() && !assessment
 	}
 	cardCountryHold := cardHold != ""
 	cardOption = cardOption && !cardCountryHold
