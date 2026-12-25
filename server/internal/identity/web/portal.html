@@ -173,17 +173,17 @@
 {{else if eq .Kind `preview-unavailable`}}<p role="alert">{{if eq .Lang `da`}}Kundevisningen er ikke tilgængelig. Prøv igen senere.{{else}}The customer view is temporarily unavailable.{{end}}</p>
 {{else if eq .Kind `preview-outside`}}<p>{{if eq .Lang `da`}}Her forlader kunden portalen, for eksempel for at betale eller bekræfte en e-mail. I kundevisningen sker der ikke mere.{{else}}Here the customer leaves the portal, for example to pay or to confirm an email address. Nothing more happens in the customer view.{{end}}</p><a class="button" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a>
 {{else if eq .Kind `order-refused`}}
-{{/* cspell:words afgivet gennemgå */}}
-<p role="alert">{{if eq .Lang `da`}}Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den. Har du bestilt tidligere, kan du se den bestilling på forespørgslen.{{else}}The page may have been open too long, or something may have changed since you opened it. If you ordered earlier, you can see that order on the request.{{end}}</p>
-<p>{{if eq .Lang `da`}}Åbn forespørgslen, gennemgå tilbuddet, og bestil igen. Log ind, hvis du bliver bedt om det. Kontakt Devantler Tech, hvis det sker igen.{{else}}Open the request, review the offer and order again. Sign in if you are asked to. Contact Devantler Tech if it happens again.{{end}}</p>
+{{/* cspell:words afgivet bestilt gennemgå */}}
+<p role="alert">{{if eq .Lang `da`}}Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The page may have been open too long, or something may have changed since you opened it.{{end}}</p>
+<p>{{if eq .Lang `da`}}Åbn forespørgslen først. Har du allerede bestilt, kan du se bestillingen der og fortsætte derfra. Ellers kan du gennemgå tilbuddet og bestille. Log ind, hvis du bliver bedt om det. Kontakt Devantler Tech, hvis det sker igen.{{else}}Open the request first. If you have already ordered, you can see the order there and continue from it. If not, review the offer and place your order. Sign in if you are asked to. Contact Devantler Tech if it happens again.{{end}}</p>
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
 {{else if eq .Kind `order-unconfirmed`}}
 <p role="alert">{{if eq .Lang `da`}}Der opstod en teknisk fejl. Det er ikke sikkert, om din bestilling blev afgivet.{{else}}Something went wrong. It is not certain whether your order was placed.{{end}}</p>
 <p>{{if eq .Lang `da`}}Åbn forespørgslen, før du bestiller igen. Hvis bestillingen blev afgivet, kan du se den der. Kontakt Devantler Tech, hvis du er i tvivl.{{else}}Open the request before you order again. If the order was placed, you can see it there. Contact Devantler Tech if you are unsure.{{end}}</p>
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
 {{else if eq .Kind `form-refused`}}
-<p role="alert">{{if eq .Lang `da`}}Formularen kunne ikke modtages. Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The form could not be accepted. The page may have been open too long, or something may have changed since you opened it.{{end}}</p>
-<p>{{if eq .Lang `da`}}Åbn siden igen, og kontrollér oplysningerne, før du prøver igen. Log ind, hvis du bliver bedt om det.{{else}}Open the page again and check the details before you retry. Sign in if you are asked to.{{end}}</p>
+<p role="alert">{{if eq .Lang `da`}}Formularen kunne ikke behandles. Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The form could not be processed. The page may have been open too long, or something may have changed since you opened it.{{end}}</p>
+<p>{{if eq .Lang `da`}}Åbn siden igen, og se, om din ændring er gemt, før du prøver igen. Log ind, hvis du bliver bedt om det.{{else}}Open the page again and check whether your change was saved before you retry. Sign in if you are asked to.{{end}}</p>
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
 {{else if eq .Kind `not-found`}}
 <p>{{if eq .Lang `da`}}Adressen kan være forkert, eller du har måske ikke adgang til siden.{{else}}The address may be wrong, or you may not have access to the page.{{end}}</p>

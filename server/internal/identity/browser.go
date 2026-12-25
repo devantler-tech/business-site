@@ -1012,6 +1012,10 @@ func (b *browser) render(w http.ResponseWriter, r *http.Request, status int, kin
 		(status == http.StatusUnauthorized || status == http.StatusForbidden) &&
 		!time.Now().Before(b.principal(r.Context()).expires) && !b.signedInCustomer(r.Context()) {
 		kind = "sign-in-required"
+	} else if kind == "error" && status == http.StatusForbidden && !b.agentView && !inCompanyWorkspace(r.Context()) &&
+		(r.Method == http.MethodGet || r.Method == http.MethodHead) && time.Now().Before(b.principal(r.Context()).expires) {
+		// Signing in worked; this person may not open the page.
+		kind = pageMissing
 	}
 	b.renderPortalPage(w, status, b.data(r, kind, client, token))
 }

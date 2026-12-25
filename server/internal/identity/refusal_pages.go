@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	// orderRefused answers an order that was refused before anything was saved.
+	// orderRefused answers an attempt that was refused before it saved an order.
 	orderRefused = "order-refused"
 	// orderUnconfirmed answers an order whose outcome the portal cannot know.
 	orderUnconfirmed = "order-unconfirmed"
@@ -23,8 +23,10 @@ func submittedOrder(r *http.Request) (string, bool) {
 }
 
 // refusalKind replaces the shared sign-in and outage pages for a submitted form.
-// An "error" is always answered before an order is saved. "unavailable" is not:
-// the save itself, or the session after it, may be what failed.
+// An "error" is always answered before this attempt saves an order. "unavailable"
+// is not: the save itself, or the session after it, may be what failed. Neither
+// says that no order exists. The same form also retries a saved order and starts
+// its payment again.
 func refusalKind(r *http.Request, kind string) string {
 	if kind != "error" && kind != "unavailable" {
 		return kind
@@ -48,7 +50,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 	case orderRefused, orderUnconfirmed:
 		id, _ := submittedOrder(r)
 		path = "/portal/requests/" + id
-		title, danish = "Your order was not placed", "Din bestilling blev ikke afgivet"
+		title, danish = "Nothing was ordered this time", "Der blev ikke bestilt noget denne gang"
 		if kind == orderUnconfirmed {
 			title, danish = "Check whether your order was placed", "Kontrollér, om din bestilling blev afgivet"
 		}
@@ -107,7 +109,11 @@ func (m *missingPages) WriteHeader(status int) {
 		// The form names the language, and may not have been read yet.
 		_ = r.ParseForm()
 		kind = orderRefused
-	} else if r.URL.Query().Get("lang") == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da") {
+	} else if r.Method == http.MethodPost {
+		_ = r.ParseForm()
+		kind = formRefused
+	}
+	if r.URL.Query().Get("lang") == "" && r.PostForm.Get("lang") == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da") {
 		r = withLanguage(r, "da")
 	}
 	m.b.renderPortalPage(m.ResponseWriter, status, m.b.data(r, kind, "", ""))

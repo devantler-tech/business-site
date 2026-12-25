@@ -1,18 +1,23 @@
 package identity
 
 import (
+	"context"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var refusalText = map[string]map[string]string{
-	orderRefused:     {"en": "Your order was not placed", "da": "Din bestilling blev ikke afgivet"},
+	orderRefused:     {"en": "Nothing was ordered this time", "da": "Der blev ikke bestilt noget denne gang"},
 	orderUnconfirmed: {"en": "It is not certain whether your order was placed", "da": "Det er ikke sikkert, om din bestilling blev afgivet"},
-	formRefused:      {"en": "The form could not be accepted", "da": "Formularen kunne ikke modtages"},
+	formRefused:      {"en": "The form could not be processed", "da": "Formularen kunne ikke behandles"},
 	pageMissing:      {"en": "Page not found", "da": "Siden blev ikke fundet"},
 }
 
@@ -62,7 +67,7 @@ func noOrders(t *testing.T, b *browserFixture) {
 	}
 }
 
-func TestRefusedOrderSaysItWasNotPlaced(t *testing.T) {
+func TestRefusedOrderSaysNothingWasOrdered(t *testing.T) {
 	b, path := orderableFixture(t)
 	for _, lang := range []string{"en", "da"} {
 		valid := func() url.Values {
@@ -81,7 +86,7 @@ func TestRefusedOrderSaysItWasNotPlaced(t *testing.T) {
 		}{
 			{"expired form", b.site.URL, http.StatusForbidden, staleToken},
 			{"incomplete form", b.site.URL, http.StatusBadRequest, incomplete},
-			{"replaced offer", b.site.URL, http.StatusConflict, valid()},
+			{"offer that is no longer current", b.site.URL, http.StatusConflict, valid()},
 			{"unavailable payment", b.site.URL, http.StatusForbidden, closedPath},
 			{"other origin", "https://attacker.example.invalid", http.StatusForbidden, valid()},
 		} {
@@ -165,7 +170,7 @@ func TestOrderOutcomeThatIsNotKnown(t *testing.T) {
 func TestOtherExpiredFormsAskToOpenThePageAgain(t *testing.T) {
 	b, path := orderableFixture(t)
 	for _, lang := range []string{"en", "da"} {
-		for target, back := range map[string]string{path + "/cancel": "/portal/", "/portal/contact": "/portal/"} {
+		for target, back := range map[string]string{path + "/cancellation": "/portal/", "/portal/contact": "/portal/"} {
 			status, page, _ := b.request(http.MethodPost, target, url.Values{"csrf_token": {"expired"}, "lang": {lang}}, b.site.URL)
 			if status != http.StatusForbidden {
 				t.Fatal(target, status)
@@ -245,4 +250,60 @@ func TestMissingPageAtThePortalRoot(t *testing.T) {
 	if strings.Contains(page, `"/portal/`) {
 		t.Fatal("a root page links to an internal address")
 	}
+}
+
+// The order form also retries a saved order, so a refusal must not deny that one.
+func TestRefusalAfterASavedOrderLeadsToIt(t *testing.T) {
+	b := billingFixture(t)
+	form := orderForm(t, b, "da")
+	path := "/portal/requests/" + proposalRequestID
+	if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatal("order", status)
+	}
+	changed, expired := maps.Clone(form), maps.Clone(form)
+	changed.Set("addon", "another-choice")
+	expired.Set("csrf_token", "expired")
+	for name, retry := range map[string]url.Values{"changed retry": changed, "expired retry": expired} {
+		_, page, _ := b.request(http.MethodPost, path+"/orders", retry, b.site.URL)
+		expectRefusal(t, name, page, orderRefused, "da", path)
+		if !strings.Contains(page, "Har du allerede bestilt, kan du se bestillingen der") || strings.Contains(page, "blev ikke afgivet") {
+			t.Fatalf("%s: denies or hides the saved order: %s", name, page)
+		}
+	}
+	var orders int
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil || orders != 1 {
+		t.Fatalf("orders: %d, %v", orders, err)
+	}
+}
+
+func TestFailedOrderStorageIsNotCertain(t *testing.T) {
+	b := billingFixture(t)
+	form := orderForm(t, b, "da")
+	admin, err := pgxpool.New(b.f.ctx, os.Getenv("PORTAL_TEST_MIGRATION_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(admin.Close)
+	set := func(ctx context.Context, sql string) {
+		if _, err := admin.Exec(ctx, sql); err != nil {
+			t.Error(err)
+		}
+	}
+	set(b.f.ctx, `REVOKE INSERT ON portal_orders FROM portal_runtime`)
+	t.Cleanup(func() { set(context.WithoutCancel(b.f.ctx), `GRANT INSERT ON portal_orders TO portal_runtime`) })
+	path := "/portal/requests/" + proposalRequestID
+	status, page, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL)
+	if status != http.StatusServiceUnavailable {
+		t.Fatal("failed storage", status)
+	}
+	expectRefusal(t, "failed storage", page, orderUnconfirmed, "da", path)
+}
+
+func TestSignedInCustomerWithoutAccessIsNotToldSignInFailed(t *testing.T) {
+	b, _ := orderableFixture(t)
+	status, page, _ := b.request(http.MethodGet, "/portal/operator?lang=da", nil, "")
+	if status != http.StatusForbidden {
+		t.Fatal(status)
+	}
+	expectRefusal(t, "operator page", page, pageMissing, "da", "/portal/")
 }
