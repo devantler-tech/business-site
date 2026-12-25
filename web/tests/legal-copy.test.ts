@@ -59,7 +59,7 @@ void test('the privacy notice separates workspace records, the sign-in account a
       locale: 'en',
       title: 'The customer portal',
       workspace: [/3 years after the last customer’s access to it ends/, /start when the workspace closes/, /no invitation is open and no subscription is running/],
-      account: [/name, email address, IP address and browser details/, /not deleted automatically when your access to a workspace ends/, /closed and deleted/, /remains after the account is deleted/],
+      account: [/name, email address, IP address and browser details/, /within 30 days after your access to the portal has been closed for good/, /within 30 days after the invitation expires/, /remains after the account is deleted/, /for as long as I use this sign-in service/],
       backup: /Backups of the portal and sign-in databases .* kept for 30 days/,
       promised: /your account and portal records/i
     },
@@ -67,7 +67,7 @@ void test('the privacy notice separates workspace records, the sign-in account a
       locale: 'da',
       title: 'Kundeportalen',
       workspace: [/i 3 år efter, at den sidste kundes adgang til det er ophørt/, /hvor arbejdsområdet lukkes/, /hverken er en åben invitation eller et løbende abonnement/],
-      account: [/dit navn, din e-mailadresse, din IP-adresse og oplysninger om din browser/, /slettes ikke automatisk, når din adgang til et arbejdsområde ophører/, /lukket og slettet/, /findes fortsat, efter at kontoen er slettet/],
+      account: [/dit navn, din e-mailadresse, din IP-adresse og oplysninger om din browser/, /inden for 30 dage efter, at din adgang til portalen er lukket permanent/, /inden for 30 dage efter, at invitationen er udløbet/, /findes fortsat, efter at kontoen er slettet/, /så længe jeg bruger denne login-tjeneste/],
       backup: /Sikkerhedskopier af portalens og logintjenesternes databaser .* i 30 dage/,
       promised: /din konto og dine portaloplysninger/i
     }
@@ -80,9 +80,9 @@ void test('the privacy notice separates workspace records, the sign-in account a
     assert.equal(paragraph(workspace).length, 1, `${locale} explain when workspace records are deleted`)
     assert.equal(paragraph(account).length, 1, `${locale} explain that the sign-in account is separate`)
     assert.equal(paragraph([backup]).length, 1, `${locale} state how long backups are kept`)
-    // Nothing deletes a sign-in account after a set time, so no paragraph about one may promise a period.
+    // The operator deletes accounts by hand within 30 days (server/CUSTOMER-IDENTITY.md), so a paragraph about one may promise no other period.
     for (const block of blocks.filter((text) => /sign-in account|loginkonto/i.test(text))) {
-      assert.doesNotMatch(block, /(?:\d+|one|two|three|five|et|to|tre|fem) (?:days?|months?|years?|dage?|måned(?:er)?|år)(?![a-zæøå])/i)
+      assert.doesNotMatch(block.replaceAll(/\b30 (?:days|dage)\b/g, ''), /(?:\d+|one|two|three|five|et|to|tre|fem) (?:days?|months?|years?|dage?|måned(?:er)?|år)(?![a-zæøå])/i)
     }
     assert.doesNotMatch(blocks.join('\n'), promised)
   }
