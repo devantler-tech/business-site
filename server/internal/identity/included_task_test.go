@@ -386,7 +386,7 @@ func TestWorkApprovalIncludedTaskHistoryFailureIsNotAnEmptyList(t *testing.T) {
 		{"customer's tasks", b.path, "portal_client_maintenance_authorizations", includedTask, func() {}},
 		{"customer's periods", b.path, "portal_client_hosting_periods", period, func() {}},
 		{"operator's tasks", b.tasks, "portal_operator_maintenance_authorizations", includedTask, b.signInOperator},
-		{"operator's periods", b.detail, "portal_operator_hosting_periods", period, func() {}},
+		{"operator's periods", b.detail, "portal_operator_hosting_periods", b.period, func() {}},
 		{"operator's coverage", b.detail, "portal_operator_hosting_coverage", period, func() {}},
 	} {
 		reader.signIn()
@@ -399,7 +399,7 @@ func TestWorkApprovalIncludedTaskHistoryFailureIsNotAnEmptyList(t *testing.T) {
 		if status != http.StatusServiceUnavailable {
 			t.Errorf("the page answered %d while the %s were unreadable", status, reader.name)
 		}
-		for _, misleading := range []string{"No tasks are recorded", period, includedTask} {
+		for _, misleading := range []string{"No tasks are recorded", period, includedTask, reader.recorded} {
 			if strings.Contains(page, misleading) {
 				t.Errorf("the page showed %q while the %s were unreadable", misleading, reader.name)
 			}
