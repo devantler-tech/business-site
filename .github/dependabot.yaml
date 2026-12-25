@@ -61,10 +61,10 @@ updates:
       # astro-mermaid supports Mermaid 10/11, not an unverified major upgrade.
       - dependency-name: mermaid
         update-types: [version-update:semver-major]
-  # The base image the server ships on: its certificates and time zone data.
+  # The base image the server ships on: its certificates and time zone data. Weekly, because the
+  # image is rebuilt often. No cooldown: Dependabot cannot read release dates from gcr.io and would
+  # ignore it. CI verifies the publisher's signature on every proposed digest instead.
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: daily
-    cooldown:
-      default-days: 7
+      interval: weekly
