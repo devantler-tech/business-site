@@ -969,6 +969,7 @@ type pageData struct {
 	BrokerURL                                                                                                                        string
 	LanguageURL                                                                                                                      string
 	RetryURL                                                                                                                         string
+	UnsentTexts                                                                                                                      []string // what the visitor wrote in a form that was refused
 	IdentityHost                                                                                                                     string
 	InviteWorkspace                                                                                                                  string
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string

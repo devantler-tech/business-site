@@ -117,6 +117,7 @@
 }
 
 .request-form textarea,
+.unsent-texts textarea,
 .project-handoff-form textarea,
 .issue-report-form textarea {
   display: block;

@@ -74,6 +74,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 			path = r.URL.Path
 		}
 		title, danish = "Open the page again", "Åbn siden igen"
+		d.UnsentTexts = b.unsentTexts(r)
 	case pageRefused:
 		path = "/portal/"
 		title, danish = "The page could not be opened", "Siden kunne ikke åbnes"
@@ -90,6 +91,28 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 	}
 	d.RetryURL = b.visible(path) + "?lang=" + d.Lang
 	d.LanguageURL = b.visible(path) + "?lang=" + other
+}
+
+// longTextFields are the form fields that take a person time to write.
+var longTextFields = []string{
+	"title", "brief", "reason", "details",
+	"scope", "deliverables", "one_time_terms", "monthly_terms", "processing_schedule_en", "processing_schedule_da",
+}
+
+// unsentTexts returns what the visitor wrote in a refused form. A sign-in lasts 30
+// minutes, and a form sent after that would otherwise lose the text. Only the
+// portal's own pages get it back, so another site cannot put words on this page.
+func (b *browser) unsentTexts(r *http.Request) []string {
+	if r.Header.Get("Origin") != b.origin {
+		return nil
+	}
+	var texts []string
+	for _, field := range longTextFields {
+		if text := strings.TrimSpace(r.PostForm.Get(field)); text != "" {
+			texts = append(texts, text)
+		}
+	}
+	return texts
 }
 
 // missingPages shows a person a page where a handler answers with the plain-text

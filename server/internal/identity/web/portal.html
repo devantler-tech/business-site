@@ -187,6 +187,12 @@
 {{else if eq .Kind `form-refused`}}
 <p role="alert">{{if eq .Lang `da`}}Formularen kunne ikke behandles. Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The form could not be processed. The page may have been open too long, or something may have changed since you opened it.{{end}}</p>
 <p>{{if eq .Lang `da`}}Åbn siden igen, og se, om din ændring er gemt, før du prøver igen. Log ind, hvis du bliver bedt om det.{{else}}Open the page again and check whether your change was saved before you retry. Sign in if you are asked to.{{end}}</p>
+{{if .UnsentTexts}}<section class="unsent-texts" aria-labelledby="unsent-title"><h2 id="unsent-title">{{if eq .Lang `da`}}Din tekst{{else}}Your text{{end}}</h2>
+<p>{{if eq .Lang `da`}}Kopiér den, før du fortsætter, så den ikke går tabt.{{else}}Copy it before you continue, so it is not lost.{{end}}</p>
+{{range .UnsentTexts}}<textarea readonly rows="4" aria-labelledby="unsent-title">
+{{.}}</textarea>
+{{end}}</section>
+{{end -}}
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
 {{else if eq .Kind `page-refused`}}
 <p role="alert">{{if eq .Lang `da`}}Du har måske ikke adgang til siden, eller der kan være en midlertidig fejl.{{else}}You may not have access to the page, or there may be a temporary fault.{{end}}</p>
