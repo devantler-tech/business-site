@@ -53,6 +53,39 @@ void test('the privacy notice describes the available customer portal features',
   }
 })
 
+void test('the privacy notice separates workspace records, the sign-in account and backups', () => {
+  const cases = [
+    {
+      locale: 'en',
+      title: 'The customer portal',
+      workspace: [/3 years after the last customer’s access to it ends/, /start when the workspace closes/, /no invitation is open and no subscription is running/],
+      account: [/not deleted automatically when your access to a workspace ends/, /closed and deleted/, /remains after the account is deleted/],
+      backup: /Backups of the portal and sign-in databases .* kept for 30 days/,
+      promised: /your account and portal records/i
+    },
+    {
+      locale: 'da',
+      title: 'Kundeportalen',
+      workspace: [/i 3 år efter, at den sidste kundes adgang til det er ophørt/, /hvor arbejdsområdet lukkes/, /hverken er en åben invitation eller et løbende abonnement/],
+      account: [/slettes ikke automatisk, når din adgang til et arbejdsområde ophører/, /lukket og slettet/, /findes fortsat, efter at kontoen er slettet/],
+      backup: /Sikkerhedskopier af portalens og logintjenesternes databaser .* i 30 dage/,
+      promised: /din konto og dine portaloplysninger/i
+    }
+  ] as const
+  for (const { locale, title, workspace, account, backup, promised } of cases) {
+    const portal = legalPage('privacy', locale, true).sections.find((section) => section.title === title)
+    assert.ok(portal, `${locale} portal privacy section missing`)
+    const blocks = portal.blocks.filter((block) => typeof block === 'string')
+    const paragraph = (patterns: readonly RegExp[]) => blocks.filter((block) => patterns.every((pattern) => pattern.test(block)))
+    assert.equal(paragraph(workspace).length, 1, `${locale} explain when workspace records are deleted`)
+    assert.equal(paragraph(account).length, 1, `${locale} explain that the sign-in account is separate`)
+    assert.equal(paragraph([backup]).length, 1, `${locale} state how long backups are kept`)
+    // Nothing deletes a sign-in account after a set time, so no period may be promised for one.
+    assert.doesNotMatch(paragraph(account).join('\n'), /\d+ (?:days|dage|years|år)/)
+    assert.doesNotMatch(blocks.join('\n'), promised)
+  }
+})
+
 void test('the privacy notice explains how to link an invited portal account to GitHub', () => {
   const cases = [
     {
