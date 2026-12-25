@@ -80,7 +80,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 
 	b.invite(customerSubject, "fixture-customer", "client")
 	signIn(customerSubject)
-	if status, page, _ := b.request(http.MethodPost, "/preview", url.Values{"csrf_token": {b.csrf("/")}}, b.site.URL); status != http.StatusForbidden || !strings.Contains(page, "Sign-in could not be completed") {
+	if status, page, _ := b.request(http.MethodPost, "/preview", url.Values{"csrf_token": {b.csrf("/")}}, b.site.URL); status != http.StatusForbidden || !strings.Contains(page, "The form could not be processed") {
 		t.Fatalf("ordinary customer could enter preview, or was told about it: %d", status)
 	}
 	b.client.Jar, err = cookiejar.New(nil)
