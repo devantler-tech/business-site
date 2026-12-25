@@ -526,10 +526,14 @@ jobs:
       - name: Verify every operator, contact and migration test ran exactly once
         if: matrix.cohort == 'operator'
         run: node ../scripts/identity-cohorts.mjs operator contact-migration
-      - name: Test orders and payments
+      - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+      - name: Test payments
+        if: matrix.cohort == 'preview'
+        shell: bash
+        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
       - name: Test requests and appointments
         if: matrix.cohort == 'preview'
         shell: bash
@@ -542,9 +546,9 @@ jobs:
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-      - name: Verify every commerce, request, appointment, preview and journey test ran exactly once
+      - name: Verify every order, payment, request, appointment, preview and journey test ran exactly once
         if: matrix.cohort == 'preview'
-        run: node ../scripts/identity-cohorts.mjs commerce requests-appointments preview journeys
+        run: node ../scripts/identity-cohorts.mjs commerce payments requests-appointments preview journeys
 
   test-tenant-admission:
     runs-on: ubuntu-latest
