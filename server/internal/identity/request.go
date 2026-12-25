@@ -995,9 +995,14 @@ func (b *browser) writeRequestDocument(w http.ResponseWriter, r *http.Request, s
 }
 
 func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status int, view string, d projectRequest, rows []projectRequest, problem string) {
+	page := b.requestPage(r, view, d, rows, problem)
+	// The same notices can appear during offer review, before any order attempt.
+	if _, order := submittedOrder(r); order && status == http.StatusConflict {
+		b.refusalPage(&page.pageData, r, orderRefused)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = b.templates().ExecuteTemplate(w, "requests.html", b.requestPage(r, view, d, rows, problem))
+	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
 }
 
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {

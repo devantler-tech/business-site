@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words sikkert fundet bestillingen
+// cspell:words sikkert fundet bestillingen leveringsfrist afklare opdateringer
 
 import (
 	"context"
@@ -153,6 +153,79 @@ func TestOrderOutcomeThatIsNotKnown(t *testing.T) {
 			expectRefusal(t, tc.name, w.Body.String(), tc.kind, lang, path)
 		}
 	}
+}
+
+func TestOrderRefusalExplainsHowToContinue(t *testing.T) {
+	b := &browser{foundation: &Foundation{}}
+	path := "/portal/requests/" + proposalRequestID
+	for _, lang := range []string{"en", "da"} {
+		for _, tc := range []struct {
+			err    error
+			en, da string
+		}{
+			{errTermsNotAccepted, "Accept the agreement terms", "Accepter aftalebetingelserne"},
+			{errProjectStartRequired, "Confirm that you want work to begin", "Bekræft, at du ønsker arbejdet"},
+			{errDeliveryWindowRequired, "with a delivery window", "med en leveringsfrist"},
+			{errUpdateTermsRequired, "confirm the update coverage", "afklare vilkårene for opdateringer"},
+			{errUpdateTermsAck, "Acknowledge the update coverage", "Bekræft vilkårene for opdateringer"},
+		} {
+			r := httptest.NewRequest(http.MethodPost, path+"/orders", nil)
+			r.SetPathValue("id", proposalRequestID)
+			r.PostForm = url.Values{"lang": {lang}}
+			w := httptest.NewRecorder()
+			b.orderResult(w, r, tc.err)
+			page := w.Body.String()
+			reason, link := tc.en, "Open request"
+			if lang == "da" {
+				reason, link = tc.da, "Åbn forespørgsel"
+			}
+			anchor := map[error]string{errProjectStartRequired: "#project-start", errTermsNotAccepted: "#terms-accepted"}[tc.err]
+			wantLink := `href="` + path + "?lang=" + lang + anchor + `">` + link + "</a>"
+			if w.Code != http.StatusConflict || !strings.Contains(page, "<h1>"+refusalText[orderRefused][lang]+"</h1>") ||
+				!strings.Contains(page, reason) || !strings.Contains(page, wantLink) {
+				t.Errorf("%s: wrong outcome, reason or request link for %v", lang, tc.err)
+			}
+		}
+	}
+}
+
+func TestOfferReviewIsNotAnOrderAttempt(t *testing.T) {
+	b := &browser{foundation: &Foundation{}}
+	for _, lang := range []string{"en", "da"} {
+		for _, err := range []error{errDeliveryWindowRequired, errUpdateTermsRequired, errProcessingScheduleRequired} {
+			r := httptest.NewRequest(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-review?lang="+lang, nil)
+			r.SetPathValue("id", proposalRequestID)
+			w := httptest.NewRecorder()
+			b.acceptanceResult(w, r, err)
+			if w.Code != http.StatusConflict || strings.Contains(w.Body.String(), refusalText[orderRefused][lang]) {
+				t.Errorf("%s: review was treated as an order for %v", lang, err)
+			}
+		}
+	}
+}
+
+func TestMissingFormUsesTheSubmittedLanguage(t *testing.T) {
+	b, path := orderableFixture(t)
+	missing := "/portal/requests/" + strings.Repeat("Z", 26)
+	for lang, browserLang := range map[string]string{"en": "da-DK", "da": "en-GB"} {
+		for action, form := range map[string]url.Values{
+			"cancellation":    {"notice": {strings.Repeat("a", 64)}, "confirm": {"yes"}},
+			"feedback":        {"handoff_event": {"1"}, "outcome": {"problem"}, "details": {"Fictional feedback"}},
+			"withdrawal":      {"order": {proposalRequestID}},
+			"order-end":       {"order": {proposalRequestID}, "confirmation": {"yes"}, "billing_review": {strings.Repeat("a", 64)}},
+			"proposal-review": {},
+		} {
+			form.Set("lang", lang)
+			form.Set("csrf_token", b.csrf(path))
+			status, page := b.html(t, http.MethodPost, missing+"/"+action, form, browserLang)
+			if status != http.StatusNotFound || !strings.Contains(page, `<html lang="`+lang+`"`) ||
+				!strings.Contains(page, refusalText[formRefused][lang]) ||
+				!strings.Contains(page, `href="`+missing+`?lang=`+lang+`"`) {
+				t.Errorf("%s (%s): expected a localized missing-form page, got status %d", action, lang, status)
+			}
+		}
+	}
+	noOrders(t, b)
 }
 
 func TestOtherExpiredFormsAskToOpenThePageAgain(t *testing.T) {
