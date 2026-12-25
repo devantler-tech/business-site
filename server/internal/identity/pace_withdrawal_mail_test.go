@@ -27,6 +27,8 @@ func TestPaceAfterAWithdrawalFollowsBilling(t *testing.T) {
 	original := []orderAddon{{ID: "pace-slow", Kind: "monthly", Quantity: 1, UnitMinor: 50000}}
 	slow, none := [2]string{"Your Slow Pace agreement applies.", "Din aftale om Slow Pace gælder."}, [2]string{noPaceLeft["en"], noPaceLeft["da"]}
 	fast, ended := [2]string{"Your Fast Pace agreement applies.", "Din aftale om Fast Pace gælder."}, [2]string{"You no longer have a Pace agreement.", "Du har ikke længere en Pace-aftale."}
+	fastMay := [2]string{"Your Fast Pace agreement applies from May 2027.", "Din aftale om Fast Pace gælder fra maj 2027."}
+	slowMarch := [2]string{"Your Slow Pace agreement applies from March 2027.", "Din aftale om Slow Pace gælder fra marts 2027."}
 	for name, tc := range map[string]struct {
 		addons  []orderAddon
 		changes []orderPaceChange
@@ -34,16 +36,20 @@ func TestPaceAfterAWithdrawalFollowsBilling(t *testing.T) {
 		last    time.Month
 		want    [2]string
 	}{
-		"first Pace, running":               {nil, []orderPaceChange{change("pace-slow", 4)}, 0, 0, none},
-		"first Pace, not started":           {nil, []orderPaceChange{change("pace-slow", 5)}, 0, 0, none},
-		"Pace in the original order":        {original, []orderPaceChange{change("pace-fast", 4)}, 0, 0, slow},
-		"an earlier change":                 {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 5)}, 1, 0, slow},
-		"the earlier change was withdrawn":  {nil, []orderPaceChange{gone, change("pace-fast", 4)}, 1, 0, none},
-		"the original Pace was ended first": {original, []orderPaceChange{change(endPaceID, 3), change("pace-fast", 4)}, 1, 0, none},
-		"a newer Pace is running":           {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 4)}, 0, 0, fast},
-		"Pace was ended after the change":   {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 4), change(endPaceID, 4)}, 1, 0, none},
-		"hosting ends before the change":    {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 5)}, 1, 4, slow},
-		"hosting has ended":                 {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 3)}, 1, 3, ended},
+		"first Pace, running":                {nil, []orderPaceChange{change("pace-slow", 4)}, 0, 0, none},
+		"first Pace, not started":            {nil, []orderPaceChange{change("pace-slow", 5)}, 0, 0, none},
+		"Pace in the original order":         {original, []orderPaceChange{change("pace-fast", 4)}, 0, 0, slow},
+		"an earlier change":                  {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 5)}, 1, 0, slow},
+		"the earlier change was withdrawn":   {nil, []orderPaceChange{gone, change("pace-fast", 4)}, 1, 0, none},
+		"the original Pace was ended first":  {original, []orderPaceChange{change(endPaceID, 3), change("pace-fast", 4)}, 1, 0, none},
+		"a newer Pace is running":            {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 4)}, 0, 0, fast},
+		"a newer Pace starts next month":     {nil, []orderPaceChange{change("pace-slow", 4), change("pace-fast", 5)}, 0, 0, fastMay},
+		"a newer Pace is ended at its start": {nil, []orderPaceChange{change("pace-slow", 4), change("pace-fast", 5), change(endPaceID, 5)}, 0, 0, none},
+		"hosting ends before the newer Pace": {nil, []orderPaceChange{change("pace-slow", 4), change("pace-fast", 5)}, 0, 4, none},
+		"the same Pace was bought again":     {nil, []orderPaceChange{change("pace-slow", 1), change(endPaceID, 2), change("pace-slow", 3)}, 0, 0, slowMarch},
+		"Pace was ended after the change":    {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 4), change(endPaceID, 4)}, 1, 0, none},
+		"hosting ends before the change":     {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 5)}, 1, 4, slow},
+		"hosting has ended":                  {nil, []orderPaceChange{change("pace-slow", 2), change("pace-fast", 3)}, 1, 3, ended},
 	} {
 		o := projectOrder{Collection: "invoice", Addons: tc.addons, PaceChanges: tc.changes}
 		if tc.last != 0 {

@@ -89,36 +89,56 @@ func (b *browser) withdrawPaceChange(w http.ResponseWriter, r *http.Request) {
 
 // paceWithout is the Pace that billing uses once the change at index is withdrawn,
 // and whether the order still bills. A newer change or an end counts as well.
-func (o projectOrder) paceWithout(index int, now time.Time) (pace string, bills bool) {
+// starts is set when that Pace is still to come, or could be mistaken for the
+// withdrawn one.
+func (o projectOrder) paceWithout(index int, now time.Time) (pace string, starts *orderPaceChange, bills bool) {
+	withdrawn := o.PaceChanges[index]
 	month := o.renewalMonth(now)
-	if starts := o.PaceChanges[index].billingMonth(); starts.After(month) && o.billsIn(starts) {
-		month = starts
+	if own := withdrawn.billingMonth(); own.After(month) && o.billsIn(own) {
+		month = own
 	}
 	if !o.billsIn(month) {
-		return "", false
+		return "", nil, false
 	}
 	o.PaceChanges = slices.Clone(o.PaceChanges)
 	o.PaceChanges[index].Withdrawn = &now
-	_, pace = o.withoutPace(month)
-	return pace, true
+	if _, pace = o.withoutPace(month); pace != "" {
+		if pace == withdrawn.Addon {
+			starts = o.paceChangeAt(month)
+		}
+		return pace, starts, true
+	}
+	for i := range o.PaceChanges {
+		coming := &o.PaceChanges[i]
+		if later := coming.billingMonth(); later.After(month) && o.billsIn(later) && o.paceChangeAt(later) == coming && !coming.Ending() {
+			return coming.Addon, coming, true
+		}
+	}
+	return "", nil, true
 }
 
 // paceNoteWithout tells the customer what they have after the withdrawal.
 func (o projectOrder) paceNoteWithout(index int, now time.Time, lang string) string {
-	pace, bills := o.paceWithout(index, now)
-	title := (orderAddon{ID: pace}).Title(lang)
+	pace, starts, bills := o.paceWithout(index, now)
+	title, from := (orderAddon{ID: pace}).Title(lang), ""
 	if lang == "da" {
+		if starts != nil {
+			from = " fra " + starts.StartsLabel(lang)
+		}
 		switch {
 		case pace != "":
-			return "Din aftale om " + title + " gælder."
+			return "Din aftale om " + title + " gælder" + from + "."
 		case bills:
 			return "Du har ikke længere en Pace-aftale. Din aftale om hosting og eventuelle øvrige tilvalg ændres ikke."
 		}
 		return "Du har ikke længere en Pace-aftale."
 	}
+	if starts != nil {
+		from = " from " + starts.StartsLabel(lang)
+	}
 	switch {
 	case pace != "":
-		return "Your " + title + " agreement applies."
+		return "Your " + title + " agreement applies" + from + "."
 	case bills:
 		return "You no longer have a Pace agreement. Your agreement for hosting and any other add-ons does not change."
 	}
@@ -141,9 +161,9 @@ func paceWithdrawalMail(title, order, name string, now time.Time, started bool, 
 	body += "\n\n" + note
 	if started {
 		if lang == "da" {
-			body += " Du betaler for det arbejde i Pace, der er udført, inden du fortrød. Resten af det, du har betalt for Pace, får du tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel."
+			body += " Du betaler for det arbejde i Pace, der er udført, inden du fortrød. Resten af det, du har betalt for " + title + ", får du tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel."
 		} else {
-			body += " You pay for the Pace work done before you withdrew. You get back the rest of what you paid for Pace without undue delay and within 14 days, by the same payment method."
+			body += " You pay for the Pace work done before you withdrew. You get back the rest of what you paid for " + title + " without undue delay and within 14 days, by the same payment method."
 		}
 	}
 	return subject, body + "\n\n" + mailContact(lang)
