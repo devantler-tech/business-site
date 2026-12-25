@@ -14,6 +14,7 @@ const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Dan
 if (danishNotFound !== null) {
   assert.match(danishNotFound, /<html lang="da">/);
   assert.match(danishNotFound, /<meta name="robots" content="noindex">/);
+  assert.match(danishNotFound, /<meta name="description" content="[^"]+">/);
   assert.match(danishNotFound, /<h1>Siden blev ikke fundet<\/h1>/);
   assert.deepEqual([...danishNotFound.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href), ["/da/", "/"]);
   assert.doesNotMatch(danishNotFound, /<script\b|http-equiv="refresh"/i);
