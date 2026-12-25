@@ -92,6 +92,10 @@ func TestInvoiceBillingClientWithdraws(t *testing.T) {
 		!strings.Contains(body, "refund only what was paid beyond it, without undue delay and within 14 days") {
 		t.Fatal("the operator page does not show the withdrawal and proportional settlement")
 	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at='2027-01-05T23:30:00Z'`)
+	if body = mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en"); !strings.Contains(body, ">2027-01-06 00:30 (Danish time, UTC&#43;01:00)</time>.") {
+		t.Error("the operator page names another day for the withdrawal than the receipt")
+	}
 }
 
 // TestPrivateCardClientWithdraws ends the card subscription before it first

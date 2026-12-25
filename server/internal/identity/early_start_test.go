@@ -277,6 +277,9 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 303 {
 		t.Fatalf("a withdrawal from hosting after the project was finished returned %d", status)
 	}
+	if body := operatorFixturePage(t, b); !strings.Contains(body, "completely finished on 2027-07-06") {
+		t.Error("the operator page names another day for the finished work than the customer page")
+	}
 }
 
 // TestWithdrawalWithoutEarlyStartOwesNothing offers no settlement: the client
