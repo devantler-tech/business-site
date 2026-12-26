@@ -317,8 +317,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			return
 		}
 	}
+	// Emails about earlier orders are still retried when ordering is off, so the operator
+	// sees them then too. One order page shows its own emails.
 	if id == "" && !b.practice {
-		// One order page shows its own emails.
 		if page.FailingMail, err = b.foundation.readMailAttention(r.Context(), p); err != nil {
 			b.triageError(w, r, err)
 			return
